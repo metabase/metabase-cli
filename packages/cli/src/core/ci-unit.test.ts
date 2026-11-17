@@ -16,12 +16,12 @@ import { HttpError } from "@metabase/client/http/errors";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 
 import {
-  type TransformRequest,
+  type TestRequest,
   lookupStop,
   refusalVerdict,
   testRefusal,
   testVerdict,
-  transformFailure,
+  testFailure,
 } from "./ci-unit";
 
 type ExpectationStatus = TransformTestExpectationResult["status"];
@@ -200,11 +200,11 @@ const UNLICENSED = new CapabilityError({
   serverVersion: "v1.65.0",
 });
 
-describe("transformFailure, a failure that ends the stage", () => {
+describe("testFailure, a failure that ends the stage", () => {
   it("stops the stage when Metabase rejects the credential, whichever request it rejected", () => {
-    const requests: TransformRequest[] = ["list", "run"];
+    const requests: TestRequest[] = ["list", "run"];
 
-    expect(requests.map((request) => transformFailure(UNAUTHORIZED, request))).toEqual(
+    expect(requests.map((request) => testFailure(UNAUTHORIZED, request))).toEqual(
       requests.map(() => ({
         kind: "stop",
         stop: { code: "ci.unauthorized", message: UNAUTHORIZED.message },
@@ -213,24 +213,24 @@ describe("transformFailure, a failure that ends the stage", () => {
   });
 
   it("stops the stage when the server has no transform testing", () => {
-    expect(transformFailure(UNLICENSED, "list")).toEqual({
+    expect(testFailure(UNLICENSED, "list")).toEqual({
       kind: "stop",
       stop: { code: "ci.unsupported-server", message: UNLICENSED.message },
     });
   });
 
   it("stops the stage when Metabase cannot be reached while listing tests", () => {
-    expect(transformFailure(UNREACHABLE, "list")).toEqual({
+    expect(testFailure(UNREACHABLE, "list")).toEqual({
       kind: "stop",
       stop: { code: "ci.network-error", message: UNREACHABLE.message },
     });
   });
 });
 
-describe("transformFailure, a failure that costs one check", () => {
+describe("testFailure, a failure that costs one check", () => {
   it("reports a run that failed without a refusal as an error, with the HTTP status", () => {
     expect(
-      [SERVER_ERROR, RATE_LIMITED, NOT_FOUND].map((error) => transformFailure(error, "run")),
+      [SERVER_ERROR, RATE_LIMITED, NOT_FOUND].map((error) => testFailure(error, "run")),
     ).toEqual(
       [SERVER_ERROR, RATE_LIMITED, NOT_FOUND].map((error) => ({
         kind: "check",
@@ -241,7 +241,7 @@ describe("transformFailure, a failure that costs one check", () => {
   });
 
   it("reports a run that timed out or lost its connection as an error with no status", () => {
-    expect([transformFailure(TIMED_OUT, "run"), transformFailure(UNREACHABLE, "run")]).toEqual([
+    expect([testFailure(TIMED_OUT, "run"), testFailure(UNREACHABLE, "run")]).toEqual([
       {
         kind: "check",
         verdict: "error",
@@ -262,7 +262,7 @@ describe("transformFailure, a failure that costs one check", () => {
       value: null,
     });
 
-    expect(transformFailure(unreadable, "run")).toEqual({
+    expect(testFailure(unreadable, "run")).toEqual({
       kind: "check",
       verdict: "error",
       detail: { error_code: "ci.unreadable-answer", status: null, message: unreadable.message },
@@ -270,7 +270,7 @@ describe("transformFailure, a failure that costs one check", () => {
   });
 
   it("refuses a test the CI identity may not run, naming the permission", () => {
-    expect(transformFailure(FORBIDDEN, "run")).toEqual({
+    expect(testFailure(FORBIDDEN, "run")).toEqual({
       kind: "check",
       verdict: "refused",
       detail: {
@@ -282,7 +282,7 @@ describe("transformFailure, a failure that costs one check", () => {
   });
 
   it("gives a run refusal its verdict", () => {
-    expect(transformFailure(refusalError("transform-test.transform-failed"), "run")).toEqual({
+    expect(testFailure(refusalError("transform-test.transform-failed"), "run")).toEqual({
       kind: "check",
       verdict: "failed",
       detail: { error_code: "transform-test.transform-failed", message: "m", tables: null },
@@ -290,7 +290,7 @@ describe("transformFailure, a failure that costs one check", () => {
   });
 
   it("reads a transform-test code only on a run", () => {
-    expect(transformFailure(refusalError("transform-test.unused-inputs"), "list")).toEqual({
+    expect(testFailure(refusalError("transform-test.unused-inputs"), "list")).toEqual({
       kind: "check",
       verdict: "error",
       detail: { error_code: "ci.http-error", status: 400, message: "m" },
@@ -298,14 +298,14 @@ describe("transformFailure, a failure that costs one check", () => {
   });
 });
 
-describe("transformFailure and lookupStop leave a bug or an interrupt to the caller", () => {
+describe("testFailure and lookupStop leave a bug or an interrupt to the caller", () => {
   it("answers null for an interrupt or a bug", () => {
     const interrupt = new AbortError();
     const bug = new InternalError("no lookup");
 
     expect([
-      transformFailure(interrupt, "run"),
-      transformFailure(bug, "run"),
+      testFailure(interrupt, "run"),
+      testFailure(bug, "run"),
       lookupStop(interrupt),
       lookupStop(bug),
     ]).toEqual([null, null, null, null]);
