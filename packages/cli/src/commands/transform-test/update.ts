@@ -10,8 +10,8 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "update", description: "Update a transform test from JSON" },
   details:
-    'Only the fields the body carries are patched. `inputs` and `expectations` replace what is stored rather than merging into it, and take the shapes `create` describes; an `equals` expectation in `format: "sql"` runs on Metabase 66 and newer, while Metabase 65 saves it but reports `error` for it on every run. The body is closed at every level: a test read back with `get --full` has to shed `id`, `entity_id`, `creator_id`, `created_at`, `updated_at` and `last_run` before it can be sent. `now` pins the moment the transform reads as the current time, as an ISO-8601 date-time with an offset; `null` reads the real clock. A moment needs Metabase 66 or newer, which refuses it with 501 (`transform-test.now-on-native-sql`) when the transform\'s query is native SQL or built on a question written in SQL.',
-  requires: ["transformTest.update"],
+    "Only the fields the body carries are patched. `inputs` and `expectations` replace what is stored rather than merging into it. The body is closed at every level: a test read back with `get --full` has to shed `id`, `entity_id`, `creator_id`, `created_at` and `updated_at` before it can be sent.",
+  requires: ["dataTest.update"],
   args: {
     ...outputFlags,
     ...profileFlag,
@@ -29,7 +29,7 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
-    const updated = await client.transformTest.update(id, body);
+    const updated = await client.dataTest.update("transform", id, body);
     renderSummary(updated, transformTestView, `Updated transform test ${updated.id}.`, ctx);
   },
 });
