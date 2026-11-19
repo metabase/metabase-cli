@@ -516,6 +516,15 @@ mb test runs --type card --start-time past7days~
 | `--limit <n>`          | Max runs to return (default 20).                                                                                                          |
 | `--offset <n>`         | Where the window starts (default 0); pass the previous call's `next_offset`.                                                              |
 
+### `mb test get-run <run-id>`
+
+Gets one run by its run id (from `mb test runs`, or a suite run member's `data_test_run_id`), with the `result` it stored: what each expectation found, or the `message` and `error-code` of the refusal that ended the run. The caller needs read access to the run's test, and the run of a deleted test is not found. `result` is null when the run stored none, and for a caller who may not read it: only an admin may, and the user who started the run while they may still run the test and see every row of its database. `can_read_result` is false for that caller, which then cannot tell whether a result was stored. The server cuts each stored string to 1,000 characters, keeps no rows of a result over 1 MB (`truncated` counts them), and clears results after 30 days. As text, the run is printed with a one-line summary of the result.
+
+```sh
+mb test get-run 31
+mb test get-run 31 --json
+```
+
 ### `mb test-suite`
 
 A test suite names transform, card, segment and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs.

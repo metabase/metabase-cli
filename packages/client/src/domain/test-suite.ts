@@ -91,7 +91,8 @@ const TestSuiteRunError = z
   })
   .loose();
 
-// The run history withholds `error` unless the reader may run the member's test.
+// The run history withholds `error` unless the reader may run the member's test and is an admin or
+// started the suite run.
 const storedMemberOutcome = {
   ...memberRef,
   status: TestSuiteMemberStatus,
