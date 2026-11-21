@@ -385,7 +385,6 @@ const ALL_COMMANDS = [
   "transform cancel",
   "transform get-run",
   "transform runs",
-  "transform-index list",
   "transform-job list",
   "transform-job get",
   "transform-job create",
@@ -398,12 +397,6 @@ const ALL_COMMANDS = [
   "transform-tag create",
   "transform-tag update",
   "transform-tag delete",
-  "transform-test list",
-  "transform-test get",
-  "transform-test create",
-  "transform-test update",
-  "transform-test delete",
-  "transform-test run",
   "test list",
   "test get",
   "test create",
@@ -416,6 +409,7 @@ const ALL_COMMANDS = [
   "test-suite update",
   "test-suite delete",
   "test-suite run",
+  "test-suite runs",
   "ci run",
   "lint",
   "setting list",
@@ -521,8 +515,6 @@ const BODY_COMMANDS = [
   "transform-job update",
   "transform-tag create",
   "transform-tag update",
-  "transform-test create",
-  "transform-test update",
   "test create",
   "test update",
   "test-suite create",
@@ -700,32 +692,20 @@ describe("command tree contract", () => {
     });
   });
 
-  it("declares the transform-index command's single client method", async () => {
+  it("declares each test command's single client method", async () => {
     const entries = await allEntries();
     const requires = Object.fromEntries(
       entries
-        .filter((entry) => entry.command.startsWith("transform-index "))
+        .filter((entry) => entry.command.startsWith("test "))
         .map((entry) => [entry.command, entry.requires]),
     );
     expect(requires).toEqual({
-      "transform-index list": requiresOf("transformIndex.list"),
-    });
-  });
-
-  it("declares each transform-test command's single client method", async () => {
-    const entries = await allEntries();
-    const requires = Object.fromEntries(
-      entries
-        .filter((entry) => entry.command.startsWith("transform-test "))
-        .map((entry) => [entry.command, entry.requires]),
-    );
-    expect(requires).toEqual({
-      "transform-test list": requiresOf("dataTest.list"),
-      "transform-test get": requiresOf("dataTest.get"),
-      "transform-test create": requiresOf("dataTest.create"),
-      "transform-test update": requiresOf("dataTest.update"),
-      "transform-test delete": requiresOf("dataTest.delete"),
-      "transform-test run": requiresOf("dataTest.run"),
+      "test list": requiresOf("dataTest.list"),
+      "test get": requiresOf("dataTest.get"),
+      "test create": requiresOf("dataTest.create"),
+      "test update": requiresOf("dataTest.update"),
+      "test delete": requiresOf("dataTest.delete"),
+      "test run": requiresOf("dataTest.run"),
     });
   });
 
