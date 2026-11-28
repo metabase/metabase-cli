@@ -26,6 +26,7 @@ import { erdResource } from "./resources/erd";
 import { fieldResource } from "./resources/field";
 import { gitSyncResource } from "./resources/git-sync";
 import { glossaryResource } from "./resources/glossary";
+import { groupResource } from "./resources/group";
 import { healthResource } from "./resources/health";
 import { libraryResource } from "./resources/library";
 import { lintResource } from "./resources/lint";
@@ -80,6 +81,7 @@ function surfaceOn(transport: Transport) {
     field: fieldResource(transport),
     gitSync: gitSyncResource(transport),
     glossary: glossaryResource(transport),
+    group: groupResource(transport),
     health: healthResource(transport),
     library: libraryResource(transport),
     lint: lintResource(transport),

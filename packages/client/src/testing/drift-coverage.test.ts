@@ -34,7 +34,6 @@ const UNCHECKED_BODIES: readonly UncheckedBody[] = [
     reason: "a dashcard patch merged into the dashcards update sends",
   },
   { key: "dataAction.archive", bodyType: null, reason: "a fixed body sent through update" },
-  { key: "dataApp.updateBundle", bodyType: null, reason: "a single field, the bundle's text" },
   { key: "dataTest.create", bodyType: null, reason: "the path and the entity's key vary by type" },
   { key: "dataTest.update", bodyType: "DataTestPatch<T>", reason: "the path varies by type" },
   { key: "document.archive", bodyType: null, reason: "a fixed body sent through update" },
