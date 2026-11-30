@@ -2,7 +2,7 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.1.11
+## 0.3.1
 
 - The `ConfigError` that `discoverLoginMetadata` and `discoverMetadata` throw for a server without OAuth login (`OAUTH_UNSUPPORTED_MESSAGE`) names Metabase v62.3.3 as the release it needs: the first whose discovery advertises the full-access scope. `OAUTH_MINIMUM_RELEASE` on `@metabase/client/http/oauth` is that release, `"v62.3.3"`.
 - `featureImplies(feature, other)` on `@metabase/client/version/features` says whether every supported server that holds `feature` also holds `other`: the majors its rule spans lie within the other's, and it needs the other's token feature, if the other needs one. Two features that imply each other hold on the same servers.
@@ -11,6 +11,16 @@ Notable changes to `@metabase/client`.
 - `dependencyTransformErrorSources` on `@metabase/client/version/features` holds on a server whose query analysis traces an error back to a transform, so a transform can be a source in `dependency.breakingPages` and `dependency.broken`. It needs Metabase 63 and the `dependencies` token feature.
 - `timelineExtendedIcons` on `@metabase/client/version/features` holds on a server whose timelines and timeline events take the icons `mail_at`, `info`, `note` and `event`. It needs Metabase 64.
 - `TableListFilter` on `@metabase/client/domain/table` names the `table.list` filters an older server drops unread, and `TABLE_LIST_FILTER_FEATURES` gives the feature each one needs. `table.list` refuses a filter set to `true` on a server without that feature; a `false` one needs none.
+
+## 0.3.0
+
+- `group.list`, `group.create`, `group.update` and `group.delete` list, create, rename and delete permission groups. `group.list` replaces `permission.groups`, which is gone, and answers the same `PermissionGroup` list. A create or rename takes a `PermissionGroupCreateInput` or `PermissionGroupUpdateInput`, the name alone, and answers a `SavedPermissionGroup` (compact: `SavedPermissionGroupCompact`): a `PermissionGroup` without `member_count`, which only the listing counts. `PermissionGroupCompact` gains `member_count`, so a value built by hand must now carry it. A built-in group, one with a `magic_group_type`, cannot be renamed or deleted.
+
+## 0.2.0
+
+- A `Table` reads as Metabase 66 answers it, without `is_published` and `collection_id`: 66 keeps neither on any table, and a table from an older server drops both. A published table carries the `collection` it is in where the server sends one, as sent: a table's detail and query metadata on every server, and the table listing and schema tables from 66. `TableCompact` has no `is_published`. The tables a `Database`, a `QueryMetadata` and a `TableForeignKey` carry drop the two keys too (`withoutPublicationFlags`).
+- `table.update` with `collection_id` checks that the table moved only on a server whose answer says where it is, one before Metabase 66; a server from 66 writes it or refuses the update. It reads the server's version first. `PartialWriteUnreported` is gone: a `PartialWriteError` for `collection_id` reports the collection the server answered.
+- `dataApp.create`, `dataApp.updateBundle` and `dataApp.delete` are gone, with `DataAppCreateInput` and the `dataAppEditing` feature: no supported server takes them, since Metabase 66 changes a data app only through a repository import, as 65 does. `dataApp.update` enables or disables an app, and `DataAppUpdateInput` is `{ enabled }`, which the server requires.
 
 ## 0.1.10
 
