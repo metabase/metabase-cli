@@ -81,6 +81,13 @@ export default defineMetabaseCommand({
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
+    // Login creates the profile, so neither falls back to what one stores.
+    url: {
+      ...connectionFlags.url,
+      description:
+        "Metabase URL, including any subpath the instance is served under (`https://example.com/metabase`)",
+    },
+    apiKey: { ...connectionFlags.apiKey, description: "API key" },
     clientId: {
       type: "string",
       description: "Pre-registered OAuth client id (when dynamic registration is disabled)",

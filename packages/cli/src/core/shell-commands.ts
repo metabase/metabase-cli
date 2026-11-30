@@ -253,7 +253,10 @@ class ShellReader {
 
   private match(pattern: RegExp): string | null {
     const found = this.matchAhead(pattern);
-    this.position += found?.length ?? 0;
+    if (found === null) {
+      return null;
+    }
+    this.position += found.length;
     return found;
   }
 
