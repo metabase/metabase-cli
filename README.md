@@ -624,7 +624,7 @@ mb table update 42 --file patch.json
 echo '{"description":"Customer dimension"}' | mb table update 42
 ```
 
-Publish status surfaces on the table itself — `table get`/`table list` carry `is_published` (and `collection_id` under `--full`). Publishing tables to the Library is done with [`mb library publish`](#library).
+A published table carries the Library `collection` it is in wherever the server sends one: `table get` on every server, and `table list` on Metabase 66. `table list --published-only` lists the published tables. Publishing tables to the Library is done with [`mb library publish`](#library).
 
 ### `mb table sync-schema <id>`
 
@@ -2140,6 +2140,54 @@ mb glossary delete 3 --yes
 | ------- | ------------------ |
 | `--yes` | Skip confirmation. |
 
+## Groups
+
+Permission groups (user groups), from `/api/permissions/group`. Creating a group needs an admin. Renaming or deleting one needs an admin or, with advanced permissions, a manager of that group, and listing also works with the settings application permission or for a group manager, who sees only the groups they manage. A group's members come from Metabase's people admin or an identity provider (SSO group mappings, SCIM); these commands manage the groups themselves. A built-in group, one with a `magic_group_type` such as All Users (`all-internal-users`) or Administrators (`admin`), cannot be renamed or deleted.
+
+### `mb group list`
+
+Lists every group with its `id`, `name`, `magic_group_type` and `member_count`. A group's `id` is the key it is listed under in the data permissions graph.
+
+```sh
+mb group list
+mb group list --json
+```
+
+### `mb group create`
+
+Create a group from `--name`, or from a JSON body that holds exactly a `name` key, so a tenant group (`is_tenant_group`) is not created here. The flag cannot be combined with `--body` or `--file`. A blank name is refused. The new group has no members, and on each database it starts with data permissions based on the All Users group's.
+
+```sh
+mb group create --name "Analysts"
+mb group create --body '{"name":"Analysts"}'
+```
+
+| Flag            | Description             |
+| --------------- | ----------------------- |
+| `--name <text>` | The group name.         |
+| `--body <json>` | Inline JSON body.       |
+| `--file <path>` | Path to JSON body file. |
+
+### `mb group update <id>`
+
+Rename a group. Takes the same flags and body as `create`.
+
+```sh
+mb group update 3 --name "Data analysts"
+```
+
+### `mb group delete <id>`
+
+Delete a group with its memberships and permissions. Its members keep their other groups. Prompts for confirmation on a TTY; requires `--yes` otherwise. Through Metabase 65 the server does not check that the id names a group, so a missing id is reported deleted with exit code 0; Metabase 66 and later answer 404.
+
+```sh
+mb group delete 3 --yes
+```
+
+| Flag    | Description        |
+| ------- | ------------------ |
+| `--yes` | Skip confirmation. |
+
 ## Settings
 
 Read and write Metabase instance settings via `/api/setting`. Listing all settings requires admin privileges; per-key reads/writes additionally enforce per-setting access. Setting values are always JSON — `"main"` is the string `main`, `42` is a number, `null` deletes the override and resets the value to its default.
@@ -2392,6 +2440,51 @@ Unmark a collection as git-synced. Same cascade and same `read-only` preconditio
 ```sh
 mb git-sync remove-collection 12
 mb git-sync remove-collection 12 --json --profile prod
+```
+
+## Workspaces
+
+Workspaces, from `/api/ee/workspace-manager` and `/api/ee/workspace-instance`. A workspace attaches databases and provisions each one's warehouse isolation, for a developer instance to work in. Every verb needs the `workspaces` feature, which holds from Metabase 66 with the `workspaces` token.
+
+### `mb workspace list`
+
+Lists every workspace with its `id`, `name` and `databases`, each with its `database_id` and provisioning `status` (`unprovisioned`, `provisioning`, `provisioned` or `deprovisioning`). Admins only.
+
+```sh
+mb workspace list
+mb workspace list --json
+```
+
+### `mb workspace get <id>`
+
+Get one workspace by id, with its databases.
+
+```sh
+mb workspace get 1
+mb workspace get 1 --json
+```
+
+### `mb workspace delete <id>`
+
+Delete a workspace, tearing down each database's warehouse isolation first. When a teardown fails, the workspace is kept with the databases that failed, so the delete can be run again. `--force` deletes the databases whose teardown failed without tearing them down, and the server logs what the warehouse may still hold of them: use it only when the warehouse is gone for good. The other databases are torn down as without it, and a workspace with a create or teardown still running is refused (409) either way. Prompts for confirmation on a TTY; requires `--yes` otherwise.
+
+```sh
+mb workspace delete 3 --yes
+mb workspace delete 3 --yes --force
+```
+
+| Flag      | Description                                                           |
+| --------- | --------------------------------------------------------------------- |
+| `--yes`   | Skip confirmation.                                                    |
+| `--force` | Delete the databases whose teardown failed without tearing them down. |
+
+### `mb workspace current`
+
+Shows the workspace this instance runs in, from its `config.yml` at boot or set at runtime, with its `name` and `can_write`; `can_write` is false when deployment config set it, which then cannot be changed at runtime. An instance that only manages workspaces has none loaded, which `--json` answers as `{"loaded": false}`. Admins only.
+
+```sh
+mb workspace current
+mb workspace current --json
 ```
 
 ## Instance setup

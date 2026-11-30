@@ -24,9 +24,11 @@ import { erdResource } from "./resources/erd";
 import { fieldResource } from "./resources/field";
 import { gitSyncResource } from "./resources/git-sync";
 import { glossaryResource } from "./resources/glossary";
+import { groupResource } from "./resources/group";
 import { healthResource } from "./resources/health";
 import { libraryResource } from "./resources/library";
 import { measureResource } from "./resources/measure";
+import { metadataSyncResource } from "./resources/metadata-sync";
 import { metricResource } from "./resources/metric";
 import { moderationReviewResource } from "./resources/moderation-review";
 import { notificationResource } from "./resources/notification";
@@ -77,9 +79,11 @@ function surfaceOn(transport: Transport) {
     field: fieldResource(transport),
     gitSync: gitSyncResource(transport),
     glossary: glossaryResource(transport),
+    group: groupResource(transport),
     health: healthResource(transport),
     library: libraryResource(transport),
     measure: measureResource(transport),
+    metadataSync: metadataSyncResource(transport),
     metric: metricResource(transport),
     moderationReview: moderationReviewResource(transport),
     notification: notificationResource(transport),
