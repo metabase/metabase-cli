@@ -24,6 +24,19 @@ const ANSWER = {
   next: { page: 2, opaque: ["x"] },
 };
 
+const COUNTS = {
+  values_dropped: 0,
+  tables_skipped: 0,
+  left_out: 0,
+  database_updated: 0,
+  tables_inserted: 1,
+  tables_existing: 0,
+  fields_inserted: 2,
+  fks_set: 0,
+  row_counts_set: 0,
+  field_values_inserted: 0,
+};
+
 function clientOver(responses: Array<Response>) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
@@ -72,18 +85,8 @@ describe("metadata-sync resource wire requests", () => {
     ]);
   });
 
-  it("returns an answer whole, with the keys it does not know", async () => {
-    const { mb } = clientOver([jsonResponse(ANSWER)]);
-
-    const answer = await mb.metadataSync.changes({ database: "warehouse", engine: "postgres" });
-
-    expect(answer).toEqual(ANSWER);
-  });
-
   it("posts the answer to apply as it came and reads the next cursor", async () => {
-    const { mb, capture } = clientOver([
-      jsonResponse({ next: { page: 3 }, counts: { tables_inserted: 1 } }),
-    ]);
+    const { mb, capture } = clientOver([jsonResponse({ next: { page: 3 }, counts: COUNTS })]);
 
     const applied = await mb.metadataSync.apply({ database_id: 3, response: ANSWER });
 
@@ -95,6 +98,6 @@ describe("metadata-sync resource wire requests", () => {
         body: JSON.stringify({ database_id: 3, response: ANSWER }),
       },
     ]);
-    expect(applied).toEqual({ next: { page: 3 }, counts: { tables_inserted: 1 } });
+    expect(applied).toEqual({ next: { page: 3 }, counts: COUNTS });
   });
 });

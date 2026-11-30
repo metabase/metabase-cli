@@ -2,9 +2,23 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.1.11
+## 0.4.1
 
-- `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` copy the warehouse metadata of a Database from one Metabase, the sender, to a Database of another that has no Tables, the receiver. The caller carries each message between the two and repeats `request`, `changes` and `apply` while `apply` answers a `next` cursor, keeping the receiving Database from syncing until the last answer is applied. The cursor and every key the client does not know pass through unchanged, since the receiver reads each entry itself. Each call needs a superuser; a server without the routes answers 404.
+- `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` copy the warehouse metadata of a Database from one Metabase, the sender, to a Database of another that has no Tables, the receiver. The caller carries each message between the two and repeats `request`, `changes` and `apply` while `apply` answers a `next` cursor, keeping the receiving Database from syncing until the last answer is applied. The cursor and every key the client does not know pass through unchanged, since the receiver reads each entry itself. Each call needs a superuser and the `metadataSync` feature, which holds from Metabase 66.
+
+## 0.4.0
+
+- `workspaceManager.delete(id, params, options)` takes `WorkspaceDeleteParams` before the options: `force` deletes the databases whose teardown failed without tearing them down, for a warehouse that is gone for good, and the server logs what may remain. A call that passed the options second, `delete(id, options)`, passes `{}` first.
+
+## 0.3.0
+
+- `group.list`, `group.create`, `group.update` and `group.delete` list, create, rename and delete permission groups. `group.list` replaces `permission.groups`, which is gone, and answers the same `PermissionGroup` list. A create or rename takes a `PermissionGroupCreateInput` or `PermissionGroupUpdateInput`, the name alone, and answers a `SavedPermissionGroup` (compact: `SavedPermissionGroupCompact`): a `PermissionGroup` without `member_count`, which only the listing counts. `PermissionGroupCompact` gains `member_count`, so a value built by hand must now carry it. A built-in group, one with a `magic_group_type`, cannot be renamed or deleted.
+
+## 0.2.0
+
+- A `Table` reads as Metabase 66 answers it, without `is_published` and `collection_id`: 66 keeps neither on any table, and a table from an older server drops both. A published table carries the `collection` it is in where the server sends one, as sent: a table's detail and query metadata on every server, and the table listing and schema tables from 66. `TableCompact` has no `is_published`. The tables a `Database`, a `QueryMetadata` and a `TableForeignKey` carry drop the two keys too (`withoutPublicationFlags`).
+- `table.update` with `collection_id` checks that the table moved only on a server whose answer says where it is, one before Metabase 66; a server from 66 writes it or refuses the update. It reads the server's version first. `PartialWriteUnreported` is gone: a `PartialWriteError` for `collection_id` reports the collection the server answered.
+- `dataApp.create`, `dataApp.updateBundle` and `dataApp.delete` are gone, with `DataAppCreateInput` and the `dataAppEditing` feature: no supported server takes them, since Metabase 66 changes a data app only through a repository import, as 65 does. `dataApp.update` enables or disables an app, and `DataAppUpdateInput` is `{ enabled }`, which the server requires.
 
 ## 0.1.10
 

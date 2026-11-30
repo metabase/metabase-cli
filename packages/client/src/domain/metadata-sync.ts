@@ -8,7 +8,7 @@ export const MetadataSyncRequest = z
   .object({
     database: z.string(),
     engine: z.string(),
-    after: MetadataSyncCursor.nullable().optional(),
+    after: MetadataSyncCursor.optional(),
   })
   .loose();
 export type MetadataSyncRequest = z.infer<typeof MetadataSyncRequest>;
@@ -16,7 +16,7 @@ export type MetadataSyncRequest = z.infer<typeof MetadataSyncRequest>;
 export const MetadataSyncRequestInput = z
   .object({
     database_id: z.number().int(),
-    after: MetadataSyncCursor.nullable().optional(),
+    after: MetadataSyncCursor.optional(),
   })
   .strict();
 export type MetadataSyncRequestInput = z.infer<typeof MetadataSyncRequestInput>;
@@ -29,7 +29,7 @@ export const MetadataSyncAnswer = z
     database: z.string(),
     engine: z.string(),
     batches: z.array(z.object({ type: z.string() }).loose()),
-    next: MetadataSyncCursor.nullable().optional(),
+    next: MetadataSyncCursor.optional(),
   })
   .loose();
 export type MetadataSyncAnswer = z.infer<typeof MetadataSyncAnswer>;
@@ -42,10 +42,27 @@ export const MetadataSyncApplyInput = z
   .strict();
 export type MetadataSyncApplyInput = z.infer<typeof MetadataSyncApplyInput>;
 
+// What an apply did: how many entries it wrote, found already there, or left out.
+export const MetadataSyncCounts = z
+  .object({
+    values_dropped: z.number().int(),
+    tables_skipped: z.number().int(),
+    left_out: z.number().int(),
+    database_updated: z.number().int(),
+    tables_inserted: z.number().int(),
+    tables_existing: z.number().int(),
+    fields_inserted: z.number().int(),
+    fks_set: z.number().int(),
+    row_counts_set: z.number().int(),
+    field_values_inserted: z.number().int(),
+  })
+  .loose();
+export type MetadataSyncCounts = z.infer<typeof MetadataSyncCounts>;
+
 export const MetadataSyncApplied = z
   .object({
-    next: MetadataSyncCursor.nullable().optional(),
-    counts: z.record(z.string(), z.number().int()),
+    next: MetadataSyncCursor.optional(),
+    counts: MetadataSyncCounts,
   })
   .loose();
 export type MetadataSyncApplied = z.infer<typeof MetadataSyncApplied>;
