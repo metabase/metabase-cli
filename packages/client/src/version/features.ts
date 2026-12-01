@@ -20,6 +20,7 @@ export const FEATURE_RULES = {
   dataActionCollections: { since: 65 },
   dataActionsWithoutModel: { since: 65 },
   dataApps: { since: 65, tokenFeature: "data-apps" },
+  dataAppPdfExport: { since: 66 },
   metadataSync: { since: 66 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },
