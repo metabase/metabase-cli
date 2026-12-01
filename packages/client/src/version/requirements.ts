@@ -115,6 +115,7 @@ export const METHOD_REQUIREMENTS = {
   "library.ensureDataCollectionId": ["library"],
   "library.publishTables": ["library"],
   "library.unpublishTables": ["library"],
+  "lint.report": ["lintReport"],
   "metadataSync.request": ["metadataSync"],
   "metadataSync.changes": ["metadataSync"],
   "metadataSync.apply": ["metadataSync"],

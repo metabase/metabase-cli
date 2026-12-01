@@ -1,6 +1,7 @@
 import type { CardQueryResult } from "@metabase/client/domain/card";
 
-import { formatScalar, renderRows } from "./table";
+import { pluralize } from "./pluralize";
+import { formatScalar, printable, renderRows } from "./table";
 
 export function formatQueryResult(result: CardQueryResult): string {
   if (result.status !== "completed" || result.data === undefined) {
@@ -17,12 +18,12 @@ export function formatQueryResult(result: CardQueryResult): string {
   if (result.data.rows.length === 0) {
     return summary;
   }
-  const rows = result.data.rows.map((row) => row.map((cell) => formatScalar(cell)));
+  const rows = result.data.rows.map((row) => row.map((cell) => printable(formatScalar(cell))));
   return `${renderRows(head, rows)}\n${summary}`;
 }
 
 function rowCountSummary(rowCount: number, rowLimit: number | undefined): string {
-  const counted = `${rowCount} row${rowCount === 1 ? "" : "s"}`;
+  const counted = pluralize(rowCount, "row", "rows");
   if (rowLimit === undefined) {
     return `${counted}.`;
   }
