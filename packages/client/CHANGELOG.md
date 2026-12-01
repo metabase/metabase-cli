@@ -2,7 +2,7 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.3.1
+## 0.4.2
 
 - The `ConfigError` that `discoverLoginMetadata` and `discoverMetadata` throw for a server without OAuth login (`OAUTH_UNSUPPORTED_MESSAGE`) names Metabase v62.3.3 as the release it needs: the first whose discovery advertises the full-access scope. `OAUTH_MINIMUM_RELEASE` on `@metabase/client/http/oauth` is that release, `"v62.3.3"`.
 - `featureImplies(feature, other)` on `@metabase/client/version/features` says whether every supported server that holds `feature` also holds `other`: the majors its rule spans lie within the other's, and it needs the other's token feature, if the other needs one. Two features that imply each other hold on the same servers.
@@ -11,6 +11,14 @@ Notable changes to `@metabase/client`.
 - `dependencyTransformErrorSources` on `@metabase/client/version/features` holds on a server whose query analysis traces an error back to a transform, so a transform can be a source in `dependency.breakingPages` and `dependency.broken`. It needs Metabase 63 and the `dependencies` token feature.
 - `timelineExtendedIcons` on `@metabase/client/version/features` holds on a server whose timelines and timeline events take the icons `mail_at`, `info`, `note` and `event`. It needs Metabase 64.
 - `TableListFilter` on `@metabase/client/domain/table` names the `table.list` filters an older server drops unread, and `TABLE_LIST_FILTER_FEATURES` gives the feature each one needs. `table.list` refuses a filter set to `true` on a server without that feature; a `false` one needs none.
+
+## 0.4.1
+
+- `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` copy the warehouse metadata of a Database from one Metabase, the sender, to a Database of another that has no Tables, the receiver. The caller carries each message between the two and repeats `request`, `changes` and `apply` while `apply` answers a `next` cursor, keeping the receiving Database from syncing until the last answer is applied. The cursor and every key the client does not know pass through unchanged, since the receiver reads each entry itself. Each call needs a superuser and the `metadataSync` feature, which holds from Metabase 66.
+
+## 0.4.0
+
+- `workspaceManager.delete(id, params, options)` takes `WorkspaceDeleteParams` before the options: `force` deletes the databases whose teardown failed without tearing them down, for a warehouse that is gone for good, and the server logs what may remain. A call that passed the options second, `delete(id, options)`, passes `{}` first.
 
 ## 0.3.0
 

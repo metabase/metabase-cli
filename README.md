@@ -422,6 +422,18 @@ mb transform-test run 1 --timeout 300000
 | ---------------- | -------------------------------------------------------------------------- |
 | `--timeout <ms>` | Request timeout in ms (default 30000); the run is one synchronous request. |
 
+## Lint
+
+### `mb lint`
+
+Checks the instance's cards, transforms and segments against the server's lint rules (`POST /api/ee/lint`, admin only) and prints the findings grouped by entity. Exits 1 when the report's `status` is `failed`. It can take minutes right after a large import, and gives up after 30 minutes.
+
+```sh
+mb lint
+mb lint --json
+mb lint --json --fields status,summary
+```
+
 ## Databases
 
 Read warehouse metadata from `/api/database`. The `db` group exposes the full database list, the per-database record with optional table/field hydration, schema and table inspection, and the two manual-sync triggers.
@@ -2399,6 +2411,51 @@ Unmark a collection as git-synced. Same cascade and same `read-only` preconditio
 ```sh
 mb git-sync remove-collection 12
 mb git-sync remove-collection 12 --json --profile prod
+```
+
+## Workspaces
+
+Workspaces, from `/api/ee/workspace-manager` and `/api/ee/workspace-instance`. A workspace attaches databases and provisions each one's warehouse isolation, for a developer instance to work in. Every verb needs the `workspaces` feature, which holds from Metabase 66 with the `workspaces` token.
+
+### `mb workspace list`
+
+Lists every workspace with its `id`, `name` and `databases`, each with its `database_id` and provisioning `status` (`unprovisioned`, `provisioning`, `provisioned` or `deprovisioning`). Admins only.
+
+```sh
+mb workspace list
+mb workspace list --json
+```
+
+### `mb workspace get <id>`
+
+Get one workspace by id, with its databases.
+
+```sh
+mb workspace get 1
+mb workspace get 1 --json
+```
+
+### `mb workspace delete <id>`
+
+Delete a workspace, tearing down each database's warehouse isolation first. When a teardown fails, the workspace is kept with the databases that failed, so the delete can be run again. `--force` deletes the databases whose teardown failed without tearing them down, and the server logs what the warehouse may still hold of them: use it only when the warehouse is gone for good. The other databases are torn down as without it, and a workspace with a create or teardown still running is refused (409) either way. Prompts for confirmation on a TTY; requires `--yes` otherwise.
+
+```sh
+mb workspace delete 3 --yes
+mb workspace delete 3 --yes --force
+```
+
+| Flag      | Description                                                           |
+| --------- | --------------------------------------------------------------------- |
+| `--yes`   | Skip confirmation.                                                    |
+| `--force` | Delete the databases whose teardown failed without tearing them down. |
+
+### `mb workspace current`
+
+Shows the workspace this instance runs in, from its `config.yml` at boot or set at runtime, with its `name` and `can_write`; `can_write` is false when deployment config set it, which then cannot be changed at runtime. An instance that only manages workspaces has none loaded, which `--json` answers as `{"loaded": false}`. Admins only.
+
+```sh
+mb workspace current
+mb workspace current --json
 ```
 
 ## Instance setup

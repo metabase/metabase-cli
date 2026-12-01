@@ -20,6 +20,7 @@ export const FEATURE_RULES = {
   dataActionCollections: { since: 65 },
   dataActionsWithoutModel: { since: 65 },
   dataApps: { since: 65, tokenFeature: "data-apps" },
+  metadataSync: { since: 66 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },
   builtInTransformJobsStartInactive: { since: 66 },
@@ -75,6 +76,7 @@ export const FEATURE_RULES = {
   // Query analysis traces an error back to a transform. A 60 server does so from 60.10.1 on, a 61
   // one from 61.5, a 62 one from 62.2, and a 63 one always does.
   dependencyTransformErrorSources: { since: 63, tokenFeature: "dependencies" },
+  lintReport: { since: 66, tokenFeature: "dependencies" },
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
   tableListAccessFilters: { since: 59 },

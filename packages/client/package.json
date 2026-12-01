@@ -1,6 +1,6 @@
 {
   "name": "@metabase/client",
-  "version": "0.3.1",
+  "version": "0.4.2",
   "description": "Metabase API client",
   "license": "AGPL-3.0",
   "repository": {
