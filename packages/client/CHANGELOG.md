@@ -2,6 +2,13 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.5.0
+
+- `dataTest` replaces `transformTest`, which is gone. `dataTest.list`, `get`, `create`, `update`, `delete` and `run` take the test's type first (`transform`, `card`, `segment`, `measure` or `action`) and reach that type's own routes, so `transformTest.get(id)` is `dataTest.get("transform", id)`. `create` takes the id of the entity tested and a `DataTestDefinition`, which names no `<type>_id`; an action test's definition also carries `parameters`. A type the server lacks is explained by its feature: `cardTests`, `segmentTests`, `measureTests` or `actionTests`, each from Metabase 66.
+- The `TransformTest*` schemas are `DataTest*` (`DataTestInput`, `DataTestExpectation`, `DataTestRunResult`, …). `DataTest<T>` is a saved test of type `T`, read by `DATA_TEST_SCHEMAS[T]`. `isDataTestCode` replaces `isTransformTestCode` and accepts a code of any test type; `isTransformTestRefusalCode` and `TransformTestRefusalCode` are gone.
+- `dataTestRun.list` lists the runs of one test type, newest first, optionally those of one test. It needs the `dataTestRuns` feature, which holds from Metabase 66.
+- `testSuite.list`, `get`, `create`, `update`, `delete`, `run` and `runPages` keep and run test suites: transform, card, segment and action tests that run together, in order. They need the `testSuites` feature, which holds from Metabase 66.
+
 ## 0.4.1
 
 - `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` copy the warehouse metadata of a Database from one Metabase, the sender, to a Database of another that has no Tables, the receiver. The caller carries each message between the two and repeats `request`, `changes` and `apply` while `apply` answers a `next` cursor, keeping the receiving Database from syncing until the last answer is applied. The cursor and every key the client does not know pass through unchanged, since the receiver reads each entry itself. Each call needs a superuser and the `metadataSync` feature, which holds from Metabase 66.
