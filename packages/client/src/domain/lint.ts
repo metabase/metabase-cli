@@ -1,20 +1,15 @@
 import { z } from "zod";
 
-import { DependencyErrorSourceType } from "./dependency";
-
 export const LintStatus = z.enum(["passed", "failed"]);
 export type LintStatus = z.infer<typeof LintStatus>;
 
 export const LintSeverity = z.enum(["error", "warning"]);
 export type LintSeverity = z.infer<typeof LintSeverity>;
 
-export const LintEntityType = z.enum(["card", "transform", "segment"]);
-export type LintEntityType = z.infer<typeof LintEntityType>;
-
 // `entity_id` and `name` are null when the cause no longer exists; `entity_id` is always null for a table.
 export const LintCause = z
   .object({
-    type: DependencyErrorSourceType,
+    type: z.string(),
     id: z.number().int(),
     entity_id: z.string().nullable(),
     name: z.string().nullable(),
@@ -22,8 +17,9 @@ export const LintCause = z
   .loose();
 export type LintCause = z.infer<typeof LintCause>;
 
-// A rule id is an open string, not a pinned enum: the server's rule set is meant to grow, and the
-// report describes each rule it names in `rules`, so a rule this client has not seen still reads.
+// A rule id, an entity type and a cause type are open strings, not pinned enums: the server's sets
+// are meant to grow, and the report describes itself, so one that names a value this client has not
+// seen still parses. `status` and `severity` stay pinned, because the verdict is read from them.
 export const LintRuleId = z.string();
 export type LintRuleId = z.infer<typeof LintRuleId>;
 
@@ -49,7 +45,7 @@ export type LintRule = z.infer<typeof LintRule>;
 export const LintEntity = z
   .object({
     id: z.number().int(),
-    type: LintEntityType,
+    type: z.string(),
     data: z
       .object({
         name: z.string(),

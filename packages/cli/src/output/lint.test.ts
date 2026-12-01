@@ -61,10 +61,7 @@ const ENTITIES = {
 const SERVER_RULES = {
   "missing-column": RULES["missing-column"],
   "missing-table-alias": RULES["missing-table-alias"],
-  "validation-exception-error": {
-    severity: "error",
-    description: "The analysis of the query failed.",
-  },
+  "validation-exception-error": { ...RULES["validation-exception-error"], severity: "error" },
 } as const;
 
 const PASSED: LintReport = {
@@ -191,18 +188,25 @@ describe("lintReportLines", () => {
     ]);
   });
 
-  it("marks a result of a rule this client does not know by the severity the report gives it", () => {
+  it("prints a result of an entity type and a cause type this client does not know", () => {
     const report: LintReport = {
-      status: "passed",
-      summary: { errors: 0, warnings: 1, entities: 1 },
-      entities: ENTITIES,
-      rules: { "unused-column": { severity: "warning", description: "A column nothing reads." } },
-      results: [{ ...MISSING_COLUMN, ruleId: "unused-column", message: "Column NOTE is unused" }],
+      status: "failed",
+      summary: { errors: 1, warnings: 0, entities: 1 },
+      entities: {
+        [CARD_ID]: { id: 7, type: "dashboard", data: { name: "Weekly", collection_id: null } },
+      },
+      rules: SERVER_RULES,
+      results: [
+        {
+          ...MISSING_COLUMN,
+          cause: { type: "measure", id: 4, entity_id: null, name: "Net revenue" },
+        },
+      ],
     };
     expect(lintReportLines(report)).toEqual([
-      `! card "Revenue by day" ${CARD_ID}`,
-      "    unused-column  Column NOTE is unused",
-      "PASSED  1 warning in 1 entity",
+      `✗ dashboard "Weekly" ${CARD_ID}`,
+      `    missing-column  ${MISSING_COLUMN.message}`,
+      "FAILED  1 error in 1 entity",
     ]);
   });
 

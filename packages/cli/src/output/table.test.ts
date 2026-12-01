@@ -2,7 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { ColumnDef } from "./view";
 import { ANSI_ESC } from "./help";
-import { renderTable } from "./table";
+import { formatScalar, printable, renderTable } from "./table";
 
 interface Row {
   id: number;
@@ -64,5 +64,24 @@ describe("renderTable", () => {
       ],
     );
     expect(rowCells(out, "yes")).toEqual(["1", "yes"]);
+  });
+
+  it("escapes control characters in a cell, so a value cannot forge a line", () => {
+    const out = renderTable([{ id: 1, name: "a\n\u001b[2Kb", archived: false }], columns);
+    expect(out).toContain("a\\u000a\\u001b[2Kb");
+  });
+});
+
+describe("printable", () => {
+  it("escapes C0, DEL, C1 and bidi controls, and keeps other text", () => {
+    expect(printable("a\n\u001b[2K\u007f\u009b\u202e\u2066é✓")).toBe(
+      "a\\u000a\\u001b[2K\\u007f\\u009b\\u202e\\u2066é✓",
+    );
+  });
+});
+
+describe("formatScalar", () => {
+  it("keeps a string's newlines and tabs, so a multi-line value prints as stored", () => {
+    expect(formatScalar("line one\nline\ttwo")).toBe("line one\nline\ttwo");
   });
 });

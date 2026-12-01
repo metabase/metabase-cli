@@ -6,7 +6,7 @@ import type { ColumnDef, ResourceView } from "./view";
 import { type CapFit, capListEnvelope, fitWithinCap } from "./cap";
 import { itemOversizeMessage, listTruncationNotice, warn } from "./notice";
 import { applyProjection, isPlainObject, pickPath, projectForList } from "./projection";
-import { formatCell, formatScalar, renderRows, renderTable } from "./table";
+import { formatCell, formatScalar, printable, renderRows, renderTable } from "./table";
 import type { ListEnvelope, RenderOptions } from "./types";
 
 export { formatScalar } from "./table";
@@ -187,7 +187,7 @@ function renderProjectedTable<T>(
   const fit = fitWithinCap(projected, opts.maxBytes);
   const rows = projected.data
     .slice(0, fit.count)
-    .map((item) => fields.map((path) => formatScalar(pickPath(item, path.split(".")))));
+    .map((item) => fields.map((path) => printable(formatScalar(pickPath(item, path.split("."))))));
   process.stdout.write(renderRows(fields, rows) + "\n");
   warnIfCut(fit, envelope.offset, opts.oversizeHint);
 }
@@ -254,7 +254,7 @@ function objectPairs(value: unknown): KeyValuePair[] {
     const scalar = formatScalar(value);
     return scalar === "" ? [] : [["", scalar]];
   }
-  return Object.entries(value).map(([key, raw]) => [key, formatScalar(raw)]);
+  return Object.entries(value).map(([key, raw]) => [printable(key), printable(formatScalar(raw))]);
 }
 
 export function keyValueLines(pairs: ReadonlyArray<KeyValuePair>): string[] {

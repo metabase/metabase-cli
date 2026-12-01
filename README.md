@@ -467,7 +467,7 @@ mb transform-test run 1 --timeout 300000
 
 ### `mb lint`
 
-Checks the instance's cards, transforms and segments against the server's lint rules (`POST /api/ee/lint`, admin only) and prints the findings grouped by entity. Exits 1 when the report's `status` is `failed`. It can take minutes right after a large import, and gives up after 30.
+Checks the instance's cards, transforms and segments against the server's lint rules (`POST /api/ee/lint`, admin only) and prints the findings grouped by entity. Exits 1 when the report's `status` is `failed`. It can take minutes right after a large import, and gives up after 30 minutes.
 
 ```sh
 mb lint

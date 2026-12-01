@@ -40,7 +40,7 @@ export function formatCell<T>(row: T, column: ColumnDef<T>): string {
   if (column.format !== undefined) {
     return column.format(value);
   }
-  return formatScalar(value);
+  return printable(formatScalar(value));
 }
 
 // A cell whose value failed its schema parse. Absence renders blank (see formatScalar), so drift
@@ -54,13 +54,23 @@ export const EMPTY_CELL = "—";
 const C0_END = 0x1f;
 const DEL = 0x7f;
 const C1_END = 0x9f;
+const BIDI_EMBEDDING_START = 0x202a;
+const BIDI_EMBEDDING_END = 0x202e;
+const BIDI_ISOLATE_START = 0x2066;
+const BIDI_ISOLATE_END = 0x2069;
 
 function isControl(code: number): boolean {
-  return code <= C0_END || (code >= DEL && code <= C1_END);
+  return (
+    code <= C0_END ||
+    (code >= DEL && code <= C1_END) ||
+    (code >= BIDI_EMBEDDING_START && code <= BIDI_EMBEDDING_END) ||
+    (code >= BIDI_ISOLATE_START && code <= BIDI_ISOLATE_END)
+  );
 }
 
-// A terminal acts on a control character (a newline, ESC), so text that content authors wrote
-// could forge or hide lines; it is printed escaped instead.
+// A terminal acts on a control character (newline, ESC, a C1 code, a bidi override), so a string
+// that holds one could forge, hide or reorder lines; each control character prints as a `\uXXXX`
+// escape. A bare scalar keeps its own characters, so a multi-line value still composes in a shell.
 export function printable(text: string): string {
   let out = "";
   for (const character of text) {
@@ -74,10 +84,7 @@ export function formatScalar(value: unknown): string {
   if (value === null || value === undefined) {
     return "";
   }
-  if (typeof value === "string") {
-    return printable(value);
-  }
-  if (typeof value === "number" || typeof value === "boolean") {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
   return JSON.stringify(value);

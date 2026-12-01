@@ -28,9 +28,6 @@ const CLEAN_REPORT = {
   results: [],
 };
 
-// The attempts run against the real clock, so every timeout is cut by this much: a 290s attempt
-// lasts 29ms.
-const TIME_SCALE = 10_000;
 const ATTEMPT_MS = 290_000;
 const DEADLINE_MS = 30 * 60_000;
 
@@ -44,16 +41,13 @@ type Answer = Response | typeof HANG | Drop;
 interface ScriptedFetch {
   fetch: typeof fetch;
   calls: () => number;
-  // The time the requests sent so far spent in flight, added up, at the unscaled clock.
-  inFlightMs: () => number;
 }
 
 // Answers each request with the next of `answers`; a `HANG` stays pending until its signal aborts,
-// then rejects with an AbortError. A request sent with a signal already aborted rejects at once, as `fetch` does.
+// then rejects with an AbortError.
 function scriptedFetch(answers: readonly Answer[]): ScriptedFetch {
   const queue = [...answers];
   let calls = 0;
-  let inFlightMs = 0;
   const answer = (next: Answer, signal: AbortSignal | undefined): Promise<Response> => {
     if (next instanceof Response) {
       return Promise.resolve(next);
@@ -65,25 +59,19 @@ function scriptedFetch(answers: readonly Answer[]): ScriptedFetch {
       if (next !== HANG) {
         setTimeout(() => {
           reject(connectionClosed());
-        }, next.closedAfterMs / TIME_SCALE);
+        }, next.closedAfterMs);
       }
     });
   };
   const fetchImpl: typeof fetch = (_input, init) => {
     calls += 1;
-    if (init?.signal?.aborted) {
-      return Promise.reject(init.signal.reason);
-    }
     const next = queue.shift();
     if (next === undefined) {
       return Promise.reject(new Error("scriptedFetch: no more answers queued"));
     }
-    const sentAt = performance.now();
-    return answer(next, init?.signal ?? undefined).finally(() => {
-      inFlightMs += (performance.now() - sentAt) * TIME_SCALE;
-    });
+    return answer(next, init?.signal ?? undefined);
   };
-  return { fetch: fetchImpl, calls: () => calls, inFlightMs: () => inFlightMs };
+  return { fetch: fetchImpl, calls: () => calls };
 }
 
 // What Node's `fetch` rejects with when the peer closes the connection.
@@ -100,85 +88,102 @@ function clientOver(answers: readonly Answer[]) {
     fetchImpl: scripted.fetch,
     server: SERVER,
   });
-  return { mb, calls: scripted.calls, inFlightMs: scripted.inFlightMs };
+  return { mb, calls: scripted.calls };
 }
 
-function scaleTimeouts() {
-  const realTimeout = AbortSignal.timeout.bind(AbortSignal);
-  return vi
-    .spyOn(AbortSignal, "timeout")
-    .mockImplementation((ms) => realTimeout(Math.ceil(ms / TIME_SCALE)));
+// Fake timers do not drive the runtime's own `AbortSignal.timeout`, so each timeout is rebuilt on a
+// timer they do drive. Answers every timeout asked for: the deadline's, then each attempt's.
+function fakeClock(): () => number[] {
+  vi.useFakeTimers();
+  const timeouts = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const controller = new AbortController();
+    setTimeout(() => {
+      controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+    }, ms);
+    return controller.signal;
+  });
+  return () => timeouts.mock.calls.map(([ms]) => ms);
 }
 
-// The clock runs at the scale of the timeouts, so a deadline kept by the clock is cut as much.
-function scaleClock() {
-  const realNow = Date.now.bind(Date);
-  const start = realNow();
-  vi.spyOn(Date, "now").mockImplementation(() => start + (realNow() - start) * TIME_SCALE);
+interface TimedFailure {
+  error: unknown;
+  elapsedMs: number;
+}
+
+// The fake clock's reading when the report fails: timers of abandoned attempts outlive the call, so
+// the clock runs on after it.
+async function timedFailure(run: () => Promise<unknown>): Promise<TimedFailure> {
+  const startedAt = Date.now();
+  const error = await thrownBy(run);
+  return { error, elapsedMs: Date.now() - startedAt };
 }
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("lint.report", () => {
   it("resends a report whose attempt timed out, answering with the first that completes", async () => {
-    scaleTimeouts();
+    fakeClock();
     const { mb, calls } = clientOver([HANG, HANG, jsonResponse(CLEAN_REPORT)]);
 
-    const report = await mb.lint.report();
+    const reporting = mb.lint.report();
+    await vi.runAllTimersAsync();
 
-    expect(report).toEqual(CLEAN_REPORT);
+    expect(await reporting).toEqual(CLEAN_REPORT);
     expect(calls()).toBe(3);
   });
 
-  it("gives each attempt less than Node's headers limit, and gives up at the deadline", async () => {
-    const timeouts = scaleTimeouts();
-    scaleClock();
-    const { mb } = clientOver(Array.from({ length: 8 }, () => HANG));
+  it("gives each attempt less than Node's headers limit, and resends until the deadline", async () => {
+    const timeouts = fakeClock();
+    const { mb, calls } = clientOver(Array.from({ length: 8 }, () => HANG));
 
-    const error = await thrownBy(() => mb.lint.report());
+    const reporting = timedFailure(() => mb.lint.report());
+    await vi.runAllTimersAsync();
+    const { error, elapsedMs } = await reporting;
 
     expect(error).toBeInstanceOf(TimeoutError);
     assert(error instanceof TimeoutError, "expected TimeoutError");
     expect(error.message).toBe(`Request timed out after ${DEADLINE_MS}ms`);
-    expect(error.developerDetail).toEqual({
-      kind: "http",
-      method: "POST",
-      url: "https://mb.example.com/api/ee/lint",
-      timeoutMs: DEADLINE_MS,
-    });
-    const attempts = timeouts.mock.calls.map(([ms]) => ms);
-    expect(attempts[0]).toBe(ATTEMPT_MS);
-    expect(attempts.filter((ms) => ms > ATTEMPT_MS)).toEqual([]);
+    expect(error.developerDetail).toEqual({ kind: "polling", timeoutMs: DEADLINE_MS, attempts: 7 });
+    expect(calls()).toBe(7);
+    expect(timeouts()).toEqual([DEADLINE_MS, ...Array.from({ length: 7 }, () => ATTEMPT_MS)]);
+    expect(elapsedMs).toBe(DEADLINE_MS);
   });
 
-  it("keeps every attempt, a resend after a closed connection too, within the deadline", async () => {
-    scaleTimeouts();
-    scaleClock();
-    const { mb, inFlightMs } = clientOver([
-      { closedAfterMs: 280_000 },
-      ...Array.from({ length: 7 }, (): Answer => HANG),
-    ]);
+  it("ends at the deadline when the last attempt's connection closes and the transport resends it", async () => {
+    fakeClock();
+    const timeoutMs = 100_000;
+    const closedAfterMs = 50_000;
+    const { mb, calls } = clientOver([{ closedAfterMs }, HANG]);
 
-    const error = await thrownBy(() => mb.lint.report());
+    const reporting = timedFailure(() => mb.lint.report({ timeoutMs }));
+    await vi.advanceTimersByTimeAsync(closedAfterMs);
+    // The transport backs off before its resend on a timer the fake clock does not drive.
+    await vi.waitUntil(() => calls() === 2);
+    await vi.runAllTimersAsync();
+    const { error, elapsedMs } = await reporting;
 
     expect(error).toBeInstanceOf(TimeoutError);
-    expect(inFlightMs()).toBeLessThanOrEqual(DEADLINE_MS);
+    assert(error instanceof TimeoutError, "expected TimeoutError");
+    expect(error.message).toBe("Request timed out after 100000ms");
+    expect(elapsedMs).toBe(timeoutMs);
   });
 
-  it("gives a caller's timeoutMs shorter than one attempt to a single attempt", async () => {
-    const timeouts = scaleTimeouts();
-    scaleClock();
+  it("ends a caller's timeoutMs shorter than one attempt after a single attempt", async () => {
+    fakeClock();
     const { mb, calls } = clientOver(Array.from({ length: 7 }, () => HANG));
 
-    const error = await thrownBy(() => mb.lint.report({ timeoutMs: 100_000 }));
+    const reporting = timedFailure(() => mb.lint.report({ timeoutMs: 100_000 }));
+    await vi.runAllTimersAsync();
+    const { error, elapsedMs } = await reporting;
 
     expect(error).toBeInstanceOf(TimeoutError);
     assert(error instanceof TimeoutError, "expected TimeoutError");
     expect(error.message).toBe("Request timed out after 100000ms");
     expect(calls()).toBe(1);
-    expect(timeouts.mock.calls.map(([ms]) => ms)).toEqual([100_000]);
+    expect(elapsedMs).toBe(100_000);
   });
 
   it("stops without resending when the caller's signal aborts during an attempt", async () => {
