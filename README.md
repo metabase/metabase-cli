@@ -480,7 +480,7 @@ mb test run --id transform-test:34 --timeout 300000
 
 ### `mb test-suite`
 
-A test suite names transform, card and segment tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs.
+A test suite names transform, card, segment and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs.
 
 ```sh
 mb test-suite create --file suite.json
