@@ -492,10 +492,10 @@ mb db list --saved --json
 mb db list --include tables --json   # every db with its compact table map
 ```
 
-| Flag                | Description                                                                                                                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--include <which>` | Hydrate related entities. Currently only `tables` is supported (each database is returned with its compact `tables`). To map a single warehouse, prefer `db get <id> --include tables`.          |
-| `--saved`           | Include the Saved Questions virtual database in the list. The virtual db has id `-1337` and no `engine`, and its `--include tables` are the saved questions, each with a `card__<id>` string id. |
+| Flag                | Description                                                                                                                                                                                                                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--include <which>` | Hydrate related entities. Currently only `tables` is supported (each database is returned with its compact `tables`). To map a single warehouse, prefer `db get <id> --include tables`.                                                                                                                                                 |
+| `--saved`           | Include the Saved Questions virtual database in the list (Metabase v58 to v65). The virtual db has id `-1337` and no `engine`, and its `--include tables` are the saved questions, each with a `card__<id>` string id. Metabase v66 has no such database and drops the flag unread, so it is refused there before the request (exit 2). |
 
 ### `mb db get <id>`
 

@@ -52,11 +52,18 @@ export interface DatabaseSyncSchemaParams {
 }
 
 export function databaseResource(transport: Transport) {
-  /** List databases. `include` hydrates each database's tables; `saved` adds the Saved Questions virtual database. */
+  /**
+   * List databases. `include` hydrates each database's tables; `saved` adds the Saved Questions
+   * virtual database, on a server with `savedQuestionsDatabase`.
+   */
   async function list(
     params: DatabaseListParams = {},
     options: RequestOptions = {},
   ): Promise<ListResult<Database>> {
+    // A server without the virtual database drops `saved` unread and lists the real ones alone.
+    if (params.saved === true) {
+      await transport.requireFeatures(["savedQuestionsDatabase"], options);
+    }
     const { features } = await transport.server(options);
     const response = await transport.requestParsed(databaseApiList(features), "/api/database", {
       ...options,

@@ -88,6 +88,8 @@ export const FEATURE_RULES = {
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
+  // From v66 no database stands in for the saved questions.
+  savedQuestionsDatabase: { since: 58, until: 65 },
   tableListAccessFilters: { since: 59 },
   tableListTransformTargets: { since: 60 },
   tableListPublishedFilter: { since: 63 },
