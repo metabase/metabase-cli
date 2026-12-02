@@ -22,6 +22,7 @@ import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import { TestSuiteListEnvelope } from "../../packages/cli/src/commands/test-suite/list";
 import { TestSuiteRunListEnvelope } from "../../packages/cli/src/commands/test-suite/runs";
+import { listEnvelopeSchema } from "../../packages/cli/src/output/types";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
@@ -326,6 +327,55 @@ function runRecord(id: number, status: Verdict, initiatedBy: number): object {
     initiated_by: initiatedBy,
   };
 }
+
+const FullCardTestListEnvelope = listEnvelopeSchema(DATA_TEST_SCHEMAS.card);
+const ProjectedCardTestListEnvelope = listEnvelopeSchema(
+  DATA_TEST_SCHEMAS.card.pick({ id: true, expectations: true }).strip(),
+);
+
+const cardTestsSkipReason = requireServer("test › server with card tests", ["cardTests"]);
+
+describe.skipIf(cardTestsSkipReason !== null)("test e2e on a server with card tests", () => {
+  it("lists a test in full under --full, beside its type and the entity it tests", async () => {
+    const test = await createCardTest("two paid", PAID_ORDERS);
+
+    const result = await mb(["test", "list", "--type", "card", "--full", "--json"]);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(parseJson(result.stdout, FullCardTestListEnvelope)).toEqual({
+      data: [{ test_type: "card", target_id: SEEDED.ordersCardId, ...test }],
+      returned: 1,
+      offset: 0,
+      total: 1,
+      has_more: false,
+      next_offset: null,
+    });
+  });
+
+  it("reads a field the compact row leaves out under --fields", async () => {
+    const test = await createCardTest("two paid", PAID_ORDERS);
+
+    const result = await mb([
+      "test",
+      "list",
+      "--type",
+      "card",
+      "--fields",
+      "id,expectations",
+      "--json",
+    ]);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(parseJson(result.stdout, ProjectedCardTestListEnvelope)).toEqual({
+      data: [{ id: test.id, expectations: test.expectations }],
+      returned: 1,
+      offset: 0,
+      total: 1,
+      has_more: false,
+      next_offset: null,
+    });
+  });
+});
 
 describe.skipIf(testSuitesSkipReason !== null)(
   "test-suite e2e on a server with test suites",

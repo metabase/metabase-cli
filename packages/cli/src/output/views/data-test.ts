@@ -27,10 +27,12 @@ export const TestListItem = z
     name: z.string(),
     description: z.string().nullable(),
   })
-  .strict();
+  .strip();
 export type TestListItem = z.infer<typeof TestListItem>;
 
-export const testListItemView: ResourceView<TestListItem> = {
+export type ListedTest = AnyTest & Pick<TestListItem, "test_type" | "target_id">;
+
+export const testListItemView: ResourceView<ListedTest> = {
   compactPick: TestListItem,
   tableColumns: [
     { key: "test_type", label: "Type" },
