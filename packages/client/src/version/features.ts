@@ -23,6 +23,7 @@ export const FEATURE_RULES = {
   // An enterprise build takes `data-app` as a search model without the data-apps token.
   dataAppSearch: { since: 65 },
   dataAppPdfExport: { since: 66 },
+  dataAppHttpActions: { since: 66, tokenFeature: "data-apps" },
   metadataSync: { since: 66 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },
