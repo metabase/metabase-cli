@@ -15,6 +15,7 @@ export const anyTestView: ResourceView<AnyTest> = {
     { key: "id", label: "ID" },
     { key: "name", label: "Name" },
     { key: "description", label: "Description" },
+    { key: "now", label: "Now" },
   ],
 };
 
