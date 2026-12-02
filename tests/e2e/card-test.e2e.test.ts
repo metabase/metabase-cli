@@ -1,9 +1,11 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { z } from "zod";
+import type { z } from "zod";
 
+import { CardCompact } from "@metabase/client/domain/card";
 import {
   DATA_TEST_SCHEMAS,
   DataTestCompact,
+  type DataTestRunCompact,
   DataTestRunResult,
 } from "@metabase/client/domain/data-test";
 import { parseJson } from "@metabase/client/json";
@@ -12,6 +14,12 @@ import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import { TestRunListEnvelope } from "../../packages/cli/src/commands/test/runs";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
+import {
+  NO_NEGATIVE_TOTALS,
+  NO_NEGATIVE_TOTALS_TEST,
+  ORDER_TOTALS_CARD,
+  ORDER_TOTALS_INPUTS,
+} from "./card-test-fixtures";
 import { cliErrorMessage } from "./cli-error";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
@@ -19,40 +27,102 @@ import { requireServer } from "./server-gate";
 
 const skipReason = requireServer("test › card tests", ["cardTests", "dataTestRuns"]);
 
-const Created = z.object({ id: z.number().int() });
+const ALWAYS_FAILING_TEST = {
+  name: "no order at all",
+  inputs: ORDER_TOTALS_INPUTS,
+  expectations: [{ type: "empty", name: "no rows", sql: "SELECT * FROM {{output}}" }],
+};
 
-const CARD_BODY = {
-  name: "Order totals",
+// The temp tables carry generated names, so only the tables they stood in for are pinned.
+function stoodInFor(result: DataTestRunResult): string[] {
+  return Object.values(result.tables).toSorted();
+}
+
+const ORDER_COUNT_MODEL = {
+  name: "Order count",
+  type: "model",
   display: "table",
   visualization_settings: {},
   collection_id: SEEDED.defaultCollectionId,
   dataset_query: {
-    type: "native",
+    "lib/type": "mbql/query",
     database: SEEDED.warehouseDbId,
-    native: { query: "SELECT id, subtotal_cents + tax_cents AS total_cents FROM orders" },
+    stages: [
+      {
+        "lib/type": "mbql.stage/mbql",
+        "source-table": SEEDED.tables.orders,
+        aggregation: [["count", {}]],
+      },
+    ],
   },
 };
 
-const INPUTS = [
-  {
-    table: { schema: "public", name: "orders" },
-    format: "rows",
-    columns: [
-      { name: "id", cast_type: "INTEGER" },
-      { name: "subtotal_cents", cast_type: "BIGINT" },
-      { name: "tax_cents", cast_type: "BIGINT" },
-    ],
-    rows: [{ id: 1, subtotal_cents: 100, tax_cents: 10 }],
-  },
-];
+const TWO_ORDERS_TEST = {
+  name: "counts every order",
+  inputs: [
+    {
+      table: { schema: "public", name: "orders" },
+      format: "rows",
+      columns: [{ name: "id", cast_type: "INTEGER" }],
+      rows: [{ id: 1 }, { id: 2 }],
+    },
+  ],
+  expectations: [
+    {
+      type: "equals",
+      name: "two orders",
+      format: "rows",
+      columns: [{ name: "count", cast_type: "BIGINT" }],
+      rows: [{ count: 2 }],
+    },
+  ],
+};
 
-const EXPECTATIONS = [
-  {
-    type: "empty",
-    name: "no negative totals",
-    sql: "SELECT * FROM {{output}} WHERE total_cents < 0",
-  },
-];
+function nativeCard(name: string, query: string): object {
+  return {
+    ...ORDER_TOTALS_CARD,
+    name,
+    dataset_query: { ...ORDER_TOTALS_CARD.dataset_query, native: { query } },
+  };
+}
+
+function runRow(testId: number, status: "passed" | "failed"): DataTestRunCompact {
+  return {
+    id: expect.any(Number),
+    test_type: "card",
+    test_id: testId,
+    initiated_by: expect.any(Number),
+    start_time: expect.any(String),
+    end_time: expect.any(String),
+    status,
+  };
+}
+
+function listItem(
+  testId: number,
+  cardId: number,
+): z.infer<typeof TestListEnvelope>["data"][number] {
+  return {
+    test_type: "card",
+    id: testId,
+    target_id: cardId,
+    name: NO_NEGATIVE_TOTALS_TEST.name,
+    description: null,
+  };
+}
+
+const EMPTY_LIST = {
+  data: [],
+  returned: 0,
+  offset: 0,
+  total: 0,
+  has_more: false,
+  next_offset: null,
+};
+
+function runIds(page: z.infer<typeof TestRunListEnvelope>): number[] {
+  return page.data.map((run) => run.id);
+}
 
 describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
   let bootstrap: E2EBootstrap;
@@ -77,23 +147,27 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
     });
   }
 
-  async function createCard(): Promise<number> {
-    const card = await mb(["card", "create", "--json"], JSON.stringify(CARD_BODY));
+  async function createCard(body: object = ORDER_TOTALS_CARD): Promise<number> {
+    const card = await mb(["card", "create", "--json"], JSON.stringify(body));
     expect(card.exitCode, card.stderr).toBe(0);
-    return parseJson(card.stdout, Created).id;
+    return parseJson(card.stdout, CardCompact).id;
   }
 
-  async function createCardTest(cardId: number): Promise<number> {
+  async function createCardTest(
+    cardId: number,
+    body: object = NO_NEGATIVE_TOTALS_TEST,
+  ): Promise<number> {
     const test = await mb(
       ["test", "create", "--id", `card:${cardId}`, "--json"],
-      JSON.stringify({
-        name: "totals are never negative",
-        inputs: INPUTS,
-        expectations: EXPECTATIONS,
-      }),
+      JSON.stringify(body),
     );
     expect(test.exitCode, test.stderr).toBe(0);
-    return parseJson(test.stdout, Created).id;
+    return parseJson(test.stdout, DataTestCompact).id;
+  }
+
+  async function runTest(testId: number, exitCode: number): Promise<void> {
+    const run = await mb(["test", "run", "--id", `card-test:${testId}`, "--json"]);
+    expect(run.exitCode, run.stderr).toBe(exitCode);
   }
 
   it("creates a card test and lists it under its card", async () => {
@@ -104,15 +178,7 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
 
     expect(list.exitCode, list.stderr).toBe(0);
     expect(parseJson(list.stdout, TestListEnvelope)).toEqual({
-      data: [
-        {
-          test_type: "card",
-          id: testId,
-          target_id: cardId,
-          name: "totals are never negative",
-          description: null,
-        },
-      ],
+      data: [listItem(testId, cardId)],
       returned: 1,
       offset: 0,
       total: 1,
@@ -136,8 +202,8 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
       name: "totals are never negative",
       description: null,
       now: null,
-      inputs: INPUTS,
-      expectations: EXPECTATIONS,
+      inputs: ORDER_TOTALS_INPUTS,
+      expectations: NO_NEGATIVE_TOTALS,
       created_at: expect.any(String),
       updated_at: expect.any(String),
       last_run: null,
@@ -173,22 +239,114 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
       expectations: [{ name: "no negative totals", type: "empty", status: "passed" }],
       tables: expect.any(Object),
     });
+    expect(stoodInFor(parseJson(run.stdout, DataTestRunResult))).toEqual([
+      "Order totals",
+      "public.orders",
+    ]);
 
     const runs = await mb(["test", "runs", "--id", `card-test:${testId}`, "--json"]);
 
     expect(runs.exitCode, runs.stderr).toBe(0);
     expect(parseJson(runs.stdout, TestRunListEnvelope)).toEqual({
-      data: [
-        {
-          id: expect.any(Number),
-          test_type: "card",
-          test_id: testId,
-          initiated_by: expect.any(Number),
-          start_time: expect.any(String),
-          end_time: expect.any(String),
-          status: "passed",
-        },
-      ],
+      data: [runRow(testId, "passed")],
+      returned: 1,
+      offset: 0,
+      limit: 20,
+      total: 1,
+      has_more: false,
+      next_offset: null,
+    });
+  });
+
+  it("pages through a test's runs newest first, resuming from next_offset", async () => {
+    const cardId = await createCard();
+    const testId = await createCardTest(cardId);
+    await runTest(testId, 0);
+    await runTest(testId, 0);
+
+    const first = await mb([
+      "test",
+      "runs",
+      "--id",
+      `card-test:${testId}`,
+      "--limit",
+      "1",
+      "--json",
+    ]);
+
+    expect(first.exitCode, first.stderr).toBe(0);
+    const firstPage = parseJson(first.stdout, TestRunListEnvelope);
+    expect(firstPage).toEqual({
+      data: [runRow(testId, "passed")],
+      returned: 1,
+      offset: 0,
+      limit: 1,
+      total: 2,
+      has_more: true,
+      next_offset: 1,
+    });
+
+    const second = await mb([
+      "test",
+      "runs",
+      "--id",
+      `card-test:${testId}`,
+      "--limit",
+      "1",
+      "--offset",
+      "1",
+      "--json",
+    ]);
+
+    expect(second.exitCode, second.stderr).toBe(0);
+    const secondPage = parseJson(second.stdout, TestRunListEnvelope);
+    expect(secondPage).toEqual({
+      data: [runRow(testId, "passed")],
+      returned: 1,
+      offset: 1,
+      limit: 1,
+      total: 2,
+      has_more: false,
+      next_offset: null,
+    });
+    const ids = [...runIds(firstPage), ...runIds(secondPage)];
+    expect(new Set(ids).size).toBe(2);
+    expect(ids).toEqual(ids.toSorted((a, b) => b - a));
+  });
+
+  it("lists the runs of every card test with --type, and only those in a state with --statuses", async () => {
+    const cardId = await createCard();
+    const passingId = await createCardTest(cardId);
+    const failingId = await createCardTest(cardId, ALWAYS_FAILING_TEST);
+    await runTest(passingId, 0);
+    await runTest(failingId, 1);
+
+    const all = await mb(["test", "runs", "--type", "card", "--json"]);
+
+    expect(all.exitCode, all.stderr).toBe(0);
+    expect(parseJson(all.stdout, TestRunListEnvelope)).toEqual({
+      data: [runRow(failingId, "failed"), runRow(passingId, "passed")],
+      returned: 2,
+      offset: 0,
+      limit: 20,
+      total: 2,
+      has_more: false,
+      next_offset: null,
+    });
+
+    const failed = await mb([
+      "test",
+      "runs",
+      "--type",
+      "card",
+      "--statuses",
+      "failed,error",
+      "--json",
+    ]);
+
+    expect(failed.exitCode, failed.stderr).toBe(0);
+    expect(parseJson(failed.stdout, TestRunListEnvelope)).toEqual({
+      data: [runRow(failingId, "failed")],
       returned: 1,
       offset: 0,
       limit: 20,
@@ -200,16 +358,7 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
 
   it("exits 1 when an expectation fails, naming the test", async () => {
     const cardId = await createCard();
-    const test = await mb(
-      ["test", "create", "--id", `card:${cardId}`, "--json"],
-      JSON.stringify({
-        name: "no order at all",
-        inputs: INPUTS,
-        expectations: [{ type: "empty", name: "no rows", sql: "SELECT * FROM {{output}}" }],
-      }),
-    );
-    expect(test.exitCode, test.stderr).toBe(0);
-    const testId = parseJson(test.stdout, Created).id;
+    const testId = await createCardTest(cardId, ALWAYS_FAILING_TEST);
 
     const run = await mb(["test", "run", "--id", `card-test:${testId}`]);
 
@@ -234,5 +383,168 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
 
     expect(get.exitCode).toBe(1);
     expect(cliErrorMessage(get.stderr)).toBe(`Not found: GET /api/ee/card-test/${testId}.`);
+  });
+  it("tests a model built with the query builder, naming its result by the column the query names", async () => {
+    const cardId = await createCard(ORDER_COUNT_MODEL);
+    const testId = await createCardTest(cardId, TWO_ORDERS_TEST);
+
+    const run = await mb(["test", "run", "--id", `card-test:${testId}`, "--json"]);
+
+    expect(run.exitCode, run.stderr).toBe(0);
+    const result = parseJson(run.stdout, DataTestRunResult);
+    expect(result).toEqual({
+      status: "passed",
+      expectations: [
+        {
+          name: "two orders",
+          type: "equals",
+          status: "passed",
+          columns: [{ name: "count", database_type: "int8" }],
+          "row-counts": { actual: 1, expected: 1 },
+          "extra-rows": [],
+          "missing-rows": [],
+          "cell-mismatches": [],
+          truncated: 0,
+        },
+      ],
+      tables: expect.any(Object),
+    });
+    expect(stoodInFor(result)).toEqual(["Order count", "public.orders"]);
+  });
+
+  it.each([
+    [
+      "a table the card reads has no input",
+      { ...NO_NEGATIVE_TOTALS_TEST, inputs: [] },
+      "The query under test reads table(s) with no declared test input: orders. Add an input for each.",
+    ],
+    [
+      "a rows input lacks a column the card reads",
+      {
+        ...NO_NEGATIVE_TOTALS_TEST,
+        inputs: [
+          {
+            table: { schema: "public", name: "orders" },
+            format: "rows",
+            columns: [
+              { name: "id", cast_type: "INTEGER" },
+              { name: "subtotal_cents", cast_type: "BIGINT" },
+            ],
+            rows: [{ id: 1, subtotal_cents: 100 }],
+          },
+        ],
+      },
+      "Test input(s) lack column(s) that the query under test reads: public.orders: tax_cents. Declare each in the input for its table, spelled as the table spells it.",
+    ],
+    [
+      "expectation SQL writes a placeholder other than {{output}}",
+      {
+        ...NO_NEGATIVE_TOTALS_TEST,
+        expectations: [{ type: "empty", name: "e", sql: "SELECT * FROM {{orders}}" }],
+      },
+      'Expectation "e" uses placeholders a test does not know: {{orders}}. Write {{output}} for the output of the query under test.',
+    ],
+  ])("refuses to create a card test when %s, saving nothing", async (_case, body, message) => {
+    const cardId = await createCard();
+
+    const create = await mb(
+      ["test", "create", "--id", `card:${cardId}`, "--json"],
+      JSON.stringify(body),
+    );
+
+    expect(create.exitCode).toBe(1);
+    expect(cliErrorMessage(create.stderr)).toBe(message);
+    const list = await mb(["test", "list", "--id", `card:${cardId}`, "--json"]);
+    expect(list.exitCode, list.stderr).toBe(0);
+    expect(parseJson(list.stdout, TestListEnvelope)).toEqual(EMPTY_LIST);
+  });
+
+  it("refuses to test a card with a parameter that needs a value and has no default", async () => {
+    const tagId = "6f1d0a8e-2c4b-4e7a-9f3d-0b1c2d3e4f50";
+    const cardId = await createCard({
+      ...ORDER_TOTALS_CARD,
+      name: "Order total by id",
+      dataset_query: {
+        type: "native",
+        database: SEEDED.warehouseDbId,
+        native: {
+          query:
+            "SELECT id, subtotal_cents + tax_cents AS total_cents FROM orders WHERE id = {{oid}}",
+          "template-tags": {
+            oid: { id: tagId, name: "oid", "display-name": "Oid", type: "number", required: true },
+          },
+        },
+      },
+      parameters: [
+        {
+          id: tagId,
+          type: "number/=",
+          target: ["variable", ["template-tag", "oid"]],
+          name: "Oid",
+          slug: "oid",
+          required: true,
+        },
+      ],
+    });
+
+    const create = await mb(
+      ["test", "create", "--id", `card:${cardId}`, "--json"],
+      JSON.stringify(NO_NEGATIVE_TOTALS_TEST),
+    );
+
+    expect(create.exitCode).toBe(1);
+    expect(cliErrorMessage(create.stderr)).toBe(
+      "This card's query has a parameter that needs a value and has no default: oid. Card tests cannot set parameter values.",
+    );
+  });
+
+  it("refuses a run of a card whose result has two columns of one name", async () => {
+    const cardId = await createCard(
+      nativeCard("Order ids twice", "SELECT id, subtotal_cents + tax_cents AS id FROM orders"),
+    );
+    const testId = await createCardTest(cardId, {
+      ...NO_NEGATIVE_TOTALS_TEST,
+      expectations: [
+        { type: "empty", name: "no rows", sql: "SELECT * FROM {{output}} WHERE 1 = 0" },
+      ],
+    });
+
+    const run = await mb(["test", "run", "--id", `card-test:${testId}`, "--json"]);
+
+    expect(run.exitCode).toBe(1);
+    expect(cliErrorMessage(run.stderr)).toBe(
+      "The output of the query under test has more than one column named: id. A run stores the output in a table, which cannot hold two columns of one name.",
+    );
+  });
+
+  it("hides an archived card's tests unless --include-archived, and refuses to run them", async () => {
+    const cardId = await createCard();
+    const testId = await createCardTest(cardId);
+    const archived = await mb(["card", "archive", String(cardId), "--json"]);
+    expect(archived.exitCode, archived.stderr).toBe(0);
+
+    const hidden = await mb(["test", "list", "--id", `card:${cardId}`, "--json"]);
+    const included = await mb([
+      "test",
+      "list",
+      "--id",
+      `card:${cardId}`,
+      "--include-archived",
+      "--json",
+    ]);
+    const run = await mb(["test", "run", "--id", `card-test:${testId}`, "--json"]);
+
+    expect([hidden.exitCode, included.exitCode]).toEqual([0, 0]);
+    expect(parseJson(hidden.stdout, TestListEnvelope)).toEqual(EMPTY_LIST);
+    expect(parseJson(included.stdout, TestListEnvelope)).toEqual({
+      data: [listItem(testId, cardId)],
+      returned: 1,
+      offset: 0,
+      total: 1,
+      has_more: false,
+      next_offset: null,
+    });
+    expect(run.exitCode).toBe(1);
+    expect(cliErrorMessage(run.stderr)).toBe("The card is archived. Restore it to test it.");
   });
 });

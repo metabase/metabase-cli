@@ -1,15 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { DataTestRunResult } from "@metabase/client/domain/data-test";
+import { Card, CardCompact } from "@metabase/client/domain/card";
+import { DataTestCompact, DataTestRunResult } from "@metabase/client/domain/data-test";
 import { parseJson } from "@metabase/client/json";
 
 import { CiEvent } from "../../packages/cli/src/core/ci-events";
 import { type TempGitRepo, createTempGitRepo } from "../../packages/cli/src/runtime/temp-git-repo";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
+import { NO_NEGATIVE_TOTALS_TEST, ORDER_TOTALS_CARD } from "./card-test-fixtures";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
@@ -440,52 +442,28 @@ describe.skipIf(cardUnitSkipReason !== null)("ci e2e › unit stage › card tes
     });
   }
 
-  it("runs the card test of a card the branch changed, as a card-test check", async () => {
-    const card = await mb(
-      ["card", "create", "--json"],
-      JSON.stringify({
-        name: "Order totals",
-        display: "table",
-        visualization_settings: {},
-        collection_id: SEEDED.defaultCollectionId,
-        dataset_query: {
-          type: "native",
-          database: SEEDED.warehouseDbId,
-          native: { query: "SELECT id, subtotal_cents + tax_cents AS total_cents FROM orders" },
-        },
-      }),
-    );
+  interface TestedCardBranch {
+    cardId: number;
+    entityId: string;
+    testId: string;
+    base: string;
+    head: string;
+  }
+
+  // Commits a branch carrying a new card and its test, both already on the instance.
+  async function testedCardBranch(): Promise<TestedCardBranch> {
+    const card = await mb(["card", "create", "--json"], JSON.stringify(ORDER_TOTALS_CARD));
     expect(card.exitCode, card.stderr).toBe(0);
-    const cardId = parseJson(card.stdout, Created).id;
+    const cardId = parseJson(card.stdout, CardCompact).id;
     const full = await mb(["card", "get", String(cardId), "--full", "--json"]);
-    const entityId = parseJson(full.stdout, WithEntityId).entity_id;
+    const entityId = parseJson(full.stdout, Card).entity_id;
+    assert(entityId !== null, "expected the card to carry an entity_id");
     const test = await mb(
       ["test", "create", "--id", `card:${cardId}`, "--json"],
-      JSON.stringify({
-        name: "totals are never negative",
-        inputs: [
-          {
-            table: { schema: "public", name: "orders" },
-            format: "rows",
-            columns: [
-              { name: "id", cast_type: "INTEGER" },
-              { name: "subtotal_cents", cast_type: "BIGINT" },
-              { name: "tax_cents", cast_type: "BIGINT" },
-            ],
-            rows: [{ id: 1, subtotal_cents: 100, tax_cents: 10 }],
-          },
-        ],
-        expectations: [
-          {
-            type: "empty",
-            name: "no negative totals",
-            sql: "SELECT * FROM {{output}} WHERE total_cents < 0",
-          },
-        ],
-      }),
+      JSON.stringify(NO_NEGATIVE_TOTALS_TEST),
     );
     expect(test.exitCode, test.stderr).toBe(0);
-    const testId = String(parseJson(test.stdout, Created).id);
+    const testId = String(parseJson(test.stdout, DataTestCompact).id);
     const base = await repo.git("rev-parse", "HEAD");
     await repo.git("checkout", "-q", "-b", "feature");
     await repo.put(
@@ -497,6 +475,11 @@ describe.skipIf(cardUnitSkipReason !== null)("ci e2e › unit stage › card tes
       `entity_id: bRvM7DLesF1fOV4kRHidq\ncard_id: ${entityId}\nexpectations:\n- name: no negative totals\n  type: empty\nserdes/meta:\n- model: CardTest\n`,
     );
     const head = await repo.commitAll("add card and its test");
+    return { cardId, entityId, testId, base, head };
+  }
+
+  it("runs the card test of a card the branch changed, as a card-test check", async () => {
+    const { entityId, testId, base, head } = await testedCardBranch();
 
     const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
 
@@ -544,5 +527,94 @@ describe.skipIf(cardUnitSkipReason !== null)("ci e2e › unit stage › card tes
         0,
       ),
     );
+  });
+  function unitEvents(stdout: string): unknown[] {
+    return stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => parseJson(line, CiEvent))
+      .filter((event) => "stage" in event && event.stage === "unit");
+  }
+
+  it("refuses a tested card the instance holds archived, naming the remedy rather than a load", async () => {
+    const { cardId, entityId } = await testedCardBranch();
+    const archived = await mb(["card", "archive", String(cardId), "--json"]);
+    expect(archived.exitCode, archived.stderr).toBe(0);
+
+    const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
+
+    expect(result.exitCode).toBe(1);
+    expect(unitEvents(result.stdout)).toEqual([
+      { ...ANY_ENVELOPE, type: "stage.start", stage: "unit" },
+      {
+        ...ANY_ENVELOPE,
+        type: "check.result",
+        stage: "unit",
+        check: { kind: "card-test", id: entityId, label: "Order totals" },
+        verdict: "refused",
+        warnings: [],
+        ms: expect.any(Number),
+        detail: {
+          error_code: "ci.entity-archived",
+          message:
+            "the branch has a test for this entity, but the entity is archived on the Metabase instance, and Metabase runs no test of an archived entity; unarchive it, or delete its tests",
+        },
+      },
+      {
+        ...ANY_ENVELOPE,
+        type: "stage.end",
+        stage: "unit",
+        status: "errored",
+        stopped: null,
+        skipped: null,
+      },
+    ]);
+  });
+
+  it("fails the test of a card the branch leaves answering two columns of one name", async () => {
+    const { cardId, testId } = await testedCardBranch();
+    const broken = await mb(
+      ["card", "update", String(cardId), "--json"],
+      JSON.stringify({
+        dataset_query: {
+          ...ORDER_TOTALS_CARD.dataset_query,
+          native: { query: "SELECT id, subtotal_cents + tax_cents AS id FROM orders" },
+        },
+      }),
+    );
+    expect(broken.exitCode, broken.stderr).toBe(0);
+
+    const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
+
+    expect(result.exitCode).toBe(1);
+    expect(unitEvents(result.stdout)).toEqual([
+      { ...ANY_ENVELOPE, type: "stage.start", stage: "unit" },
+      {
+        ...ANY_ENVELOPE,
+        type: "check.result",
+        stage: "unit",
+        check: { kind: "card-test", id: testId, label: "Order totals: totals are never negative" },
+        verdict: "failed",
+        warnings: [],
+        ms: expect.any(Number),
+        detail: {
+          error_code: "card-test.duplicate-output-columns",
+          message:
+            "The output of the query under test has more than one column named: id. A run stores the output in a table, which cannot hold two columns of one name.",
+          tables: null,
+          table_columns: null,
+          columns: ["id"],
+          placeholders: null,
+        },
+      },
+      {
+        ...ANY_ENVELOPE,
+        type: "stage.end",
+        stage: "unit",
+        status: "failed",
+        stopped: null,
+        skipped: null,
+      },
+    ]);
   });
 });
