@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.5.0
+
+- `KNOWN_RANGE` reaches 66, so a newer server reads as 67.
+
 ## 0.4.1
 
 - `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` copy the warehouse metadata of a Database from one Metabase, the sender, to a Database of another that has no Tables, the receiver. The caller carries each message between the two and repeats `request`, `changes` and `apply` while `apply` answers a `next` cursor, keeping the receiving Database from syncing until the last answer is applied. The cursor and every key the client does not know pass through unchanged, since the receiver reads each entry itself. Each call needs a superuser and the `metadataSync` feature, which holds from Metabase 66.
