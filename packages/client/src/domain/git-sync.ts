@@ -256,6 +256,7 @@ const SyncRowV66 = z.object({
   card: InCollectionV66,
   transform: InCollectionV66,
   table: NamedInCollectionV66,
+  segment: z.object({ table: NamedInCollectionV66 }).nullable().optional(),
   field: z
     .object({
       name: z.string().nullable().optional(),
@@ -282,6 +283,9 @@ function rowCollectionV66(model: string, id: number, row: SyncRowV66): Collectio
   }
   if (model === "transformtest") {
     return row.transform?.collection;
+  }
+  if (model === "segmenttest") {
+    return row.segment?.table?.collection;
   }
   if (model === "segment" || model === "measure") {
     return row.table?.collection;
