@@ -1,6 +1,10 @@
 import { assert, describe, expect, it } from "vitest";
+import { z, ZodError } from "zod";
+
+import type { DataTestType } from "../domain/data-test";
 
 import { createClient } from "../client";
+import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
   captureFetch,
@@ -53,6 +57,12 @@ const LICENSED_65 = createServerProfile({
   tokenFeatures: { "transforms-testing": true },
 });
 
+const JSON_READ_HEADERS = {
+  accept: "application/json",
+  "user-agent": TEST_USER_AGENT,
+  "x-api-key": "mb_wire_test_key",
+};
+
 function clientOver(responses: FetchScript, server: ServerProfile = SERVER) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
@@ -79,11 +89,13 @@ describe("data-test-run resource wire requests", () => {
     });
 
     expect(page).toEqual({ data: [RUN], total: 11 });
-    expect(capture.calls.map((call) => [call.method, call.url])).toEqual([
-      [
-        "GET",
-        "https://mb.example.com/metabase/api/ee/data-test-run?test-type=card&test-id=12&statuses=failed&statuses=error&start-time=past7days&limit=5&offset=10",
-      ],
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/ee/data-test-run?test-type=card&test-id=12&statuses=failed&statuses=error&start-time=past7days&limit=5&offset=10",
+        method: "GET",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
     ]);
   });
 
@@ -93,8 +105,13 @@ describe("data-test-run resource wire requests", () => {
     ]);
 
     expect(await mb.dataTestRun.list({ "test-type": "card" })).toEqual({ data: [], total: 0 });
-    expect(capture.calls.map((call) => call.url)).toEqual([
-      "https://mb.example.com/metabase/api/ee/data-test-run?test-type=card",
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/ee/data-test-run?test-type=card",
+        method: "GET",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
     ]);
   });
 
@@ -113,5 +130,34 @@ describe("data-test-run resource wire requests", () => {
       tokenFeature: "transforms-testing",
       serverVersion: "v1.65.0",
     });
+  });
+
+  it("leaves a rejected test type as the server's own answer when the server has the type's feature", async () => {
+    const { mb } = clientOver([
+      jsonResponse(
+        { "specific-errors": { "test-type": ["should be either transform, card or segment"] } },
+        400,
+      ),
+      probeResponse(SERVER),
+    ]);
+
+    const error = await thrownBy(() => mb.dataTestRun.list({ "test-type": "measure" }));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.status, error.specificFieldErrors]).toEqual([
+      400,
+      { "test-type": "should be either transform, card or segment" },
+    ]);
+  });
+
+  it("refuses a test type outside the vocabulary before sending, as every data test method does", async () => {
+    const { mb, capture } = clientOver([]);
+    const unchecked = z.custom<DataTestType>(() => true).parse("dashboard");
+
+    const error = await thrownBy(() => mb.dataTestRun.list({ "test-type": unchecked }));
+
+    assert(error instanceof ZodError, "expected ZodError");
+    expect(error.issues.map((issue) => issue.code)).toEqual(["invalid_value"]);
+    expect(capture.calls).toEqual([]);
   });
 });

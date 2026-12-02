@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DataTestRun, type DataTestRunStatus, type DataTestType } from "../domain/data-test";
+import { DataTestRun, type DataTestRunStatus, DataTestType } from "../domain/data-test";
 import type { RequestOptions, Transport } from "../http/transport";
 import { explainer } from "../version/refusal";
 
@@ -13,10 +13,7 @@ const DataTestRunPageWire = z
   })
   .loose();
 
-export interface DataTestRunPage {
-  data: DataTestRun[];
-  total: number;
-}
+export type DataTestRunPage = Pick<z.infer<typeof DataTestRunPageWire>, "data" | "total">;
 
 export interface DataTestRunListParams {
   "test-type": DataTestType;
@@ -41,7 +38,7 @@ export function dataTestRunResource(transport: Transport) {
   ): Promise<DataTestRunPage> {
     const page = await transport.requestParsed(DataTestRunPageWire, DATA_TEST_RUN_PATH, {
       ...options,
-      query: { ...params },
+      query: { ...params, "test-type": DataTestType.parse(params["test-type"]) },
     });
     return { data: page.data, total: page.total };
   }
