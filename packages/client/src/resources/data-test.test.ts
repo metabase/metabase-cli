@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { createClient } from "../client";
+import { createClient, type MetabaseClient } from "../client";
 import {
   DATA_TEST_TYPES,
   type DataTestDefinition,
@@ -119,6 +119,16 @@ const LICENSED_64 = createServerProfile({
   tokenFeatures: { "transforms-testing": true },
 });
 
+const LICENSED_66 = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { "transforms-testing": true },
+});
+
+const NOW = "2026-10-13T00:00:00Z";
+
 function clientOver(responses: FetchScript, server: ServerProfile = SERVER) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
@@ -133,7 +143,71 @@ describe("data-test resource wire requests for a transform test", () => {
   it("reports no total for the listing, which the server does not count", async () => {
     const { mb } = clientOver([jsonResponse([TEST])]);
 
-    expect(await mb.dataTest.list("transform")).toEqual({ data: [TEST], total: null });
+    expect(await mb.dataTest.list("transform")).toEqual({
+      data: [{ ...TEST, now: null }],
+      total: null,
+    });
+  });
+
+  it("reads a test as on the real clock from a server that fixes none", async () => {
+    const { mb } = clientOver([jsonResponse(TEST)]);
+
+    expect(await mb.dataTest.get("transform", 12)).toEqual({ ...TEST, now: null });
+  });
+
+  it("sends the fixed clock a definition carries", async () => {
+    const definition = { ...DEFINITION, now: NOW };
+    const { mb, capture } = clientOver(
+      [probeResponse(LICENSED_66), jsonResponse({ ...TEST, now: NOW })],
+      LICENSED_66,
+    );
+
+    await mb.dataTest.create("transform", 7, definition);
+
+    expect(capture.calls.map(({ url, body }) => ({ url, body }))).toEqual([
+      { url: `https://mb.example.com/metabase${PROBE_PATH}`, body: null },
+      {
+        url: "https://mb.example.com/metabase/api/ee/transform-test",
+        body: JSON.stringify({ ...definition, transform_id: 7 }),
+      },
+    ]);
+  });
+
+  it.each([
+    ["an update", (mb: MetabaseClient) => mb.dataTest.update("transform", 12, { now: NOW })],
+    [
+      "a create",
+      (mb: MetabaseClient) => mb.dataTest.create("transform", 7, { ...DEFINITION, now: NOW }),
+    ],
+  ] as const)(
+    "refuses `now` on %s before sending to a server that fixes no clock, which would drop it",
+    async (_, write) => {
+      const { mb, capture } = clientOver([probeResponse(SERVER)]);
+
+      const error = await thrownBy(() => write(mb));
+
+      assert(error instanceof CapabilityError, "expected CapabilityError");
+      expect(error.developerDetail).toEqual({
+        reason: "version-too-old",
+        detail:
+          "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
+        feature: "dataTestFixedClock",
+        since: 66,
+        tokenFeature: "transforms-testing",
+        serverVersion: "v1.65.0",
+      });
+      expect(capture.calls.map((call) => call.url)).toEqual([
+        `https://mb.example.com/metabase${PROBE_PATH}`,
+      ]);
+    },
+  );
+
+  it("sends a null `now` to a server that fixes no clock, where the test is on the real clock already", async () => {
+    const { mb, capture } = clientOver([jsonResponse(TEST)]);
+
+    await mb.dataTest.update("transform", 12, { now: null });
+
+    expect(capture.calls.map((call) => call.body)).toEqual(['{"now":null}']);
   });
 
   it("sends the get request", async () => {
@@ -291,7 +365,7 @@ describe("data-test resource wire requests for a transform test", () => {
 
 describe.each(DATA_TEST_TYPES)("data-test resource wire requests for a %s test", (type) => {
   const { transform_id: _transformId, ...shared } = TEST;
-  const stored = { ...shared, [`${type}_id`]: 7, parameters: {} };
+  const stored = { ...shared, [`${type}_id`]: 7, parameters: {}, now: null };
   const base = `https://mb.example.com/metabase/api/ee/${type}-test`;
 
   it("lists the tests of one entity under the type's own filter", async () => {
@@ -428,6 +502,27 @@ describe.each(["card", "segment", "measure", "action"] as const)(
       expect(capture.calls.map((call) => call.url)).toEqual([
         `https://mb.example.com/metabase/api/ee/${type}-test/12`,
         `https://mb.example.com/metabase${PROBE_PATH}`,
+      ]);
+    });
+  },
+);
+
+describe.each(["segment", "measure", "action"] as const)(
+  "data-test resource fixed clock of a %s test, which every server with the type fixes",
+  (type) => {
+    const { transform_id: _transformId, ...shared } = TEST;
+    const stored = { ...shared, [`${type}_id`]: 7, parameters: {}, now: NOW };
+
+    it("sends `now` with no check beyond the type's own", async () => {
+      const { mb, capture } = clientOver([jsonResponse(stored)], LICENSED_66);
+
+      await mb.dataTest.update(type, 12, { now: NOW });
+
+      expect(capture.calls.map(({ url, body }) => ({ url, body }))).toEqual([
+        {
+          url: `https://mb.example.com/metabase/api/ee/${type}-test/12`,
+          body: JSON.stringify({ now: NOW }),
+        },
       ]);
     });
   },

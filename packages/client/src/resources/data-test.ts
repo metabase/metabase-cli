@@ -10,6 +10,7 @@ import {
 } from "../domain/data-test";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
+import type { FeatureName } from "../version/features";
 import { explainer, type ParameterRequirement } from "../version/refusal";
 
 const SCHEMAS: { [T in DataTestType]: z.ZodType<DataTest<T>> } = DATA_TEST_SCHEMAS;
@@ -28,6 +29,20 @@ function typeRequirements(type: DataTestType): readonly ParameterRequirement[] {
   return TYPE_REQUIREMENTS[DataTestType.parse(type)];
 }
 
+// What a server needs to fix the clock of each type's tests, beyond serving the type: nothing where
+// every server with the type fixes its clock.
+const FIXED_CLOCK_FEATURES: Record<DataTestType, readonly FeatureName[]> = {
+  transform: ["dataTestFixedClock"],
+  card: [],
+  segment: [],
+  measure: [],
+  action: [],
+};
+
+function fixesClock(body: object): boolean {
+  return "now" in body && body.now !== undefined && body.now !== null;
+}
+
 // A caller outside TypeScript can pass any string as the type, and it lands in the path.
 function testsPath(type: DataTestType): string {
   return `/api/ee/${DataTestType.parse(type)}-test`;
@@ -41,6 +56,17 @@ export interface DataTestListParams {
 // `encodeURIComponent`.
 export function dataTestResource(transport: Transport) {
   const { explain } = explainer(transport, "dataTest");
+
+  // A server that fixes no clock drops `now` unread and saves the test on the real clock.
+  async function requireFixedClock(
+    type: DataTestType,
+    body: object,
+    options: RequestOptions,
+  ): Promise<void> {
+    if (fixesClock(body)) {
+      await transport.requireFeatures(FIXED_CLOCK_FEATURES[DataTestType.parse(type)], options);
+    }
+  }
 
   /**
    * List the tests of one type the caller can read, optionally only those of one entity. The tests of
@@ -83,6 +109,7 @@ export function dataTestResource(transport: Transport) {
     definition: DataTestDefinition<T>,
     options: RequestOptions = {},
   ): Promise<DataTest<T>> {
+    await requireFixedClock(type, definition, options);
     return transport.requestParsed(SCHEMAS[type], testsPath(type), {
       ...options,
       method: "POST",
@@ -100,6 +127,7 @@ export function dataTestResource(transport: Transport) {
     patch: DataTestPatch<T>,
     options: RequestOptions = {},
   ): Promise<DataTest<T>> {
+    await requireFixedClock(type, patch, options);
     return transport.requestParsed(SCHEMAS[type], `${testsPath(type)}/${id}`, {
       ...options,
       method: "PUT",

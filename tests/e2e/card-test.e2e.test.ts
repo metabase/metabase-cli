@@ -20,12 +20,19 @@ import {
   ORDER_TOTALS_CARD,
   ORDER_TOTALS_INPUTS,
 } from "./card-test-fixtures";
-import { cliErrorMessage } from "./cli-error";
+import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
 import { requireServer } from "./server-gate";
 
+const FIXED_NOW = "2026-10-13T00:00:00Z";
+
 const skipReason = requireServer("test › card tests", ["cardTests", "dataTestRuns"]);
+
+const fixedClockSkipReason = requireServer("test › card tests › now", [
+  "cardTests",
+  "dataTestFixedClock",
+]);
 
 const ALWAYS_FAILING_TEST = {
   name: "no order at all",
@@ -224,6 +231,57 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
       id: testId,
       name: "renamed",
       description: "pins the sign of the total",
+      now: null,
+    });
+  });
+
+  describe.skipIf(fixedClockSkipReason !== null)("now", () => {
+    it("saves the fixed clock of a test of a card built without SQL, and shows it in get", async () => {
+      const cardId = await createCard(ORDER_COUNT_MODEL);
+      const testId = await createCardTest(cardId, { ...TWO_ORDERS_TEST, now: FIXED_NOW });
+
+      const get = await mb(["test", "get", "--id", `card-test:${testId}`, "--json"]);
+
+      expect(get.exitCode, get.stderr).toBe(0);
+      expect(parseJson(get.stdout, DataTestCompact)).toEqual({
+        id: testId,
+        name: "counts every order",
+        description: null,
+        now: FIXED_NOW,
+      });
+    });
+
+    it("puts a test back on the real clock when an update sends a null `now`", async () => {
+      const cardId = await createCard(ORDER_COUNT_MODEL);
+      const testId = await createCardTest(cardId, { ...TWO_ORDERS_TEST, now: FIXED_NOW });
+
+      const update = await mb(
+        ["test", "update", "--id", `card-test:${testId}`, "--json"],
+        JSON.stringify({ now: null }),
+      );
+
+      expect(update.exitCode, update.stderr).toBe(0);
+      expect(parseJson(update.stdout, DataTestCompact)).toEqual({
+        id: testId,
+        name: "counts every order",
+        description: null,
+        now: null,
+      });
+    });
+
+    it("passes on the server's refusal of `now` on a card written in SQL", async () => {
+      const cardId = await createCard();
+
+      const created = await mb(
+        ["test", "create", "--id", `card:${cardId}`, "--json"],
+        JSON.stringify({ ...NO_NEGATIVE_TOTALS_TEST, now: FIXED_NOW }),
+      );
+
+      expect(created.exitCode).toBe(1);
+      expect(cliErrorCategory(created.stderr)).toBe("http");
+      expect(cliErrorMessage(created.stderr)).toBe(
+        "This test cannot set `now`: its query is written in SQL, or built on a question written in SQL, and `now` does not change the current time inside SQL. Remove `now`, or test a query built without SQL.",
+      );
     });
   });
 
