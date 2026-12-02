@@ -200,6 +200,7 @@ const dataTestFields = {
   creator_id: z.number().int(),
   name: z.string(),
   description: z.string().nullable(),
+  now: z.string().nullable().default(null),
   inputs: z.array(DataTestInput),
   expectations: z.array(DataTestExpectation),
   created_at: z.string(),
@@ -238,14 +239,15 @@ export function testedEntityId<T extends DataTestType>(type: T, test: DataTest<T
 
 export const DataTestCompact = z
   .object(dataTestFields)
-  .pick({ id: true, name: true, description: true })
+  .pick({ id: true, name: true, description: true, now: true })
   .strip();
 export type DataTestCompact = z.infer<typeof DataTestCompact>;
 
 /**
  * A test as a client writes it, without the entity it tests. `now` is the moment the entity reads as
- * the current time when a run compiles it; without it, the entity reads the real clock. The server
- * closes this map, so an unrecognized key is a 400 there.
+ * the current time when a run compiles it, an ISO-8601 date-time with an offset; without it, the
+ * entity reads the real clock. The server drops a key it does not declare, so the map is closed
+ * here: a misspelt key is refused rather than lost.
  */
 export const DataTestDefinition = z
   .object({

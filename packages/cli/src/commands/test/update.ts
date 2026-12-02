@@ -11,7 +11,7 @@ import { refuseForeignFields, TestPatch } from "./body";
 export default defineMetabaseCommand({
   meta: { name: "update", description: "Update a data test from JSON" },
   details:
-    "Only the fields the body carries are patched; `inputs` and `expectations` replace what is stored.",
+    "Only the fields the body carries are patched; `inputs` and `expectations` replace what is stored; a null `now` puts the test back on the real clock.",
   requires: ["dataTest.update"],
   args: {
     ...outputFlags,
