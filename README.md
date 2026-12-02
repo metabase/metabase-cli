@@ -1261,7 +1261,7 @@ TAG=$(mb data-app sdk-version --format text) && npm install "@metabase/embedding
 
 ### `mb data-app generate-schema <slug>`
 
-Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs.
+Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, the Library's metrics, by this instance's IDs, and the parameters and result of the HTTP actions the app's `data_app.yaml` lists in `allowed_actions`.
 
 ```sh
 mb data-app generate-schema sales-overview
