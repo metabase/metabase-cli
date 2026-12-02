@@ -224,3 +224,32 @@ export const NotificationUpdateInput = z
   })
   .loose();
 export type NotificationUpdateInput = z.infer<typeof NotificationUpdateInput>;
+
+export const NotificationSendStatus = z.enum(["sent", "skipped"]);
+export type NotificationSendStatus = z.infer<typeof NotificationSendStatus>;
+
+// A send is `skipped` when the alert's card is archived or its send condition does not hold, with
+// the server's reason, in the server's language, in `skip_reason`, which is `null` otherwise. Both are `null` on a server without
+// `notificationSendOutcome`, which answers a send with no body, so there a skipped send cannot be
+// told from one that went out.
+export const NotificationSendOutcome = z
+  .object({
+    status: NotificationSendStatus.nullable(),
+    skip_reason: z.string().nullable(),
+  })
+  .loose();
+export type NotificationSendOutcome = z.infer<typeof NotificationSendOutcome>;
+
+const NotificationSendOutcomeWireV66 = z.object({
+  status: NotificationSendStatus,
+  skip_reason: z.string().nullable().optional(),
+});
+
+function fromSendOutcomeWireV66(
+  wire: z.infer<typeof NotificationSendOutcomeWireV66>,
+): NotificationSendOutcome {
+  return { status: wire.status, skip_reason: wire.skip_reason ?? null };
+}
+
+export const notificationSendOutcomeReader: z.ZodType<NotificationSendOutcome> =
+  NotificationSendOutcomeWireV66.transform(fromSendOutcomeWireV66);

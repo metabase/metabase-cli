@@ -1838,7 +1838,7 @@ mb alert update 9 --body '{"active":true}'
 
 ### `mb alert send <id>`
 
-Send an alert now, off-schedule. Delivers to every handler, ignoring the send condition. The channel must be configured on the server (email needs SMTP set up).
+Send an alert now, off-schedule. Delivers to every handler, ignoring the schedule; the server still skips the delivery when the alert's card is archived or the send condition does not hold. The output's `status` is `sent` or `skipped`, with the server's `skip_reason` in its own language, or `null` on a server older than 66, which does not say. The channel must be configured on the server (email needs SMTP set up).
 
 ```sh
 mb alert send 9
