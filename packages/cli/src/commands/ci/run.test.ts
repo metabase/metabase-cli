@@ -526,6 +526,9 @@ describe("ci run: a changed transform tested on Metabase", () => {
           error_code: "transform-test.unused-inputs",
           message: "An input is declared for a table the transform never reads.",
           tables: null,
+          table_columns: null,
+          columns: null,
+          placeholders: null,
         },
       },
       {

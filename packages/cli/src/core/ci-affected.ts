@@ -342,6 +342,7 @@ export const CONTENT_TOP_LEVEL_FOLDERS = [
   "python-libraries",
   "osi_ai_context",
   "snippets",
+  "test_suites",
   "transforms",
 ] as const;
 
