@@ -1,10 +1,10 @@
 import { DATA_TEST_TYPES, DataTestType, testedEntityId } from "@metabase/client/domain/data-test";
 import { ConfigError } from "@metabase/client/errors";
 
-import { isUnsupportedTestType } from "../../core/data-test";
+import { type AnyTest, isUnsupportedTestType } from "../../core/data-test";
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
-import { TestListItem, testListItemView } from "../../output/views/data-test";
+import { type ListedTest, TestListItem, testListItemView } from "../../output/views/data-test";
 import { windowList } from "../../output/window";
 import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
@@ -17,6 +17,10 @@ const ARCHIVABLE_TYPES: readonly DataTestType[] = ["card", "segment"];
 
 function isArchivable(type: DataTestType): boolean {
   return ARCHIVABLE_TYPES.includes(type);
+}
+
+function listedTest(type: DataTestType, targetId: number, test: AnyTest): ListedTest {
+  return { test_type: type, target_id: targetId, ...test };
 }
 
 export const TestListEnvelope = listEnvelopeSchema(TestListItem);
@@ -65,21 +69,15 @@ export default defineMetabaseCommand({
     async function testsOf<T extends DataTestType>(
       type: T,
       entityId: number | null,
-    ): Promise<TestListItem[]> {
+    ): Promise<ListedTest[]> {
       const params = includeArchived && isArchivable(type) ? { "include-archived": true } : {};
       const { data } = await client.dataTest.list(type, entityId, params, {
         signal: interruptSignal,
       });
-      return data.map((test) => ({
-        test_type: type,
-        id: test.id,
-        target_id: testedEntityId(type, test),
-        name: test.name,
-        description: test.description,
-      }));
+      return data.map((test) => listedTest(type, testedEntityId(type, test), test));
     }
 
-    async function testsOfEveryType(): Promise<TestListItem[]> {
+    async function testsOfEveryType(): Promise<ListedTest[]> {
       const lists = await Promise.all(
         DATA_TEST_TYPES.map(async (type) => {
           try {
@@ -94,7 +92,7 @@ export default defineMetabaseCommand({
       );
       return lists.flat();
     }
-    function listed(): Promise<TestListItem[]> {
+    function listed(): Promise<ListedTest[]> {
       if (entity !== null) {
         return testsOf(entity.type, entity.id);
       }
