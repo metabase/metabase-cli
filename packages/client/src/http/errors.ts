@@ -80,12 +80,23 @@ const ErrorEnvelope = z
     "non-remote-synced-models": z.unknown().optional(),
     "remote-synced-models": z.unknown().optional(),
     tables: z.unknown().optional(),
+    columns: z.unknown().optional(),
+    placeholders: z.unknown().optional(),
   })
   .loose();
 
-// The tables a transform-test refusal names: the inputs a test is missing, declares unused, or
-// declares twice.
+// The tables a data-test refusal names: the inputs a test is missing, declares unused, or declares
+// twice.
 const RefusedTables = z.array(z.string()).min(1);
+
+// A data-test refusal names columns in one of two shapes under one key: a list of the output's
+// columns, or the columns of each input table, keyed by the table's label.
+const RefusedColumns = z.array(z.string()).min(1);
+const RefusedTableColumns = z
+  .record(z.string(), z.array(z.string()).min(1))
+  .refine((byTable) => Object.keys(byTable).length > 0);
+
+const RefusedPlaceholders = z.array(z.string()).min(1);
 
 // The server names the content blocking a move into remote sync by bare id, without its model.
 const NonRemoteSyncedDependencies = z.array(z.number().int()).min(1);
@@ -184,6 +195,9 @@ export interface HttpErrorDetail {
   nonRemoteSyncedDependencies: number[] | null;
   remoteSyncedDependents: RemoteSyncedDependent[] | null;
   tables: string[] | null;
+  columns: string[] | null;
+  tableColumns: Record<string, string[]> | null;
+  placeholders: string[] | null;
 }
 
 export interface HttpErrorInput {
@@ -254,9 +268,24 @@ export class HttpError extends MetabaseError {
     return this.developerDetail.remoteSyncedDependents;
   }
 
-  // The tables a transform-test refusal names, such as the inputs a test is missing.
+  // The tables a data-test refusal names, such as the inputs a test is missing.
   get tables(): string[] | null {
     return this.developerDetail.tables;
+  }
+
+  // The output columns a data-test refusal names, such as two columns of one name.
+  get columns(): string[] | null {
+    return this.developerDetail.columns;
+  }
+
+  // The columns of each input table a data-test refusal names, such as those a rows input lacks.
+  get tableColumns(): Record<string, string[]> | null {
+    return this.developerDetail.tableColumns;
+  }
+
+  // The `{{...}}` placeholders a data-test refusal names as unknown.
+  get placeholders(): string[] | null {
+    return this.developerDetail.placeholders;
   }
 }
 
@@ -313,6 +342,9 @@ function readParts(input: HttpErrorInput): HttpErrorParts {
       nonRemoteSyncedDependencies: fields.nonRemoteSyncedDependencies,
       remoteSyncedDependents: fields.remoteSyncedDependents,
       tables: fields.tables,
+      columns: fields.columns,
+      tableColumns: fields.tableColumns,
+      placeholders: fields.placeholders,
     },
     bodyJson,
   };
@@ -517,6 +549,9 @@ interface EnvelopeViews {
   nonRemoteSyncedDependencies: number[] | null;
   remoteSyncedDependents: RemoteSyncedDependent[] | null;
   tables: string[] | null;
+  columns: string[] | null;
+  tableColumns: Record<string, string[]> | null;
+  placeholders: string[] | null;
 }
 
 const NO_ENVELOPE_VIEWS: EnvelopeViews = {
@@ -526,6 +561,9 @@ const NO_ENVELOPE_VIEWS: EnvelopeViews = {
   nonRemoteSyncedDependencies: null,
   remoteSyncedDependents: null,
   tables: null,
+  columns: null,
+  tableColumns: null,
+  placeholders: null,
 };
 
 function extractEnvelopeViews(envelope: ErrorEnvelope | null): EnvelopeViews {
@@ -542,6 +580,9 @@ function extractEnvelopeViews(envelope: ErrorEnvelope | null): EnvelopeViews {
     ),
     remoteSyncedDependents: parseOrNull(RemoteSyncedDependents, envelope["remote-synced-models"]),
     tables: parseOrNull(RefusedTables, envelope.tables),
+    columns: parseOrNull(RefusedColumns, envelope.columns),
+    tableColumns: parseOrNull(RefusedTableColumns, envelope.columns),
+    placeholders: parseOrNull(RefusedPlaceholders, envelope.placeholders),
   };
 }
 

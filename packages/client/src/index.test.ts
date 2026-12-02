@@ -330,6 +330,9 @@ describe("@metabase/client barrel as a consumer surface", () => {
       nonRemoteSyncedDependencies: null,
       remoteSyncedDependents: null,
       tables: null,
+      columns: null,
+      tableColumns: null,
+      placeholders: null,
     });
   });
 

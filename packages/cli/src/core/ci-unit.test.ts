@@ -85,6 +85,8 @@ describe("testVerdict", () => {
   });
 });
 
+const UNNAMED = { tables: null, table_columns: null, columns: null, placeholders: null };
+
 describe("testRefusal", () => {
   it("reads a typed transform-test refusal, with the tables it names", () => {
     const error = httpError(
@@ -101,6 +103,9 @@ describe("testRefusal", () => {
       error_code: "transform-test.missing-inputs",
       message: "The transform reads public.orders with no input.",
       tables: ["public.orders"],
+      table_columns: null,
+      columns: null,
+      placeholders: null,
     });
   });
 
@@ -108,7 +113,7 @@ describe("testRefusal", () => {
     expect(testRefusal(refusalError("transform-test.some-new-refusal"))).toEqual({
       error_code: "transform-test.some-new-refusal",
       message: "m",
-      tables: null,
+      ...UNNAMED,
     });
   });
 
@@ -116,8 +121,44 @@ describe("testRefusal", () => {
     expect(testRefusal(refusalError("card-test.missing-inputs"))).toEqual({
       error_code: "card-test.missing-inputs",
       message: "m",
-      tables: null,
+      ...UNNAMED,
     });
+  });
+
+  it("reads the columns, the columns of each table and the placeholders a refusal names", () => {
+    const refusals = [
+      {
+        "error-code": "card-test.missing-input-columns",
+        tables: ["public.orders"],
+        columns: { "public.orders": ["total"] },
+      },
+      { "error-code": "card-test.duplicate-output-columns", columns: ["id"] },
+      { "error-code": "card-test.unknown-placeholder", placeholders: ["outptu"] },
+    ].map((body) =>
+      testRefusal(httpError(400, "Bad Request", JSON.stringify({ message: "m", ...body }))),
+    );
+
+    expect(refusals).toEqual([
+      {
+        error_code: "card-test.missing-input-columns",
+        message: "m",
+        ...UNNAMED,
+        tables: ["public.orders"],
+        table_columns: { "public.orders": ["total"] },
+      },
+      {
+        error_code: "card-test.duplicate-output-columns",
+        message: "m",
+        ...UNNAMED,
+        columns: ["id"],
+      },
+      {
+        error_code: "card-test.unknown-placeholder",
+        message: "m",
+        ...UNNAMED,
+        placeholders: ["outptu"],
+      },
+    ]);
   });
 
   it("does not treat an error code outside a test type's prefix as a refusal", () => {
@@ -139,7 +180,7 @@ describe("refusalVerdict", () => {
   it("fails a test whose transform will not run or parse, since the change is the likelier cause", () => {
     expect(
       ["transform-test.transform-failed", "transform-test.unparseable-source"].map((code) =>
-        refusalVerdict({ error_code: code, message: "m", tables: null }),
+        refusalVerdict({ error_code: code, message: "m", ...UNNAMED }),
       ),
     ).toEqual(["failed", "failed"]);
   });
@@ -150,8 +191,16 @@ describe("refusalVerdict", () => {
         "transform-test.query-failed",
         "card-test.query-failed",
         "segment-test.unparseable-source",
-      ].map((code) => refusalVerdict({ error_code: code, message: "m", tables: null })),
+      ].map((code) => refusalVerdict({ error_code: code, message: "m", ...UNNAMED })),
     ).toEqual(["failed", "failed", "failed"]);
+  });
+
+  it("fails a test whose card no longer compiles or answers two columns of one name, since the card's own definition is at fault", () => {
+    expect(
+      ["card-test.uncompilable-subject", "card-test.duplicate-output-columns"].map((code) =>
+        refusalVerdict({ error_code: code, message: "m", ...UNNAMED }),
+      ),
+    ).toEqual(["failed", "failed"]);
   });
 
   it("refuses the test for every other refusal code, known to the client or not", () => {
@@ -164,7 +213,7 @@ describe("refusalVerdict", () => {
     ];
 
     expect(
-      others.map((code) => refusalVerdict({ error_code: code, message: "m", tables: null })),
+      others.map((code) => refusalVerdict({ error_code: code, message: "m", ...UNNAMED })),
     ).toEqual(others.map(() => "refused"));
   });
 });
@@ -270,7 +319,19 @@ describe("testFailure, a failure that costs one check", () => {
       detail: {
         error_code: "ci.test-run-forbidden",
         message:
-          "Metabase did not let the CI identity run this test: running a test needs read access to it and to its transform, and on Metabase 66 permission to run the transform's query",
+          "Metabase did not let the CI identity run this test: running a test needs read access to it and its entity, permission to run the entity's query, and native query access to that query's database",
+      },
+    });
+  });
+
+  it("refuses an entity whose tests the CI identity may not list, naming the permission", () => {
+    expect(testFailure(FORBIDDEN, "list")).toEqual({
+      kind: "check",
+      verdict: "refused",
+      detail: {
+        error_code: "ci.test-list-forbidden",
+        message:
+          "Metabase did not let the CI identity list this entity's tests: listing tests needs Data Studio access",
       },
     });
   });
@@ -279,7 +340,7 @@ describe("testFailure, a failure that costs one check", () => {
     expect(testFailure(refusalError("transform-test.transform-failed"), "run")).toEqual({
       kind: "check",
       verdict: "failed",
-      detail: { error_code: "transform-test.transform-failed", message: "m", tables: null },
+      detail: { error_code: "transform-test.transform-failed", message: "m", ...UNNAMED },
     });
   });
 
