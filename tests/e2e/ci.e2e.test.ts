@@ -528,6 +528,8 @@ describe.skipIf(cardUnitSkipReason !== null)("ci e2e › unit stage › card tes
       ),
     );
   });
+  const UNIT_FIRST_SEQ = 1 + lintStage().length;
+
   function unitEvents(stdout: string): unknown[] {
     return stdout
       .trimEnd()
@@ -544,31 +546,34 @@ describe.skipIf(cardUnitSkipReason !== null)("ci e2e › unit stage › card tes
     const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
 
     expect(result.exitCode).toBe(1);
-    expect(unitEvents(result.stdout)).toEqual([
-      { ...ANY_ENVELOPE, type: "stage.start", stage: "unit" },
-      {
-        ...ANY_ENVELOPE,
-        type: "check.result",
-        stage: "unit",
-        check: { kind: "card-test", id: entityId, label: "Order totals" },
-        verdict: "refused",
-        warnings: [],
-        ms: expect.any(Number),
-        detail: {
-          error_code: "ci.entity-archived",
-          message:
-            "the branch has a test for this entity, but the entity is archived on the Metabase instance, and Metabase runs no test of an archived entity; unarchive it, or delete its tests",
-        },
-      },
-      {
-        ...ANY_ENVELOPE,
-        type: "stage.end",
-        stage: "unit",
-        status: "errored",
-        stopped: null,
-        skipped: null,
-      },
-    ]);
+    expect(unitEvents(result.stdout)).toEqual(
+      sequenced(
+        [
+          { type: "stage.start", stage: "unit" },
+          {
+            type: "check.result",
+            stage: "unit",
+            check: { kind: "card-test", id: entityId, label: "Order totals" },
+            verdict: "refused",
+            warnings: [],
+            ms: expect.any(Number),
+            detail: {
+              error_code: "ci.entity-archived",
+              message:
+                "the branch has a test for this entity, but the entity is archived on the Metabase instance, and Metabase runs no test of an archived entity; unarchive it, or delete its tests",
+            },
+          },
+          {
+            type: "stage.end",
+            stage: "unit",
+            status: "errored",
+            stopped: null,
+            skipped: null,
+          },
+        ],
+        UNIT_FIRST_SEQ,
+      ),
+    );
   });
 
   it("fails the test of a card the branch leaves answering two columns of one name", async () => {
@@ -587,34 +592,41 @@ describe.skipIf(cardUnitSkipReason !== null)("ci e2e › unit stage › card tes
     const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
 
     expect(result.exitCode).toBe(1);
-    expect(unitEvents(result.stdout)).toEqual([
-      { ...ANY_ENVELOPE, type: "stage.start", stage: "unit" },
-      {
-        ...ANY_ENVELOPE,
-        type: "check.result",
-        stage: "unit",
-        check: { kind: "card-test", id: testId, label: "Order totals: totals are never negative" },
-        verdict: "failed",
-        warnings: [],
-        ms: expect.any(Number),
-        detail: {
-          error_code: "card-test.duplicate-output-columns",
-          message:
-            "The output of the query under test has more than one column named: id. A run stores the output in a table, which cannot hold two columns of one name.",
-          tables: null,
-          table_columns: null,
-          columns: ["id"],
-          placeholders: null,
-        },
-      },
-      {
-        ...ANY_ENVELOPE,
-        type: "stage.end",
-        stage: "unit",
-        status: "failed",
-        stopped: null,
-        skipped: null,
-      },
-    ]);
+    expect(unitEvents(result.stdout)).toEqual(
+      sequenced(
+        [
+          { type: "stage.start", stage: "unit" },
+          {
+            type: "check.result",
+            stage: "unit",
+            check: {
+              kind: "card-test",
+              id: testId,
+              label: "Order totals: totals are never negative",
+            },
+            verdict: "failed",
+            warnings: [],
+            ms: expect.any(Number),
+            detail: {
+              error_code: "card-test.duplicate-output-columns",
+              message:
+                "The output of the query under test has more than one column named: id. A run stores the output in a table, which cannot hold two columns of one name.",
+              tables: null,
+              table_columns: null,
+              columns: ["id"],
+              placeholders: null,
+            },
+          },
+          {
+            type: "stage.end",
+            stage: "unit",
+            status: "failed",
+            stopped: null,
+            skipped: null,
+          },
+        ],
+        UNIT_FIRST_SEQ,
+      ),
+    );
   });
 });
