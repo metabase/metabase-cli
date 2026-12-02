@@ -28,6 +28,7 @@ Notable changes to `@metabase/client`.
 - `database.list` with `saved: true` needs `savedQuestionsDatabase`, which holds through Metabase 65, and is refused before the request with a `CapabilityError` on 66, which has no Saved Questions virtual database and drops the parameter unread.
 - `nfc_path` on `field.update` needs `fieldNfcPathWrite`, which holds through Metabase 63, and is refused before the request with a `CapabilityError` on a later server: 64 from 64.5.2, 65 from 65.3.2 and 66 let only sync set it and drop it from the update unread. `NFC_PATH_GATE` is recorded on `FieldUpdateInput.nfc_path`.
 - `null` for `display_name`, `visibility_type`, `has_field_values` or `json_unfolding` on `field.update` needs `fieldUserValueWithdrawal`, which holds through Metabase 63: 64 from 64.5.2, 65 from 65.3.2 and 66 answer it with a 400, which the client explains as a `CapabilityError` naming the fields. `FIELD_VALUE_WITHDRAWAL_GATE` is recorded on the four fields of `FieldUpdateInput`.
+- `collection.update` with a patch that leaves `archived` out keeps the collection's stored state on every server. Where `collectionUpdateAbsentArchivedRestores` holds, through Metabase 65, the server reads the absence as `archived: false`, so the client probes the server afresh, reads the collection and sends its state; 66 keeps the state itself, and refuses `archived: true` on a transforms folder even when it changes nothing.
 
 ## 0.4.1
 

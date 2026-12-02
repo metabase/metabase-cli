@@ -13,6 +13,7 @@ import {
   CollectionTreeNode,
   type CollectionUpdateInput,
 } from "../domain/collection";
+import { ResponseShapeError } from "../errors";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { type Page, type PaginateOptions, paginatePages } from "../paginate";
@@ -168,20 +169,49 @@ export function collectionResource(transport: Transport) {
     });
   }
 
+  // A server with `collectionUpdateAbsentArchivedRestores` reads an absent `archived` as `false`,
+  // so there a patch leaving it out carries the stored state. A later server keeps the stored state
+  // itself and refuses `archived: true` on a transforms folder even when it changes nothing. A
+  // profile cached before a downgrade would restore an archived collection without a word, so the
+  // server is probed afresh.
+  async function keepingArchived(
+    params: CollectionUpdateInput,
+    readStored: () => Promise<Collection>,
+    options: RequestOptions,
+  ): Promise<CollectionUpdateInput> {
+    if (params.archived !== undefined) {
+      return params;
+    }
+    const { features } = await transport.verifiedServer(options);
+    if (!features.collectionUpdateAbsentArchivedRestores) {
+      return params;
+    }
+    const stored = await readStored();
+    if (stored.archived === undefined) {
+      const source = `collection ${stored.id}`;
+      throw new ResponseShapeError(
+        `${source} came back without "archived", so whether it is in the trash is unknown`,
+        { kind: "decoded", source, value: null },
+      );
+    }
+    return { ...params, archived: stored.archived };
+  }
+
   /**
-   * Update a collection, patching the fields the body carries. The server reads an absent
-   * `archived` as `false`, so a patch without it restores an archived collection, and a patch that
-   * moves a collection into the trash ignores `parent_id`.
+   * Update a collection, patching the fields the body carries. A patch without `archived` keeps the
+   * stored state on every server, at the cost of a read where the server would restore the
+   * collection. A patch that moves a collection into the trash ignores `parent_id`.
    */
   async function update(
     ref: CollectionId,
     params: CollectionUpdateInput,
     options: RequestOptions = {},
   ): Promise<Collection> {
+    const body = await keepingArchived(params, async () => get(ref, options), options);
     return transport.requestParsed(Collection, `/api/collection/${refPath(ref)}`, {
       ...options,
       method: "PUT",
-      body: params,
+      body,
     });
   }
 

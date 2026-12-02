@@ -78,6 +78,8 @@ export const FEATURE_RULES = {
   transformTests: { since: 65, tokenFeature: "transforms-testing" },
   libraryChildrenCarryType: { since: 62 },
   collectionItemsTotalOnEmptyPage: { since: 64 },
+  // From v66 a collection update without `archived` keeps the stored state instead of restoring it.
+  collectionUpdateAbsentArchivedRestores: { since: 58, until: 65 },
   invalidMbqlIsBadRequest: { since: 59 },
   boxplotDisplay: { since: 59 },
   nativeTableTemplateTag: { since: 59 },
