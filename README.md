@@ -2462,7 +2462,7 @@ Workspaces, from `/api/ee/workspace-manager` and `/api/ee/workspace-instance`. A
 
 ### `mb workspace list`
 
-Lists every workspace with its `id`, `name` and `databases`, each with its `database_id` and provisioning `status` (`unprovisioned`, `provisioning`, `provisioned` or `deprovisioning`). Admins only.
+Lists every workspace with its `id`, `name` and `databases`, each with its `database_id` and provisioning `status` (`unprovisioned`, `provisioning`, `provisioned`, `deprovisioning`, `teardown_failed` or `never_started`). Admins only.
 
 ```sh
 mb workspace list

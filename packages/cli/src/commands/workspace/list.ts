@@ -11,7 +11,7 @@ export const WorkspaceListEnvelope = listEnvelopeSchema(WorkspaceCompact);
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List workspaces" },
   details:
-    "Lists every workspace with its databases and each one's provisioning status (`unprovisioned`, `provisioning`, `provisioned` or `deprovisioning`). Admins only.",
+    "Lists every workspace with its databases and each one's provisioning status (`unprovisioned`, `provisioning`, `provisioned`, `deprovisioning`, `teardown_failed` or `never_started`). Admins only.",
   requires: ["workspaceManager.list"],
   args: {
     ...outputFlags,
