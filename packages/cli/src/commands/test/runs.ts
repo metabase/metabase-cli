@@ -2,9 +2,7 @@ import {
   DATA_TEST_TYPES,
   DataTestRunCompact,
   DataTestRunStatus,
-  DataTestType,
 } from "@metabase/client/domain/data-test";
-import { ConfigError } from "@metabase/client/errors";
 
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
@@ -19,32 +17,12 @@ import {
   outputFlags,
   profileFlag,
 } from "../flags";
-import { parseEnumFlag } from "../parse-enum";
 import { defineMetabaseCommand } from "../runtime";
-import { parseTestRef } from "../test-ref";
+import { runScope } from "./run-scope";
 
 export const TestRunListEnvelope = listEnvelopeSchema(DataTestRunCompact);
 
 const DEFAULT_RUN_LIMIT = 20;
-
-interface RunScope {
-  type: DataTestType;
-  testId: number | undefined;
-}
-
-function runScope(id: string | undefined, type: string | undefined): RunScope {
-  if (id !== undefined && type !== undefined) {
-    throw new ConfigError("pass --id or --type, not both");
-  }
-  if (id !== undefined) {
-    const ref = parseTestRef(id);
-    return { type: ref.type, testId: ref.id };
-  }
-  if (type !== undefined) {
-    return { type: parseEnumFlag(type, DataTestType, "--type"), testId: undefined };
-  }
-  throw new ConfigError("pass --id for the runs of one test, or --type for those of a test type");
-}
 
 export default defineMetabaseCommand({
   meta: { name: "runs", description: "List the runs of data tests, newest first" },
@@ -65,12 +43,22 @@ export default defineMetabaseCommand({
       type: "string",
       description: `Only runs in these states, comma separated: ${DataTestRunStatus.options.join(", ")}`,
     }),
+    "start-time": {
+      type: "string",
+      description:
+        "Only runs that started in this range, a Metabase date filter such as past7days~ (the last 7 days and today) or 2026-11-01~2026-11-30",
+    },
+    "end-time": {
+      type: "string",
+      description: "Only runs that ended in this range, in the form --start-time takes",
+    },
   },
   outputSchema: TestRunListEnvelope,
   examples: [
     "mb test runs --id card-test:34",
     "mb test runs --type card --json",
     "mb test runs --type transform --statuses failed,error --limit 50",
+    "mb test runs --type card --start-time past7days~",
   ],
   async run({ args, ctx, getClient }) {
     const scope = runScope(args.id, args.type);
@@ -81,6 +69,8 @@ export default defineMetabaseCommand({
         "test-type": scope.type,
         "test-id": scope.testId,
         statuses,
+        "start-time": args["start-time"],
+        "end-time": args["end-time"],
         limit: ctx.range.limit,
         offset: ctx.range.offset,
       },
