@@ -85,6 +85,8 @@ export const FEATURE_RULES = {
   transformDagRuns: { since: 64 },
   unifiedTransformRuns: { since: 64 },
   transformTests: { since: 65, tokenFeature: "transforms-testing" },
+  // A transform test may pin the moment its transform reads as the current time.
+  transformTestNow: { since: 66 },
   libraryChildrenCarryType: { since: 62 },
   collectionItemsTotalOnEmptyPage: { since: 64 },
   // From v66 a collection update without `archived` keeps the stored state instead of restoring it.

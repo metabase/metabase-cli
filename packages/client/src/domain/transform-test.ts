@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import type { InputGate } from "../version/input-gates";
+import { gateInput } from "../version/input-gate-registry";
+
 export const TransformTestTable = z
   .object({
     schema: z.string().min(1).nullable().optional(),
@@ -106,10 +109,24 @@ export const TransformTestCompact = TransformTest.pick({
 }).strip();
 export type TransformTestCompact = z.infer<typeof TransformTestCompact>;
 
+// The moment the transform reads as the current time, as an ISO-8601 date-time with an offset;
+// `null` reads the real clock. A server without the feature drops the key from the body unread, so
+// the client refuses it before the request there.
+export const TRANSFORM_TEST_NOW_GATE: InputGate = {
+  feature: "transformTestNow",
+  effect: "needs",
+  when: { kind: "present" },
+};
+
+const TransformTestNowInput = gateInput(
+  z.iso.datetime({ offset: true }).nullable().optional(),
+  TRANSFORM_TEST_NOW_GATE,
+);
+
 /**
- * The server closes this map, so an unrecognized key is a 400 there. Refusing it here names the key
- * instead: a body cloned from `get` has to shed `id`, `entity_id`, `creator_id`, `created_at` and
- * `updated_at` before it can be sent back.
+ * The server drops a key its schema does not declare without a word, so a misspelled key would be
+ * lost. Refusing it here names the key instead: a body cloned from `get` has to shed `id`,
+ * `entity_id`, `creator_id`, `created_at`, `updated_at` and `last_run` before it can be sent back.
  */
 export const TransformTestCreateInput = z
   .object({
@@ -118,6 +135,7 @@ export const TransformTestCreateInput = z
     description: z.string().nullable().optional(),
     inputs: z.array(TransformTestInput),
     expectations: z.array(TransformTestExpectation),
+    now: TransformTestNowInput,
   })
   .strict();
 export type TransformTestCreateInput = z.infer<typeof TransformTestCreateInput>;
@@ -130,6 +148,7 @@ export const TransformTestUpdateInput = z
     description: z.string().nullable().optional(),
     inputs: z.array(TransformTestInput).optional(),
     expectations: z.array(TransformTestExpectation).optional(),
+    now: TransformTestNowInput,
   })
   .strict();
 export type TransformTestUpdateInput = z.infer<typeof TransformTestUpdateInput>;

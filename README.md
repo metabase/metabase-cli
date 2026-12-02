@@ -392,11 +392,11 @@ An input names its `table` and carries either `format: "sql"` with a `sql` query
 
 An expectation is either `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold exactly. Expectation names are unique within a test. Expectation SQL may name only the transform's target table and its declared input tables, which are rewritten to the run's temp tables; any other table, or a column qualified by a table name rather than an alias, is refused with `transform-test.unremapped-reference`.
 
-Create and update bodies are closed at every level, so a test read back with `get --full` has to shed `id`, `entity_id`, `creator_id`, `created_at` and `updated_at` before it can be sent back:
+Create and update bodies are closed at every level, so a test read back with `get --full` has to shed `id`, `entity_id`, `creator_id`, `created_at`, `updated_at` and `last_run` before it can be sent back. On Metabase v66 and newer a body may carry `now`, the moment the transform reads as the current time, as an ISO-8601 date-time with an offset (`null` reads the real clock); an older server drops the key unread, so the CLI refuses it before the request as the missing `transformTestNow` feature.
 
 ```sh
 mb transform-test get 1 --full --json \
-  | jq 'del(.id, .entity_id, .creator_id, .created_at, .updated_at)' \
+  | jq 'del(.id, .entity_id, .creator_id, .created_at, .updated_at, .last_run)' \
   | mb transform-test update 1
 ```
 

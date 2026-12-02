@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  TRANSFORM_TEST_NOW_GATE,
   TransformTest,
   type TransformTestCreateInput,
   TransformTestRunResult,
@@ -8,6 +9,8 @@ import {
 } from "../domain/transform-test";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
+import type { FeatureName } from "../version/features";
+import { gateTriggered } from "../version/input-gates";
 import { explainer } from "../version/refusal";
 
 // `GET /api/ee/transform-test` answers a bare array rather than a `{ data, total }` envelope, so
@@ -16,6 +19,14 @@ const TransformTestApiList = z.array(TransformTest);
 
 export interface TransformTestListParams {
   "transform-id"?: number | undefined;
+}
+
+// A server without `transformTestNow` drops `now` from the body unread and runs the test against
+// the real clock.
+function droppedNowFeatures(
+  body: TransformTestCreateInput | TransformTestUpdateInput,
+): FeatureName[] {
+  return gateTriggered(TRANSFORM_TEST_NOW_GATE, body.now) ? [TRANSFORM_TEST_NOW_GATE.feature] : [];
 }
 
 // Every path parameter here is a numeric id, so no fragment needs `encodeURIComponent`.
@@ -42,12 +53,14 @@ export function transformTestResource(transport: Transport) {
   /**
    * Create a transform test. The server validates the inputs and expectations against the
    * transform before saving, and refuses with an `HttpError` whose `errorCode` is a
-   * `TransformTestRefusalCode` when they cannot run.
+   * `TransformTestRefusalCode` when they cannot run. A `now` is refused before the request on a
+   * server without `transformTestNow`, which would drop it and save a test on the real clock.
    */
   async function create(
     params: TransformTestCreateInput,
     options: RequestOptions = {},
   ): Promise<TransformTest> {
+    await transport.requireFeatures(droppedNowFeatures(params), options);
     return transport.requestParsed(TransformTest, "/api/ee/transform-test", {
       ...options,
       method: "POST",
@@ -57,13 +70,14 @@ export function transformTestResource(transport: Transport) {
 
   /**
    * Update a transform test by id, leaving omitted fields unchanged. A body that touches the
-   * transform, inputs or expectations is validated as on create, with the same refusal.
+   * transform, inputs or expectations is validated as on create, with the same refusals.
    */
   async function update(
     id: number,
     params: TransformTestUpdateInput,
     options: RequestOptions = {},
   ): Promise<TransformTest> {
+    await transport.requireFeatures(droppedNowFeatures(params), options);
     return transport.requestParsed(TransformTest, `/api/ee/transform-test/${id}`, {
       ...options,
       method: "PUT",
