@@ -2438,7 +2438,7 @@ mb git-sync create-branch feat/x --json
 
 ### `mb git-sync add-collection <id>`
 
-Mark a collection as git-synced. The toggle cascades to every descendant by `location` prefix, so flagging a parent flags the whole subtree. Returns `{ success, task_id? }`; `task_id` only appears when the toggle triggers a follow-up task (e.g. a finalization import after switching to read-only mode).
+Mark a collection as git-synced. The toggle cascades to every descendant by `location` prefix, so flagging a parent flags the whole subtree. Metabase v66 and newer take only a top-level collection that isn't personal, and refuse any other with a 400. Returns `{ success, task_id? }`; `task_id` only appears when the toggle triggers a follow-up task (e.g. a finalization import after switching to read-only mode).
 
 ```sh
 mb git-sync add-collection 12
@@ -2449,7 +2449,7 @@ The server rejects toggles while `remote-sync-type` is `read-only` (the install 
 
 ### `mb git-sync remove-collection <id>`
 
-Unmark a collection as git-synced. Same cascade and same `read-only` precondition as `add-collection`.
+Unmark a collection as git-synced. Same cascade, same top-level rule on Metabase v66 and newer, and same `read-only` precondition as `add-collection`. Metabase v66 and newer always sync the Library and refuse to unmark it with a 400.
 
 ```sh
 mb git-sync remove-collection 12

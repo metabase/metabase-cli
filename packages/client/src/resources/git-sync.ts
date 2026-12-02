@@ -546,11 +546,13 @@ export function gitSyncResource(transport: Transport) {
   /**
    * Mark one collection as git-synced, or unmark it. The server cascades the flag to descendants
    * by location prefix, and may queue an import task to bring the instance in line with the
-   * remote. A server without `remoteSyncCollectionsOnlyUpdate` validates every settings update as
-   * a remote configuration and fails one naming no remote, after it has applied the flag, so it is
-   * sent the remote's URL and its token as the server shows it, which it checks against the remote
-   * and keeps as they are, or a blank URL when no remote is configured, which clears the remote
-   * settings that are already empty.
+   * remote. A server with `remoteSyncFlagsTopLevelOnly` refuses with 400 a collection that is not
+   * top-level or is personal, and unmarking the Library, which always syncs there. A server without
+   * `remoteSyncCollectionsOnlyUpdate` validates every settings update as a remote configuration and
+   * fails one naming no remote, after it has applied the flag, so it is sent the remote's URL and
+   * its token as the server shows it, which it checks against the remote and keeps as they are, or
+   * a blank URL when no remote is configured, which clears the remote settings that are already
+   * empty.
    */
   async function setCollectionSynced(
     collectionId: number,

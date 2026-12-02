@@ -58,6 +58,12 @@ export const FEATURE_RULES = {
   remoteSyncStashFromLastSync: { since: 66, tokenFeature: "remote_sync" },
   // From v66 the server has no such setting and drops the key unread.
   remoteSyncTransformsSetting: { since: 59, until: 65 },
+  // Every transform syncs, with no setting to turn it off; v58 syncs none.
+  remoteSyncEveryTransform: { since: 66, tokenFeature: "remote_sync" },
+  // Any collection takes the sync flag, cascading to its subtree; the Library syncs once flagged.
+  remoteSyncFlagsAnyCollection: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // Only a top-level collection that is not personal takes the flag; the Library always syncs.
+  remoteSyncFlagsTopLevelOnly: { since: 66, tokenFeature: "remote_sync" },
   contentTranslation: { since: 58, tokenFeature: "content_translation" },
   contentVerification: { since: 58, tokenFeature: "content_verification" },
   transformTargetTableId: { since: 61 },

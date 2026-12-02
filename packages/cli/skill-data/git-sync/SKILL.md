@@ -7,7 +7,19 @@ requires: [remoteSync]
 
 # git-sync (representations ↔ instance)
 
-Metabase content (cards, dashboards, transforms, snippets, collections, …) can live in a git repo as YAML and round-trip in and out of a Metabase instance via the `git-sync` verbs. The instance is configured with a `remote-sync-*` settings block (URL, branch, token, type read-only/read-write); the CLI drives the sync tasks against `/api/ee/remote-sync/*`. Only flagged collections serialize, plus, unflagged: each data app's collection (with its app, `data_apps/<slug>/`, authored in the repository: `data-app`), transforms (`remote-sync-transforms`), and snippets, data actions and glossary once the Library is synced. Everything else is local-only. Table and field metadata round-trips too, for Library-published tables in a flagged collection — see "Published table metadata" below.
+Metabase content (cards, dashboards, transforms, snippets, collections, …) can live in a git repo as YAML and round-trip with a Metabase instance via the `git-sync` verbs. The instance is configured with a `remote-sync-*` settings block (URL, branch, token, type read-only/read-write); the CLI drives the sync tasks against `/api/ee/remote-sync/*`. Only flagged collections serialize, plus, unflagged: each data app's collection (with its app, `data_apps/<slug>/`, authored in the repository: `data-app`), and snippets, data actions and glossary once the Library is synced. The rest is local-only. Table and field metadata round-trips too, for Library-published tables in a flagged collection ("Published table metadata").
+
+<!-- requires: remoteSyncTransformsSetting -->
+
+Transforms sync while the `remote-sync-transforms` setting is on.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncEveryTransform -->
+
+Every transform syncs.
+
+<!-- /requires -->
 
 The repo and the instance are two ends of the same state; what "push my changes" means depends on where the changes were made. If they were made **in the instance** (CLI verbs against a read-write instance — cards edited, transforms created, tables published, metadata written), "push my changes" / "save this to the repo" / "open a PR with these changes" means driving the instance's export to a branch (`export`, or a new branch: "Branches") and opening the PR from that branch — not reconstructing the changes as files. If the workflow is **repo-first** (content YAML edited in the repo, the instance imports it), plain `git` against the repo is the way — but only in the serialized layout already there: files in paths or formats the serializer doesn't own are invisible to Metabase and never apply on import.
 
@@ -224,11 +236,21 @@ mb git-sync remove-collection <collection-id> --profile <n> --json
 
 Both return `{ success: true }`, plus a `task_id` when the toggle started a follow-up task.
 
-**Cascade.** A toggle on a parent cascades to every descendant by `location` prefix — `add-collection 4` flips `4` plus every collection nested under it. `remove-collection 4` is the symmetric inverse. There is no per-leaf-only mode.
+**Cascade.** A toggle cascades to every descendant by `location` prefix; there is no per-leaf-only mode.
 
-**Custom collections.** Outside the Library, transforms, snippets and data actions, a flag answers 400 unless the admin setting `remote-sync-custom-collections-enabled` is on (a data app's collection can't be flagged at all).
+<!-- requires: remoteSyncFlagsAnyCollection -->
 
-**Mode prerequisite.** The server rejects toggles while `remote-sync-type` is `:read-only` (the install default; `mb git-sync status --json` reports it as `sync_type`). If `mb git-sync add-collection 12` returns `Metabase returned 400 … Cannot change synced collections when remote-sync-type is read-only.`, switch first with:
+`add-collection 4` flips `4` plus every collection nested under it; `remove-collection 4` is the symmetric inverse.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncFlagsTopLevelOnly -->
+
+Only a top-level collection that isn't personal can be toggled (400 `Only top-level collections that are not personal can be synced.`), and the Library always syncs: removing it answers 400.
+
+<!-- /requires -->
+
+**Mode prerequisite.** The server rejects toggles while `remote-sync-type` is `read-only` (the install default; `mb git-sync status --json` reports it as `sync_type`). If `mb git-sync add-collection 12` answers 400 naming read-only, switch first with:
 
 ```bash
 mb setting set remote-sync-type '"read-write"' --profile <n>
@@ -268,9 +290,13 @@ To plan the order before the first move, `mb dependency graph dashboard <id> --j
 
 ## Published table metadata (Library) and sync scope
 
-Table and field metadata — table/field descriptions, semantic types (`type/PK`, `type/FK`), FK targets, plus segments and measures on the table — serializes for **Library-published tables only**, under `databases/<db>/schemas/<schema>/tables/<table>/…` in the repo. Eligibility is two-gated: the table must be published (`mb library publish`), **and** Library Data must be synced; flag the Library root, as Data alone leaves out Metrics, Dashboards, snippets, data actions and glossary. An ordinary warehouse table, or a transform's target table that isn't published, never serializes — a transform's YAML carries only the transform definition (query, target, description), not the output table's field metadata.
+Table and field metadata — table/field descriptions, semantic types (`type/PK`, `type/FK`), FK targets, plus segments and measures on the table — serializes for **Library-published tables only**, under `databases/<db>/schemas/<schema>/tables/<table>/…` in the repo. Eligibility is two-gated: the table must be published (`mb library publish`), **and** Library Data must be synced. An ordinary warehouse table, or a transform's target table that isn't published, never serializes — a transform's YAML carries only the transform definition (query, target, description), not the output table's field metadata.
 
-The classic trap: publish tables, write field metadata, then `git-sync dirty` comes back empty and nothing lands in the repo. It means the Library collection isn't in the sync scope. Check the scope (`synced_collections` in `status`), then:
+<!-- /requires -->
+
+<!-- requires: library, remoteSyncFlagsAnyCollection -->
+
+Flag the Library root, as Data alone leaves out Metrics, Dashboards, snippets, data actions and glossary. The classic trap: publish tables, write field metadata, then `git-sync dirty` comes back empty and nothing lands in the repo. It means the Library collection isn't in the sync scope. Check the scope (`synced_collections` in `status`), then:
 
 ```bash
 mb collection list --profile <n> --json                            # the "type": "library" entry's id
@@ -278,19 +304,13 @@ mb git-sync add-collection <library-id> --profile <n>
 mb git-sync export -m "..." --profile <n>
 ```
 
-Flagging the collection records it for the next export, which serializes its current content — including already-published tables and their field metadata. `mb library publish` prints a reminder when the target collection is outside the sync scope on an instance with a configured remote.
+Flagging the collection records it for the next export, which serializes its current content — including already-published tables and their field metadata. `dirty` does not list the table and field metadata written before the flag; the export still serializes them. `mb library publish` prints a reminder when the target collection is outside the sync scope on an instance with a configured remote.
 
 <!-- /requires -->
 
-<!-- requires: library, remoteSyncDirtyTrackedPerObject -->
+<!-- requires: library, remoteSyncFlagsTopLevelOnly -->
 
-`dirty` stays empty after the flag (nothing was eligible when the writes happened); the export still serializes them.
-
-<!-- /requires -->
-
-<!-- requires: library, remoteSyncDirtyFromExport -->
-
-Once flagged, `dirty` lists the earlier writes.
+The Library always syncs. An empty `git-sync dirty` after publishing tables and writing their metadata means remote sync isn't set up (`dirty` then answers an empty list), or the table isn't published.
 
 <!-- /requires -->
 
