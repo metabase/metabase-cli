@@ -13,6 +13,7 @@ export const apiKeyView: ResourceView<ApiKey> = {
     { key: "id", label: "ID" },
     { key: "name", label: "Name" },
     { key: "masked_key", label: "Key" },
+    { key: "scope", label: "Scope" },
   ],
 };
 

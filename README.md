@@ -1318,7 +1318,7 @@ CRUD on `/api/api-key`. An API key acts as a member of one group. Only admins ma
 
 ### `mb api-key list`
 
-Each key shows only its masked form.
+Each key shows only its masked form, and its `scope`: `workspace-manager` for a key Metabase v66+ refuses on every endpoint but the workspace manager's, which v66 lists among the others, and `null` for an ordinary key.
 
 ```sh
 mb api-key list

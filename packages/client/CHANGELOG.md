@@ -30,6 +30,7 @@ Notable changes to `@metabase/client`.
 - `null` for `display_name`, `visibility_type`, `has_field_values` or `json_unfolding` on `field.update` needs `fieldUserValueWithdrawal`, which holds through Metabase 63: 64 from 64.5.2, 65 from 65.3.2 and 66 answer it with a 400, which the client explains as a `CapabilityError` naming the fields. `FIELD_VALUE_WITHDRAWAL_GATE` is recorded on the four fields of `FieldUpdateInput`.
 - `collection.update` with a patch that leaves `archived` out keeps the collection's stored state on every server. Where `collectionUpdateAbsentArchivedRestores` holds, through Metabase 65, the server reads the absence as `archived: false`, so the client probes the server afresh, reads the collection and sends its state; 66 keeps the state itself, and refuses `archived: true` on a transforms folder even when it changes nothing.
 - `DocumentCopyInput.name` takes at most 254 characters, the width of the name column, which Metabase 66 also enforces on the request.
+- `ApiKey` carries `scope`, kept in `ApiKeyCompact`: `workspace-manager` for a key a server from Metabase 66 refuses on every endpoint but the workspace manager's, which `apiKey.list` answers there among the others, and `null` for an unscoped key, as every key before 66 is. `apiKeyReader` and `createdApiKeyReader` read the wire, which leaves `scope` out of an unscoped key.
 
 ## 0.4.1
 
