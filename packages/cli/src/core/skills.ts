@@ -18,6 +18,9 @@ import { parseCsv } from "../runtime/csv";
 import { parseYaml } from "../runtime/yaml";
 import { ENV_SKILLS_DIR, readEnv } from "./env";
 
+// Every agent is told to load it first, so every listing opens on it.
+const CORE_SKILL = "core";
+
 const Frontmatter = z
   .object({
     name: z.string().min(1),
@@ -210,8 +213,18 @@ export function discoverSkills(dirs: readonly string[]): SkillInfo[] {
       });
     }
   }
-  skills.sort((a, b) => a.name.localeCompare(b.name));
+  skills.sort(bySkillOrder);
   return skills;
+}
+
+function bySkillOrder(a: SkillInfo, b: SkillInfo): number {
+  if (a.name === CORE_SKILL) {
+    return -1;
+  }
+  if (b.name === CORE_SKILL) {
+    return 1;
+  }
+  return a.name.localeCompare(b.name);
 }
 
 // `null` only when there is no SKILL.md, so a stray entry in a skills directory is not a skill. A

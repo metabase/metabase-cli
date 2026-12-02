@@ -3,6 +3,7 @@ import { defineCommandGroup } from "../group";
 export default defineCommandGroup({
   name: "test",
   description: "Manage data tests — fixtures and expectations run against an entity's output",
+  skills: [{ skill: "data-test", purpose: "test a question, model, metric or transform" }],
   subCommands: {
     list: () => import("./list").then((mod) => mod.default),
     get: () => import("./get").then((mod) => mod.default),
