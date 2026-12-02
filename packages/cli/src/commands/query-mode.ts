@@ -20,7 +20,7 @@ export const queryModeFlags = {
   metadata: {
     type: "boolean",
     description:
-      "Print the databases, tables, fields and snippets the body references, instead of running it",
+      "Print the databases, tables, source cards, fields and snippets the body references, instead of running it",
   },
   pretty: {
     type: "boolean",

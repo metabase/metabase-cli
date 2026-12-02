@@ -4,6 +4,8 @@ import { createClient } from "../client";
 import { NetworkError } from "../errors";
 import type { ClientCredentials } from "../http/transport";
 import { captureFetch, jsonResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
+import { KNOWN_RANGE } from "../version/known-range";
+import { createServerProfile } from "../version/profile";
 
 const CREDENTIALS: ClientCredentials = {
   url: "https://mb.example.com/metabase",
@@ -43,11 +45,34 @@ const JSON_READ_HEADERS = {
   "x-api-key": "mb_wire_test_key",
 };
 
+const SERVER = createServerProfile({
+  edition: "oss",
+  version: {
+    kind: "release",
+    tag: `v0.${KNOWN_RANGE.max}.0`,
+    major: KNOWN_RANGE.max,
+    patch: 0,
+  },
+  date: null,
+  hash: null,
+  tokenFeatures: null,
+});
+
 function clientOver(responses: Array<Response>) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
     userAgent: TEST_USER_AGENT,
     fetchImpl: capture.fetch,
+  });
+  return { mb, capture };
+}
+
+function clientOnServer(responses: Array<Response>) {
+  const capture = captureFetch(responses);
+  const mb = createClient(CREDENTIALS, {
+    userAgent: TEST_USER_AGENT,
+    fetchImpl: capture.fetch,
+    server: SERVER,
   });
   return { mb, capture };
 }
@@ -170,8 +195,8 @@ describe("card resource wire requests", () => {
   });
 
   it("sends the query metadata request", async () => {
-    const { mb, capture } = clientOver([
-      jsonResponse({ databases: [], tables: [], fields: [], snippets: [] }),
+    const { mb, capture } = clientOnServer([
+      jsonResponse({ databases: [], tables: [], cards: [], fields: [], snippets: [] }),
     ]);
 
     await mb.card.queryMetadata(7);

@@ -8,7 +8,7 @@ import {
   CardQueryResult,
   type CardUpdateInput,
 } from "../domain/card";
-import { QueryMetadata } from "../domain/dataset";
+import { type QueryMetadata, queryMetadataSchema } from "../domain/dataset";
 import { type ExportFormat, templateTagFeatures } from "../domain/query";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
@@ -139,13 +139,18 @@ export function cardResource(transport: Transport) {
   }
 
   /**
-   * Get all of the required query metadata for a saved card: the databases, tables, fields and
-   * snippets its query references, plus the card's own metadata for a model or a native query.
+   * Get all of the required query metadata for a saved card: the databases, tables, cards, fields
+   * and snippets its query references, plus the card's own metadata for a model or a native query.
    */
   async function queryMetadata(id: number, options: RequestOptions = {}): Promise<QueryMetadata> {
-    return transport.requestParsed(QueryMetadata, `/api/card/${id}/query_metadata`, {
-      ...options,
-    });
+    const { features } = await transport.server(options);
+    return transport.requestParsed(
+      queryMetadataSchema(features),
+      `/api/card/${id}/query_metadata`,
+      {
+        ...options,
+      },
+    );
   }
 
   return { list, get, create, update, archive, query, exportQuery, queryMetadata };

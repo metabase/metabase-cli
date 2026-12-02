@@ -1,5 +1,5 @@
 import { CardQueryResult } from "../domain/card";
-import { CompiledQuery, QueryMetadata } from "../domain/dataset";
+import { CompiledQuery, type QueryMetadata, queryMetadataSchema } from "../domain/dataset";
 import {
   type DatasetQuery,
   type ExportFormat,
@@ -53,8 +53,8 @@ export function datasetResource(transport: Transport) {
   }
 
   /**
-   * Get all of the required query metadata for an ad-hoc query: the databases, tables, fields and
-   * snippets it references. `{ settings: { "include-sensitive-fields": true } }` inside the query
+   * Get all of the required query metadata for an ad-hoc query: the databases, tables, cards,
+   * fields and snippets it references. `{ settings: { "include-sensitive-fields": true } }` inside the query
    * widens the field filter.
    */
   async function queryMetadata(
@@ -62,7 +62,8 @@ export function datasetResource(transport: Transport) {
     options: RequestOptions = {},
   ): Promise<QueryMetadata> {
     await transport.requireFeatures(templateTagFeatures(datasetQuery), options);
-    return transport.requestParsed(QueryMetadata, "/api/dataset/query_metadata", {
+    const { features } = await transport.server(options);
+    return transport.requestParsed(queryMetadataSchema(features), "/api/dataset/query_metadata", {
       ...options,
       method: "POST",
       body: datasetQuery,

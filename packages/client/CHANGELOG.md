@@ -6,6 +6,7 @@ Notable changes to `@metabase/client`.
 
 - `KNOWN_RANGE` reaches 66, so a newer server reads as 67.
 - `card.create`, `card.update`, `dataAction.create`, `dataAction.update`, every `dataset` method, `document.create` and `document.update` over the inline `cards`, and `transform.create` and `transform.update` over a query `source` refuse before the wire a query whose field filter or temporal-unit tag names its column only by `field-id` on a server without the `templateTagFieldId` feature (Metabase 66), which would drop the key and keep a filter bound to no column. A tag that also carries `dimension` is sent to every server.
+- `QueryMetadata`, answered by `card.queryMetadata` and `dataset.queryMetadata`, carries `cards`: the saved cards the query reads from, each with its `result_metadata`, while `tables` holds the real tables their columns come from. `cards` is `null` on a server without the `queryMetadataSourceCards` feature (before Metabase 66), which lists each source card in `tables` as a virtual table `card__<id>`. `QueryMetadataCompact` keeps each card's `id`, `name`, `type` and compact columns. `card.queryMetadata` on a model or a native question lists that card itself too, in `cards` or as its own virtual table.
 
 ## 0.4.1
 
