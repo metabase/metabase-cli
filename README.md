@@ -2293,16 +2293,16 @@ mb git-sync is-dirty --json
 
 ### `mb git-sync has-remote-changes`
 
-Compare the latest version on the remote branch against the version Metabase last imported. Cached for a short TTL server-side; pass `--force-refresh` to bypass. Requires Metabase v59 or newer.
+Compare the latest version on the remote branch against the version Metabase last imported. Requires Metabase v59 or newer. Metabase v59 to v65 cache the comparison for a short TTL, and `--force-refresh` bypasses the cache; v66 and newer read the remote on every call and ignore the flag.
 
 ```sh
 mb git-sync has-remote-changes
 mb git-sync has-remote-changes --force-refresh --json
 ```
 
-| Flag              | Description                                         |
-| ----------------- | --------------------------------------------------- |
-| `--force-refresh` | Bypass the in-memory cache and re-check the remote. |
+| Flag              | Description                                                                   |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `--force-refresh` | On Metabase v65 and older, bypass the server's cache and re-check the remote. |
 
 ### `mb git-sync dirty`
 
