@@ -19,6 +19,7 @@ const CLIENT_TYPE = "MetabaseClient";
 // command declares what reaches the wire on its behalf rather than what its own body spells out.
 const CLIENT_HELPERS: Readonly<Record<string, string>> = {
   clientPort: "commands/ci/unit-stage.ts",
+  fetchSchemaFiles: "commands/data-app/schema-files.ts",
   lintPort: "commands/ci/lint-stage.ts",
   preflightDashcardCardReferences: "commands/dashboard/preflight.ts",
   warnIfOutsideSyncScope: "commands/git-sync/sync-scope.ts",
@@ -341,6 +342,7 @@ describe("every command declares exactly the client methods it reaches", () => {
         "transformTest.run",
       ],
       "commands/dashboard/preflight.ts": ["dashboard.checkCardReferences"],
+      "commands/data-app/schema-files.ts": ["dataApp.generateSchema", "dataApp.generateSchema"],
       "commands/git-sync/sync-scope.ts": ["gitSync.remoteUrl"],
       "core/auth/verify.ts": ["user.current"],
     });

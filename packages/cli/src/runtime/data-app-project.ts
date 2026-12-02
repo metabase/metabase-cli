@@ -12,7 +12,7 @@ import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
 import { runProcess } from "./process";
-import { parseYamlResult } from "./yaml";
+import { parseYaml, parseYamlResult } from "./yaml";
 
 const PackageManifest = z.object({}).loose();
 
@@ -178,6 +178,19 @@ export async function readDataAppCollectionEntityId(slug: string): Promise<strin
     throw new ConfigError(`${path} names no collection by its entity ID`);
   }
   return collection;
+}
+
+const DataAppAllowedActions = z.object({ allowed_actions: z.array(z.string()).optional() }).loose();
+
+export function parseDataAppAllowedActions(text: string, source: string): string[] {
+  const manifest = parseYaml(text, DataAppAllowedActions, { source });
+  return manifest.allowed_actions === undefined ? [] : manifest.allowed_actions;
+}
+
+/** The entity IDs of the HTTP actions the app's `data_app.yaml` allows, sorted as the file lists them. */
+export async function readDataAppAllowedActions(slug: string): Promise<string[]> {
+  const path = join(dataAppDir(slug), "data_app.yaml");
+  return parseDataAppAllowedActions(await readFile(path, "utf8"), path);
 }
 
 /** The model of the content a generated collection file holds. */

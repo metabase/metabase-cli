@@ -1,6 +1,6 @@
 ---
 name: data-app-actions
-description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row of a published table, defined with `defineAction` in `src/metabase.actions.ts`, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with inputs typed from each parameter, the server's error shown as it comes, and every affected query refreshed. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app". Reads are `data-app-data`; tests are `data-app-testing`.
+description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row of a published table, defined with `defineAction` in `src/metabase.actions.ts`, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with inputs typed from each parameter, the server's error shown as it comes, every affected query refreshed, and an HTTP action (a call to an outside service such as Slack) run from the generated schema. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app", "post to Slack from the app", "call an HTTP action". Reads are `data-app-data`; tests are `data-app-testing`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataApps]
 ---
@@ -114,6 +114,44 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 - A `StaticQuestion` panel has no `refetch`: give it a `key` the parent bumps after the write, which remounts it and runs the question again.
 - Await the refresh before clearing the form or closing the modal, so stale rows never flash.
 - Never prepend `result` to a local list instead: ids, timestamps and computed columns come from the server.
+
+## HTTP actions
+
+<!-- requires: dataAppHttpActions -->
+
+An **HTTP action** calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions are defined in the instance, by an admin in Data Studio or as `actions/*.yaml` in the synced repository, never in the app: there is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. Only the actions the app lists can run.
+
+**Use one.**
+
+1. The action must exist on the dev instance first. If it doesn't, ask the user to create it in Data Studio or import it; its types come from the instance, never from a local YAML file.
+2. List its entity ID (the `entity_id` of its `actions/*.yaml` in the synced repository; if the user created it in Data Studio, ask them for it or export the repository) under `allowed_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
+
+   ```yaml
+   allowed_actions:
+     - 4kQ9mWx2Lb7TnRcJd0YpE
+     - Zr3vNf8sHq1UaXeKo5GwM
+   ```
+
+3. Run `mb data-app generate-schema <slug> --profile <name>` again. Metabase types each listed action under `httpActions` in `src/metabase.schema.ts`, with its parameters and result; an action that isn't listed isn't there, and a listed ID that names no HTTP action is skipped. On a Metabase that predates HTTP actions the command says so and generates the schema without them.
+4. Pass the schema's export to `useAction`, imported from `/data-app` like any action:
+
+```tsx
+import { useAction } from "@metabase/embedding-sdk-react/data-app";
+import { postMessage } from "./metabase.schema"; // or schema.httpActions.postMessage
+
+const { execute, isExecuting, result, error, reset } = useAction(postMessage);
+await execute({ channel: "#ops", text: "Order 42 shipped" });
+```
+
+- `execute`'s keys are the action's parameter slugs: a required parameter is a required key, the rest are optional, and each is typed from its `jsType` or its `values`. `result` holds the fields the action reads from the service's response, each optional, `null` before the first call.
+- A form is the same as for a table action: `isExecuting` disables the submit, `error` is shown as it comes, and `reset()` clears both. The SDK sends one request ID per submission, so a double click or a retry after a network error isn't sent twice as a new request; only pass your own `execute(params, { requestId })` to resubmit after a reload.
+- **Errors.** Show `error.data.message` as it comes, in a `white-space: pre-wrap` element, with `error.data.errors?.[slug]` beside its field. `error.data.errorCode` names the failure (`invalid-parameters`, `upstream-rejected`, `upstream-unavailable`, `upstream-timeout`, `not-allowed`, `not-configured`) and `error.data.upstreamStatus` is the status the service answered with, when it did. Branch on `errorCode` to decide what to offer (retry on `upstream-unavailable` or `upstream-timeout`, a fix of the input on `invalid-parameters`), never on the message text.
+- A `not-configured` or `not-allowed` failure is the instance's to fix (a secret not set, the action missing from `allowed_actions`): tell the user, don't work around it in the app.
+- Refresh as for any write only when the call changed data the app reads; most HTTP actions don't.
+
+**Templates.** An admin can create an action from a shipped template, which fills the request and the types. The shipped catalog is Slack only: `slack/post_message`. For anything else the admin defines the request by hand. Never invent a template name.
+
+<!-- /requires -->
 
 ## When it doesn't work
 
