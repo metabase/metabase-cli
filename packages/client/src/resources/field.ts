@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   DATA_SENSITIVITY_GATE,
+  NFC_PATH_GATE,
   type FieldDataSensitivity,
   Field,
   type FieldDetail,
@@ -15,8 +16,8 @@ import {
 } from "../domain/field";
 import { Table, tableSchema } from "../domain/table";
 import type { RequestOptions, Transport } from "../http/transport";
-import type { Features } from "../version/features";
-import { gateTriggered } from "../version/input-gates";
+import type { FeatureName, Features } from "../version/features";
+import { gateTriggered, type InputGate } from "../version/input-gates";
 import { explainer } from "../version/refusal";
 
 import { fetchOptionalParsed } from "./optional-parsed";
@@ -60,6 +61,15 @@ function fieldDetailSchema(features: Features): z.ZodType<FieldDetail> {
     : Field.extend(table);
 }
 
+// The features of the update fields a server without them drops unread.
+function droppedFieldFeatures(params: FieldUpdateInput): FeatureName[] {
+  const gated: ReadonlyArray<readonly [InputGate, unknown]> = [
+    [DATA_SENSITIVITY_GATE, params.data_sensitivity],
+    [NFC_PATH_GATE, params.nfc_path],
+  ];
+  return gated.filter(([gate, value]) => gateTriggered(gate, value)).map(([gate]) => gate.feature);
+}
+
 // Every path parameter here is a numeric id, so no fragment needs `encodeURIComponent`.
 export function fieldResource(transport: Transport) {
   const { refuse } = explainer(transport, "field");
@@ -77,19 +87,15 @@ export function fieldResource(transport: Transport) {
    * Update a field by id, patching only the fields the body carries. A `data_sensitivity` label is
    * a person's call the server's classifier never overwrites, and `null` withdraws it so the
    * classifier's own applies again; a server without the column would drop the key silently, so
-   * the label is refused there before the wire. Answers the field the way `get` does.
+   * the label is refused there before the wire, as is an `nfc_path` on a server that lets only
+   * sync set it. Answers the field the way `get` does.
    */
   async function update(
     id: number,
     params: FieldUpdateInput,
     options: RequestOptions = {},
   ): Promise<FieldDetail> {
-    await transport.requireFeatures(
-      gateTriggered(DATA_SENSITIVITY_GATE, params.data_sensitivity)
-        ? [DATA_SENSITIVITY_GATE.feature]
-        : [],
-      options,
-    );
+    await transport.requireFeatures(droppedFieldFeatures(params), options);
     const { features } = await transport.server(options);
     return transport.requestParsed(fieldDetailSchema(features), `/api/field/${id}`, {
       ...options,

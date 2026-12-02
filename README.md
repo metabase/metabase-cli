@@ -719,7 +719,7 @@ mb field summary 100 --json
 
 ### `mb field update <id>`
 
-Patch a field (`PUT /api/field/:id`). Body fields: `display_name`, `description`, `caveats`, `points_of_interest`, `semantic_type`, `coercion_strategy`, `data_sensitivity`, `fk_target_field_id`, `visibility_type`, `has_field_values`, `settings`, `nfc_path`, `json_unfolding`. Pass the body via `--body`, `--file`, or stdin. A `data_sensitivity` label (see `field set-sensitivity`) is refused before the request on a server older than Metabase v64 (exit 2), judged against a probe of the server taken in the same run, because such a server drops the key without a word.
+Patch a field (`PUT /api/field/:id`). Body fields: `display_name`, `description`, `caveats`, `points_of_interest`, `semantic_type`, `coercion_strategy`, `data_sensitivity`, `fk_target_field_id`, `visibility_type`, `has_field_values`, `settings`, `nfc_path` (Metabase v58 to v63), `json_unfolding`. Pass the body via `--body`, `--file`, or stdin. A `data_sensitivity` label (see `field set-sensitivity`) is refused before the request on a server older than Metabase v64, and an `nfc_path` on Metabase v64 and later (exit 2), judged against a probe of the server taken in the same run, because such a server drops the key without a word: from v64 (64.5.2 and 65.3.2 on), only sync sets a field's `nfc_path`.
 
 ```sh
 mb field update 100 --body '{"description":"customer email","semantic_type":"type/Email"}'

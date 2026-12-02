@@ -24,6 +24,7 @@ Notable changes to `@metabase/client`.
 - `TableUpdateInput.data_authority` and `TableBulkEditInput.data_authority` take a value, never `null`, and `DATA_AUTHORITY_WITHDRAWAL_GATE` is gone: the latest patch of no supported major withdraws a data authority. A server before Metabase 64 writes the `null` into a column that takes none and fails with a bare 500, and 64 from 64.5.2, 65 from 65.3.2 and 66 answer it with a 400.
 - `table.list` with `can-write: true` keeps the tables whose data model the caller can edit on every server from 59: it also sends `include-editable-data-model`, the name 64.3.2, 65 and 66 give the filter, and each server drops the one it does not declare.
 - `database.list` with `saved: true` needs `savedQuestionsDatabase`, which holds through Metabase 65, and is refused before the request with a `CapabilityError` on 66, which has no Saved Questions virtual database and drops the parameter unread.
+- `nfc_path` on `field.update` needs `fieldNfcPathWrite`, which holds through Metabase 63, and is refused before the request with a `CapabilityError` on a later server: 64 from 64.5.2, 65 from 65.3.2 and 66 let only sync set it and drop it from the update unread. `NFC_PATH_GATE` is recorded on `FieldUpdateInput.nfc_path`.
 
 ## 0.4.1
 

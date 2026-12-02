@@ -258,6 +258,14 @@ export const DATA_SENSITIVITY_GATE: InputGate = {
   when: { kind: "present" },
 };
 
+// A server without the feature drops `nfc_path` from an update unread and answers as if it had
+// set it.
+export const NFC_PATH_GATE: InputGate = {
+  feature: "fieldNfcPathWrite",
+  effect: "needs",
+  when: { kind: "present" },
+};
+
 export const FieldUpdateInput = z
   .object({
     display_name: NonBlankNullable.optional(),
@@ -271,7 +279,7 @@ export const FieldUpdateInput = z
     visibility_type: FieldVisibilityType.nullable().optional(),
     has_field_values: FieldValuesType.nullable().optional(),
     settings: z.record(z.string(), z.unknown()).nullable().optional(),
-    nfc_path: z.array(z.string().min(1)).nullable().optional(),
+    nfc_path: gateInput(z.array(z.string().min(1)).nullable().optional(), NFC_PATH_GATE),
     json_unfolding: z.boolean().nullable().optional(),
   })
   .loose();

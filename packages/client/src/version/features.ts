@@ -66,6 +66,9 @@ export const FEATURE_RULES = {
   transformJobRunIdIsNumeric: { since: 64 },
   transformCheckpointReset: { since: 60 },
   fieldDataSensitivity: { since: 64 },
+  // From v64 (the latest patches of 64 and 65) only sync sets a field's `nfc_path`, and an update
+  // drops it unread.
+  fieldNfcPathWrite: { since: 58, until: 63 },
   fieldRemappingAppendsDisplayColumns: { since: 58, until: 59 },
   transformDagRuns: { since: 64 },
   unifiedTransformRuns: { since: 64 },
