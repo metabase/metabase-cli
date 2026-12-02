@@ -39,15 +39,20 @@ Location maps need clean inputs: lat/long must be numeric; `City`/`State`/`Count
 
 Controls the filter widget and whether Metabase stores a distinct-value set (scanned from the column).
 
-| Value       | Widget      | Value set stored?                                 | Use for                                          |
-| ----------- | ----------- | ------------------------------------------------- | ------------------------------------------------ |
-| `list`      | dropdown    | yes (kept even if cardinality grows)              | low-cardinality columns you want as a picker     |
-| `auto-list` | dropdown    | yes (sync-assigned; reverts if too many distinct) | the default Metabase picks automatically         |
-| `search`    | search box  | no                                                | high-cardinality text (names, emails)            |
-| `none`      | plain input | no                                                | free-form values                                 |
-| `null`      | inferred    | —                                                 | let sync decide (you rarely set this explicitly) |
+| Value       | Widget      | Value set stored?                                 | Use for                                      |
+| ----------- | ----------- | ------------------------------------------------- | -------------------------------------------- |
+| `list`      | dropdown    | yes (kept even if cardinality grows)              | low-cardinality columns you want as a picker |
+| `auto-list` | dropdown    | yes (sync-assigned; reverts if too many distinct) | the default Metabase picks automatically     |
+| `search`    | search box  | no                                                | high-cardinality text (names, emails)        |
+| `none`      | plain input | no                                                | free-form values                             |
 
 A `list`/`auto-list` column's dropdown is refreshed by `mb db rescan-values <db-id>`.
+
+<!-- requires: fieldUserValueWithdrawal -->
+
+`null` for `has_field_values`, `visibility_type`, `display_name` or `json_unfolding` withdraws the edit and lets sync decide again (you rarely set this explicitly).
+
+<!-- /requires -->
 
 ## `visibility_type` (field)
 

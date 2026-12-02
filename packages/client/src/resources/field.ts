@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   DATA_SENSITIVITY_GATE,
+  FIELD_VALUE_WITHDRAWAL_GATE,
   NFC_PATH_GATE,
   type FieldDataSensitivity,
   Field,
@@ -18,7 +19,7 @@ import { Table, tableSchema } from "../domain/table";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { FeatureName, Features } from "../version/features";
 import { gateTriggered, type InputGate } from "../version/input-gates";
-import { explainer } from "../version/refusal";
+import { explainer, type ParameterRequirement } from "../version/refusal";
 
 import { fetchOptionalParsed } from "./optional-parsed";
 
@@ -51,6 +52,22 @@ export interface FieldSetDataSensitivityParams {
   data_sensitivity: FieldDataSensitivity | null;
 }
 
+const WITHDRAWABLE_FIELDS = [
+  "display_name",
+  "visibility_type",
+  "has_field_values",
+  "json_unfolding",
+] as const satisfies ReadonlyArray<keyof FieldUpdateInput>;
+
+// A server past `fieldUserValueWithdrawal` answers a `null` for one of these with a 400 naming the
+// field.
+function withdrawalFeatures(params: FieldUpdateInput): ParameterRequirement[] {
+  const fields = WITHDRAWABLE_FIELDS.filter((field) =>
+    gateTriggered(FIELD_VALUE_WITHDRAWAL_GATE, params[field]),
+  );
+  return fields.length === 0 ? [] : [{ feature: FIELD_VALUE_WITHDRAWAL_GATE.feature, fields }];
+}
+
 // What `GET` and `PUT /api/field/{id}` answer on a server with `features`: a field labelling data
 // sensitivity where the server has the column. The read hydrates the field's `table`, which reads
 // as a table does everywhere else; the update answers without it.
@@ -72,7 +89,7 @@ function droppedFieldFeatures(params: FieldUpdateInput): FeatureName[] {
 
 // Every path parameter here is a numeric id, so no fragment needs `encodeURIComponent`.
 export function fieldResource(transport: Transport) {
-  const { refuse } = explainer(transport, "field");
+  const { explain, refuse } = explainer(transport, "field");
 
   /**
    * Get one field by id. A server that labels data sensitivity answers `data_sensitivity`, `null`
@@ -179,7 +196,7 @@ export function fieldResource(transport: Transport) {
 
   return {
     get,
-    update,
+    update: explain("update", update, (_id, params) => withdrawalFeatures(params)),
     // A server without the column drops `data_sensitivity` from the update and answers the field
     // as if the label had never been sent.
     setDataSensitivity: refuse("setDataSensitivity", setDataSensitivity),

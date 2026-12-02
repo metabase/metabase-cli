@@ -258,6 +258,13 @@ export const DATA_SENSITIVITY_GATE: InputGate = {
   when: { kind: "present" },
 };
 
+// A server without the feature answers a `null` for one of these fields with a 400 naming it.
+export const FIELD_VALUE_WITHDRAWAL_GATE: InputGate = {
+  feature: "fieldUserValueWithdrawal",
+  effect: "needs",
+  when: { kind: "values", values: [null] },
+};
+
 // A server without the feature drops `nfc_path` from an update unread and answers as if it had
 // set it.
 export const NFC_PATH_GATE: InputGate = {
@@ -268,7 +275,7 @@ export const NFC_PATH_GATE: InputGate = {
 
 export const FieldUpdateInput = z
   .object({
-    display_name: NonBlankNullable.optional(),
+    display_name: gateInput(NonBlankNullable.optional(), FIELD_VALUE_WITHDRAWAL_GATE),
     description: NonBlankNullable.optional(),
     caveats: NonBlankNullable.optional(),
     points_of_interest: NonBlankNullable.optional(),
@@ -276,11 +283,14 @@ export const FieldUpdateInput = z
     coercion_strategy: FieldCoercionStrategy.nullable().optional(),
     data_sensitivity: gateInput(FieldDataSensitivity.nullable().optional(), DATA_SENSITIVITY_GATE),
     fk_target_field_id: z.number().int().positive().nullable().optional(),
-    visibility_type: FieldVisibilityType.nullable().optional(),
-    has_field_values: FieldValuesType.nullable().optional(),
+    visibility_type: gateInput(
+      FieldVisibilityType.nullable().optional(),
+      FIELD_VALUE_WITHDRAWAL_GATE,
+    ),
+    has_field_values: gateInput(FieldValuesType.nullable().optional(), FIELD_VALUE_WITHDRAWAL_GATE),
     settings: z.record(z.string(), z.unknown()).nullable().optional(),
     nfc_path: gateInput(z.array(z.string().min(1)).nullable().optional(), NFC_PATH_GATE),
-    json_unfolding: z.boolean().nullable().optional(),
+    json_unfolding: gateInput(z.boolean().nullable().optional(), FIELD_VALUE_WITHDRAWAL_GATE),
   })
   .loose();
 export type FieldUpdateInput = z.infer<typeof FieldUpdateInput>;
