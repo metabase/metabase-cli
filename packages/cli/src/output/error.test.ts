@@ -350,6 +350,9 @@ describe("reportError", () => {
             nonRemoteSyncedDependencies: null,
             remoteSyncedDependents: null,
             tables: null,
+            columns: null,
+            tableColumns: null,
+            placeholders: null,
           },
         },
       }) + "\n";

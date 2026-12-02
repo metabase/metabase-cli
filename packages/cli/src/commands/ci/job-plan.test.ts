@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 
 import { AbortError, ConfigError, ValidationError } from "@metabase/client/errors";
 
@@ -250,6 +250,92 @@ describe("planJob", () => {
       checked: [DAILY],
       warnings: [],
     });
+  });
+});
+
+const CARD_ID = "Vw7yZaBcDeFgHiJkLmNoP";
+const CARD_PATH = "collections/finance/cards/revenue.yaml";
+const CARD_TEST_PATH = "collections/finance/cards/revenue/ignores-refunds.yaml";
+const CARD_YAML = `name: Revenue\nentity_id: ${CARD_ID}\ntype: question\nserdes/meta:\n- model: Card\n`;
+const CARD_TEST_YAML = `entity_id: bRvM7DLesF1fOV4kRHidq\ncard_id: ${CARD_ID}\nexpectations:\n- name: e\n  type: empty\nserdes/meta:\n- model: Card\n  id: ${CARD_ID}\n- model: CardTest\n`;
+const REVENUE = { type: "card", entity_id: CARD_ID, name: "Revenue" } as const;
+
+describe("planJob, on a card and its tests", () => {
+  it("checks a card the branch changed", async () => {
+    const base = await repo.git("rev-parse", "HEAD");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(CARD_PATH, CARD_YAML);
+    const head = await repo.commitAll("add card");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set(),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+
+  it("names a card whose own file is unchanged when only its test changed", async () => {
+    await repo.put(CARD_PATH, CARD_YAML);
+    const base = await repo.commitAll("add card");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(CARD_TEST_PATH, CARD_TEST_YAML);
+    const head = await repo.commitAll("add card test");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+
+  it("counts a card as tested when the branch changes the card and leaves its test alone", async () => {
+    await repo.put(CARD_PATH, CARD_YAML);
+    await repo.put(CARD_TEST_PATH, CARD_TEST_YAML);
+    const base = await repo.commitAll("add card and test");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(CARD_PATH, CARD_YAML.replace("type: question", "type: model"));
+    const head = await repo.commitAll("turn the card into a model");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+});
+
+describe("planJob, on a test suite", () => {
+  it("reads a changed suite as content, checking no entity", async () => {
+    const base = await repo.git("rev-parse", "HEAD");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(
+      "test_suites/nightly.yaml",
+      "name: nightly\nentity_id: cRvM7DLesF1fOV4kRHidq\nserdes/meta:\n- model: TestSuite\n",
+    );
+    const head = await repo.commitAll("add suite");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set(),
+      checked: [],
+      warnings: [],
+    });
+  });
+
+  it("refuses a changed suite file that does not parse, as Metabase would on import", async () => {
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put("test_suites/nightly.yaml", "name: [unclosed\n");
+    const head = await repo.commitAll("add broken suite");
+
+    const error = await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED).catch(
+      (thrown: unknown) => thrown,
+    );
+
+    assert(error instanceof ValidationError, "expected ValidationError");
+    expect(error.message).toContain(`${head}:test_suites/nightly.yaml: invalid YAML: `);
   });
 });
 

@@ -167,6 +167,30 @@ describe.skipIf(noTransformTestsSkipReason !== null)(
   },
 );
 
+const noRunHistorySkipReason = requireServerWithout("test › server without the run history", [
+  "dataTestRuns",
+]);
+
+describe.skipIf(noRunHistorySkipReason !== null)(
+  "test e2e on a server without the run history",
+  () => {
+    it("explains the runs of a test type with the server's own answer and exits 2", async () => {
+      const result = await mb(["test", "runs", "--type", "transform", "--json"]);
+
+      expect(result.exitCode).toBe(2);
+      expect(cliErrorCategory(result.stderr)).toBe("capability");
+      expect(cliErrorMessage(result.stderr)).toBe(liveRefusal("dataTestRuns"));
+    });
+
+    it("explains the runs of one test the same way", async () => {
+      const result = await mb(["test", "runs", "--id", "transform-test:1", "--json"]);
+
+      expect(result.exitCode).toBe(2);
+      expect(cliErrorMessage(result.stderr)).toBe(liveRefusal("dataTestRuns"));
+    });
+  },
+);
+
 const noTestSuitesSkipReason = requireServerWithout("test-suite › server without test suites", [
   "testSuites",
 ]);
