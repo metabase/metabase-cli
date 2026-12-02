@@ -74,8 +74,6 @@ Pulls the configured branch and applies it to the instance. Polls until the task
 | `--branch <name>` | Defaults to the `remote-sync-branch` setting; override per-call.                     |
 | `--no-wait`       | Return as soon as the task is queued; combine with `mb git-sync wait` later.         |
 | `--force`         | **Discards local Metabase-side dirty changes** (lossy). Confirm with the user first. |
-| `--timeout <ms>`  | Polling deadline. Default 600 000.                                                   |
-| `--interval <ms>` | Polling cadence. Default 2 000.                                                      |
 
 Workflow:
 
@@ -256,7 +254,13 @@ Only a top-level collection that isn't personal can be toggled (400 `Only top-le
 mb setting set remote-sync-type '"read-write"' --profile <n>
 ```
 
-(`setting set` parses the value as strict JSON — mind the inner double quotes; see `core`.) The server also rejects switching to `:read-only` while the Remote Sync collection is dirty; export or `--force` import first if you're going the other way.
+(`setting set` parses the value as strict JSON — mind the inner double quotes; see `core`.) Switch back to `read-only` only once `mb git-sync dirty` is empty (export first), or with the user's explicit go-ahead to lose what it lists.
+
+<!-- requires: remoteSyncReadOnlyForcesImport -->
+
+The server does not refuse a dirty switch: a read-only instance force-imports the tracked branch, at once when the switch goes through the remote-sync settings and on every restart, discarding un-exported changes.
+
+<!-- /requires -->
 
 **Verifying the result.** `mb git-sync status --profile <n> --json` lists the flagged collections under `synced_collections`, and `mb collection get <id> --json` shows the per-collection `is_remote_synced` flag.
 
@@ -322,5 +326,4 @@ The Library always syncs. An empty `git-sync dirty` after publishing tables and 
 - Don't drive `git-sync` against a Metabase instance that doesn't have remote-sync configured — import, export, has-remote-changes and export-preflight answer `Remote sync is not configured.` To check: `mb git-sync status --profile <n> --json` succeeds and reports `remote_configured: false`.
 - Don't author content directly via `card create` / `transform create` and then assume `git-sync export` will commit it cleanly — the instance and repo can drift if you mix direct API writes with sync-tracked changes. If you do, follow direct writes immediately with `git-sync export -m "..."` to keep them in step.
 - Don't move a dashboard or question into a synced collection before what it depends on, and don't retry a `Uses content that is not remote synced.` refusal unchanged. Move the listed dependencies first, move the whole containing collection, or build the content in the synced collection to begin with (see "Moving content into or out of a synced collection").
-- Don't omit `-m` on `export` if the user wants a meaningful commit message — the default server-generated message is generic.
-- Don't reach for `mb setting set` to mark a collection as remote-synced — that endpoint writes single-key settings, not the bulk `collections` map. Use `mb git-sync add-collection <id>` / `mb git-sync remove-collection <id>` (above), and remember the toggle cascades to descendants.
+- Don't reach for `mb setting set` to mark a collection as remote-synced: use `add-collection` / `remove-collection` (above).
