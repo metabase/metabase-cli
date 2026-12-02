@@ -14,6 +14,7 @@ import {
   INVALID_ENTITY_ID,
   lookupStop,
   NO_TESTS_ON_INSTANCE,
+  ENTITY_ARCHIVED,
   ENTITY_NOT_ON_INSTANCE,
   testFailure,
   testVerdict,
@@ -35,12 +36,16 @@ interface MissingEntity {
 
 type EntityLookup = FoundEntity | MissingEntity;
 
+export interface EntityState {
+  archived: boolean;
+}
+
 export interface UnitStagePort {
   // Keyed by `entityKey`.
   lookUpEntities: (
     entities: readonly CheckedEntity[],
   ) => Promise<ReadonlyMap<string, EntityLookup>>;
-  readEntity: (type: DataTestType, id: number) => Promise<void>;
+  readEntity: (type: DataTestType, id: number) => Promise<EntityState>;
   listTests: (type: DataTestType, entityId: number) => Promise<readonly InstanceTest[]>;
   runTest: (type: DataTestType, testId: number) => Promise<DataTestRunResult>;
   nowMs: () => number;
@@ -102,14 +107,18 @@ export function clientPort(client: MetabaseClient): UnitStagePort {
       return lookups;
     },
     readEntity: async (type, id) => {
-      const readers: Record<DataTestType, (entityId: number) => Promise<unknown>> = {
-        transform: (entityId) => client.transform.get(entityId, options),
+      const readers: Record<DataTestType, (entityId: number) => Promise<EntityState>> = {
+        transform: async (entityId) => {
+          await client.transform.get(entityId, options);
+          // A transform has no archived state, so Metabase runs its tests whenever it exists.
+          return { archived: false };
+        },
         card: (entityId) => client.card.get(entityId, options),
         segment: (entityId) => client.segment.get(entityId, options),
         measure: (entityId) => client.measure.get(entityId, options),
         action: (entityId) => client.dataAction.get(entityId, options),
       };
-      await readers[type](id);
+      return { archived: (await readers[type](id)).archived };
     },
     listTests: async (type, entityId) =>
       (await client.dataTest.list(type, entityId, {}, options)).data,
@@ -174,7 +183,8 @@ const MISSING_ENTITY_DETAIL: Record<MissingEntity["kind"], CiRefusal> = {
 
 // The test list leaves out the tests the CI identity cannot read, so the entity is read first: once
 // that succeeds, an empty list means the entity has no tests, rather than hidden ones. A type the
-// server cannot test holds none, which refuses an entity the branch tests and costs no other.
+// server cannot test holds none, which refuses an entity the branch tests and costs no other. The
+// list also leaves out an archived entity's tests, which Metabase refuses to run.
 async function checkEntity(
   entity: CheckedEntity,
   id: number,
@@ -184,10 +194,18 @@ async function checkEntity(
 ): Promise<StageStop | null> {
   const check = entityCheck(entity);
   const started = port.nowMs();
+  let state: EntityState;
   try {
-    await port.readEntity(entity.type, id);
+    state = await port.readEntity(entity.type, id);
   } catch (error) {
     return reportFailure(error, "read", check, port.nowMs() - started, report);
+  }
+  if (state.archived) {
+    if (testedInBranch) {
+      const ms = port.nowMs() - started;
+      report({ check, verdict: "refused", warnings: [], ms, detail: ENTITY_ARCHIVED });
+    }
+    return null;
   }
   let tests: readonly InstanceTest[];
   try {

@@ -8,8 +8,7 @@ import { type ListedTest, TestListItem, testListItemView } from "../../output/vi
 import { windowList } from "../../output/window";
 import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
-import { parseEnumFlag } from "../parse-enum";
-import { parseEntityRef } from "../test-ref";
+import { parseEntityRef, parseTypeFlag } from "../test-ref";
 import { defineMetabaseCommand } from "../runtime";
 
 // The types whose list leaves out the tests of an archived entity unless asked.
@@ -53,11 +52,7 @@ export default defineMetabaseCommand({
   ],
   async run({ args, ctx, getClient }) {
     const entity = args.id === undefined ? null : parseEntityRef(args.id);
-    const onlyType =
-      args.type === undefined ? null : parseEnumFlag(args.type, DataTestType, "--type");
-    if (entity !== null && onlyType !== null && entity.type !== onlyType) {
-      throw new ConfigError(`--id ${args.id} is not of type ${onlyType}; drop --type or --id`);
-    }
+    const onlyType = parseTypeFlag(args.type, args.id, entity);
     const includeArchived = args["include-archived"] === true;
     const named = entity?.type ?? onlyType;
     if (includeArchived && named !== null && !isArchivable(named)) {

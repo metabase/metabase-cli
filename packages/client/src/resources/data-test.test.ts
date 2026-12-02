@@ -73,7 +73,7 @@ const MALLI_ENVELOPE = {
   "specific-errors": { name: ["should be at least 1 character"] },
 };
 
-const UNSUPPORTED_DRIVER_STATUS = 422;
+const UNPROCESSABLE_STATUS = 422;
 const BAD_REQUEST_STATUS = 400;
 
 const JSON_REQUEST_HEADERS = {
@@ -182,12 +182,12 @@ describe("data-test resource wire requests for a transform test", () => {
   });
 
   it("surfaces a run refusal as an HttpError carrying a data test code", async () => {
-    const { mb } = clientOver([jsonResponse(REFUSAL, UNSUPPORTED_DRIVER_STATUS)]);
+    const { mb } = clientOver([jsonResponse(REFUSAL, UNPROCESSABLE_STATUS)]);
 
     const error = await thrownBy(() => mb.dataTest.run("transform", 12));
 
     assert(error instanceof HttpError, "expected HttpError");
-    expect(error.status).toBe(UNSUPPORTED_DRIVER_STATUS);
+    expect(error.status).toBe(UNPROCESSABLE_STATUS);
     expect(error.errorCode).toBe("transform-test.unsupported-driver");
     assert(error.errorCode !== null, "expected an error code");
     expect(isDataTestCode(error.errorCode)).toBe(true);
@@ -329,6 +329,70 @@ describe.each(DATA_TEST_TYPES)("data-test resource wire requests for a %s test",
     expect(capture.calls.map(({ method, url, body }) => ({ method, url, body }))).toEqual([
       { method: "POST", url: `${base}/12/run`, body: null },
     ]);
+  });
+});
+
+describe("data-test resource refusals of a card test", () => {
+  it("keeps the columns each input lacks, keyed by its table, when a card test is refused for them", async () => {
+    const { mb } = clientOver([
+      jsonResponse(
+        {
+          message:
+            "Test input(s) lack column(s) that the query under test reads: public.orders: tax_cents. Declare each in the input for its table, spelled as the table spells it.",
+          "error-code": "card-test.missing-input-columns",
+          tables: ["public.orders"],
+          columns: { "public.orders": ["tax_cents"] },
+        },
+        BAD_REQUEST_STATUS,
+      ),
+    ]);
+
+    const error = await thrownBy(() => mb.dataTest.create("card", 7, DEFINITION));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.tables, error.tableColumns, error.columns]).toEqual([
+      ["public.orders"],
+      { "public.orders": ["tax_cents"] },
+      null,
+    ]);
+  });
+
+  it("keeps the output columns a card test run names when the card answers two of one name", async () => {
+    const { mb } = clientOver([
+      jsonResponse(
+        {
+          message:
+            "The output of the query under test has more than one column named: total. A run stores the output in a table, which cannot hold two columns of one name.",
+          "error-code": "card-test.duplicate-output-columns",
+          columns: ["total"],
+        },
+        UNPROCESSABLE_STATUS,
+      ),
+    ]);
+
+    const error = await thrownBy(() => mb.dataTest.run("card", 12));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.columns, error.tableColumns]).toEqual([["total"], null]);
+  });
+
+  it("keeps the placeholders a card test is refused for", async () => {
+    const { mb } = clientOver([
+      jsonResponse(
+        {
+          message:
+            'Expectation "e" uses placeholders a test does not know: {{orders}}. Write {{output}} for the output of the query under test.',
+          "error-code": "card-test.unknown-placeholder",
+          placeholders: ["{{orders}}"],
+        },
+        BAD_REQUEST_STATUS,
+      ),
+    ]);
+
+    const error = await thrownBy(() => mb.dataTest.create("card", 7, DEFINITION));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.placeholders).toEqual(["{{orders}}"]);
   });
 });
 

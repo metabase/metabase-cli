@@ -135,7 +135,7 @@ const FOUND = new Map([
 function port(overrides: Partial<UnitStagePort>): UnitStagePort {
   return {
     lookUpEntities: async () => FOUND,
-    readEntity: async () => {},
+    readEntity: async () => ({ archived: false }),
     listTests: async (type) => TESTS[type],
     runTest: async () => PASSED_RUN,
     nowMs: () => 0,
@@ -248,9 +248,38 @@ describe("unitStage", () => {
       testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", {
         error_code: "ci.entity-unreadable",
         message:
-          "the CI identity cannot read this entity, so Metabase hides its tests: reading it needs query permission on every table it reads",
+          "the CI identity cannot read this entity, so Metabase hides its tests; give it read access to the entity (for a transform, query access to every table it reads)",
       }),
     ]);
+  });
+
+  it("refuses an archived entity the branch tests without listing its tests, since Metabase runs none", async () => {
+    const listTests = vi.fn(async (type: DataTestType) => TESTS[type]);
+    const result = await runStage(
+      port({ readEntity: async () => ({ archived: true }), listTests }),
+      changed([REVENUE_CARD], [`card:${REVENUE_CARD.entity_id}`]),
+    );
+
+    expect(listTests).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      checks: [
+        testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", {
+          error_code: "ci.entity-archived",
+          message:
+            "the branch has a test for this entity, but the entity is archived on the Metabase instance, and Metabase runs no test of an archived entity; unarchive it, or delete its tests",
+        }),
+      ],
+      stopped: null,
+    });
+  });
+
+  it("reports nothing for an archived entity the branch does not test", async () => {
+    const result = await runStage(
+      port({ readEntity: async () => ({ archived: true }) }),
+      changed([REVENUE_CARD]),
+    );
+
+    expect(result).toEqual({ checks: [], stopped: null });
   });
 
   it.each([
@@ -383,6 +412,9 @@ describe("unitStage", () => {
         error_code: "card-test.missing-inputs",
         message: "no input for orders",
         tables: null,
+        table_columns: null,
+        columns: null,
+        placeholders: null,
       }),
       testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
       testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
@@ -552,6 +584,33 @@ describe("clientPort", () => {
         ["card:VwXyZaBcDeFgHiJkLmNoP", { kind: "not-found" }],
       ]),
     );
+  });
+
+  it("reads whether a card is archived from the card itself", async () => {
+    const { client, capture } = clientOver([
+      jsonResponse({
+        id: 12,
+        name: "revenue",
+        type: "question",
+        display: "table",
+        description: null,
+        archived: true,
+        query_type: "native",
+        database_id: 1,
+        table_id: null,
+        collection_id: null,
+        entity_id: REVENUE_CARD.entity_id,
+        creator_id: 1,
+        dataset_query: {},
+        visualization_settings: {},
+        collection_position: null,
+        parameters: [],
+        result_metadata: null,
+      }),
+    ]);
+
+    expect(await clientPort(client).readEntity("card", 12)).toEqual({ archived: true });
+    expect(capture.calls.map((call) => call.url)).toEqual(["https://mb.example.com/api/card/12"]);
   });
 
   it("runs a test with the 120 s per-test timeout and the interrupt signal", async () => {
