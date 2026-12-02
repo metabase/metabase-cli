@@ -65,6 +65,8 @@ export const FEATURE_RULES = {
   invalidMbqlIsBadRequest: { since: 59 },
   boxplotDisplay: { since: 59 },
   nativeTableTemplateTag: { since: 59 },
+  // A server holding it reads back a field filter's column as `field-id`, never as `dimension`.
+  templateTagFieldId: { since: 66 },
   smartLinkMeasureModel: { since: 60 },
   dashboardSubscriptionFilters: { since: 58, tokenFeature: "dashboard_subscription_filters" },
   dependencyGraph: { since: 58, tokenFeature: "dependencies" },

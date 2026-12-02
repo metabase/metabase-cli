@@ -5,6 +5,7 @@ Notable changes to `@metabase/client`.
 ## 0.5.0
 
 - `KNOWN_RANGE` reaches 66, so a newer server reads as 67.
+- `card.create`, `card.update`, `dataAction.create`, `dataAction.update`, every `dataset` method, `document.create` and `document.update` over the inline `cards`, and `transform.create` and `transform.update` over a query `source` refuse before the wire a query whose field filter or temporal-unit tag names its column only by `field-id` on a server without the `templateTagFieldId` feature (Metabase 66), which would drop the key and keep a filter bound to no column. A tag that also carries `dimension` is sent to every server.
 
 ## 0.4.1
 

@@ -9,7 +9,7 @@ import {
   type CardUpdateInput,
 } from "../domain/card";
 import { QueryMetadata } from "../domain/dataset";
-import type { ExportFormat } from "../domain/query";
+import { type ExportFormat, templateTagFeatures } from "../domain/query";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { assertPivotedExport } from "./pivot-export";
@@ -59,6 +59,7 @@ export function cardResource(transport: Transport) {
     params: CardCreateInput,
     options: RequestOptions = {},
   ): Promise<CardDetail> {
+    await transport.requireFeatures(templateTagFeatures(params.dataset_query), options);
     return transport.requestParsed(CardDetail, "/api/card", {
       ...options,
       method: "POST",
@@ -72,6 +73,7 @@ export function cardResource(transport: Transport) {
     params: CardUpdateInput,
     options: RequestOptions = {},
   ): Promise<CardDetail> {
+    await transport.requireFeatures(templateTagFeatures(params.dataset_query), options);
     return transport.requestParsed(CardDetail, `/api/card/${id}`, {
       ...options,
       method: "PUT",

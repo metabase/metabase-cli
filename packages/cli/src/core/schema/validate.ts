@@ -61,8 +61,33 @@ const refSchemaWithIds = {
   },
 };
 
+// The bundled descriptions steer authors to `field-id`, which a server before 66 drops unread,
+// leaving the filter bound to no column; `dimension` binds it on every server.
+const COLUMN_BINDING_DESCRIPTIONS = {
+  "field-id": {
+    $ref: "id.yaml#/$defs/field_id",
+    description:
+      "Id of the field the tag binds, as a saved tag reads back from Metabase 66; an older server drops it unread.",
+  },
+  dimension: {
+    $ref: "#/$defs/expression",
+    description:
+      'Field ref ["field", {}, <field id>] the tag binds, read by every server; author new tags with it.',
+  },
+};
+
+function withColumnBindingDescriptions(tag: typeof querySchema.$defs.template_tag) {
+  const described = structuredClone(tag);
+  for (const branch of described.allOf) {
+    if ("dimension" in branch.then.properties) {
+      Object.assign(branch.then.properties, COLUMN_BINDING_DESCRIPTIONS);
+    }
+  }
+  return described;
+}
+
 // The bundled template tag demands a UUID id; the server takes any non-blank string.
-const templateTag = querySchema.$defs.template_tag;
+const templateTag = withColumnBindingDescriptions(querySchema.$defs.template_tag);
 const querySchemaForApi = {
   ...querySchema,
   $defs: {

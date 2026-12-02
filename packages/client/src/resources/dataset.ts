@@ -1,6 +1,11 @@
 import { CardQueryResult } from "../domain/card";
 import { CompiledQuery, QueryMetadata } from "../domain/dataset";
-import type { DatasetQuery, ExportFormat, VisualizationSettings } from "../domain/query";
+import {
+  type DatasetQuery,
+  type ExportFormat,
+  templateTagFeatures,
+  type VisualizationSettings,
+} from "../domain/query";
 import type { RequestOptions, Transport } from "../http/transport";
 import { assertPivotedExport } from "./pivot-export";
 
@@ -22,6 +27,7 @@ export function datasetResource(transport: Transport) {
    * MBQL, or native — rather than a reference to a saved one, so nothing here is a card.
    */
   async function query(body: unknown, options: RequestOptions = {}): Promise<CardQueryResult> {
+    await transport.requireFeatures(templateTagFeatures(body), options);
     return transport.requestParsed(CardQueryResult, "/api/dataset", {
       ...options,
       method: "POST",
@@ -38,6 +44,7 @@ export function datasetResource(transport: Transport) {
     params: DatasetNativeParams = {},
     options: RequestOptions = {},
   ): Promise<CompiledQuery> {
+    await transport.requireFeatures(templateTagFeatures(datasetQuery), options);
     return transport.requestParsed(CompiledQuery, "/api/dataset/native", {
       ...options,
       method: "POST",
@@ -54,6 +61,7 @@ export function datasetResource(transport: Transport) {
     datasetQuery: DatasetQuery,
     options: RequestOptions = {},
   ): Promise<QueryMetadata> {
+    await transport.requireFeatures(templateTagFeatures(datasetQuery), options);
     return transport.requestParsed(QueryMetadata, "/api/dataset/query_metadata", {
       ...options,
       method: "POST",
@@ -81,7 +89,10 @@ export function datasetResource(transport: Transport) {
       await assertPivotedExport(transport, format, options);
     }
     await transport.requireFeatures(
-      params.csv_include_bom ? ["exportCsvByteOrderMark"] : [],
+      [
+        ...templateTagFeatures(params.query),
+        ...(params.csv_include_bom ? ["exportCsvByteOrderMark" as const] : []),
+      ],
       options,
     );
     const exported = params.pivot_results ? { ...params.query, "was-pivot": true } : params.query;
