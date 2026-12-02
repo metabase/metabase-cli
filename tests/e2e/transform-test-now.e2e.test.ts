@@ -237,7 +237,7 @@ describe.skipIf(fixedClockSkipReason !== null)(
 
       expect(get.exitCode, get.stderr).toBe(0);
       expect(get.stdout).toBe(
-        `ID           ${testId}\nName         counts the last 30 days of orders\nDescription  \nNow          ${FIXED_NOW}\n`,
+        `ID           ${testId}\nName         counts the last 30 days of orders\nDescription  \nNow          ${FIXED_NOW}`,
       );
     });
 
