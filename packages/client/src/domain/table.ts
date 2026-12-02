@@ -174,6 +174,13 @@ export const DATA_LAYER_MEDALLION_GATE: InputGate = {
   when: { kind: "values", values: TableDataLayerMedallion.options },
 };
 
+// A server without the feature keeps every table in a layer and answers a `null` with a 400.
+export const DATA_LAYER_WITHDRAWAL_GATE: InputGate = {
+  feature: "tableDataLayerWithdrawal",
+  effect: "needs",
+  when: { kind: "values", values: [null] },
+};
+
 // A measure or segment create: a server holding the feature reads the table off the definition and
 // its closed body drops `table_id`; one without it requires the key, so every server is sent it.
 export const TABLE_FROM_DEFINITION_GATE: InputGate = {
@@ -231,6 +238,7 @@ export const TableUpdateInput = z
       TableDataLayer.nullable().optional(),
       DATA_LAYER_TIER_GATE,
       DATA_LAYER_MEDALLION_GATE,
+      DATA_LAYER_WITHDRAWAL_GATE,
     ),
     owner_email: z.string().nullable().optional(),
     owner_user_id: z.number().int().nullable().optional(),
@@ -264,7 +272,7 @@ export type TableSelectors = z.infer<typeof TableSelectors>;
 export const TableBulkEditFields = z.object({
   data_authority: TableDataAuthorityInput,
   data_source: TableDataSource.nullable().optional(),
-  data_layer: TableDataLayerTier.nullable().optional(),
+  data_layer: gateInput(TableDataLayerTier.nullable().optional(), DATA_LAYER_WITHDRAWAL_GATE),
   entity_type: TableEntityType.nullable().optional(),
   owner_email: z.string().nullable().optional(),
   owner_user_id: z.number().int().positive().nullable().optional(),

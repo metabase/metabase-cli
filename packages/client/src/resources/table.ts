@@ -4,6 +4,7 @@ import {
   DATA_AUTHORITY_WITHDRAWAL_GATE,
   DATA_LAYER_MEDALLION_GATE,
   DATA_LAYER_TIER_GATE,
+  DATA_LAYER_WITHDRAWAL_GATE,
   Table,
   type TableBulkEditInput,
   type TableBulkEditResult,
@@ -28,7 +29,7 @@ import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import type { FeatureName, Features } from "../version/features";
 import { CapabilityError } from "../version/capability-error";
-import { gateTriggered } from "../version/input-gates";
+import { gateTriggered, type InputGate } from "../version/input-gates";
 import { explainer, type ParameterRequirement } from "../version/refusal";
 import { checkFeatures, supersedingFeature } from "../version/requirement-check";
 
@@ -87,12 +88,16 @@ function listParamFeatures(params: TableListParams): FeatureName[] {
   );
 }
 
-// A server older than the tier vocabulary rejects a tier name for `data_layer` with a 400 naming
-// the field.
-function dataLayerFeatures(value: TableDataLayer | null | undefined): ParameterRequirement[] {
-  return gateTriggered(DATA_LAYER_TIER_GATE, value)
-    ? [{ feature: DATA_LAYER_TIER_GATE.feature, fields: ["data_layer"] }]
-    : [];
+// A server older than the tier vocabulary rejects a tier name for `data_layer`, and one past
+// `tableDataLayerWithdrawal` a `null`, with a 400 naming the field. The bulk edit's body takes tier
+// names alone.
+function dataLayerFeatures(
+  gates: readonly InputGate[],
+  value: TableDataLayer | null | undefined,
+): ParameterRequirement[] {
+  return gates
+    .filter((gate) => gateTriggered(gate, value))
+    .map((gate) => ({ feature: gate.feature, fields: ["data_layer"] }));
 }
 
 const UPLOAD_UPDATE_PATHS: Record<UploadUpdateAction, string> = {
@@ -466,13 +471,17 @@ export function tableResource(transport: Transport) {
   return {
     list,
     get,
-    update: explain("update", update, (_id, params) => dataLayerFeatures(params.data_layer)),
+    update: explain("update", update, (_id, params) =>
+      dataLayerFeatures([DATA_LAYER_TIER_GATE, DATA_LAYER_WITHDRAWAL_GATE], params.data_layer),
+    ),
     queryMetadata,
     fks,
     syncSchema,
     rescanValues,
     discardValues,
-    bulkEdit: explain("bulkEdit", bulkEdit),
+    bulkEdit: explain("bulkEdit", bulkEdit, (params) =>
+      dataLayerFeatures([DATA_LAYER_WITHDRAWAL_GATE], params.data_layer),
+    ),
     bulkSyncSchema: explain("bulkSyncSchema", bulkSyncSchema),
     bulkRescanValues: explain("bulkRescanValues", bulkRescanValues),
     bulkDiscardValues: explain("bulkDiscardValues", bulkDiscardValues),

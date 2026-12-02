@@ -95,6 +95,8 @@ export const FEATURE_RULES = {
   tableDataLayerTiers: { since: 59 },
   // From v66 `data_layer` alone says whether a table is hidden.
   tableVisibilityType: { since: 58, until: 65 },
+  // From v66 every table sits in a layer, so `data_layer: null` is a 400.
+  tableDataLayerWithdrawal: { since: 58, until: 65 },
   bulkTableEdit: { since: 59 },
   tableUserValueWithdrawal: { since: 64 },
   bulkTableSync: { since: 59 },
