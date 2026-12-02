@@ -109,8 +109,8 @@ export function tableResource(transport: Transport) {
 
   /**
    * List every table the caller can see, across all databases. `term` matches names and display
-   * names; `can-query` and `can-write` keep only the tables the caller may query or edit the
-   * metadata of; `include-transform-targets` adds tables a transform writes to; `unused-only` keeps
+   * names; `can-query` and `can-write` keep only the tables the caller may query or edit the data
+   * model of; `include-transform-targets` adds tables a transform writes to; `unused-only` keeps
    * tables nothing depends on; `published-only` keeps tables published to the library;
    * `data-layer` keeps the tables whose `data_layer` reads as that layer.
    */
@@ -151,6 +151,9 @@ export function tableResource(transport: Transport) {
         "published-only": params["published-only"],
         "can-query": params["can-query"],
         "can-write": params["can-write"],
+        // The name 64.3.2, 65 and 66 give the same filter. Every server drops the one it does not
+        // declare, so both are sent.
+        "include-editable-data-model": params["can-write"],
         "include-transform-targets": params["include-transform-targets"],
       },
     });

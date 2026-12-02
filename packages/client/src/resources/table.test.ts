@@ -197,7 +197,7 @@ describe("table resource wire requests", () => {
 
     expect(capture.calls.map((call) => call.url)).toEqual([
       PROBE_URL,
-      "https://mb.example.com/metabase/api/table?term=ord&visibility-type=hidden&data-source=upload&owner-user-id=7&owner-email=ada%40example.com&orphan-only=false&can-query=true&can-write=false&include-transform-targets=true",
+      "https://mb.example.com/metabase/api/table?term=ord&visibility-type=hidden&data-source=upload&owner-user-id=7&owner-email=ada%40example.com&orphan-only=false&can-query=true&can-write=false&include-editable-data-model=false&include-transform-targets=true",
     ]);
   });
 
@@ -272,7 +272,7 @@ describe("table resource wire requests", () => {
     });
 
     expect(capture.calls.map((call) => call.url)).toEqual([
-      "https://mb.example.com/metabase/api/table?unused-only=false&published-only=false&can-query=false&can-write=false&include-transform-targets=false",
+      "https://mb.example.com/metabase/api/table?unused-only=false&published-only=false&can-query=false&can-write=false&include-editable-data-model=false&include-transform-targets=false",
     ]);
   });
 

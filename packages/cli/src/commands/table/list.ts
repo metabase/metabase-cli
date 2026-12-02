@@ -49,7 +49,7 @@ export default defineMetabaseCommand({
     },
     "published-only": { type: "boolean", description: "Only tables published to the library" },
     "can-query": { type: "boolean", description: "Only tables you can run queries against" },
-    "can-write": { type: "boolean", description: "Only tables whose metadata you can edit" },
+    "can-write": { type: "boolean", description: "Only tables whose data model you can edit" },
     "include-transform-targets": {
       type: "boolean",
       description: "Also list the inactive tables a transform writes to",
