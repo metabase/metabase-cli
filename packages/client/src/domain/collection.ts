@@ -47,17 +47,14 @@ export const COLLECTION_ITEM_FILTER_MODELS = [
   "measure",
   "pulse",
   "timeline",
+  "action",
   "no_models",
 ] as const;
 export const CollectionItemFilterModel = z.enum(COLLECTION_ITEM_FILTER_MODELS);
 export type CollectionItemFilterModel = z.infer<typeof CollectionItemFilterModel>;
 
-// `indexed-entity` and `action` are valid response models but not accepted as filter values.
-export const COLLECTION_ITEM_MODELS = [
-  ...COLLECTION_ITEM_FILTER_MODELS,
-  "indexed-entity",
-  "action",
-] as const;
+// `indexed-entity` is a valid response model but not accepted as a filter value.
+export const COLLECTION_ITEM_MODELS = [...COLLECTION_ITEM_FILTER_MODELS, "indexed-entity"] as const;
 export const CollectionItemModel = z.enum(COLLECTION_ITEM_MODELS);
 export type CollectionItemModel = z.infer<typeof CollectionItemModel>;
 

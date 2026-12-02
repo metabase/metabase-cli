@@ -77,6 +77,7 @@ export const FEATURE_RULES = {
   lintReport: { since: 66, tokenFeature: "dependencies" },
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
+  dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
   tableListAccessFilters: { since: 59 },
   tableListTransformTargets: { since: 60 },
   tableListPublishedFilter: { since: 63 },

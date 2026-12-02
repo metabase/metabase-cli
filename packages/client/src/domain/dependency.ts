@@ -14,6 +14,7 @@ export const DependencyType = z.enum([
   "segment",
   "measure",
   "action",
+  "data-app",
 ]);
 export type DependencyType = z.infer<typeof DependencyType>;
 
@@ -30,6 +31,7 @@ export const DependencyUsageType = z.enum([
   "metric",
   "measure",
   "action",
+  "data-app",
 ]);
 export type DependencyUsageType = z.infer<typeof DependencyUsageType>;
 
@@ -97,10 +99,11 @@ const DependencyTableRef = z
 const DependencyActionType = z.enum(["implicit", "query"]);
 
 // The wire carries a per-type subset of these keys on every server: a table names a schema and a
-// database, a card a collection and a card type, an action a collection and an action type, and no
-// type sends every key.
+// database, a card a collection and a card type, an action a collection and an action type, a data
+// app the slug its own reads take, and no type sends every key.
 export const DependencyEntityData = z
   .object({
+    slug: z.string().nullable().optional(),
     name: z.string().nullable().optional(),
     display_name: z.string().nullable().optional(),
     description: z.string().nullable().optional(),
@@ -133,6 +136,7 @@ export const DependencyEntity = z
 export type DependencyEntity = z.infer<typeof DependencyEntity>;
 
 const DependencyEntityDataCompact = DependencyEntityData.pick({
+  slug: true,
   name: true,
   display_name: true,
   description: true,

@@ -71,6 +71,7 @@ const ITEM_MODEL_FEATURES: Partial<Record<CollectionItemFilterModel, FeatureName
   transform: "transforms",
   measure: "collectionItemMeasures",
   exploration: "explorations",
+  action: "dataActionCollections",
 };
 
 function itemModelFeatures(
@@ -193,8 +194,8 @@ export function collectionResource(transport: Transport) {
    * Walk the items inside a collection one page at a time. This endpoint pages on the server, so
    * the caller consumes pages rather than a single list and decides how far to pull. The `trash`
    * alias costs one more request, which reads the trash collection's id. A `models` filter takes
-   * `transform` only with `transforms`, `measure` only with `collectionItemMeasures`, and
-   * `exploration` only with `explorations`.
+   * `transform` only with `transforms`, `measure` only with `collectionItemMeasures`,
+   * `exploration` only with `explorations`, and `action` only with `dataActionCollections`.
    */
   async function* itemPages(
     ref: CollectionId,
