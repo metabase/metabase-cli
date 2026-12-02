@@ -8,7 +8,6 @@ import { FieldListEnvelope } from "../../packages/cli/src/commands/table/fields"
 import { PREFLIGHT_SKIP_REMEDY } from "../../packages/cli/src/output/notice";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { FIXED_NOW } from "./fixed-clock";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
 import {
@@ -17,6 +16,8 @@ import {
   requireServer,
   requireServerWithout,
 } from "./server-gate";
+
+const FIXED_NOW = "2026-10-13T00:00:00Z";
 
 const Created = z.object({ id: z.number().int() });
 

@@ -200,9 +200,6 @@ const dataTestFields = {
   creator_id: z.number().int(),
   name: z.string(),
   description: z.string().nullable(),
-  // A server that fixes no clock sends no `now`, and its tests read the real clock. No
-  // profile chooses between the two shapes: one cached before an upgrade would read a fixed clock
-  // as none.
   now: z.string().nullable().default(null),
   inputs: z.array(DataTestInput),
   expectations: z.array(DataTestExpectation),

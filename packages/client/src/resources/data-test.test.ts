@@ -174,21 +174,10 @@ describe("data-test resource wire requests for a transform test", () => {
   });
 
   it.each([
+    ["an update", (mb: MetabaseClient) => mb.dataTest.update("transform", 12, { now: NOW })],
     [
-      "an update of a transform test",
-      (mb: MetabaseClient) => mb.dataTest.update("transform", 12, { now: NOW }),
-    ],
-    [
-      "a create of a transform test",
+      "a create",
       (mb: MetabaseClient) => mb.dataTest.create("transform", 7, { ...DEFINITION, now: NOW }),
-    ],
-    [
-      "an update of a card test",
-      (mb: MetabaseClient) => mb.dataTest.update("card", 12, { now: NOW }),
-    ],
-    [
-      "a create of a card test",
-      (mb: MetabaseClient) => mb.dataTest.create("card", 7, { ...DEFINITION, now: NOW }),
     ],
   ] as const)(
     "refuses `now` on %s before sending to a server that fixes no clock, which would drop it",

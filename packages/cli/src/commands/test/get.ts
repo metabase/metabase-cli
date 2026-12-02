@@ -9,7 +9,7 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "get", description: "Get a data test" },
   details:
-    "`now` is the moment the test's entity reads as the current time, or null on the real clock, which is also how every test reads on a server that fixes no clock. Pass --full for every field. To send it back to `update`, keep `name`, `description`, `now`, `inputs`, `expectations`, and an action test's `parameters`; `update` refuses the rest.",
+    "Pass --full for every field. To send it back to `update`, keep `name`, `description`, `now`, `inputs`, `expectations`, and an action test's `parameters`; `update` refuses the rest.",
   requires: ["dataTest.get"],
   args: {
     ...outputFlags,

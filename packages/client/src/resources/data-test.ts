@@ -33,7 +33,7 @@ function typeRequirements(type: DataTestType): readonly ParameterRequirement[] {
 // every server with the type fixes its clock.
 const FIXED_CLOCK_FEATURES: Record<DataTestType, readonly FeatureName[]> = {
   transform: ["dataTestFixedClock"],
-  card: ["dataTestFixedClock"],
+  card: [],
   segment: [],
   measure: [],
   action: [],
