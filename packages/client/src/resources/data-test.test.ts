@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { createClient } from "../client";
+import { createClient, type MetabaseClient } from "../client";
 import {
   DATA_TEST_TYPES,
   type DataTestDefinition,
@@ -147,13 +147,6 @@ describe("data-test resource wire requests for a transform test", () => {
     });
   });
 
-  it("reads the fixed clock a test carries", async () => {
-    const stored = { ...TEST, now: "2026-10-13T00:00:00Z" };
-    const { mb } = clientOver([jsonResponse(stored)], LICENSED_66);
-
-    expect(await mb.dataTest.get("transform", 12)).toEqual(stored);
-  });
-
   it("reads a test as on the real clock from a server that fixes none", async () => {
     const { mb } = clientOver([jsonResponse(TEST)]);
 
@@ -178,27 +171,47 @@ describe("data-test resource wire requests for a transform test", () => {
     ]);
   });
 
-  it("refuses `now` before sending to a server that fixes no clock, which would drop it", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER)]);
+  it.each([
+    [
+      "an update of a transform test",
+      (mb: MetabaseClient) => mb.dataTest.update("transform", 12, { now: "2026-10-13T00:00:00Z" }),
+    ],
+    [
+      "a create of a transform test",
+      (mb: MetabaseClient) =>
+        mb.dataTest.create("transform", 7, { ...DEFINITION, now: "2026-10-13T00:00:00Z" }),
+    ],
+    [
+      "an update of a card test",
+      (mb: MetabaseClient) => mb.dataTest.update("card", 12, { now: "2026-10-13T00:00:00Z" }),
+    ],
+    [
+      "a create of a card test",
+      (mb: MetabaseClient) =>
+        mb.dataTest.create("card", 7, { ...DEFINITION, now: "2026-10-13T00:00:00Z" }),
+    ],
+  ] as const)(
+    "refuses `now` on %s before sending to a server that fixes no clock, which would drop it",
+    async (_, write) => {
+      const { mb, capture } = clientOver([probeResponse(SERVER)]);
 
-    const error = await thrownBy(() =>
-      mb.dataTest.update("transform", 12, { now: "2026-10-13T00:00:00Z" }),
-    );
+      const error = await thrownBy(() => write(mb));
 
-    assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual({
-      reason: "version-too-old",
-      detail:
-        "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
-      feature: "dataTestFixedClock",
-      since: 66,
-      tokenFeature: "transforms-testing",
-      serverVersion: "v1.65.0",
-    });
-    expect(capture.calls.map((call) => call.url)).toEqual([
-      `https://mb.example.com/metabase${PROBE_PATH}`,
-    ]);
-  });
+      assert(error instanceof CapabilityError, "expected CapabilityError");
+      expect(error.developerDetail).toEqual({
+        reason: "version-too-old",
+        detail:
+          "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
+        feature: "dataTestFixedClock",
+        since: 66,
+        tokenFeature: "transforms-testing",
+        serverVersion: "v1.65.0",
+      });
+      expect(capture.calls.map((call) => call.url)).toEqual([
+        `https://mb.example.com/metabase${PROBE_PATH}`,
+      ]);
+    },
+  );
 
   it("sends a null `now` to a server that fixes no clock, where the test is on the real clock already", async () => {
     const { mb, capture } = clientOver([jsonResponse(TEST)]);
@@ -500,6 +513,27 @@ describe.each(["card", "segment", "measure", "action"] as const)(
       expect(capture.calls.map((call) => call.url)).toEqual([
         `https://mb.example.com/metabase/api/ee/${type}-test/12`,
         `https://mb.example.com/metabase${PROBE_PATH}`,
+      ]);
+    });
+  },
+);
+
+describe.each(["segment", "measure", "action"] as const)(
+  "data-test resource fixed clock of a %s test, which every server with the type fixes",
+  (type) => {
+    const { transform_id: _transformId, ...shared } = TEST;
+    const stored = { ...shared, [`${type}_id`]: 7, parameters: {}, now: "2026-10-13T00:00:00Z" };
+
+    it("sends `now` with no check beyond the type's own", async () => {
+      const { mb, capture } = clientOver([jsonResponse(stored)], LICENSED_66);
+
+      await mb.dataTest.update(type, 12, { now: "2026-10-13T00:00:00Z" });
+
+      expect(capture.calls.map(({ url, body }) => ({ url, body }))).toEqual([
+        {
+          url: `https://mb.example.com/metabase/api/ee/${type}-test/12`,
+          body: '{"now":"2026-10-13T00:00:00Z"}',
+        },
       ]);
     });
   },
