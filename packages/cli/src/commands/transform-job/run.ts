@@ -35,7 +35,7 @@ function runSummary(id: number, result: TransformJobRunResult): string {
 export default defineMetabaseCommand({
   meta: { name: "run", description: "Trigger a transform job run by id" },
   details:
-    "Starts the job and returns immediately. The job runs every transform carrying one of its tags, plus those transforms' dependencies. Dependencies that are already fresh are skipped by default; --force-refresh re-runs the whole plan including them.",
+    "Starts the job and returns immediately. The job runs every transform carrying one of its tags, plus those transforms' dependencies. Dependencies that are already fresh are skipped by default; --force-refresh re-runs the whole plan including them. Metabase 66 and newer refuse with 403 a run of a job that has no tags, or one asked for from a remote-sync worktree other than the default, so a 403 there may mean the job has no tags rather than a missing permission; Metabase 65 and older answer a job without tags as not started.",
   requires: ["transformJob.run"],
   args: {
     ...outputFlags,

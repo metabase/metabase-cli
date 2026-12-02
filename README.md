@@ -319,7 +319,7 @@ mb transform-job delete 1 --yes
 
 ### `mb transform-job run <id>`
 
-Trigger a job manually and return immediately. The job runs every transform carrying one of the job's tags, plus those transforms' dependencies.
+Trigger a job manually and return immediately. The job runs every transform carrying one of the job's tags, plus those transforms' dependencies. Metabase 66 and newer refuse with 403 a run of a job that has no tags, or one asked for from a remote-sync worktree other than the default, so a 403 there may mean the job has no tags rather than a missing permission; Metabase 65 and older answer a job without tags as not started.
 
 ```sh
 mb transform-job run 1
