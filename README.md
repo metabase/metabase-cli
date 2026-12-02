@@ -2492,7 +2492,7 @@ mb workspace delete 3 --yes --force
 
 ### `mb workspace current`
 
-Shows the workspace this instance runs in, from its `config.yml` at boot or set at runtime, with its `name` and `can_write`; `can_write` is false when deployment config set it, which then cannot be changed at runtime. An instance that only manages workspaces has none loaded, which `--json` answers as `{"loaded": false}`. Admins only.
+Shows the workspace this instance is: `{ databases: [{ database_id, schema }] }`, each database with a workspace schema and that schema. An instance that is not a workspace, such as one that only manages workspaces, has none loaded, which `--json` answers as `{"loaded": false}`. Admins only.
 
 ```sh
 mb workspace current

@@ -15,6 +15,7 @@ Notable changes to `@metabase/client`.
 - An import that a server from Metabase 66 refuses on changes not yet pushed throws `SyncRefusedError` with a `dirty` refusal whose `dirty_objects` is `null`: 66 names no changes in the refusal, so `remoteSyncImportNamesDirtyObjects` holds on 64 and 65 alone. `gitSync.dirty` lists them.
 - `remoteSyncDirtyTrackedPerObject` and `remoteSyncDirtyFromExport` say how a server counts a synced entity as changed. Metabase 58 to 65 record a change on the object when it is written, so only what was then in sync scope counts. A server from 66 compares each entity's export, byte for byte, with its file at the last synced commit, so a file it did not write itself, by hand or by an older Metabase, reads as changed until the instance exports it.
 - `TransformTestRefusalCode` holds the codes a server from Metabase 66 refuses a transform test with: `query-failed`, which takes the place of 65's `transform-failed`, `duplicate-output-columns`, `uncompilable-subject`, `archived-subject`, `missing-input-columns`, `no-expectations`, `unknown-placeholder`, `colliding-columns` and `now-on-native-sql`, each under `transform-test.`.
+- `WorkspaceInstance` is the workspace an instance is as Metabase 66 answers it: `databases`, a list of `{ database_id, schema }`, one per database with a workspace schema. It has no `name` and no `can_write`, and `WorkspaceInstanceCompact` is `databases`. `WorkspaceDatabaseStatus` adds `teardown_failed` and `never_started`.
 
 ## 0.4.1
 
