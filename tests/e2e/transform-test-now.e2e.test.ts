@@ -5,12 +5,18 @@ import { DataTestCompact, DataTestRunResult } from "@metabase/client/domain/data
 import { parseJson } from "@metabase/client/json";
 
 import { FieldListEnvelope } from "../../packages/cli/src/commands/table/fields";
+import { PREFLIGHT_SKIP_REMEDY } from "../../packages/cli/src/output/notice";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { atInstant, FIXED_NOW, FIXED_NOW_INSTANT } from "./fixed-clock";
+import { FIXED_NOW } from "./fixed-clock";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
-import { requirementFailure, requireServer, requireServerWithout } from "./server-gate";
+import {
+  DOWNGRADE_REMEDY,
+  requirementFailure,
+  requireServer,
+  requireServerWithout,
+} from "./server-gate";
 
 const Created = z.object({ id: z.number().int() });
 
@@ -215,11 +221,11 @@ describe.skipIf(fixedClockSkipReason !== null)(
       const get = await mb(["test", "get", "--id", `transform-test:${testId}`, "--json"]);
 
       expect(get.exitCode, get.stderr).toBe(0);
-      expect(atInstant(parseJson(get.stdout, DataTestCompact))).toEqual({
+      expect(parseJson(get.stdout, DataTestCompact)).toEqual({
         id: testId,
         name: "counts the last 30 days of orders",
         description: null,
-        now: FIXED_NOW_INSTANT,
+        now: FIXED_NOW,
       });
     });
 
@@ -229,7 +235,9 @@ describe.skipIf(fixedClockSkipReason !== null)(
       const get = await mb(["test", "get", "--id", `transform-test:${testId}`, "--format", "text"]);
 
       expect(get.exitCode, get.stderr).toBe(0);
-      expect(get.stdout).toContain(`Now          ${FIXED_NOW}\n`);
+      expect(get.stdout).toBe(
+        `ID           ${testId}\nName         counts the last 30 days of orders\nDescription  \nNow          ${FIXED_NOW}\n`,
+      );
     });
 
     it("runs the transform as of the fixed clock, counting the order inside its 30 days", async () => {
@@ -238,8 +246,7 @@ describe.skipIf(fixedClockSkipReason !== null)(
       const run = await mb(["test", "run", "--id", `transform-test:${testId}`, "--json"]);
 
       expect(run.exitCode, run.stderr).toBe(0);
-      const result = parseJson(run.stdout, DataTestRunResult);
-      expect({ status: result.status, expectations: result.expectations }).toEqual({
+      expect(parseJson(run.stdout, DataTestRunResult)).toEqual({
         status: "passed",
         expectations: [
           {
@@ -254,6 +261,7 @@ describe.skipIf(fixedClockSkipReason !== null)(
             truncated: 0,
           },
         ],
+        tables: expect.any(Object),
       });
     });
 
@@ -264,18 +272,17 @@ describe.skipIf(fixedClockSkipReason !== null)(
         ["test", "update", "--id", `transform-test:${testId}`, "--json"],
         JSON.stringify({ now: LATER_NOW }),
       );
-      const run = await mb(["test", "run", "--id", `transform-test:${testId}`, "--json"]);
-
       expect(update.exitCode, update.stderr).toBe(0);
-      expect(atInstant(parseJson(update.stdout, DataTestCompact))).toEqual({
+      expect(parseJson(update.stdout, DataTestCompact)).toEqual({
         id: testId,
         name: "counts the last 30 days of orders",
         description: null,
-        now: Date.parse(LATER_NOW),
+        now: LATER_NOW,
       });
+      const run = await mb(["test", "run", "--id", `transform-test:${testId}`, "--json"]);
+
       expect(run.exitCode).toBe(1);
-      const result = parseJson(run.stdout, DataTestRunResult);
-      expect({ status: result.status, expectations: result.expectations }).toEqual({
+      expect(parseJson(run.stdout, DataTestRunResult)).toEqual({
         status: "failed",
         expectations: [
           {
@@ -290,6 +297,7 @@ describe.skipIf(fixedClockSkipReason !== null)(
             truncated: 0,
           },
         ],
+        tables: expect.any(Object),
       });
     });
 
@@ -303,8 +311,8 @@ describe.skipIf(fixedClockSkipReason !== null)(
 
       expect(update.exitCode).toBe(1);
       expect(cliErrorCategory(update.stderr)).toBe("http");
-      expect(cliErrorMessage(update.stderr)).toContain(
-        "now: must be an ISO-8601 date-time with an offset, such as 2026-10-13T00:00:00Z",
+      expect(cliErrorMessage(update.stderr)).toBe(
+        'now: must be an ISO-8601 date-time with an offset, such as 2026-10-13T00:00:00Z, received: "yesterday"',
       );
     });
 
@@ -334,18 +342,18 @@ describe.skipIf(fixedClockSkipReason !== null)(
       );
 
       expect(created.exitCode).toBe(1);
-      expect(cliErrorMessage(created.stderr)).toContain(
-        "This test cannot set `now`: its query is written in SQL, or built on a question written in SQL",
+      expect(cliErrorCategory(created.stderr)).toBe("http");
+      expect(cliErrorMessage(created.stderr)).toBe(
+        "This test cannot set `now`: its query is written in SQL, or built on a question written in SQL, and `now` does not change the current time inside SQL. Remove `now`, or test a query built without SQL.",
       );
     });
   },
 );
 
+const noFixedClockLane = "test › transform tests › now on a server that fixes no clock";
 const noFixedClockSkipReason =
-  skipReason ??
-  requireServerWithout("test › transform tests › now on a server that fixes no clock", [
-    "dataTestFixedClock",
-  ]);
+  requireServer(noFixedClockLane, ["transformTests"]) ??
+  requireServerWithout(noFixedClockLane, ["dataTestFixedClock"]);
 
 describe.skipIf(noFixedClockSkipReason !== null)(
   "test e2e, transform tests, now on a server that fixes no clock",
@@ -358,10 +366,12 @@ describe.skipIf(noFixedClockSkipReason !== null)(
         JSON.stringify({ ...TEST_DEFINITION, now: FIXED_NOW }),
       );
 
+      const gap = requirementFailure(["dataTestFixedClock"]);
+      assert(gap !== null, "this lane runs only on a server without dataTestFixedClock");
       expect(created.exitCode).toBe(2);
       expect(cliErrorCategory(created.stderr)).toBe("capability");
-      expect(cliErrorMessage(created.stderr)).toContain(
-        requirementFailure(["dataTestFixedClock"])?.detail,
+      expect(cliErrorMessage(created.stderr)).toBe(
+        `${gap.detail}\n${DOWNGRADE_REMEDY}\n${PREFLIGHT_SKIP_REMEDY}`,
       );
     });
   },

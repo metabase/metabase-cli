@@ -127,6 +127,8 @@ const LICENSED_66 = createServerProfile({
   tokenFeatures: { "transforms-testing": true },
 });
 
+const NOW = "2026-10-13T00:00:00Z";
+
 function clientOver(responses: FetchScript, server: ServerProfile = SERVER) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
@@ -154,9 +156,9 @@ describe("data-test resource wire requests for a transform test", () => {
   });
 
   it("sends the fixed clock a definition carries", async () => {
-    const definition = { ...DEFINITION, now: "2026-10-13T00:00:00Z" };
+    const definition = { ...DEFINITION, now: NOW };
     const { mb, capture } = clientOver(
-      [probeResponse(LICENSED_66), jsonResponse({ ...TEST, now: "2026-10-13T00:00:00Z" })],
+      [probeResponse(LICENSED_66), jsonResponse({ ...TEST, now: NOW })],
       LICENSED_66,
     );
 
@@ -174,21 +176,19 @@ describe("data-test resource wire requests for a transform test", () => {
   it.each([
     [
       "an update of a transform test",
-      (mb: MetabaseClient) => mb.dataTest.update("transform", 12, { now: "2026-10-13T00:00:00Z" }),
+      (mb: MetabaseClient) => mb.dataTest.update("transform", 12, { now: NOW }),
     ],
     [
       "a create of a transform test",
-      (mb: MetabaseClient) =>
-        mb.dataTest.create("transform", 7, { ...DEFINITION, now: "2026-10-13T00:00:00Z" }),
+      (mb: MetabaseClient) => mb.dataTest.create("transform", 7, { ...DEFINITION, now: NOW }),
     ],
     [
       "an update of a card test",
-      (mb: MetabaseClient) => mb.dataTest.update("card", 12, { now: "2026-10-13T00:00:00Z" }),
+      (mb: MetabaseClient) => mb.dataTest.update("card", 12, { now: NOW }),
     ],
     [
       "a create of a card test",
-      (mb: MetabaseClient) =>
-        mb.dataTest.create("card", 7, { ...DEFINITION, now: "2026-10-13T00:00:00Z" }),
+      (mb: MetabaseClient) => mb.dataTest.create("card", 7, { ...DEFINITION, now: NOW }),
     ],
   ] as const)(
     "refuses `now` on %s before sending to a server that fixes no clock, which would drop it",
@@ -522,17 +522,17 @@ describe.each(["segment", "measure", "action"] as const)(
   "data-test resource fixed clock of a %s test, which every server with the type fixes",
   (type) => {
     const { transform_id: _transformId, ...shared } = TEST;
-    const stored = { ...shared, [`${type}_id`]: 7, parameters: {}, now: "2026-10-13T00:00:00Z" };
+    const stored = { ...shared, [`${type}_id`]: 7, parameters: {}, now: NOW };
 
     it("sends `now` with no check beyond the type's own", async () => {
       const { mb, capture } = clientOver([jsonResponse(stored)], LICENSED_66);
 
-      await mb.dataTest.update(type, 12, { now: "2026-10-13T00:00:00Z" });
+      await mb.dataTest.update(type, 12, { now: NOW });
 
       expect(capture.calls.map(({ url, body }) => ({ url, body }))).toEqual([
         {
           url: `https://mb.example.com/metabase/api/ee/${type}-test/12`,
-          body: '{"now":"2026-10-13T00:00:00Z"}',
+          body: JSON.stringify({ now: NOW }),
         },
       ]);
     });

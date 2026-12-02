@@ -12,6 +12,8 @@ const TEXT: RenderOptions = {
   maxBytes: DEFAULT_MAX_BYTES,
 };
 
+const NOW = "2026-10-13T00:00:00Z";
+
 const CARD_TEST: AnyTest = {
   id: 34,
   entity_id: "abcdefghijklmnopqrstu",
@@ -19,7 +21,7 @@ const CARD_TEST: AnyTest = {
   creator_id: 1,
   name: "counts every order",
   description: null,
-  now: "2026-10-13T00:00:00Z",
+  now: NOW,
   inputs: [],
   expectations: [],
   created_at: "2026-09-01T00:00:00Z",
@@ -46,7 +48,7 @@ describe("anyTestView in text", () => {
     renderItem(CARD_TEST, anyTestView, TEXT);
 
     expect(stdout).toBe(
-      "ID           34\nName         counts every order\nDescription  \nNow          2026-10-13T00:00:00Z\n",
+      `ID           34\nName         counts every order\nDescription  \nNow          ${NOW}\n`,
     );
   });
 
