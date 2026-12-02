@@ -511,9 +511,13 @@ export const SyncExportPreflightCompact = SyncExportPreflight.pick({
 }).strip();
 export type SyncExportPreflightCompact = z.infer<typeof SyncExportPreflightCompact>;
 
+// What creating a branch did. `tracked` says whether git-sync tracks `branch` from then on: a server
+// with `remoteSyncCreateBranchSwitchesBranch` switches to it in the same request, a newer one leaves
+// the tracked branch as it was, and neither says which in its answer.
 export const SyncBranchCreated = z.object({
-  status: z.literal("success"),
+  branch: z.string(),
   message: z.string(),
+  tracked: z.boolean(),
 });
 export type SyncBranchCreated = z.infer<typeof SyncBranchCreated>;
 

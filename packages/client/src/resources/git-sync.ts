@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Collection } from "../domain/collection";
 import {
   isSyncTaskTerminal,
-  SyncBranchCreated,
+  type SyncBranchCreated,
   SyncConnectionTested,
   type SyncDirtyItem,
   syncDirtyItemSchema,
@@ -66,6 +66,11 @@ const SyncImportStarted = z.object({
 const SyncExportStarted = z.object({
   message: z.string(),
   task_id: z.number().int().positive(),
+});
+
+const SyncBranchCreatedWire = z.object({
+  status: z.literal("success"),
+  message: z.string(),
 });
 
 const SyncStashStarted = z.object({
@@ -461,8 +466,11 @@ export function gitSyncResource(transport: Transport) {
   }
 
   /**
-   * Export Metabase's current content to a branch the remote does not have yet. The endpoint
-   * queues a task and returns at once; pass `wait` to poll that task to a terminal status.
+   * Export Metabase's current content to a branch the remote does not have yet, and track it once
+   * the export succeeds. A server with `remoteSyncStashFromLastSync` starts the branch at the last
+   * synced commit; an older one starts it at the tracked branch's tip, so its export is refused, or
+   * ends in `conflict`, once the remote has moved past the last sync. The endpoint queues a task and
+   * returns at once; pass `wait` to poll that task to a terminal status.
    */
   async function stash(
     params: SyncStashParams,
@@ -494,19 +502,29 @@ export function gitSyncResource(transport: Transport) {
   }
 
   /**
-   * Create a branch on the remote and point git-sync at it. Metabase 58 to 65 route it; a server
-   * from v66 does not, and answers an `HttpError` of kind `route-missing`. There `stash` makes a
-   * branch, holding Metabase's content.
+   * Create the branch `name` on the remote, refused with 400 when it exists. Nothing is exported to
+   * it. A server with `remoteSyncCreateBranchSwitchesBranch` starts it at the last synced commit, or
+   * at the tracked branch's tip when nothing has synced yet, and makes it the tracked branch; a newer
+   * one starts it at the tip of the branch the main app tracks, whichever worktree the request works
+   * in, and leaves git-sync tracking that branch. The answer's `tracked` says which happened.
    */
   async function createBranch(
     params: SyncCreateBranchParams,
     options: RequestOptions = {},
   ): Promise<SyncBranchCreated> {
-    return transport.requestParsed(SyncBranchCreated, "/api/ee/remote-sync/create-branch", {
-      ...options,
-      method: "POST",
-      body: { name: params.name },
-    });
+    // The answer does not say whether the server switched, and a profile cached before an upgrade
+    // across 66 would say it wrongly.
+    const { features } = await transport.verifiedServer(options);
+    const created = await transport.requestParsed(
+      SyncBranchCreatedWire,
+      "/api/ee/remote-sync/create-branch",
+      { ...options, method: "POST", body: { name: params.name } },
+    );
+    return {
+      branch: params.name,
+      message: created.message,
+      tracked: features.remoteSyncCreateBranchSwitchesBranch,
+    };
   }
 
   /**

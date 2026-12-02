@@ -46,6 +46,11 @@ export const FEATURE_RULES = {
   remoteSyncExportPreflight: { since: 63, tokenFeature: "remote_sync" },
   remoteSyncBranchGuard: { since: 63 },
   remoteSyncMerge: { since: 63, tokenFeature: "remote_sync" },
+  // From v66 `create-branch` branches from the tip of the branch the main app tracks and leaves the
+  // setting alone.
+  remoteSyncCreateBranchSwitchesBranch: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // Before v66 `stash` starts the new branch at the tracked branch's tip.
+  remoteSyncStashFromLastSync: { since: 66, tokenFeature: "remote_sync" },
   // From v66 the server has no such setting and drops the key unread.
   remoteSyncTransformsSetting: { since: 59, until: 65 },
   contentTranslation: { since: 58, tokenFeature: "content_translation" },

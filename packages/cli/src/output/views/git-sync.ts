@@ -51,7 +51,8 @@ export const syncRemoteChangesView: ResourceView<SyncRemoteChanges> = {
 export const syncBranchCreatedView: ResourceView<SyncBranchCreated> = {
   compactPick: SyncBranchCreated,
   tableColumns: [
-    { key: "status", label: "Status" },
+    { key: "branch", label: "Branch" },
+    { key: "tracked", label: "Tracked" },
     { key: "message", label: "Message" },
   ],
 };
