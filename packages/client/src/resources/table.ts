@@ -10,43 +10,40 @@ import {
   type TableDataLayer,
   TableDataLayerTier,
   type TableDataSource,
-  TableForeignKey,
+  type TableForeignKey,
+  tableForeignKeySchema,
   TableQueryMetadata,
   type TableFieldValuesResult,
   type TableSchemaSyncResult,
+  tableSchema,
   type TableSelectionResult,
   TableSelectors,
   type TableUpdateInput,
+  VISIBILITY_TYPE_GATE,
   withoutPublicationFlags,
 } from "../domain/table";
 import type { UploadUpdateAction, UploadUpdateResult } from "../domain/upload";
 import { PartialWriteError } from "../errors";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
-import type { FeatureName } from "../version/features";
+import type { FeatureName, Features } from "../version/features";
 import { CapabilityError } from "../version/capability-error";
 import { gateTriggered } from "../version/input-gates";
 import { explainer, type ParameterRequirement } from "../version/refusal";
-import { supersedingFeature } from "../version/requirement-check";
+import { checkFeatures, supersedingFeature } from "../version/requirement-check";
 
 import { buildCsvFormData, type CsvFile } from "./csv-upload";
 import { fetchOptionalParsed } from "./optional-parsed";
 import { parseRequestBody } from "./request-body";
 
-// `GET /api/table` answers a bare array rather than a `{ data, total }` envelope, so the count a
-// caller reads off `ListResult` is the array's own length and the server reports none.
-const TableApiList = z.array(Table.transform(withoutPublicationFlags));
-
-const TableApi = Table.transform(withoutPublicationFlags);
-
-const TableApiQueryMetadata = TableQueryMetadata.transform(withoutPublicationFlags);
-
 // What an update answers on a server before `tablePublishedByCollection`: the table with the
 // collection it is in, which is how a write of `collection_id` is checked.
-const TableUpdateAnswerV58 = Table.extend({ collection_id: z.number().int().nullable() });
-type TableUpdateAnswerV58 = z.infer<typeof TableUpdateAnswerV58>;
+const TableCollectionWireV58 = z.object({ collection_id: z.number().int().nullable() });
 
-const TableApiFks = z.array(TableForeignKey);
+function tableUpdateAnswerV58(features: Features) {
+  return z.intersection(TableCollectionWireV58, tableSchema(Table, features));
+}
+type TableUpdateAnswerV58 = z.infer<ReturnType<typeof tableUpdateAnswerV58>>;
 
 const SyncSchemaResponse = z.object({ status: z.literal("ok") });
 const FieldValuesResponse = z.object({ status: z.literal("success") });
@@ -90,14 +87,11 @@ function listParamFeatures(params: TableListParams): FeatureName[] {
   );
 }
 
-// A server older than the tier vocabulary rejects a tier name with a 400 naming the request field
-// it travels in: `data-layer` on the list filter, `data_layer` on an update.
-function dataLayerFeatures(
-  value: TableDataLayer | null | undefined,
-  field: keyof TableListParams | keyof TableUpdateInput,
-): ParameterRequirement[] {
+// A server older than the tier vocabulary rejects a tier name for `data_layer` with a 400 naming
+// the field.
+function dataLayerFeatures(value: TableDataLayer | null | undefined): ParameterRequirement[] {
   return gateTriggered(DATA_LAYER_TIER_GATE, value)
-    ? [{ feature: DATA_LAYER_TIER_GATE.feature, fields: [field] }]
+    ? [{ feature: DATA_LAYER_TIER_GATE.feature, fields: ["data_layer"] }]
     : [];
 }
 
@@ -113,19 +107,38 @@ export function tableResource(transport: Transport) {
    * List every table the caller can see, across all databases. `term` matches names and display
    * names; `can-query` and `can-write` keep only the tables the caller may query or edit the
    * metadata of; `include-transform-targets` adds tables a transform writes to; `unused-only` keeps
-   * tables nothing depends on; `published-only` keeps tables published to the library.
+   * tables nothing depends on; `published-only` keeps tables published to the library;
+   * `data-layer` keeps the tables whose `data_layer` reads as that layer.
    */
   async function list(
     params: TableListParams = {},
     options: RequestOptions = {},
   ): Promise<ListResult<Table>> {
+    if (params["visibility-type"] !== undefined) {
+      await refuseWithoutVisibilityType(
+        'The visibility-type filter is gone from this server, which drops it unread and lists every table; a hidden table is one in data-layer "hidden".',
+        options,
+      );
+    }
     await transport.requireFeatures(listParamFeatures(params), options);
-    const data = await transport.requestParsed(TableApiList, "/api/table", {
+    const { features } = await transport.server(options);
+    const layer = params["data-layer"];
+    // A server with `tableVisibilityType` filters on the layer it stores, which for a table hidden
+    // through `visibility_type` is not the layer the table reads as, so the tables read are
+    // filtered instead. `GET /api/table` is unpaged, so nothing is left unread.
+    const layerFilteredHere = features.tableVisibilityType && layer !== undefined;
+    if (layerFilteredHere) {
+      await refuseForeignListLayer(layer, options);
+    }
+    // `GET /api/table` answers a bare array rather than a `{ data, total }` envelope, so the count a
+    // caller reads off `ListResult` is the array's own length and the server reports none.
+    const tables = z.array(tableSchema(Table, features));
+    const answered = await transport.requestParsed(tables, "/api/table", {
       ...options,
       query: {
         term: params.term,
         "visibility-type": params["visibility-type"],
-        "data-layer": params["data-layer"],
+        "data-layer": layerFilteredHere ? undefined : layer,
         "data-source": params["data-source"],
         "owner-user-id": params["owner-user-id"],
         "owner-email": params["owner-email"],
@@ -137,12 +150,32 @@ export function tableResource(transport: Transport) {
         "include-transform-targets": params["include-transform-targets"],
       },
     });
+    const data = layerFilteredHere
+      ? answered.filter((table) => table.data_layer === layer)
+      : answered;
     return { data, total: null };
+  }
+
+  // The server judges a layer name it is sent against its own vocabulary and answers 400 naming
+  // it; one filtered here is judged here, so a name the server does not speak is refused rather
+  // than matching no table.
+  async function refuseForeignListLayer(
+    layer: TableDataLayer,
+    options: RequestOptions,
+  ): Promise<void> {
+    if (gateTriggered(DATA_LAYER_TIER_GATE, layer)) {
+      await transport.requireFeatures([DATA_LAYER_TIER_GATE.feature], options);
+      return;
+    }
+    await refuseMedallionLayer(layer, `data-layer "${layer}"`, "no table reads as it", options);
   }
 
   /** Get one table by id, without its fields. */
   async function get(id: number, options: RequestOptions = {}): Promise<Table> {
-    return transport.requestParsed(TableApi, `/api/table/${id}`, { ...options });
+    const { features } = await transport.server(options);
+    return transport.requestParsed(tableSchema(Table, features), `/api/table/${id}`, {
+      ...options,
+    });
   }
 
   /** Update a table by id, patching only the fields the body carries. */
@@ -151,32 +184,62 @@ export function tableResource(transport: Transport) {
     params: TableUpdateInput,
     options: RequestOptions = {},
   ): Promise<Table> {
-    await refuseRewrittenDataLayer(params.data_layer, options);
+    if (gateTriggered(VISIBILITY_TYPE_GATE, params.visibility_type)) {
+      await refuseWithoutVisibilityType(
+        'The visibility_type key is gone from this server, which drops it from an update unread; a table is hidden by data_layer "hidden".',
+        options,
+      );
+    }
+    // A server that names tiers maps a medallion name onto one on update without a word, and for
+    // `copper` leaves the table visible while storing it hidden. A tier name on an older server is
+    // that server's own 400.
+    await refuseMedallionLayer(
+      params.data_layer,
+      `data_layer "${params.data_layer}"`,
+      "would map it onto one of those without a word",
+      options,
+    );
     await requireDataAuthorityNull(params.data_authority, options);
     const path = `/api/table/${id}`;
     const put = <T>(schema: z.ZodType<T>) =>
       transport.requestParsed(schema, path, { ...options, method: "PUT", body: params });
-    if (params.collection_id === undefined) {
-      return put(TableApi);
-    }
+    const { features } = await transport.server(options);
     // A server from `tablePublishedByCollection` writes `collection_id` or refuses the update with a
     // 400, and answers without it, so only an older server's answer is checked for the move.
-    const { features } = await transport.server(options);
-    if (features.tablePublishedByCollection) {
-      return put(TableApi);
+    if (params.collection_id === undefined || features.tablePublishedByCollection) {
+      return put(tableSchema(Table, features));
     }
-    const answered = await put(TableUpdateAnswerV58);
+    const answered = await put(tableUpdateAnswerV58(features));
     assertCollectionWritten(path, params.collection_id, answered);
     const table: Table = answered;
     return withoutPublicationFlags(table);
   }
 
-  // A server that names tiers maps a medallion name onto one on update without a word, and for
-  // `copper` leaves the table visible while storing it hidden, so the name is refused by value
-  // before the wire. A tier name on an older server is that server's own 400. The list filter needs
-  // no such check: every server validates it against its own vocabulary and answers 400 naming it.
-  async function refuseRewrittenDataLayer(
+  // A server past `tableVisibilityType` drops `visibility_type` from an update, and the list filter
+  // on it, without a word and answers as if it had applied it, so the call is refused by name.
+  // `reason` follows the rule's own sentence, which names the last major holding it.
+  async function refuseWithoutVisibilityType(
+    reason: string,
+    options: RequestOptions,
+  ): Promise<void> {
+    const profile = await transport.preflightServer(options);
+    if (profile === null) {
+      return;
+    }
+    const failure = checkFeatures([VISIBILITY_TYPE_GATE.feature], profile);
+    if (failure !== null) {
+      const detail = `${failure.detail} ${reason}`;
+      transport.refuseBeforeSending(new CapabilityError({ ...failure, detail }));
+    }
+  }
+
+  // A medallion name, which a server that names tiers takes out of its vocabulary, is refused by
+  // value before the wire. `subject` names the value as the request carries it, and `consequence`
+  // says what the server would do with it.
+  async function refuseMedallionLayer(
     value: TableDataLayer | null | undefined,
+    subject: string,
+    consequence: string,
     options: RequestOptions,
   ): Promise<void> {
     if (!gateTriggered(DATA_LAYER_MEDALLION_GATE, value)) {
@@ -187,7 +250,7 @@ export function tableResource(transport: Transport) {
       return;
     }
     const tiers = TableDataLayerTier.options.join(", ");
-    const detail = `data_layer "${value}" is a medallion name; this server names a table's layer ${tiers} and would map it onto one of those without a word`;
+    const detail = `${subject} is a medallion name; this server names a table's layer ${tiers} and ${consequence}`;
     const failure = supersedingFeature(DATA_LAYER_MEDALLION_GATE.feature, profile, detail);
     if (failure !== null) {
       transport.refuseBeforeSending(new CapabilityError(failure));
@@ -199,9 +262,12 @@ export function tableResource(transport: Transport) {
     id: number,
     options: RequestOptions = {},
   ): Promise<TableQueryMetadata> {
-    return transport.requestParsed(TableApiQueryMetadata, `/api/table/${id}/query_metadata`, {
-      ...options,
-    });
+    const { features } = await transport.server(options);
+    return transport.requestParsed(
+      tableSchema(TableQueryMetadata, features),
+      `/api/table/${id}/query_metadata`,
+      { ...options },
+    );
   }
 
   /**
@@ -212,9 +278,13 @@ export function tableResource(transport: Transport) {
     id: number,
     options: RequestOptions = {},
   ): Promise<ListResult<TableForeignKey>> {
-    const data = await fetchOptionalParsed(transport, `/api/table/${id}/fks`, TableApiFks, {
-      ...options,
-    });
+    const { features } = await transport.server(options);
+    const data = await fetchOptionalParsed(
+      transport,
+      `/api/table/${id}/fks`,
+      z.array(tableForeignKeySchema(features)),
+      { ...options },
+    );
     return { data: data ?? [], total: null };
   }
 
@@ -268,9 +338,10 @@ export function tableResource(transport: Transport) {
   }
 
   /**
-   * Set the same metadata on every table the selectors pick out. A table leaving the `hidden` data
-   * layer is re-synced after the call returns. The server answers the same whether or not the
-   * selectors matched a table.
+   * Set the same metadata on every table the selectors pick out. A table stored in the `hidden`
+   * data layer that the edit moves out of it is re-synced after the call returns; a server with
+   * `tableVisibilityType` stores another layer for a table it hides through `visibility_type`. The
+   * server answers the same whether or not the selectors matched a table.
    */
   async function bulkEdit(
     params: TableBulkEditInput,
@@ -393,13 +464,9 @@ export function tableResource(transport: Transport) {
   }
 
   return {
-    list: explain("list", list, (params) =>
-      dataLayerFeatures(params?.["data-layer"], "data-layer"),
-    ),
+    list,
     get,
-    update: explain("update", update, (_id, params) =>
-      dataLayerFeatures(params.data_layer, "data_layer"),
-    ),
+    update: explain("update", update, (_id, params) => dataLayerFeatures(params.data_layer)),
     queryMetadata,
     fks,
     syncSchema,

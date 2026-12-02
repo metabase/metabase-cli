@@ -2,35 +2,37 @@ import { z } from "zod";
 
 import {
   Database,
+  databaseSchema,
   type DatabaseGetInclude,
   type DatabaseListInclude,
   type DatabaseSyncResult,
   type DatabaseUpdateInput,
   DatabaseWithSettings,
 } from "../domain/database";
-import { Table, withoutPublicationFlags } from "../domain/table";
+import { Table, tableSchema } from "../domain/table";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { checkSchedule, type PollOptions, pollUntil } from "../poll";
 import { combineAborts } from "../signal";
+import type { Features } from "../version/features";
 
 // `GET /api/database` is the one Metabase list endpoint that wraps its rows in a `{ data, total }`
 // envelope and reports a real server count, so `ListResult.total` carries the server's number rather
 // than the length of the rows in hand.
-const DatabaseApiList = z
-  .object({
-    data: z.array(Database),
-    total: z.number().int().nonnegative(),
-  })
-  .loose();
+function databaseApiList(features: Features) {
+  return z
+    .object({
+      data: z.array(databaseSchema(features)),
+      total: z.number().int().nonnegative(),
+    })
+    .loose();
+}
 
 // The sync and rescan endpoints queue background work and answer a bare acknowledgement, so the id a
 // caller reads back off the result is the one it asked about.
 const DatabaseTaskAck = z.object({ status: z.literal("ok") });
 
 const DatabaseApiSchemaList = z.array(z.string());
-
-const DatabaseApiSchemaTableList = z.array(Table.transform(withoutPublicationFlags));
 
 const SYNC_COMPLETE = "complete";
 
@@ -55,7 +57,8 @@ export function databaseResource(transport: Transport) {
     params: DatabaseListParams = {},
     options: RequestOptions = {},
   ): Promise<ListResult<Database>> {
-    const response = await transport.requestParsed(DatabaseApiList, "/api/database", {
+    const { features } = await transport.server(options);
+    const response = await transport.requestParsed(databaseApiList(features), "/api/database", {
       ...options,
       query: { include: params.include, saved: params.saved },
     });
@@ -68,7 +71,8 @@ export function databaseResource(transport: Transport) {
     params: DatabaseGetParams = {},
     options: RequestOptions = {},
   ): Promise<Database> {
-    return transport.requestParsed(Database, `/api/database/${id}`, {
+    const { features } = await transport.server(options);
+    return transport.requestParsed(databaseSchema(features), `/api/database/${id}`, {
       ...options,
       query: { include: params.include },
     });
@@ -103,8 +107,9 @@ export function databaseResource(transport: Transport) {
     schema: string,
     options: RequestOptions = {},
   ): Promise<ListResult<Table>> {
+    const { features } = await transport.server(options);
     const data = await transport.requestParsed(
-      DatabaseApiSchemaTableList,
+      z.array(tableSchema(Table, features)),
       `/api/database/${id}/schema/${encodeURIComponent(schema)}`,
       { ...options },
     );

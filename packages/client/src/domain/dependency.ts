@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isPlainObject } from "../predicates";
 import { CardType } from "./card";
 import { CollectionAuthorityLevel, CollectionId } from "./collection";
 
@@ -87,13 +88,25 @@ const DependencyDatabaseRef = z
 
 // A segment's, measure's or sandbox's table: a whole hydrated table. A transform's `table` is
 // always null, since the server hydrates it from target columns it does not select.
-const DependencyTableRef = z
+const DependencyTableRefFields = z
   .object({
     id: z.number().int(),
     name: z.string(),
     display_name: z.string(),
   })
   .loose();
+
+// Whether the table is hidden is left out: a server before 66 keeps it apart from `data_layer`, so
+// the stored pair reads differently by server, and the table's own read answers it on every one.
+function withoutHiddenState(table: unknown): unknown {
+  if (!isPlainObject(table)) {
+    return table;
+  }
+  const { visibility_type: _visibility, data_layer: _layer, ...rest } = table;
+  return rest;
+}
+
+const DependencyTableRef = z.preprocess(withoutHiddenState, DependencyTableRefFields);
 
 // An action's own type: a saved query, or a row operation implied by a model's table.
 const DependencyActionType = z.enum(["implicit", "query"]);
@@ -153,7 +166,7 @@ const DependencyEntityDataCompact = DependencyEntityData.pick({
   .strip()
   .extend({
     db: DependencyDatabaseRef.pick({ id: true, name: true }).strip().nullable().optional(),
-    table: DependencyTableRef.pick({ id: true, name: true, display_name: true })
+    table: DependencyTableRefFields.pick({ id: true, name: true, display_name: true })
       .strip()
       .nullable()
       .optional(),

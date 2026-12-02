@@ -4,6 +4,7 @@ import {
   type TableBulkEditInput,
   TableBulkEditResult,
   TableCompact,
+  type TableDataLayer,
   TableFieldValuesResult,
   TableSchemaSyncResult,
   type TableUpdateInput,
@@ -22,6 +23,9 @@ import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
 import { SEEDED } from "./seed/seeded";
 import { serverHas } from "./server-gate";
 
+const SEEDED_TABLE_LAYER: TableDataLayer = serverHas("tableDataLayerTiers") ? "internal" : "bronze";
+const HIDDEN_LAYER: TableDataLayer = serverHas("tableDataLayerTiers") ? "hidden" : "copper";
+
 const CUSTOMERS_COMPACT: TableCompact = {
   id: SEEDED.tables.customers,
   name: "customers",
@@ -30,7 +34,7 @@ const CUSTOMERS_COMPACT: TableCompact = {
   db_id: SEEDED.warehouseDbId,
   schema: "public",
   entity_type: "entity/GenericTable",
-  visibility_type: null,
+  data_layer: SEEDED_TABLE_LAYER,
   active: true,
 };
 
@@ -42,7 +46,7 @@ const REVIEWS_COMPACT: TableCompact = {
   db_id: SEEDED.warehouseDbId,
   schema: "public",
   entity_type: "entity/GenericTable",
-  visibility_type: null,
+  data_layer: SEEDED_TABLE_LAYER,
   active: true,
 };
 
@@ -56,7 +60,7 @@ const SEEDED_WAREHOUSE_TABLES: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "analytics",
     entity_type: "entity/TransactionTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   {
@@ -67,7 +71,7 @@ const SEEDED_WAREHOUSE_TABLES: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/TransactionTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   {
@@ -78,7 +82,7 @@ const SEEDED_WAREHOUSE_TABLES: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/TransactionTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   {
@@ -89,7 +93,7 @@ const SEEDED_WAREHOUSE_TABLES: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/TransactionTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   {
@@ -100,7 +104,7 @@ const SEEDED_WAREHOUSE_TABLES: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/ProductTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   REVIEWS_COMPACT,
@@ -271,16 +275,19 @@ describe("table e2e", () => {
     expect(parseJson(result.stdout, TableListEnvelope)).toEqual(warehouseEnvelope(ORDER_TABLES));
   });
 
-  it("list --visibility-type keeps only the tables marked with it", async () => {
-    await updateReviews({ visibility_type: "hidden" });
+  it.skipIf(!serverHas("tableVisibilityType"))(
+    "list --visibility-type keeps only the tables marked with it",
+    async () => {
+      await updateReviews({ visibility_type: "hidden" });
 
-    const result = await listWarehouse("--visibility-type", "hidden");
+      const result = await listWarehouse("--visibility-type", "hidden");
 
-    expect(result.exitCode, result.stderr).toBe(0);
-    expect(parseJson(result.stdout, TableListEnvelope)).toEqual(
-      warehouseEnvelope([{ ...REVIEWS_COMPACT, visibility_type: "hidden" }]),
-    );
-  });
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(parseJson(result.stdout, TableListEnvelope)).toEqual(
+        warehouseEnvelope([{ ...REVIEWS_COMPACT, data_layer: HIDDEN_LAYER }]),
+      );
+    },
+  );
 
   it("list --data-layer keeps only the tables placed in it", async () => {
     const layer = serverHas("tableDataLayerTiers") ? "final" : "gold";
@@ -290,7 +297,7 @@ describe("table e2e", () => {
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseJson(result.stdout, TableListEnvelope)).toEqual(
-      warehouseEnvelope([REVIEWS_COMPACT]),
+      warehouseEnvelope([{ ...REVIEWS_COMPACT, data_layer: layer }]),
     );
   });
 
@@ -397,12 +404,21 @@ describe("table e2e", () => {
     expect(result.stdout).toBe("");
   });
 
-  it("list sends a medallion data layer name, which a server that speaks tiers rejects and one that speaks medallions filters by", async () => {
+  it("list filters by a medallion data layer name on a server that speaks medallions, refuses it before the request on one that speaks tiers beside a visibility type, and surfaces the 400 of one whose layer alone says hidden", async () => {
     const result = await listWarehouse("--data-layer", "gold");
 
     if (!serverHas("tableDataLayerTiers")) {
       expect(result.exitCode, result.stderr).toBe(0);
       expect(parseJson(result.stdout, TableListEnvelope)).toEqual(warehouseEnvelope([]));
+      return;
+    }
+    if (serverHas("tableVisibilityType")) {
+      expect(result.exitCode).toBe(2);
+      expect(cliErrorCategory(result.stderr)).toBe("capability");
+      expect(cliErrorMessage(result.stderr)).toBe(
+        `data-layer "gold" is a medallion name; this server names a table's layer final, internal, hidden and no table reads as it\n${PREFLIGHT_SKIP_REMEDY}`,
+      );
+      expect(result.stdout).toBe("");
       return;
     }
     expect(result.exitCode).toBe(1);
@@ -696,14 +712,14 @@ describe("table e2e", () => {
     expect(parseJson(restore.stdout, TableCompact).description).toBeNull();
   });
 
-  it("update shows the visibility it set in the compact view", async () => {
+  it("update shows the layer it set in the compact view", async () => {
     const result = await runCli({
       args: [
         "table",
         "update",
         String(SEEDED.tables.reviews),
         "--body",
-        JSON.stringify({ visibility_type: "hidden" }),
+        JSON.stringify({ data_layer: HIDDEN_LAYER }),
         "--json",
       ],
       configHome: await makeIsolatedConfigHome(),
@@ -713,7 +729,7 @@ describe("table e2e", () => {
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseJson(result.stdout, TableCompact)).toEqual({
       ...REVIEWS_COMPACT,
-      visibility_type: "hidden",
+      data_layer: HIDDEN_LAYER,
     });
   });
 

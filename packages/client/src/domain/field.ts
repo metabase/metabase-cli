@@ -237,11 +237,6 @@ export type FieldWithDataSensitivity = z.infer<typeof FieldWithDataSensitivity>;
 export const FieldDetail = z.union([FieldWithDataSensitivity, Field]);
 export type FieldDetail = z.infer<typeof FieldDetail>;
 
-/** The shape `GET` and `PUT /api/field/{id}` answer on a server with `features`. */
-export function fieldDetailSchema(features: Features): z.ZodType<FieldDetail> {
-  return features.fieldDataSensitivity ? FieldWithDataSensitivity : Field;
-}
-
 /** Whether `field` came from a server that labels data sensitivity. */
 export function hasDataSensitivity(field: FieldDetail): field is FieldWithDataSensitivity {
   return (

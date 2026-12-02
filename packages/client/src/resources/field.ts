@@ -3,8 +3,8 @@ import { z } from "zod";
 import {
   DATA_SENSITIVITY_GATE,
   type FieldDataSensitivity,
+  Field,
   type FieldDetail,
-  fieldDetailSchema,
   type FieldRemappedValue,
   fieldRemappedValueSchema,
   FieldSearchMatches,
@@ -13,7 +13,9 @@ import {
   FieldValues,
   FieldWithDataSensitivity,
 } from "../domain/field";
+import { Table, tableSchema } from "../domain/table";
 import type { RequestOptions, Transport } from "../http/transport";
+import type { Features } from "../version/features";
 import { gateTriggered } from "../version/input-gates";
 import { explainer } from "../version/refusal";
 
@@ -46,6 +48,16 @@ export interface FieldRemappingParams {
 
 export interface FieldSetDataSensitivityParams {
   data_sensitivity: FieldDataSensitivity | null;
+}
+
+// What `GET` and `PUT /api/field/{id}` answer on a server with `features`: a field labelling data
+// sensitivity where the server has the column. The read hydrates the field's `table`, which reads
+// as a table does everywhere else; the update answers without it.
+function fieldDetailSchema(features: Features): z.ZodType<FieldDetail> {
+  const table = { table: tableSchema(Table, features).optional() };
+  return features.fieldDataSensitivity
+    ? FieldWithDataSensitivity.extend(table)
+    : Field.extend(table);
 }
 
 // Every path parameter here is a numeric id, so no fragment needs `encodeURIComponent`.

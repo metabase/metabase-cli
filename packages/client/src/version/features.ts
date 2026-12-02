@@ -93,6 +93,8 @@ export const FEATURE_RULES = {
   tableListPublishedFilter: { since: 63 },
   tableUnusedFilter: { since: 58, tokenFeature: "dependencies" },
   tableDataLayerTiers: { since: 59 },
+  // From v66 `data_layer` alone says whether a table is hidden.
+  tableVisibilityType: { since: 58, until: 65 },
   bulkTableEdit: { since: 59 },
   tableUserValueWithdrawal: { since: 64 },
   bulkTableSync: { since: 59 },

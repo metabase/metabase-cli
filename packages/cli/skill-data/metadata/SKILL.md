@@ -28,7 +28,19 @@ This is the whole point of the skill. Each edit below is a key in the `field upd
 | `coercion_strategy: <strategy>`                                      | **actually casts** the column — the only entry here that changes the value's type (below)                                                      |
 | `display_name` / `description`                                       | the human label and help text shown everywhere                                                                                                 |
 
-`table update` carries the table-level equivalents: `display_name`, `description`, `visibility_type` (`hidden` / `technical` / `cruft` — hides the whole table from the builder), `field_order`, and `entity_type`.
+`table update` carries the table-level equivalents: `display_name`, `description`, `field_order`, and `entity_type`.
+
+<!-- requires: tableDataLayerTiers -->
+
+A table's `data_layer` says whether it is hidden: `hidden` removes the whole table from the query builder and data reference (SQL can still read it), while `internal` and `final` keep it visible, `final` marking a table published for downstream use. `mb table update <id> --body '{"data_layer":"hidden"}'` hides a table, and `"internal"` or `"final"` shows a table hidden that way again; `mb table list --data-layer hidden` lists every hidden table.
+
+<!-- /requires -->
+
+<!-- requires: tableDataLayerTiers, tableVisibilityType -->
+
+Sync hides a table it deems cruft through the table's `visibility_type` and leaves the layer it stores as it was, usually `internal`. Such a table lists and reads as `hidden`, but sending the layer it already stores leaves it hidden. `mb table update <id> --body '{"visibility_type":null}'` shows any hidden table again, moves it to `internal` and re-syncs it; a `data_layer` change on `table update` re-syncs nothing. One update cannot change both keys, so set another layer in a second update.
+
+<!-- /requires -->
 
 <!-- requires: bulkTableEdit -->
 

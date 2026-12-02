@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { Database } from "./database";
-import { QueryMetadata } from "./dataset";
+import { evaluateFeatures } from "../version/features";
+import { KNOWN_RANGE } from "../version/known-range";
+
+import { databaseSchema } from "./database";
+import { queryMetadataSchema } from "./dataset";
 import { Table, withoutPublicationFlags } from "./table";
 
 // A table as the newest server answers it.
@@ -23,6 +26,8 @@ const TABLE = {
 const PUBLICATION_FLAGS = { is_published: true, collection_id: 9 };
 
 const DATA_COLLECTION = { id: 9, name: "Data", type: "library-data" };
+
+const NEWEST_FEATURES = evaluateFeatures(KNOWN_RANGE.max, null);
 
 describe("withoutPublicationFlags", () => {
   it("drops the publication flags and keeps the collection a server sends", () => {
@@ -47,7 +52,7 @@ describe("withoutPublicationFlags", () => {
     };
 
     expect(
-      Database.parse({
+      databaseSchema(NEWEST_FEATURES).parse({
         id: 1,
         name: "Warehouse",
         tables: [{ ...TABLE, ...PUBLICATION_FLAGS }, virtual],
@@ -56,10 +61,10 @@ describe("withoutPublicationFlags", () => {
   });
 
   it("drops them from the tables a query's metadata lists", () => {
-    const metadata = { databases: [], fields: [], snippets: [] };
+    const metadata = { databases: [], cards: [], fields: [], snippets: [] };
 
     expect(
-      QueryMetadata.parse({
+      queryMetadataSchema(NEWEST_FEATURES).parse({
         ...metadata,
         tables: [{ ...TABLE, ...PUBLICATION_FLAGS, fields: [] }],
       }),

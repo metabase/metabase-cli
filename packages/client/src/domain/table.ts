@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { Features } from "../version/features";
 import { gateInput } from "../version/input-gate-registry";
 import type { InputGate } from "../version/input-gates";
 
@@ -48,7 +49,8 @@ export const Table = z
     db_id: z.number().int(),
     schema: z.string().nullable(),
     entity_type: TableEntityType.nullable(),
-    visibility_type: TableVisibilityType.nullable().optional(),
+    // Whether the table is hidden, and where a visible one sits. `null` only on Metabase 58, after a
+    // write cleared it.
     data_layer: TableDataLayer.nullable(),
     // The database's own estimate as its last sync read it, `null` where the engine keeps none or
     // had none yet.
@@ -68,6 +70,53 @@ export function withoutPublicationFlags<T extends Table>(table: T): T {
   delete answered["is_published"];
   delete answered["collection_id"];
   return answered;
+}
+
+// Metabase before 66 says a table is hidden through `visibility_type` (`hidden`, `technical` or
+// `cruft`) and keeps `data_layer` in step only when an update writes one of the two, so a table sync
+// hid on creation carries a visible layer. 66 drops `visibility_type` and its upgrade makes
+// `data_layer` agree with it, so the layer is read here as that upgrade writes it and a table reads
+// the same before and after it: the three kinds of hidden become the one hidden layer. That merges
+// three wire states into one on purpose, since it is the state the upgrade leaves the table in.
+const TableVisibilityWireV58 = z.object({ visibility_type: TableVisibilityType.nullable() });
+
+// A visible table whose layer says hidden, or says nothing, is `internal` after the upgrade.
+function tierLayer(
+  visibility: TableVisibilityType | null,
+  layer: TableDataLayer | null,
+): TableDataLayer {
+  if (visibility !== null) {
+    return "hidden";
+  }
+  return layer === null || layer === "hidden" ? "internal" : layer;
+}
+
+// Metabase 58 hides a table in the `copper` layer and has no layer a visible table falls back to.
+function medallionLayer(
+  visibility: TableVisibilityType | null,
+  layer: TableDataLayer | null,
+): TableDataLayer | null {
+  return visibility === null ? layer : "copper";
+}
+
+/**
+ * Reads `table`, a schema of a table, as Metabase 66 answers it from a server with `features`:
+ * `data_layer` alone says whether the table is hidden, and the table carries no `visibility_type`,
+ * `is_published` or `collection_id`.
+ */
+export function tableSchema<T extends Table>(
+  table: z.ZodType<T>,
+  features: Features,
+): z.ZodType<T> {
+  if (!features.tableVisibilityType) {
+    return table.transform(withoutPublicationFlags);
+  }
+  const readLayer = features.tableDataLayerTiers ? tierLayer : medallionLayer;
+  return z.intersection(TableVisibilityWireV58, table).transform((wire) => {
+    const answered: T = { ...wire, data_layer: readLayer(wire.visibility_type, wire.data_layer) };
+    delete answered["visibility_type"];
+    return withoutPublicationFlags(answered);
+  });
 }
 
 // The database a single table's metadata read carries. Named apart from `Database` because a
@@ -101,7 +150,7 @@ export const TableCompact = Table.pick({
   db_id: true,
   schema: true,
   entity_type: true,
-  visibility_type: true,
+  data_layer: true,
   active: true,
 })
   .strip()
@@ -130,6 +179,14 @@ export const DATA_LAYER_MEDALLION_GATE: InputGate = {
 export const TABLE_FROM_DEFINITION_GATE: InputGate = {
   feature: "tableFromDefinition",
   effect: "droppedBy",
+  when: { kind: "present" },
+};
+
+// A server without the feature drops `visibility_type` from an update unread and answers as if it
+// had hidden or shown the table.
+export const VISIBILITY_TYPE_GATE: InputGate = {
+  feature: "tableVisibilityType",
+  effect: "needs",
   when: { kind: "present" },
 };
 
@@ -162,7 +219,7 @@ export const TableUpdateInput = z
   .object({
     display_name: z.string().min(1).optional(),
     entity_type: TableEntityType.optional(),
-    visibility_type: TableVisibilityType.nullable().optional(),
+    visibility_type: gateInput(TableVisibilityType.nullable().optional(), VISIBILITY_TYPE_GATE),
     description: z.string().nullable().optional(),
     caveats: z.string().nullable().optional(),
     points_of_interest: z.string().nullable().optional(),
@@ -243,7 +300,7 @@ export type TableBulkEditResult = z.infer<typeof TableBulkEditResult>;
 
 // A field whose `fk_target_field_id` points into this table, the table's own fields included. Both
 // ends arrive with their `table` hydrated.
-const TableForeignKeyEnd = Field.extend({ table: Table.transform(withoutPublicationFlags) });
+const TableForeignKeyEnd = Field.extend({ table: Table });
 
 export const TableForeignKey = z
   .object({
@@ -255,6 +312,11 @@ export const TableForeignKey = z
   })
   .loose();
 export type TableForeignKey = z.infer<typeof TableForeignKey>;
+
+export function tableForeignKeySchema(features: Features): z.ZodType<TableForeignKey> {
+  const end = TableForeignKeyEnd.extend({ table: tableSchema(Table, features) });
+  return TableForeignKey.extend({ origin: end, destination: end });
+}
 
 // The destination table is the one asked about, so only the origin keeps its table.
 const TableForeignKeyOriginCompact = FieldCompact.extend({

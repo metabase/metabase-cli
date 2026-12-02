@@ -10,7 +10,7 @@ import {
 } from "./database";
 import { Field, FieldBaseType, FieldCompact, FieldSemanticType } from "./field";
 import { Snippet, SnippetCompact } from "./snippet";
-import { TableQueryMetadata, TableQueryMetadataCompact, withoutPublicationFlags } from "./table";
+import { TableQueryMetadata, TableQueryMetadataCompact, tableSchema } from "./table";
 
 export const CompiledQuery = z
   .object({
@@ -101,7 +101,7 @@ export type QueryMetadataCardCompact = z.infer<typeof QueryMetadataCardCompact>;
 export const QueryMetadata = z
   .object({
     databases: z.array(Database),
-    tables: z.array(z.union([QueryMetadataTable.transform(withoutPublicationFlags), VirtualTable])),
+    tables: z.array(z.union([QueryMetadataTable, VirtualTable])),
     cards: z.array(QueryMetadataCard).nullable(),
     // The fields a native query's field filters and its snippets name; a table's own sit under its
     // `fields`.
@@ -118,11 +118,11 @@ function fromQueryMetadataWireV65(wire: z.infer<typeof QueryMetadataWireV65>): Q
   return { ...wire, cards: null };
 }
 
-/** The query metadata a server with `features` answers, read as `QueryMetadata`. */
 export function queryMetadataSchema(features: Features): z.ZodType<QueryMetadata> {
+  const tables = z.array(z.union([tableSchema(QueryMetadataTable, features), VirtualTable]));
   return features.queryMetadataSourceCards
-    ? QueryMetadata
-    : QueryMetadataWireV65.transform(fromQueryMetadataWireV65);
+    ? QueryMetadata.extend({ tables })
+    : QueryMetadataWireV65.extend({ tables }).transform(fromQueryMetadataWireV65);
 }
 
 // A real table's id is a number and a virtual table's a `card__N` string, which is what tells the

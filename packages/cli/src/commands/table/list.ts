@@ -30,11 +30,11 @@ export default defineMetabaseCommand({
     },
     "visibility-type": {
       type: "string",
-      description: `Only tables with this visibility: ${TableVisibilityType.options.join("|")}`,
+      description: `Only tables hidden this way, on Metabase 65 and older (from 66, --data-layer hidden): ${TableVisibilityType.options.join("|")}`,
     },
     "data-layer": {
       type: "string",
-      description: `Only tables in this data layer: ${TableDataLayer.options.join("|")}`,
+      description: `Only tables whose data_layer reads as this layer: ${TableDataLayer.options.join("|")}`,
     },
     "data-source": {
       type: "string",

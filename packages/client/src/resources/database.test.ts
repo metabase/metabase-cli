@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createClient } from "../client";
 import type { ClientCredentials } from "../http/transport";
 import { captureFetch, jsonResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
+import { KNOWN_RANGE } from "../version/known-range";
+import { createServerProfile } from "../version/profile";
 
 const CREDENTIALS: ClientCredentials = {
   url: "https://mb.example.com/metabase",
@@ -39,11 +41,25 @@ const JSON_READ_HEADERS = {
 
 const IMMEDIATE_POLL = { intervalMs: 1, timeoutMs: 1_000 };
 
+const SERVER = createServerProfile({
+  edition: "oss",
+  version: {
+    kind: "release",
+    tag: `v0.${KNOWN_RANGE.max}.0`,
+    major: KNOWN_RANGE.max,
+    patch: 0,
+  },
+  date: null,
+  hash: null,
+  tokenFeatures: null,
+});
+
 function clientOver(responses: Array<Response>) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
     userAgent: TEST_USER_AGENT,
     fetchImpl: capture.fetch,
+    server: SERVER,
   });
   return { mb, capture };
 }
