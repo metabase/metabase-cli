@@ -39,7 +39,8 @@ export const FEATURE_RULES = {
   remoteSyncTaskOutcome: { since: 63 },
   // From v66 the server names a changed item's collection in full instead of by id.
   remoteSyncDirtyItemsByCollectionId: { since: 58, until: 65, tokenFeature: "remote_sync" },
-  remoteSyncImportNamesDirtyObjects: { since: 64, tokenFeature: "remote_sync" },
+  // From v66 a dirty import's refusal carries only `conflicts`; `gitSync.dirty` names the changes.
+  remoteSyncImportNamesDirtyObjects: { since: 64, until: 65, tokenFeature: "remote_sync" },
   remoteSyncTestConnection: { since: 62, tokenFeature: "remote_sync" },
   remoteSyncTaskHeartbeat: { since: 65 },
   remoteSyncCollectionsOnlyUpdate: { since: 60 },
