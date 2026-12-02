@@ -50,7 +50,7 @@ To set the same `entity_type`, `data_layer`, `data_source`, `data_authority`, `o
 
 <!-- requires: tableUserValueWithdrawal, bulkTableEdit -->
 
-`null` withdraws an edit: `data_source` reads back empty, while `entity_type`, `owner_email`, `owner_user_id`, and `data_authority` fall back to the values Metabase keeps for the table — the entity type it derives from the table name, and usually no owner and `unconfigured`. A call that fails on a rule may already have edited the selected tables that carried no earlier edit, so re-check with `mb table list` after a refusal.
+`null` withdraws an edit: `data_source` reads back empty, while `entity_type`, `owner_email`, and `owner_user_id` fall back to the values Metabase keeps for the table — the entity type it derives from the table name, and usually no owner. A call that fails on a rule may already have edited the selected tables that carried no earlier edit, so re-check with `mb table list` after a refusal.
 
 <!-- /requires -->
 

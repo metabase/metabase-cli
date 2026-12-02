@@ -21,6 +21,7 @@ Notable changes to `@metabase/client`.
 - `ErdNode` carries the table's `data_layer` in place of `visibility_type`: `null` from a server before 66, which draws no layer, for a table it does not hide. `erdSchema(features)` reads an `Erd` from a given server.
 - `table.update` with `visibility_type`, and `table.list` with `visibility-type`, are refused before the request with a `CapabilityError` on a server without `tableVisibilityType`, which holds through Metabase 65: 66 drops both unread, and hides a table by `data_layer` alone.
 - `data_layer: null` on `table.update` and `table.bulkEdit` needs `tableDataLayerWithdrawal`, which holds through Metabase 65: 66 keeps every table in a layer and answers the `null` with a 400, which the client explains as a `CapabilityError`. The input gate is recorded on both input schemas.
+- `TableUpdateInput.data_authority` and `TableBulkEditInput.data_authority` take a value, never `null`, and `DATA_AUTHORITY_WITHDRAWAL_GATE` is gone: the latest patch of no supported major withdraws a data authority. A server before Metabase 64 writes the `null` into a column that takes none and fails with a bare 500, and 64 from 64.5.2, 65 from 65.3.2 and 66 answer it with a 400.
 
 ## 0.4.1
 

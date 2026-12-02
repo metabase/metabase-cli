@@ -197,18 +197,9 @@ export const VISIBILITY_TYPE_GATE: InputGate = {
   when: { kind: "present" },
 };
 
-export const DATA_AUTHORITY_WITHDRAWAL_GATE: InputGate = {
-  feature: "tableUserValueWithdrawal",
-  effect: "needs",
-  when: { kind: "values", values: [null] },
-};
-
-// `null` withdraws a user's value, which only a server that records user edits apart from the
-// table can do: the table's own column is NOT NULL.
-const TableDataAuthorityInput = gateInput(
-  TableDataAuthority.nullable().optional(),
-  DATA_AUTHORITY_WITHDRAWAL_GATE,
-);
+// No `null`: a server that writes it into the table's NOT NULL column fails with a bare 500, and
+// the rest answer it with a 400.
+const TableDataAuthorityInput = TableDataAuthority.optional();
 
 export const TableDataSource = z.enum([
   "unknown",

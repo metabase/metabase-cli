@@ -384,26 +384,6 @@ describe("table resource wire requests", () => {
     ]);
   });
 
-  it("refuses a data_authority withdrawal on bulk edit before the wire on a server that keeps it on the table, as a fresh probe finds it", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER_60)], SERVER_64);
-
-    const error = await thrownBy(() =>
-      mb.table.bulkEdit({ table_ids: [11], data_authority: null }),
-    );
-
-    assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual({
-      reason: "version-too-old",
-      detail:
-        "This operation requires Metabase v64+ (this server is v0.60.4). Upgrade Metabase to use it.",
-      feature: "tableUserValueWithdrawal",
-      since: 64,
-      tokenFeature: null,
-      serverVersion: "v0.60.4",
-    });
-    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL]);
-  });
-
   it("sends the get request", async () => {
     const { mb, capture } = clientOver([jsonResponse(TABLE_V65)]);
 
@@ -479,37 +459,6 @@ describe("table resource wire requests", () => {
       'data_layer "gold" is a medallion name; this server names a table\'s layer final, internal, hidden and would map it onto one of those without a word',
     );
     expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL]);
-  });
-
-  it("refuses a data_authority withdrawal on update before the wire on a server that keeps it on the table, as a fresh probe finds it", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER_60)], SERVER_64);
-
-    const error = await thrownBy(() => mb.table.update(11, { data_authority: null }));
-
-    assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual({
-      reason: "version-too-old",
-      detail:
-        "This operation requires Metabase v64+ (this server is v0.60.4). Upgrade Metabase to use it.",
-      feature: "tableUserValueWithdrawal",
-      since: 64,
-      tokenFeature: null,
-      serverVersion: "v0.60.4",
-    });
-    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL]);
-  });
-
-  it("sends a data_authority withdrawal on update to the server a fresh probe finds keeping user edits apart", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER_64), jsonResponse(TABLE_V65)]);
-
-    await mb.table.update(11, { data_authority: null });
-
-    expect(
-      capture.calls.map((call) => ({ url: call.url, method: call.method, body: call.body })),
-    ).toEqual([
-      { url: PROBE_URL, method: "GET", body: null },
-      { url: TABLE_URL, method: "PUT", body: '{"data_authority":null}' },
-    ]);
   });
 
   it("fails an update the server answers with the table outside the collection asked for", async () => {

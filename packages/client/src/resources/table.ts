@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import {
-  DATA_AUTHORITY_WITHDRAWAL_GATE,
   DATA_LAYER_MEDALLION_GATE,
   DATA_LAYER_TIER_GATE,
   DATA_LAYER_WITHDRAWAL_GATE,
@@ -204,7 +203,6 @@ export function tableResource(transport: Transport) {
       "would map it onto one of those without a word",
       options,
     );
-    await requireDataAuthorityNull(params.data_authority, options);
     const path = `/api/table/${id}`;
     const put = <T>(schema: z.ZodType<T>) =>
       transport.requestParsed(schema, path, { ...options, method: "PUT", body: params });
@@ -352,26 +350,12 @@ export function tableResource(transport: Transport) {
     params: TableBulkEditInput,
     options: RequestOptions = {},
   ): Promise<TableBulkEditResult> {
-    await requireDataAuthorityNull(params.data_authority, options);
     await transport.requestParsed(BulkEditResponse, BULK_EDIT_PATH, {
       ...options,
       method: "POST",
       body: params,
     });
     return { accepted: true, ...params };
-  }
-
-  // A server that keeps `data_authority` on the table itself, where the column is NOT NULL, has no
-  // `null` to store: the single-table update and the bulk edit both hand it to that column, and
-  // the database fails the write as a bare 500, or an app database that coerces NULL stores
-  // something other than a withdrawal. Neither names the cause, so it is refused here.
-  async function requireDataAuthorityNull(
-    value: TableUpdateInput["data_authority"],
-    options: RequestOptions,
-  ): Promise<void> {
-    if (gateTriggered(DATA_AUTHORITY_WITHDRAWAL_GATE, value)) {
-      await transport.requireFeatures([DATA_AUTHORITY_WITHDRAWAL_GATE.feature], options);
-    }
   }
 
   // The selector endpoints answer no body, whether or not the selectors matched a table, so a

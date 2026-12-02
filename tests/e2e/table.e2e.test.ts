@@ -764,30 +764,6 @@ describe("table e2e", () => {
     expect(cliErrorMessage(result.stderr)).toContain('invalid id: "abc" (expected integer)');
   });
 
-  it.skipIf(serverHas("tableUserValueWithdrawal"))(
-    "update refuses to withdraw data_authority before the request on a server that would fail the write",
-    async () => {
-      const result = await runCli({
-        args: [
-          "table",
-          "update",
-          String(SEEDED.tables.reviews),
-          "--body",
-          JSON.stringify({ data_authority: null }),
-          "--json",
-        ],
-        configHome: await makeIsolatedConfigHome(),
-        env: authEnv(),
-      });
-
-      expect(result.exitCode).toBe(2);
-      expect(cliErrorMessage(result.stderr)).toBe(
-        `This operation requires Metabase v64+ (this server is ${bootstrap.server.version?.tag}). Upgrade Metabase to use it.\n${DOWNGRADE_REMEDY}\n${PREFLIGHT_SKIP_REMEDY}`,
-      );
-      expect(result.stdout).toBe("");
-    },
-  );
-
   it("sync-schema queues a schema sync for the table and returns ok", async () => {
     const result = await runCli({
       args: ["table", "sync-schema", String(SEEDED.tables.reviews), "--json"],
