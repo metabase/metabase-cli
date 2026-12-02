@@ -39,6 +39,10 @@ export const FEATURE_RULES = {
   remoteSyncTaskOutcome: { since: 63 },
   // From v66 the server names a changed item's collection in full instead of by id.
   remoteSyncDirtyItemsByCollectionId: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // A change is recorded on the object when it is written, so only objects then in sync scope count.
+  remoteSyncDirtyTrackedPerObject: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // A synced entity is dirty while its export differs, byte for byte, from its file at the last sync.
+  remoteSyncDirtyFromExport: { since: 66, tokenFeature: "remote_sync" },
   // From v66 a dirty import's refusal carries only `conflicts`; `gitSync.dirty` names the changes.
   remoteSyncImportNamesDirtyObjects: { since: 64, until: 65, tokenFeature: "remote_sync" },
   remoteSyncTestConnection: { since: 62, tokenFeature: "remote_sync" },

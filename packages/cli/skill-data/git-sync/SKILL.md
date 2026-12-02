@@ -33,12 +33,20 @@ mb git-sync current-task        --profile <n> --json   # → in-flight task (or 
 <!-- requires: remoteSyncRemoteChanges -->
 
 ```bash
-mb git-sync has-remote-changes  --profile <n> --json   # → {has_changes: bool, remote_version, local_version, cached}; remote has unimported commits
+mb git-sync has-remote-changes  --profile <n> --json   # → {has_changes: bool, remote_version, local_version, cached}; unimported remote commits
 ```
 
 <!-- /requires -->
 
 **Clean up before exporting.** If you've created entities you intend to delete (a failed transform you're going to retry, a card you authored to test a body shape, a draft dashboard) — do the deletes _before_ the first `git-sync export`. Once committed, the cleanup needs a second commit, and the failed entity stays visible in `git log` forever. For transforms, prefer `transform update <id>` over delete + create (see the `transform` skill).
+
+**One Metabase version per repo.** Instances on different versions syncing one repo rewrite each other's files in their own formats: unsupported, so upgrade them together.
+
+<!-- requires: remoteSyncDirtyFromExport -->
+
+**Format-only changes.** An entity is dirty while its export differs, byte for byte, from its file at the last sync, so a file Metabase didn't write (by hand, or an older Metabase) stays dirty until exported back, and a plain `import` refuses meanwhile. After upgrading Metabase, commit the format change once: with nothing else in `mb git-sync dirty`, `mb git-sync export -m "Metabase format update"` from a read-write instance to the tracked branch, reviewing the diff as format only. A read-only instance stays dirty until a read-write one on its version pushes.
+
+<!-- /requires -->
 
 ## Import (remote → instance)
 
@@ -64,7 +72,13 @@ Workflow:
 
 <!-- requires: remoteSyncRemoteChanges -->
 
-Between the two, confirm `has-remote-changes` reports `has_changes: true` (`--force-refresh` after your own push: the answer is cached).
+Between the two, confirm `has-remote-changes` reports `has_changes: true`.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncChangesCache -->
+
+Cached: `--force-refresh` after your own push.
 
 <!-- /requires -->
 
@@ -256,7 +270,7 @@ To plan the order before the first move, `mb dependency graph dashboard <id> --j
 
 Table and field metadata — table/field descriptions, semantic types (`type/PK`, `type/FK`), FK targets, plus segments and measures on the table — serializes for **Library-published tables only**, under `databases/<db>/schemas/<schema>/tables/<table>/…` in the repo. Eligibility is two-gated: the table must be published (`mb library publish`), **and** Library Data must be synced; flag the Library root, as Data alone leaves out Metrics, Dashboards, snippets, data actions and glossary. An ordinary warehouse table, or a transform's target table that isn't published, never serializes — a transform's YAML carries only the transform definition (query, target, description), not the output table's field metadata.
 
-The classic trap: publish tables, write field metadata, then `git-sync dirty` comes back empty and nothing lands in the repo. It means the Library collection isn't in the sync scope, so nothing was eligible for dirty-tracking when the writes happened. Check the scope (`synced_collections` in `status`), then:
+The classic trap: publish tables, write field metadata, then `git-sync dirty` comes back empty and nothing lands in the repo. It means the Library collection isn't in the sync scope. Check the scope (`synced_collections` in `status`), then:
 
 ```bash
 mb collection list --profile <n> --json                            # the "type": "library" entry's id
@@ -268,10 +282,22 @@ Flagging the collection records it for the next export, which serializes its cur
 
 <!-- /requires -->
 
+<!-- requires: library, remoteSyncDirtyTrackedPerObject -->
+
+`dirty` stays empty after the flag (nothing was eligible when the writes happened); the export still serializes them.
+
+<!-- /requires -->
+
+<!-- requires: library, remoteSyncDirtyFromExport -->
+
+Once flagged, `dirty` lists the earlier writes.
+
+<!-- /requires -->
+
 ## Don't (git-sync-specific)
 
 - Don't turn instance-side changes into hand-written repo files: export them and PR the exported branch (see the top of this skill). Files pushed behind Metabase's back race its own sync tasks.
-- Don't conclude from an empty `dirty` list that a change type isn't tracked. Dirty-tracking only records changes to _eligible_ objects; the usual cause is scope (the collection isn't flagged — see "Published table metadata"), not capability. Check `synced_collections` in `status` before concluding.
+- Don't conclude from an empty `dirty` list that a change type isn't tracked. `dirty` covers only _eligible_ objects; the usual cause is scope (the collection isn't flagged — see "Published table metadata"), not capability. Check `synced_collections` in `status` before concluding.
 - Don't run `git-sync import --force` or `git-sync export --force` without explicit user confirmation. Both are lossy — `--force` import discards instance-side work, `--force` export overwrites the remote branch.
 - Don't drive `git-sync` against a Metabase instance that doesn't have remote-sync configured — import, export, has-remote-changes and export-preflight answer `Remote sync is not configured.` To check: `mb git-sync status --profile <n> --json` succeeds and reports `remote_configured: false`.
 - Don't author content directly via `card create` / `transform create` and then assume `git-sync export` will commit it cleanly — the instance and repo can drift if you mix direct API writes with sync-tracked changes. If you do, follow direct writes immediately with `git-sync export -m "..."` to keep them in step.
