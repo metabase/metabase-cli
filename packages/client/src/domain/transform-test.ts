@@ -241,6 +241,8 @@ export const TransformTestRunResult = z
   .loose();
 export type TransformTestRunResult = z.infer<typeof TransformTestRunResult>;
 
+// Each server sends only its own codes: `transform-failed` up to Metabase 65, `query-failed` and
+// the codes after it from 66.
 export const TransformTestRefusalCode = z.enum([
   "transform-test.unknown-column",
   "transform-test.ambiguous-column",
@@ -255,6 +257,15 @@ export const TransformTestRefusalCode = z.enum([
   "transform-test.setup-failed",
   "transform-test.expectation-failed",
   "transform-test.unsupported-format",
+  "transform-test.query-failed",
+  "transform-test.duplicate-output-columns",
+  "transform-test.uncompilable-subject",
+  "transform-test.archived-subject",
+  "transform-test.missing-input-columns",
+  "transform-test.no-expectations",
+  "transform-test.unknown-placeholder",
+  "transform-test.colliding-columns",
+  "transform-test.now-on-native-sql",
 ]);
 export type TransformTestRefusalCode = z.infer<typeof TransformTestRefusalCode>;
 

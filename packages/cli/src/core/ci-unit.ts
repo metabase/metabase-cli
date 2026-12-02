@@ -48,10 +48,14 @@ export function testRefusal(error: unknown): TestRefusal | null {
   };
 }
 
-// Metabase could not run the transform under test, or could not parse its source: the change is
-// the likelier cause. Every other refusal, known to this client or not, refuses the test.
+// Metabase could not run, compile or parse the transform under test, or its output names a column
+// twice: the change is the likelier cause. Every other refusal, known to this client or not,
+// refuses the test.
 const CHANGE_FAILURE_CODES: ReadonlySet<string> = new Set([
   "transform-test.transform-failed",
+  "transform-test.query-failed",
+  "transform-test.uncompilable-subject",
+  "transform-test.duplicate-output-columns",
   "transform-test.unparseable-source",
 ] satisfies TransformTestRefusalCode[]);
 

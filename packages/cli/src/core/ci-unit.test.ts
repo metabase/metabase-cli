@@ -140,6 +140,9 @@ describe("refusalVerdict", () => {
   it("refuses the test for every other refusal code, known to the client or not", () => {
     const changeFailures = new Set([
       "transform-test.transform-failed",
+      "transform-test.query-failed",
+      "transform-test.uncompilable-subject",
+      "transform-test.duplicate-output-columns",
       "transform-test.unparseable-source",
     ]);
     const others = [
