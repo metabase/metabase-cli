@@ -183,7 +183,7 @@ After a batch of transform changes, run `mb lint --profile <n> --json` (admin). 
 
 ## Transform tests
 
-A transform test replaces every table the transform reads with a fixture, runs it into a temp table, and checks that output. The `data-test` skill (`mb skills get data-test`) has the body, every `mb test` verb, the refusals, the run result and how `mb ci run` treats a changed transform; `transform-test-plan` decides what to test.
+A transform test replaces every table the transform reads with a fixture, runs it into a temp table, and checks that output. The `data-test` skill (`mb skills get data-test`) has the body, every `mb test` verb, the refusals, the run result and how `mb ci run` treats a changed transform; `data-test-plan` decides what to test.
 
 <!-- /requires -->
 
