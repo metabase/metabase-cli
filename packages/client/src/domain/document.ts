@@ -79,7 +79,10 @@ export const DocumentCompact = Document.pick({
 }).strip();
 export type DocumentCompact = z.infer<typeof DocumentCompact>;
 
-const DocumentName = z.string().min(1).max(254);
+// The width of the server's name column.
+const DOCUMENT_NAME_MAX_LENGTH = 254;
+
+const DocumentName = z.string().min(1).max(DOCUMENT_NAME_MAX_LENGTH);
 
 const DocumentCardInput = z
   .object({
@@ -130,11 +133,11 @@ export const DocumentUpdateInput = z
   .loose();
 export type DocumentUpdateInput = z.infer<typeof DocumentUpdateInput>;
 
-// The newest server closes the body map, so the input names exactly the keys it takes. Copy
-// validates its name apart from create and update: it refuses a blank one and caps no length.
+// The newest server closes the body map, so the input names exactly the keys it takes. A copy's
+// name is refused blank.
 export const DocumentCopyInput = z
   .object({
-    name: NonBlankText.nullable().optional(),
+    name: NonBlankText.max(DOCUMENT_NAME_MAX_LENGTH).nullable().optional(),
     collection_id: z.number().int().positive().nullable().optional(),
     collection_position: z.number().int().positive().nullable().optional(),
   })

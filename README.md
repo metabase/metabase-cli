@@ -2088,11 +2088,11 @@ mb document copy 1
 mb document copy 1 --name "Notes (copy)" --collection-id 4 --json
 ```
 
-| Flag                        | Description                                             |
-| --------------------------- | ------------------------------------------------------- |
-| `--name <name>`             | Name for the copy (default: the source name).           |
-| `--collection-id <id>`      | Collection to copy into (default: the root collection). |
-| `--collection-position <n>` | Pin the copy at this position in the collection.        |
+| Flag                        | Description                                                           |
+| --------------------------- | --------------------------------------------------------------------- |
+| `--name <name>`             | Name for the copy, at most 254 characters (default: the source name). |
+| `--collection-id <id>`      | Collection to copy into (default: the root collection).               |
+| `--collection-position <n>` | Pin the copy at this position in the collection.                      |
 
 ### `mb document archive <id>`
 
