@@ -404,18 +404,48 @@ mb transform-tag delete 5 --yes
 
 ## Data tests
 
-CRUD and run on `/api/ee/<type>-test`, with the `transforms-testing` premium feature. A data test pins an entity's behaviour: every table the entity reads is replaced by an `input` fixture, the entity runs against those fixtures, and each `expectation` checks its output. The test types are `transform` (Metabase v65 or newer), `card` and `segment` (v66 or newer), and `measure` and `action`, which no released server serves yet. `--id` names the entity under test as `<type>:<id>` (`transform:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`transform-test:34`) for `get`, `update`, `delete` and `run`. A `format: "sql"` input runs verbatim against the entity's source database, so it may read real tables. Only query transforms (native SQL or MBQL) can be tested, on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server.
+A data test pins what an entity outputs: every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. Tests live on `/api/ee/<type>-test` and need the `transforms-testing` premium feature. `--id` names the entity under test as `<type>:<id>` (`card:41`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`card-test:35`) for `get`, `update`, `delete`, `run` and `runs`.
 
-An input names its `table` and carries either `format: "sql"` with a `sql` query or `format: "rows"` with `columns` (each a `name` and a `cast_type` the warehouse accepts as a `CAST` target) and `rows`; every row carries exactly the declared columns.
+| Type        | Tests                                  | Metabase    | Expectation SQL names the output as |
+| ----------- | -------------------------------------- | ----------- | ----------------------------------- |
+| `transform` | a query transform (native SQL or MBQL) | 65 or newer | the transform's target table        |
+| `card`      | a question, model or metric            | 66 or newer | `{{output}}`                        |
 
-An expectation is either `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold exactly. Expectation names are unique within a test. Expectation SQL may name only the entity's output and its declared input tables; any other table, or a column qualified by a table name rather than an alias, is refused with `<type>-test.unremapped-reference`.
+`--type` also takes `segment` (Metabase 66 or newer), and `measure` and `action`, which no released server serves yet. Only an entity on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server can be tested. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
 
-Create and update bodies are closed at every level and never carry the entity's id, so a test read back with `get --full` has to shed `id`, `entity_id`, `creator_id`, `created_at`, `updated_at`, `last_run` and the entity's id before it can be sent back:
+```json
+{
+  "name": "totals are never negative",
+  "inputs": [
+    {
+      "table": { "schema": "public", "name": "orders" },
+      "format": "rows",
+      "columns": [
+        { "name": "id", "cast_type": "INTEGER" },
+        { "name": "total", "cast_type": "DOUBLE PRECISION" }
+      ],
+      "rows": [{ "id": 1, "total": 10.5 }]
+    }
+  ],
+  "expectations": [
+    {
+      "type": "empty",
+      "name": "no negative totals",
+      "sql": "SELECT * FROM {{output}} WHERE total < 0"
+    }
+  ]
+}
+```
+
+Create and update bodies are closed at every level and never name the entity, so a test read back with `get --full` sheds `id`, `entity_id`, `creator_id`, `created_at`, `updated_at`, `last_run` and its `<type>_id` before it can be sent back:
 
 ```sh
 mb test get --id transform-test:34 --full --json \
   | jq 'del(.id, .entity_id, .creator_id, .created_at, .updated_at, .last_run, .transform_id)' \
   | mb test update --id transform-test:34
+mb test get --id card-test:35 --full --json \
+  | jq 'del(.id, .entity_id, .creator_id, .created_at, .updated_at, .last_run, .card_id)' \
+  | mb test update --id card-test:35
 ```
 
 ### `mb test list`
@@ -444,6 +474,7 @@ mb test get --id transform-test:34 --full --json
 
 ```sh
 mb test create --id transform:12 --file test.json
+mb test create --id card:41 --file card-test.json
 ```
 
 | Flag            | Description             |
@@ -471,12 +502,34 @@ Runs the entity against the fixtures and reports what each expectation found. Ex
 
 ```sh
 mb test run --id transform-test:34 --json
+mb test run --id card-test:35 --json
 mb test run --id transform-test:34 --timeout 300000
 ```
 
 | Flag             | Description                                                                |
 | ---------------- | -------------------------------------------------------------------------- |
 | `--timeout <ms>` | Request timeout in ms (default 30000); the run is one synchronous request. |
+
+### `mb test runs`
+
+Lists runs, newest first, from `/api/ee/data-test-run`: those of one test with `--id`, or of every test of one type with `--type`. A run's `status` is `started` while it is in flight, then `passed`, `failed`, `error` or `timeout`.
+
+```sh
+mb test runs --id card-test:34
+mb test runs --type card --json
+mb test runs --type transform --statuses failed,error --limit 50
+mb test runs --type card --start-time past7days~
+```
+
+| Flag                   | Description                                                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `--id <ref>`           | Only the runs of this test, as `card-test:34`.                                                                                            |
+| `--type <type>`        | The runs of every test of this type.                                                                                                      |
+| `--statuses <list>`    | Only runs in these states, comma separated.                                                                                               |
+| `--start-time <range>` | Only runs that started in this range, a Metabase date filter such as `past7days~` (the last 7 days and today) or `2026-11-01~2026-11-30`. |
+| `--end-time <range>`   | Only runs that ended in this range, in the same form.                                                                                     |
+| `--limit <n>`          | Max runs to return (default 20).                                                                                                          |
+| `--offset <n>`         | Where the window starts (default 0); pass the previous call's `next_offset`.                                                              |
 
 ### `mb test-suite`
 

@@ -26,6 +26,9 @@ interface TestRefusal {
   error_code: string;
   message: string;
   tables: string[] | null;
+  table_columns: Record<string, string[]> | null;
+  columns: string[] | null;
+  placeholders: string[] | null;
 }
 
 // Metabase refuses a test it will not run with a code its type prefixes (`card-test.*`). A code
@@ -42,17 +45,24 @@ export function testRefusal(error: unknown): TestRefusal | null {
     error_code: error.errorCode,
     message: error.serverMessage ?? error.message,
     tables: error.tables,
+    table_columns: error.tableColumns,
+    columns: error.columns,
+    placeholders: error.placeholders,
   };
 }
 
-// Metabase could not run the query under test, or could not parse its source: the change is the
-// likelier cause. Every test type prefixes the same names (`card-test.query-failed`), and Metabase 65
-// names a query that would not run `transform-failed`. Every other refusal, known to this client or
-// not, refuses the test.
+// Metabase could not compile, run or parse the query under test, or its result has two columns of
+// one name: each is a fault of the entity's own definition, so the change is the likelier cause.
+// Metabase gives an unparseable expectation the same code as an unparseable query, so that fails
+// too. Every test type prefixes the same names (`card-test.query-failed`), and Metabase 65 names a
+// query that would not run `transform-failed`. Every other refusal, known to this client or not,
+// refuses the test.
 const CHANGE_FAILURE_NAMES: ReadonlySet<string> = new Set([
   "query-failed",
   "transform-failed",
   "unparseable-source",
+  "uncompilable-subject",
+  "duplicate-output-columns",
 ]);
 
 const CODE_SEPARATOR = ".";
@@ -85,6 +95,12 @@ export const NO_TESTS_ON_INSTANCE: CiRefusal = {
     "the branch has a test for this entity, but the Metabase instance lists none, so no test ran; load the branch into it first",
 };
 
+export const ENTITY_ARCHIVED: CiRefusal = {
+  error_code: "ci.entity-archived",
+  message:
+    "the branch has a test for this entity, but the entity is archived on the Metabase instance, and Metabase runs no test of an archived entity; unarchive it, or delete its tests",
+};
+
 export const TYPE_NOT_ON_INSTANCE: CiRefusal = {
   error_code: "ci.test-type-unsupported",
   message:
@@ -94,13 +110,19 @@ export const TYPE_NOT_ON_INSTANCE: CiRefusal = {
 const ENTITY_UNREADABLE: CiRefusal = {
   error_code: "ci.entity-unreadable",
   message:
-    "the CI identity cannot read this entity, so Metabase hides its tests: reading it needs query permission on every table it reads",
+    "the CI identity cannot read this entity, so Metabase hides its tests; give it read access to the entity (for a transform, query access to every table it reads)",
+};
+
+const TEST_LIST_FORBIDDEN: CiRefusal = {
+  error_code: "ci.test-list-forbidden",
+  message:
+    "Metabase did not let the CI identity list this entity's tests: listing tests needs Data Studio access",
 };
 
 const TEST_RUN_FORBIDDEN: CiRefusal = {
   error_code: "ci.test-run-forbidden",
   message:
-    "Metabase did not let the CI identity run this test: running a test needs read access to it and to its transform, and on Metabase 66 permission to run the transform's query",
+    "Metabase did not let the CI identity run this test: running a test needs read access to it and its entity, permission to run the entity's query, and native query access to that query's database",
 };
 
 // A request that failed without a refusal. `status` is the HTTP status, or null when no answer came.
@@ -181,7 +203,7 @@ type UnitFailure = CheckFailure | StopFailure;
 
 const REFUSAL_FOR_FORBIDDEN: Readonly<Record<TestRequest, CiRefusal | null>> = {
   read: ENTITY_UNREADABLE,
-  list: null,
+  list: TEST_LIST_FORBIDDEN,
   run: TEST_RUN_FORBIDDEN,
 };
 
