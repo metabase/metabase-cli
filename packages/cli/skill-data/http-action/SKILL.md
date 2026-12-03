@@ -84,6 +84,7 @@ A provider declares slots. A slot reads the instance secret or env value of its 
 - `min` only rises; `max` and `max_length` only fall; `values` keeps some of the template's. `min` and `max` apply to numbers, `max_length` to strings, `values` to enums.
 - `required: true` makes a parameter required, and a required one stays so.
 - `hidden: true` with a `default` fixes the value: the app can't send it. A parameter the template hides keeps the template's value.
+- A list's `min_items` only rises and `max_items` only falls; `items` limits tighten (`items: {max_length: 10}`) and `items.values` keeps some. The item type can't change.
 - `default` sets a default within the limits; `name` and `description` relabel it. An unknown slug is refused.
 
 ### Cache
@@ -132,7 +133,7 @@ serdes/meta:
   - model: Action
 ```
 
-**`parameters`**, a list. Each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601) or `enum` with `values`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings. A string without `max_length` is capped at 65536 characters. Metabase checks every value before the call, so put the service's limits here.
+**`parameters`**, a list. Each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601) or `enum` with `values`, or `list` with `items: {type, <that type's limits>}`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings. A string without `max_length` is capped at 65536 characters. A list's item type is `string`, `integer`, `number`, `date`, `datetime` or `enum` (no `boolean`); `min_items` and `max_items` bound its length, and without `max_items` it holds at most 100 items. A list sends an array as a whole JSON value (a `json` body value or a `graphql` variable, e.g. `variables: { ids: "{{params.ids}}" }` with `$ids: [String!]` for an `in:` filter), repeats the key as a whole query or form value, and joins its items with commas inside other text. A template's `config` entries can't be lists. Metabase checks every value before the call, so put the service's limits here.
 
 **`secrets` and `env`** list every name the request reads as `{{secrets.<name>}}` or `{{env.<name>}}`. A value is set once per instance and shared by the actions that name it: reuse a template's slot name, such as `linear_api_key`, and one secret serves both. A secret is sent only to the origins the user allows for it. An env value fits what differs between instances, such as an API root.
 
