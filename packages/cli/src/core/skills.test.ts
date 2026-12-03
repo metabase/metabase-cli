@@ -770,6 +770,21 @@ describe("the data-app-actions skill's HTTP actions section", () => {
     expect(body(profileAt(65, { "data-apps": true }))).not.toContain(twoImports);
   });
 
+  it("says when fetchAllPages reads a failed page again and when its list is whole, only where HTTP actions exist", () => {
+    const texts = [
+      "until the app calls `fetchNextPage()` or the reader mounts again",
+      "whole only when `hasNextPage` is `false`",
+    ];
+    const withHttpActions = body(profileAt(66, { "data-apps": true }));
+    for (const text of texts) {
+      expect(withHttpActions).toContain(text);
+    }
+    const without = body(profileAt(65, { "data-apps": true }));
+    for (const text of texts) {
+      expect(without).not.toContain(text);
+    }
+  });
+
   it("names the Linear templates, their paging fields and filters only where HTTP actions exist", () => {
     const linearTexts = [
       "linear/list_issues",

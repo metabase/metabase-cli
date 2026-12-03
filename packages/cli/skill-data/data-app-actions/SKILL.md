@@ -176,7 +176,8 @@ const startedProjects = useActionInfiniteQuery(listProjects, {
       : null,
   fetchAllPages: true,
 });
-// `nodes` is JSON, typed `unknown`: narrow it in a function of the app's own, without a cast.
+// `toProjects` is a function the app writes: `nodes` is JSON, typed `unknown`, so it narrows
+// each page's nodes without a cast.
 const projects = startedProjects.pages.flatMap((page) => toProjects(page.nodes));
 
 // A list without a known end, such as every issue: one page more per click.
@@ -193,7 +194,7 @@ const loadMore = issues.hasNextPage && (
 ```
 
 - Pass the action's filters in `params`, here `status_type`, so the service returns only the rows the page shows: every page is a call against the viewer's limits. The Linear templates also filter by `project_id` and `project_status_type`, one value each.
-- `fetchAllPages: true` reads a list the page shows whole, each next page as soon as the one before it arrives. It stops at a page that fails, `too-many-requests` included, and doesn't read it again by itself. It also stops at 20 pages, with `hasNextPage` still `true`; `fetchAllPages: { pageLimit: 5 }` sets a limit that fits the list. From either stop, `fetchNextPage()` continues: it reads the failed page again, and reading goes on once it arrives, or it reads one page more past the limit. So show the error, and a "Load more" button while `hasNextPage` is `true`.
+- `fetchAllPages: true` reads a list the page shows whole, each next page as soon as the one before it arrives. It stops at a page that fails, `too-many-requests` included, and doesn't read it again until the app calls `fetchNextPage()` or the reader mounts again. It also stops at 20 pages, with `hasNextPage` still `true`; `fetchAllPages: { pageLimit: 5 }` sets a limit that fits the list. From either stop, `fetchNextPage()` continues: it reads the failed page again, and reading goes on once it arrives, or it reads one page more past the limit. So show the error, and a "Load more" button while `hasNextPage` is `true`. `pages` grows while it reads, and the list is whole only when `hasNextPage` is `false`, so don't show its totals as final before then.
 - Never read pages from a `useEffect` loop that calls `fetchNextPage`: `fetchAllPages` stops where such a loop doesn't. Join the pages with `pages.flatMap(...)`, since each action's result has its own shape.
 - A page that repeats ends the list. When `getNextParams` gives the parameters of a page already in the list, as a service that answers with the same cursor again does, `hasNextPage` is `false`, with or without `fetchAllPages`.
 - `data` (or each entry of `pages`) is the action's `result`, `null` before the first read. It stays while a read replaces it. `isLoading` is the first read only, `isFetching` any read.
