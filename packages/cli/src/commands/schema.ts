@@ -116,6 +116,9 @@ function triggerText(when: GateTrigger): string | null {
     case "nonEmpty": {
       return "when non-empty";
     }
+    case "nonNull": {
+      return "when non-null";
+    }
   }
 }
 

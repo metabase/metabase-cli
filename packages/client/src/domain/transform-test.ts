@@ -110,12 +110,12 @@ export const TransformTestCompact = TransformTest.pick({
 export type TransformTestCompact = z.infer<typeof TransformTestCompact>;
 
 // The moment the transform reads as the current time, as an ISO-8601 date-time with an offset;
-// `null` reads the real clock. A server without the feature drops the key from the body unread, so
-// the client refuses it before the request there.
+// `null` reads the real clock. A server without the feature drops the key from the body unread, which
+// for `null` is what was asked, so the client refuses only a moment there.
 export const TRANSFORM_TEST_NOW_GATE: InputGate = {
   feature: "transformTestNow",
   effect: "needs",
-  when: { kind: "present" },
+  when: { kind: "nonNull" },
 };
 
 const TransformTestNowInput = gateInput(

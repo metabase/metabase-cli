@@ -22,7 +22,7 @@ export interface TransformTestListParams {
 }
 
 // A server without `transformTestNow` drops `now` from the body unread and runs the test against
-// the real clock.
+// the real clock, which only a non-null `now` did not ask for.
 function droppedNowFeatures(
   body: TransformTestCreateInput | TransformTestUpdateInput,
 ): FeatureName[] {
@@ -53,8 +53,8 @@ export function transformTestResource(transport: Transport) {
   /**
    * Create a transform test. The server validates the inputs and expectations against the
    * transform before saving, and refuses with an `HttpError` whose `errorCode` is a
-   * `TransformTestRefusalCode` when they cannot run. A `now` is refused before the request on a
-   * server without `transformTestNow`, which would drop it and save a test on the real clock.
+   * `TransformTestRefusalCode` when they cannot run. A non-null `now` is refused before the request
+   * on a server without `transformTestNow`, which would drop it and save a test on the real clock.
    */
   async function create(
     params: TransformTestCreateInput,
