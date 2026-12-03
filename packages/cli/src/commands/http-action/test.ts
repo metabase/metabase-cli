@@ -49,9 +49,9 @@ interface CuttablePart {
   cutInto: (report: HttpActionTestReport, cut: CutPart) => HttpActionTestReport;
 }
 
-// The service was already called, so a report over --max-bytes is cut rather than dropped, in the
-// order the parts are usually largest, each to the longest prefix that fits: enough to show a
-// body's shape.
+// The service was already called, so a report over --max-bytes is cut rather than dropped. Parts
+// are cut in the order they are usually largest, as many as it takes, and those cut share the room
+// left as prefixes of one length: enough to show a body's shape.
 const CUTTABLE_PARTS: readonly CuttablePart[] = [
   {
     path: "response.body",
@@ -85,30 +85,47 @@ interface FittedReport {
   cuts: string[];
 }
 
+interface PartToCut {
+  part: CuttablePart;
+  text: string;
+}
+
+function withHeads(
+  run: HttpActionTestRun,
+  parts: readonly PartToCut[],
+  length: number,
+): HttpActionTestReport {
+  const uncut: HttpActionTestReport = run;
+  return parts.reduce(
+    (report, { part, text }) => part.cutInto(report, cutPart(text, length)),
+    uncut,
+  );
+}
+
 // What is left once every part is cut to nothing is printed even over the cap: the request line
 // and headers, the status, every response header and the error.
 function fitToCap(run: HttpActionTestRun, opts: RenderOptions): FittedReport {
   const fits = (report: HttpActionTestReport): boolean =>
     itemBytes(report, httpActionTestReportView, opts) <= opts.maxBytes;
-  let report: HttpActionTestReport = run;
-  const cuts: string[] = [];
+  const toCut: PartToCut[] = [];
   for (const part of CUTTABLE_PARTS) {
-    if (fits(report)) {
+    if (fits(withHeads(run, toCut, 0))) {
       break;
     }
     const text = part.textOf(run);
-    if (text === null) {
-      continue;
+    if (text !== null) {
+      toCut.push({ part, text });
     }
-    const uncut = report;
-    const length = longestFitting(text.length, (head) =>
-      fits(part.cutInto(uncut, cutPart(text, head))),
-    );
-    const cut = cutPart(text, length);
-    report = part.cutInto(report, cut);
-    cuts.push(`${part.path} (${cut.cut.bytes} bytes)`);
   }
-  return { report, cuts };
+  if (toCut.length === 0) {
+    return { report: run, cuts: [] };
+  }
+  const longest = Math.max(...toCut.map(({ text }) => text.length));
+  const length = longestFitting(longest, (head) => fits(withHeads(run, toCut, head)));
+  return {
+    report: withHeads(run, toCut, length),
+    cuts: toCut.map(({ part, text }) => `${part.path} (${Buffer.byteLength(text, "utf8")} bytes)`),
+  };
 }
 
 // The largest length up to `max` that `fits`, found by halving; zero when none does.
@@ -254,7 +271,7 @@ function summaryOf(run: HttpActionTestRun): string {
 export default defineMetabaseCommand({
   meta: { name: "test", description: "Run an HTTP action once and show the whole exchange" },
   details:
-    "Runs a saved HTTP action, by its id or entity ID, or with --file the draft in a local action file (actions/<name>.yaml), so a draft is checked before an import. A draft sends the file's `type` and its `http_action` or `http_action_provider` map; the rest of the file is ignored. --params, or --params-file, holds the parameter values: a JSON object keyed by parameter slug. It prints the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. --json adds the request and response bodies. Over --max-bytes, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, each to the prefix that fits, as `{cut: {reason, bytes, remedy}, head}` with its whole size; --max-bytes 0 prints all of it. Every run calls the service and counts against its quota: a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked in all of it. Admins only. A run whose request failed exits 1. Pass `--` before an entity ID that starts with `-`.",
+    "Runs a saved HTTP action, by its id or entity ID, or with --file the draft in a local action file (actions/<name>.yaml), so a draft is checked before an import. A draft sends the file's `type` and its `http_action` or `http_action_provider` map; the rest of the file is ignored. --params, or --params-file, holds the parameter values: a JSON object keyed by parameter slug. It prints the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. --json adds the request and response bodies. Over --max-bytes, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{cut: {reason, bytes, remedy}, head}` with its whole size; --max-bytes 0 prints all of it. Every run calls the service and counts against its quota: a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked in all of it. Admins only. A run whose request failed exits 1. Pass `--` before an entity ID that starts with `-`.",
   skills: [{ skill: "http-action", purpose: "size a page, read a failure, check a draft" }],
   requires: ["eidTranslation.translate", "httpAction.test"],
   args: {
