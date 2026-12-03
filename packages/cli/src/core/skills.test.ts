@@ -732,20 +732,27 @@ describe("the data-app-actions skill's HTTP actions section", () => {
     return readSkillContent(skill, { includeExtras: true, profile }).body;
   };
 
-  it("teaches the read hooks, failure_when and the graphql body only where HTTP actions exist", () => {
+  it("teaches the read hooks, failure_when and the GraphQL failure default only where HTTP actions exist", () => {
     const withHttpActions = body(profileAt(66, { "data-apps": true }));
     for (const text of [
       "useActionQuery",
       "useActionInfiniteQuery",
       "not-cacheable",
       "failure_when",
-      "type: graphql",
+      "A GraphQL action fails",
     ]) {
       expect(withHttpActions).toContain(text);
     }
     const without = body(profileAt(65, { "data-apps": true }));
-    for (const text of ["useActionQuery", "useActionInfiniteQuery", "failure_when", "graphql"]) {
+    for (const text of ["useActionQuery", "useActionInfiniteQuery", "failure_when", "GraphQL"]) {
       expect(without).not.toContain(text);
+    }
+  });
+
+  it("leaves writing an HTTP action's request and response to the action file", () => {
+    const withHttpActions = body(profileAt(66, { "data-apps": true }));
+    for (const text of ["type: graphql", "absent: true", "\\{{"]) {
+      expect(withHttpActions).not.toContain(text);
     }
   });
 
