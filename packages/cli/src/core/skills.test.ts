@@ -756,6 +756,13 @@ describe("the data-app-actions skill's HTTP actions section", () => {
     }
   });
 
+  it("says a changed action reaches the app after a second import only where HTTP actions exist", () => {
+    const twoImports = "takes two imports";
+
+    expect(body(profileAt(66, { "data-apps": true }))).toContain(twoImports);
+    expect(body(profileAt(65, { "data-apps": true }))).not.toContain(twoImports);
+  });
+
   it("names the Linear templates, their paging fields and filters only where HTTP actions exist", () => {
     const linearTexts = [
       "linear/list_issues",
