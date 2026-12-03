@@ -13,10 +13,16 @@ import { ConfigError, FailedResultError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 import { isPlainObject } from "@metabase/client/predicates";
 
+import { warn } from "../../output/notice";
 import { pluralize } from "../../output/pluralize";
-import { renderVerdict, type VerdictFailure } from "../../output/render";
+import { itemBytes, renderVerdict, rendersItem, type VerdictFailure } from "../../output/render";
 import { printable } from "../../output/table";
-import { httpActionTestRunView } from "../../output/views/http-action";
+import type { RenderOptions } from "../../output/types";
+import {
+  type CutPart,
+  HttpActionTestReport,
+  httpActionTestReportView,
+} from "../../output/views/http-action";
 import { givenValue, readFileFlag } from "../../runtime/input";
 import { interruptSignal } from "../../runtime/interrupt";
 import { parseYaml } from "../../runtime/yaml";
@@ -33,8 +39,103 @@ const FOUND_STATUS = "ok";
 // A longer result value is cut in the summary; --json carries it whole.
 const SUMMARY_VALUE_WIDTH = 80;
 
-const OVERSIZE_HINT =
-  "the service was already called, and a rerun calls it again, so pick what to print with --fields (such as response.status,response.headers,error) or pass --max-bytes 0 to print it whole";
+const CUT_REMEDY = "--max-bytes 0 prints all of it";
+
+const UNCAPPED = 0;
+
+interface CuttablePart {
+  path: string;
+  textOf: (run: HttpActionTestRun) => string | null;
+  cutInto: (report: HttpActionTestReport, cut: CutPart) => HttpActionTestReport;
+}
+
+// The service was already called, so a report over --max-bytes is cut rather than dropped, in the
+// order the parts are usually largest, each to the longest prefix that fits: enough to show a
+// body's shape.
+const CUTTABLE_PARTS: readonly CuttablePart[] = [
+  {
+    path: "response.body",
+    textOf: (run) => run.response?.body ?? null,
+    cutInto: (report, cut) =>
+      report.response === undefined
+        ? report
+        : { ...report, response: { ...report.response, body: cut } },
+  },
+  {
+    path: "result",
+    textOf: (run) => (run.result === undefined ? null : JSON.stringify(run.result)),
+    cutInto: (report, cut) => ({ ...report, result: cut }),
+  },
+  {
+    path: "request.body",
+    textOf: (run) => run.request.body,
+    cutInto: (report, cut) => ({ ...report, request: { ...report.request, body: cut } }),
+  },
+];
+
+function cutPart(text: string, length: number): CutPart {
+  return {
+    cut: { reason: "max_bytes", bytes: Buffer.byteLength(text, "utf8"), remedy: CUT_REMEDY },
+    head: text.slice(0, length),
+  };
+}
+
+interface FittedReport {
+  report: HttpActionTestReport;
+  cuts: string[];
+}
+
+// What is left once every part is cut to nothing is printed even over the cap: the request line
+// and headers, the status, every response header and the error.
+function fitToCap(run: HttpActionTestRun, opts: RenderOptions): FittedReport {
+  const fits = (report: HttpActionTestReport): boolean =>
+    itemBytes(report, httpActionTestReportView, opts) <= opts.maxBytes;
+  let report: HttpActionTestReport = run;
+  const cuts: string[] = [];
+  for (const part of CUTTABLE_PARTS) {
+    if (fits(report)) {
+      break;
+    }
+    const text = part.textOf(run);
+    if (text === null) {
+      continue;
+    }
+    const uncut = report;
+    const length = longestFitting(text.length, (head) =>
+      fits(part.cutInto(uncut, cutPart(text, head))),
+    );
+    const cut = cutPart(text, length);
+    report = part.cutInto(report, cut);
+    cuts.push(`${part.path} (${cut.cut.bytes} bytes)`);
+  }
+  return { report, cuts };
+}
+
+// The largest length up to `max` that `fits`, found by halving; zero when none does.
+function longestFitting(max: number, fits: (length: number) => boolean): number {
+  let low = 0;
+  let high = max;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fits(middle)) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return low;
+}
+
+function reportOf(run: HttpActionTestRun, opts: RenderOptions): HttpActionTestReport {
+  if (opts.maxBytes <= UNCAPPED || !rendersItem(opts)) {
+    return run;
+  }
+  const { report, cuts } = fitToCap(run, opts);
+  if (cuts.length > 0) {
+    warn(`cut ${cuts.join(", ")} to fit --max-bytes ${opts.maxBytes}; ${CUT_REMEDY}`);
+  }
+  return report;
+}
 
 type TestTarget =
   | { kind: "id"; id: number }
@@ -137,11 +238,8 @@ function resultLines(result: HttpActionTestRun["result"]): string[] {
   ];
 }
 
-// Over --max-bytes nothing is printed, so the failure carries the error itself.
 function failureOf(error: HttpActionTestError): VerdictFailure {
-  const reason = `HTTP action test failed with ${error["error-code"]}`;
-  return (oversize) =>
-    oversize === null ? reason : `${reason}: ${printable(error.message)}. Its ${oversize}`;
+  return () => `HTTP action test failed with ${error["error-code"]}`;
 }
 
 function summaryOf(run: HttpActionTestRun): string {
@@ -156,7 +254,7 @@ function summaryOf(run: HttpActionTestRun): string {
 export default defineMetabaseCommand({
   meta: { name: "test", description: "Run an HTTP action once and show the whole exchange" },
   details:
-    "Runs a saved HTTP action, by its id or entity ID, or with --file the draft in a local action file (actions/<name>.yaml), so a draft is checked before an import. A draft sends the file's `type` and its `http_action` or `http_action_provider` map; the rest of the file is ignored. --params, or --params-file, holds the parameter values: a JSON object keyed by parameter slug. It prints the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. --json adds the request and response bodies. Every run calls the service and counts against its quota: a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked in all of it. Admins only. A run whose request failed exits 1, also when its report is over --max-bytes and is not printed. Pass `--` before an entity ID that starts with `-`.",
+    "Runs a saved HTTP action, by its id or entity ID, or with --file the draft in a local action file (actions/<name>.yaml), so a draft is checked before an import. A draft sends the file's `type` and its `http_action` or `http_action_provider` map; the rest of the file is ignored. --params, or --params-file, holds the parameter values: a JSON object keyed by parameter slug. It prints the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. --json adds the request and response bodies. Over --max-bytes, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, each to the prefix that fits, as `{cut: {reason, bytes, remedy}, head}` with its whole size; --max-bytes 0 prints all of it. Every run calls the service and counts against its quota: a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked in all of it. Admins only. A run whose request failed exits 1. Pass `--` before an entity ID that starts with `-`.",
   skills: [{ skill: "http-action", purpose: "size a page, read a failure, check a draft" }],
   requires: ["eidTranslation.translate", "httpAction.test"],
   args: {
@@ -181,7 +279,7 @@ export default defineMetabaseCommand({
       description: "Saved HTTP action id or entity ID",
     },
   },
-  outputSchema: HttpActionTestRun,
+  outputSchema: HttpActionTestReport,
   examples: [
     "mb http-action test 12",
     "mb http-action test --params '{\"first\": 5}' -- gmJAo3dF7QOuWqYl7gmXW",
@@ -207,12 +305,12 @@ export default defineMetabaseCommand({
     const { error } = run;
     renderVerdict(
       {
-        item: run,
-        view: httpActionTestRunView,
+        item: reportOf(run, ctx),
+        view: httpActionTestReportView,
         summaryText: () => summaryOf(run),
         failure: error === undefined ? null : failureOf(error),
       },
-      { ...ctx, oversizeHint: OVERSIZE_HINT },
+      { ...ctx, maxBytes: UNCAPPED },
     );
   },
 });
