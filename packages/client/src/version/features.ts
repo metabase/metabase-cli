@@ -94,6 +94,7 @@ export const FEATURE_RULES = {
   // before v66 the remote-sync settings refuse the switch to read-only while the instance is dirty.
   remoteSyncReadOnlyForcesImport: { since: 66, tokenFeature: "remote_sync" },
   contentTranslation: { since: 58, tokenFeature: "content_translation" },
+  curatedSearch: { since: 67 },
   contentVerification: { since: 58, tokenFeature: "content_verification" },
   transformTargetTableId: { since: 61 },
   transformSourceTablesAsList: { since: 60 },
