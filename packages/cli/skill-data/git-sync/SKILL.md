@@ -262,13 +262,13 @@ The server does not refuse a dirty switch: a read-only instance force-imports th
 
 <!-- /requires -->
 
-**Verifying the result.** `mb git-sync status --profile <n> --json` lists the flagged collections under `synced_collections`, and `mb collection get <id> --json` shows the per-collection `is_remote_synced` flag.
+**Verifying the result.** `mb git-sync status --json` lists the flagged collections under `synced_collections`.
 
 ## Moving content into or out of a synced collection
 
 When remote sync is configured and the content is meant to be versioned, create it in the synced collection from the start. Nothing reaches git until `git-sync export`, and "Clean up before exporting" covers the drafts.
 
-Synced content may only depend on synced content. Creating a card, dashboard, document, or collection in a synced collection, moving one in, or updating one inside it walks its dependencies, and the server refuses with 400 `Uses content that is not remote synced.` if any of them sits outside sync scope. What counts as a dependency:
+Synced content may only depend on synced content. What counts as a dependency:
 
 - **Card:** the cards it is built on (source model, question, or metric), cards referenced as `{{#id}}` in native SQL, the card behind a filter's value source (`values_source_config.card_id`), and snippets — a snippet counts as synced only when the Library is.
 - **Dashboard:** every dashcard's card, `series` cards, cards in parameter mappings and parameter value sources, actions, and the cards and dashboards a link card points to.
@@ -277,12 +277,22 @@ Synced content may only depend on synced content. Creating a card, dashboard, do
 Three ways through:
 
 1. **Bottom-up.** Move the sources first — models, then metrics, then the questions built on them — and the dashboard last. `card update <id> --body '{"collection_id":<synced-id>}'`, then `dashboard update <id> --body '{"collection_id":<synced-id>}'`.
-2. **The whole containing collection.** `mb collection update <id> --parent-id <synced-id>` checks once, after the whole subtree has moved, so references inside the subtree pass.
-3. **Dashboard questions.** A card created with `dashboard_id` (and the dashboard's `collection_id`) moves with its dashboard in the same transaction, so it never blocks the move.
+2. **The whole containing collection.** `mb collection update <id> --parent-id <synced-id>` moves the whole subtree at once, so references inside it stay in scope.
+3. **Dashboard questions.** A card created with `dashboard_id` (and the dashboard's `collection_id`) moves with its dashboard in the same transaction.
+
+<!-- requires: remoteSyncDependenciesCheckedOnWrite -->
+
+Creating a card, dashboard, document, or collection in a synced collection, moving one in, or updating one inside it walks its dependencies, and the server refuses with 400 `Uses content that is not remote synced.` if any of them sits outside sync scope. The error lists the blocking content as bare ids with no model type (`Uses content that is not remote synced: ids 412, 77. …`) — these are the dependencies to move first. Most are cards (`mb card get <id>`); otherwise try `mb dashboard get <id>` or `mb snippet get <id>`.
 
 The reverse holds too: archiving something, or moving it out of sync scope, is refused with 400 `Used by remote synced content.` while synced content still depends on it. The error names the dependents by model and id (`Used by remote synced content: Card 12, Dashboard 3. …`); move or archive those first, or leave the dependency in place.
 
-Reading the inbound refusal: the error lists the blocking content as bare ids with no model type (`Uses content that is not remote synced: ids 412, 77. …`) — these are the dependencies to move first. Most are cards (`mb card get <id>`); otherwise try `mb dashboard get <id>` or `mb snippet get <id>`, and match the name against the content you meant to move.
+<!-- /requires -->
+
+<!-- requires: remoteSyncDependenciesCheckedOnSync -->
+
+Writes are not refused for this. The export fails instead, as does an import that keeps local work, naming each break: `<entity> uses <model> <entity-id>, which isn't synced. Sync it too, or remove the reference.` A sync toggle that would leave such a dependency is refused with 400 `Synced content uses content that isn't synced.`; its `unsynced_dependencies` lists each dependency with what uses it.
+
+<!-- /requires -->
 
 <!-- requires: dependencyGraph -->
 
@@ -324,6 +334,6 @@ The Library always syncs. An empty `git-sync dirty` after publishing tables and 
 - Don't conclude from an empty `dirty` list that a change type isn't tracked. `dirty` covers only _eligible_ objects; the usual cause is scope (the collection isn't flagged — see "Published table metadata"), not capability. Check `synced_collections` in `status` before concluding.
 - Don't run `git-sync import --force` or `git-sync export --force` without explicit user confirmation. Both are lossy — `--force` import discards instance-side work, `--force` export overwrites the remote branch.
 - Don't drive `git-sync` against a Metabase instance that doesn't have remote-sync configured — import, export, has-remote-changes and export-preflight answer 400 `Remote sync is not configured.` or `Remote sync isn't set up.` To check: `mb git-sync status --profile <n> --json` succeeds and reports `remote_configured: false`.
-- Don't author content directly via `card create` / `transform create` and then assume `git-sync export` will commit it cleanly — the instance and repo can drift if you mix direct API writes with sync-tracked changes. If you do, follow direct writes immediately with `git-sync export -m "..."` to keep them in step.
-- Don't move a dashboard or question into a synced collection before what it depends on, and don't retry a `Uses content that is not remote synced.` refusal unchanged. Move the listed dependencies first, move the whole containing collection, or build the content in the synced collection to begin with (see "Moving content into or out of a synced collection").
+- Don't leave direct writes (`card create`, `transform create`) unexported: follow them with `git-sync export -m "..."` so the instance and repo don't drift.
+- Don't move a dashboard or question into a synced collection before what it depends on, and don't retry a refusal or failed export that names unsynced content unchanged. Move the listed dependencies first, move the whole containing collection, or build the content in the synced collection to begin with (see "Moving content into or out of a synced collection").
 - Don't reach for `mb setting set` to mark a collection as remote-synced: use `add-collection` / `remove-collection` (above).

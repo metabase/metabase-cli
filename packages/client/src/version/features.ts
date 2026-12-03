@@ -64,6 +64,10 @@ export const FEATURE_RULES = {
   remoteSyncFlagsAnyCollection: { since: 58, until: 65, tokenFeature: "remote_sync" },
   // Only a top-level collection that is not personal takes the flag; the Library always syncs.
   remoteSyncFlagsTopLevelOnly: { since: 66, tokenFeature: "remote_sync" },
+  // A write that leaves synced content using unsynced content is refused with 400.
+  remoteSyncDependenciesCheckedOnWrite: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // Writes are not checked; an export or a merging import fails naming each unsynced dependency.
+  remoteSyncDependenciesCheckedOnSync: { since: 66, tokenFeature: "remote_sync" },
   // A read-only instance imports the tracked branch with force, over changes not yet exported;
   // before v66 the remote-sync settings refuse the switch to read-only while the instance is dirty.
   remoteSyncReadOnlyForcesImport: { since: 66, tokenFeature: "remote_sync" },
