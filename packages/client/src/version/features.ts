@@ -92,8 +92,8 @@ export const FEATURE_RULES = {
   transformTargetTableLinkedOnCreate: { since: 61, until: 61 },
   transformJobRunIdIsNumeric: { since: 64 },
   fieldDataSensitivity: { since: 64 },
-  // From v64 (the latest patches of 64 and 65) `null` for a field's display name, visibility,
-  // values setting or JSON unfolding is a 400; earlier servers withdraw the value.
+  // From v64 (the latest patches of 64 and 65) `null` for a field's display name, visibility or
+  // values setting is a 400; earlier servers withdraw the value.
   fieldUserValueWithdrawal: { since: 58, until: 63 },
   // From v64 (the latest patches of 64 and 65) only sync sets a field's `nfc_path`, and an update
   // drops it unread.

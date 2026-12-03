@@ -290,7 +290,7 @@ export const FieldUpdateInput = z
     has_field_values: gateInput(FieldValuesType.nullable().optional(), FIELD_VALUE_WITHDRAWAL_GATE),
     settings: z.record(z.string(), z.unknown()).nullable().optional(),
     nfc_path: gateInput(z.array(z.string().min(1)).nullable().optional(), NFC_PATH_GATE),
-    json_unfolding: gateInput(z.boolean().nullable().optional(), FIELD_VALUE_WITHDRAWAL_GATE),
+    json_unfolding: z.boolean().optional(),
   })
   .loose();
 export type FieldUpdateInput = z.infer<typeof FieldUpdateInput>;

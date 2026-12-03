@@ -50,7 +50,7 @@ A `list`/`auto-list` column's dropdown is refreshed by `mb db rescan-values <db-
 
 <!-- requires: fieldUserValueWithdrawal -->
 
-`null` for `has_field_values`, `visibility_type`, `display_name` or `json_unfolding` withdraws the edit and lets sync decide again (you rarely set this explicitly).
+`null` for `has_field_values`, `visibility_type` or `display_name` withdraws the edit and lets sync decide again (you rarely set this explicitly).
 
 <!-- /requires -->
 

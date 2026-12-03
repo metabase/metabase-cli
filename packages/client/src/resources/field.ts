@@ -56,7 +56,6 @@ const WITHDRAWABLE_FIELDS = [
   "display_name",
   "visibility_type",
   "has_field_values",
-  "json_unfolding",
 ] as const satisfies ReadonlyArray<keyof FieldUpdateInput>;
 
 // A server past `fieldUserValueWithdrawal` answers a `null` for one of these with a 400 naming the
