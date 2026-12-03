@@ -54,7 +54,8 @@ export interface DatabaseSyncSchemaParams {
 export function databaseResource(transport: Transport) {
   /**
    * List databases. `include` hydrates each database's tables; `saved` adds the Saved Questions
-   * virtual database, on a server with `savedQuestionsDatabase`.
+   * virtual database, on a server with `savedQuestionsDatabase`, while nested queries are on and
+   * some saved question can be a query's source; otherwise the list holds the real ones alone.
    */
   async function list(
     params: DatabaseListParams = {},
