@@ -79,7 +79,7 @@ export const DocumentCompact = Document.pick({
 }).strip();
 export type DocumentCompact = z.infer<typeof DocumentCompact>;
 
-// The width of the server's name column.
+// The longest name every server takes for a document it creates or renames.
 const DOCUMENT_NAME_MAX_LENGTH = 254;
 
 const DocumentName = z.string().min(1).max(DOCUMENT_NAME_MAX_LENGTH);
@@ -134,10 +134,11 @@ export const DocumentUpdateInput = z
 export type DocumentUpdateInput = z.infer<typeof DocumentUpdateInput>;
 
 // The newest server closes the body map, so the input names exactly the keys it takes. A copy's
-// name is refused blank.
+// name is refused blank. Metabase 66 refuses one past 254 characters with its own 400, which 59 to
+// 65 store.
 export const DocumentCopyInput = z
   .object({
-    name: NonBlankText.max(DOCUMENT_NAME_MAX_LENGTH).nullable().optional(),
+    name: NonBlankText.nullable().optional(),
     collection_id: z.number().int().positive().nullable().optional(),
     collection_position: z.number().int().positive().nullable().optional(),
   })
