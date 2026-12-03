@@ -36,7 +36,8 @@ const DataActionBase = z
     archived: z.boolean(),
     public_uuid: z.string().nullable(),
     entity_id: z.string().nullable(),
-    creator_id: z.number().int(),
+    // An HTTP action imported from git has no creator.
+    creator_id: z.number().int().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
   })
