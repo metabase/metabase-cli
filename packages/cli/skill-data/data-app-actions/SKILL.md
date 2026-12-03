@@ -157,7 +157,7 @@ await execute({ channel: "#ops", text: "Order 42 shipped" });
 
 ```tsx
 import { useActionInfiniteQuery, useActionQuery } from "@metabase/embedding-sdk-react/data-app";
-import { listProjects, projectDetail } from "./metabase.schema"; // listProjects uses linear/list_projects
+import { listIssues, listProjects, projectDetail } from "./metabase.schema"; // from linear/list_projects and linear/list_issues
 
 // One read. `enabled: false` holds it back until the parameters are known.
 const { data, error, isLoading, isFetching, fetchedAt, refetch } = useActionQuery(
@@ -166,22 +166,36 @@ const { data, error, isLoading, isFetching, fetchedAt, refetch } = useActionQuer
   { enabled: projectId !== "" },
 );
 
-// Page after page. `getNextParams` returns the next page's parameters, or null at the end.
-const {
-  pages,
-  hasNextPage,
-  fetchNextPage,
-  isFetching: isPaging,
-} = useActionInfiniteQuery(listProjects, {
+// A list of known size, such as every started project, read whole. `getNextParams` returns
+// the next page's parameters, or null at the end; `fetchAllPages` reads each next page itself.
+const startedProjects = useActionInfiniteQuery(listProjects, {
   params: { first: 50, status_type: "started" },
   getNextParams: (lastPage) =>
     lastPage.has_next_page
       ? { first: 50, status_type: "started", after: lastPage.end_cursor }
       : null,
+  fetchAllPages: true,
 });
+// `nodes` is JSON, typed `unknown`: narrow it in a function of the app's own, without a cast.
+const projects = startedProjects.pages.flatMap((page) => toProjects(page.nodes));
+
+// A list without a known end, such as every issue: one page more per click.
+const issues = useActionInfiniteQuery(listIssues, {
+  params: { first: 50 },
+  getNextParams: (lastPage) =>
+    lastPage.has_next_page ? { first: 50, after: lastPage.end_cursor } : null,
+});
+const loadMore = issues.hasNextPage && (
+  <button disabled={issues.isFetching} onClick={() => issues.fetchNextPage()}>
+    Load more
+  </button>
+);
 ```
 
 - Pass the action's filters in `params`, here `status_type`, so the service returns only the rows the page shows: every page is a call against the viewer's limits. The Linear templates also filter by `project_id` and `project_status_type`, one value each.
+- `fetchAllPages: true` reads a list the page shows whole, each next page as soon as the one before it arrives. It stops at a page that fails, `too-many-requests` included, and doesn't read it again by itself. It also stops at 20 pages, with `hasNextPage` still `true`; `fetchAllPages: { pageLimit: 5 }` sets a limit that fits the list. From either stop, `fetchNextPage()` continues: it reads the failed page again, and reading goes on once it arrives, or it reads one page more past the limit. So show the error, and a "Load more" button while `hasNextPage` is `true`.
+- Never read pages from a `useEffect` loop that calls `fetchNextPage`: `fetchAllPages` stops where such a loop doesn't. Join the pages with `pages.flatMap(...)`, since each action's result has its own shape.
+- A page that repeats ends the list. When `getNextParams` gives the parameters of a page already in the list, as a service that answers with the same cursor again does, `hasNextPage` is `false`, with or without `fetchAllPages`.
 - `data` (or each entry of `pages`) is the action's `result`, `null` before the first read. It stays while a read replaces it. `isLoading` is the first read only, `isFetching` any read.
 - Show "as of" from `fetchedAt` (a `Date`, or `null`), the oldest page's with `useActionInfiniteQuery`, since the server reuses results too. A Refresh button calls `refetch()`. That respects the server's cache, so it can return the same result; only a superuser's `refetch({ fresh: true })` skips it, and it is ignored for anyone else.
 - With identity signing (`sign_identity`) the cache is per person. Otherwise viewers share one entry.

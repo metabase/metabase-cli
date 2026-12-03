@@ -737,6 +737,7 @@ describe("the data-app-actions skill's HTTP actions section", () => {
     for (const text of [
       "useActionQuery",
       "useActionInfiniteQuery",
+      "fetchAllPages",
       "not-cacheable",
       "failure_when",
       "A GraphQL action fails",
@@ -744,7 +745,13 @@ describe("the data-app-actions skill's HTTP actions section", () => {
       expect(withHttpActions).toContain(text);
     }
     const without = body(profileAt(65, { "data-apps": true }));
-    for (const text of ["useActionQuery", "useActionInfiniteQuery", "failure_when", "GraphQL"]) {
+    for (const text of [
+      "useActionQuery",
+      "useActionInfiniteQuery",
+      "fetchAllPages",
+      "failure_when",
+      "GraphQL",
+    ]) {
       expect(without).not.toContain(text);
     }
   });
