@@ -69,7 +69,7 @@ const WorktreeText = z.union([
     .transform(Number),
 ]);
 
-function parseWorktree(text: string, origin: string): WorktreeChoice {
+export function parseWorktree(text: string, origin: string): WorktreeChoice {
   const parsed = WorktreeText.safeParse(text);
   if (!parsed.success) {
     throw new ConfigError(
