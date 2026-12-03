@@ -9,7 +9,8 @@ import { defineMetabaseCommand } from "../runtime";
 
 export default defineMetabaseCommand({
   meta: { name: "append", description: "Append a CSV file's rows to an existing uploaded table" },
-  details: "The table must have been created by a CSV upload and the CSV columns must match.",
+  details:
+    "Inserts the rows of the CSV into the table with the given id. The table must have been created by a CSV upload and the CSV columns must match.",
   requires: ["table.appendCsv"],
   args: {
     ...outputFlags,

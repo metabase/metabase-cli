@@ -73,6 +73,7 @@ export type CommandHelpIndex = z.infer<typeof CommandHelpIndex>;
 const EMPTY_AUGMENT: MetabaseAugment = {
   examples: [],
   details: null,
+  docs: null,
   skills: [],
   input: null,
   outputSchema: null,

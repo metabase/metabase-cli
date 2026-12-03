@@ -1,11 +1,18 @@
 ---
 name: write-docs
-description: Write or change the CLI's help text and docs — a command's `description`, `details`, flag descriptions or `examples`, a group's `details`, or a guide in `packages/cli/guides/`. Use whenever the user asks to "fix the help text", "update the docs", "document this flag" or "add a guide", and whenever a change alters what a command does (its output, exit codes, refusals, flags or defaults), since the help text is the source of the docs and has to change with it.
+description: Write or change the CLI's help text and docs — a command's `description`, `details`, `docs`, flag descriptions or `examples`, a group's `details` or `docs`, or a guide in `packages/cli/guides/`. Use whenever the user asks to "fix the help text", "update the docs", "document this flag" or "add a guide", and whenever a change alters what a command does (its output, exit codes, refusals, flags or defaults), since the help text is the source of the docs and has to change with it.
 ---
 
 # write-docs
 
-The help text is the docs. `scripts/generate-docs.ts` writes the command reference from the command tree, so each sentence prints in three places: `mb <command> --help`, `mb <command> --help --json`, and the command's page on the Metabase docs site. Write it once, for all three. `docs/architecture.md` ("Generated and vendored files") explains how the generator works.
+The help text is the docs. `scripts/generate-docs.ts` writes the command reference from the command tree, so each sentence prints in three places: `mb <command> --help`, `mb <command> --help --json`, and the command's page on the Metabase docs site. Write each fact once.
+
+Agents read help more than people do, so a command has two texts:
+
+- **`details`**: prints in all three places. Dense facts an agent needs to call the command right: required body fields, exit codes, refusals, limits, side effects, what the output holds, how servers differ. No links and no headings.
+- **`docs`**: prints only on the page, after `details`. Prose for a person: background, links, tables and headings. It continues `details` and never repeats a fact that `details` states.
+
+Put a fact in `details` when an agent would act on it, and in `docs` when only a person reading the page needs it. `docs/architecture.md` ("Generated and vendored files") explains how the generator works.
 
 ## Where the text goes
 
@@ -14,8 +21,8 @@ Put a sentence in the narrowest place that owns it, and in only one.
 | The text is about            | It goes in                                                                                    |
 | ---------------------------- | --------------------------------------------------------------------------------------------- |
 | One flag or argument         | Its `description` in `args`                                                                   |
-| One command                  | The command's `details`                                                                       |
-| A group, but no one command  | The group's `details` in `commands/<noun>/index.ts`                                           |
+| One command                  | The command's `details`, or its `docs` when it's for people only                              |
+| A group, but no one command  | The group's `details` or `docs` in `commands/<noun>/index.ts`                                 |
 | A task across groups         | A guide in `packages/cli/guides/`, which links to the commands' pages and doesn't repeat them |
 | A flag set many commands use | The set's definitions, with the set in `SHARED_FLAG_SETS` (`commands/flags.ts`)               |
 | A workflow an agent follows  | A shipped skill in `packages/cli/skill-data/`                                                 |
@@ -25,17 +32,16 @@ Command text never goes in the root `README.md`, and no copy of the generated pa
 
 A page links to a shared set only when the command spreads every flag of the set as it is. Redefine one, and the set's other flags print again in the command's own table.
 
-## What `details` can hold
+## What `details` and `docs` can hold
 
 Text of more than one block is an array joined with `"\n\n"`: one paragraph, heading, table or list per block.
 
-- **Works in all three places:** paragraphs, tables, `**bold**`, code spans and links.
-- **`##` headings:** in a group's `details` only. The build refuses one in a command's.
-- **Lists, quotes and code blocks:** terminal help prints their lines as written, with no wrap, so keep them short. A code block can't hold a blank line.
+- **`details`:** paragraphs, short tables and lists, `**bold**` and code spans. Name another command in a code span (`` `mb table get` ``), not a link: terminal help prints a link's text without its target.
+- **`docs`:** anything Markdown holds. A link to a command is its name and its section: ``[`mb table fields <table-id>`](table.md#mb-table-fields)``, or `#mb-db-get` on the same page.
+- **`##` headings:** in a group's `docs` only. The build refuses one in a command's `details` or `docs`.
+- **Lists, quotes and code blocks in `details`:** terminal help prints their lines as written, with no wrap, so keep them short. A code block can't hold a blank line.
 
-Terminal help prints a link's text without its target, so the text has to make sense alone. A link to a command is its name and its section: ``[`mb table fields <table-id>`](table.md#mb-table-fields)``, or `#mb-db-get` on the same page.
-
-Help prints `details` after the examples, and the page prints them before the usage line, so don't write "above" or "below".
+Help prints `details` after the examples, and the page prints `details` and `docs` before the usage line, so don't write "above" or "below".
 
 ## Facts come from code
 
@@ -70,7 +76,7 @@ One Markdown file in `packages/cli/guides/`. The index lists every Markdown file
 ## Style
 
 - **Descriptions** of commands start with a verb: "List tables, optionally filtered". Descriptions of flags can be a fragment. Neither has a final period, because the page adds it. Help doesn't wrap a flag's description, so move a long one to `details`.
-- **`details`** are full sentences. Put what the reader does first, then why.
+- **`details`** and **`docs`** are full sentences. Put what the reader does first, then why. Keep `details` short.
 - Use contractions ("can't", not "cannot"). Don't say a task is "easy" or "simple".
 - Use backticks for code and bold for the Metabase UI: `**Admin** > **Settings**`.
 - A heading says the point, in sentence case: "Walk a database from tables to fields", not "Traversal".

@@ -4,14 +4,15 @@ export default defineCommandGroup({
   name: "dashboard",
   description: "Manage Metabase dashboards",
   details: [
+    "A body with an unknown parameter `type` is refused before sending, and the error lists every allowed type. An edit replaces the whole `parameters` array: a parameter it leaves out is deleted. A parameter's `id` is any non-blank string unique within the dashboard, and each dashcard's `parameter_mappings[].parameter_id` must match one exactly.",
+    '`create` and `update` read each card a positive dashcard `card_id` names before sending. If one doesn\'t exist, is archived, or can\'t be read, nothing is created or changed: stdout gets `{ "ok": false, "errors": [{ "path", "message" }] }`, one entry per such dashcard with a `path` like `/dashcards/3/card_id`, and the command exits 2. No flag skips the check.',
+  ].join("\n\n"),
+  docs: [
     "## Dashcards",
     "A dashboard groups cards (questions, models, metrics) into one layout. Each card on a dashboard is a dashcard: a placement with its own `id`, a position (`row`, `col`) and a size (`size_x`, `size_y`). Dashcards live in the dashboard's `dashcards` array.",
     "## Dashboard parameters (filters)",
-    "A dashboard's `parameters` are its filter widgets. A body with an unknown parameter `type` is refused before sending, and the error lists every allowed type (`string/=`, `string/contains`, `number/between`, `date/range`, `category`, `id`, `temporal-unit`, …). To read the parameters, run `mb dashboard get <id> --fields parameters --json`.",
-    "An edit replaces the whole `parameters` array, so read the current set, change it, and send all of it back with `mb dashboard update <id> --body '{\"parameters\":[…]}'`. A parameter the array leaves out is deleted.",
-    "Each parameter's `id` is any non-blank string you choose, unique within the dashboard, such as its `slug` (`order_status`). It needn't be random, but [mb uuid](uuid.md) makes an opaque one if you want it. A dashcard's `parameter_mappings` bind a parameter to a card's column, and each mapping's `parameter_id` must match a parameter `id` exactly.",
-    "## Card references are checked before sending",
-    'Before [mb dashboard create](#mb-dashboard-create) or [mb dashboard update](#mb-dashboard-update) sends anything, it reads each card that a positive `card_id` in `dashcards` names. If a card doesn\'t exist, is archived, or can\'t be read, nothing is created or changed: the command prints `{ "ok": false, "errors": [{ "path", "message" }] }` on stdout, with one entry for each such dashcard and a `path` like `/dashcards/3/card_id`, and exits 2. To pass the check, fix the `card_id` values. The check reads the server, not a bundled schema, so there\'s no `--skip-validate`.',
+    "A dashboard's `parameters` are its filter widgets, such as `string/=`, `string/contains`, `number/between`, `date/range`, `category`, `id` or `temporal-unit`. To read them, run `mb dashboard get <id> --fields parameters --json`. To change them, change that array and send all of it back with `mb dashboard update <id> --body '{\"parameters\":[…]}'`.",
+    "A parameter's `id` needn't be random: its `slug` (`order_status`) is a good choice, and [mb uuid](uuid.md) makes an opaque one if you want it.",
   ].join("\n\n"),
   skills: [
     {

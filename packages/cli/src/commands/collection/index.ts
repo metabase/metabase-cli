@@ -4,11 +4,10 @@ export default defineCommandGroup({
   name: "collection",
   description: "Manage Metabase collections",
   details: [
-    "## Collections are folders",
-    'Collections are the folders that hold cards, dashboards, and other collections. [mb collection list](#mb-collection-list) includes the virtual root collection, **Our analytics**, whose id is the string `"root"`, beside the numeric ids of the others.',
-    "## Official collections need an admin and a Pro or Enterprise plan",
+    '`mb collection list` includes the virtual root collection, **Our analytics**, whose id is the string `"root"`, beside the numeric ids of the others.',
     'Setting or clearing `authority_level` (`"official"`) needs an admin and the Official Collections feature; without the feature, the server answers 402. Sending the value the collection already has changes nothing, and works on any instance.',
   ].join("\n\n"),
+  docs: "Collections are the folders that hold cards, dashboards, and other collections. Official collections need a Pro or Enterprise plan.",
   skills: [{ skill: "core", purpose: "collection ref forms and the transforms namespace" }],
   subCommands: {
     list: () => import("./list").then((mod) => mod.default),

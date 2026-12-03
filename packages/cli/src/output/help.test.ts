@@ -98,12 +98,13 @@ describe("showUsage", () => {
     expect(out).not.toContain("EXAMPLES");
   });
 
-  it("prints a command's details in a DETAILS section between its examples and its agent skills", async () => {
+  it("prints a command's details, and not its docs, in a DETAILS section between its examples and its agent skills", async () => {
     const cmd = defineMetabaseCommand({
       meta: { name: "demo", description: "Short summary" },
       requires: [],
       args: { limit: { type: "string", description: "Rows to return" } },
       details: "Longer per-command knowledge shown only on this page.",
+      docs: "Prose for the reference page alone.",
       examples: ["mb demo"],
       skills: [{ skill: "core", purpose: "learn the conventions" }],
       run() {
@@ -615,6 +616,7 @@ describe("showUsage", () => {
     setMetabaseAugment(root, {
       examples: [],
       details: null,
+      docs: null,
       skills: [{ skill: "core", purpose: "auth and conventions" }],
       input: null,
       outputSchema: null,

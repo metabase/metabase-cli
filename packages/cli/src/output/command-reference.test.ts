@@ -487,25 +487,27 @@ describe("renderCommandReference", () => {
     expect(files.get("thing.md")).not.toContain("mb thing purge");
   });
 
-  it("opens a group page with the group's details, after the header and before the commands", async () => {
+  it("opens a group page with the group's details, then its docs, before the commands", async () => {
     const thing = defineCommandGroup({
       name: "thing",
       description: "Manage things",
-      details: "## Rows\n\nA thing holds rows.",
+      details: "Things hold rows.",
+      docs: "## Rows\n\nA thing holds rows.",
       subCommands: { list: () => Promise.resolve(list) },
     });
 
     const page = await renderedPage(rootOf({ thing }), "thing.md");
 
     expect(page).toContain(
-      "# mb thing\n\nManage things.\n\n## Rows\n\nA thing holds rows.\n\n## mb thing list\n",
+      "# mb thing\n\nManage things.\n\nThings hold rows.\n\n## Rows\n\nA thing holds rows.\n\n## mb thing list\n",
     );
   });
 
-  it("refuses a command whose details hold a heading", async () => {
-    const headed = defineMetabaseCommand({
+  it("prints a command's docs after its details, before the usage line", async () => {
+    const documented = defineMetabaseCommand({
       meta: { name: "list" },
-      details: "## Rows\n\nA thing holds rows.",
+      details: "Lists rows.",
+      docs: "See [rows](https://example.com/rows).",
       requires: null,
       args: {},
       run() {
@@ -513,15 +515,36 @@ describe("renderCommandReference", () => {
       },
     });
 
-    const error = await renderFixture(rootOf({ thing: groupOf({ list: headed }) })).catch(
-      (caught: unknown) => caught,
-    );
+    const page = await renderedPage(rootOf({ thing: groupOf({ list: documented }) }), "thing.md");
 
-    expect(error).toBeInstanceOf(ConfigError);
-    expect(errorMessage(error)).toBe(
-      "mb thing list has a heading in its details, which only a group's details may hold",
+    expect(page).toContain(
+      "## mb thing list\n\nLists rows.\n\nSee [rows](https://example.com/rows).\n\n```sh\nmb thing list\n```",
     );
   });
+
+  it.each(["details", "docs"] as const)(
+    "refuses a command whose %s hold a heading",
+    async (field) => {
+      const headed = defineMetabaseCommand({
+        meta: { name: "list" },
+        [field]: "## Rows\n\nA thing holds rows.",
+        requires: null,
+        args: {},
+        run() {
+          return;
+        },
+      });
+
+      const error = await renderFixture(rootOf({ thing: groupOf({ list: headed }) })).catch(
+        (caught: unknown) => caught,
+      );
+
+      expect(error).toBeInstanceOf(ConfigError);
+      expect(errorMessage(error)).toBe(
+        `mb thing list has a heading in its ${field}, which only a group's may hold`,
+      );
+    },
+  );
 
   it.each([
     ["{% if x %}", "{% raw %}{% if x %}{% endraw %}"],

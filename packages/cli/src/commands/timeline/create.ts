@@ -10,7 +10,7 @@ const ICONS_FEATURE = "timelineExtendedIcons" satisfies FeatureName;
 
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a timeline from JSON" },
-  details: `The JSON body needs \`name\`; optional fields: \`description\`, \`icon\` (star|cake|mail|warning|bell|cloud, plus mail_at|info|note|event on a server with \`${ICONS_FEATURE}\` (${featureAvailability(ICONS_FEATURE)}); default star), \`collection_id\` (null = root collection), \`default\` (\`true\` marks the collection's default timeline).`,
+  details: `The JSON body needs \`name\`; optional fields: \`description\`, \`icon\` (star|cake|mail|warning|bell|cloud, plus mail_at|info|note|event on a server with \`${ICONS_FEATURE}\` (${featureAvailability(ICONS_FEATURE)}); default star), \`collection_id\` (null = root collection), \`default\`.`,
   requires: ["timeline.create"],
   args: {
     ...outputFlags,

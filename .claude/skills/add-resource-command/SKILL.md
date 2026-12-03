@@ -40,7 +40,7 @@ For a typical list/get pair on a new resource:
 12. `tests/e2e/<r>.e2e.test.ts` — comprehensive e2e suite.
 13. Updated `packages/cli/src/main.ts` — register the new top-level subcommand.
 14. Updated `packages/cli/src/runtime/command-help.test.ts` — add the new leaf paths to the literal `ALL_COMMANDS` list.
-15. Help text for the group and each command (`description`, `details`, flag descriptions, `examples`), written with the `write-docs` skill — the reference pages are generated from it.
+15. Help text for the group and each command (`description`, `details`, `docs`, flag descriptions, `examples`), written with the `write-docs` skill — the reference pages are generated from it.
 
 If the resource genuinely has more verbs (e.g. a `<r> values` for fetching distinct values), add them under the same group; the rules below scale per-verb.
 

@@ -18,10 +18,9 @@ export default defineMetabaseCommand({
     name: "create",
     description: "Create a dashboard from JSON",
   },
-  details: [
-    "Every dashcard needs a `card_id` (a card ID, or `null` for a virtual card), and a negative dashcard `id` creates a new dashcard. Before anything is sent, each positive `card_id` must name a card you can read that isn't archived. With `dashcards` or `tabs` in the body, a follow-up update applies them, and the command prints the dashboard as that update left it.",
-    "If that follow-up update fails, the error reads `dashboard <id> created but the follow-up update to dashboard <id> failed: <reason>; dashcards not applied`. The dashboard exists: send the layout again with `mb dashboard update <id> --body '{\"dashcards\":[…]}'`, or archive it with [`mb dashboard archive`](#mb-dashboard-archive).",
-  ].join("\n\n"),
+  details:
+    "Every dashcard must include card_id (a card id, or null for a virtual card). Any positive card_id is pre-flight-validated (exists and readable, not archived) before the dashboard is created. A negative dashcard id creates a new dashcard. With dashcards or tabs in the body, a follow-up update applies them and the command prints the dashboard as that update left it; when that update fails, the dashboard still exists.",
+  docs: "If the follow-up update fails, the error reads `dashboard <id> created but the follow-up update to dashboard <id> failed: <reason>; dashcards not applied`. Send the layout again with `mb dashboard update <id> --body '{\"dashcards\":[…]}'`, or archive the dashboard with [`mb dashboard archive`](#mb-dashboard-archive).",
   skills: [
     { skill: "dashboard", purpose: "wiring filters, cross-filtering, click behavior, tabs" },
     { skill: "visualization", purpose: "dashcard visualization_settings and the 24-column grid" },

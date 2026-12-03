@@ -8,10 +8,7 @@ import { defineMetabaseCommand } from "../runtime";
 
 export default defineMetabaseCommand({
   meta: { name: "update", description: "Update a dashboard subscription by id" },
-  details: [
-    "Patches only the fields you send: `name`, `cards`, `channels`, `skip_if_empty`, `parameters` and `archived`. `cards` and `channels` replace the whole list, so send every card and channel you want to keep (`mb subscription get <id> --full` prints them). `dashboard_id` and `collection_id` can't change after creation.",
-    `The update reads the subscription first and keeps its \`archived\` and \`skip_if_empty\` when the patch leaves them out, since the server would reset them to \`false\`. Non-empty \`parameters\` need \`${SUBSCRIPTION_FILTERS_GATE.feature}\` and are refused without it, as on \`mb subscription create\`.`,
-  ].join("\n\n"),
+  details: `Patches only the fields you send: \`name\`, \`cards\`, \`channels\`, \`skip_if_empty\`, \`parameters\`, \`archived\`. \`cards\` and \`channels\` replace the whole list, so send every card and channel you want to keep — \`mb subscription get <id> --full\` prints the current ones. A subscription's \`dashboard_id\` and \`collection_id\` are fixed at creation and cannot be changed. \`archived\` and \`skip_if_empty\` keep their current values when the patch leaves them out. Non-empty \`parameters\` need \`${SUBSCRIPTION_FILTERS_GATE.feature}\` and are refused (exit 2) without it, as on \`mb subscription create\`.`,
   requires: ["pulse.update"],
   args: {
     ...outputFlags,

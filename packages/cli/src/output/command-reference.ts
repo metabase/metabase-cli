@@ -18,6 +18,7 @@ import {
   SHORT_PREFIX,
   toAliasArray,
 } from "../runtime/citty";
+import { getMetabaseAugment } from "../runtime/command-augment";
 import {
   buildHelpEntry,
   buildHelpIndex,
@@ -63,7 +64,8 @@ const SENTENCE_END = /[.!?]$/;
 const ANCHOR_DROPPED = /[^a-z0-9 _-]/g;
 const ANCHOR_SPACE = / /g;
 const LIST_FORMAT = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
-// A command's details sit inside its own `##` section, so only a group's may head a section.
+// A command's details and docs sit inside its own `##` section, so only a group's may head a
+// section.
 const MARKDOWN_HEADING = /^#{1,6} /m;
 // The Metabase docs site runs Liquid over a page's body: it prints nothing for `{{snippet: Name}}`,
 // and an unknown or unclosed tag stops the build of the whole site. A raw tag keeps the text as
@@ -85,6 +87,7 @@ interface ReferenceInput {
 
 interface ReferenceCommand {
   entry: CommandHelpEntry;
+  docs: string | null;
   path: readonly string[];
   aliases: readonly string[];
   sharedSets: readonly SharedFlagSet[];
@@ -109,6 +112,7 @@ interface GroupPage {
   name: string;
   description: string | null;
   details: string | null;
+  docs: string | null;
   aliases: readonly string[];
   defaultCommand: string | null;
   skills: readonly CommandHelpSkill[];
@@ -191,6 +195,7 @@ async function collectPage(
     name: node.key,
     description: index.description,
     details: index.details ?? null,
+    docs: readDocs(node.command),
     aliases: toAliasArray(meta?.alias),
     defaultCommand: defaultCommand ?? null,
     skills: index.skills,
@@ -222,10 +227,16 @@ async function collectCommand(
   sets: readonly SharedFlagSet[],
 ): Promise<ReferenceCommand> {
   const entry = await buildHelpEntry(command, [...path]);
-  if (entry.details !== undefined && MARKDOWN_HEADING.test(entry.details)) {
-    throw new ConfigError(
-      `${commandName(path)} has a heading in its details, which only a group's details may hold`,
-    );
+  const docs = readDocs(command);
+  for (const [field, text] of [
+    ["details", entry.details ?? null],
+    ["docs", docs],
+  ] as const) {
+    if (text !== null && MARKDOWN_HEADING.test(text)) {
+      throw new ConfigError(
+        `${commandName(path)} has a heading in its ${field}, which only a group's may hold`,
+      );
+    }
   }
   const meta = await resolveCitty(command.meta);
   const argsDef = await resolveCitty(command.args);
@@ -233,6 +244,7 @@ async function collectCommand(
   const sharedKeys = new Set(sharedSets.flatMap((set) => Object.keys(set.flags)));
   return {
     entry,
+    docs,
     path,
     aliases: toAliasArray(meta?.alias),
     sharedSets,
@@ -404,6 +416,7 @@ function renderPage(page: ReferencePage): string {
     ...pageCommonBlocks(page.common),
     ...skillsBlocks(page.skills),
     ...detailsBlocks(page.details),
+    ...detailsBlocks(page.docs),
     ...page.commands.flatMap((command) => [
       `## ${commandName(command.path)}`,
       ...descriptionBlocks(command.entry.description),
@@ -420,6 +433,7 @@ function commandBlocks(command: ReferenceCommand, common: PageCommon): string[] 
   return [
     ...aliasBlocks(command.path.slice(0, -1), command.aliases),
     ...detailsBlocks(entry.details ?? null),
+    ...detailsBlocks(command.docs),
     usageBlock(command.path, positionals, takesFlags),
     ...(command.ownArgs.length === 0 ? [] : [argTable([...positionals, ...flags])]),
     ...sharedSetBlocks(command.sharedSets, common.sets),
@@ -472,8 +486,12 @@ function pageCommonBlocks(common: PageCommon): string[] {
   return blocks;
 }
 
-function detailsBlocks(details: string | null): string[] {
-  return details === null ? [] : [escapeText(details)];
+function detailsBlocks(text: string | null): string[] {
+  return text === null ? [] : [escapeText(text)];
+}
+
+function readDocs(command: CommandDef): string | null {
+  return getMetabaseAugment(command)?.docs ?? null;
 }
 
 function skillsBlocks(skills: readonly CommandHelpSkill[]): string[] {

@@ -17,7 +17,7 @@ export default defineMetabaseCommand({
     name: "import",
     description: "Import content from the configured git remote into Metabase",
   },
-  details: `A plain import is refused while Metabase has changes it hasn't exported. A merge ends in \`conflict\`, with local content untouched, when entities changed on both sides or there's no merge base (the remote history was rewritten, or the instance never synced). After a conflict, don't retry, \`--merge\` included: [keep one side, or both through a PR](#dont-answer-a-conflict-with-a-retry). ${mergeRefusal("import")}`,
+  details: `A plain import refuses while Metabase holds un-pushed changes; --force discards them, --merge keeps them and folds the remote's changes in by a three-way merge. A merge ends the task in \`conflict\`, leaving local content untouched, when entities changed on both sides or when there is no merge base: the remote history was rewritten, or the instance has never synced. A task that ends in \`conflict\` may make the server count the remote commit it saw as synced, so a retry, --merge included, may no longer see the remote's changes. Never answer a conflict with a retry: keep the remote's side with \`import --force\`, Metabase's with \`export --force\`, or both through a reviewed PR from a new branch (\`mb skills get git-sync\`, "After a conflict task"). ${mergeRefusal("import")}`,
   requires: ["gitSync.import"],
   args: {
     ...outputFlags,
