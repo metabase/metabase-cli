@@ -500,9 +500,13 @@ describe("query e2e", () => {
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toBe(
-      ["Databases  Warehouse", "Tables     Customers, Orders", "Fields     ", "Snippets   "].join(
-        "\n",
-      ),
+      [
+        "Databases  Warehouse",
+        "Tables     Customers, Orders",
+        "Cards      ",
+        "Fields     ",
+        "Snippets   ",
+      ].join("\n"),
     );
   });
 

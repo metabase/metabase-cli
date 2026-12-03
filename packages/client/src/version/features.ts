@@ -8,7 +8,7 @@ import { KNOWN_RANGE } from "./known-range";
 // version it arrived in, so a rule reads the same after the majors around it leave the window.
 // The table is the one place a server behaviour is pinned to a generation, so it also holds rules
 // only the e2e suite branches on (`invalidMbqlIsBadRequest`, `collectionItemsTotalOnEmptyPage`,
-// `transformTargetTableLinkedOnCreate`, `libraryDashboards`, `builtInTransformJobsStartInactive`); a rule with no reader in
+// `transformTargetTableLinkedOnCreate`, `libraryDashboards`, `libraryCreatedSynced`, `builtInTransformJobsStartInactive`); a rule with no reader in
 // `resources/` is not an orphan.
 export interface FeatureRule {
   readonly since: number;
@@ -20,9 +20,14 @@ export const FEATURE_RULES = {
   dataActionCollections: { since: 65 },
   dataActionsWithoutModel: { since: 65 },
   dataApps: { since: 65, tokenFeature: "data-apps" },
+  // An enterprise build takes `data-app` as a search model without the data-apps token.
+  dataAppSearch: { since: 65 },
   metadataSync: { since: 66 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },
+  // A run of a job without tags, or asked for from a remote-sync worktree other than the default, is
+  // a 403.
+  transformJobRunNeedsTags: { since: 66 },
   builtInTransformJobsStartInactive: { since: 66 },
   measures: { since: 59 },
   collectionItemMeasures: { since: 61 },
@@ -30,6 +35,9 @@ export const FEATURE_RULES = {
   tableFromDefinition: { since: 64 },
   library: { since: 59, tokenFeature: "library" },
   libraryDashboards: { since: 65 },
+  // The Library and its sections are created flagged for remote sync, so a read-only instance with
+  // a remote configured refuses writes into them.
+  libraryCreatedSynced: { since: 66, tokenFeature: "library" },
   tablePublishTargetCollection: { since: 62 },
   tablePublishedByCollection: { since: 66 },
   remoteSync: { since: 58, tokenFeature: "remote_sync" },
@@ -39,47 +47,104 @@ export const FEATURE_RULES = {
   remoteSyncTaskOutcome: { since: 63 },
   // From v66 the server names a changed item's collection in full instead of by id.
   remoteSyncDirtyItemsByCollectionId: { since: 58, until: 65, tokenFeature: "remote_sync" },
-  remoteSyncImportNamesDirtyObjects: { since: 64, tokenFeature: "remote_sync" },
+  // A change is recorded on the object when it is written, so only objects then in sync scope count.
+  remoteSyncDirtyTrackedPerObject: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // A synced entity is dirty while its export differs, byte for byte, from its file at the last sync.
+  remoteSyncDirtyFromExport: { since: 66, tokenFeature: "remote_sync" },
+  // From v66 a dirty import's refusal carries only `conflicts`; `gitSync.dirty` names the changes.
+  remoteSyncImportNamesDirtyObjects: { since: 64, until: 65, tokenFeature: "remote_sync" },
   remoteSyncTestConnection: { since: 62, tokenFeature: "remote_sync" },
   remoteSyncTaskHeartbeat: { since: 65 },
   remoteSyncCollectionsOnlyUpdate: { since: 60 },
   remoteSyncExportPreflight: { since: 63, tokenFeature: "remote_sync" },
   remoteSyncBranchGuard: { since: 63 },
+  // An import that does not assert the tracked branch is a 400; later servers check the assertion
+  // only when one is given.
+  remoteSyncImportRequiresBranchAssertion: { since: 63, until: 63 },
   remoteSyncMerge: { since: 63, tokenFeature: "remote_sync" },
+  // A merge with no merge base, after a rewritten remote history or on an instance that has never
+  // synced, ends in conflict, and the export preflight of a never-synced instance reports nothing.
+  remoteSyncMergeNeedsBase: { since: 63, until: 65, tokenFeature: "remote_sync" },
+  // With no merge base, a merge and the export preflight compare against an empty one: an entity on
+  // one side only is kept, and one that differs between the sides conflicts.
+  remoteSyncMergeFromEmptyBase: { since: 66, tokenFeature: "remote_sync" },
+  // From v66 `create-branch` branches from the tip of the branch the main app tracks and leaves the
+  // setting alone.
+  remoteSyncCreateBranchSwitchesBranch: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // Before v66 `stash` starts the new branch at the tracked branch's tip.
+  remoteSyncStashFromLastSync: { since: 66, tokenFeature: "remote_sync" },
   // From v66 the server has no such setting and drops the key unread.
   remoteSyncTransformsSetting: { since: 59, until: 65 },
+  // Every transform syncs, with no setting to turn it off; v58 syncs none.
+  remoteSyncEveryTransform: { since: 66, tokenFeature: "remote_sync" },
+  // Any collection takes the sync flag, cascading to its subtree; the Library syncs once flagged.
+  remoteSyncFlagsAnyCollection: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // An export carries only the flagged top-level collections, each with its subtree.
+  remoteSyncExportsTopLevelCollectionsOnly: { since: 58, until: 58, tokenFeature: "remote_sync" },
+  // Only a top-level collection that is not personal takes the flag; the Library always syncs.
+  remoteSyncFlagsTopLevelOnly: { since: 66, tokenFeature: "remote_sync" },
+  // A write that leaves synced content using unsynced content is refused with 400.
+  remoteSyncDependenciesCheckedOnWrite: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // Writes are not checked; an export or a merging import fails naming each unsynced dependency.
+  remoteSyncDependenciesCheckedOnSync: { since: 66, tokenFeature: "remote_sync" },
+  // A read-only instance imports the tracked branch with force, over changes not yet exported;
+  // before v66 the remote-sync settings refuse the switch to read-only while the instance is dirty.
+  remoteSyncReadOnlyForcesImport: { since: 66, tokenFeature: "remote_sync" },
   contentTranslation: { since: 58, tokenFeature: "content_translation" },
   contentVerification: { since: 58, tokenFeature: "content_verification" },
   transformTargetTableId: { since: 61 },
   transformSourceTablesAsList: { since: 60 },
   transformTargetTableLinkedOnCreate: { since: 61, until: 61 },
   transformJobRunIdIsNumeric: { since: 64 },
-  transformCheckpointReset: { since: 60 },
   fieldDataSensitivity: { since: 64 },
+  // From v64 (the latest patches of 64 and 65) `null` for a field's display name, visibility or
+  // values setting is a 400; earlier servers withdraw the value.
+  fieldUserValueWithdrawal: { since: 58, until: 63 },
+  // From v64 (the latest patches of 64 and 65) only sync sets a field's `nfc_path`, and an update
+  // drops it unread.
+  fieldNfcPathWrite: { since: 58, until: 63 },
   fieldRemappingAppendsDisplayColumns: { since: 58, until: 59 },
   transformDagRuns: { since: 64 },
   unifiedTransformRuns: { since: 64 },
   transformTests: { since: 65, tokenFeature: "transforms-testing" },
+  // A transform test may pin the moment its transform reads as the current time.
+  transformTestNow: { since: 66 },
+  // An `equals` expectation in `format: "sql"` is saved and reports `error` on every run.
+  transformTestEqualsRowsOnly: { since: 58, until: 65 },
+  // An `equals` expectation may give its rows as a query, `format: "sql"`.
+  transformTestEqualsSql: { since: 66 },
   libraryChildrenCarryType: { since: 62 },
   collectionItemsTotalOnEmptyPage: { since: 64 },
+  // From v66 a collection update without `archived` keeps the stored state instead of restoring it.
+  collectionUpdateAbsentArchivedRestores: { since: 58, until: 65 },
   invalidMbqlIsBadRequest: { since: 59 },
   boxplotDisplay: { since: 59 },
   nativeTableTemplateTag: { since: 59 },
+  // A server holding it reads back a field filter's column as `field-id`, never as `dimension`.
+  templateTagFieldId: { since: 66 },
+  queryMetadataSourceCards: { since: 66 },
   smartLinkMeasureModel: { since: 60 },
   dashboardSubscriptionFilters: { since: 58, tokenFeature: "dashboard_subscription_filters" },
+  notificationSendOutcome: { since: 66 },
   dependencyGraph: { since: 58, tokenFeature: "dependencies" },
   dependencyItemListings: { since: 59, tokenFeature: "dependencies" },
   dependencyAsyncBackfill: { since: 60, tokenFeature: "dependencies" },
   lintReport: { since: 66, tokenFeature: "dependencies" },
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
+  dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
+  // From v66 no database stands in for the saved questions.
+  savedQuestionsDatabase: { since: 58, until: 65 },
   tableListAccessFilters: { since: 59 },
   tableListTransformTargets: { since: 60 },
   tableListPublishedFilter: { since: 63 },
   tableUnusedFilter: { since: 58, tokenFeature: "dependencies" },
   tableDataLayerTiers: { since: 59 },
+  // From v66 `data_layer` alone says whether a table is hidden.
+  tableVisibilityType: { since: 58, until: 65 },
+  // From v66 every table sits in a layer, so `data_layer: null` is a 400.
+  tableDataLayerWithdrawal: { since: 58, until: 65 },
   bulkTableEdit: { since: 59 },
-  tableUserValueWithdrawal: { since: 64 },
   bulkTableSync: { since: 59 },
   erd: { since: 62, tokenFeature: "schema-viewer" },
   documentCopy: { since: 59 },

@@ -28,17 +28,29 @@ This is the whole point of the skill. Each edit below is a key in the `field upd
 | `coercion_strategy: <strategy>`                                      | **actually casts** the column — the only entry here that changes the value's type (below)                                                      |
 | `display_name` / `description`                                       | the human label and help text shown everywhere                                                                                                 |
 
-`table update` carries the table-level equivalents: `display_name`, `description`, `visibility_type` (`hidden` / `technical` / `cruft` — hides the whole table from the builder), `field_order`, and `entity_type`.
+`table update` carries the table-level equivalents: `display_name`, `description`, `field_order`, and `entity_type`.
 
-<!-- requires: bulkTableEdit -->
+<!-- requires: tableVisibilityType -->
 
-To set the same `entity_type`, `data_layer`, `data_source`, `data_authority`, `owner_email`, or `owner_user_id` on many tables at once, `mb table bulk-edit --body '{"schema_ids":["1:public"],"data_layer":"final"}'` takes `table_ids`, `database_ids`, and `schema_ids` (`"<db-id>:<schema>"`) selectors in the same body. A configured `data_authority` cannot be set back to `unconfigured`, and `data_source` never moves to or from `metabase-transform`; a selected table that breaks either rule fails the call. The server answers the same whether or not a selector matched a table, so confirm the edit with `mb table list` (e.g. `--data-layer final`).
+A table's `visibility_type` (`hidden`, `technical` or `cruft`) removes the whole table from the query builder and data reference (SQL can still read it): `mb table update <id> --body '{"visibility_type":"hidden"}'` hides a table, `null` shows it again, and `mb table list --visibility-type hidden` lists the tables hidden that way.
 
 <!-- /requires -->
 
-<!-- requires: tableUserValueWithdrawal, bulkTableEdit -->
+<!-- requires: tableDataLayerTiers -->
 
-`null` withdraws an edit: `data_source` and `data_layer` read back empty, while `entity_type`, `owner_email`, `owner_user_id`, and `data_authority` fall back to the values Metabase keeps for the table — the entity type it derives from the table name, and usually no owner and `unconfigured`. A call that fails on a rule may already have edited the selected tables that carried no earlier edit, so re-check with `mb table list` after a refusal.
+A table's `data_layer` says whether it is hidden: `hidden` removes the whole table from the query builder and data reference (SQL can still read it), while `internal` and `final` keep it visible, `final` marking a table published for downstream use. `mb table update <id> --body '{"data_layer":"hidden"}'` hides a table, and `"internal"` or `"final"` shows a table hidden that way again; `mb table list --data-layer hidden` lists every hidden table.
+
+<!-- /requires -->
+
+<!-- requires: tableDataLayerTiers, tableVisibilityType -->
+
+Sync hides a table it deems cruft through the table's `visibility_type` and leaves the layer it stores as it was, usually `internal`. Such a table lists and reads as `hidden`, but sending the layer it already stores leaves it hidden. `mb table update <id> --body '{"visibility_type":null}'` shows any hidden table again, moves it to `internal` and re-syncs it; a `data_layer` change on `table update` re-syncs nothing. One update cannot change both keys, so set another layer in a second update.
+
+<!-- /requires -->
+
+<!-- requires: bulkTableEdit -->
+
+To set the same `entity_type`, `data_layer`, `data_source`, `data_authority`, `owner_email`, or `owner_user_id` on many tables at once, `mb table bulk-edit --body '{"schema_ids":["1:public"],"data_layer":"final"}'` takes `table_ids`, `database_ids`, and `schema_ids` (`"<db-id>:<schema>"`) selectors in the same body. A configured `data_authority` cannot be set back to `unconfigured`, and `data_source` never moves to or from `metabase-transform`; a selected table that breaks either rule fails the call, and no table is edited. The server answers the same whether or not a selector matched a table, so confirm the edit with `mb table list` (e.g. `--data-layer final`). `data_layer` reads back as a layer, never `null`: `internal` is where sync places a table. `null` clears `data_source`, `entity_type`, `owner_email` or `owner_user_id`, which then read back `null`; the next sync's analysis sets `entity_type` again from the table name.
 
 <!-- /requires -->
 

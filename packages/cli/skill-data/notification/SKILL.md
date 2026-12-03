@@ -76,7 +76,13 @@ An alert body has exactly three parts:
 
 `channel/http` is a **webhook**, and it is alerts-only — dashboard subscriptions cannot post to a webhook. It needs a webhook channel configured server-side; pass its id as `channel_id`.
 
-**Verbs.** `mb alert list` hides archived alerts unless you pass `--include-inactive`; `mb card alerts <card-id>` is the same list scoped to one card. `mb alert archive <id>` deactivates (`active: false`) and stops delivery — it is not a delete, and `mb alert update <id> --body '{"active":true}'` brings it back. `mb alert send <id>` delivers **immediately**, ignoring both the schedule and the send condition — that's your end-to-end test that the channel really works. It sends to real recipients, so test with yourself as the only recipient first.
+**Verbs.** `mb alert list` hides archived alerts unless you pass `--include-inactive`; `mb card alerts <card-id>` is the same list scoped to one card. `mb alert archive <id>` deactivates (`active: false`) and stops delivery — it is not a delete, and `mb alert update <id> --body '{"active":true}'` brings it back. `mb alert send <id>` delivers **immediately**, ignoring the schedule — that's your end-to-end test that the channel really works. The send condition still applies: a `has_result` alert on a card with no rows, or a goal alert whose goal is not met, delivers nothing, and neither does an alert on an archived card. It sends to real recipients, so test with yourself as the only recipient first.
+
+<!-- requires: notificationSendOutcome -->
+
+`mb alert send` reports `status: "sent"` or `status: "skipped"` with the server's `skip_reason` (`No results`, `Goal not met`, `Archived`, in the server's language). A skipped send proves nothing about the channel; send again once the condition holds, or unarchive the card.
+
+<!-- /requires -->
 
 ## Subscriptions (`mb subscription`)
 

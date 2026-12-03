@@ -17,7 +17,7 @@ export default defineMetabaseCommand({
     ...connectionFlags,
     forceRefresh: {
       type: "boolean",
-      description: "Bypass the in-memory cache and re-check the remote",
+      description: "On Metabase 65 and older, bypass the server's cache and re-check the remote",
       default: false,
       alias: "force-refresh",
     },

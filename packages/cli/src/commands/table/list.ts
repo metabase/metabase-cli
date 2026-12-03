@@ -30,11 +30,11 @@ export default defineMetabaseCommand({
     },
     "visibility-type": {
       type: "string",
-      description: `Only tables with this visibility: ${TableVisibilityType.options.join("|")}`,
+      description: `Only tables hidden this way, on Metabase 65 and older (from 66, --data-layer hidden): ${TableVisibilityType.options.join("|")}`,
     },
     "data-layer": {
       type: "string",
-      description: `Only tables in this data layer: ${TableDataLayer.options.join("|")}`,
+      description: `Only tables whose data_layer reads as this layer: ${TableDataLayer.options.join("|")}`,
     },
     "data-source": {
       type: "string",
@@ -49,7 +49,7 @@ export default defineMetabaseCommand({
     },
     "published-only": { type: "boolean", description: "Only tables published to the library" },
     "can-query": { type: "boolean", description: "Only tables you can run queries against" },
-    "can-write": { type: "boolean", description: "Only tables whose metadata you can edit" },
+    "can-write": { type: "boolean", description: "Only tables whose data model you can edit" },
     "include-transform-targets": {
       type: "boolean",
       description: "Also list the inactive tables a transform writes to",

@@ -52,6 +52,7 @@ const SEARCH_MODEL_FEATURES: Partial<Record<SearchModel, FeatureName>> = {
   measure: "measures",
   transform: "transforms",
   exploration: "explorations",
+  "data-app": "dataAppSearch",
 };
 
 function modelFeatures(params: SearchParams): ParameterRequirement[] {
@@ -84,7 +85,7 @@ export function searchResource(transport: Transport) {
    * without it: a server granting neither it nor `official_collections` refuses the filter, and one
    * granting `official_collections` alone takes it without applying it. `models` takes `measure`
    * only with `measures`, `transform` with `transforms` or on a Metabase 58 enterprise build, and
-   * `exploration` only with `explorations`.
+   * `exploration` only with `explorations`, and `data-app` only with `dataAppSearch`.
    */
   async function query(
     params: SearchParams = {},

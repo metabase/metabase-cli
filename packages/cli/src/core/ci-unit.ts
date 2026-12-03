@@ -48,10 +48,14 @@ export function testRefusal(error: unknown): TestRefusal | null {
   };
 }
 
-// Metabase could not run the transform under test, or could not parse its source: the change is
-// the likelier cause. Every other refusal, known to this client or not, refuses the test.
+// Metabase could not run, compile or parse the transform under test, or its output names a column
+// twice: the change is the likelier cause. Every other refusal, known to this client or not,
+// refuses the test.
 const CHANGE_FAILURE_CODES: ReadonlySet<string> = new Set([
   "transform-test.transform-failed",
+  "transform-test.query-failed",
+  "transform-test.uncompilable-subject",
+  "transform-test.duplicate-output-columns",
   "transform-test.unparseable-source",
 ] satisfies TransformTestRefusalCode[]);
 
@@ -91,7 +95,7 @@ const TRANSFORM_UNREADABLE: CiRefusal = {
 const TEST_RUN_FORBIDDEN: CiRefusal = {
   error_code: "ci.test-run-forbidden",
   message:
-    "Metabase did not let the CI identity run this test: running a test needs write access to it, and a read-only remote-synced instance refuses everyone",
+    "Metabase did not let the CI identity run this test: running a test needs read access to it and to its transform, and on Metabase 66 permission to run the transform's query",
 };
 
 // A request that failed without a refusal. `status` is the HTTP status, or null when no answer came.

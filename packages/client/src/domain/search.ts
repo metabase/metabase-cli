@@ -17,6 +17,7 @@ export const SEARCH_MODELS = [
   "action",
   "transform",
   "indexed-entity",
+  "data-app",
 ] as const;
 
 export const SearchModel = z.enum(SEARCH_MODELS);

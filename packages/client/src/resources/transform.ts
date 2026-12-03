@@ -20,7 +20,7 @@ import {
   transformSourceBody,
   type TransformUpdateInput,
 } from "../domain/transform";
-import type { SortDirection } from "../domain/query";
+import { type SortDirection, templateTagFeatures } from "../domain/query";
 import { TimeoutError } from "../errors";
 import type { RequestOptions, Transport, TransportRequestOptions } from "../http/transport";
 import type { ListResult } from "../list";
@@ -120,6 +120,9 @@ export function transformResource(transport: Transport) {
   ) {
     if (params.source === undefined) {
       return params;
+    }
+    if (params.source.type === "query") {
+      await transport.requireFeatures(templateTagFeatures(params.source.query), options);
     }
     const { features } = await transport.server(options);
     return { ...params, source: transformSourceBody(params.source, features) };

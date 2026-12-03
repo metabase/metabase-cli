@@ -37,7 +37,7 @@ const MBQL_QUERY_JSON =
 
 const COMPILED = { query: "SELECT 1", params: null };
 
-const EMPTY_METADATA = { databases: [], tables: [], fields: [], snippets: [] };
+const EMPTY_METADATA = { databases: [], tables: [], cards: [], fields: [], snippets: [] };
 
 // The newest server in the window, whose compile answer carries a document query's collection.
 const SERVER = createServerProfile({

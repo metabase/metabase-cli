@@ -73,7 +73,7 @@ describe("formatExportPreflight", () => {
 
     expect(formatExportPreflight("main", rewritten)).toBe(
       [
-        "Branch main: the remote history was rewritten, so no merge base exists; only a force push can export.",
+        "Branch main: the remote history was rewritten, so no merge base exists.",
         "A force push would delete (1):",
         "  Collection: Archive",
         "A force push would overwrite (1):",

@@ -1690,11 +1690,26 @@
           },
           "then": {
             "required": [
-              "dimension",
               "widget-type"
             ],
+            "anyOf": [
+              {
+                "required": [
+                  "field-id"
+                ]
+              },
+              {
+                "required": [
+                  "dimension"
+                ]
+              }
+            ],
             "properties": {
+              "field-id": {
+                "$ref": "id.yaml#/$defs/field_id"
+              },
               "dimension": {
+                "description": "Field clause the tag maps to, in older exports; use field-id instead.",
                 "$ref": "#/$defs/expression"
               },
               "widget-type": {
@@ -1718,11 +1733,24 @@
             }
           },
           "then": {
-            "required": [
-              "dimension"
+            "anyOf": [
+              {
+                "required": [
+                  "field-id"
+                ]
+              },
+              {
+                "required": [
+                  "dimension"
+                ]
+              }
             ],
             "properties": {
+              "field-id": {
+                "$ref": "id.yaml#/$defs/field_id"
+              },
               "dimension": {
+                "description": "Field clause the tag maps to, in older exports; use field-id instead.",
                 "$ref": "#/$defs/expression"
               },
               "alias": {

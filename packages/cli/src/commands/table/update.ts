@@ -9,7 +9,7 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: {
     name: "update",
-    description: "Update a table (display name, description, visibility, etc.)",
+    description: "Update a table (display name, description, data layer, etc.)",
   },
   requires: ["table.update"],
   args: {

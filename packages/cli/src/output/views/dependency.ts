@@ -55,7 +55,8 @@ function entityLocation({ type, data }: DependencyEntity): string | null {
       return data.collection?.name ?? null;
     }
     case "transform":
-    case "sandbox": {
+    case "sandbox":
+    case "data-app": {
       return null;
     }
   }

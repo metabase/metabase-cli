@@ -7,6 +7,8 @@ import {
   NotificationCardPayload,
   type NotificationCardPayloadPatch,
   type NotificationCreateInput,
+  type NotificationSendOutcome,
+  notificationSendOutcomeReader,
   type NotificationUpdateInput,
 } from "../domain/notification";
 import { ConfigError } from "../errors";
@@ -16,6 +18,8 @@ import type { ListResult } from "../list";
 // `GET /api/notification` answers a bare array rather than a `{ data, total }` envelope, so the
 // count a caller reads off `ListResult` is the array's own length and the server reports none.
 const NotificationApiList = z.array(Notification);
+
+const UNREPORTED_SEND_OUTCOME: NotificationSendOutcome = { status: null, skip_reason: null };
 
 export interface NotificationListParams {
   card_id?: number | undefined;
@@ -130,16 +134,22 @@ export function notificationResource(transport: Transport) {
   }
 
   /**
-   * Send a question alert now, off-schedule, to every handler on it. The server answers with no
-   * body.
+   * Send a question alert now, off-schedule, to every handler on it. The server still skips the
+   * delivery when the alert's card is archived or its send condition does not hold; a server with
+   * `notificationSendOutcome` says which happened and why, and an older one answers with no body.
    */
-  async function send(id: number, options: RequestOptions = {}): Promise<void> {
+  async function send(id: number, options: RequestOptions = {}): Promise<NotificationSendOutcome> {
     await get(id, options);
-    await transport.requestRaw(`/api/notification/${id}/send`, {
-      ...options,
-      method: "POST",
-      expectContentType: "binary",
-    });
+    const path = `/api/notification/${id}/send`;
+    const { features } = await transport.server(options);
+    if (features.notificationSendOutcome) {
+      return transport.requestParsed(notificationSendOutcomeReader, path, {
+        ...options,
+        method: "POST",
+      });
+    }
+    await transport.requestRaw(path, { ...options, method: "POST", expectContentType: "binary" });
+    return UNREPORTED_SEND_OUTCOME;
   }
 
   return { list, get, create, update, archive, send };

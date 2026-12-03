@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
 import type { ClientCredentials } from "../http/transport";
-import { captureFetch, jsonResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
+import {
+  captureFetch,
+  jsonResponse,
+  probeResponse,
+  TEST_USER_AGENT,
+} from "../testing/fetch-capture";
+import { KNOWN_RANGE } from "../version/known-range";
+import { PROBE_PATH } from "../version/probe";
+import { createServerProfile } from "../version/profile";
 
 const CREDENTIALS: ClientCredentials = {
   url: "https://mb.example.com/metabase",
@@ -39,22 +47,53 @@ const JSON_READ_HEADERS = {
 
 const IMMEDIATE_POLL = { intervalMs: 1, timeoutMs: 1_000 };
 
+const SERVER = createServerProfile({
+  edition: "oss",
+  version: {
+    kind: "release",
+    tag: `v0.${KNOWN_RANGE.max}.0`,
+    major: KNOWN_RANGE.max,
+    patch: 0,
+  },
+  date: null,
+  hash: null,
+  tokenFeatures: null,
+});
+
+const SERVER_65 = createServerProfile({
+  edition: "oss",
+  version: { kind: "release", tag: "v0.65.8", major: 65, patch: 8 },
+  date: null,
+  hash: null,
+  tokenFeatures: null,
+});
+
 function clientOver(responses: Array<Response>) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
     userAgent: TEST_USER_AGENT,
     fetchImpl: capture.fetch,
+    server: SERVER,
   });
   return { mb, capture };
 }
 
 describe("database resource wire requests", () => {
-  it("sends the list request with both query parameters", async () => {
-    const { mb, capture } = clientOver([jsonResponse({ data: [DATABASE], total: 1 })]);
+  it("sends the list request with both query parameters to a server a fresh probe finds listing saved questions", async () => {
+    const { mb, capture } = clientOver([
+      probeResponse(SERVER_65),
+      jsonResponse({ data: [DATABASE], total: 1 }),
+    ]);
 
     await mb.database.list({ include: "tables", saved: true });
 
     expect(capture.calls).toEqual([
+      {
+        url: `https://mb.example.com/metabase${PROBE_PATH}`,
+        method: "GET",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
       {
         url: "https://mb.example.com/metabase/api/database?include=tables&saved=true",
         method: "GET",

@@ -169,14 +169,14 @@ describe("collection resource wire requests", () => {
   it("sends the update request as a PUT carrying only the patched fields", async () => {
     const { mb, capture } = clientOver([jsonResponse(COLLECTION)]);
 
-    await mb.collection.update(4, { name: "Renamed" });
+    await mb.collection.update(4, { name: "Renamed", archived: false });
 
     expect(capture.calls).toEqual([
       {
         url: "https://mb.example.com/metabase/api/collection/4",
         method: "PUT",
         headers: JSON_REQUEST_HEADERS,
-        body: '{"name":"Renamed"}',
+        body: '{"name":"Renamed","archived":false}',
       },
     ]);
   });
