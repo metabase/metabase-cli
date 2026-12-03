@@ -767,6 +767,18 @@ describe("the data-app-actions skill's HTTP actions section", () => {
   });
 });
 
+describe("the data-app-testing skill", () => {
+  it("teaches one shared load for paged HTTP-action reads only where HTTP actions exist", () => {
+    const skill = findSkillByName(loadAllSkills(), "data-app-testing");
+    const body = (profile: ServerProfile) =>
+      readSkillContent(skill, { includeExtras: true, profile }).body;
+    const sharedLoad = 'test.describe.configure({ mode: "serial" });';
+
+    expect(body(profileAt(66, { "data-apps": true }))).toContain(sharedLoad);
+    expect(body(profileAt(65, { "data-apps": true }))).not.toContain(sharedLoad);
+  });
+});
+
 describe("availableSkillNames", () => {
   it('formats the visible skill list as "available: a, b"', () => {
     const skills: SkillInfo[] = [
