@@ -20,7 +20,7 @@ import {
   TableSelectors,
   type TableUpdateInput,
   VISIBILITY_TYPE_GATE,
-  withoutPublicationFlags,
+  withoutPublicationAndTransformKeys,
 } from "../domain/table";
 import type { UploadUpdateAction, UploadUpdateResult } from "../domain/upload";
 import { PartialWriteError } from "../errors";
@@ -218,7 +218,7 @@ export function tableResource(transport: Transport) {
     const answered = await put(tableUpdateAnswerV58(features));
     assertCollectionWritten(path, params.collection_id, answered);
     const table: Table = answered;
-    return withoutPublicationFlags(table);
+    return withoutPublicationAndTransformKeys(table);
   }
 
   // A server past `tableVisibilityType` drops `visibility_type` from an update, and the list filter

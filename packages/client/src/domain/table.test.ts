@@ -5,7 +5,7 @@ import { KNOWN_RANGE } from "../version/known-range";
 
 import { databaseSchema } from "./database";
 import { queryMetadataSchema } from "./dataset";
-import { Table, withoutPublicationFlags } from "./table";
+import { Table, withoutPublicationAndTransformKeys } from "./table";
 
 // A table as the newest server answers it.
 const TABLE = {
@@ -29,11 +29,11 @@ const DATA_COLLECTION = { id: 9, name: "Data", type: "library-data" };
 
 const NEWEST_FEATURES = evaluateFeatures(KNOWN_RANGE.max, null);
 
-describe("withoutPublicationFlags", () => {
+describe("withoutPublicationAndTransformKeys", () => {
   it("drops the publication flags and keeps the collection a server sends", () => {
     const answered = { ...TABLE, ...PUBLICATION_FLAGS, collection: DATA_COLLECTION };
 
-    expect(Table.transform(withoutPublicationFlags).parse(answered)).toEqual({
+    expect(Table.transform(withoutPublicationAndTransformKeys).parse(answered)).toEqual({
       ...TABLE,
       collection: DATA_COLLECTION,
     });

@@ -61,14 +61,17 @@ export const Table = z
   .loose();
 export type Table = z.infer<typeof Table>;
 
-// Metabase before 66 also sends `is_published` and `collection_id` on every table. 66 keeps neither
-// and sends a published table's `collection` instead, on the endpoints that hydrate one, so the two
-// are dropped wherever a server sends them and a table reads as the newest server answers it.
-// `collection` is left as each server sends it.
-export function withoutPublicationFlags<T extends Table>(table: T): T {
+// Metabase before 66 also sends `is_published` and `collection_id` on every table, and from 59
+// `transform_id`. 66 keeps none of them: it sends a published table's `collection` instead, on the
+// endpoints that hydrate one, and the table listing hydrates a transform target's `transform` where
+// transforms are enabled. So the three are dropped wherever a server sends them and
+// a table reads as the newest server answers it. `collection` and `transform` are left as each
+// server sends them.
+export function withoutPublicationAndTransformKeys<T extends Table>(table: T): T {
   const answered = { ...table };
   delete answered["is_published"];
   delete answered["collection_id"];
+  delete answered["transform_id"];
   return answered;
 }
 
@@ -109,13 +112,13 @@ export function tableSchema<T extends Table>(
   features: Features,
 ): z.ZodType<T> {
   if (!features.tableVisibilityType) {
-    return table.transform(withoutPublicationFlags);
+    return table.transform(withoutPublicationAndTransformKeys);
   }
   const readLayer = features.tableDataLayerTiers ? tierLayer : medallionLayer;
   return z.intersection(TableVisibilityWireV58, table).transform((wire) => {
     const answered: T = { ...wire, data_layer: readLayer(wire.visibility_type, wire.data_layer) };
     delete answered["visibility_type"];
-    return withoutPublicationFlags(answered);
+    return withoutPublicationAndTransformKeys(answered);
   });
 }
 
