@@ -2003,7 +2003,7 @@ mb library create --json
 
 ### `mb library publish`
 
-Publish tables (and their upstream dependencies) into the Library's Data collection (`POST /api/ee/data-studio/table/publish-tables`). The target Data collection is resolved automatically and the Library is created if it doesn't exist yet — there's no collection id to pass. Publishing does not add the Library to the git-sync scope; on an instance with remote sync configured, the command warns on stderr with the `mb git-sync add-collection <id>` invocation, naming the Library root, that makes exports carry the published tables' metadata.
+Publish tables (and their upstream dependencies) into the Library's Data collection (`POST /api/ee/data-studio/table/publish-tables`). The target Data collection is resolved automatically and the Library is created if it doesn't exist yet — there's no collection id to pass. On Metabase v59 to v65 publishing does not add the Library to the git-sync scope; on an instance with remote sync configured, the command warns on stderr with the `mb git-sync add-collection <id>` invocation, naming the Library root, that makes exports carry the published tables' metadata. Metabase v66 and newer always sync the Library.
 
 ```sh
 mb library publish --table-ids 1,2,3
