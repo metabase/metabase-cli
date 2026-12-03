@@ -22,6 +22,7 @@ import {
   syncUnsyncedDependencySchema,
 } from "../domain/git-sync";
 import { SessionProperties } from "../domain/session-properties";
+import { Worktree } from "../domain/worktree";
 import { ConfigError, isNonInterruptFailure } from "../errors";
 import { errorBodyJson } from "../http/error-body";
 import {
@@ -36,9 +37,12 @@ import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { checkSchedule, type PollOptions, pollUntil } from "../poll";
 import { combineAborts } from "../signal";
+import { CapabilityError } from "../version/capability-error";
 import type { Features } from "../version/features";
 import { profileFromProperties } from "../version/probe";
+import type { ServerProfile } from "../version/profile";
 import { explainer } from "../version/refusal";
+import { worktreeFailure } from "../version/requirement-check";
 
 import { listCollectionsAs } from "./collection";
 import { fetchOptionalParsed } from "./optional-parsed";
@@ -106,6 +110,16 @@ const RemoteSyncBranchProperty = SessionProperties.extend({
   "remote-sync-branch": z.string().nullable().optional(),
 });
 type RemoteSyncBranchProperty = z.infer<typeof RemoteSyncBranchProperty>;
+type BranchSetting = RemoteSyncBranchProperty["remote-sync-branch"];
+
+// The setting is the main app's in every worktree; a worktree tracks the branch on its own row. A
+// server with `remoteSyncWorktrees` names the worktree the caller checked out on the current user,
+// null for the main app.
+const WorktreeBranch = Worktree.pick({ branch: true }).strip();
+const CheckedOutWorktree = z.object({
+  is_superuser: z.boolean(),
+  worktree: WorktreeBranch.nullable(),
+});
 
 // Absent when the caller may not read the setting, null when no remote is configured.
 const RemoteSyncUrlProperty = SessionProperties.extend({
@@ -394,10 +408,43 @@ export function gitSyncResource(transport: Transport) {
   // follows finds this probe or a later one settled or in flight, so neither costs a request.
   async function readTrackedBranch(options: RequestOptions): Promise<TrackedBranchRead> {
     const properties = await transport.probe(RemoteSyncBranchProperty, options);
-    return {
-      tracked: properties["remote-sync-branch"],
-      features: profileFromProperties(properties).features,
-    };
+    const profile = profileFromProperties(properties);
+    return { tracked: await branchIn(properties, profile, options), features: profile.features };
+  }
+
+  // The branch tracked where the request works: the worktree the client names, or, naming none, the
+  // one an admin checked out, which the server then works in, else the main app. A checkout that
+  // changes before the request is caught by the server's own check of the branch it is sent. A
+  // caller who cannot read the setting is no admin, and only an admin works in a worktree.
+  async function branchIn(
+    properties: RemoteSyncBranchProperty,
+    profile: ServerProfile,
+    options: RequestOptions,
+  ): Promise<BranchSetting> {
+    const mainApp = properties["remote-sync-branch"];
+    const choice = transport.worktree;
+    if (mainApp === undefined || choice === "main") {
+      return mainApp;
+    }
+    if (!profile.features.remoteSyncWorktrees) {
+      const failure = choice === null ? null : worktreeFailure(profile);
+      if (failure !== null) {
+        transport.refuseBeforeSending(new CapabilityError(failure));
+      }
+      return mainApp;
+    }
+    if (choice === null) {
+      const user = await transport.requestParsed(CheckedOutWorktree, "/api/user/current", {
+        ...options,
+      });
+      return user.is_superuser && user.worktree !== null ? user.worktree.branch : mainApp;
+    }
+    const worktree = await transport.requestParsed(
+      WorktreeBranch,
+      `/api/ee/remote-sync/worktree/${choice}`,
+      { ...options },
+    );
+    return worktree.branch;
   }
 
   // An import or export before `remoteSyncMerge` ignores `merge` and runs a plain one, which on a
@@ -658,12 +705,15 @@ export function gitSyncResource(transport: Transport) {
   }
 
   /**
-   * The branch git-sync tracks, or null when none is configured. Refuses when the server has no
-   * remote sync or the caller may not read the setting (it is admin-only), rather than reading
-   * either as unset.
+   * The branch git-sync tracks in the worktree the client works in, or null when none is
+   * configured. Refuses when the server has no remote sync or the caller may not read the setting
+   * (it is admin-only), rather than reading either as unset.
    */
-  function branch(properties: RemoteSyncBranchProperty): string | null {
-    const tracked = properties["remote-sync-branch"];
+  async function branch(
+    properties: RemoteSyncBranchProperty,
+    options: RequestOptions,
+  ): Promise<string | null> {
+    const tracked = await branchIn(properties, profileFromProperties(properties), options);
     if (tracked === undefined) {
       throw new ConfigError(BRANCH_UNREADABLE_MESSAGE);
     }
@@ -672,13 +722,16 @@ export function gitSyncResource(transport: Transport) {
 
   /**
    * Whether a remote is configured, through the settings or the environment, the direction the
-   * instance syncs in, which is `read-only` until an admin sets it, and the branch it tracks, all
-   * from one read. The remote's URL is visible to admins only and absent when the environment sets
+   * instance syncs in, which is `read-only` until an admin sets it, and the branch it tracks, read
+   * as `branch` reads it. The remote's URL is visible to admins only and absent when the environment sets
    * it, so `configured` is read from its own setting. Refused like `branch` when the caller may not
    * read the branch, and on a server without the remote-sync module.
    */
-  function remote(properties: RemoteSyncStateProperty): RemoteSyncState {
-    const tracked = branch(properties);
+  async function remote(
+    properties: RemoteSyncStateProperty,
+    options: RequestOptions,
+  ): Promise<RemoteSyncState> {
+    const tracked = await branch(properties, options);
     const configured = properties["remote-sync-enabled"];
     const syncType = properties["remote-sync-type"];
     if (configured === undefined || configured === null || syncType === undefined) {
@@ -688,11 +741,14 @@ export function gitSyncResource(transport: Transport) {
   }
 
   /**
-   * The branch git-sync tracks, refused when none is configured, the server has no remote sync, or
+   * The branch git-sync tracks in the worktree the client works in, refused when none is configured, the server has no remote sync, or
    * the caller may not read it.
    */
-  function trackedBranch(properties: RemoteSyncBranchProperty): string {
-    const tracked = branch(properties);
+  async function trackedBranch(
+    properties: RemoteSyncBranchProperty,
+    options: RequestOptions,
+  ): Promise<string> {
+    const tracked = await branch(properties, options);
     if (tracked === null) {
       throw new ConfigError(BRANCH_UNSET_MESSAGE);
     }
