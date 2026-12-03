@@ -748,6 +748,23 @@ describe("the data-app-actions skill's HTTP actions section", () => {
       expect(without).not.toContain(text);
     }
   });
+
+  it("names the Linear templates, their paging fields and filters only where HTTP actions exist", () => {
+    const linearTexts = [
+      "linear/list_issues",
+      "has_next_page",
+      "end_cursor",
+      "project_status_type",
+    ];
+    const withHttpActions = body(profileAt(66, { "data-apps": true }));
+    for (const text of linearTexts) {
+      expect(withHttpActions).toContain(text);
+    }
+    const without = body(profileAt(65, { "data-apps": true }));
+    for (const text of linearTexts) {
+      expect(without).not.toContain(text);
+    }
+  });
 });
 
 describe("availableSkillNames", () => {
