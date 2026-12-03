@@ -41,6 +41,7 @@ const DEFAULT_COLLECTION_COMPACT = {
 // card created below can match it.
 const NATIVE_NEEDLE = "zebrafish";
 const NATIVE_PROBE_CARD_NAME = "e2e_search_native_probe";
+const CURATED_PROBE_CARD_NAME = "e2e_search_curated_unverified_probe";
 const NATIVE_PROBE_CARD_BODY: CardCreateInput = {
   name: NATIVE_PROBE_CARD_NAME,
   display: "table",
@@ -114,19 +115,40 @@ describe("search e2e", () => {
     });
   });
 
-  it("--verified finds only verified content, or refuses where the server would ignore the filter", async () => {
+  it("--curated filters curated content, or refuses where the server would ignore it", async () => {
     const configHome = await makeIsolatedConfigHome();
     const search = async () =>
-      runCli({ args: ["search", "Orders", "--verified", "--json"], configHome, env: authEnv() });
+      runCli({ args: ["search", "Orders", "--curated", "--json"], configHome, env: authEnv() });
 
-    if (!serverHas("contentVerification")) {
+    if (!serverHas("curatedSearch")) {
       const result = await search();
       expect(result.exitCode).toBe(2);
       expect(cliErrorCategory(result.stderr)).toBe("capability");
-      expect(cliErrorMessage(result.stderr)).toBe(
-        `This operation requires the 'content_verification' premium feature (not enabled on this server).\n${PREFLIGHT_SKIP_REMEDY}`,
-      );
+      expect(cliErrorMessage(result.stderr)).toContain("This operation requires Metabase v67+");
+      expect(cliErrorMessage(result.stderr)).toContain(PREFLIGHT_SKIP_REMEDY);
       expect(result.stdout).toBe("");
+      return;
+    }
+    if (!serverHas("contentVerification")) {
+      const created = await runCli({
+        args: [
+          "card",
+          "create",
+          "--body",
+          JSON.stringify({ ...NATIVE_PROBE_CARD_BODY, name: CURATED_PROBE_CARD_NAME }),
+          "--json",
+        ],
+        configHome,
+        env: authEnv(),
+      });
+      expect(created.exitCode, created.stderr).toBe(0);
+      const result = await runCli({
+        args: ["search", CURATED_PROBE_CARD_NAME, "--curated", "--json"],
+        configHome,
+        env: authEnv(),
+      });
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(parseJson(result.stdout, SearchListEnvelope).data).toEqual([]);
       return;
     }
     const verified = await runCli({

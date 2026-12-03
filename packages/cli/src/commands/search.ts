@@ -61,10 +61,10 @@ export default defineMetabaseCommand({
       type: "string",
       description: "Restrict to items on a given database id",
     },
-    verified: {
+    curated: {
       type: "boolean",
       description:
-        "Only verified content. Needs the content_verification premium feature, and is refused without it: a server with official_collections alone takes the filter without applying it",
+        "Only curated content: verified items, official collections and qualifying Library content",
     },
     collection: {
       type: "string",
@@ -124,7 +124,7 @@ export default defineMetabaseCommand({
       limit: ctx.range.limit,
       offset: ctx.range.offset,
       table_db_id: tableDbId,
-      verified: args.verified ? true : undefined,
+      curated: args.curated ? true : undefined,
       collection,
       created_by: createdBy,
       search_native_query: args["search-native-query"] ? true : undefined,
