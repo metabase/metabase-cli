@@ -808,6 +808,14 @@ describe("the http-action skill", () => {
     expect(body).not.toContain("No `mb` command runs one");
   });
 
+  it("says what a test prints over --max-bytes, and names no rate limit the service can change", () => {
+    const { body } = content();
+
+    expect(body).toContain("cuts the response body, then the result, to a prefix marked `cut`");
+    expect(body).toContain("rate-limit headers, which a test shows");
+    expect(body).not.toContain("requests an hour");
+  });
+
   it("keeps the import messages in a reference that the body points to", () => {
     const { body, references } = content();
     const message = "`A GET request can't have a body.`";
