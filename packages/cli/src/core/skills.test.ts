@@ -724,6 +724,30 @@ describe("the shipped skills", () => {
   });
 });
 
+describe("the data-app-actions skill's HTTP actions section", () => {
+  const body = (profile: ServerProfile) => {
+    const skill = findSkillByName(loadAllSkills(), "data-app-actions");
+    return readSkillContent(skill, { includeExtras: true, profile }).body;
+  };
+
+  it("teaches the read hooks, failure_when and the graphql body only where HTTP actions exist", () => {
+    const withHttpActions = body(profileAt(66, { "data-apps": true }));
+    for (const text of [
+      "useActionQuery",
+      "useActionInfiniteQuery",
+      "not-cacheable",
+      "failure_when",
+      "type: graphql",
+    ]) {
+      expect(withHttpActions).toContain(text);
+    }
+    const without = body(profileAt(65, { "data-apps": true }));
+    for (const text of ["useActionQuery", "useActionInfiniteQuery", "failure_when", "graphql"]) {
+      expect(without).not.toContain(text);
+    }
+  });
+});
+
 describe("availableSkillNames", () => {
   it('formats the visible skill list as "available: a, b"', () => {
     const skills: SkillInfo[] = [
