@@ -779,6 +779,17 @@ describe("the data-app-testing skill", () => {
   });
 });
 
+describe("the core skill", () => {
+  it("lists the http-action skill only where HTTP actions exist", () => {
+    const skill = findSkillByName(loadAllSkills(), "core");
+    const body = (profile: ServerProfile) =>
+      readSkillContent(skill, { includeExtras: false, profile }).body;
+
+    expect(body(profileAt(66, { "data-apps": true }))).toContain("**`http-action`**");
+    expect(body(profileAt(65, { "data-apps": true }))).not.toContain("**`http-action`**");
+  });
+});
+
 describe("availableSkillNames", () => {
   it('formats the visible skill list as "available: a, b"', () => {
     const skills: SkillInfo[] = [

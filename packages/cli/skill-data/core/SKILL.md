@@ -184,6 +184,9 @@ This file is enough for any single-command task. For anything deeper, load the r
 <!-- requires: dataActionsWithoutModel -->
 - **`data-action`** — writes, as table actions or SQL query actions: enabling, body, parameters, running.
   <!-- /requires -->
+  <!-- requires: dataAppHttpActions -->
+- **`http-action`** - HTTP action files for outside services (Slack, Linear, in-house APIs).
+  <!-- /requires -->
   <!-- requires: remoteSync -->
 - **`git-sync`** — round-tripping content to/from a git remote.
   <!-- /requires -->
@@ -191,9 +194,9 @@ This file is enough for any single-command task. For anything deeper, load the r
 - **`data-app`** — data apps: create, preview, publish (start here).
   <!-- /requires -->
   <!-- requires: dataApps, transforms, library, remoteSync -->
-- **`data-app-migration`** — move an app's own analytics (any stack) into a Metabase data app: probe the code, ask what it can't answer, build the data side, have the data-app skills build the app, prove parity.
+- **`data-app-migration`** - an app's own analytics (any stack) into a data app: probe the code, ask what it can't answer, build the data side, let data-app skills build the app, prove parity.
 <!-- /requires -->
-- **`data-workflow`** — the guided, end-to-end data workflow: investigate raw data, build clean analysis-ready tables, define reusable segments/measures/metrics, answer questions, build dashboards. **Start here when the user states a goal rather than a single verb** — "make sense of my data", "build a data model", "be my data analyst". It detects where the data is and routes to the right stage.
+- **`data-workflow`** - guided end to end, from wherever the data is: investigate raw data, clean analysis-ready tables, reusable segments/measures/metrics, answers, dashboards. Start here for a goal, not one verb: make sense of my data, build a data model, be my data analyst.
 
 If a task spans more than one, load each. `mb skills list` enumerates the skills the profile's server can use, and `mb skills get` prints a skill with the sections that server cannot use left out; `--unfiltered` shows everything.
 
