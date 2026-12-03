@@ -237,7 +237,7 @@ mb transform-test run <id> --profile <n> --json               # exits 1 unless i
 }
 ```
 
-Create and update bodies are closed at every level (the top level is checked before sending; a stray nested key is a 400) — strip `id`, `entity_id`, `creator_id`, `created_at` and `updated_at` from a `get --full` body before sending it back.
+Create and update bodies are closed at every level, checked before sending — strip `id`, `entity_id`, `creator_id`, `created_at` and `updated_at` from a `get --full` body before sending it back.
 
 <!-- /requires -->
 

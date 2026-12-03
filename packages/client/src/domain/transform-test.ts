@@ -85,6 +85,29 @@ export const TransformTestExpectation = z.discriminatedUnion("type", [
 ]);
 export type TransformTestExpectation = z.infer<typeof TransformTestExpectation>;
 
+// The server strips a nested key it does not declare without a word, so a body closes every level
+// the read schemas leave open.
+const TransformTestTableWrite = TransformTestTable.strict();
+const TransformTestColumnWrite = TransformTestColumn.strict();
+
+const TransformTestInputWrite = z.discriminatedUnion("format", [
+  TransformTestSqlInput.extend({ table: TransformTestTableWrite }).strict(),
+  TransformTestRowsInput.extend({
+    table: TransformTestTableWrite,
+    columns: z.array(TransformTestColumnWrite).min(1),
+  }).strict(),
+]);
+
+const TransformTestExpectationWrite = z.discriminatedUnion("type", [
+  z.discriminatedUnion("format", [
+    TransformTestEqualsSqlExpectation.strict(),
+    TransformTestEqualsRowsExpectation.extend({
+      columns: z.array(TransformTestColumnWrite).min(1),
+    }).strict(),
+  ]),
+  TransformTestEmptyExpectation.strict(),
+]);
+
 export const TransformTest = z
   .object({
     id: z.number().int(),
@@ -124,17 +147,18 @@ const TransformTestNowInput = gateInput(
 );
 
 /**
- * The server drops a key its schema does not declare without a word, so a misspelled key would be
- * lost. Refusing it here names the key instead: a body cloned from `get` has to shed `id`,
- * `entity_id`, `creator_id`, `created_at`, `updated_at` and `last_run` before it can be sent back.
+ * The server drops a key its schema does not declare without a word, at any level, so a misspelled
+ * key would be lost. Refusing it here names the key instead: a body cloned from `get` has to shed
+ * `id`, `entity_id`, `creator_id`, `created_at`, `updated_at` and `last_run` before it can be sent
+ * back.
  */
 export const TransformTestCreateInput = z
   .object({
     transform_id: z.number().int().positive(),
     name: z.string().min(1),
     description: z.string().nullable().optional(),
-    inputs: z.array(TransformTestInput),
-    expectations: z.array(TransformTestExpectation),
+    inputs: z.array(TransformTestInputWrite),
+    expectations: z.array(TransformTestExpectationWrite),
     now: TransformTestNowInput,
   })
   .strict();
@@ -146,8 +170,8 @@ export const TransformTestUpdateInput = z
     transform_id: z.number().int().positive().optional(),
     name: z.string().min(1).optional(),
     description: z.string().nullable().optional(),
-    inputs: z.array(TransformTestInput).optional(),
-    expectations: z.array(TransformTestExpectation).optional(),
+    inputs: z.array(TransformTestInputWrite).optional(),
+    expectations: z.array(TransformTestExpectationWrite).optional(),
     now: TransformTestNowInput,
   })
   .strict();
