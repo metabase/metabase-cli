@@ -2438,7 +2438,7 @@ mb git-sync create-branch feat/x --json
 
 ### `mb git-sync add-collection <id>`
 
-Mark a collection as git-synced. The toggle cascades to every descendant by `location` prefix, so flagging a parent flags the whole subtree. Metabase v66 and newer take only a top-level collection that isn't personal, and refuse any other with a 400. Returns `{ success, task_id? }`; `task_id` only appears when the toggle triggers a follow-up task (e.g. a finalization import after switching to read-only mode).
+Mark a collection as git-synced. The toggle cascades to every descendant by `location` prefix, so flagging a parent flags the whole subtree. Metabase v58 exports only flagged top-level collections, each with its subtree, so a flagged collection under an unflagged one stays out of the repo. Metabase v66 and newer take only a top-level collection that isn't personal, and refuse any other with a 400. Returns `{ success, task_id? }`; `task_id` only appears when the toggle triggers a follow-up task (e.g. a finalization import after switching to read-only mode).
 
 ```sh
 mb git-sync add-collection 12

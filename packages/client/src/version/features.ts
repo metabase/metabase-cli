@@ -71,6 +71,8 @@ export const FEATURE_RULES = {
   remoteSyncEveryTransform: { since: 66, tokenFeature: "remote_sync" },
   // Any collection takes the sync flag, cascading to its subtree; the Library syncs once flagged.
   remoteSyncFlagsAnyCollection: { since: 58, until: 65, tokenFeature: "remote_sync" },
+  // An export carries only the flagged top-level collections, each with its subtree.
+  remoteSyncExportsTopLevelCollectionsOnly: { since: 58, until: 58, tokenFeature: "remote_sync" },
   // Only a top-level collection that is not personal takes the flag; the Library always syncs.
   remoteSyncFlagsTopLevelOnly: { since: 66, tokenFeature: "remote_sync" },
   // A write that leaves synced content using unsynced content is refused with 400.

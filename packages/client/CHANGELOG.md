@@ -41,6 +41,7 @@ Notable changes to `@metabase/client`.
 - `gitSync.remote` on a Metabase 66 server whose license lacks remote sync, which answers `remote-sync-enabled` as `null`, throws the `CapabilityError` it throws on any server without remote sync.
 - `gitSync.import` without `expected_branch` refuses an unset or unreadable tracked branch before the request only where `remoteSyncImportRequiresBranchAssertion` holds, on Metabase 63, the one server that rejects an import without the assertion; 64 to 66 check it only when it is given.
 - `remoteSyncMergeNeedsBase` and `remoteSyncMergeFromEmptyBase` say what a server does with no merge base, after a rewritten remote history or on an instance that has never synced. Metabase 63 to 65 end a merge in `conflict`, and answer the export preflight of a never-synced instance with no changes and no casualties. A server from 66 merges against an empty base, keeping an entity found on one side only, so what either side deleted comes back, and its preflight counts everything the remote holds as the remote's change.
+- `remoteSyncExportsTopLevelCollectionsOnly` holds on Metabase 58 alone, which exports only the flagged top-level collections, each with its subtree, so a collection `gitSync.setCollectionSynced` flags under an unflagged one stays out of the repository there; later servers export every flagged collection.
 
 ## 0.4.1
 

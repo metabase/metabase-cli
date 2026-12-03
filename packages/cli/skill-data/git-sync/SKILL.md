@@ -23,7 +23,7 @@ Every transform syncs.
 
 What "push my changes" means depends on where the changes were made. Made **in the instance** (cards edited, transforms created, tables published, metadata written), "push my changes" / "save this to the repo" / "open a PR with these changes" means exporting to a branch (`export`, or a new branch: "Branches") and opening the PR from it, never reconstructing the changes as files. **Repo-first** (content YAML edited in the repo, then imported), plain `git` against the repo is the way, but only in the serialized layout already there: files in paths or formats the serializer doesn't own never apply on import.
 
-This skill covers the import/export workflow. Flag conventions and auth setup live in `core` (`mb skills get core`). To author content YAML by hand: the per-resource clause and settings shapes mirror the API form — query bodies follow the `mbql` skill, `visualization_settings` follow the `visualization` skill — except the portable YAML uses **name-based** references (e.g. `[Sample Database, PUBLIC, ORDERS, TOTAL]`, and entity-ids for cross-entity FKs) where the API form uses numeric ids. For the on-disk folder layout, model new files on what the synced repo already contains.
+Flag conventions and auth setup live in `core` (`mb skills get core`). Hand-authored content YAML mirrors the API form (queries per `mbql`, `visualization_settings` per `visualization`) but references by **name** (`[Sample Database, PUBLIC, ORDERS, TOTAL]`, entity-ids for cross-entity FKs) where the API uses numeric ids; model new files on the synced repo's layout.
 
 ## Precondition: read state before mutating
 
@@ -50,7 +50,7 @@ mb git-sync has-remote-changes  --profile <n> --json   # → {has_changes: bool,
 
 <!-- /requires -->
 
-**Clean up before exporting.** If you've created entities you intend to delete (a failed transform you're going to retry, a card you authored to test a body shape, a draft dashboard) — do the deletes _before_ the first `git-sync export`. Once committed, the cleanup needs a second commit, and the failed entity stays visible in `git log` forever. For transforms, prefer `transform update <id>` over delete + create (see the `transform` skill).
+**Clean up before exporting.** Delete the entities you don't mean to keep (a failed transform you'll retry, a test card, a draft dashboard) _before_ the first `git-sync export`: once committed, the cleanup needs a second commit and the entity stays in `git log`. For transforms, prefer `transform update <id>` over delete + create (`transform` skill).
 
 **One Metabase version per repo.** Instances on different versions syncing one repo rewrite each other's files in their own formats: unsupported, so upgrade them together.
 
@@ -252,7 +252,7 @@ Use `wait` after `import --no-wait` / `export --no-wait`. Use `cancel-task` if a
 
 ## Adding / removing a directory (collection) to sync
 
-The set of directories under sync is governed by which **collections** carry `is_remote_synced: true`. Every collection so flagged serializes to its own folder under `collections/` in the repo; so do the unflagged ones above (a data app's collection can't be flagged). Everything else is local-only. Toggle one collection at a time:
+The set of directories under sync is governed by which **collections** carry `is_remote_synced: true`. Flagged collections serialize, each to its own folder under `collections/` in the repo; so do the unflagged ones above (a data app's collection can't be flagged). Everything else is local-only. Toggle one collection at a time:
 
 ```bash
 mb git-sync add-collection    <collection-id> --profile <n> --json
@@ -268,6 +268,12 @@ Both return `{ success: true }`, plus a `task_id` when the toggle started a foll
 <!-- requires: remoteSyncFlagsAnyCollection -->
 
 `add-collection 4` flips `4` plus every collection nested under it; `remove-collection 4` is the symmetric inverse.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncExportsTopLevelCollectionsOnly -->
+
+An export carries only flagged top-level collections, each with its subtree: a flagged collection under an unflagged one stays out of the repo, so flag its top-level ancestor.
 
 <!-- /requires -->
 
