@@ -88,7 +88,6 @@ export const FEATURE_RULES = {
   transformSourceTablesAsList: { since: 60 },
   transformTargetTableLinkedOnCreate: { since: 61, until: 61 },
   transformJobRunIdIsNumeric: { since: 64 },
-  transformCheckpointReset: { since: 60 },
   fieldDataSensitivity: { since: 64 },
   // From v64 (the latest patches of 64 and 65) `null` for a field's display name, visibility,
   // values setting or JSON unfolding is a 400; earlier servers withdraw the value.
