@@ -79,6 +79,7 @@ function reprobedRecord(probe: ProfileLastProbe): ProfileRecord {
     url: "https://m.example.com",
     apiKey: null,
     oauth: null,
+    worktree: null,
     lastProbe: { ...probe, at: REPROBED_AT, user: { id: 1, name: "Tester", isAdmin: true } },
     lastFailure: null,
   };

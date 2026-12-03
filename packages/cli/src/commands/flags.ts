@@ -76,6 +76,11 @@ export const urlFlag = {
 export const connectionFlags = {
   ...urlFlag,
   apiKey: { type: "string", description: "API key", alias: "api-key" },
+  worktree: {
+    type: "string",
+    description:
+      "Remote-sync worktree to work in: main, or a worktree id (default: the one you checked out, else main)",
+  },
   skipPreflight: {
     type: "boolean",
     description:

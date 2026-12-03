@@ -6,7 +6,9 @@ import {
 } from "@metabase/client/auth/credential";
 import { refreshOAuthCredential } from "@metabase/client/auth/oauth-session";
 import { ConfigError } from "@metabase/client/errors";
+import type { WorktreeChoice } from "@metabase/client/http/transport";
 import { normalizeUrl } from "@metabase/client/url";
+import { z } from "zod";
 
 import { STDIN_ARG } from "../runtime/input";
 import { USER_AGENT } from "./user-agent";
@@ -14,9 +16,10 @@ import {
   DEFAULT_PROFILE,
   readProfileCredential,
   readProfileRecord,
+  resolveRecordCredential,
   writeOAuthProfile,
 } from "./auth/storage";
-import { ENV_API_KEY, ENV_PROFILE, ENV_URL, readEnv } from "./env";
+import { ENV_API_KEY, ENV_PROFILE, ENV_URL, ENV_WORKTREE, readEnv } from "./env";
 
 type ConfigSource = "flag" | "env" | "stored" | "mixed";
 
@@ -24,6 +27,7 @@ export interface ConfigFlags {
   profile?: string;
   url?: string;
   apiKey?: string;
+  worktree?: string;
 }
 
 export interface ResolvedConfig {
@@ -31,6 +35,7 @@ export interface ResolvedConfig {
   credential: Credential;
   profile: string;
   source: ConfigSource;
+  worktree: WorktreeChoice | null;
 }
 
 interface EnvCredentials {
@@ -56,6 +61,46 @@ export function explicitProfileName(profileFlag: string | undefined): string | n
   return profileFlag || readEnv(ENV_PROFILE) || null;
 }
 
+const WorktreeText = z.union([
+  z.literal("main"),
+  z
+    .string()
+    .regex(/^[1-9][0-9]*$/)
+    .transform(Number),
+]);
+
+function parseWorktree(text: string, origin: string): WorktreeChoice {
+  const parsed = WorktreeText.safeParse(text);
+  if (!parsed.success) {
+    throw new ConfigError(
+      `invalid ${origin}: "${text}" (expected main or a positive integer worktree id)`,
+    );
+  }
+  return parsed.data;
+}
+
+export function chosenWorktree(flag: string | undefined): WorktreeChoice | null {
+  if (flag) {
+    return parseWorktree(flag, "--worktree");
+  }
+  const env = readEnv(ENV_WORKTREE);
+  return env ? parseWorktree(env, ENV_WORKTREE) : null;
+}
+
+// The profile's worktree comes last. A worktree id belongs to one server, so it applies only while
+// the command connects to the profile's own URL, whether stored or passed again by flag or env.
+function resolveWorktree(
+  flag: string | undefined,
+  profile: string,
+  stored: string | null,
+): WorktreeChoice | null {
+  const chosen = chosenWorktree(flag);
+  if (chosen !== null || stored === null) {
+    return chosen;
+  }
+  return parseWorktree(stored, `worktree of profile "${profile}"`);
+}
+
 export function readEnvCredentials(): EnvCredentials {
   return {
     url: readEnv(ENV_URL) ?? null,
@@ -78,7 +123,8 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
   const hasUrl = Boolean(flags.url ?? env.url);
   const hasKey = Boolean(flags.apiKey ?? env.apiKey);
 
-  const stored = hasUrl && hasKey ? null : await readProfileCredential(profile);
+  const record = hasUrl && hasKey ? null : await readProfileRecord(profile);
+  const stored = record === null ? null : resolveRecordCredential(record);
 
   const url = resolveUrl(flags.url, env.url, stored?.url);
   const credential = resolveCredential(flags.apiKey, env.apiKey, stored?.credential);
@@ -91,6 +137,9 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
   }
 
   const normalizedUrl = normalizeUrl(url.value);
+  const connectsToRecordUrl = record !== null && normalizeUrl(record.url) === normalizedUrl;
+  const storedWorktree = connectsToRecordUrl ? record.worktree : null;
+  const worktree = resolveWorktree(flags.worktree, profile, storedWorktree);
   // OAuth credentials are always loaded from a stored profile, so stored?.url is the issuer the
   // refresh token is bound to — refresh against that, never a (possibly --url-overridden) request URL.
   assertOAuthUrlMatchesIssuer(credential.credential, stored?.url, normalizedUrl, profile);
@@ -101,6 +150,7 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
     credential: fresh,
     profile,
     source: url.source === credential.source ? url.source : "mixed",
+    worktree,
   };
 }
 

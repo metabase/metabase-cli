@@ -118,6 +118,7 @@ function probedRecord(name: string, url: string): ProfileRecord {
     url,
     apiKey: null,
     oauth: null,
+    worktree: null,
     lastProbe: {
       at: PROBED_AT,
       edition: "oss",
@@ -226,6 +227,7 @@ describe("auth list command", () => {
       url: "https://m.example.com",
       apiKey: null,
       oauth: null,
+      worktree: null,
       lastProbe: null,
       lastFailure: failure,
     });
