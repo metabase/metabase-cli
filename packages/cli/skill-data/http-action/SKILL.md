@@ -203,7 +203,7 @@ jq -n --rawfile query ./.scratch/query.graphql '{query: $query, variables: {firs
 
 401: the query is valid. 400: `errors[0].message` names the problem; fix it and check again. Send no key.
 
-**Cost.** The check proves only that a query is valid. A service can still refuse it for its cost, and Linear counts cost only once a key is sent. Linear refuses a query over 10,000 points and counts nested lists at about twice its documented rules: one query was refused at 40 projects a page and answered at 22. So size each page with the key, in the action's Test tab in Data Studio's HTTP actions section, and set `max` well below the largest page the service answered. Every test is a call against the service's quota.
+**Cost.** The check proves only that a query is valid. A service can still refuse it for its cost, and Linear counts cost only once a key is sent. Linear refuses a query over 10,000 points and counts nested lists at about twice its documented rules: one query was refused at 40 projects a page and answered at 22. So size each page with the key, in the action's Test tab (_Write, import, hand over_), and set `max` well below the largest page the service answered. Every test is a call against the service's quota.
 
 ## What an import refuses
 
@@ -247,7 +247,8 @@ Each call reads one page, and every viewer who opens the app reads every page of
 
    Never set a secret or env value yourself, and never ask for a secret in the chat.
 
-8. For each app that calls it, add its `entity_id` to `allowed_actions` in `data_apps/<slug>/data_app.yaml`, one per line, sorted in byte order (as `LC_ALL=C sort` sorts), then commit, push and import:
+8. Once they are set, ask the user to run the action in its Test tab: its page in Data Studio's HTTP actions section, admins only. No `mb` command runs one. An app sees the error's code and one message (`errors[0].message` for GraphQL), never the raw response. The Test tab shows the whole failure: the request as sent, the raw response's status, headers (Linear's `X-Complexity`) and body (a GraphQL error's `extensions`), secrets masked, and what the app gets. A test always calls the service, cache or not, and a write writes.
+9. For each app that calls it, add its `entity_id` to `allowed_actions` in `data_apps/<slug>/data_app.yaml`, one per line, sorted in byte order (as `LC_ALL=C sort` sorts), then commit, push and import:
 
    ```yaml
    allowed_actions:
