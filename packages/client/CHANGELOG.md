@@ -38,6 +38,7 @@ Notable changes to `@metabase/client`.
 - `collection.update` with a patch that leaves `archived` out keeps the collection's stored state on every server. Where `collectionUpdateAbsentArchivedRestores` holds, through Metabase 65, the server reads the absence as `archived: false`, so the client probes the server afresh, reads the collection and sends its state; 66 keeps the state itself, and refuses `archived: true` on a transforms folder even when it changes nothing.
 - `DocumentCopyInput.name` takes at most 254 characters, the width of the name column, which Metabase 66 also enforces on the request.
 - `ApiKey` carries `scope`, kept in `ApiKeyCompact`: `workspace-manager` for a key a server from Metabase 66 refuses on every endpoint but the workspace manager's, which `apiKey.list` answers there among the others, and `null` for an unscoped key, as every key before 66 is. `apiKeyReader` and `createdApiKeyReader` read the wire, which leaves `scope` out of an unscoped key.
+- `gitSync.remote` on a Metabase 66 server whose license lacks remote sync, which answers `remote-sync-enabled` as `null`, throws the `CapabilityError` it throws on any server without remote sync.
 
 ## 0.4.1
 

@@ -32,7 +32,7 @@ export const SessionSettings = SessionProperties.extend({
   // `null` where the server has neither switch to report, as on a server before 60.1.
   "mcp-enabled?": z.boolean().nullable(),
   "ai-features-enabled?": z.boolean().nullable(),
-  // Absent on OSS and for an anonymous caller; `null` when the license lacks remote sync.
+  // Absent on OSS and for an anonymous caller; `null` from v66 when the license lacks remote sync.
   "remote-sync-enabled": z.boolean().nullable().optional(),
 });
 export type SessionSettings = z.infer<typeof SessionSettings>;

@@ -117,9 +117,10 @@ const BRANCH_UNREADABLE_MESSAGE =
 const BRANCH_UNSET_MESSAGE = "git-sync tracks no branch: the remote-sync-branch setting is unset";
 
 // Every user may read whether a remote is configured, and the sync type; a server without the
-// remote-sync module carries neither key.
+// remote-sync module carries neither key. From v66 a license without remote sync answers the first
+// as null.
 const RemoteSyncStateProperty = RemoteSyncBranchProperty.extend({
-  "remote-sync-enabled": z.boolean().optional(),
+  "remote-sync-enabled": z.boolean().nullable().optional(),
   "remote-sync-type": RemoteSyncState.shape.sync_type.optional(),
 });
 type RemoteSyncStateProperty = z.infer<typeof RemoteSyncStateProperty>;
@@ -680,7 +681,7 @@ export function gitSyncResource(transport: Transport) {
     const tracked = branch(properties);
     const configured = properties["remote-sync-enabled"];
     const syncType = properties["remote-sync-type"];
-    if (configured === undefined || syncType === undefined) {
+    if (configured === undefined || configured === null || syncType === undefined) {
       throw new ConfigError(REMOTE_SYNC_STATE_ABSENT_MESSAGE);
     }
     return { configured, sync_type: syncType, branch: tracked };
