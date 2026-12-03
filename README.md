@@ -319,16 +319,16 @@ mb transform-job delete 1 --yes
 
 ### `mb transform-job run <id>`
 
-Trigger a job manually and return immediately. The job runs every transform carrying one of the job's tags, plus those transforms' dependencies. Metabase 66 and newer refuse with 403 a run of a job that has no tags, or one asked for from a remote-sync worktree other than the default, so a 403 there may mean the job has no tags rather than a missing permission; Metabase 65 and older answer a job without tags as not started.
+Trigger a job manually and return immediately. The job runs every transform carrying one of the job's tags, plus those transforms' dependencies. Metabase 63 and newer skip the dependencies that are already fresh unless `--force-refresh` is given; older servers run every dependency, so the flag changes nothing there. Metabase 66 and newer refuse with 403 a run of a job that has no tags, or one asked for from a remote-sync worktree other than the default, so a 403 there may mean the job has no tags rather than a missing permission. Metabase 64 and 65 answer a job without tags as not started (`started: false`); Metabase 63 and older say only that the run was requested (`started: null`), whatever happened.
 
 ```sh
 mb transform-job run 1
 mb transform-job run 1 --force-refresh --json
 ```
 
-| Flag              | Description                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `--force-refresh` | Re-run the whole plan, including dependency transforms that are already fresh (skipped by default). |
+| Flag              | Description                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `--force-refresh` | Re-run the whole plan, including dependency transforms that are already fresh (skipped by default on Metabase 63 and newer). |
 
 ### `mb transform-job transforms <id>`
 

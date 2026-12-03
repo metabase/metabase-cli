@@ -23,6 +23,9 @@ export const FEATURE_RULES = {
   metadataSync: { since: 66 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },
+  // A run of a job without tags, or asked for from a remote-sync worktree other than the default, is
+  // a 403.
+  transformJobRunNeedsTags: { since: 66 },
   builtInTransformJobsStartInactive: { since: 66 },
   measures: { since: 59 },
   collectionItemMeasures: { since: 61 },
