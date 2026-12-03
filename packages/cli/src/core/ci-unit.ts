@@ -95,7 +95,7 @@ const TRANSFORM_UNREADABLE: CiRefusal = {
 const TEST_RUN_FORBIDDEN: CiRefusal = {
   error_code: "ci.test-run-forbidden",
   message:
-    "Metabase did not let the CI identity run this test: running a test needs write access to it, and a read-only remote-synced instance refuses everyone",
+    "Metabase did not let the CI identity run this test: running a test needs read access to it and to its transform, and on Metabase 66 permission to run the transform's query",
 };
 
 // A request that failed without a refusal. `status` is the HTTP status, or null when no answer came.
