@@ -196,6 +196,7 @@ const {
 - A GraphQL action fails that way on any `errors` in the answer, by default even when `data` came with them, with the first error's message. If the page should show partial data, ask for an action that takes it and returns `errors` in its result.
 - `not-cacheable` means an admin turned the action's cache off after the app was built: see the cache notes above.
 - `too-many-requests` means the viewer passed a limit: see **Limits**.
+- To see the request and the raw response behind an error, an admin runs `mb http-action test <entity_id> --params '<json>'`. It calls the service, secrets masked. Fixing the action is separate work: use skill discovery.
 
 **Templates.** An action can be made from a template Metabase ships, which fills the request and the types: `slack/post_message`, and Linear's `linear/list_projects`, `linear/list_project_updates` and `linear/list_issues`. Each Linear template reads one page, keeps it for 300 seconds, and returns `nodes`, `has_next_page` and `end_cursor`. Any other call is an action with a request of its own. Never invent a template name.
 

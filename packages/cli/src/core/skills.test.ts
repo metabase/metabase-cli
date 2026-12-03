@@ -779,6 +779,44 @@ describe("the data-app-actions skill's HTTP actions section", () => {
       expect(without).not.toContain(text);
     }
   });
+
+  it("points at mb http-action test for a failure's raw response only where HTTP actions exist", () => {
+    const command = "mb http-action test <entity_id>";
+
+    expect(body(profileAt(66, { "data-apps": true }))).toContain(command);
+    expect(body(profileAt(65, { "data-apps": true }))).not.toContain(command);
+  });
+});
+
+describe("the http-action skill", () => {
+  const content = () =>
+    readSkillContent(findSkillByName(loadAllSkills(), "http-action"), {
+      includeExtras: true,
+      profile: profileAt(66, { "data-apps": true }),
+    });
+
+  it("has the agent run each test with mb, the Test tab left as the user's alternative", () => {
+    const { body } = content();
+
+    for (const text of [
+      "mb http-action test --file actions/<name>.yaml",
+      "mb http-action test <entity_id>",
+      "Test tab",
+    ]) {
+      expect(body).toContain(text);
+    }
+    expect(body).not.toContain("No `mb` command runs one");
+  });
+
+  it("keeps the import messages in a reference that the body points to", () => {
+    const { body, references } = content();
+    const message = "`A GET request can't have a body.`";
+
+    expect(references.map((file) => file.path)).toEqual(["references/import-errors.md"]);
+    expect(references[0]?.content).toContain(message);
+    expect(body).toContain("`references/import-errors.md`");
+    expect(body).not.toContain(message);
+  });
 });
 
 describe("the data-app-testing skill", () => {
