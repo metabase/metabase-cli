@@ -83,8 +83,26 @@ Everything else on a field/table (physical `name`, `base_type`, `effective_type`
 **`PUT /api/field/:id` (`mb field update`)**
 `display_name` · `description` · `caveats` · `points_of_interest` · `semantic_type` · `coercion_strategy` · `fk_target_field_id` · `visibility_type` · `has_field_values` · `settings` · `json_unfolding`
 
+<!-- requires: fieldDataSensitivity -->
+
+· `data_sensitivity` — a person's sensitivity label, `null` to withdraw it (`mb field set-sensitivity`)
+
+<!-- /requires -->
+
+<!-- requires: fieldNfcPathWrite -->
+
+· `nfc_path` — the JSON path of an unfolded field
+
+<!-- /requires -->
+
 **`PUT /api/table/:id` (`mb table update`)**
 `display_name` · `description` · `field_order` (`database` / `alphabetical` / `custom` / `smart`) · `entity_type` · `caveats` · `points_of_interest` · `show_in_getting_started` · `owner_user_id` / `owner_email` (ownership) · `data_layer` / `data_authority` / `data_source` (data-governance tiers)
+
+<!-- requires: tableVisibilityType -->
+
+· `visibility_type` — `hidden` / `technical` / `cruft` hides the whole table, `null` shows it again
+
+<!-- /requires -->
 
 <!-- requires: library -->
 

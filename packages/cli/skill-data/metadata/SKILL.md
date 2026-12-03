@@ -30,6 +30,12 @@ This is the whole point of the skill. Each edit below is a key in the `field upd
 
 `table update` carries the table-level equivalents: `display_name`, `description`, `field_order`, and `entity_type`.
 
+<!-- requires: tableVisibilityType -->
+
+A table's `visibility_type` (`hidden`, `technical` or `cruft`) removes the whole table from the query builder and data reference (SQL can still read it): `mb table update <id> --body '{"visibility_type":"hidden"}'` hides a table, `null` shows it again, and `mb table list --visibility-type hidden` lists the tables hidden that way.
+
+<!-- /requires -->
+
 <!-- requires: tableDataLayerTiers -->
 
 A table's `data_layer` says whether it is hidden: `hidden` removes the whole table from the query builder and data reference (SQL can still read it), while `internal` and `final` keep it visible, `final` marking a table published for downstream use. `mb table update <id> --body '{"data_layer":"hidden"}'` hides a table, and `"internal"` or `"final"` shows a table hidden that way again; `mb table list --data-layer hidden` lists every hidden table.
