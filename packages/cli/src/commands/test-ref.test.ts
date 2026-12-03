@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { parseEntityRef, parseTestRef, testRefText } from "./test-ref";
+import { testRefText } from "../core/data-test";
+import { parseEntityRef, parseTestRef } from "./test-ref";
 
 describe("parseEntityRef", () => {
   it("reads the entity under test", () => {
