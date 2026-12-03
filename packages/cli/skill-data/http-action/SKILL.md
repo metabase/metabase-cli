@@ -203,32 +203,18 @@ jq -n --rawfile query ./.scratch/query.graphql '{query: $query, variables: {firs
 
 401: the query is valid. 400: `errors[0].message` names the problem; fix it and check again. Send no key.
 
-**Cost.** The check proves only that a query is valid. A service can still refuse it for its cost, and Linear counts cost only once a key is sent. Linear refuses a query over 10,000 points and counts nested lists at about twice its documented rules: one query was refused at 40 projects a page and answered at 22. So size each page with the key, in the action's Test tab (_Write, import, hand over_), and set `max` well below the largest page the service answered. Every test is a call against the service's quota.
+**Cost.** The check proves only that a query is valid. A service can still refuse it for its cost, and Linear counts cost only once a key is sent. Linear refuses a query over 10,000 points and counts nested lists at about twice its documented rules: one query was refused at 40 projects a page and answered at 22. So size each page with the key: test the action at a page size (_Write, import, hand over_), read what it cost in Linear's `X-Complexity` response header, halve the size after a refusal, and set `max` well below the largest page the service answered. Every test is a call against the service's quota.
 
 ## What an import refuses
 
-A file that breaks a rule fails its import, named: `The HTTP action "<name>" is invalid: <path>: <message>; ...`. The messages are in the Metabase source, `src/metabase/actions/http.clj` and `src/metabase/http_request/render.clj`; each map's fields, in `src/metabase/actions/schema.clj` and `src/metabase/http_request/schema.clj`. The ones you can meet:
-
-- `must start with a letter and hold only letters, digits and underscores` (a name or slug)
-- `An HTTP action named <name> already exists.`
-- `These placeholders aren't declared in secrets: {{secrets.<name>}}.` (or `parameters`, `env`); `Unknown placeholder {{user.name}}.`
-- `Each parameter needs its own slug: <slug>.`; `A hidden parameter needs a default.`
-- `The scheme and host of the URL must be literal or come from env values.`; `The URL must be an http or https URL with a host.`
-- `A GET request can't have a body.`; `Header names can't differ only in case: <names>.`; `The URL's query string already has <name>.`
-- `The query is sent as written, so it can't hold {{params.<slug>}}. Pass values as $name through variables.`
-- `Invalid template "<text>": Invalid query: found '[[' or '{{' with no matching ']]' or '}}'` (a lone `{{` or `[[`), and `... [[...]] clauses must contain at least one '{{...}}' clause.`
-- `A request that sends {{request.id}}, an idempotency key, can't cache its result.`; `A PUT request writes, so it can't cache its result.`; `A GraphQL mutation or subscription can't cache its result. Rename anything else named so.`
-- `Only a template uses {{config.*}} placeholders.`; `An HTTP action computes its parameters from its definition.` (top-level `parameters`)
-- Template actions: `max can only lower the template's 50.` (and `min can only raise`, `max_length can only lower`, `values can only keep some of the template's`), `The template requires this parameter.`, `The template hides this parameter, which fixes its value.`, `The template has no parameter <slug>.` (or `config entry`), `The provider has no secret slot <slot>.` (or `env slot`), `This config entry needs a value.`, `ttl_seconds can only lower the template's 300.`, `The template doesn't cache its result, so an action that uses it can't.`
-
-An unknown template is the exception: the action imports, broken until the template exists.
+A file that breaks a rule fails its import, named: `The HTTP action "<name>" is invalid: <path>: <message>; ...`. `mb http-action test --file` answers with the same messages before an import, without checking the name, and also refuses an unknown template, which an import takes as broken until the template exists. Every message you can meet: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
 
 ## Paged reads
 
 Each call reads one page, and every viewer who opens the app reads every page of each source it shows. Each viewer may make 60 calls a minute that reach the service and 120 HTTP-action calls a minute, cached answers included. Past either, a call gets 429 `too-many-requests` with `Retry-After`. The service has its own limit, usually per key and so shared by every viewer (Linear: 2,500 requests an hour), and its 429 reaches the app the same way. So a full load must stay well under those:
 
 - **Filter on the server**: pass the template's filters (`status_type`, `project_id`, `project_status_type`), or write the filter into your own query. Never read everything for the app to filter.
-- **Take the largest page the service allows**, under 1 MB and its cost limit (_GraphQL_): `first` up to 50 for Linear projects and updates, 250 for issues.
+- **Take the largest page the service allows**, under 1 MB and its cost limit, which a test finds (_GraphQL_): `first` up to 50 for Linear projects and updates, 250 for issues.
 - **Count the calls**: rows divided by page size, for each source a page reads. A workspace's 40,000 Linear issues are 160 calls of 250; filter them by project. More than about 40 pages per load is a design smell: filter harder, read fewer fields, or move the data to the warehouse.
 - **Paging backwards** (`last`, `before`): check that pages don't overlap. Linear returns a `last` page in reverse, so `before` is the page's `endCursor` (its last node's cursor), not `startCursor`.
 - **Cache every read**, so a second load within the TTL costs the service nothing.
@@ -237,7 +223,7 @@ Each call reads one page, and every viewer who opens the app reads every page of
 
 1. Look in `actions/*.yaml` for an action that already makes the call.
 2. Mint the ID with `mb nano-id` and write `actions/<name in lowercase>.yaml`.
-3. Optionally, check a GraphQL query without a key (_GraphQL_).
+3. Optionally, check a GraphQL query without a key (_GraphQL_). Then check the file before an import: `mb http-action test --file actions/<name>.yaml --params '<json>' --profile <name>` answers a broken file with the import's messages (_What an import refuses_). A file that passes is sent to the service: it needs its secrets set (step 7), and a write writes (step 8).
 4. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
 5. Commit the file to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import with its message: fix it, commit, push, import again.
 6. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` shows the definition and its `status`: `ok`, `needs-setup` with the names not set yet, or `broken`.
@@ -248,7 +234,7 @@ Each call reads one page, and every viewer who opens the app reads every page of
 
    Never set a secret or env value yourself, and never ask for a secret in the chat.
 
-8. Once they are set, ask the user to run the action in its Test tab: its page in Data Studio's HTTP actions section, admins only. No `mb` command runs one. An app sees the error's code and one message (`errors[0].message` for GraphQL), never the raw response. The Test tab shows the whole failure: the request as sent, the raw response's status, headers (Linear's `X-Complexity`) and body (a GraphQL error's `extensions`), secrets masked, and what the app gets. A test always calls the service, cache or not, and a write writes.
+8. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>`, with `--` before an ID that starts with `-`. The user can run it instead in its Test tab, on its page in Data Studio's HTTP actions section. An app sees the error's code and one message (`errors[0].message` for GraphQL), never the raw response. A test shows the whole failure, secrets masked: the request as sent, the response's status and headers (Linear's `X-Complexity`), and what the app gets; `--json --max-bytes 0` adds the bodies (a GraphQL error's `extensions`). A test always calls the service, cache or not, and a write writes: test a write only when the user agrees, with values they chose.
 9. For each app that calls it, add its `entity_id` to `allowed_actions` in `data_apps/<slug>/data_app.yaml`, one per line, sorted in byte order (as `LC_ALL=C sort` sorts), then commit, push and import:
 
    ```yaml
