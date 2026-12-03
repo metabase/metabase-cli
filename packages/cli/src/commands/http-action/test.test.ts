@@ -135,6 +135,8 @@ const PrintedHeads = z.object({
   response: z.object({ body: z.object({ head: z.string() }) }),
 });
 
+const PrintedResultHead = PrintedHeads.extend({ result: z.object({ head: z.string() }) });
+
 function cutMarker(bytes: number, head: unknown = expect.any(String)) {
   return { cut: { reason: "max_bytes", bytes, remedy: CUT_REMEDY }, head };
 }
@@ -436,16 +438,23 @@ describe("http-action test", () => {
       expect(result.exitCode).toBe(1);
     });
 
-    it("cuts the result after the response body, and keeps a request body that fits", async () => {
-      const resultBytes = JSON.stringify(BIG_RESULT).length;
+    it("cuts the result after the response body, gives both the same share, and keeps a request body that fits", async () => {
+      const resultText = JSON.stringify(BIG_RESULT);
+      const resultBytes = resultText.length;
 
       const result = await run(["132"], [jsonResponse(OVERSIZED_ANSWERED_RUN)], "json");
 
       expect(parseJson(result.stdout, z.unknown(), { source: "stdout" })).toEqual({
         request: OVERSIZED_ANSWERED_RUN.request,
-        response: { ...OVERSIZED_ANSWERED_RUN.response, body: cutMarker(BIG_BODY.length, "") },
+        response: { ...OVERSIZED_ANSWERED_RUN.response, body: cutMarker(BIG_BODY.length) },
         result: cutMarker(resultBytes),
       });
+      const printed = parseJson(result.stdout, PrintedResultHead, { source: "stdout" });
+      const bodyHead = printed.response.body.head;
+      expect(bodyHead.length).toBeGreaterThan(0);
+      expect(BIG_BODY.startsWith(bodyHead)).toBe(true);
+      expect(resultText.startsWith(printed.result.head)).toBe(true);
+      expect(printed.result.head.length).toBe(bodyHead.length);
       expect(Buffer.byteLength(result.stdout)).toBeLessThanOrEqual(DEFAULT_MAX_BYTES);
       expect(result.stderr).toBe(
         `${NEWER_NOTICE}cut response.body (${BIG_BODY.length} bytes), result (${resultBytes} bytes) to fit --max-bytes ${DEFAULT_MAX_BYTES}; ${CUT_REMEDY}\n`,
