@@ -15,7 +15,7 @@ An action is content of the instance: a YAML file in the synced repository, impo
 
 - The app must reach a service outside Metabase: send something to it, or read data that must be minutes old at most.
 - A write to a database Metabase connects to is a data action instead. Data that can be an hour old belongs in the warehouse, synced there and read with a query. For both, use skill discovery.
-- **One action serves every app.** It belongs to the instance, and every app that calls it lists its entity ID. Look in `actions/*.yaml` for an action that already makes the call, and reuse it. Never write a copy for a second app.
+- **One action serves every app.** It belongs to the instance, and every app that calls it lists its entity ID. Reuse one that already makes the call; never write a copy for a second app.
 - Use a template when one fits: the file is short, and the template gets Metabase's fixes. Write a request of its own when none fits, or for a call shaped to one app.
 
 ## The file
@@ -38,7 +38,7 @@ serdes/meta:
 - `name` starts with a letter and holds only letters, digits and underscores. It is unique on the instance, ignoring case, and is the action's key in each app's generated schema: write it in camelCase.
 - `type` is `http_action` or `http_action_provider`, and the file holds only the map of that name.
 - No `collection_id`, `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`: Metabase computes the parameters from the definition.
-- An export names the file after `name` in lowercase (`postsupportmessage.yaml`). Name it so, and the file stays where an export leaves it.
+- An export names the file after `name` in lowercase (`postsupportmessage.yaml`). Name it so, and an export leaves it in place.
 
 ## From a template (`http_action_provider`)
 
@@ -190,7 +190,7 @@ response:
 - An optional parameter with no value drops its variable, and GraphQL then leaves out the argument or input field that reads it: `filter: { project: { id: { eq: $projectId } } }` filters nothing without a `project_id`.
 - By default a response with `errors` fails, partial `data` included, with `errors[0].message` as the message. To take partial data, set `failure_when: [{ path: data.projects, absent: true }]` (the query's root field) and add `errors: { path: errors, type: json }` to `result`. An action's own `failure_when` replaces the default, so list `{ path: errors }` in it beside other conditions.
 
-**Check a query without a key** (optional). A service that checks a query before the key tells you whether it is valid with no credentials. Linear answers 400 for an invalid query and 401 for a valid one:
+**Check a query without a key** (optional). A service that checks a query before the key says whether it is valid. Linear answers 400 for an invalid query and 401 for a valid one:
 
 ```bash
 mkdir -p ./.scratch
@@ -230,6 +230,7 @@ Each call reads one page, and every viewer who opens the app reads every page of
 - **Filter on the server**: pass the template's filters (`status_type`, `project_id`, `project_status_type`), or write the filter into your own query. Never read everything for the app to filter.
 - **Take the largest page the service allows**, under 1 MB and its cost limit (_GraphQL_): `first` up to 50 for Linear projects and updates, 250 for issues.
 - **Count the calls**: rows divided by page size, for each source a page reads. A workspace's 40,000 Linear issues are 160 calls of 250; filter them by project. More than about 40 pages per load is a design smell: filter harder, read fewer fields, or move the data to the warehouse.
+- **Paging backwards** (`last`, `before`): check that pages don't overlap. Linear returns a `last` page in reverse, so `before` is the page's `endCursor` (its last node's cursor), not `startCursor`.
 - **Cache every read**, so a second load within the TTL costs the service nothing.
 
 ## Write, import, hand over
