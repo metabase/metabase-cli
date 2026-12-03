@@ -198,7 +198,23 @@ mb transform-test run <id> --profile <n> --json               # exits 1 unless i
 
 **`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per warehouse: MySQL casts to `SIGNED` and reports `BIGINT`; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is warehouse-specific — don't copy a `database_type` out of a run result into a `cast_type`, and don't expect one body to run everywhere.
 
-**`expectations`** — `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold exactly. `equals` compares the rows as a multiset over the declared columns only, so an output column it does not declare is never checked. An `equals` without a `format` is refused, and one with `format: "sql"` is saved but reports `error` on every run, so its test can never pass.
+**`expectations`** — `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold exactly. `equals` compares the rows as a multiset over the declared columns only, so an output column it does not declare is never checked. An `equals` without a `format` is refused.
+
+<!-- /requires -->
+
+<!-- requires: transformTests, transformTestEqualsSql -->
+
+An `equals` may instead carry `format: "sql"` and a `sql`: the output must hold exactly the rows that query returns, over the columns it returns, matched to output columns by name.
+
+<!-- /requires -->
+
+<!-- requires: transformTests, transformTestEqualsRowsOnly -->
+
+An `equals` with `format: "sql"` is saved but reports `error` on every run, so its test can never pass.
+
+<!-- /requires -->
+
+<!-- requires: transformTests -->
 
 **Expectation SQL may only name the transform's target table and its declared input tables.** Those are rewritten to the run's temp tables; any other table is refused with `transform-test.unremapped-reference` (400), at `create`/`update` as well as `run`. A column qualified by its table name (`people.id`) is refused the same way, in expectation SQL and in the transform's own SQL alike: qualify by an alias (`FROM people p … p.id`) or leave the column bare — for the transform's SQL that means editing the transform. Expectation names are unique within a test (refused with "expectation names must be unique within a test"), and every `rows` row carries exactly its declared columns (refused naming the missing or undeclared columns).
 

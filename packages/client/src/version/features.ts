@@ -101,6 +101,10 @@ export const FEATURE_RULES = {
   transformTests: { since: 65, tokenFeature: "transforms-testing" },
   // A transform test may pin the moment its transform reads as the current time.
   transformTestNow: { since: 66 },
+  // An `equals` expectation in `format: "sql"` is saved and reports `error` on every run.
+  transformTestEqualsRowsOnly: { since: 58, until: 65 },
+  // An `equals` expectation may give its rows as a query, `format: "sql"`.
+  transformTestEqualsSql: { since: 66 },
   libraryChildrenCarryType: { since: 62 },
   collectionItemsTotalOnEmptyPage: { since: 64 },
   // From v66 a collection update without `archived` keeps the stored state instead of restoring it.
