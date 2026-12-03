@@ -23,6 +23,7 @@ import {
   setupTempConfigHome,
   type TempConfigHome,
 } from "../../core/auth/temp-config-home";
+import { DEFAULT_MAX_BYTES } from "../../output/types";
 
 const hoisted = vi.hoisted(() => ({
   store: new Map<string, string>(),
@@ -95,6 +96,48 @@ const UNSENT_RUN = {
   request: { method: "GET", url: "http://10.0.0.5/health", headers: {}, body: null },
   error: { message: "The host may not be reached.", "error-code": "host-not-allowed" },
 };
+
+const BIG_NODES = Array.from({ length: 3000 }, (_, index) => ({
+  id: `t${index}`,
+  name: `Team ${index}`,
+}));
+const BIG_BODY = JSON.stringify({ data: { teams: { nodes: BIG_NODES } } });
+const BIG_RESULT = { nodes: BIG_NODES, has_next_page: false };
+const CUT_REMEDY = "--max-bytes 0 prints all of it";
+
+const OVERSIZED_REJECTED_RUN = {
+  request: ANSWERED_RUN.request,
+  response: {
+    status: 200,
+    headers: { "content-type": "application/json", "x-complexity": "12000" },
+    body: BIG_BODY,
+    truncated: false,
+  },
+  error: REJECTED_RUN.error,
+};
+
+const OVERSIZED_ANSWERED_RUN = {
+  request: ANSWERED_RUN.request,
+  response: { ...ANSWERED_RUN.response, body: BIG_BODY },
+  result: BIG_RESULT,
+};
+
+const FAILED_ENVELOPE = JSON.stringify({
+  ok: false,
+  error: {
+    category: "failed",
+    message: "HTTP action test failed with upstream-rejected",
+    exitCode: 1,
+  },
+});
+
+const PrintedHeads = z.object({
+  response: z.object({ body: z.object({ head: z.string() }) }),
+});
+
+function cutMarker(bytes: number, head: unknown = expect.any(String)) {
+  return { cut: { reason: "max_bytes", bytes, remedy: CUT_REMEDY }, head };
+}
 
 const DRAFT_FILE = `name: linearProjects
 description: A page of projects
@@ -373,5 +416,73 @@ describe("http-action test", () => {
     );
     expect(result.exitCode).toBe(1);
     expect(result.urls).toEqual([]);
+  });
+
+  describe("over --max-bytes", () => {
+    it("cuts the response body to a marked prefix, keeping the status, the headers and the error", async () => {
+      const result = await run(["132"], [jsonResponse(OVERSIZED_REJECTED_RUN)], "json");
+
+      expect(parseJson(result.stdout, z.unknown(), { source: "stdout" })).toEqual({
+        ...OVERSIZED_REJECTED_RUN,
+        response: { ...OVERSIZED_REJECTED_RUN.response, body: cutMarker(BIG_BODY.length) },
+      });
+      const { head } = parseJson(result.stdout, PrintedHeads, { source: "stdout" }).response.body;
+      expect(head.length).toBeGreaterThan(0);
+      expect(BIG_BODY.startsWith(head)).toBe(true);
+      expect(Buffer.byteLength(result.stdout)).toBeLessThanOrEqual(DEFAULT_MAX_BYTES);
+      expect(result.stderr).toBe(
+        `${NEWER_NOTICE}cut response.body (${BIG_BODY.length} bytes) to fit --max-bytes ${DEFAULT_MAX_BYTES}; ${CUT_REMEDY}\n${FAILED_ENVELOPE}\n`,
+      );
+      expect(result.exitCode).toBe(1);
+    });
+
+    it("cuts the result after the response body, and keeps a request body that fits", async () => {
+      const resultBytes = JSON.stringify(BIG_RESULT).length;
+
+      const result = await run(["132"], [jsonResponse(OVERSIZED_ANSWERED_RUN)], "json");
+
+      expect(parseJson(result.stdout, z.unknown(), { source: "stdout" })).toEqual({
+        request: OVERSIZED_ANSWERED_RUN.request,
+        response: { ...OVERSIZED_ANSWERED_RUN.response, body: cutMarker(BIG_BODY.length, "") },
+        result: cutMarker(resultBytes),
+      });
+      expect(Buffer.byteLength(result.stdout)).toBeLessThanOrEqual(DEFAULT_MAX_BYTES);
+      expect(result.stderr).toBe(
+        `${NEWER_NOTICE}cut response.body (${BIG_BODY.length} bytes), result (${resultBytes} bytes) to fit --max-bytes ${DEFAULT_MAX_BYTES}; ${CUT_REMEDY}\n`,
+      );
+      expect(result.exitCode).toBe(0);
+    });
+
+    it("prints the status, the headers and the error even when nothing else fits", async () => {
+      const result = await run(
+        ["132", "--max-bytes", "200"],
+        [jsonResponse(OVERSIZED_REJECTED_RUN)],
+        "json",
+      );
+
+      expect(parseJson(result.stdout, z.unknown(), { source: "stdout" })).toEqual({
+        request: {
+          ...OVERSIZED_REJECTED_RUN.request,
+          body: cutMarker(OVERSIZED_REJECTED_RUN.request.body.length, ""),
+        },
+        response: { ...OVERSIZED_REJECTED_RUN.response, body: cutMarker(BIG_BODY.length, "") },
+        error: OVERSIZED_REJECTED_RUN.error,
+      });
+      expect(result.exitCode).toBe(1);
+    });
+
+    it("prints everything with --max-bytes 0", async () => {
+      const result = await run(
+        ["132", "--max-bytes", "0"],
+        [jsonResponse(OVERSIZED_ANSWERED_RUN)],
+        "json",
+      );
+
+      expect(parseJson(result.stdout, z.unknown(), { source: "stdout" })).toEqual(
+        OVERSIZED_ANSWERED_RUN,
+      );
+      expect(result.stderr).toBe(NEWER_NOTICE);
+      expect(result.exitCode).toBe(0);
+    });
   });
 });
