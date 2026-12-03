@@ -362,7 +362,7 @@ describe.skipIf(cardTestsSkipReason !== null)("test e2e on a server with card te
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseJson(result.stdout, FullCardTestListEnvelope)).toEqual({
-      data: [{ test_type: "card", target_id: SEEDED.ordersCardId, ...test }],
+      data: [{ test_type: "card", target_id: SEEDED.ordersCardId, ...test, last_run: null }],
       returned: 1,
       offset: 0,
       total: 1,
