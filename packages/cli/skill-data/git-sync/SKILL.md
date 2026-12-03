@@ -289,7 +289,7 @@ Only a top-level collection that isn't personal can be toggled (400 `Only top-le
 mb setting set remote-sync-type '"read-write"' --profile <n>
 ```
 
-(`setting set` parses the value as strict JSON — mind the inner double quotes; see `core`.) Switch back to `read-only` only once `mb git-sync dirty` is empty (export first), or with the user's explicit go-ahead to lose what it lists.
+Switch back to `read-only` only once `mb git-sync dirty` is empty (export first), or with the user's explicit go-ahead to lose what it lists.
 
 <!-- requires: remoteSyncReadOnlyForcesImport -->
 
@@ -368,7 +368,7 @@ The Library always syncs. An empty `git-sync dirty` after publishing tables and 
 - Don't turn instance-side changes into hand-written repo files (see the top of this skill): files pushed behind Metabase's back race its own sync tasks.
 - Don't conclude from an empty `dirty` list that a change type isn't tracked. `dirty` covers only _eligible_ objects; the usual cause is scope (the collection isn't flagged — see "Published table metadata"), not capability. Check `synced_collections` in `status` before concluding.
 - Don't run `git-sync import --force` or `git-sync export --force` without explicit user confirmation. Both are lossy — `--force` import discards instance-side work, `--force` export overwrites the remote branch.
-- Don't drive `git-sync` against a Metabase instance that doesn't have remote-sync configured — import, export, has-remote-changes and export-preflight answer 400 `Remote sync is not configured.` or `Remote sync isn't set up.` To check: `mb git-sync status --profile <n> --json` succeeds and reports `remote_configured: false`.
+- Don't drive `git-sync` against an instance without remote sync configured (`mb git-sync status --profile <n> --json` reports `remote_configured: false`). Import, export, has-remote-changes and export-preflight then fail, refused by the CLI (`git-sync tracks no branch`) or answered 400 by the server (`Remote sync is not configured.` or `Remote sync isn't set up.`).
 - Don't leave direct writes (`card create`, `transform create`) unexported: follow them with `git-sync export -m "..."` so the instance and repo don't drift.
 - Don't retry a refusal or failed export that names unsynced content unchanged: bring what it lists into sync first (see "Moving content into or out of a synced collection").
 - Don't reach for `mb setting set` to mark a collection as remote-synced: use `add-collection` / `remove-collection` (above).
