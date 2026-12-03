@@ -203,6 +203,8 @@ jq -n --rawfile query ./.scratch/query.graphql '{query: $query, variables: {firs
 
 401: the query is valid. 400: `errors[0].message` names the problem; fix it and check again. Send no key.
 
+**Cost.** The check proves only that a query is valid. A service can still refuse it for its cost, and Linear counts cost only once a key is sent. Linear refuses a query over 10,000 points and counts nested lists at about twice its documented rules: one query was refused at 40 projects a page and answered at 22. So size each page with the key, in the action's Test tab in Data Studio's HTTP actions section, and set `max` well below the largest page the service answered. Every test is a call against the service's quota.
+
 ## What an import refuses
 
 A file that breaks a rule fails its import, named: `The HTTP action "<name>" is invalid: <path>: <message>; ...`. The messages are in the Metabase source, `src/metabase/actions/http.clj` and `src/metabase/http_request/render.clj`; each map's fields, in `src/metabase/actions/schema.clj` and `src/metabase/http_request/schema.clj`. The ones you can meet:
@@ -226,7 +228,7 @@ An unknown template is the exception: the action imports, broken until the templ
 Each call reads one page, and every viewer who opens the app reads every page of each source it shows. Each viewer may make 60 calls a minute that reach the service and 120 HTTP-action calls a minute, cached answers included. Past either, a call gets 429 `too-many-requests` with `Retry-After`. The service has its own limit, usually per key and so shared by every viewer (Linear: 2,500 requests an hour), and its 429 reaches the app the same way. So a full load must stay well under those:
 
 - **Filter on the server**: pass the template's filters (`status_type`, `project_id`, `project_status_type`), or write the filter into your own query. Never read everything for the app to filter.
-- **Take the largest page the response allows**, under 1 MB: `first` up to 50 for Linear projects and updates, 250 for issues.
+- **Take the largest page the service allows**, under 1 MB and its cost limit (_GraphQL_): `first` up to 50 for Linear projects and updates, 250 for issues.
 - **Count the calls**: rows divided by page size, for each source a page reads. A workspace's 40,000 Linear issues are 160 calls of 250; filter them by project. More than about 40 pages per load is a design smell: filter harder, read fewer fields, or move the data to the warehouse.
 - **Cache every read**, so a second load within the TTL costs the service nothing.
 
