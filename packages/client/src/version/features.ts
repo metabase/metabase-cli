@@ -8,7 +8,7 @@ import { KNOWN_RANGE } from "./known-range";
 // version it arrived in, so a rule reads the same after the majors around it leave the window.
 // The table is the one place a server behaviour is pinned to a generation, so it also holds rules
 // only the e2e suite branches on (`invalidMbqlIsBadRequest`, `collectionItemsTotalOnEmptyPage`,
-// `transformTargetTableLinkedOnCreate`, `libraryDashboards`, `builtInTransformJobsStartInactive`); a rule with no reader in
+// `transformTargetTableLinkedOnCreate`, `libraryDashboards`, `libraryCreatedSynced`, `builtInTransformJobsStartInactive`); a rule with no reader in
 // `resources/` is not an orphan.
 export interface FeatureRule {
   readonly since: number;
@@ -35,6 +35,9 @@ export const FEATURE_RULES = {
   tableFromDefinition: { since: 64 },
   library: { since: 59, tokenFeature: "library" },
   libraryDashboards: { since: 65 },
+  // The Library and its sections are created flagged for remote sync, so a read-only instance with
+  // a remote configured refuses writes into them.
+  libraryCreatedSynced: { since: 66, tokenFeature: "library" },
   tablePublishTargetCollection: { since: 62 },
   tablePublishedByCollection: { since: 66 },
   remoteSync: { since: 58, tokenFeature: "remote_sync" },
