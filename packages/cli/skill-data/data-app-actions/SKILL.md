@@ -123,7 +123,7 @@ An **HTTP action** calls an outside service, such as posting a message to Slack,
 
 **Use one.**
 
-1. The action must exist on the dev instance first. If it doesn't, ask the user to create it in Data Studio or import it; its types come from the instance, never from a local YAML file.
+1. The action must exist on the dev instance first: its types come from the instance, never from a local YAML file. A missing action is data-engineering work, found through skill discovery. The app builder doesn't write action files.
 2. List its entity ID (the `entity_id` of its `actions/*.yaml` in the synced repository; if the user created it in Data Studio, ask them for it or export the repository) under `allowed_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
 
    ```yaml
@@ -146,6 +146,7 @@ await execute({ channel: "#ops", text: "Order 42 shipped" });
 - `execute`'s keys are the action's parameter slugs: a required parameter is a required key, the rest are optional, and each is typed from its `jsType` or its `values`. `result` holds the fields the action reads from the service's response, each optional, `null` before the first call.
 - A form is the same as for a table action: `isExecuting` disables the submit, `error` is shown as it comes, and `reset()` clears both. The SDK sends one request ID per submission, so a double click or a retry after a network error isn't sent twice as a new request; only pass your own `execute(params, { requestId })` to resubmit after a reload.
 - **Errors.** Show `error.data.message` as it comes, in a `white-space: pre-wrap` element, with `error.data.errors?.[slug]` beside its field. `error.data.errorCode` names the failure (`invalid-parameters`, `upstream-rejected`, `upstream-unavailable`, `upstream-timeout`, `too-many-requests`, `not-allowed`, `not-configured`, `not-cacheable`) and `error.data.upstreamStatus` is the status the service answered with, when it did. Branch on `errorCode` to decide what to offer (retry on `upstream-unavailable` or `upstream-timeout`, a fix of the input on `invalid-parameters`), never on the message text.
+- **Limits.** Each viewer may make 120 HTTP-action calls a minute, cached answers included, and 60 that reach the service. Past either, or when the service itself asks to slow down, the call fails with `errorCode` `too-many-requests` and `error.retryAfter`, the seconds to wait. Show the message and leave the next call to the viewer: never retry a 429 in a loop. A page that calls an action per row runs out.
 - **A failure on a success status.** An action can declare `response.failure_when`, conditions that turn a 200 into an error. Slack's `ok: false` is one (the built-in `post_message` has it), and so is a GraphQL `errors` list. It arrives as `upstream-rejected` with `upstreamStatus` 200 and the service's message, so the app shows `error.data.message` as for any rejection, and a failed Slack post throws instead of returning `result.ok === false`. Nothing in the error says which condition matched.
 - A `not-configured` or `not-allowed` failure is the instance's to fix (a secret not set, the action missing from `allowed_actions`): tell the user, don't work around it in the app.
 - Refresh as for any write only when the call changed data the app reads; most HTTP actions don't.
@@ -154,7 +155,7 @@ await execute({ channel: "#ops", text: "Order 42 shipped" });
 
 ```tsx
 import { useActionInfiniteQuery, useActionQuery } from "@metabase/embedding-sdk-react/data-app";
-import { listProjects, projectDetail } from "./metabase.schema";
+import { listProjects, projectDetail } from "./metabase.schema"; // listProjects uses linear/list_projects
 
 // One read. `enabled: false` holds it back until the parameters are known.
 const { data, error, isLoading, isFetching, fetchedAt, refetch } = useActionQuery(
@@ -170,19 +171,21 @@ const {
   fetchNextPage,
   isFetching: isPaging,
 } = useActionInfiniteQuery(listProjects, {
-  params: { first: 50 },
+  params: { first: 50, status_type: "started" },
   getNextParams: (lastPage) =>
-    lastPage.nextCursor ? { first: 50, after: lastPage.nextCursor } : null,
+    lastPage.has_next_page
+      ? { first: 50, status_type: "started", after: lastPage.end_cursor }
+      : null,
 });
 ```
 
+- Pass the action's filters in `params`, here `status_type`, so the service returns only the rows the page shows: every page is a call against the viewer's limits. The Linear templates also filter by `project_id` and `project_status_type`, one value each.
 - `data` (or each entry of `pages`) is the action's `result`, `null` before the first read. It stays while a read replaces it. `isLoading` is the first read only, `isFetching` any read.
 - Show "as of" from `fetchedAt` (a `Date`, or `null`), the oldest page's with `useActionInfiniteQuery`, since the server reuses results too. A Refresh button calls `refetch()`. That respects the server's cache, so it can return the same result; only a superuser's `refetch({ fresh: true })` skips it, and it is ignored for anyone else.
 - With identity signing (`sign_identity`) the cache is per person. Otherwise viewers share one entry.
 - There is no read-your-writes. A viewer's own change made through a write action may show in a read only after the TTL, so say so where it matters ("Updates can take up to 5 minutes to show").
 - With `useActionInfiniteQuery`, a later page can be older than the first, so an item that moved can show twice or not at all until the TTL ends. Dedupe by id when that matters.
 - If an admin turns the action's cache off, a read hook gets `error.data.errorCode` `not-cacheable` until the app is rebuilt: regenerate the schema and call the action with `useAction` from an event handler. An app that must stay nearly fresh asks the admin for `ttl_seconds: 1` instead.
-- Calls are limited to 120 a minute per person, and 60 a minute that reach the service, so a page that reads per row runs out. Past either, `error.data.errorCode` is `too-many-requests`, with `error.retryAfter` seconds to wait when the service said so. Show the message and leave the next call to the viewer; never retry in a loop.
 - Test a read with `mockDataAppAction(definition, result)`; `result` can be a function of the parameters, which is how a test serves one page per cursor: `mockDataAppAction(listProjects, ({ after }) => (after === undefined ? firstPage : lastPage))`. `mockDataAppActionError(definition, { status: 429, errorCode: "too-many-requests", retryAfter: 30 })` checks the error state.
 
 **Request and response formats.** An admin or the synced YAML sets these. Write none of them in the app; know them to read the errors and to ask for the right definition.
@@ -200,7 +203,7 @@ const {
 
 - In any other template text, a literal `{{`, `}}`, `[[` or `]]` is written with a backslash: `\{{` reads as the text `{{`. In YAML, a single-quoted or block scalar keeps the backslash (`text: 'Use \{{name}} as is'`); a double-quoted one needs `\\{{`. A lone `}}` needs none.
 
-**Templates.** An admin can create an action from a shipped template, which fills the request and the types. The shipped catalog is Slack only: `slack/post_message`. For anything else the admin defines the request by hand. Never invent a template name.
+**Templates.** An action can be made from a template Metabase ships, which fills the request and the types: `slack/post_message`, and Linear's `linear/list_projects`, `linear/list_project_updates` and `linear/list_issues`. Each Linear template reads one page, keeps it for 300 seconds, and returns `nodes`, `has_next_page` and `end_cursor`. Any other call is an action with a request of its own. Never invent a template name.
 
 <!-- /requires -->
 
