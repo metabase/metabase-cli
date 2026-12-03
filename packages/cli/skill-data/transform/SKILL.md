@@ -257,6 +257,12 @@ Create and update bodies are closed at every level, checked before sending — s
 
 <!-- /requires -->
 
+<!-- requires: transformTests, transformTestNow -->
+
+A test of a transform that reads the clock can pin `now`, the moment it reads as the current time (an ISO-8601 date-time with an offset; `null` reads the real clock), so it passes whatever day it runs. A transform whose query is native SQL, or built on a SQL question, is refused it with `transform-test.now-on-native-sql` (501): date its fixture rows from the day of the run instead.
+
+<!-- /requires -->
+
 ## Drop the materialized table (keep the transform)
 
 ```bash
