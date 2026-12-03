@@ -188,20 +188,12 @@ const {
 - If an admin turns the action's cache off, a read hook gets `error.data.errorCode` `not-cacheable` until the app is rebuilt: regenerate the schema and call the action with `useAction` from an event handler. An app that must stay nearly fresh asks the admin for `ttl_seconds: 1` instead.
 - Test a read with `mockDataAppAction(definition, result)`; `result` can be a function of the parameters, which is how a test serves one page per cursor: `mockDataAppAction(listProjects, ({ after }) => (after === undefined ? firstPage : lastPage))`. `mockDataAppActionError(definition, { status: 429, errorCode: "too-many-requests", retryAfter: 30 })` checks the error state.
 
-**Request and response formats.** An admin or the synced YAML sets these. Write none of them in the app; know them to read the errors and to ask for the right definition.
+**Reading a failure.** The request and the response are set in the action's YAML or in Data Studio, never in the app. To read the errors they cause:
 
-- `response.failure_when` is a list of conditions on the response body, each `{ path }` (matches a non-empty value), `{ path, equals: value }` or `{ path, absent: true }`. A match on a success status is an `upstream-rejected` failure, and a failure is never cached. An action's own list replaces any default.
-- A `graphql` body is `body: { type: graphql, query: "...", variables: { ... } }`. The query is sent as written and never templated: values go in through `$name` variables, and `variables` holds the placeholders, such as `{ first: "{{params.first}}" }`. Unless the action says otherwise, a response with `errors` fails with the first error's message, and that includes a partial success, `data` next to `errors`. An action that takes partial data sets `failure_when: [{ path: data, absent: true }]` (for a nullable root field, name it: `data.projects`) and projects `errors` into the result to show warnings:
-
-  ```yaml
-  response:
-    failure_when: [{ path: data.projects, absent: true }]
-    result:
-      projects: { path: data.projects.nodes, type: json }
-      errors: { path: errors, type: json } # left out when there are none
-  ```
-
-- In any other template text, a literal `{{`, `}}`, `[[` or `]]` is written with a backslash: `\{{` reads as the text `{{`. In YAML, a single-quoted or block scalar keeps the backslash (`text: 'Use \{{name}} as is'`); a double-quoted one needs `\\{{`. A lone `}}` needs none.
+- `upstream-rejected` with `upstreamStatus` 200 means the service failed on a 200, such as Slack's `ok: false`. A failed answer is never cached.
+- A GraphQL action fails that way on any `errors` in the answer, by default even when `data` came with them, with the first error's message. If the page should show partial data, ask for an action that takes it and returns `errors` in its result.
+- `not-cacheable` means an admin turned the action's cache off after the app was built: see the cache notes above.
+- `too-many-requests` means the viewer passed a limit: see **Limits**.
 
 **Templates.** An action can be made from a template Metabase ships, which fills the request and the types: `slack/post_message`, and Linear's `linear/list_projects`, `linear/list_project_updates` and `linear/list_issues`. Each Linear template reads one page, keeps it for 300 seconds, and returns `nodes`, `has_next_page` and `end_cursor`. Any other call is an action with a request of its own. Never invent a template name.
 
