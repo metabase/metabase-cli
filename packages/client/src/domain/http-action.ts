@@ -1,0 +1,99 @@
+import { z } from "zod";
+
+export const HttpActionType = z.enum(["http_action", "http_action_provider"]);
+export type HttpActionType = z.infer<typeof HttpActionType>;
+
+// The server checks a definition as a save would and names each wrong part by its path, so the
+// client carries it as written.
+const HttpActionDefinition = z.record(z.string(), z.unknown());
+
+/** An HTTP action that isn't saved: its type and the definition of that type. */
+export const HttpActionDraft = z
+  .object({
+    type: HttpActionType,
+    http_action: HttpActionDefinition.optional(),
+    http_action_provider: HttpActionDefinition.optional(),
+  })
+  .strict();
+export type HttpActionDraft = z.infer<typeof HttpActionDraft>;
+
+const HttpActionParameterScalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+
+/** Parameter values for a run of an HTTP action, keyed by its parameter slugs. */
+export const HttpActionParameterValues = z.record(
+  z.string(),
+  z.union([HttpActionParameterScalar, z.array(HttpActionParameterScalar)]),
+);
+export type HttpActionParameterValues = z.infer<typeof HttpActionParameterValues>;
+
+const SavedActionTest = z
+  .object({
+    action_id: z.number().int().positive(),
+    parameters: HttpActionParameterValues.optional(),
+  })
+  .strict();
+
+const DraftActionTest = z
+  .object({
+    action: HttpActionDraft,
+    parameters: HttpActionParameterValues.optional(),
+  })
+  .strict();
+
+/** A test of a saved action by its numeric id, or of a draft. */
+export const HttpActionTestInput = z.union([SavedActionTest, DraftActionTest]);
+export type HttpActionTestInput = z.infer<typeof HttpActionTestInput>;
+
+export const HttpActionTestRequest = z
+  .object({
+    method: z.string(),
+    url: z.string(),
+    headers: z.record(z.string(), z.string()),
+    body: z.string().nullable(),
+  })
+  .loose();
+export type HttpActionTestRequest = z.infer<typeof HttpActionTestRequest>;
+
+// A header the service sent more than once arrives as the list of its values.
+const HttpActionResponseHeaderValue = z.union([z.string(), z.array(z.string())]);
+
+export const HttpActionTestResponse = z
+  .object({
+    status: z.number().int(),
+    headers: z.record(z.string(), HttpActionResponseHeaderValue),
+    body: z.string(),
+    // The body holds the first 1 MB of a longer response.
+    truncated: z.boolean(),
+  })
+  .loose();
+export type HttpActionTestResponse = z.infer<typeof HttpActionTestResponse>;
+
+/** The `failure_when` condition a success status matched, by its index in the list and its path. */
+export const HttpActionFailureCondition = z
+  .object({ index: z.number().int(), path: z.string() })
+  .loose();
+export type HttpActionFailureCondition = z.infer<typeof HttpActionFailureCondition>;
+
+export const HttpActionTestError = z
+  .object({
+    message: z.string(),
+    "error-code": z.string(),
+    "failure-condition": HttpActionFailureCondition.optional(),
+  })
+  .loose();
+export type HttpActionTestError = z.infer<typeof HttpActionTestError>;
+
+/**
+ * A test run of an HTTP action: the request as sent and, when one arrived, the raw response, then
+ * either the `result` fields or, when the request failed once rendered, the `error`. Every secret
+ * value, and the identity sent, is masked.
+ */
+export const HttpActionTestRun = z
+  .object({
+    request: HttpActionTestRequest,
+    response: HttpActionTestResponse.optional(),
+    result: z.record(z.string(), z.unknown()).optional(),
+    error: HttpActionTestError.optional(),
+  })
+  .loose();
+export type HttpActionTestRun = z.infer<typeof HttpActionTestRun>;

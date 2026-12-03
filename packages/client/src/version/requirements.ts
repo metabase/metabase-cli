@@ -110,6 +110,7 @@ export const METHOD_REQUIREMENTS = {
   "group.update": [],
   "group.delete": [],
   "health.get": [],
+  "httpAction.test": ["dataAppHttpActions"],
   "library.get": ["library"],
   "library.create": ["library"],
   "library.ensureDataCollectionId": ["library"],

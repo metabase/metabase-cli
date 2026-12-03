@@ -319,6 +319,17 @@ export {
   GlossaryUpdateInput,
 } from "./domain/glossary";
 export { Health, HealthCompact } from "./domain/health";
+export {
+  HttpActionDraft,
+  HttpActionFailureCondition,
+  HttpActionParameterValues,
+  HttpActionTestError,
+  HttpActionTestInput,
+  HttpActionTestRequest,
+  HttpActionTestResponse,
+  HttpActionTestRun,
+  HttpActionType,
+} from "./domain/http-action";
 export { Library, LibraryChild, LibraryCompact, LibraryPublishTablesInput } from "./domain/library";
 export { Measure, MeasureCompact, MeasureCreateInput, MeasureUpdateInput } from "./domain/measure";
 export {
