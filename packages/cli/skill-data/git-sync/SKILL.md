@@ -27,7 +27,7 @@ Flag conventions and auth setup live in `core` (`mb skills get core`). Hand-auth
 
 ## Precondition: read state before mutating
 
-Always run `status` (or the individual checks below) before `import` or `export`. Importing on a dirty instance silently rejects unless you pass `--force`.
+Always run `status` (or the individual checks below) before `import` or `export`. A plain import on a dirty instance is refused with 400; `--force` discards the local changes instead.
 
 <!-- requires: remoteSyncMerge -->
 
@@ -67,7 +67,7 @@ mb git-sync import --branch <branch> --profile <n>
 # Default flags: --wait, polling --interval 2000 --timeout 600000
 ```
 
-Pulls the configured branch and applies it to the instance. Polls until the task reaches a terminal state (`succeeded` / `failed`).
+Pulls the configured branch and applies it to the instance. Polls until the task reaches a terminal status: `successful`, `errored`, `cancelled`, `timed-out` or `conflict`.
 
 | Flag              | Purpose                                                                              |
 | ----------------- | ------------------------------------------------------------------------------------ |
