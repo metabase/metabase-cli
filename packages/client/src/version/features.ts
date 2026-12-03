@@ -20,6 +20,8 @@ export const FEATURE_RULES = {
   dataActionCollections: { since: 65 },
   dataActionsWithoutModel: { since: 65 },
   dataApps: { since: 65, tokenFeature: "data-apps" },
+  // An enterprise build takes `data-app` as a search model without the data-apps token.
+  dataAppSearch: { since: 65 },
   metadataSync: { since: 66 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },
