@@ -688,6 +688,7 @@ describe("the shipped skills", () => {
       "data-app-testing": ["dataApps"],
       "data-app-ui": ["dataApps"],
       "git-sync": ["remoteSync"],
+      "http-action": ["dataAppHttpActions"],
       transform: ["transforms"],
       "transform-test-plan": ["transformTests"],
     });
@@ -711,6 +712,7 @@ describe("the shipped skills", () => {
       "data-workflow",
       "document",
       "git-sync",
+      "http-action",
       "mbql",
       "metabase-cli",
       "metadata",
