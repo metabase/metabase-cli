@@ -44,13 +44,7 @@ Sync hides a table it deems cruft through the table's `visibility_type` and leav
 
 <!-- requires: bulkTableEdit -->
 
-To set the same `entity_type`, `data_layer`, `data_source`, `data_authority`, `owner_email`, or `owner_user_id` on many tables at once, `mb table bulk-edit --body '{"schema_ids":["1:public"],"data_layer":"final"}'` takes `table_ids`, `database_ids`, and `schema_ids` (`"<db-id>:<schema>"`) selectors in the same body. A configured `data_authority` cannot be set back to `unconfigured`, and `data_source` never moves to or from `metabase-transform`; a selected table that breaks either rule fails the call. The server answers the same whether or not a selector matched a table, so confirm the edit with `mb table list` (e.g. `--data-layer final`). `data_layer` reads back as a layer, never `null`: `internal` is where sync places a table.
-
-<!-- /requires -->
-
-<!-- requires: tableUserValueWithdrawal, bulkTableEdit -->
-
-`null` withdraws an edit: `data_source` reads back empty, while `entity_type`, `owner_email`, and `owner_user_id` fall back to the values Metabase keeps for the table — the entity type it derives from the table name, and usually no owner. A call that fails on a rule may already have edited the selected tables that carried no earlier edit, so re-check with `mb table list` after a refusal.
+To set the same `entity_type`, `data_layer`, `data_source`, `data_authority`, `owner_email`, or `owner_user_id` on many tables at once, `mb table bulk-edit --body '{"schema_ids":["1:public"],"data_layer":"final"}'` takes `table_ids`, `database_ids`, and `schema_ids` (`"<db-id>:<schema>"`) selectors in the same body. A configured `data_authority` cannot be set back to `unconfigured`, and `data_source` never moves to or from `metabase-transform`; a selected table that breaks either rule fails the call, and no table is edited. The server answers the same whether or not a selector matched a table, so confirm the edit with `mb table list` (e.g. `--data-layer final`). `data_layer` reads back as a layer, never `null`: `internal` is where sync places a table. `null` clears `data_source`, `entity_type`, `owner_email` or `owner_user_id`, which then read back `null`; the next sync's analysis sets `entity_type` again from the table name.
 
 <!-- /requires -->
 

@@ -106,7 +106,6 @@ export const FEATURE_RULES = {
   // From v66 every table sits in a layer, so `data_layer: null` is a 400.
   tableDataLayerWithdrawal: { since: 58, until: 65 },
   bulkTableEdit: { since: 59 },
-  tableUserValueWithdrawal: { since: 64 },
   bulkTableSync: { since: 59 },
   erd: { since: 62, tokenFeature: "schema-viewer" },
   documentCopy: { since: 59 },
