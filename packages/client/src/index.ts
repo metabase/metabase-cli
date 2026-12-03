@@ -20,6 +20,7 @@ export type {
   SkippedPreflight,
   TransportOptions,
   TransportRequestOptions,
+  WorktreeChoice,
 } from "./http/transport";
 export type { ListResult } from "./list";
 

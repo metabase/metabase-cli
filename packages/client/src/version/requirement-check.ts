@@ -46,6 +46,19 @@ export function supersedingFeature(
 }
 
 /**
+ * The verdict on a request naming a remote-sync worktree by id, or `null` when the server has
+ * worktrees. A server without them ignores the name and answers from the main app.
+ */
+export function worktreeFailure(profile: ServerProfile): RequirementFailure | null {
+  const failure = checkFeatures(["remoteSyncWorktrees"], profile);
+  if (failure === null) {
+    return null;
+  }
+  const detail = `${failure.detail} A server without remote-sync worktrees ignores the worktree a request names and answers from the main app.`;
+  return { ...failure, detail };
+}
+
+/**
  * Every one of `features` the profile lacks, each once and in the order given, so a caller that
  * goes on past the first still hears of the rest.
  */
