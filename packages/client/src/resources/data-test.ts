@@ -8,7 +8,6 @@ import {
   DataTestRunResult,
   DataTestType,
 } from "../domain/data-test";
-import { ConfigError } from "../errors";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import type { FeatureName } from "../version/features";
@@ -31,11 +30,11 @@ function typeRequirements(type: DataTestType): readonly ParameterRequirement[] {
 }
 
 // What a server needs to fix the clock of each type's tests, beyond serving the type: nothing where
-// every server with the type fixes its clock, and null where none does.
-const FIXED_CLOCK_FEATURES: Record<DataTestType, readonly FeatureName[] | null> = {
+// every server with the type fixes its clock.
+const FIXED_CLOCK_FEATURES: Record<DataTestType, readonly FeatureName[]> = {
   transform: ["dataTestFixedClock"],
   card: [],
-  segment: null,
+  segment: [],
   measure: [],
   action: [],
 };
@@ -64,14 +63,9 @@ export function dataTestResource(transport: Transport) {
     body: object,
     options: RequestOptions,
   ): Promise<void> {
-    if (!fixesClock(body)) {
-      return;
+    if (fixesClock(body)) {
+      await transport.requireFeatures(FIXED_CLOCK_FEATURES[DataTestType.parse(type)], options);
     }
-    const features = FIXED_CLOCK_FEATURES[DataTestType.parse(type)];
-    if (features === null) {
-      throw new ConfigError(`a ${type} test takes no \`now\``);
-    }
-    await transport.requireFeatures(features, options);
   }
 
   /**

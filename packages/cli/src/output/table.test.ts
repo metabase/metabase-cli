@@ -73,6 +73,10 @@ describe("renderTable", () => {
 });
 
 describe("printable", () => {
+  it("breaks a CI runner's command", () => {
+    expect(printable("total ##[error]x")).toBe("total ##\\u005berror]x");
+  });
+
   it("escapes C0, DEL, C1 and bidi controls, and keeps other text", () => {
     expect(printable("a\n\u001b[2K\u007f\u009b\u202e\u2066é✓")).toBe(
       "a\\u000a\\u001b[2K\\u007f\\u009b\\u202e\\u2066é✓",

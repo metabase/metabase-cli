@@ -124,7 +124,12 @@ describe.skipIf(noCardTestsSkipReason !== null)("test e2e on a server without ca
 const onlyTransformTestsLane = "test › server with only transform tests";
 const onlyTransformTestsSkipReason =
   requireServer(onlyTransformTestsLane, ["transformTests"]) ??
-  requireServerWithout(onlyTransformTestsLane, ["cardTests", "segmentTests"]);
+  requireServerWithout(onlyTransformTestsLane, [
+    "cardTests",
+    "segmentTests",
+    "measureTests",
+    "actionTests",
+  ]);
 
 describe.skipIf(onlyTransformTestsSkipReason !== null)(
   "test e2e on a server with only transform tests",

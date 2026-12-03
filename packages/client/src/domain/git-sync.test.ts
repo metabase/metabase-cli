@@ -69,4 +69,15 @@ describe("syncDirtyItemSchema", () => {
       model_id: null,
     });
   });
+
+  it.each([
+    ["card, whose row carries no segment", "card", { collection: { id: "root" } }],
+    ["segment test, whose segment is null", "segmenttest", { segment: null }],
+  ])("places in no collection a changed %s", (_, model, row) => {
+    const item = { id: 5, model, name: "paid orders", sync_status: "update" };
+
+    expect(
+      syncDirtyItemSchema(SERVER_66.features).parse({ ...item, data: { name: item.name, ...row } }),
+    ).toEqual({ ...item, collection_id: null, collection: null, model_id: null });
+  });
 });

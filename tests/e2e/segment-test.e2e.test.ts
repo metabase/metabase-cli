@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   DATA_TEST_SCHEMAS,
@@ -12,8 +12,8 @@ import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import { TestRunListEnvelope } from "../../packages/cli/src/commands/test/runs";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
-import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { cliErrorMessage } from "./cli-error";
+import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import {
   ONLY_POSITIVE_IDS,
   ONLY_POSITIVE_IDS_RESULT,
@@ -53,25 +53,13 @@ function listOf(testId: number, segmentId: number): object {
 
 describe.skipIf(skipReason !== null)("test e2e, segment tests", () => {
   let bootstrap: E2EBootstrap;
-  const tempDirs: string[] = [];
 
   beforeAll(async () => {
     bootstrap = await readBootstrap();
   });
 
-  afterEach(async () => {
-    await Promise.all(tempDirs.splice(0).map(cleanupConfigHome));
-  });
-
-  async function mb(args: string[], stdin?: string): Promise<RunCliResult> {
-    const dir = await mkTempConfigHome();
-    tempDirs.push(dir);
-    return runCli({
-      args,
-      configHome: dir,
-      env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
-      ...(stdin === undefined ? {} : { stdin }),
-    });
+  function mb(args: string[], stdin?: string): Promise<RunCliResult> {
+    return runCliAsAdmin(bootstrap, args, stdin);
   }
 
   async function createSegment(): Promise<number> {
@@ -126,7 +114,7 @@ describe.skipIf(skipReason !== null)("test e2e, segment tests", () => {
     });
   });
 
-  it("updates only the fields the body carries, taking the null `now` a get prints", async () => {
+  it("renames a segment test, taking the null `now` a get prints", async () => {
     const testId = await createSegmentTest(await createSegment());
 
     const update = await mb(
@@ -141,20 +129,6 @@ describe.skipIf(skipReason !== null)("test e2e, segment tests", () => {
       description: null,
       now: null,
     });
-  });
-
-  it("refuses a fixed clock, saving nothing", async () => {
-    const segmentId = await createSegment();
-
-    const create = await createTest(segmentId, {
-      ...ONLY_POSITIVE_IDS_TEST,
-      now: "2026-10-13T00:00:00Z",
-    });
-
-    expect(create.exitCode).toBe(2);
-    expect(cliErrorCategory(create.stderr)).toBe("config");
-    expect(cliErrorMessage(create.stderr)).toBe("a segment test takes no `now`");
-    expect(await listTests(segmentId)).toEqual(EMPTY_LIST);
   });
 
   it("runs a segment test on the rows its segment keeps, and lists the run in the test's history", async () => {

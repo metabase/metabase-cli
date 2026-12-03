@@ -8,7 +8,6 @@ import {
   type DataTestType,
   isDataTestCode,
 } from "../domain/data-test";
-import { ConfigError } from "../errors";
 import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
@@ -482,34 +481,33 @@ describe("data-test resource path", () => {
   });
 });
 
-describe.each([
-  ["card", 66],
-  ["segment", 66],
-  ["measure", 67],
-  ["action", 67],
-] as const)("data-test resource refusals for a %s test", (type, since) => {
-  it("explains an unrouted call on a server without the type as the type's own feature", async () => {
-    const { mb, capture } = clientOver([routeMissingResponse(), probeResponse(SERVER)], SERVER);
+describe.each(["card", "segment", "measure", "action"] as const)(
+  "data-test resource refusals for a %s test",
+  (type) => {
+    it("explains an unrouted call on a server without the type as the type's own feature", async () => {
+      const { mb, capture } = clientOver([routeMissingResponse(), probeResponse(SERVER)], SERVER);
 
-    const error = await thrownBy(() => mb.dataTest.get(type, 12));
+      const error = await thrownBy(() => mb.dataTest.get(type, 12));
 
-    assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual({
-      reason: "version-too-old",
-      detail: `This operation requires Metabase v${since}+ (this server is v1.65.0). Upgrade Metabase to use it.`,
-      feature: `${type}Tests`,
-      since,
-      tokenFeature: "transforms-testing",
-      serverVersion: "v1.65.0",
+      assert(error instanceof CapabilityError, "expected CapabilityError");
+      expect(error.developerDetail).toEqual({
+        reason: "version-too-old",
+        detail:
+          "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
+        feature: `${type}Tests`,
+        since: 66,
+        tokenFeature: "transforms-testing",
+        serverVersion: "v1.65.0",
+      });
+      expect(capture.calls.map((call) => call.url)).toEqual([
+        `https://mb.example.com/metabase/api/ee/${type}-test/12`,
+        `https://mb.example.com/metabase${PROBE_PATH}`,
+      ]);
     });
-    expect(capture.calls.map((call) => call.url)).toEqual([
-      `https://mb.example.com/metabase/api/ee/${type}-test/12`,
-      `https://mb.example.com/metabase${PROBE_PATH}`,
-    ]);
-  });
-});
+  },
+);
 
-describe.each(["card", "measure", "action"] as const)(
+describe.each(["segment", "measure", "action"] as const)(
   "data-test resource fixed clock of a %s test, which every server with the type fixes",
   (type) => {
     const { transform_id: _transformId, ...shared } = TEST;
@@ -529,34 +527,3 @@ describe.each(["card", "measure", "action"] as const)(
     });
   },
 );
-
-describe("data-test resource fixed clock of a segment test, which no server fixes", () => {
-  const { transform_id: _transformId, ...shared } = TEST;
-  const stored = { ...shared, segment_id: 7 };
-
-  it.each([
-    ["an update", (mb: MetabaseClient) => mb.dataTest.update("segment", 12, { now: NOW })],
-    [
-      "a create",
-      (mb: MetabaseClient) => mb.dataTest.create("segment", 7, { ...DEFINITION, now: NOW }),
-    ],
-  ] as const)(
-    "refuses `now` on %s before sending, since the server would drop it",
-    async (_, write) => {
-      const { mb, capture } = clientOver([], LICENSED_66);
-
-      const error = await thrownBy(() => write(mb));
-
-      expect(error).toEqual(new ConfigError("a segment test takes no `now`"));
-      expect(capture.calls).toEqual([]);
-    },
-  );
-
-  it("sends the null `now` a test read in full carries", async () => {
-    const { mb, capture } = clientOver([jsonResponse(stored)], LICENSED_66);
-
-    await mb.dataTest.update("segment", 12, { now: null });
-
-    expect(capture.calls.map((call) => call.body)).toEqual(['{"now":null}']);
-  });
-});

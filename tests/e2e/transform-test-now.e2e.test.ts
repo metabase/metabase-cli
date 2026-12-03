@@ -1,4 +1,4 @@
-import { afterEach, assert, beforeAll, describe, expect, it } from "vitest";
+import { assert, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { DataTestCompact, DataTestRunResult } from "@metabase/client/domain/data-test";
@@ -8,7 +8,7 @@ import { FieldListEnvelope } from "../../packages/cli/src/commands/table/fields"
 import { PREFLIGHT_SKIP_REMEDY } from "../../packages/cli/src/output/notice";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
 import {
   DOWNGRADE_REMEDY,
@@ -126,25 +126,13 @@ const RECENT_TEST_DEFINITION = {
 };
 
 let bootstrap: E2EBootstrap;
-const tempDirs: string[] = [];
 
 beforeAll(async () => {
   bootstrap = await readBootstrap();
 });
 
-afterEach(async () => {
-  await Promise.all(tempDirs.splice(0).map(cleanupConfigHome));
-});
-
-async function mb(args: string[], stdin?: string): Promise<RunCliResult> {
-  const dir = await mkTempConfigHome();
-  tempDirs.push(dir);
-  return runCli({
-    args,
-    configHome: dir,
-    env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
-    ...(stdin === undefined ? {} : { stdin }),
-  });
+function mb(args: string[], stdin?: string): Promise<RunCliResult> {
+  return runCliAsAdmin(bootstrap, args, stdin);
 }
 
 async function createTransform(

@@ -87,9 +87,9 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 
 ## Segments
 
-- A segment is a filter: its grain is its table's, and the plan is which rows it keeps. Cast a row on each side of every condition, one on the boundary itself, and a NULL in every column the filter reads.
-- Pin the kept rows with one `equals` on the table's key. An `empty` expectation alone passes against a segment that keeps nothing.
-- A relative date filter ("last 30 days") depends on the run's time, which a segment test cannot fix: write the table as a `sql` input whose dates are computed from the database's clock, days away from the window's edges.
+- A segment is a filter: its grain is its table's, and the plan is which rows it keeps. For each condition, cast a row on each side of it, one on its boundary, and one with NULL in its column, each meeting all the other conditions.
+- Pin the kept rows with one `equals` on the table's key. An `empty` expectation that only selects output rows passes against a segment that keeps nothing.
+- A relative date filter ("last 30 days") depends on the run's time: fix it with `now` and place the cast's dates on both sides of the window's edges.
 
 <!-- /requires -->
 

@@ -122,7 +122,7 @@ const TEST_LIST_FORBIDDEN: CiRefusal = {
 const TEST_RUN_FORBIDDEN: CiRefusal = {
   error_code: "ci.test-run-forbidden",
   message:
-    "Metabase did not let the CI identity run this test: running a test needs read access to it and its entity, permission to run the entity's query, and, for some types, native query access to that query's database",
+    "Metabase did not let the CI identity run this test: running a test needs read access to it and its entity, and permission to run the entity's query, which for a query written in SQL includes native query access to its database",
 };
 
 // A request that failed without a refusal. `status` is the HTTP status, or null when no answer came.
