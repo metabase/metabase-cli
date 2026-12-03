@@ -7,7 +7,7 @@ requires: [remoteSync]
 
 # git-sync (representations ↔ instance)
 
-Metabase content (cards, dashboards, transforms, snippets, collections, …) can live in a git repo as YAML and round-trip with a Metabase instance via the `git-sync` verbs. The instance is configured with a `remote-sync-*` settings block (URL, branch, token, type read-only/read-write); the CLI drives the sync tasks against `/api/ee/remote-sync/*`. Only flagged collections serialize, plus, unflagged: each data app's collection (with its app, `data_apps/<slug>/`, authored in the repository: `data-app`), and snippets, data actions and glossary once the Library is synced. The rest is local-only. Table and field metadata round-trips too, for Library-published tables in a flagged collection ("Published table metadata").
+Metabase content (cards, dashboards, transforms, snippets, collections, …) can live in a git repo as YAML and round-trip with a Metabase instance via the `git-sync` verbs. The instance is configured with a `remote-sync-*` settings block (URL, branch, token, type read-only/read-write). Only flagged collections serialize, plus, unflagged: each data app's collection (with its app, `data_apps/<slug>/`, authored in the repository: `data-app`), and snippets, data actions and glossary once the Library is synced. The rest is local-only. Table and field metadata round-trips too, for Library-published tables in a flagged collection ("Published table metadata").
 
 <!-- requires: remoteSyncTransformsSetting -->
 
@@ -52,7 +52,7 @@ mb git-sync has-remote-changes  --profile <n> --json   # → {has_changes: bool,
 
 **Clean up before exporting.** Delete the entities you don't mean to keep (a failed transform you'll retry, a test card, a draft dashboard) _before_ the first `git-sync export`: once committed, the cleanup needs a second commit and the entity stays in `git log`. For transforms, prefer `transform update <id>` over delete + create (`transform` skill).
 
-**One Metabase version per repo.** Instances on different versions syncing one repo rewrite each other's files in their own formats: unsupported, so upgrade them together.
+**One Metabase version per repo.** Instances on different versions rewrite each other's files: upgrade them together.
 
 <!-- requires: remoteSyncDirtyFromExport -->
 
@@ -118,7 +118,7 @@ With no merge base (a rewritten remote history, or an instance that has never sy
 mb git-sync export -m "commit message" --branch <branch> --profile <n>
 ```
 
-Pushes Metabase-side changes back to the configured remote. `-m` is the commit message; without it the server picks a default. Defaults to `--wait`.
+Pushes Metabase-side changes to the remote; without `-m` the server picks the commit message. Defaults to `--wait`.
 
 | Flag                | Purpose                                                                         |
 | ------------------- | ------------------------------------------------------------------------------- |
@@ -168,7 +168,7 @@ With no merge base it merges against an empty one, as an import does; a never-sy
 mb git-sync export-preflight --profile <n> --json   # → {has_changes, clean, conflicts, summary, force_push_casualties, reason}
 ```
 
-A dry run against the live remote branch, writing nothing. Read it between the state check and the export, and decide from the fields:
+A dry run against the live remote, writing nothing. Read it between the state check and the export:
 
 - **`has_changes: false`**: the remote has not moved past the last sync. `export -m "..."` applies as-is.
 - **`has_changes: true`, `reason: null`**: the remote moved on. `clean` says whether a three-way merge would apply; `conflicts` names the entities changed on both sides; `summary` counts what a merge would fold in. `clean: true`: `export --merge -m "..."`. `clean: false`: the conflicts need the user's call between the three options under "After a `conflict` task". A plain `export` ends in a `conflict` task.
@@ -241,6 +241,12 @@ Not `stash`: it starts the branch at the tracked tip, so once the remote has mov
 
 <!-- /requires -->
 
+<!-- requires: remoteSyncWorktrees -->
+
+To work on an existing branch beside the main app: `mb worktree create --branch <name>`, then `--worktree <id>` on every command, `git-sync import` first (it starts empty); git-sync there tracks that branch. Without `--worktree` you work where `mb worktree checkout` put you; `--worktree main` is the main app.
+
+<!-- /requires -->
+
 ## Polling and cancelling
 
 ```bash
@@ -248,7 +254,7 @@ mb git-sync wait --profile <n>             # block on the in-flight task
 mb git-sync cancel-task --profile <n>      # cancel the in-flight task
 ```
 
-Use `wait` after `import --no-wait` / `export --no-wait`. Use `cancel-task` if a git-sync task hangs and you want to abandon it.
+`wait` follows `import --no-wait` / `export --no-wait`; `cancel-task` abandons a hung task.
 
 ## Adding / removing a directory (collection) to sync
 
@@ -259,9 +265,9 @@ mb git-sync add-collection    <collection-id> --profile <n> --json
 mb git-sync remove-collection <collection-id> --profile <n> --json
 ```
 
-`<collection-id>` is a **positive integer** (no nano-id, `root` or `trash`). Get the id from `collection list` (see `core`).
+`<collection-id>` is a **positive integer** (no nano-id, `root` or `trash`), from `collection list`.
 
-Both return `{ success: true }`, plus a `task_id` when the toggle started a follow-up task.
+Both return `{ success: true }`, plus `task_id` if a follow-up task started.
 
 **Cascade.** A toggle cascades to every descendant by `location` prefix; there is no per-leaf-only mode.
 
@@ -301,7 +307,7 @@ The server does not refuse a dirty switch: a read-only instance force-imports th
 
 ## Moving content into or out of a synced collection
 
-When remote sync is configured and the content is meant to be versioned, create it in the synced collection from the start. Nothing reaches git until `git-sync export`, and "Clean up before exporting" covers the drafts.
+Create content meant to be versioned in the synced collection from the start; nothing reaches git until `git-sync export`.
 
 Synced content may only depend on synced content. What counts as a dependency:
 
@@ -371,4 +377,4 @@ The Library always syncs. An empty `git-sync dirty` after publishing tables and 
 - Don't drive `git-sync` against an instance without remote sync configured (`mb git-sync status --profile <n> --json` reports `remote_configured: false`). Import, export, has-remote-changes and export-preflight then fail, refused by the CLI (`git-sync tracks no branch`) or answered 400 by the server (`Remote sync is not configured.` or `Remote sync isn't set up.`).
 - Don't leave direct writes (`card create`, `transform create`) unexported: follow them with `git-sync export -m "..."` so the instance and repo don't drift.
 - Don't retry a refusal or failed export that names unsynced content unchanged: bring what it lists into sync first (see "Moving content into or out of a synced collection").
-- Don't reach for `mb setting set` to mark a collection as remote-synced: use `add-collection` / `remove-collection` (above).
+- Don't mark a collection synced with `mb setting set`: use `add-collection` / `remove-collection`.

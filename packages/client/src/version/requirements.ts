@@ -247,6 +247,11 @@ export const METHOD_REQUIREMENTS = {
   "workspaceManager.create": ["workspaces"],
   "workspaceManager.delete": ["workspaces"],
   "workspaceManager.config": ["workspaces"],
+  "worktree.list": ["remoteSyncWorktrees"],
+  "worktree.get": ["remoteSyncWorktrees"],
+  "worktree.create": ["remoteSyncWorktrees"],
+  "worktree.delete": ["remoteSyncWorktrees"],
+  "worktree.checkout": ["remoteSyncWorktrees"],
 } satisfies Record<string, readonly FeatureName[]>;
 
 export type MethodKey = keyof typeof METHOD_REQUIREMENTS;

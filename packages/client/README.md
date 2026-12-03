@@ -319,6 +319,22 @@ A method's return type is the shape the newest supported server answers. Where a
 
 A release newer than the window is placed one past the newest known major with `skew` `"newer-than-known"`. A development build (any tag that names no release: `vUNKNOWN`, `vLOCAL_DEV`, `-SNAPSHOT`) is `"development"`, ahead of every release, so it holds every version-gated rule that is still current, including one written for an unreleased major. In both cases additions pass through the loose schemas, and a method is refused only for a token feature or for a rule that ended at an earlier major (`reason` `"version-too-new"`). A server older than the window is `"older-than-known"`, evaluated at its own major, so each method it lacks refuses by name. The client never takes a version from the caller: a profile comes from a probe, so two consumers of one server cannot disagree about what it is.
 
+### Remote-sync worktrees
+
+On Metabase 66 every request runs in a remote-sync worktree: the main app, or a copy of the synced content an admin works on against its own branch. `ClientOptions.worktree` (a `WorktreeChoice`: `"main"` or a worktree's positive integer id) names the one every request of the client works in, sent as `X-Metabase-Worktree-Id`; left out or `null`, none is named and the server decides, putting an admin in the worktree they checked out and everyone else in the main app. `mb.with({ worktree })` derives a client working elsewhere on the same transport.
+
+```ts
+const mb = createClient(
+  { url: "https://metabase.example.com", credential: { kind: "apiKey", apiKey: "mb_..." } },
+  { userAgent: "my-app/1.0.0", worktree: 3 },
+);
+
+await mb.gitSync.import({ wait: { intervalMs: 2000, timeoutMs: 600_000 } });
+const main = mb.with({ worktree: "main" });
+```
+
+A server without `remoteSyncWorktrees` (before 66, or without the `remote_sync` token) ignores the header and answers from the main app, so a client naming a worktree id refuses every request there before it is sent, with the `CapabilityError` for `remoteSyncWorktrees`, through `onPreflightSkipped` like any other such refusal; `"main"` is sent to every server. A non-admin naming any worktree, or an id the server lacks, gets the server's own 403 or 400. The session properties carry the main app's `remote-sync-branch` in every worktree, so git-sync reads the branch of the worktree the client works in from that worktree (`GET /api/ee/remote-sync/worktree/:id`) or, naming none, from the worktree the caller checked out (`GET /api/user/current`): `mb.gitSync.branch()`, `trackedBranch()` and `remote()` report it, and import, export and the export preflight assert it. `mb.worktree` lists, gets, creates and deletes worktrees and checks one out for the calling admin (`checkout({ worktree_id })`, `null` for the main app).
+
 ### Endpoints the client does not model
 
 `createClient` forwards `requestParsed`, `requestRaw` and `requestStream` off the transport it builds,
@@ -377,7 +393,7 @@ on network and timeout failures, and `RequestOptions.idempotent` overrides eithe
 `ServerTagResolver`) lets the host name the Metabase version a `ResponseShapeError` reports; the error's `serverSkew` is the profile's `skew`, and a `newer-than-known` server is named as newer than the client supports in the message's lead line.
 
 Types: `MetabaseClient`, `Transport`, `ClientCredentials`, `ClientOptions`, `RequestOptions`,
-`TransportRequestOptions`, `ServerTagResolver`, `HttpMethod`, `ExpectedContentType`, `QueryValue`,
+`TransportRequestOptions`, `ServerTagResolver`, `HttpMethod`, `ExpectedContentType`, `QueryValue`, `WorktreeChoice`,
 `ListResult` (the `{ data, total }` a non-paginated list method returns).
 
 ### Errors
@@ -455,7 +471,7 @@ Every Metabase resource exports a full schema and a compact projection: `Card`/`
 `ParameterValues`, `Pulse`, `SearchResult`, `Segment`, `Setting`, `Snippet`, `Table`, `Timeline`,
 `TimelineEvent`, `Transform`, `TransformRun`, `TransformRunSummary`, `TransformMemberRun`, `TransformJob`,
 `TransformTag`, `TransformTest`, `ReplacementRun`, `Revision`, `TableForeignKey`, `MetricDimension`,
-`CurrentUser`, `User`, `PermissionGroup`, `SavedPermissionGroup` (a created or renamed group, without the listing's `member_count`), `TaskRun`, `Workspace`, `WorkspaceDatabase`, `WorkspaceInstance`, `CardQueryResult` with its `ResultColumn`, `EidTranslateResult`, `SetupResult`, `Session`, `Health`, `SyncTask`, `SyncDirtyItem`,
+`CurrentUser`, `User`, `PermissionGroup`, `SavedPermissionGroup` (a created or renamed group, without the listing's `member_count`), `TaskRun`, `Workspace`, `WorkspaceDatabase`, `WorkspaceInstance`, `Worktree`, `CardQueryResult` with its `ResultColumn`, `EidTranslateResult`, `SetupResult`, `Session`, `Health`, `SyncTask`, `SyncDirtyItem`,
 `DashboardTab`, the dependency graph's `DependencyEntity`, `DependencyNode`, `BreakingSource` and
 `DependencyGraph`, and the nested shapes they compose (`Dashcard`, `CollectionItem`, `PulseChannel`,
 `NotificationHandler`, …).

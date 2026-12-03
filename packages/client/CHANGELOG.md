@@ -2,6 +2,12 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.6.0
+
+- `ClientOptions.worktree` and `DerivedClientOptions.worktree` (a `WorktreeChoice`, `"main"` or a worktree id) name the remote-sync worktree every request works in, sent as `X-Metabase-Worktree-Id`, the probe included; `null` or left out names none and the server decides. `Transport.worktree` reads the choice back. `remoteSyncWorktrees`, from Metabase 66 with the `remote_sync` token, says a server has worktrees; one without ignores the header and answers from the main app, so a worktree id is refused before every request there, through `onPreflightSkipped` like other such refusals, and `"main"` is sent to every server.
+- `worktree.list`, `worktree.get`, `worktree.create`, `worktree.delete` and `worktree.checkout` serve `/api/ee/remote-sync/worktree` and `/api/ee/remote-sync/checkout`, each needing `remoteSyncWorktrees`, with `Worktree`, `WorktreeCompact`, `WorktreeCreateInput` and `WorktreeCheckoutInput`.
+- `gitSync.branch`, `gitSync.trackedBranch` and `gitSync.remote` report the branch of the worktree the client works in, and `gitSync.import` and `gitSync.export` assert it, where they asserted the main app's, so `trackedBranch` is the branch `gitSync.exportPreflight` takes there: the session properties carry the main app's `remote-sync-branch` in every worktree. A worktree id reads its row; no choice, on a server with `remoteSyncWorktrees`, reads the worktree the caller checked out off `GET /api/user/current`, which an admin's request then works in. `refuseAfterReading` hands the method the call's options beside the properties for that read.
+
 ## 0.5.0
 
 - `KNOWN_RANGE` reaches 66, so a newer server reads as 67.

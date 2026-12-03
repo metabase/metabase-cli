@@ -100,6 +100,7 @@ function probedRecord(
     url: bootstrap.baseUrl,
     apiKey: bootstrap.adminApiKey,
     oauth: null,
+    worktree: null,
     lastProbe: {
       at: probedAt,
       version: bootstrap.server.version,
@@ -343,6 +344,7 @@ describe("auth e2e", () => {
       url: bootstrap.baseUrl,
       apiKey: bootstrap.adminApiKey,
       oauth: null,
+      worktree: null,
       lastProbe: null,
       lastFailure: null,
     });

@@ -56,6 +56,7 @@ function defaultRecord(apiKey: string | null): ProfileRecord {
     url: "https://m.example.com",
     apiKey,
     oauth: null,
+    worktree: null,
     lastProbe: null,
     lastFailure: null,
   };
@@ -105,6 +106,7 @@ describe("profiles (keyring backend)", () => {
           url: "https://m.example.com",
           apiKey: null,
           oauth: null,
+          worktree: null,
           lastProbe: null,
           lastFailure: null,
         },
@@ -237,6 +239,7 @@ describe("readProfileRecord and listProfileRecords", () => {
       url: "https://m.example.com",
       apiKey: null,
       oauth: null,
+      worktree: null,
       lastProbe: null,
       lastFailure: null,
     });
@@ -295,6 +298,7 @@ describe("writeProbeResult and writeProbeFailure", () => {
       url: "https://m.example.com",
       apiKey: null,
       oauth: null,
+      worktree: null,
       lastProbe: ALICE_PROBE,
       lastFailure: null,
     });
@@ -344,6 +348,7 @@ describe("writeProbeResult and writeProbeFailure", () => {
       url: "https://m.example.com",
       apiKey: null,
       oauth: null,
+      worktree: null,
       lastProbe: ALICE_PROBE,
       lastFailure: { at: FAILED_AT, kind: "auth", reason: "Invalid or unauthorized API key" },
     });
@@ -491,6 +496,7 @@ describe("OAuth profiles (keyring backend)", () => {
         expiresAt: OAUTH.expiresAt,
         clientId: "client-1",
       },
+      worktree: null,
       lastProbe: null,
       lastFailure: null,
     });
@@ -527,6 +533,7 @@ describe("OAuth profiles (keyring backend)", () => {
         expiresAt: OAUTH.expiresAt,
         clientId: "client-1",
       },
+      worktree: null,
       lastProbe: null,
       lastFailure: null,
     });
@@ -615,6 +622,7 @@ describe("OAuth profiles (file fallback)", () => {
         expiresAt: OAUTH.expiresAt,
         clientId: "client-1",
       },
+      worktree: null,
       lastProbe: null,
       lastFailure: null,
     });

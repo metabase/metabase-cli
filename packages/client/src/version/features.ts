@@ -41,6 +41,9 @@ export const FEATURE_RULES = {
   tablePublishTargetCollection: { since: 62 },
   tablePublishedByCollection: { since: 66 },
   remoteSync: { since: 58, tokenFeature: "remote_sync" },
+  // A request may name the worktree it works in, the main app or one an admin created for a branch;
+  // a server without worktrees ignores the name and works in the main app.
+  remoteSyncWorktrees: { since: 66, tokenFeature: "remote_sync" },
   remoteSyncRemoteChanges: { since: 59, tokenFeature: "remote_sync" },
   // From v66 the server compares against the remote on every call and keeps no cache.
   remoteSyncChangesCache: { since: 59, until: 65, tokenFeature: "remote_sync" },

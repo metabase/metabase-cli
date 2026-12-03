@@ -136,6 +136,7 @@ export function createFakeClient(plan: FakeClientPlan = {}): FakeClient {
     async probesSettled() {},
     with: () => client,
     signal: undefined,
+    worktree: null,
   };
   return { client, calls, requiredFeatures };
 }

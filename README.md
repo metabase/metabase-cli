@@ -11,7 +11,7 @@ Every command declares the client methods it calls, and each method names the se
 - the server is older than the command's minimum version, or
 - the command needs a premium feature (e.g. `remote_sync`, `content_translation`, `library`) that isn't enabled.
 
-A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `git-sync status`, `git-sync import`, `git-sync export` and `git-sync export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `transform-test create` and `update` refuse a non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
+A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `git-sync status`, `git-sync import`, `git-sync export` and `git-sync export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `transform-test create` and `update` refuse a non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. A command run in a worktree (`--worktree <id>`, or a profile's stored worktree id) is refused before every request on a server without worktrees (before Metabase 66, or without the `remote_sync` token), which would ignore the choice and answer from the main app; `--worktree main` is sent to every server, since the main app is all such a server has. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
 
 These refusals are the CLI's own judgement, read from its table of which release and which premium feature brings each feature, so a feature backported to an older release, or a rule the table gets wrong, is refused although the server would serve it. `--skip-preflight`, taken by every command that takes `--url` and `--api-key` (all but `auth list`, `auth status`, `auth logout`, `skills`, `uuid` and `upgrade`, none of which makes these checks), or `MB_CLI_SKIP_PREFLIGHT=1` in the environment, skips them, sends the request anyway and lets the server answer; a refusal of a feature the server lacks names the flag. Each check it lets through prints one stderr warning naming what was skipped, because a server that truly lacks the feature may ignore or rewrite what it does not support and answer without saying so; when the server cannot be checked at all, the request goes out unchecked with one warning per run. It skips nothing else: input the CLI rejects, a refusal read from the server's own settings (pivoted exports turned off, an unset or unreadable tracked branch), and a refusal the server answers itself stand as they are.
 
@@ -47,14 +47,15 @@ mb auth status
 
 Every `list` and `get` verb takes the same output flags. The per-command flag tables below list only what is specific to that command.
 
-| Flag                | Description                                                                                                                      |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `--json`            | Emit JSON. Auto-enabled on non-TTY. Shorthand for `--format json`.                                                               |
-| `--format <format>` | `auto` \| `json` \| `text` (default `auto`).                                                                                     |
-| `--full`            | Return every field. The default is a compact projection.                                                                         |
-| `--fields <paths>`  | Project comma-separated dot-paths. Mutually exclusive with `--full`. On list verbs the paths are relative to each `data[]` item. |
-| `--max-bytes <n>`   | Output size cap, default `24576`; `0` disables. On a list, trailing items are dropped and `truncated` is set.                    |
-| `-p, --profile <n>` | Named profile (default `default`).                                                                                               |
+| Flag                | Description                                                                                                                                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--json`            | Emit JSON. Auto-enabled on non-TTY. Shorthand for `--format json`.                                                                                                                                    |
+| `--format <format>` | `auto` \| `json` \| `text` (default `auto`).                                                                                                                                                          |
+| `--full`            | Return every field. The default is a compact projection.                                                                                                                                              |
+| `--fields <paths>`  | Project comma-separated dot-paths. Mutually exclusive with `--full`. On list verbs the paths are relative to each `data[]` item.                                                                      |
+| `--max-bytes <n>`   | Output size cap, default `24576`; `0` disables. On a list, trailing items are dropped and `truncated` is set.                                                                                         |
+| `-p, --profile <n>` | Named profile (default `default`).                                                                                                                                                                    |
+| `--worktree <id>`   | Remote-sync worktree every request works in, `main` or a worktree id; falls back to `MB_WORKTREE_ID`, then to the profile's (see [Worktrees](#worktrees)). Taken by every command that takes `--url`. |
 
 Every `list` verb additionally takes a window:
 
@@ -108,13 +109,14 @@ Against an older server the CLI detects the missing OAuth support and falls back
 
 On success the server is probed once — the rendered output shows the user, role (`Admin`/`User`), Metabase version and skew (`--json` adds `edition`, `knownRange` and `features`), and the probe is cached in `<configDir>/profiles.json` so later commands skip re-probing. Failure of either the auth probe (`/api/user/current`) or the server probe (`/api/session/properties`) rejects the login; an existing profile keeps its last-known-good credential and gains a `lastFailure` entry.
 
-| Flag                     | Description                                                                                                                                    |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--url <url>`            | Metabase URL, including any subpath if the instance is hosted under one (`https://my.org.com/metabase`). Falls back to `MB_URL`, then prompts. |
-| `--api-key <value>`      | API key. Skips the browser flow. Visible in shell history — pipe on stdin instead; `--api-key -` reads the key from piped stdin.               |
-| `--client-id <id>`       | Pre-registered OAuth client id (only needed when dynamic client registration is disabled on the server).                                       |
-| `--profile <name>`, `-p` | Profile to write to (default: `default`).                                                                                                      |
-| `--skip-verify`          | Save without contacting the server (no probe, no cache).                                                                                       |
+| Flag                     | Description                                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--url <url>`            | Metabase URL, including any subpath if the instance is hosted under one (`https://my.org.com/metabase`). Falls back to `MB_URL`, then prompts.              |
+| `--api-key <value>`      | API key. Skips the browser flow. Visible in shell history — pipe on stdin instead; `--api-key -` reads the key from piped stdin.                            |
+| `--client-id <id>`       | Pre-registered OAuth client id (only needed when dynamic client registration is disabled on the server).                                                    |
+| `--profile <name>`, `-p` | Profile to write to (default: `default`).                                                                                                                   |
+| `--skip-verify`          | Save without contacting the server (no probe, no cache).                                                                                                    |
+| `--worktree <id>`        | Remote-sync worktree the profile works in, `main` or a worktree id, stored on the profile. Falls back to `MB_WORKTREE_ID`; a login naming none stores none. |
 
 Non-interactive (non-TTY) login requires an API key; resolution order: `--api-key` → piped stdin → `MB_API_KEY` (first non-empty wins). Without one, non-interactive login fails rather than prompting.
 
@@ -2501,6 +2503,64 @@ mb workspace current
 mb workspace current --json
 ```
 
+## Worktrees
+
+Remote-sync worktrees, from `/api/ee/remote-sync/worktree` and `/api/ee/remote-sync/checkout`. A worktree is a copy of the synced content an admin works on against its own branch, beside the main app. Every verb needs the `remoteSyncWorktrees` feature, which holds from Metabase 66 with the `remote_sync` token, and is admin only.
+
+Which worktree a command works in is chosen by `--worktree <id|main>`, then `MB_WORKTREE_ID`, then the worktree `mb auth login --worktree` stored on the profile, which applies only while the profile supplies the URL or the API key and the command connects to the profile's own URL. The choice is sent on every request as `X-Metabase-Worktree-Id`, so cards, dashboards, queries and git-sync all work there; `main` pins the main app. With none, no header is sent and Metabase decides: an admin who checked out a worktree works in it, as in the browser, and everyone else in the main app. A worktree id is refused before the request on a server without worktrees, which would answer from the main app; a non-admin choosing any worktree, or an id the server lacks, gets the server's own refusal. git-sync reads the branch of the worktree the command works in, so `git-sync status` reports it and `import`, `export` and `export-preflight` assert it.
+
+### `mb worktree list`
+
+Lists the worktrees other than the main app, ordered by branch: each one's `id`, `branch`, `is_default` and the `users` who checked it out (`--full` adds its `creator`).
+
+```sh
+mb worktree list
+mb worktree list --json
+```
+
+### `mb worktree get <id>`
+
+Get one worktree by id. The main app's own row is a worktree too, with `is_default` true.
+
+```sh
+mb worktree get 2
+mb worktree get 2 --json
+```
+
+### `mb worktree create --branch <name>`
+
+Create a worktree that tracks a branch the repository already has (`mb git-sync create-branch` makes one); a branch the repository lacks, or a server whose remote is not set up, is a 400. The worktree starts empty: `mb git-sync import --worktree <id>` pulls the branch's content into it.
+
+```sh
+mb worktree create --branch feat/dashboards
+mb worktree create -b feat/x --json
+```
+
+| Flag                  | Description                                                  |
+| --------------------- | ------------------------------------------------------------ |
+| `--branch, -b <name>` | Branch the worktree tracks; it must exist in the repository. |
+
+### `mb worktree delete <id>`
+
+Delete a worktree with its content; changes not exported from it are lost, and the users who checked it out work in the main app from then on. The main app cannot be deleted. Prompts for confirmation on a TTY; requires `--yes` otherwise.
+
+```sh
+mb worktree delete 2 --yes
+```
+
+| Flag    | Description        |
+| ------- | ------------------ |
+| `--yes` | Skip confirmation. |
+
+### `mb worktree checkout <id|main>`
+
+Check a worktree out for yourself on the server, as checking it out in Metabase does, so your requests that name no worktree, from the CLI and the browser alike, work in it; `main` returns you to the main app. The profile is left alone: `--worktree`, `MB_WORKTREE_ID` and a worktree stored on the profile still choose. `--json` answers `{"checked_out": <id> | "main"}`.
+
+```sh
+mb worktree checkout 2
+mb worktree checkout main
+```
+
 ## Instance setup
 
 Bootstrapping a fresh, not-yet-configured Metabase instance.
@@ -2762,6 +2822,7 @@ Exit codes: `0` success (a skill the server cannot use is reported, not refused)
 | `MB_URL`                 | Default URL for `auth login` and config resolution.                                                                                                                          |
 | `MB_API_KEY`             | Default API key (makes `auth login` non-interactive, skipping the browser flow; not stored).                                                                                 |
 | `MB_PROFILE`             | Default profile when `--profile` is omitted. Falls back to `default`.                                                                                                        |
+| `MB_WORKTREE_ID`         | Remote-sync worktree when `--worktree` is omitted: `main` or a worktree id (see [Worktrees](#worktrees)).                                                                    |
 | `MB_VERBOSE`             | When set to `1`, prints structured developer-detail JSON to stderr on failure.                                                                                               |
 | `MB_CLI_SKIP_PREFLIGHT`  | When set to `1`, every command acts as if `--skip-preflight` were passed, unless `--no-skip-preflight` is (see [Supported Metabase versions](#supported-metabase-versions)). |
 | `MB_CLI_DISABLE_KEYRING` | When set to `1`, skips the OS keychain and stores credentials as plaintext in the profiles file.                                                                             |
