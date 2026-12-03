@@ -50,6 +50,9 @@ export const FEATURE_RULES = {
   remoteSyncCollectionsOnlyUpdate: { since: 60 },
   remoteSyncExportPreflight: { since: 63, tokenFeature: "remote_sync" },
   remoteSyncBranchGuard: { since: 63 },
+  // An import that does not assert the tracked branch is a 400; later servers check the assertion
+  // only when one is given.
+  remoteSyncImportRequiresBranchAssertion: { since: 63, until: 63 },
   remoteSyncMerge: { since: 63, tokenFeature: "remote_sync" },
   // From v66 `create-branch` branches from the tip of the branch the main app tracks and leaves the
   // setting alone.

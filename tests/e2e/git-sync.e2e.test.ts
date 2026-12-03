@@ -30,8 +30,12 @@ const preflightSkipReason = requireServer(
   ["remoteSyncExportPreflight"],
 );
 const branchGuardSkipReason = requireServer(
-  "git-sync › import and export refuse an unset branch on a server guarding it",
+  "git-sync › export refuses an unset branch on a server guarding it",
   ["remoteSyncBranchGuard"],
+);
+const importAssertionSkipReason = requireServer(
+  "git-sync › import refuses an unset branch on a server requiring the assertion",
+  ["remoteSyncImportRequiresBranchAssertion"],
 );
 const preflightGap = requirementFailure(["remoteSyncExportPreflight"]);
 const remoteSyncGap = requirementFailure(["remoteSync"]);
@@ -425,7 +429,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
     expect(parseJson(result.stdout, WaitResult)).toEqual({ status: "idle" });
   });
 
-  it.skipIf(branchGuardSkipReason !== null)(
+  it.skipIf(importAssertionSkipReason !== null)(
     "import without git-sync configured refuses before the request, having read the unset branch",
     async () => {
       const configHome = await makeIsolatedConfigHome();

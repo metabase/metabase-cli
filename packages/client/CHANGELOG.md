@@ -39,6 +39,7 @@ Notable changes to `@metabase/client`.
 - `DocumentCopyInput.name` takes at most 254 characters, the width of the name column, which Metabase 66 also enforces on the request.
 - `ApiKey` carries `scope`, kept in `ApiKeyCompact`: `workspace-manager` for a key a server from Metabase 66 refuses on every endpoint but the workspace manager's, which `apiKey.list` answers there among the others, and `null` for an unscoped key, as every key before 66 is. `apiKeyReader` and `createdApiKeyReader` read the wire, which leaves `scope` out of an unscoped key.
 - `gitSync.remote` on a Metabase 66 server whose license lacks remote sync, which answers `remote-sync-enabled` as `null`, throws the `CapabilityError` it throws on any server without remote sync.
+- `gitSync.import` without `expected_branch` refuses an unset or unreadable tracked branch before the request only where `remoteSyncImportRequiresBranchAssertion` holds, on Metabase 63, the one server that rejects an import without the assertion; 64 to 66 check it only when it is given.
 
 ## 0.4.1
 

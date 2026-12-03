@@ -332,10 +332,10 @@ export function gitSyncResource(transport: Transport) {
    * pass `wait` to poll that task until it reaches a terminal status. A server already up to date
    * answers no task id, and there is then nothing to poll. A server that guards the tracked branch
    * refuses with 409 when `expected_branch` disagrees with the setting; left out, it is the tracked
-   * branch as read just before the request, on every server with remote sync. A server that guards
-   * the branch also requires it, so there the request is refused before the wire when the setting
-   * is unset or hidden from the caller; a server without the guard ignores the assertion, and gets
-   * none when there is none to read. `merge` folds the remote's changes into local content by a
+   * branch as read just before the request, on every server with remote sync. A server with
+   * `remoteSyncImportRequiresBranchAssertion` also requires it, so there the request is refused
+   * before the wire when the setting is unset or hidden from the caller; any other server gets none
+   * when there is none to read. `merge` folds the remote's changes into local content by a
    * three-way merge and keeps un-pushed local changes, where a plain import refuses on a dirty
    * instance.
    */
@@ -754,13 +754,13 @@ interface TrackedBranchRead {
   features: Features;
 }
 
-// Only a server that guards the branch rejects an import without the assertion, so only there is
-// an unset or unreadable setting refused before the wire.
+// Only a server requiring the assertion rejects an import without it, so only there is an unset or
+// unreadable setting refused before the wire.
 function importAssertion(read: TrackedBranchRead): string | undefined {
   if (!read.features.remoteSync) {
     return undefined;
   }
-  if (read.features.remoteSyncBranchGuard) {
+  if (read.features.remoteSyncImportRequiresBranchAssertion) {
     return requiredBranch(read.tracked);
   }
   return typeof read.tracked === "string" ? read.tracked : undefined;
