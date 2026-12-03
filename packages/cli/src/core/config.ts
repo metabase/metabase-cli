@@ -19,7 +19,7 @@ import {
   resolveRecordCredential,
   writeOAuthProfile,
 } from "./auth/storage";
-import { ENV_API_KEY, ENV_PROFILE, ENV_URL, ENV_WORKTREE, readEnv } from "./env";
+import { ENV_API_KEY, ENV_PROFILE, ENV_URL, ENV_WORKTREE_ID, readEnv } from "./env";
 
 type ConfigSource = "flag" | "env" | "stored" | "mixed";
 
@@ -83,8 +83,8 @@ export function chosenWorktree(flag: string | undefined): WorktreeChoice | null 
   if (flag) {
     return parseWorktree(flag, "--worktree");
   }
-  const env = readEnv(ENV_WORKTREE);
-  return env ? parseWorktree(env, ENV_WORKTREE) : null;
+  const env = readEnv(ENV_WORKTREE_ID);
+  return env ? parseWorktree(env, ENV_WORKTREE_ID) : null;
 }
 
 // The profile's worktree comes last. A worktree id belongs to one server, so it applies only while

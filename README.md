@@ -47,15 +47,15 @@ mb auth status
 
 Every `list` and `get` verb takes the same output flags. The per-command flag tables below list only what is specific to that command.
 
-| Flag                | Description                                                                                                                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--json`            | Emit JSON. Auto-enabled on non-TTY. Shorthand for `--format json`.                                                                                                                                 |
-| `--format <format>` | `auto` \| `json` \| `text` (default `auto`).                                                                                                                                                       |
-| `--full`            | Return every field. The default is a compact projection.                                                                                                                                           |
-| `--fields <paths>`  | Project comma-separated dot-paths. Mutually exclusive with `--full`. On list verbs the paths are relative to each `data[]` item.                                                                   |
-| `--max-bytes <n>`   | Output size cap, default `24576`; `0` disables. On a list, trailing items are dropped and `truncated` is set.                                                                                      |
-| `-p, --profile <n>` | Named profile (default `default`).                                                                                                                                                                 |
-| `--worktree <id>`   | Remote-sync worktree every request works in, `main` or a worktree id; falls back to `MB_WORKTREE`, then to the profile's (see [Worktrees](#worktrees)). Taken by every command that takes `--url`. |
+| Flag                | Description                                                                                                                                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--json`            | Emit JSON. Auto-enabled on non-TTY. Shorthand for `--format json`.                                                                                                                                    |
+| `--format <format>` | `auto` \| `json` \| `text` (default `auto`).                                                                                                                                                          |
+| `--full`            | Return every field. The default is a compact projection.                                                                                                                                              |
+| `--fields <paths>`  | Project comma-separated dot-paths. Mutually exclusive with `--full`. On list verbs the paths are relative to each `data[]` item.                                                                      |
+| `--max-bytes <n>`   | Output size cap, default `24576`; `0` disables. On a list, trailing items are dropped and `truncated` is set.                                                                                         |
+| `-p, --profile <n>` | Named profile (default `default`).                                                                                                                                                                    |
+| `--worktree <id>`   | Remote-sync worktree every request works in, `main` or a worktree id; falls back to `MB_WORKTREE_ID`, then to the profile's (see [Worktrees](#worktrees)). Taken by every command that takes `--url`. |
 
 Every `list` verb additionally takes a window:
 
@@ -109,14 +109,14 @@ Against an older server the CLI detects the missing OAuth support and falls back
 
 On success the server is probed once — the rendered output shows the user, role (`Admin`/`User`), Metabase version and skew (`--json` adds `edition`, `knownRange` and `features`), and the probe is cached in `<configDir>/profiles.json` so later commands skip re-probing. Failure of either the auth probe (`/api/user/current`) or the server probe (`/api/session/properties`) rejects the login; an existing profile keeps its last-known-good credential and gains a `lastFailure` entry.
 
-| Flag                     | Description                                                                                                                                              |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--url <url>`            | Metabase URL, including any subpath if the instance is hosted under one (`https://my.org.com/metabase`). Falls back to `MB_URL`, then prompts.           |
-| `--api-key <value>`      | API key. Skips the browser flow. Visible in shell history — pipe on stdin instead; `--api-key -` reads the key from piped stdin.                         |
-| `--client-id <id>`       | Pre-registered OAuth client id (only needed when dynamic client registration is disabled on the server).                                                 |
-| `--profile <name>`, `-p` | Profile to write to (default: `default`).                                                                                                                |
-| `--skip-verify`          | Save without contacting the server (no probe, no cache).                                                                                                 |
-| `--worktree <id>`        | Remote-sync worktree the profile works in, `main` or a worktree id, stored on the profile. Falls back to `MB_WORKTREE`; a login naming none stores none. |
+| Flag                     | Description                                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--url <url>`            | Metabase URL, including any subpath if the instance is hosted under one (`https://my.org.com/metabase`). Falls back to `MB_URL`, then prompts.              |
+| `--api-key <value>`      | API key. Skips the browser flow. Visible in shell history — pipe on stdin instead; `--api-key -` reads the key from piped stdin.                            |
+| `--client-id <id>`       | Pre-registered OAuth client id (only needed when dynamic client registration is disabled on the server).                                                    |
+| `--profile <name>`, `-p` | Profile to write to (default: `default`).                                                                                                                   |
+| `--skip-verify`          | Save without contacting the server (no probe, no cache).                                                                                                    |
+| `--worktree <id>`        | Remote-sync worktree the profile works in, `main` or a worktree id, stored on the profile. Falls back to `MB_WORKTREE_ID`; a login naming none stores none. |
 
 Non-interactive (non-TTY) login requires an API key; resolution order: `--api-key` → piped stdin → `MB_API_KEY` (first non-empty wins). Without one, non-interactive login fails rather than prompting.
 
@@ -2507,7 +2507,7 @@ mb workspace current --json
 
 Remote-sync worktrees, from `/api/ee/remote-sync/worktree` and `/api/ee/remote-sync/checkout`. A worktree is a copy of the synced content an admin works on against its own branch, beside the main app. Every verb needs the `remoteSyncWorktrees` feature, which holds from Metabase 66 with the `remote_sync` token, and is admin only.
 
-Which worktree a command works in is chosen by `--worktree <id|main>`, then `MB_WORKTREE`, then the worktree `mb auth login --worktree` stored on the profile, which applies only while the profile supplies the URL or the API key and the command connects to the profile's own URL. The choice is sent on every request as `X-Metabase-Worktree-Id`, so cards, dashboards, queries and git-sync all work there; `main` pins the main app. With none, no header is sent and Metabase decides: an admin who checked out a worktree works in it, as in the browser, and everyone else in the main app. A worktree id is refused before the request on a server without worktrees, which would answer from the main app; a non-admin choosing any worktree, or an id the server lacks, gets the server's own refusal. git-sync reads the branch of the worktree the command works in, so `git-sync status` reports it and `import`, `export` and `export-preflight` assert it.
+Which worktree a command works in is chosen by `--worktree <id|main>`, then `MB_WORKTREE_ID`, then the worktree `mb auth login --worktree` stored on the profile, which applies only while the profile supplies the URL or the API key and the command connects to the profile's own URL. The choice is sent on every request as `X-Metabase-Worktree-Id`, so cards, dashboards, queries and git-sync all work there; `main` pins the main app. With none, no header is sent and Metabase decides: an admin who checked out a worktree works in it, as in the browser, and everyone else in the main app. A worktree id is refused before the request on a server without worktrees, which would answer from the main app; a non-admin choosing any worktree, or an id the server lacks, gets the server's own refusal. git-sync reads the branch of the worktree the command works in, so `git-sync status` reports it and `import`, `export` and `export-preflight` assert it.
 
 ### `mb worktree list`
 
@@ -2554,7 +2554,7 @@ mb worktree delete 2 --yes
 
 ### `mb worktree checkout <id|main>`
 
-Check a worktree out for yourself on the server, as checking it out in Metabase does, so your requests that name no worktree, from the CLI and the browser alike, work in it; `main` returns you to the main app. The profile is left alone: `--worktree`, `MB_WORKTREE` and a worktree stored on the profile still choose. `--json` answers `{"checked_out": <id> | "main"}`.
+Check a worktree out for yourself on the server, as checking it out in Metabase does, so your requests that name no worktree, from the CLI and the browser alike, work in it; `main` returns you to the main app. The profile is left alone: `--worktree`, `MB_WORKTREE_ID` and a worktree stored on the profile still choose. `--json` answers `{"checked_out": <id> | "main"}`.
 
 ```sh
 mb worktree checkout 2
@@ -2822,7 +2822,7 @@ Exit codes: `0` success (a skill the server cannot use is reported, not refused)
 | `MB_URL`                 | Default URL for `auth login` and config resolution.                                                                                                                          |
 | `MB_API_KEY`             | Default API key (makes `auth login` non-interactive, skipping the browser flow; not stored).                                                                                 |
 | `MB_PROFILE`             | Default profile when `--profile` is omitted. Falls back to `default`.                                                                                                        |
-| `MB_WORKTREE`            | Remote-sync worktree when `--worktree` is omitted: `main` or a worktree id (see [Worktrees](#worktrees)).                                                                    |
+| `MB_WORKTREE_ID`         | Remote-sync worktree when `--worktree` is omitted: `main` or a worktree id (see [Worktrees](#worktrees)).                                                                    |
 | `MB_VERBOSE`             | When set to `1`, prints structured developer-detail JSON to stderr on failure.                                                                                               |
 | `MB_CLI_SKIP_PREFLIGHT`  | When set to `1`, every command acts as if `--skip-preflight` were passed, unless `--no-skip-preflight` is (see [Supported Metabase versions](#supported-metabase-versions)). |
 | `MB_CLI_DISABLE_KEYRING` | When set to `1`, skips the OS keychain and stores credentials as plaintext in the profiles file.                                                                             |
