@@ -130,7 +130,7 @@ type ClientSurface = ReturnType<typeof surfaceOn>;
 
 export interface MetabaseClient extends ClientSurface {
   // A client on this one's transport: the same credential and server profile, so it probes nothing
-  // this one holds, with its own user agent, signal, guard and error observer.
+  // this one holds, with its own user agent, worktree, signal, guard and error observer.
   with(options: DerivedClientOptions): MetabaseClient;
 }
 

@@ -88,7 +88,7 @@ export function chosenWorktree(flag: string | undefined): WorktreeChoice | null 
 }
 
 // The profile's worktree comes last. A worktree id belongs to one server, so it applies only while
-// the command connects to the profile's own URL, whether stored or passed again by flag or env.
+// the profile supplies the URL or the credential and the command connects to the profile's URL.
 function resolveWorktree(
   flag: string | undefined,
   profile: string,
