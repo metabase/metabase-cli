@@ -58,7 +58,7 @@ http_action_provider:
 
 ### The shipped templates
 
-To read one in full, open `resources/metabase/actions/providers/<provider>.yaml` in the Metabase source of the instance's version, or the instance's template picker (Data Studio > HTTP actions > New > From a template). No `mb` command lists them.
+To read one in full, open `resources/metabase/actions/providers/<provider>.yaml` in the Metabase source of the instance's version, or the template picker in Data Studio's HTTP actions section. No `mb` command lists them.
 
 **Slack.** Secret slot `slack_bot_token`: a bot token (`xoxb-`) with the `chat:write` scope, from a bot that is a member of the channel, allowed origin `https://slack.com`. Env slot `slack_api_url`, default `https://slack.com/api`.
 
