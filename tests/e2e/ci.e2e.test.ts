@@ -417,7 +417,6 @@ interface TestedBranch {
   head: string;
 }
 
-// Tests the entity on the instance, and commits a branch adding the entity at `path` and its test.
 async function testedBranch(
   entity: SyncedEntity,
   path: string,
@@ -444,7 +443,6 @@ async function testedBranch(
   return { testId, base, head };
 }
 
-// The unit stage of a job whose one tested entity the instance holds archived.
 function archivedEntityStage(check: object): unknown[] {
   return sequenced(
     [

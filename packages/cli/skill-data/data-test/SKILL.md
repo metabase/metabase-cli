@@ -148,7 +148,7 @@ A segment test checks which rows a segment keeps. Its output is the rows of the 
 ```
 
 - **`inputs`** cover the segment's table, and each table the filter reads through a foreign key.
-- The output has the columns the `rows` input of the segment's table declares: the filter's columns, and any an expectation reads. A `sql` input must return every column of the table, and the output then has them all.
+- The output has only the columns the `rows` input of the segment's table declares. Declare the filter's columns, and any an expectation reads. A `sql` input must return every column of the table, and the output then has them all.
 - A `rows` input of a table read through a foreign key declares every column of that table, not only the filter's.
 - Listing segment tests needs Data Studio access.
 - An archived segment's tests are refused (`archived-subject`) and left out of `mb test list` unless `--include-archived`.
