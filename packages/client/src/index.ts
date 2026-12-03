@@ -609,3 +609,9 @@ export {
   WorkspaceDatabaseStatus,
 } from "./domain/workspace";
 export { WorkspaceInstance, WorkspaceInstanceCompact } from "./domain/workspace-instance";
+export {
+  Worktree,
+  WorktreeCheckoutInput,
+  WorktreeCompact,
+  WorktreeCreateInput,
+} from "./domain/worktree";
