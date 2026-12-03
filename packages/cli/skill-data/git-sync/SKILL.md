@@ -21,7 +21,7 @@ Every transform syncs.
 
 <!-- /requires -->
 
-The repo and the instance are two ends of the same state; what "push my changes" means depends on where the changes were made. If they were made **in the instance** (CLI verbs against a read-write instance — cards edited, transforms created, tables published, metadata written), "push my changes" / "save this to the repo" / "open a PR with these changes" means driving the instance's export to a branch (`export`, or a new branch: "Branches") and opening the PR from that branch — not reconstructing the changes as files. If the workflow is **repo-first** (content YAML edited in the repo, the instance imports it), plain `git` against the repo is the way — but only in the serialized layout already there: files in paths or formats the serializer doesn't own are invisible to Metabase and never apply on import.
+What "push my changes" means depends on where the changes were made. Made **in the instance** (cards edited, transforms created, tables published, metadata written), "push my changes" / "save this to the repo" / "open a PR with these changes" means exporting to a branch (`export`, or a new branch: "Branches") and opening the PR from it, never reconstructing the changes as files. **Repo-first** (content YAML edited in the repo, then imported), plain `git` against the repo is the way, but only in the serialized layout already there: files in paths or formats the serializer doesn't own never apply on import.
 
 This skill covers the import/export workflow. Flag conventions and auth setup live in `core` (`mb skills get core`). To author content YAML by hand: the per-resource clause and settings shapes mirror the API form — query bodies follow the `mbql` skill, `visualization_settings` follow the `visualization` skill — except the portable YAML uses **name-based** references (e.g. `[Sample Database, PUBLIC, ORDERS, TOTAL]`, and entity-ids for cross-entity FKs) where the API form uses numeric ids. For the on-disk folder layout, model new files on what the synced repo already contains.
 
@@ -96,7 +96,19 @@ Cached: `--force-refresh` after your own push.
 
 ### Pull without discarding local work
 
-`mb git-sync import --merge` keeps un-pushed local changes and folds the remote's in by a three-way merge, where a plain import refuses on a dirty instance and `--force` discards the local work. Entities changed on both sides, or no merge base (a remote whose history was rewritten, or an instance that has never synced), end the task in `conflict` without touching local state; the conflicting entities are listed in the task's `conflicts`. It does not combine with `--force`.
+`mb git-sync import --merge` keeps un-pushed local changes and folds the remote's in by a three-way merge, where a plain import refuses on a dirty instance and `--force` discards the local work. Entities changed on both sides end the task in `conflict` without touching local state; the conflicting entities are listed in the task's `conflicts`. It does not combine with `--force`.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncMergeNeedsBase -->
+
+No merge base (a rewritten remote history, or an instance that has never synced) also ends it in `conflict`.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncMergeFromEmptyBase -->
+
+With no merge base (a rewritten remote history, or an instance that has never synced) it merges against an empty one: an entity on one side only is kept, so a deletion on either side is undone.
 
 <!-- /requires -->
 
@@ -132,7 +144,19 @@ Workflow:
 
 ### Merge when the remote moved on
 
-`mb git-sync export --merge -m "..."` folds the remote's changes in by a three-way merge, pushes the result and reconciles it into Metabase, where a plain export ends in a `conflict` task. Entities changed on both sides, or a remote whose history was rewritten, still end it in `conflict` and write nothing. It does not combine with `--force`.
+`mb git-sync export --merge -m "..."` folds the remote's changes in by a three-way merge, pushes the result and reconciles it into Metabase, where a plain export ends in a `conflict` task. Entities changed on both sides still end it in `conflict` and write nothing. It does not combine with `--force`.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncMergeNeedsBase -->
+
+A rewritten remote history also ends it in `conflict`.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncMergeFromEmptyBase -->
+
+With no merge base it merges against an empty one, as an import does; a never-synced instance counts all the remote holds as remote changes.
 
 <!-- /requires -->
 
@@ -146,11 +170,27 @@ mb git-sync export-preflight --profile <n> --json   # → {has_changes, clean, c
 
 A dry run against the live remote branch, writing nothing. Read it between the state check and the export, and decide from the fields:
 
-- **`has_changes: false`**: the remote has not moved past the last sync, or nothing has been synced yet — and then `force_push_casualties` is empty whatever the remote holds. `export -m "..."` applies as-is. Don't read empty casualties on a never-synced instance as leave to `--force`.
+- **`has_changes: false`**: the remote has not moved past the last sync. `export -m "..."` applies as-is.
 - **`has_changes: true`, `reason: null`**: the remote moved on. `clean` says whether a three-way merge would apply; `conflicts` names the entities changed on both sides; `summary` counts what a merge would fold in. `clean: true`: `export --merge -m "..."`. `clean: false`: the conflicts need the user's call between the three options under "After a `conflict` task". A plain `export` ends in a `conflict` task.
-- **`reason: "history-rewritten"`**: the remote was force-pushed or rebased, so there is no merge base. Only `export --force` can push, and only with the user's explicit go-ahead; `force_push_casualties` is exactly what it would delete or overwrite.
+- **`reason: "history-rewritten"`**: the remote was force-pushed or rebased, so there is no merge base.
 
-`force_push_casualties` is reported on every answer: it is the remote content a force push would discard instead of merging, so read it before ever passing `--force`. It is empty when nothing has been synced yet, yet `export --force` then replaces the remote's managed directories wholesale: check the remote before forcing a first export.
+`force_push_casualties` is reported on every answer: it is the remote content a force push would discard instead of merging, so read it before ever passing `--force`.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncMergeNeedsBase -->
+
+With no merge base only `export --force` can push, with the user's explicit go-ahead. A never-synced instance also reads `has_changes: false` with empty casualties, yet `export --force` then replaces the remote's managed directories wholesale: check the remote first.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncMergeFromEmptyBase -->
+
+With no merge base the fields describe a merge against an empty base, so a never-synced instance reads `has_changes: true` while the remote holds anything, and a clean merge still undoes deletions on either side: confirm with the user before `export --merge`.
+
+<!-- /requires -->
+
+<!-- requires: remoteSyncExportPreflight, remoteSyncMerge -->
 
 Read the preflight before every export: an export that finds the divergence itself ends in `conflict`, and after that these fields can't be trusted (below).
 
@@ -171,18 +211,7 @@ Never answer a conflict with a retry. A task that ends in `conflict` may make th
 
 ### Branch guard: don't export to main/master without confirmation
 
-Sync work is conventionally done on a feature branch — exporting to `main` (or `master`) commits team-shared content directly. Before `git-sync export`, check the tracked branch and if it's `main`/`master`, ask the user whether to switch first.
-
-Read the current branch with `mb git-sync status --profile <n> --json | jq -r '.branch'`.
-
-If the branch is `main` or `master`, ask the user with your agent's question tool:
-
-> "The instance is tracking `<branch>` — exporting commits straight to it. Switch to a feature branch first?"
->
-> 1. **Export to a feature branch** — agent suggests a name (e.g., `agent/<task>`) and exports to it as "Branches" shows, instead of the plain export.
-> 2. **Proceed on `main`/`master`** — explicitly accepted.
-
-Skip the prompt only if the user's instructions already specified the branch (e.g., they explicitly said "export to main" or named a feature branch). Don't silently default to whatever `remote-sync-branch` happens to point at.
+Exporting to `main` or `master` commits team-shared content directly. Before `git-sync export`, read the tracked branch (`mb git-sync status --profile <n> --json | jq -r '.branch'`). If it is `main`/`master`, ask the user with your agent's question tool whether to export to a feature branch instead (suggest a name such as `agent/<task>` and follow "Branches") or to proceed on it. Skip the question only when the user already named the branch; never silently default to whatever `remote-sync-branch` points at.
 
 ## Branches
 
@@ -330,10 +359,10 @@ The Library always syncs. An empty `git-sync dirty` after publishing tables and 
 
 ## Don't (git-sync-specific)
 
-- Don't turn instance-side changes into hand-written repo files: export them and PR the exported branch (see the top of this skill). Files pushed behind Metabase's back race its own sync tasks.
+- Don't turn instance-side changes into hand-written repo files (see the top of this skill): files pushed behind Metabase's back race its own sync tasks.
 - Don't conclude from an empty `dirty` list that a change type isn't tracked. `dirty` covers only _eligible_ objects; the usual cause is scope (the collection isn't flagged — see "Published table metadata"), not capability. Check `synced_collections` in `status` before concluding.
 - Don't run `git-sync import --force` or `git-sync export --force` without explicit user confirmation. Both are lossy — `--force` import discards instance-side work, `--force` export overwrites the remote branch.
 - Don't drive `git-sync` against a Metabase instance that doesn't have remote-sync configured — import, export, has-remote-changes and export-preflight answer 400 `Remote sync is not configured.` or `Remote sync isn't set up.` To check: `mb git-sync status --profile <n> --json` succeeds and reports `remote_configured: false`.
 - Don't leave direct writes (`card create`, `transform create`) unexported: follow them with `git-sync export -m "..."` so the instance and repo don't drift.
-- Don't move a dashboard or question into a synced collection before what it depends on, and don't retry a refusal or failed export that names unsynced content unchanged. Move the listed dependencies first, move the whole containing collection, or build the content in the synced collection to begin with (see "Moving content into or out of a synced collection").
+- Don't retry a refusal or failed export that names unsynced content unchanged: bring what it lists into sync first (see "Moving content into or out of a synced collection").
 - Don't reach for `mb setting set` to mark a collection as remote-synced: use `add-collection` / `remove-collection` (above).

@@ -54,6 +54,12 @@ export const FEATURE_RULES = {
   // only when one is given.
   remoteSyncImportRequiresBranchAssertion: { since: 63, until: 63 },
   remoteSyncMerge: { since: 63, tokenFeature: "remote_sync" },
+  // A merge with no merge base, after a rewritten remote history or on an instance that has never
+  // synced, ends in conflict, and the export preflight of a never-synced instance reports nothing.
+  remoteSyncMergeNeedsBase: { since: 63, until: 65, tokenFeature: "remote_sync" },
+  // With no merge base, a merge and the export preflight compare against an empty one: an entity on
+  // one side only is kept, and one that differs between the sides conflicts.
+  remoteSyncMergeFromEmptyBase: { since: 66, tokenFeature: "remote_sync" },
   // From v66 `create-branch` branches from the tip of the branch the main app tracks and leaves the
   // setting alone.
   remoteSyncCreateBranchSwitchesBranch: { since: 58, until: 65, tokenFeature: "remote_sync" },
