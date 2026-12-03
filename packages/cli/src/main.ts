@@ -24,6 +24,7 @@ const main: CommandDef = defineCommand({
     subscription: () => import("./commands/subscription").then((mod) => mod.default),
     "data-action": () => import("./commands/data-action").then((mod) => mod.default),
     "data-app": () => import("./commands/data-app").then((mod) => mod.default),
+    "http-action": () => import("./commands/http-action").then((mod) => mod.default),
     "api-key": () => import("./commands/api-key").then((mod) => mod.default),
     alert: () => import("./commands/alert").then((mod) => mod.default),
     collection: () => import("./commands/collection").then((mod) => mod.default),
