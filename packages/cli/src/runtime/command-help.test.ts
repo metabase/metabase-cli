@@ -338,6 +338,7 @@ const ALL_COMMANDS = [
   "data-app generate-queries",
   "data-app generate-actions",
   "data-app set-enabled",
+  "http-action test",
   "api-key list",
   "api-key create",
   "api-key delete",

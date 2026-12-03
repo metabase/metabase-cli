@@ -12,6 +12,8 @@ export interface InputSources {
 
 export const DEFAULT_FLAG_NAME = "--body";
 
+const FILE_FLAG_NAME = "--file";
+
 export const STDIN_ARG = "-";
 
 const SOURCE_LIST = `${DEFAULT_FLAG_NAME}, --file, stdin, or a positional argument`;
@@ -26,7 +28,7 @@ export async function readInput(sources: InputSources): Promise<string> {
     return sources.flag;
   }
   if (sources.file) {
-    return await readFileSource(sources.file);
+    return await readFileFlag(sources.file, FILE_FLAG_NAME);
   }
 
   if (!process.stdin.isTTY) {
@@ -47,7 +49,8 @@ export async function readInput(sources: InputSources): Promise<string> {
   return "";
 }
 
-async function readFileSource(path: string): Promise<string> {
+/** The text of the file at `path`, given as `flag`, or of stdin for `-`. */
+export async function readFileFlag(path: string, flag: string): Promise<string> {
   if (path === STDIN_ARG) {
     return await drainStdin();
   }
@@ -55,14 +58,14 @@ async function readFileSource(path: string): Promise<string> {
     return await readFile(path, "utf8");
   } catch (error) {
     if (isFileNotFoundError(error)) {
-      throw fileNotFoundError(path);
+      throw fileNotFoundError(path, flag);
     }
     throw error;
   }
 }
 
-export function fileNotFoundError(path: string): ConfigError {
-  return new ConfigError(`--file not found: ${path}`);
+export function fileNotFoundError(path: string, flag = FILE_FLAG_NAME): ConfigError {
+  return new ConfigError(`${flag} not found: ${path}`);
 }
 
 async function drainStdin(): Promise<string> {
