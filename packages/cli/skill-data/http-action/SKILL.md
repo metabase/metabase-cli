@@ -258,6 +258,6 @@ Each call reads one page, and every viewer who opens the app reads every page of
 
 ## Change or remove
 
-- Edit the file and import; keep its `entity_id`. A new `name` renames the action's key in each app's generated schema, and new parameters or result fields change what apps send and read: tell whoever builds the apps.
+- Edit the file and import; keep its `entity_id`. A new `name` renames the action's key in each app's generated schema, and new parameters or result fields change what apps send and read: tell whoever builds the apps. Each app sees the change only after an import of its own (use skill discovery).
 - Deleting the file deletes the action at the next import, and every app that lists it shows an error instead of opening until its `allowed_actions` drops the ID. Find them first: `grep -l <entity_id> data_apps/*/data_app.yaml`.
 - Never write a secret, token or password in a file: list its name and let the user set the value.

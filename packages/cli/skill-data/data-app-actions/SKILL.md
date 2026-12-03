@@ -151,6 +151,8 @@ await execute({ channel: "#ops", text: "Order 42 shipped" });
 - A `not-configured` or `not-allowed` failure is the instance's to fix (a secret not set, the action missing from `allowed_actions`): tell the user, don't work around it in the app.
 - Refresh as for any write only when the call changed data the app reads; most HTTP actions don't.
 
+**When the action changes.** A change to an action's parameters or result takes two imports. First the action's file is committed and imported, so the instance has the new definition. Then run `mb data-app generate-schema <slug> --profile <name>` again, fix what the new types break, rebuild, and commit and import the app again. The app's bundle is built from the schema, so it sees the change only after that second import.
+
 **Read with a cache.** An action that only reads can declare `response.cache: {ttl_seconds: 1..3600}` in its YAML, or in Data Studio. Its schema entry then has `cache: { ttlSeconds }`, and the app reads it with `useActionQuery` or `useActionInfiniteQuery`, imported from `/data-app` like `useAction`, so the read runs on render and keeps its result for the TTL. The types refuse an entry without `cache`, so a write can't run on render: a cache is refused on PUT, PATCH, DELETE, a GraphQL mutation, and a request that uses `{{request.id}}`.
 
 ```tsx
