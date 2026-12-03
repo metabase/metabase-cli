@@ -15,7 +15,9 @@ const NANO_ID_LENGTH = 21;
 const NANO_ID_ALPHABET = "useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";
 const NANO_ID_SYMBOL_MASK = 63;
 
-export const NanoIdList = z.array(z.string().regex(/^[A-Za-z0-9_-]{21}$/));
+export const NANO_ID_PATTERN = /^[A-Za-z0-9_-]{21}$/;
+
+export const NanoIdList = z.array(z.string().regex(NANO_ID_PATTERN));
 
 export function nanoId(): string {
   return Array.from(

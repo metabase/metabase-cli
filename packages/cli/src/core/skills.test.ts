@@ -688,6 +688,7 @@ describe("the shipped skills", () => {
       "data-app-testing": ["dataApps"],
       "data-app-ui": ["dataApps"],
       "git-sync": ["remoteSync"],
+      "http-action": ["dataAppHttpActions"],
       transform: ["transforms"],
       "transform-test-plan": ["transformTests"],
     });
@@ -711,6 +712,7 @@ describe("the shipped skills", () => {
       "data-workflow",
       "document",
       "git-sync",
+      "http-action",
       "mbql",
       "metabase-cli",
       "metadata",
@@ -721,6 +723,130 @@ describe("the shipped skills", () => {
       "visualization",
     ]);
     expect(withMarkersLeft).toEqual([]);
+  });
+});
+
+describe("the data-app-actions skill's HTTP actions section", () => {
+  const body = (profile: ServerProfile) => {
+    const skill = findSkillByName(loadAllSkills(), "data-app-actions");
+    return readSkillContent(skill, { includeExtras: true, profile }).body;
+  };
+
+  it("teaches the read hooks, failure_when and the GraphQL failure default only where HTTP actions exist", () => {
+    const withHttpActions = body(profileAt(66, { "data-apps": true }));
+    for (const text of [
+      "useActionQuery",
+      "useActionInfiniteQuery",
+      "not-cacheable",
+      "failure_when",
+      "A GraphQL action fails",
+    ]) {
+      expect(withHttpActions).toContain(text);
+    }
+    const without = body(profileAt(65, { "data-apps": true }));
+    for (const text of ["useActionQuery", "useActionInfiniteQuery", "failure_when", "GraphQL"]) {
+      expect(without).not.toContain(text);
+    }
+  });
+
+  it("leaves writing an HTTP action's request and response to the action file", () => {
+    const withHttpActions = body(profileAt(66, { "data-apps": true }));
+    for (const text of ["type: graphql", "absent: true", "\\{{"]) {
+      expect(withHttpActions).not.toContain(text);
+    }
+  });
+
+  it("says a changed action reaches the app after a second import only where HTTP actions exist", () => {
+    const twoImports = "takes two imports";
+
+    expect(body(profileAt(66, { "data-apps": true }))).toContain(twoImports);
+    expect(body(profileAt(65, { "data-apps": true }))).not.toContain(twoImports);
+  });
+
+  it("names the Linear templates, their paging fields and filters only where HTTP actions exist", () => {
+    const linearTexts = [
+      "linear/list_issues",
+      "has_next_page",
+      "end_cursor",
+      "project_status_type",
+    ];
+    const withHttpActions = body(profileAt(66, { "data-apps": true }));
+    for (const text of linearTexts) {
+      expect(withHttpActions).toContain(text);
+    }
+    const without = body(profileAt(65, { "data-apps": true }));
+    for (const text of linearTexts) {
+      expect(without).not.toContain(text);
+    }
+  });
+
+  it("points at mb http-action test for a failure's raw response only where HTTP actions exist", () => {
+    const command = "mb http-action test <entity_id>";
+
+    expect(body(profileAt(66, { "data-apps": true }))).toContain(command);
+    expect(body(profileAt(65, { "data-apps": true }))).not.toContain(command);
+  });
+});
+
+describe("the http-action skill", () => {
+  const content = () =>
+    readSkillContent(findSkillByName(loadAllSkills(), "http-action"), {
+      includeExtras: true,
+      profile: profileAt(66, { "data-apps": true }),
+    });
+
+  it("has the agent run each test with mb, the Test tab left as the user's alternative", () => {
+    const { body } = content();
+
+    for (const text of [
+      "mb http-action test --file actions/<name>.yaml",
+      "mb http-action test <entity_id>",
+      "Test tab",
+    ]) {
+      expect(body).toContain(text);
+    }
+    expect(body).not.toContain("No `mb` command runs one");
+  });
+
+  it("says what a test prints over --max-bytes, and names no rate limit the service can change", () => {
+    const { body } = content();
+
+    expect(body).toContain("cuts the response body, then the result, to a prefix marked `cut`");
+    expect(body).toContain("rate-limit headers, which a test shows");
+    expect(body).not.toContain("requests an hour");
+  });
+
+  it("keeps the import messages in a reference that the body points to", () => {
+    const { body, references } = content();
+    const message = "`A GET request can't have a body.`";
+
+    expect(references.map((file) => file.path)).toEqual(["references/import-errors.md"]);
+    expect(references[0]?.content).toContain(message);
+    expect(body).toContain("`references/import-errors.md`");
+    expect(body).not.toContain(message);
+  });
+});
+
+describe("the data-app-testing skill", () => {
+  it("teaches one shared load for paged HTTP-action reads only where HTTP actions exist", () => {
+    const skill = findSkillByName(loadAllSkills(), "data-app-testing");
+    const body = (profile: ServerProfile) =>
+      readSkillContent(skill, { includeExtras: true, profile }).body;
+    const sharedLoad = 'test.describe.configure({ mode: "serial" });';
+
+    expect(body(profileAt(66, { "data-apps": true }))).toContain(sharedLoad);
+    expect(body(profileAt(65, { "data-apps": true }))).not.toContain(sharedLoad);
+  });
+});
+
+describe("the core skill", () => {
+  it("lists the http-action skill only where HTTP actions exist", () => {
+    const skill = findSkillByName(loadAllSkills(), "core");
+    const body = (profile: ServerProfile) =>
+      readSkillContent(skill, { includeExtras: false, profile }).body;
+
+    expect(body(profileAt(66, { "data-apps": true }))).toContain("**`http-action`**");
+    expect(body(profileAt(65, { "data-apps": true }))).not.toContain("**`http-action`**");
   });
 });
 

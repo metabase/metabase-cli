@@ -70,6 +70,36 @@ const TABLE_ACTION = {
   ],
 };
 
+// An HTTP action imported from git has no creator, collection or query.
+const HTTP_ACTION = {
+  id: 9,
+  name: "postToSlack",
+  description: "Post a message to the support channel",
+  type: "http_action_provider",
+  model_id: null,
+  collection_id: null,
+  database_id: null,
+  parameters: [
+    {
+      id: "text",
+      slug: "text",
+      name: "Text",
+      type: "string/=",
+      target: ["variable", ["template-tag", "text"]],
+      required: true,
+    },
+  ],
+  visualization_settings: null,
+  archived: false,
+  public_uuid: null,
+  entity_id: "sLaCkPoStMeSsAgE0ExA1",
+  creator_id: null,
+  created_at: "2026-12-03T03:04:05.678Z",
+  updated_at: "2026-12-03T03:04:05.678Z",
+  http_action_provider: { template: "slack/post_message", config: { channel: "C0123456789" } },
+  status: { status: "needs-setup", reasons: ["These secrets aren't set: slack_bot_token."] },
+};
+
 const TABLE_ACTION_CREATE_BODY: DataActionCreateInput = {
   name: "Rename customer",
   type: "implicit",
@@ -154,6 +184,14 @@ describe("data action resource wire requests", () => {
         body: null,
       },
     ]);
+  });
+
+  it("reads an HTTP action imported from git, which has no creator", async () => {
+    const { mb } = clientOver([jsonResponse(HTTP_ACTION)]);
+
+    const result = await mb.dataAction.get(9);
+
+    expect(result).toEqual(HTTP_ACTION);
   });
 
   it("sends the create request with the full body", async () => {

@@ -1,6 +1,6 @@
 ---
 name: data-app-actions
-description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row of a published table, defined with `defineAction` in `src/metabase.actions.ts`, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with inputs typed from each parameter, the server's error shown as it comes, and every affected query refreshed. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app". Reads are `data-app-data`; tests are `data-app-testing`.
+description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row of a published table, defined with `defineAction` in `src/metabase.actions.ts`, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with inputs typed from each parameter, the server's error shown as it comes, every affected query refreshed, and an HTTP action (a call to an outside service such as Slack) run from the generated schema. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app", "post to Slack from the app", "call an HTTP action". Reads are `data-app-data`; tests are `data-app-testing`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataApps]
 ---
@@ -114,6 +114,93 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 - A `StaticQuestion` panel has no `refetch`: give it a `key` the parent bumps after the write, which remounts it and runs the question again.
 - Await the refresh before clearing the form or closing the modal, so stale rows never flash.
 - Never prepend `result` to a local list instead: ids, timestamps and computed columns come from the server.
+
+## HTTP actions
+
+<!-- requires: dataAppHttpActions -->
+
+An **HTTP action** calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions are defined in the instance, by an admin in Data Studio or as `actions/*.yaml` in the synced repository, never in the app: there is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. Only the actions the app lists can run.
+
+**Use one.**
+
+1. The action must exist on the dev instance first: its types come from the instance, never from a local YAML file. A missing action is data-engineering work, found through skill discovery. The app builder doesn't write action files.
+2. List its entity ID (the `entity_id` of its `actions/*.yaml` in the synced repository; if the user created it in Data Studio, ask them for it or export the repository) under `allowed_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
+
+   ```yaml
+   allowed_actions:
+     - 4kQ9mWx2Lb7TnRcJd0YpE
+     - Zr3vNf8sHq1UaXeKo5GwM
+   ```
+
+3. Run `mb data-app generate-schema <slug> --profile <name>` again. Metabase types each listed action under `httpActions` in `src/metabase.schema.ts`, with its parameters and result; an action that isn't listed isn't there, and a listed ID that names no HTTP action is skipped. On a Metabase that predates HTTP actions the command says so and generates the schema without them.
+4. Pass the schema's export to `useAction`, imported from `/data-app` like any action:
+
+```tsx
+import { useAction } from "@metabase/embedding-sdk-react/data-app";
+import { postMessage } from "./metabase.schema"; // or schema.httpActions.postMessage
+
+const { execute, isExecuting, result, error, reset } = useAction(postMessage);
+await execute({ channel: "#ops", text: "Order 42 shipped" });
+```
+
+- `execute`'s keys are the action's parameter slugs: a required parameter is a required key, the rest are optional, and each is typed from its `jsType` or its `values`. A list parameter's key takes an array of its item type (`readonly T[]`); the server checks each item, and an error names it (`Item 3: ...`). `result` holds the fields the action reads from the service's response, each optional, `null` before the first call.
+- A form is the same as for a table action: `isExecuting` disables the submit, `error` is shown as it comes, and `reset()` clears both. The SDK sends one request ID per submission, so a double click or a retry after a network error isn't sent twice as a new request; only pass your own `execute(params, { requestId })` to resubmit after a reload.
+- **Errors.** Show `error.data.message` as it comes, in a `white-space: pre-wrap` element, with `error.data.errors?.[slug]` beside its field. `error.data.errorCode` names the failure (`invalid-parameters`, `upstream-rejected`, `upstream-unavailable`, `upstream-timeout`, `too-many-requests`, `not-allowed`, `not-configured`, `not-cacheable`) and `error.data.upstreamStatus` is the status the service answered with, when it did. Branch on `errorCode` to decide what to offer (retry on `upstream-unavailable` or `upstream-timeout`, a fix of the input on `invalid-parameters`), never on the message text.
+- **Limits.** Each viewer may make 120 HTTP-action calls a minute, cached answers included, and 60 that reach the service. Past either, or when the service itself asks to slow down, the call fails with `errorCode` `too-many-requests` and `error.retryAfter`, the seconds to wait. Show the message and leave the next call to the viewer: never retry a 429 in a loop. A page that calls an action per row runs out.
+- **A failure on a success status.** An action can declare `response.failure_when`, conditions that turn a 200 into an error. Slack's `ok: false` is one (the built-in `post_message` has it), and so is a GraphQL `errors` list. It arrives as `upstream-rejected` with `upstreamStatus` 200 and the service's message, so the app shows `error.data.message` as for any rejection, and a failed Slack post throws instead of returning `result.ok === false`. Nothing in the error says which condition matched.
+- A `not-configured` or `not-allowed` failure is the instance's to fix (a secret not set, the action missing from `allowed_actions`): tell the user, don't work around it in the app.
+- Refresh as for any write only when the call changed data the app reads; most HTTP actions don't.
+
+**When the action changes.** A change to an action's parameters or result takes two imports. First the action's file is committed and imported, so the instance has the new definition. Then run `mb data-app generate-schema <slug> --profile <name>` again, fix what the new types break, rebuild, and commit and import the app again. The app's bundle is built from the schema, so it sees the change only after that second import.
+
+**Read with a cache.** An action that only reads can declare `response.cache: {ttl_seconds: 1..3600}` in its YAML, or in Data Studio. Its schema entry then has `cache: { ttlSeconds }`, and the app reads it with `useActionQuery` or `useActionInfiniteQuery`, imported from `/data-app` like `useAction`, so the read runs on render and keeps its result for the TTL. The types refuse an entry without `cache`, so a write can't run on render: a cache is refused on PUT, PATCH, DELETE, a GraphQL mutation, and a request that uses `{{request.id}}`.
+
+```tsx
+import { useActionInfiniteQuery, useActionQuery } from "@metabase/embedding-sdk-react/data-app";
+import { listProjects, projectDetail } from "./metabase.schema"; // listProjects uses linear/list_projects
+
+// One read. `enabled: false` holds it back until the parameters are known.
+const { data, error, isLoading, isFetching, fetchedAt, refetch } = useActionQuery(
+  projectDetail,
+  { id: projectId },
+  { enabled: projectId !== "" },
+);
+
+// Page after page. `getNextParams` returns the next page's parameters, or null at the end.
+const {
+  pages,
+  hasNextPage,
+  fetchNextPage,
+  isFetching: isPaging,
+} = useActionInfiniteQuery(listProjects, {
+  params: { first: 50, status_type: "started" },
+  getNextParams: (lastPage) =>
+    lastPage.has_next_page
+      ? { first: 50, status_type: "started", after: lastPage.end_cursor }
+      : null,
+});
+```
+
+- Pass the action's filters in `params`, here `status_type`, so the service returns only the rows the page shows: every page is a call against the viewer's limits. The Linear templates also filter by `project_id` and `project_status_type`, one value each.
+- `data` (or each entry of `pages`) is the action's `result`, `null` before the first read. It stays while a read replaces it. `isLoading` is the first read only, `isFetching` any read.
+- Show "as of" from `fetchedAt` (a `Date`, or `null`), the oldest page's with `useActionInfiniteQuery`, since the server reuses results too. A Refresh button calls `refetch()`. That respects the server's cache, so it can return the same result; only a superuser's `refetch({ fresh: true })` skips it, and it is ignored for anyone else.
+- With identity signing (`sign_identity`) the cache is per person. Otherwise viewers share one entry.
+- There is no read-your-writes. A viewer's own change made through a write action may show in a read only after the TTL, so say so where it matters ("Updates can take up to 5 minutes to show").
+- With `useActionInfiniteQuery`, a later page can be older than the first, so an item that moved can show twice or not at all until the TTL ends. Dedupe by id when that matters.
+- If an admin turns the action's cache off, a read hook gets `error.data.errorCode` `not-cacheable` until the app is rebuilt: regenerate the schema and call the action with `useAction` from an event handler. An app that must stay nearly fresh asks the admin for `ttl_seconds: 1` instead.
+- Test a read with `mockDataAppAction(definition, result)`; `result` can be a function of the parameters, which is how a test serves one page per cursor: `mockDataAppAction(listProjects, ({ after }) => (after === undefined ? firstPage : lastPage))`. `mockDataAppActionError(definition, { status: 429, errorCode: "too-many-requests", retryAfter: 30 })` checks the error state.
+
+**Reading a failure.** The request and the response are set in the action's YAML or in Data Studio, never in the app. To read the errors they cause:
+
+- `upstream-rejected` with `upstreamStatus` 200 means the service failed on a 200, such as Slack's `ok: false`. A failed answer is never cached.
+- A GraphQL action fails that way on any `errors` in the answer, by default even when `data` came with them, with the first error's message. If the page should show partial data, ask for an action that takes it and returns `errors` in its result.
+- `not-cacheable` means an admin turned the action's cache off after the app was built: see the cache notes above.
+- `too-many-requests` means the viewer passed a limit: see **Limits**.
+- To see the request and the raw response behind an error, an admin runs `mb http-action test <entity_id> --params '<json>'`. It calls the service, secrets masked. Fixing the action is separate work: use skill discovery.
+
+**Templates.** An action can be made from a template Metabase ships, which fills the request and the types: `slack/post_message`, and Linear's `linear/list_projects`, `linear/list_project_updates` and `linear/list_issues`. Each Linear template reads one page, keeps it for 300 seconds, and returns `nodes`, `has_next_page` and `end_cursor`. Any other call is an action with a request of its own. Never invent a template name.
+
+<!-- /requires -->
 
 ## When it doesn't work
 

@@ -1257,7 +1257,7 @@ TAG=$(mb data-app sdk-version --format text) && npm install "@metabase/embedding
 
 ### `mb data-app generate-schema <slug>`
 
-Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs.
+Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, the Library's metrics, by this instance's IDs, and the parameters and result of the HTTP actions the app's `data_app.yaml` lists in `allowed_actions`.
 
 ```sh
 mb data-app generate-schema sales-overview
@@ -1309,6 +1309,26 @@ Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entityI
 mb nano-id
 mb nano-id --count 5 --json
 ```
+
+## HTTP actions
+
+An HTTP action calls an outside service for a data app. It lives in an action file, `actions/<name>.yaml`, and reaches Metabase through an import of the repository. HTTP actions need Metabase v66 and the `data-apps` premium feature. The `http-action` skill covers writing one.
+
+### `mb http-action test [<id-or-entity-id>]`
+
+Run an HTTP action once and print the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. `--json` adds the request and response bodies. Over `--max-bytes`, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{"cut": {"reason": "max_bytes", "bytes": <whole size>, "remedy": ...}, "head": <prefix>}`; `--max-bytes 0` prints all of it. Give a saved action's id or entity ID, or `--file` with a local action file to test it as a draft before an import: the file's `type` and its `http_action` or `http_action_provider` map are sent, and the rest is ignored. Every run calls the service and counts against its quota, since a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked. Admins only. A run whose request failed exits `1`.
+
+```sh
+mb http-action test 12 --params '{"first": 5}'
+mb http-action test --params '{"first": 5}' -- -mJAo3dF7QOuWqYl7gmXW
+mb http-action test --file actions/linear_projects.yaml --params-file params.json --json
+```
+
+| Flag                   | Description                                                        |
+| ---------------------- | ------------------------------------------------------------------ |
+| `--file <path>`        | A local action file to test as a draft, instead of a saved action. |
+| `--params <json>`      | Parameter values, a JSON object keyed by parameter slug.           |
+| `--params-file <path>` | Read the parameter values from a JSON file (`-` for stdin).        |
 
 ## API keys
 

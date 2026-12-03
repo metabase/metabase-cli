@@ -7,7 +7,12 @@ import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import { ConfigError } from "@metabase/client/errors";
 
 import { findSkillByName, loadAllSkills } from "../core/skills";
-import { ignoreLocalEnv, scaffoldDataAppProject, writeProjectFile } from "./data-app-project";
+import {
+  ignoreLocalEnv,
+  parseDataAppAllowedActions,
+  scaffoldDataAppProject,
+  writeProjectFile,
+} from "./data-app-project";
 
 const TEMPLATE_DIR = join(findSkillByName(loadAllSkills(), "data-app").dir, "template");
 const TEMPLATE_PACKAGE_NAME = '"name": "data-app-template"';
@@ -120,5 +125,37 @@ describe("data app project files", () => {
     await writeProjectFile(path, "export const queries = {};\n");
 
     expect(readFileSync(path, "utf8")).toBe("export const queries = {};\n");
+  });
+});
+
+describe("parseDataAppAllowedActions", () => {
+  it("reads the entity IDs the manifest lists, in its order", () => {
+    const text = [
+      "allowed_actions:",
+      "- AAAAAAAAAAAAAAAAAAAAA",
+      "- BBBBBBBBBBBBBBBBBBBBB",
+      "collection: CCCCCCCCCCCCCCCCCCCCC",
+      "",
+    ].join("\n");
+
+    expect(parseDataAppAllowedActions(text, "data_apps/a/data_app.yaml")).toEqual([
+      "AAAAAAAAAAAAAAAAAAAAA",
+      "BBBBBBBBBBBBBBBBBBBBB",
+    ]);
+  });
+
+  it("reads none from a manifest without the key", () => {
+    expect(
+      parseDataAppAllowedActions(
+        "collection: CCCCCCCCCCCCCCCCCCCCC\n",
+        "data_apps/a/data_app.yaml",
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses an allowed_actions that is not a list of IDs", () => {
+    expect(() =>
+      parseDataAppAllowedActions("allowed_actions: nope\n", "data_apps/a/data_app.yaml"),
+    ).toThrow("data_apps/a/data_app.yaml");
   });
 });

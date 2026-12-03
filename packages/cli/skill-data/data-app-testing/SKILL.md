@@ -112,6 +112,39 @@ test("status filter updates orders table", async ({ page }) => {
 - An action spec opens the action's form and checks its fields. Submit it only when the user has said the app's database may be written to: a submitted action changes real data.
 - A failure whose cause isn't on the page is in the diagnostics feed (`data-app`, _Dev preview_).
 
+<!-- requires: dataAppHttpActions -->
+
+**An app that reads paged HTTP actions** gets one spec that loads the app once, and opens each page from the app's own navigation. Each spec opens a fresh browser, which reads every source again from its first page, and every load counts against the same per-viewer limits on HTTP-action calls, so a spec per page runs out of calls and waits. Load in `beforeAll`, wait until every source has read its last page, then test the pages in order on that one page:
+
+```ts
+import { expect, test, type Page } from "@playwright/test";
+
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(10 * 60_000);
+  page = await browser.newPage();
+  await page.goto("");
+  // what the app shows once every source has read its last page
+  await expect(page.getByText("All pages read")).toBeVisible({ timeout: 9 * 60_000 });
+});
+
+test.afterAll(async () => {
+  await page.close();
+});
+
+test("projects page lists projects", async () => {
+  await page.getByRole("navigation").getByRole("link", { name: "Projects" }).click();
+  await expect(page.getByRole("row")).not.toHaveCount(0);
+});
+```
+
+Set `workers: 1` in `playwright.config.ts`, and close any tab of the app while the specs run: another load at the same time reads against the same limits.
+
+<!-- /requires -->
+
 The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set in the job's environment, against the instance `src/metabase.schema.ts` was generated from: the preview runs each question and action by that instance's numeric IDs. CI installs the SDK from `package.json`, so it needs a published version there: a `file:` path to a local build resolves only on the machine that has it.
 
 ## Before handoff
