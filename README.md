@@ -392,8 +392,9 @@ A data test pins what an entity outputs: every table the entity's query reads is
 | ----------- | -------------------------------------- | ----------- | ----------------------------------- |
 | `transform` | a query transform (native SQL or MBQL) | 65 or newer | the transform's target table        |
 | `card`      | a question, model or metric            | 66 or newer | `{{output}}`                        |
+| `segment`   | a segment                              | 66 or newer | `{{output}}`                        |
 
-`--type` also takes `segment` (Metabase 66 or newer), and `measure` and `action`, which no released server serves yet. Only an entity on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server can be tested. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
+`--type` also takes `measure` and `action`, which no released server serves yet. Only an entity on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server can be tested. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
 
 ```json
 {

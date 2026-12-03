@@ -1,6 +1,6 @@
 ---
 name: data-test
-description: Author, run and debug Metabase data tests via `mb test` — fixtures that stand in for the tables an entity reads, and expectations checked against what it outputs. Covers the body shape, every refusal and how to fix it, run results and history, how `mb ci run` treats a changed entity, and what differs for a card (a question, model or metric) and for a transform. Load when the user wants to test a card, question, model, metric or transform, or debug such a test — "test this question", "add a test to my model", "test a transform", "fix a failing transform test", "why does my card test fail", "card-test refused", or anything `mb test …` with `--id card:…` / `card-test:…` / `transform:…` / `transform-test:…`.
+description: Author, run and debug Metabase data tests via `mb test` — fixtures that stand in for the tables an entity reads, and expectations checked against what it outputs. Covers the body shape, every refusal and how to fix it, run results and history, how `mb ci run` treats a changed entity, and what differs for a card (a question, model or metric), a segment and a transform. Load when the user wants to test a card, question, model, metric, segment or transform, or debug such a test — "test this question", "add a test to my model", "test this segment", "test a transform", "fix a failing transform test", "why does my card test fail", "card-test refused", or anything `mb test …` with `--id card:…` / `card-test:…` / `segment:…` / `segment-test:…` / `transform:…` / `transform-test:…`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -58,7 +58,7 @@ mb test run --id <type>-test:<id> --profile <n> --json               # exits 1 u
 
 <!-- requires: cardTests -->
 
-- **`now`** fixes the time the entity reads as the current time, for an entity built with the query builder. One whose query is written in SQL, or built on one, cannot take it.
+- **`now`** fixes the time the entity reads as the current time, for an entity built with the query builder. One whose query is written in SQL, or built on one, cannot take it, and neither can a segment.
 
 <!-- /requires -->
 
@@ -128,6 +128,31 @@ A card test covers a question, model or metric, built with the query builder or 
 - Listing card tests needs Data Studio access. Running one needs read access to it, permission to run the card's query, and native query access to the card's database.
 - An archived card's tests are refused (`archived-subject`) and left out of `mb test list` unless `--include-archived`.
 - A git-synced card test is saved in a folder beside its card's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`), so it travels with the card.
+
+<!-- /requires -->
+
+<!-- requires: segmentTests -->
+
+## Segments
+
+A segment test checks which rows a segment keeps. Its output is the rows of the segment's table that match the filter, and expectation SQL names it `{{output}}`, the only placeholder it takes.
+
+```json
+{
+  "type": "equals",
+  "name": "keeps the large order only",
+  "format": "rows",
+  "columns": [{ "name": "id", "cast_type": "INTEGER" }],
+  "rows": [{ "id": 2 }]
+}
+```
+
+- **`inputs`** cover the segment's table, and each table the filter reads through a foreign key.
+- The output has the columns the `rows` input of the segment's table declares: the filter's columns, and any an expectation reads. A `sql` input must return every column of the table, and the output then has them all.
+- A `rows` input of a table read through a foreign key declares every column of that table, not only the filter's.
+- Listing segment tests needs Data Studio access.
+- An archived segment's tests are refused (`archived-subject`) and left out of `mb test list` unless `--include-archived`.
+- A git-synced segment test is saved in a folder beside its segment's file, named after it (`segments/large_orders.yaml`, `segments/large_orders/<test>.yaml`).
 
 <!-- /requires -->
 
