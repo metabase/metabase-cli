@@ -27,7 +27,6 @@ export function datasetResource(transport: Transport) {
    * MBQL, or native — rather than a reference to a saved one, so nothing here is a card.
    */
   async function query(body: unknown, options: RequestOptions = {}): Promise<CardQueryResult> {
-    await transport.requireFeatures(templateTagFeatures(body), options);
     return transport.requestParsed(CardQueryResult, "/api/dataset", {
       ...options,
       method: "POST",
@@ -44,7 +43,6 @@ export function datasetResource(transport: Transport) {
     params: DatasetNativeParams = {},
     options: RequestOptions = {},
   ): Promise<CompiledQuery> {
-    await transport.requireFeatures(templateTagFeatures(datasetQuery), options);
     return transport.requestParsed(CompiledQuery, "/api/dataset/native", {
       ...options,
       method: "POST",
@@ -55,7 +53,9 @@ export function datasetResource(transport: Transport) {
   /**
    * Get all of the required query metadata for an ad-hoc query: the databases, tables, cards,
    * fields and snippets it references. `{ settings: { "include-sensitive-fields": true } }` inside the query
-   * widens the field filter.
+   * widens the field filter. A field filter or temporal-unit tag naming its column only by
+   * `field-id` is refused before the wire on a server without `templateTagFieldId`, which reads no
+   * column from it and answers without a word.
    */
   async function queryMetadata(
     datasetQuery: DatasetQuery,
@@ -89,13 +89,9 @@ export function datasetResource(transport: Transport) {
     if (params.pivot_results) {
       await assertPivotedExport(transport, format, options);
     }
-    await transport.requireFeatures(
-      [
-        ...templateTagFeatures(params.query),
-        ...(params.csv_include_bom ? ["exportCsvByteOrderMark" as const] : []),
-      ],
-      options,
-    );
+    if (params.csv_include_bom) {
+      await transport.requireFeatures(["exportCsvByteOrderMark"], options);
+    }
     const exported = params.pivot_results ? { ...params.query, "was-pivot": true } : params.query;
     return transport.requestStream(`/api/dataset/${format}`, {
       ...options,
