@@ -75,8 +75,12 @@ const loginView: ResourceView<LoginResultJson> = {
 
 export default defineMetabaseCommand({
   meta: { name: "login", description: "Log in to a Metabase instance for a profile" },
-  details: `Interactive login offers browser OAuth (recommended; Metabase ${OAUTH_MINIMUM_RELEASE}+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (\`--api-key -\` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY, and a non-TTY login without one fails. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. Unless --skip-verify is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as \`lastFailure\`.`,
-  docs: "Create an API key in **Admin** > **Settings** > **Authentication** > **API keys**. `--api-key -` keeps the key out of shell history.",
+  details:
+    "Interactive login offers browser OAuth (recommended; Metabase v63+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (`--api-key -` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY.",
+  docs: [
+    "A login that isn't on a terminal fails without an API key. Unless `--skip-verify` is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as `lastFailure`.",
+    "Create an API key in **Admin** > **Settings** > **Authentication** > **API keys**. `--api-key -` keeps the key out of shell history.",
+  ].join("\n\n"),
   requires: ["user.current"],
   args: {
     ...outputFlags,

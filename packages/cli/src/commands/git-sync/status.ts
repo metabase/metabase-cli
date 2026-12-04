@@ -40,8 +40,7 @@ export default defineMetabaseCommand({
     name: "status",
     description: "Show current git-sync state",
   },
-  details:
-    "Shows whether a remote is set up, the sync type (`read-only` or `read-write`), the tracked branch, the dirty flag, the most recent task (`null` when none has run) and the collections marked for sync. Refused (exit 2) on a server without the `remote_sync` token feature, where the sync scope would read as empty.",
+  docs: "Shows whether a remote is set up, the sync type (`read-only` or `read-write`), the tracked branch, the dirty flag, the most recent task (`null` when none has run) and the collections marked for sync. Refused (exit 2) on a server without the `remote_sync` token feature, where the sync scope would read as empty.",
   requires: [
     "gitSync.remote",
     "gitSync.isDirty",

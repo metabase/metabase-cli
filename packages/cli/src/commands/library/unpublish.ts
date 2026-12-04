@@ -31,7 +31,8 @@ export default defineMetabaseCommand({
     description: "Unpublish tables (and their downstream dependents) from the Library",
   },
   details:
-    'Clears the Library collection for each selected table and recursively for every downstream table that depends on it. Select with --table-ids, --db-ids, or --schemas (each schema id is "<db-id>:<schema>", e.g. 1:public); the selection is every table that any filter names.',
+    'Clears the Library collection for each selected table and recursively for every downstream table that depends on it. Select with --table-ids, --db-ids, or --schemas (each schema id is "<db-id>:<schema>", e.g. 1:public); the filters are combined.',
+  docs: "The selection is every table that any filter names.",
   requires: ["library.unpublishTables"],
   args: {
     ...outputFlags,

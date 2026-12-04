@@ -29,8 +29,11 @@ export default defineMetabaseCommand({
     description: "Publish tables (and their upstream dependencies) to the Library Data collection",
   },
   details:
-    "Sets each selected table and every upstream table it depends on into the Library Data collection, so they appear first in data pickers and rank up in search. The Library Data collection is resolved automatically (and the Library is created if it doesn't exist yet). Select with --table-ids, --db-ids, or --schemas (each schema id is \"<db-id>:<schema>\", e.g. 1:public); the selection is every table that any filter names. Publishing does not add the Library to the git-sync scope — on an instance with remote sync configured, run `mb git-sync add-collection <library-id>` with the Library root's id, so exports carry the published tables' metadata and the rest of the Library.",
-  docs: "When remote sync is set up and the Library is outside its scope, the command warns with the `mb git-sync add-collection` command to run, if your credential can read the remote's URL.",
+    "Sets each selected table and every upstream table it depends on into the Library Data collection, so they appear first in data pickers and rank up in search. The Library Data collection is resolved automatically (and the Library is created if it doesn't exist yet). Select with --table-ids, --db-ids, or --schemas (each schema id is \"<db-id>:<schema>\", e.g. 1:public); the filters are combined. Publishing does not add the Library to the git-sync scope — on an instance with remote sync configured, run `mb git-sync add-collection <library-id>` with the Library root's id, so exports carry the published tables' metadata and the rest of the Library.",
+  docs: [
+    "The selection is every table that any filter names.",
+    "When remote sync is set up and the Library is outside its scope, the command warns with the `mb git-sync add-collection` command to run, if your credential can read the remote's URL.",
+  ].join("\n\n"),
   requires: [
     "library.ensureDataCollectionId",
     "library.publishTables",

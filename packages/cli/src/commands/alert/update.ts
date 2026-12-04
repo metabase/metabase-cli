@@ -10,8 +10,13 @@ import { describeAlert } from "./summary";
 
 export default defineMetabaseCommand({
   meta: { name: "update", description: "Update a question alert by id" },
-  details:
-    'Patches only the top-level fields you send: `payload`, `subscriptions`, `handlers`, `active`. Fields inside `payload` merge over the current ones, so `{"payload":{"send_condition":"goal_above"}}` keeps the card. `subscriptions` and `handlers` replace the whole list, so send every schedule and recipient you want to keep — `mb alert get <id>` prints the current ones. An alert\'s card cannot be moved to a different card. Don\'t send a `payload.id`: it passes on, and on some patch releases one that differs from the stored id makes the server delete the payload and insert a new one.',
+  details: [
+    "Patches only the top-level fields you send: `payload`, `subscriptions`, `handlers`, `active`.",
+    'Fields inside `payload` merge over the current ones, so `{"payload":{"send_condition":"goal_above"}}` keeps the card.',
+    "`subscriptions` and `handlers` replace the whole list, so send every schedule and recipient you want to keep —",
+    "`mb alert get <id>` prints the current ones. An alert's card cannot be moved to a different card.",
+  ].join(" "),
+  docs: "Don't send a `payload.id`: it passes on, and on some patch releases one that differs from the stored id makes the server delete the payload and insert a new one.",
   requires: ["notification.update"],
   args: {
     ...outputFlags,

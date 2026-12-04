@@ -8,11 +8,9 @@ const ARCHIVED_SOURCES_FEATURE = "dependencyKeepsArchivedSources" satisfies Feat
 export default defineCommandGroup({
   name: "dependency",
   description: "Trace what Metabase content depends on and what depends on it",
-  details: [
+  docs: [
     `With \`${ASYNC_BACKFILL_FEATURE}\` (${featureAvailability(ASYNC_BACKFILL_FEATURE)}), a background job recomputes the graph shortly after content changes, so a just-saved query can take a few seconds to appear.`,
     `\`dependents\`, \`broken\` and \`unreferenced\` leave out archived cards, dashboards, documents, snippets, actions, segments and measures. With \`${ARCHIVED_SOURCES_FEATURE}\` (${featureAvailability(ARCHIVED_SOURCES_FEATURE)}), \`graph\` includes archived upstream entities, \`unreferenced\` and \`breaking\` keep dropped and hidden tables, and \`breaking\` keeps archived sources; older servers leave them out, and no flag brings them back.`,
-  ].join("\n\n"),
-  docs: [
     "Metabase records an edge from each card, dashboard, document, snippet, transform, sandbox, segment, measure or action to what it reads (a table, a card, a snippet, a transform's output), and analyzes each dependent's query for errors it traces back to what it reads.",
     "## What each row holds",
     "Every row is `{ id, type, data }`, plus `dependents_count` where the command reports it: a map from usage kind (`question`, `model`, `metric`, `dashboard`, `document`, `transform`, …) to how many entities depend directly on the row, or `null` when nothing does. `data` names and places the entity: every kind but a sandbox has a `name`, and each kind also carries:",

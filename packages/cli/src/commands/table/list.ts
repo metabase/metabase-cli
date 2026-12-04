@@ -28,8 +28,7 @@ function filterNeeds(filter: TableListFilter): string {
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List tables, optionally filtered" },
-  details:
-    "Returns a flat, compact list without fields. When you know the schema, start with `mb db schema-tables <db-id> <schema>` instead. `--db-id` filters on the client, and the server applies the other filters. A boolean filter that needs a feature is refused before the request (exit 2) on a server without it. A `--data-layer` value is sent as it is. When the server refuses a value because it lacks the feature, the error says so.",
+  docs: "Returns a flat, compact list without fields. When you know the schema, start with `mb db schema-tables <db-id> <schema>` instead. `--db-id` filters on the client, and the server applies the other filters. A boolean filter that needs a feature is refused before the request (exit 2) on a server without it. A `--data-layer` value is sent as it is. When the server refuses a value because it lacks the feature, the error says so.",
   requires: ["table.list"],
   args: {
     ...outputFlags,

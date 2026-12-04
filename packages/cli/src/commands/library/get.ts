@@ -10,7 +10,8 @@ export default defineMetabaseCommand({
     description: "Show the Library and the ids of its collections (Data, Metrics, …)",
   },
   details:
-    "Reads the Library root and its child collections. Use the `library-data` child's id as the target for publishing tables (or just run `mb library publish`, which resolves it for you). Fails when the Library hasn't been created yet.",
+    "Reads the Library root and its child collections. Use the `library-data` child's id as the target for publishing tables (or just run `mb library publish`, which resolves it for you).",
+  docs: "Fails when the Library hasn't been created yet.",
   requires: ["library.get"],
   args: {
     ...outputFlags,

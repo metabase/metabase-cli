@@ -34,7 +34,8 @@ export default defineMetabaseCommand({
     description: "Search Metabase content (cards, dashboards, collections, …)",
   },
   details:
-    "Ranks content against a query string. To simply enumerate a resource, prefer its `… list` verb. With `--collection`, tables match only once they're published to the Library, and a transforms collection isn't searchable. With `--created-by`, collections, tables, databases, segments, transforms and indexed entities never match, since they record no creator.",
+    "Ranks content against a query string. To simply enumerate a resource, prefer its `… list` verb.",
+  docs: "With `--collection`, tables match only once they're published to the Library, and a transforms collection isn't searchable. With `--created-by`, collections, tables, databases, segments, transforms and indexed entities never match, since they record no creator.",
   skills: [{ skill: "core", purpose: "search vs. list" }],
   requires: ["search.query"],
   args: {

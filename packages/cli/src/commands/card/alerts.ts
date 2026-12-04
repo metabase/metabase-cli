@@ -9,7 +9,8 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "alerts", description: "List alerts watching a card" },
   details:
-    "Manage them with `mb alert get|update|send|archive`, which take the alert id printed here. `mb alert create` adds one.",
+    "Manage them with `mb alert create|update|send|archive`, which take the alert id printed here.",
+  docs: "`mb alert get` takes the alert id too. `mb alert create` adds an alert, and takes no id.",
   requires: ["notification.list"],
   args: {
     ...outputFlags,

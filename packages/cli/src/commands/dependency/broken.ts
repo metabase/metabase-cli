@@ -21,7 +21,9 @@ export default defineMetabaseCommand({
     name: "broken",
     description: "List the dependents whose queries an entity has broken",
   },
-  details: `An entity is listed when Metabase's query analysis traced a validation error in it (a missing column, a syntax error) back to this entity, whether it reads the entity directly or through others. Only a table, a card or, on a server with \`${TRANSFORM_SOURCE_FEATURE}\` (${featureAvailability(TRANSFORM_SOURCE_FEATURE)}) and on some earlier patch releases, a transform is ever traced as the cause, so any other \`<type>\` lists nothing. Rows carry no \`dependents_count\`. \`mb dependency dependents <type> <id> --broken\` answers a different set: the direct dependents whose analysis failed for any cause.`,
+  details:
+    "An entity is listed when Metabase's query analysis traced a validation error in it (a missing column, a syntax error) back to this entity, whether it reads the entity directly or through others. Only a table, a card or a transform is ever traced as the cause, so any other `<type>` lists nothing. Rows carry no `dependents_count`. `mb dependency dependents <type> <id> --broken` answers a different set: the direct dependents whose analysis failed for any cause.",
+  docs: `A transform is traced as the cause only on a server with \`${TRANSFORM_SOURCE_FEATURE}\` (${featureAvailability(TRANSFORM_SOURCE_FEATURE)}) and on some earlier patch releases.`,
   requires: ["dependency.broken"],
   args: {
     ...outputFlags,

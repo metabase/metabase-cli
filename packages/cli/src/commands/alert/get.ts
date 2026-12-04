@@ -8,7 +8,8 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "get", description: "Get a question alert by id" },
   details:
-    "The compact view holds `id`, `payload_type`, `active`, `creator_id`, the `payload` (`card_id`, `send_condition`, `send_once`), the cron `subscriptions`, and the `handlers` with their recipients. `--full` includes the hydrated card the alert watches, alongside its schedules and handlers.",
+    "`--full` includes the hydrated card the alert watches, alongside its schedules and handlers.",
+  docs: "The compact view holds `id`, `payload_type`, `active`, `creator_id`, the `payload` (`card_id`, `send_condition`, `send_once`), the cron `subscriptions`, and the `handlers` with their recipients.",
   requires: ["notification.get"],
   args: {
     ...outputFlags,

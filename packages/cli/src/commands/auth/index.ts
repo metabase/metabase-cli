@@ -4,9 +4,8 @@ export default defineCommandGroup({
   name: "auth",
   description: "Authenticate against a Metabase instance",
   defaultCommand: "login",
-  details:
-    "Each profile has its own credential. The default profile is `$MB_PROFILE`, or `default` when it's unset; `--profile <name>` (`-p`) picks another for any command. A probe reads the current user and the server's properties: `login` probes before it saves, `list` probes every profile again, and `status` reads only the cached probe.",
   docs: [
+    "Each profile has its own credential. The default profile is `$MB_PROFILE`, or `default` when it's unset; `--profile <name>` (`-p`) picks another for any command. A probe reads the current user and the server's properties: `login` probes before it saves, `list` probes every profile again, and `status` reads only the cached probe.",
     "## Where profiles are stored",
     "Each profile's URL, auth method and last probe go in `profiles.json` (mode `0600`) in `$XDG_CONFIG_HOME/metabase-cli` (`~/.config/metabase-cli` by default), or `%APPDATA%\\metabase-cli` on Windows. Secrets (an API key, or OAuth tokens) go in the OS keychain when there is one, and in the same file when there isn't.",
     "## A probe checks the credential and caches the server",

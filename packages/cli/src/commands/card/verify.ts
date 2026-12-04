@@ -9,8 +9,11 @@ import { reviewInput, verifyFlags } from "../verify-flags";
 export default defineMetabaseCommand({
   meta: { name: "verify", description: "Mark a card verified, or withdraw the mark with --remove" },
   details:
-    "Records a moderation review on the card (admins only). Verified content carries a check mark in the product and ranks higher in search. Each call adds a review and makes it the card's most recent one; `--remove` records a review with no status, which withdraws the verification, as does changing the card's query. `--text` stores a note with the review. `card get <id> --fields moderation_reviews` reads the reviews, newest first. Prints the review: its `status` is `verified`, or `null` after `--remove`.",
-  docs: "`mb search --verified` finds only verified content.",
+    "Records a moderation review on the card (admins only). Verified content carries a check mark in the product and ranks higher in search. Each call adds a review and makes it the card's most recent one; `--remove` records a review with no status, which withdraws the verification, as does changing the card's query. `--text` stores a note with the review. `card get <id> --fields moderation_reviews` reads the reviews, newest first. Prints the review.",
+  docs: [
+    "The review's `status` is `verified`, or `null` after `--remove`.",
+    "`mb search --verified` finds only verified content.",
+  ].join("\n\n"),
   requires: ["moderationReview.create"],
   args: {
     ...outputFlags,

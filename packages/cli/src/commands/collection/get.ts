@@ -11,8 +11,7 @@ export default defineMetabaseCommand({
     name: "get",
     description: "Get a collection by id",
   },
-  details:
-    "The root collection is virtual: its response leaves out `archived`, `description`, `location` and `type` rather than sending them as `null`.",
+  docs: "The root collection is virtual: its response leaves out `archived`, `description`, `location` and `type` rather than sending them as `null`.",
   requires: ["collection.get"],
   args: {
     ...outputFlags,

@@ -11,7 +11,7 @@ export const SubscriptionListEnvelope = listEnvelopeSchema(PulseCompact);
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List dashboard subscriptions" },
-  details: "`--full` adds each card's `download_perms`, which `mb subscription get` doesn't carry.",
+  docs: "`--full` adds each card's `download_perms`, which `mb subscription get` doesn't carry.",
   requires: ["pulse.list"],
   args: {
     ...outputFlags,

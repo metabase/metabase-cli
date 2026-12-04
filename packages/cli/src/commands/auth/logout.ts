@@ -35,8 +35,7 @@ const logoutView: ResourceView<LogoutResultJson> = {
 
 export default defineMetabaseCommand({
   meta: { name: "logout", description: "Clear stored credentials for a profile" },
-  details:
-    "Clears the local credentials first. For an OAuth profile it then revokes the tokens on the server, best-effort: a revocation failure only warns, so a slow or offline server never blocks the logout.",
+  docs: "Clears the local credentials first. For an OAuth profile it then revokes the tokens on the server, best-effort: a revocation failure only warns, so a slow or offline server never blocks the logout.",
   requires: [],
   args: {
     ...outputFlags,

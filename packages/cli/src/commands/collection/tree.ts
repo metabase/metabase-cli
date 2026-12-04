@@ -13,8 +13,7 @@ export default defineMetabaseCommand({
     name: "tree",
     description: "Fetch the collection hierarchy as a nested tree (JSON only)",
   },
-  details:
-    "On a terminal, pass `--json`: there the default `auto` format resolves to text, which this command refuses (exit 2).",
+  docs: "On a terminal, pass `--json`: there the default `auto` format resolves to text, which this command refuses (exit 2).",
   requires: ["collection.tree"],
   args: {
     ...formatFlags,
