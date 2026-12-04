@@ -261,6 +261,7 @@ const SyncRowV66 = ActionPlaceV66.extend({
   card: InCollectionV66,
   transform: InCollectionV66,
   segment: z.object({ table: NamedInCollectionV66 }).nullable().optional(),
+  measure: z.object({ table: NamedInCollectionV66 }).nullable().optional(),
   table: NamedInCollectionV66,
   field: z
     .object({
@@ -300,6 +301,9 @@ function rowCollectionV66(model: string, id: number, row: SyncRowV66): Collectio
   }
   if (model === "segmenttest") {
     return row.segment?.table?.collection;
+  }
+  if (model === "measuretest") {
+    return row.measure?.table?.collection;
   }
   if (model === "segment" || model === "measure") {
     return row.table?.collection;

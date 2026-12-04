@@ -13,6 +13,7 @@ import {
   ValidationError,
 } from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
+import { parseJson } from "@metabase/client/json";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 import { createServerProfile } from "@metabase/client/version/profile";
 import { checkFeatures } from "@metabase/client/version/requirement-check";
@@ -145,6 +146,27 @@ describe("reportError", () => {
     expect(streams.stderr).toBe(
       "boom\n" + JSON.stringify({ originalMessage: "boom", stack: "trace" }) + "\n",
     );
+  });
+
+  it("escapes the developerDetail JSON, which still parses to the detail it held", () => {
+    process.env["MB_VERBOSE"] = "1";
+    const detail = { originalMessage: "boom", stack: "a\u202erev ##[warning]x" };
+    reportError(new UnknownError(detail));
+    const json = '{"originalMessage":"boom","stack":"a\\u202erev ##\\u005bwarning]x"}';
+    expect(streams.stderr).toBe(`boom\n${json}\n`);
+    expect(parseJson(json, z.unknown())).toEqual(detail);
+  });
+
+  it("escapes the JSON error envelope, which still parses to the message it held", () => {
+    const message = "a\u202erev ##[warning]x";
+    reportError(new UnknownError({ originalMessage: message, stack: "trace" }), "json");
+    expect(streams.stderr).toBe(
+      '{"ok":false,"error":{"category":"unknown","message":"a\\u202erev ##\\u005bwarning]x","exitCode":1}}\n',
+    );
+    expect(parseJson(streams.stderr, z.unknown())).toEqual({
+      ok: false,
+      error: { category: "unknown", message, exitCode: 1 },
+    });
   });
 
   it("offers the client downgrade when the server is below the required version", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
+import { TestSuiteCreateInput } from "../domain/test-suite";
 import type { ClientCredentials } from "../http/transport";
 import { captureFetch, jsonResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
 import { createServerProfile } from "../version/profile";
@@ -89,6 +90,21 @@ const SUITE = {
   ],
 };
 
+const MEASURE_SUITE = {
+  ...SUITE,
+  members: [
+    SUITE.members[0],
+    {
+      test_type: "measure",
+      test_entity_id: "measure-test-entity-04",
+      position: 1,
+      status: "readable",
+      test_id: 12,
+      name: "counts only positive ids",
+    },
+  ],
+};
+
 function client(capture: ReturnType<typeof captureFetch>) {
   return createClient(CREDENTIALS, {
     userAgent: TEST_USER_AGENT,
@@ -104,6 +120,26 @@ describe("test-suite resource wire requests", () => {
     expect(await client(capture).testSuite.get(5)).toEqual(SUITE);
     expect(capture.calls.map((call) => `${call.method} ${call.url}`)).toEqual([
       "GET https://mb.example.com/metabase/api/ee/test-suite/5",
+    ]);
+  });
+
+  it("creates a suite whose members are a card test and a measure test, in one POST of the body its create input reads", async () => {
+    const input = TestSuiteCreateInput.parse({
+      name: "nightly",
+      members: [
+        { test_type: "card", test_id: 34 },
+        { test_type: "measure", test_entity_id: "measure-test-entity-04" },
+      ],
+    });
+    const capture = captureFetch([jsonResponse(MEASURE_SUITE)]);
+
+    expect(await client(capture).testSuite.create(input)).toEqual(MEASURE_SUITE);
+    expect(capture.calls.map(({ method, url, body }) => ({ method, url, body }))).toEqual([
+      {
+        method: "POST",
+        url: "https://mb.example.com/metabase/api/ee/test-suite",
+        body: '{"name":"nightly","members":[{"test_type":"card","test_id":34},{"test_type":"measure","test_entity_id":"measure-test-entity-04"}]}',
+      },
     ]);
   });
 
