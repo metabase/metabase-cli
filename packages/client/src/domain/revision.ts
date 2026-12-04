@@ -10,6 +10,7 @@ export const RevisionEntity = z.enum([
   "dashboard",
   "document",
   "measure",
+  "measure-test",
   "segment",
   "segment-test",
   "transform",
@@ -78,6 +79,7 @@ export const REVISION_ENTITY_GATES: readonly InputGate[] = [
   { feature: "transforms", effect: "needs", when: { kind: "values", values: ["transform"] } },
   { feature: "actionTests", effect: "needs", when: { kind: "values", values: ["action-test"] } },
   { feature: "cardTests", effect: "needs", when: { kind: "values", values: ["card-test"] } },
+  { feature: "measureTests", effect: "needs", when: { kind: "values", values: ["measure-test"] } },
   { feature: "segmentTests", effect: "needs", when: { kind: "values", values: ["segment-test"] } },
   {
     feature: "transformTests",

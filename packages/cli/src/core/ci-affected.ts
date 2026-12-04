@@ -175,11 +175,11 @@ const ENTITY_MODELS: ReadonlyMap<string, Exclude<DataTestType, "transform">> = n
   ["Action", "action"],
 ]);
 
-// The types whose tests are serialized; the others' tests live on the instance alone.
 const TEST_MODELS: ReadonlyMap<string, DataTestType> = new Map([
   ["TransformTest", "transform"],
   ["CardTest", "card"],
   ["SegmentTest", "segment"],
+  ["MeasureTest", "measure"],
   ["ActionTest", "action"],
 ]);
 const TestDocument = z.object({ expectations: z.array(z.unknown()).nullish() }).loose();

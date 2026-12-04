@@ -1,6 +1,6 @@
 ---
 name: data-test
-description: Author, run and debug Metabase data tests via `mb test` — fixtures that stand in for the tables an entity reads, and expectations checked against what it outputs. Covers the body shape, every refusal and how to fix it, run results and history, how `mb ci run` treats a changed entity, and what differs for a card (a question, model or metric), a segment, a data action and a transform. Load when the user wants to test a card, question, model, metric, segment, data action or transform, or debug such a test — "test this question", "add a test to my model", "test this segment", "test this action", "test a transform", "fix a failing transform test", "why does my card test fail", "card-test refused", or anything `mb test …` with an `--id` such as `card:…` or `card-test:…`.
+description: Author, run and debug Metabase data tests via `mb test` — fixtures that stand in for the tables an entity reads, and expectations checked against what it outputs. Covers the body shape, every refusal and how to fix it, run results and history, how `mb ci run` treats a changed entity, and what differs for a card (a question, model or metric), a segment, a measure, a data action and a transform. Load when the user wants to test a card, question, model, metric, segment, measure, data action or transform, or debug such a test — "test this question", "add a test to my model", "test this segment", "test this action", "test a transform", "fix a failing transform test", "why does my card test fail", "card-test refused", or anything `mb test …` with an `--id` such as `card:…` or `card-test:…`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -127,9 +127,9 @@ mb test get-run <run-id> --profile <n> --json                        # one past 
 
 <!-- requires: cardTests -->
 
-## Cards, segments and actions
+## Cards, segments, measures and actions
 
-- In a card or segment test, expectation SQL names the output `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name. An action has no output, so its expectation SQL takes no `{{...}}` (`unparseable-source`).
+- In a card, segment or measure test, expectation SQL names the output `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name. An action has no output, so its expectation SQL takes no `{{...}}` (`unparseable-source`).
 - Listing their tests needs Data Studio access.
 - An archived entity's tests are refused (`archived-subject`) and left out of `mb test list` unless `--include-archived`.
 - A git-synced test is saved in a folder beside its entity's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`), so it travels with the entity.
@@ -173,6 +173,42 @@ A segment test checks which rows a segment keeps. Its output is the rows of the 
 - A `sql` input of the segment's table returns every column of that table, and the output then has them all.
 - An input of a table read through a foreign key, `rows` or `sql`, has every column of that table.
 - Creating a segment test needs native query access to the segment's database. Running one needs read access to it and permission to query each table the segment reads.
+
+<!-- /requires -->
+
+<!-- requires: measureTests -->
+
+## Measures
+
+A measure test checks the value a measure computes. Its output is one row with one column, `result`, whatever the measure's aggregation is. For a measure that sums `total` over `public.orders`:
+
+```json
+{
+  "name": "sums every order's total",
+  "inputs": [
+    {
+      "table": { "schema": "public", "name": "orders" },
+      "format": "rows",
+      "columns": [{ "name": "total", "cast_type": "DOUBLE PRECISION" }],
+      "rows": [{ "total": 10.5 }, { "total": 2 }]
+    }
+  ],
+  "expectations": [
+    {
+      "type": "equals",
+      "name": "the two totals added",
+      "format": "rows",
+      "columns": [{ "name": "result", "cast_type": "DOUBLE PRECISION" }],
+      "rows": [{ "result": 12.5 }]
+    }
+  ]
+}
+```
+
+- The output has its one row even when no input row matches: a count is then 0 and a sum is NULL.
+- Pin the value with an `equals` on `result`. In `empty` SQL, compare with `IS DISTINCT FROM`: `WHERE result <> 12.5` returns no row for a NULL `result`, so it passes against a measure that matched nothing.
+- A `rows` input of the measure's table declares the columns the aggregation reads and the foreign key columns it reads through. An input of a table read through a foreign key, `rows` or `sql`, has every column of that table.
+- Creating a measure test needs native query access to the measure's database. Running one needs read access to it and permission to query each table the measure reads.
 
 <!-- /requires -->
 
