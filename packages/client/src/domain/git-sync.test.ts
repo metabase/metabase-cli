@@ -70,6 +70,30 @@ describe("syncDirtyItemSchema", () => {
     });
   });
 
+  it("places a changed measure test in the collection of its measure's table", () => {
+    const sales = { id: 3, name: "Sales", type: null, effective_ancestors: [] };
+    const wire = {
+      id: 5,
+      model: "measuretest",
+      name: "sums paid orders",
+      sync_status: "update",
+      data: {
+        name: "sums paid orders",
+        measure: { table: { name: "orders", collection: sales } },
+      },
+    };
+
+    expect(syncDirtyItemSchema(SERVER_66.features).parse(wire)).toEqual({
+      id: 5,
+      model: "measuretest",
+      name: "sums paid orders",
+      sync_status: "update",
+      collection_id: 3,
+      collection: sales,
+      model_id: null,
+    });
+  });
+
   it.each([
     [
       "its action's own collection",
@@ -125,6 +149,7 @@ describe("syncDirtyItemSchema", () => {
   it.each([
     ["card, whose row carries no segment", "card", { collection: { id: "root" } }],
     ["segment test, whose segment is null", "segmenttest", { segment: null }],
+    ["measure test, whose measure is null", "measuretest", { measure: null }],
     ["action test, whose action is null", "actiontest", { action: null }],
     ["action test, whose row carries no action", "actiontest", {}],
   ])("places in no collection a changed %s", (_, model, row) => {

@@ -12,7 +12,7 @@ import { parseEntityRef, parseTypeFlag } from "../test-ref";
 import { defineMetabaseCommand } from "../runtime";
 
 // The types whose list leaves out the tests of an archived entity unless asked.
-const ARCHIVABLE_TYPES: readonly DataTestType[] = ["card", "segment", "action"];
+const ARCHIVABLE_TYPES: readonly DataTestType[] = ["card", "segment", "measure", "action"];
 
 function isArchivable(type: DataTestType): boolean {
   return ARCHIVABLE_TYPES.includes(type);
