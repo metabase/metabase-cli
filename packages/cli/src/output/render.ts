@@ -6,7 +6,14 @@ import type { ColumnDef, ResourceView } from "./view";
 import { type CapFit, capListEnvelope, fitWithinCap } from "./cap";
 import { itemOversizeMessage, listTruncationNotice, warn } from "./notice";
 import { applyProjection, isPlainObject, pickPath, projectForList } from "./projection";
-import { formatCell, formatScalar, printable, renderRows, renderTable } from "./table";
+import {
+  escapeJsonForTerminal,
+  formatCell,
+  formatScalar,
+  printable,
+  renderRows,
+  renderTable,
+} from "./table";
 import type { ListEnvelope, RenderOptions } from "./types";
 
 export { formatScalar } from "./table";
@@ -17,12 +24,16 @@ export function serializeJson(value: unknown, pretty: boolean): string {
   return JSON.stringify(value, null, pretty ? 2 : undefined);
 }
 
+export function terminalJson(value: unknown, pretty: boolean): string {
+  return escapeJsonForTerminal(serializeJson(value, pretty));
+}
+
 function stdoutPretty(): boolean {
   return process.stdout.isTTY === true;
 }
 
 export function jsonLine(value: unknown): string {
-  return serializeJson(value, stdoutPretty()) + "\n";
+  return terminalJson(value, stdoutPretty()) + "\n";
 }
 
 export function writeJson(value: unknown): void {
@@ -53,7 +64,7 @@ export function lineWriter(stream: Writable): (line: string) => void {
 // One compact JSON value per line, whatever the terminal, so a stream stays line-parseable.
 export function jsonLineWriter(stream: Writable): (value: unknown) => void {
   const writeLine = lineWriter(stream);
-  return (value) => writeLine(serializeJson(value, false));
+  return (value) => writeLine(terminalJson(value, false));
 }
 
 export function writeText(text: string): void {
@@ -224,7 +235,7 @@ function renderJsonEnvelope<T, X extends object>(
     ...extras,
     data: capped.data,
   };
-  process.stdout.write(serializeJson(ordered, stdoutPretty()) + "\n");
+  process.stdout.write(terminalJson(ordered, stdoutPretty()) + "\n");
   if (capped.truncated !== undefined) {
     warn(listTruncationNotice(capped.truncated.bytes, capped.next_offset, opts.oversizeHint));
   }
@@ -237,7 +248,7 @@ function renderItemBody<T>(
   opts: RenderOptions,
 ): string {
   if (opts.format === "json") {
-    return serializeJson(projected, stdoutPretty());
+    return terminalJson(projected, stdoutPretty());
   }
   if (opts.fields !== undefined || opts.full) {
     return keyValueLines(objectPairs(projected)).join("\n");

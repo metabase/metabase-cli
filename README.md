@@ -386,46 +386,82 @@ mb transform-tag delete 5 --yes
 | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `--yes` | Skip the interactive confirmation prompt. In non-TTY contexts the prompt is skipped automatically (kubectl/gh/docker convention). |
 
-## Transform tests
+## Data tests
 
-CRUD and run on `/api/ee/transform-test`. Requires Metabase v65 or newer with the `transforms-testing` premium feature. A transform test pins a transform's behaviour: every table the transform reads is replaced by an `input` fixture, the transform runs into a temp table, and each `expectation` checks that output. The temp tables are dropped when the run ends. The transform and the expectations read only those temp tables; a `format: "sql"` input runs verbatim against the transform's source database, so it may read real tables. Only query transforms (native SQL or MBQL) can be tested, on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server.
+A data test pins what an entity outputs or, for an action, what it does to the tables it modifies: every table the entity's query reads or modifies is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output or the modified tables. Tests live on `/api/ee/<type>-test` and need the `transforms-testing` premium feature. `--id` names the entity under test as `<type>:<id>` (`card:41`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`card-test:35`) for `get`, `update`, `delete`, `run` and `runs`.
 
-An input names its `table` and carries either `format: "sql"` with a `sql` query or `format: "rows"` with `columns` (each a `name` and a `cast_type` the warehouse accepts as a `CAST` target) and `rows`; every row carries exactly the declared columns.
+| Type        | Tests                                  | Metabase    | Expectation SQL names the output as |
+| ----------- | -------------------------------------- | ----------- | ----------------------------------- |
+| `transform` | a query transform (native SQL or MBQL) | 65 or newer | the transform's target table        |
+| `card`      | a question, model or metric            | 66 or newer | `{{output}}`                        |
+| `segment`   | a segment                              | 66 or newer | `{{output}}`                        |
+| `measure`   | a measure                              | 66 or newer | `{{output}}`                        |
+| `action`    | a query action                         | 66 or newer | none: it names the modified tables  |
 
-An expectation is either `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold exactly. On Metabase v66 and newer an `equals` may carry `format: "sql"` and a `sql` instead, and the output must hold exactly the rows that query returns, over its columns matched by name; Metabase 65 saves that form but reports `error` for it on every run. Expectation names are unique within a test. Expectation SQL may name only the transform's target table and its declared input tables, which are rewritten to the run's temp tables; any other table, or a column qualified by a table name rather than an alias, is refused with `transform-test.unremapped-reference`.
+An action test also takes the `parameters` to run its action with, and needs Postgres or MySQL with a writable connection, a premium feature of its own (`writable_connection`). Only an entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
 
-Create and update bodies are closed at every level, so a test read back with `get --full` has to shed `id`, `entity_id`, `creator_id`, `created_at`, `updated_at` and `last_run` before it can be sent back. A body may carry `now`, the moment the transform reads as the current time, as an ISO-8601 date-time with an offset, or `null` for the real clock. A moment needs Metabase v66 or newer: an older server drops the key unread, so the CLI refuses a non-null `now` before the request as the missing `transformTestNow` feature. Metabase 66 refuses a moment with 501 (`transform-test.now-on-native-sql`) when the transform's query is native SQL or built on a question written in SQL.
-
-```sh
-mb transform-test get 1 --full --json \
-  | jq 'del(.id, .entity_id, .creator_id, .created_at, .updated_at, .last_run)' \
-  | mb transform-test update 1
+```json
+{
+  "name": "totals are never negative",
+  "inputs": [
+    {
+      "table": { "schema": "public", "name": "orders" },
+      "format": "rows",
+      "columns": [
+        { "name": "id", "cast_type": "INTEGER" },
+        { "name": "total", "cast_type": "DOUBLE PRECISION" }
+      ],
+      "rows": [{ "id": 1, "total": 10.5 }]
+    }
+  ],
+  "expectations": [
+    {
+      "type": "empty",
+      "name": "no negative totals",
+      "sql": "SELECT * FROM {{output}} WHERE total < 0"
+    }
+  ]
+}
 ```
 
-### `mb transform-test list`
+Create and update bodies are closed at every level and never name the entity, so a test read back with `get --full` sheds `id`, `entity_id`, `creator_id`, `created_at`, `updated_at`, `last_run` and its `<type>_id` before it can be sent back:
 
 ```sh
-mb transform-test list --json
-mb transform-test list --transform-id 1
+mb test get --id transform-test:34 --full --json \
+  | jq 'del(.id, .entity_id, .creator_id, .created_at, .updated_at, .last_run, .transform_id)' \
+  | mb test update --id transform-test:34
+mb test get --id card-test:35 --full --json \
+  | jq 'del(.id, .entity_id, .creator_id, .created_at, .updated_at, .last_run, .card_id)' \
+  | mb test update --id card-test:35
 ```
 
-| Flag                  | Description                          |
-| --------------------- | ------------------------------------ |
-| `--transform-id <id>` | Only the tests of this transform id. |
-
-### `mb transform-test get <id>`
-
-The compact form carries the id, transform, name and description; `--full` adds the `inputs` and `expectations` themselves.
+### `mb test list`
 
 ```sh
-mb transform-test get 1
-mb transform-test get 1 --full --json
+mb test list --json
+mb test list --id transform:12
+mb test list --type card
 ```
 
-### `mb transform-test create`
+| Flag                 | Description                                                       |
+| -------------------- | ----------------------------------------------------------------- |
+| `--id <ref>`         | Only the tests of this entity, such as `transform:12`.            |
+| `--type <type>`      | Only tests of this type.                                          |
+| `--include-archived` | Also the tests of archived cards, segments, measures and actions. |
+
+### `mb test get --id <ref>`
+
+The compact form carries the id, name and description; `--full` adds the `inputs` and `expectations` themselves.
 
 ```sh
-mb transform-test create --file transform-test.json
+mb test get --id transform-test:34 --full --json
+```
+
+### `mb test create --id <ref>`
+
+```sh
+mb test create --id transform:12 --file test.json
+mb test create --id card:41 --file card-test.json
 ```
 
 | Flag            | Description             |
@@ -433,37 +469,73 @@ mb transform-test create --file transform-test.json
 | `--body <json>` | Inline JSON body.       |
 | `--file <path>` | Path to JSON body file. |
 
-### `mb transform-test update <id>`
+### `mb test update --id <ref>`
 
 Only the fields the body carries are patched; `inputs` and `expectations` replace what is stored rather than merging into it.
 
 ```sh
-mb transform-test update 1 --body '{"name":"renamed"}'
+mb test update --id transform-test:34 --body '{"name":"renamed"}'
 ```
 
-### `mb transform-test delete <id>`
+### `mb test delete --id <ref>`
 
 ```sh
-mb transform-test delete 1 --yes
+mb test delete --id transform-test:34 --yes
 ```
 
-| Flag    | Description                                                                                                                       |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `--yes` | Skip the interactive confirmation prompt. In non-TTY contexts the prompt is skipped automatically (kubectl/gh/docker convention). |
+### `mb test run --id <ref>`
 
-### `mb transform-test run <id>`
-
-Runs the transform against the fixtures and reports what each expectation found. Exits 1 when the test does not pass, so it drops straight into CI.
+Runs the entity against the fixtures and reports what each expectation found. Exits 1 when the test does not pass, so it drops straight into CI.
 
 ```sh
-mb transform-test run 1
-mb transform-test run 1 --json
-mb transform-test run 1 --timeout 300000
+mb test run --id transform-test:34 --json
+mb test run --id card-test:35 --json
+mb test run --id transform-test:34 --timeout 300000
 ```
 
 | Flag             | Description                                                                |
 | ---------------- | -------------------------------------------------------------------------- |
 | `--timeout <ms>` | Request timeout in ms (default 30000); the run is one synchronous request. |
+
+### `mb test runs`
+
+Lists runs, newest first, from `/api/ee/data-test-run`: those of one test with `--id`, or of every test of one type with `--type`. A run's `status` is `started` while it is in flight, then `passed`, `failed`, `error` or `timeout`.
+
+```sh
+mb test runs --id card-test:34
+mb test runs --type card --json
+mb test runs --type transform --statuses failed,error --limit 50
+mb test runs --type card --start-time past7days~
+```
+
+| Flag                   | Description                                                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `--id <ref>`           | Only the runs of this test, as `card-test:34`.                                                                                            |
+| `--type <type>`        | The runs of every test of this type.                                                                                                      |
+| `--statuses <list>`    | Only runs in these states, comma separated.                                                                                               |
+| `--start-time <range>` | Only runs that started in this range, a Metabase date filter such as `past7days~` (the last 7 days and today) or `2026-11-01~2026-11-30`. |
+| `--end-time <range>`   | Only runs that ended in this range, in the same form.                                                                                     |
+| `--limit <n>`          | Max runs to return (default 20).                                                                                                          |
+| `--offset <n>`         | Where the window starts (default 0); pass the previous call's `next_offset`.                                                              |
+
+### `mb test get-run <run-id>`
+
+Gets one run by its run id (from `mb test runs`, or a suite run member's `data_test_run_id`), with the `result` it stored: what each expectation found, or the `message` and `error-code` of the refusal that ended the run. The caller needs read access to the run's test, and the run of a deleted test is not found. `result` is null when the run stored none, and for a caller who may not read it. Two kinds of caller may: an admin, and the user who started the run, as long as they may still run the test and see every row of its database. Any other caller gets `can_read_result: false` and cannot tell whether a result was stored. The server cuts each stored string to 1,000 characters. It stores a result over 1,000,000 characters of JSON without its rows, or not at all if it is still too large. By default it clears results after 30 days and later deletes old runs. As text, the run is printed with a one-line summary of the result.
+
+```sh
+mb test get-run 31
+mb test get-run 31 --json
+```
+
+### `mb test-suite`
+
+A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs.
+
+```sh
+mb test-suite create --file suite.json
+mb test-suite run --id 5 --json
+mb test-suite runs --id 5
+```
 
 ## Lint
 

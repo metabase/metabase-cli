@@ -2,6 +2,18 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.7.0
+
+- `dataTest` replaces `transformTest`, which is gone. `dataTest.list`, `get`, `create`, `update`, `delete` and `run` take the test's type first (`transform`, `card`, `segment`, `measure` or `action`) and reach that type's own routes, so `transformTest.get(id)` is `dataTest.get("transform", id)`. `create` takes the id of the entity tested and a `DataTestDefinition`, which names no `<type>_id`; an action test's definition also carries `parameters`. A type the server lacks is explained by its feature: `cardTests`, `segmentTests`, `measureTests` or `actionTests`, each from Metabase 66.
+- The `TransformTest*` schemas are `DataTest*` (`DataTestInput`, `DataTestExpectation`, `DataTestRunResult`, …). `DataTest<T>` is a saved test of type `T`, read by `DATA_TEST_SCHEMAS[T]`. `isDataTestCode` replaces `isTransformTestCode` and accepts a code of any test type; `isTransformTestRefusalCode` and `TransformTestRefusalCode` are gone.
+- `dataTestRun.list` lists the runs of one test type, newest first, optionally those of one test, and answers a `DataTestRunPage`: the page's runs and the `total` that match. It needs the `dataTestRuns` feature, which holds from Metabase 66. `DataTestRunCompact` picks a run's identity, test, initiator, times and status.
+- `dataTestRun.get` reads one run as a `DataTestRunDetail`: the run, the `result` it stored, and `can_read_result`, which is false for a caller who may not read that result. A `result` is a `DataTestRunResult`, a `DataTestRunRefusal`, or the stored object as it is when a newer server wrote it. It needs the `dataTestRuns` feature.
+- `HttpError` carries the columns and placeholders a data-test refusal names: `columns`, the output's columns (`duplicate-output-columns`), `tableColumns`, the columns each input table lacks keyed by its table (`missing-input-columns`), and `placeholders`, the `{{...}}` an expectation writes that is not `{{output}}` (`unknown-placeholder`). Each is `null` when the refusal names none.
+- `RevisionEntity` accepts `card-test`, `segment-test`, `measure-test` and `action-test`, which `revision.list` and `revision.revert` explain by `cardTests`, `segmentTests`, `measureTests` and `actionTests` on a server without them.
+- `SyncDirtyItem` places a changed measure test in the collection of its measure's table, and a changed action test in that of its action. A changed action is in its model's collection, or in its own when it has no model.
+- `DataTestDefinition` is closed at every level, as `TransformTestCreateInput` was, and takes `now` as an ISO-8601 date-time with an offset. `dataTestFixedClock` replaces `transformTestNow` and needs the `transforms-testing` token: `dataTest.create` and `dataTest.update` refuse a transform test's non-null `now` before the request on a server without it. `TRANSFORM_TEST_NOW_GATE` is gone.
+- `testSuite.list`, `get`, `create`, `update`, `delete`, `run` and `runPages` keep and run test suites: transform, card, segment, measure and action tests that run together, in order. They need the `testSuites` feature, which holds from Metabase 66.
+
 ## 0.6.0
 
 - `ClientOptions.worktree` and `DerivedClientOptions.worktree` (a `WorktreeChoice`, `"main"` or a worktree id) name the remote-sync worktree every request works in, sent as `X-Metabase-Worktree-Id`, the probe included; `null` or left out names none and the server decides. `Transport.worktree` reads the choice back. `remoteSyncWorktrees`, from Metabase 66 with the `remote_sync` token, says a server has worktrees; one without ignores the header and answers from the main app, so a worktree id is refused before every request there, through `onPreflightSkipped` like other such refusals, and `"main"` is sent to every server.

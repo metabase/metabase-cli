@@ -13,6 +13,7 @@ import {
   ValidationError,
 } from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
+import { parseJson } from "@metabase/client/json";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 import { createServerProfile } from "@metabase/client/version/profile";
 import { checkFeatures } from "@metabase/client/version/requirement-check";
@@ -145,6 +146,27 @@ describe("reportError", () => {
     expect(streams.stderr).toBe(
       "boom\n" + JSON.stringify({ originalMessage: "boom", stack: "trace" }) + "\n",
     );
+  });
+
+  it("escapes the developerDetail JSON, which still parses to the detail it held", () => {
+    process.env["MB_VERBOSE"] = "1";
+    const detail = { originalMessage: "boom", stack: "a\u202erev ##[warning]x" };
+    reportError(new UnknownError(detail));
+    const json = '{"originalMessage":"boom","stack":"a\\u202erev ##\\u005bwarning]x"}';
+    expect(streams.stderr).toBe(`boom\n${json}\n`);
+    expect(parseJson(json, z.unknown())).toEqual(detail);
+  });
+
+  it("escapes the JSON error envelope, which still parses to the message it held", () => {
+    const message = "a\u202erev ##[warning]x";
+    reportError(new UnknownError({ originalMessage: message, stack: "trace" }), "json");
+    expect(streams.stderr).toBe(
+      '{"ok":false,"error":{"category":"unknown","message":"a\\u202erev ##\\u005bwarning]x","exitCode":1}}\n',
+    );
+    expect(parseJson(streams.stderr, z.unknown())).toEqual({
+      ok: false,
+      error: { category: "unknown", message, exitCode: 1 },
+    });
   });
 
   it("offers the client downgrade when the server is below the required version", () => {
@@ -316,6 +338,38 @@ describe("reportError", () => {
     expect(streams.stderr).toBe("Metabase returned 500.\n(rerun with MB_VERBOSE=1 for details)\n");
   });
 
+  function refusalSaying(message: string): HttpError {
+    return new HttpError({
+      status: 400,
+      statusText: "Bad Request",
+      method: "POST",
+      url: "https://m.example.com/api/ee/segment-test/1/run",
+      responseHeaders: { "content-type": "application/json" },
+      rawBody: JSON.stringify({ message }),
+    });
+  }
+
+  it("keeps the line breaks of a multi-line server message", () => {
+    reportError(refusalSaying("The query failed to run:\nno such column"));
+    expect(streams.stderr).toBe(
+      "The query failed to run:\nno such column\n(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
+  it("breaks a CI runner's command on a later line of a server message", () => {
+    reportError(refusalSaying("The query failed to run:\n  ::error::forged"));
+    expect(streams.stderr).toBe(
+      "The query failed to run:\n  \\u003a:error::forged\n(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
+  it("prints the other control characters of a server message escaped, so it cannot drive the terminal", () => {
+    reportError(refusalSaying("The query failed to run:\nno column \u001b[2K\u009b8m\u202etotal"));
+    expect(streams.stderr).toBe(
+      "The query failed to run:\nno column \\u001b[2K\\u009b8m\\u202etotal\n(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
   it("carries the rejected fields into the JSON error envelope under MB_VERBOSE=1", () => {
     process.env["MB_VERBOSE"] = "1";
     const rawBody = JSON.stringify({ errors: { name: "value must be a non-blank string." } });
@@ -350,6 +404,9 @@ describe("reportError", () => {
             nonRemoteSyncedDependencies: null,
             remoteSyncedDependents: null,
             tables: null,
+            columns: null,
+            tableColumns: null,
+            placeholders: null,
           },
         },
       }) + "\n";

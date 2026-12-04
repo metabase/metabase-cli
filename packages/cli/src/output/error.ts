@@ -9,7 +9,8 @@ import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
 import { PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
 import { isPromptCancel } from "./prompt";
-import { serializeJson } from "./render";
+import { terminalJson } from "./render";
+import { printable } from "./table";
 import type { Format } from "./types";
 
 const VERBOSE_BREADCRUMB = "(rerun with MB_VERBOSE=1 for details)";
@@ -22,6 +23,8 @@ const DOWNGRADE_REMEDY = "Or install an `@metabase/cli` release that targets thi
 const ROUTE_MISSING_REMEDY = "Run `mb auth list` to see this server's version.";
 
 const ROUTE_MISSING_KIND = "route-missing";
+
+const MESSAGE_TEXT = /[^\n\t]+/g;
 
 const FAILURE_EXIT_CODE = 1;
 const USAGE_EXIT_CODE = 2;
@@ -117,7 +120,7 @@ function remediesFor(handled: MetabaseError): readonly string[] {
 }
 
 function writeTextError(handled: MetabaseError, verbose: boolean): void {
-  process.stderr.write(handled.userMessage + "\n");
+  process.stderr.write(handled.userMessage.replace(MESSAGE_TEXT, printable) + "\n");
   for (const remedy of remediesFor(handled)) {
     process.stderr.write(remedy + "\n");
   }
@@ -125,7 +128,7 @@ function writeTextError(handled: MetabaseError, verbose: boolean): void {
     return;
   }
   if (verbose) {
-    process.stderr.write(serializeJson(handled.developerDetail, stderrPretty()) + "\n");
+    process.stderr.write(terminalJson(handled.developerDetail, stderrPretty()) + "\n");
   } else {
     process.stderr.write(VERBOSE_BREADCRUMB + "\n");
   }
@@ -145,5 +148,5 @@ function writeJsonError(handled: MetabaseError, exitCode: number, verbose: boole
     payload.detail = handled.developerDetail;
   }
   const envelope: JsonErrorEnvelope = { ok: false, error: payload };
-  process.stderr.write(serializeJson(envelope, stderrPretty()) + "\n");
+  process.stderr.write(terminalJson(envelope, stderrPretty()) + "\n");
 }

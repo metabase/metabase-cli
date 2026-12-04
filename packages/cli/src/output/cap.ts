@@ -1,3 +1,4 @@
+import { escapeJsonForTerminal } from "./table";
 import type { ListEnvelope } from "./types";
 
 // How much of a list the byte cap can carry. `count` is the number of leading rows that fit —
@@ -59,5 +60,5 @@ function truncate<T>(
 }
 
 function jsonByteLength(value: unknown): number {
-  return Buffer.byteLength(JSON.stringify(value), "utf8");
+  return Buffer.byteLength(escapeJsonForTerminal(JSON.stringify(value)), "utf8");
 }

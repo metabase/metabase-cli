@@ -110,8 +110,13 @@ export const FEATURE_RULES = {
   transformDagRuns: { since: 64 },
   unifiedTransformRuns: { since: 64 },
   transformTests: { since: 65, tokenFeature: "transforms-testing" },
-  // A transform test may pin the moment its transform reads as the current time.
-  transformTestNow: { since: 66 },
+  cardTests: { since: 66, tokenFeature: "transforms-testing" },
+  segmentTests: { since: 66, tokenFeature: "transforms-testing" },
+  measureTests: { since: 66, tokenFeature: "transforms-testing" },
+  actionTests: { since: 66, tokenFeature: "transforms-testing" },
+  dataTestFixedClock: { since: 66, tokenFeature: "transforms-testing" },
+  dataTestRuns: { since: 66, tokenFeature: "transforms-testing" },
+  testSuites: { since: 66, tokenFeature: "transforms-testing" },
   // An `equals` expectation in `format: "sql"` is saved and reports `error` on every run.
   transformTestEqualsRowsOnly: { since: 58, until: 65 },
   // An `equals` expectation may give its rows as a query, `format: "sql"`.

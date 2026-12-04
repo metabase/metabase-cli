@@ -1,18 +1,44 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { TransformTestRunResult } from "@metabase/client/domain/transform-test";
+import { Card } from "@metabase/client/domain/card";
+import { DataAction } from "@metabase/client/domain/data-action";
+import {
+  DataTestCompact,
+  DataTestRunResult,
+  type DataTestType,
+} from "@metabase/client/domain/data-test";
+import { Measure } from "@metabase/client/domain/measure";
+import { Segment } from "@metabase/client/domain/segment";
+import type { TransformCreateInput } from "@metabase/client/domain/transform";
 import { parseJson } from "@metabase/client/json";
 
 import { CiEvent } from "../../packages/cli/src/core/ci-events";
 import { type TempGitRepo, createTempGitRepo } from "../../packages/cli/src/runtime/temp-git-repo";
+import {
+  allowActionTests,
+  ONE_RENAMED_RESULT,
+  ONE_RENAMED_TEST,
+  RENAME_CUSTOMER_ACTION,
+} from "./action-test-fixtures";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
+import { NO_NEGATIVE_TOTALS_TEST, ORDER_TOTALS_CARD } from "./card-test-fixtures";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
+import {
+  POSITIVE_ID_COUNT_MEASURE,
+  TWO_POSITIVE_IDS_RESULT,
+  TWO_POSITIVE_IDS_TEST,
+} from "./measure-test-fixtures";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
+import {
+  ONLY_POSITIVE_IDS_RESULT,
+  ONLY_POSITIVE_IDS_TEST,
+  POSITIVE_ID_SEGMENT,
+} from "./segment-test-fixtures";
 import { requirementFailure, requireServer } from "./server-gate";
 
 const TRANSFORM_ID = "7JwIkkAG-06-nsl4jzsaq";
@@ -60,26 +86,53 @@ function testYaml(transformEntityId: string): string {
   return `entity_id: aRvM7DLesF1fOV4kRHidq\ntransform_id: ${transformEntityId}\nexpectations:\n- name: e\n  type: empty\nserdes/meta:\n- model: TransformTest\n`;
 }
 
+const tempDirs: string[] = [];
+let repo: TempGitRepo;
+let bootstrap: E2EBootstrap;
+
+beforeAll(async () => {
+  bootstrap = await readBootstrap();
+});
+
+beforeEach(async () => {
+  repo = await createTempGitRepo();
+});
+
+afterEach(async () => {
+  await repo.remove();
+  await Promise.all(tempDirs.splice(0).map(cleanupConfigHome));
+});
+
+async function configHome(): Promise<string> {
+  const dir = await mkTempConfigHome();
+  tempDirs.push(dir);
+  return dir;
+}
+
+async function mb(args: string[], stdin?: string): Promise<RunCliResult> {
+  return runCli({
+    args,
+    configHome: await configHome(),
+    env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
+    ...(stdin === undefined ? {} : { stdin }),
+  });
+}
+
+function eventsOf(stdout: string): CiEvent[] {
+  return stdout
+    .trimEnd()
+    .split("\n")
+    .map((line) => parseJson(line, CiEvent));
+}
+
+const UNIT_FIRST_SEQ = 1 + lintStage().length;
+
+function unitEvents(stdout: string): CiEvent[] {
+  return eventsOf(stdout).filter((event) => "stage" in event && event.stage === "unit");
+}
+
 describe("ci e2e", () => {
-  const tempDirs: string[] = [];
-  let repo: TempGitRepo;
-
-  beforeEach(async () => {
-    repo = await createTempGitRepo();
-  });
-
-  afterEach(async () => {
-    await repo.remove();
-    await Promise.all(tempDirs.splice(0).map(cleanupConfigHome));
-  });
-
-  async function configHome(): Promise<string> {
-    const dir = await mkTempConfigHome();
-    tempDirs.push(dir);
-    return dir;
-  }
-
-  it("streams one event per line, and writes them to --results, starting the lint stage even for a job with no transform to check", async () => {
+  it("streams one event per line, and writes them to --results, starting the lint stage even for a job with nothing to check", async () => {
     const base = await repo.git("rev-parse", "HEAD");
     await repo.put(
       "transforms/draft.yaml",
@@ -93,10 +146,7 @@ describe("ci e2e", () => {
     });
 
     expect(result.exitCode, result.stderr).toBe(1);
-    const events = result.stdout
-      .trimEnd()
-      .split("\n")
-      .map((line) => parseJson(line, CiEvent));
+    const events = eventsOf(result.stdout);
     expect(events).toEqual([
       {
         ...ANY_ENVELOPE,
@@ -108,7 +158,7 @@ describe("ci e2e", () => {
         warnings: [
           {
             code: "no-content-changes",
-            message: "the change touches no Metabase content files, so no transform test ran",
+            message: "the change touches no Metabase content files",
           },
           {
             code: "uncommitted-content",
@@ -158,8 +208,7 @@ describe("ci e2e", () => {
 
 const unitSkipReason = requireServer("ci › unit stage", ["transforms", "transformTests"]);
 
-const Created = z.object({ id: z.number().int() });
-const WithEntityId = z.object({ entity_id: z.string() });
+const CreatedTransform = z.object({ id: z.number().int(), entity_id: z.string() });
 
 type CheckResultEvent = Extract<CiEvent, { type: "check.result" }>;
 
@@ -169,7 +218,7 @@ interface ExpectedRows {
   "cell-mismatches": unknown[];
 }
 
-function totalsBody(operator: "+" | "-"): unknown {
+function totalsBody(operator: "+" | "-"): TransformCreateInput {
   return {
     name: "Order totals",
     source: {
@@ -192,35 +241,7 @@ function totalsBody(operator: "+" | "-"): unknown {
 }
 
 describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
-  const tempDirs: string[] = [];
-  let repo: TempGitRepo;
-  let bootstrap: E2EBootstrap;
-
-  beforeAll(async () => {
-    bootstrap = await readBootstrap();
-  });
-
-  beforeEach(async () => {
-    repo = await createTempGitRepo();
-  });
-
-  afterEach(async () => {
-    await repo.remove();
-    await Promise.all(tempDirs.splice(0).map(cleanupConfigHome));
-  });
-
-  async function mb(args: string[], stdin?: string): Promise<RunCliResult> {
-    const dir = await mkTempConfigHome();
-    tempDirs.push(dir);
-    return runCli({
-      args,
-      configHome: dir,
-      env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
-      ...(stdin === undefined ? {} : { stdin }),
-    });
-  }
-
-  it("refuses a changed transform the instance does not have, ending the job errored", async () => {
+  it("refuses a changed transform the instance does not hold", async () => {
     await repo.git("checkout", "-q", "-b", "feature");
     await repo.put(
       "transforms/absent.yaml",
@@ -232,10 +253,7 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
     const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
 
     expect(result.exitCode).toBe(1);
-    const events = result.stdout
-      .trimEnd()
-      .split("\n")
-      .map((line) => parseJson(line, CiEvent));
+    const events = eventsOf(result.stdout);
     const expected = [
       ...lintStage(),
       { type: "stage.start", stage: "unit" },
@@ -247,37 +265,37 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
         warnings: [],
         ms: 0,
         detail: {
-          error_code: "ci.transform-not-on-instance",
+          error_code: "ci.entity-not-on-instance",
           message:
-            "the transform is in the branch but not on the Metabase instance; load the branch into it first",
+            "the entity is in the branch but not on the Metabase instance; load the branch into it first",
         },
       },
-      {
-        type: "stage.end",
-        stage: "unit",
-        status: "errored",
-        stopped: null,
-        skipped: null,
-      },
+      { type: "stage.end", stage: "unit", status: "errored", stopped: null, skipped: null },
       {
         type: "job.end",
         state: "errored",
-        counts: { checks: 1 + LINT_CHECKS, warnings: 0 },
+        counts: { checks: LINT_CHECKS + 1, warnings: 0 },
       },
     ];
     expect(events.slice(1)).toEqual(sequenced(expected, 1));
   });
 
   it("fails on a transform whose test catches its bug, passing the mismatch through, and passes once it is fixed", async () => {
-    const created = await mb(["transform", "create", "--json"], JSON.stringify(totalsBody("-")));
-    expect(created.exitCode, created.stderr).toBe(0);
-    const transformId = parseJson(created.stdout, Created).id;
-    const full = await mb(["transform", "get", String(transformId), "--full", "--json"]);
-    const entityId = parseJson(full.stdout, WithEntityId).entity_id;
-    const test = await mb(
-      ["transform-test", "create", "--json"],
-      JSON.stringify({
-        transform_id: transformId,
+    const {
+      id: transformId,
+      entityId,
+      testId,
+      base,
+      head,
+    } = await testedBranch({
+      type: "transform",
+      model: "Transform",
+      noun: "transform",
+      schema: CreatedTransform,
+      path: "transforms/order_totals",
+      yaml: "source:\n  type: query\ntarget:\n  name: t\n",
+      body: totalsBody("-"),
+      test: {
         name: "total adds tax",
         inputs: [
           {
@@ -303,18 +321,8 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
             rows: [{ id: 1, total_cents: 110 }],
           },
         ],
-      }),
-    );
-    expect(test.exitCode, test.stderr).toBe(0);
-    const testId = String(parseJson(test.stdout, Created).id);
-    const base = await repo.git("rev-parse", "HEAD");
-    await repo.git("checkout", "-q", "-b", "feature");
-    await repo.put(
-      "transforms/order_totals.yaml",
-      `name: Order totals\nentity_id: ${entityId}\nsource:\n  type: query\ntarget:\n  name: t\nserdes/meta:\n- model: Transform\n`,
-    );
-    await repo.put("transforms/order_totals/total_adds_tax.yaml", testYaml(entityId));
-    const head = await repo.commitAll("add transform and its test");
+      },
+    });
 
     function expectedEvents(verdict: "passed" | "failed", rows: ExpectedRows): unknown[] {
       const bodies = [
@@ -322,7 +330,7 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
           type: "job.start",
           v: 2,
           snapshot: { base, head },
-          checked: [{ entity_id: entityId, name: "Order totals" }],
+          checked: [{ type: "transform", entity_id: entityId, name: "Order totals" }],
           warnings: [],
         },
         ...lintStage(),
@@ -369,13 +377,6 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
       return sequenced(bodies, 0);
     }
 
-    function eventsOf(stdout: string): CiEvent[] {
-      return stdout
-        .trimEnd()
-        .split("\n")
-        .map((line) => parseJson(line, CiEvent));
-    }
-
     function stoodInFor(events: CiEvent[]): string[] {
       const check = events.find(
         (event): event is CheckResultEvent =>
@@ -384,7 +385,7 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
       if (check === undefined) {
         throw new Error("no unit check.result event");
       }
-      return Object.values(TransformTestRunResult.parse(check.detail).tables).toSorted();
+      return Object.values(DataTestRunResult.parse(check.detail).tables).toSorted();
     }
 
     const broken = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
@@ -414,4 +415,263 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
       expectedEvents("passed", { "extra-rows": [], "missing-rows": [], "cell-mismatches": [] }),
     );
   });
+});
+
+interface TestBody {
+  name: string;
+  inputs: object[];
+  expectations: object[];
+}
+
+interface SyncedEntity {
+  type: DataTestType;
+  model: "Transform" | "Card" | "Segment" | "Measure" | "Action";
+  noun: "transform" | "card" | "segment" | "measure" | "data-action";
+  schema: z.ZodType<Pick<Card | Segment | Measure | DataAction, "id" | "entity_id">>;
+  path: string;
+  yaml?: string;
+  body: Pick<Card, "name">;
+  test: TestBody;
+}
+
+interface TestedBranch {
+  id: number;
+  entityId: string;
+  testId: string;
+  base: string;
+  head: string;
+}
+
+async function testedBranch(entity: SyncedEntity): Promise<TestedBranch> {
+  const { type, model, noun, schema, path, yaml = "", body } = entity;
+  const created = await mb([noun, "create", "--json", "--full"], JSON.stringify(body));
+  expect(created.exitCode, created.stderr).toBe(0);
+  const { id, entity_id: entityId } = parseJson(created.stdout, schema);
+  assert(entityId !== null, `expected the ${type} to carry an entity_id`);
+  const test = await mb(
+    ["test", "create", "--id", `${type}:${id}`, "--json"],
+    JSON.stringify(entity.test),
+  );
+  expect(test.exitCode, test.stderr).toBe(0);
+  const testId = String(parseJson(test.stdout, DataTestCompact).id);
+  const base = await repo.git("rev-parse", "HEAD");
+  await repo.git("checkout", "-q", "-b", "feature");
+  await repo.put(
+    `${path}.yaml`,
+    `name: ${body.name}\nentity_id: ${entityId}\n${yaml}serdes/meta:\n- model: ${model}\n`,
+  );
+  await repo.put(
+    `${path}/test.yaml`,
+    `entity_id: bRvM7DLesF1fOV4kRHidq\n${type}_id: ${entityId}\nexpectations:\n- name: e\n  type: empty\nserdes/meta:\n- model: ${model}Test\n`,
+  );
+  const head = await repo.commitAll(`add ${type} and its test`);
+  return { id, entityId, testId, base, head };
+}
+
+function archivedEntityStage(check: object): unknown[] {
+  return sequenced(
+    [
+      { type: "stage.start", stage: "unit" },
+      {
+        type: "check.result",
+        stage: "unit",
+        check,
+        verdict: "refused",
+        warnings: [],
+        ms: expect.any(Number),
+        detail: {
+          error_code: "ci.entity-archived",
+          message:
+            "the branch has a test for this entity, but the entity is archived on the Metabase instance, and Metabase runs no test of an archived entity; unarchive it, or delete its tests",
+        },
+      },
+      { type: "stage.end", stage: "unit", status: "errored", stopped: null, skipped: null },
+    ],
+    UNIT_FIRST_SEQ,
+  );
+}
+
+function coversSyncedEntity(entity: SyncedEntity, passedExpectation: object): void {
+  const { type, noun, body, test } = entity;
+  const kind = `${type}-test`;
+
+  it(`runs the ${type} test of a changed ${type}, reported as ${kind}`, async () => {
+    const { entityId, testId, base, head } = await testedBranch(entity);
+
+    const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(eventsOf(result.stdout)).toEqual(
+      sequenced(
+        [
+          {
+            type: "job.start",
+            v: 2,
+            snapshot: { base, head },
+            checked: [{ type, entity_id: entityId, name: body.name }],
+            warnings: [],
+          },
+          ...lintStage(),
+          { type: "stage.start", stage: "unit" },
+          {
+            type: "check.result",
+            stage: "unit",
+            check: { kind, id: testId, label: `${body.name}: ${test.name}` },
+            verdict: "passed",
+            warnings: [],
+            ms: expect.any(Number),
+            detail: {
+              status: "passed",
+              expectations: [passedExpectation],
+              tables: expect.any(Object),
+            },
+          },
+          { type: "stage.end", stage: "unit", status: "passed", stopped: null, skipped: null },
+          {
+            type: "job.end",
+            state: "passed",
+            counts: { checks: 1 + LINT_CHECKS, warnings: 0 },
+          },
+        ],
+        0,
+      ),
+    );
+  });
+
+  it(`refuses a tested ${type} the instance holds archived, naming the remedy rather than a load`, async () => {
+    const { id, entityId } = await testedBranch(entity);
+    const archived = await mb([noun, "archive", String(id), "--json"]);
+    expect(archived.exitCode, archived.stderr).toBe(0);
+
+    const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
+
+    expect(result.exitCode).toBe(1);
+    expect(unitEvents(result.stdout)).toEqual(
+      archivedEntityStage({ kind, id: entityId, label: body.name }),
+    );
+  });
+}
+
+const cardUnitSkipReason = requireServer("ci › unit stage › card tests", ["cardTests"]);
+
+describe.skipIf(cardUnitSkipReason !== null)("ci e2e › unit stage › card tests", () => {
+  const TESTED_CARD: SyncedEntity = {
+    type: "card",
+    model: "Card",
+    noun: "card",
+    schema: Card,
+    path: "collections/main/cards/order_totals",
+    body: ORDER_TOTALS_CARD,
+    test: NO_NEGATIVE_TOTALS_TEST,
+  };
+
+  coversSyncedEntity(TESTED_CARD, {
+    name: "no negative totals",
+    type: "empty",
+    status: "passed",
+  });
+
+  it("fails the test of a card the branch leaves answering two columns of one name", async () => {
+    const { id: cardId, testId } = await testedBranch(TESTED_CARD);
+    const broken = await mb(
+      ["card", "update", String(cardId), "--json"],
+      JSON.stringify({
+        dataset_query: {
+          ...ORDER_TOTALS_CARD.dataset_query,
+          native: { query: "SELECT id, subtotal_cents + tax_cents AS id FROM orders" },
+        },
+      }),
+    );
+    expect(broken.exitCode, broken.stderr).toBe(0);
+
+    const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
+
+    expect(result.exitCode).toBe(1);
+    expect(unitEvents(result.stdout)).toEqual(
+      sequenced(
+        [
+          { type: "stage.start", stage: "unit" },
+          {
+            type: "check.result",
+            stage: "unit",
+            check: {
+              kind: "card-test",
+              id: testId,
+              label: "Order totals: totals are never negative",
+            },
+            verdict: "failed",
+            warnings: [],
+            ms: expect.any(Number),
+            detail: {
+              error_code: "card-test.duplicate-output-columns",
+              message:
+                "The output of the query under test has more than one column named: id. A run stores the output in a table, which cannot hold two columns of one name.",
+              tables: null,
+              table_columns: null,
+              columns: ["id"],
+              placeholders: null,
+            },
+          },
+          {
+            type: "stage.end",
+            stage: "unit",
+            status: "failed",
+            stopped: null,
+            skipped: null,
+          },
+        ],
+        UNIT_FIRST_SEQ,
+      ),
+    );
+  });
+});
+
+const segmentUnitSkipReason = requireServer("ci › unit stage › segment tests", ["segmentTests"]);
+
+describe.skipIf(segmentUnitSkipReason !== null)("ci e2e › unit stage › segment tests", () => {
+  const TESTED_SEGMENT: SyncedEntity = {
+    type: "segment",
+    model: "Segment",
+    noun: "segment",
+    schema: Segment,
+    path: "databases/warehouse/schemas/public/tables/orders/segments/positive_id_orders",
+    body: POSITIVE_ID_SEGMENT,
+    test: ONLY_POSITIVE_IDS_TEST,
+  };
+
+  coversSyncedEntity(TESTED_SEGMENT, ONLY_POSITIVE_IDS_RESULT);
+});
+
+const measureUnitSkipReason = requireServer("ci › unit stage › measure tests", ["measureTests"]);
+
+describe.skipIf(measureUnitSkipReason !== null)("ci e2e › unit stage › measure tests", () => {
+  const TESTED_MEASURE: SyncedEntity = {
+    type: "measure",
+    model: "Measure",
+    noun: "measure",
+    schema: Measure,
+    path: "databases/warehouse/schemas/public/tables/orders/measures/positive_id_order_count",
+    body: POSITIVE_ID_COUNT_MEASURE,
+    test: TWO_POSITIVE_IDS_TEST,
+  };
+
+  coversSyncedEntity(TESTED_MEASURE, TWO_POSITIVE_IDS_RESULT);
+});
+
+const actionUnitSkipReason = requireServer("ci › unit stage › action tests", ["actionTests"]);
+
+describe.skipIf(actionUnitSkipReason !== null)("ci e2e › unit stage › action tests", () => {
+  const TESTED_ACTION: SyncedEntity = {
+    type: "action",
+    model: "Action",
+    noun: "data-action",
+    schema: DataAction,
+    path: "collections/data-actions/rename_customer",
+    body: RENAME_CUSTOMER_ACTION,
+    test: ONE_RENAMED_TEST,
+  };
+
+  beforeEach(() => allowActionTests(bootstrap));
+
+  coversSyncedEntity(TESTED_ACTION, ONE_RENAMED_RESULT);
 });

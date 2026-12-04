@@ -42,4 +42,10 @@ describe("parseWaitFlags", () => {
       new ConfigError(`invalid timeout: "soon" (expected integer)`),
     );
   });
+
+  it("names the integer limit, not an id, for a --timeout past it", () => {
+    expect(() => parseWaitFlags({ wait: true, timeout: "99999999999999999999" })).toThrowError(
+      new ConfigError(`invalid timeout: "99999999999999999999" (larger than 9007199254740991)`),
+    );
+  });
 });

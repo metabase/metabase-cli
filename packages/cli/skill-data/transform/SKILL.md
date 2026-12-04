@@ -1,6 +1,6 @@
 ---
 name: transform
-description: Author and run Metabase transforms via `mb` — body shape (native SQL or structured MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, transform tests (fixtures and expectations run against temp tables), plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "test a transform", "list transform runs", "cancel a running transform", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-job …` / `mb transform-tag …` / `mb transform-test …`.
+description: Author and run Metabase transforms via `mb` — body shape (native SQL or structured MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "list transform runs", "cancel a running transform", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-job …` / `mb transform-tag …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transforms]
 ---
@@ -183,83 +183,13 @@ After a batch of transform changes, run `mb lint --profile <n> --json` (admin). 
 
 ## Transform tests
 
-A transform test replaces every table the transform reads with a fixture, runs it into a temp table, and checks that output. The transform and the expectations read only the run's temp tables; a `format: "sql"` input runs verbatim against the transform's source database, so it may read real tables. Only query transforms (native SQL or MBQL) can be tested, and only on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server; otherwise `create`/`update`/`run` refuse with `transform-test.unsupported-transform` / `unsupported-driver` (422).
-
-```bash
-mb transform-test list --transform-id <id> --profile <n> --json  # --transform-id is optional
-mb transform-test get <id> --full --profile <n> --json        # --full for inputs/expectations
-mb transform-test create --file ./.scratch/test.json --profile <n> --json
-mb transform-test update <id> --file ./.scratch/patch.json --profile <n> --json
-mb transform-test delete <id> --yes --profile <n>
-mb transform-test run <id> --profile <n> --json               # exits 1 unless it passes
-```
-
-**`inputs`** — one per table the transform reads, each naming a `table` plus either `format: "sql"` with `sql`, or `format: "rows"` with `columns` (each a `name` and a `cast_type`) and `rows`.
-
-**`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per warehouse: MySQL casts to `SIGNED` and reports `BIGINT`; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is warehouse-specific — don't copy a `database_type` out of a run result into a `cast_type`, and don't expect one body to run everywhere.
-
-**`expectations`** — `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold exactly. `equals` compares the rows as a multiset over the declared columns only, so an output column it does not declare is never checked. An `equals` without a `format` is refused.
+A transform test replaces every table the transform reads with a fixture, runs it into a temp table, and checks that output. The `data-test` skill (`mb skills get data-test`) has the body, every `mb test` verb, the refusals, the run result and how `mb ci run` treats a changed transform; `data-test-plan` decides what to test.
 
 <!-- /requires -->
 
-<!-- requires: transformTests, transformTestEqualsSql -->
+<!-- requires: transformTests, dataTestFixedClock -->
 
-An `equals` may instead carry `format: "sql"` and a `sql`: the output must hold exactly the rows that query returns, over the columns it returns, matched to output columns by name.
-
-<!-- /requires -->
-
-<!-- requires: transformTests, transformTestEqualsRowsOnly -->
-
-An `equals` with `format: "sql"` is saved but reports `error` on every run, so its test can never pass.
-
-<!-- /requires -->
-
-<!-- requires: transformTests -->
-
-**Expectation SQL may only name the transform's target table and its declared input tables.** Those are rewritten to the run's temp tables; any other table is refused with `transform-test.unremapped-reference` (400), at `create`/`update` as well as `run`. A column qualified by its table name (`people.id`) is refused the same way, in expectation SQL and in the transform's own SQL alike: qualify by an alias (`FROM people p … p.id`) or leave the column bare — for the transform's SQL that means editing the transform. Expectation names are unique within a test (refused with "expectation names must be unique within a test"), and every `rows` row carries exactly its declared columns (refused naming the missing or undeclared columns).
-
-```json
-{
-  "transform_id": 1,
-  "name": "adults only",
-  "inputs": [
-    {
-      "table": { "schema": "public", "name": "people" },
-      "format": "rows",
-      "columns": [
-        { "name": "id", "cast_type": "INTEGER" },
-        { "name": "age", "cast_type": "INTEGER" }
-      ],
-      "rows": [
-        { "id": 1, "age": 30 },
-        { "id": 2, "age": 12 }
-      ]
-    }
-  ],
-  "expectations": [
-    {
-      "type": "equals",
-      "name": "exactly one row, id 1",
-      "format": "rows",
-      "columns": [{ "name": "id", "cast_type": "INTEGER" }],
-      "rows": [{ "id": 1 }]
-    },
-    {
-      "type": "empty",
-      "name": "no null ids",
-      "sql": "SELECT * FROM public.adults WHERE id IS NULL"
-    }
-  ]
-}
-```
-
-Create and update bodies are closed at every level, checked before sending — strip `id`, `entity_id`, `creator_id`, `created_at` and `updated_at` from a `get --full` body before sending it back.
-
-<!-- /requires -->
-
-<!-- requires: transformTests, transformTestNow -->
-
-A test of a transform that reads the clock can pin `now`, the moment it reads as the current time (an ISO-8601 date-time with an offset; `null` reads the real clock), so it passes whatever day it runs. A transform whose query is native SQL, or built on a SQL question, is refused it with `transform-test.now-on-native-sql` (501): date its fixture rows from the day of the run instead.
+**`now`** — optional: an ISO-8601 date-time with an offset (`"now": "2026-10-13T00:00:00Z"`) that the transform reads as the current time when a run compiles it, so a relative date filter such as "last 30 days" selects the same fixture rows on every run. It reaches the transform's own query only: input and expectation SQL read the database's clock. A transform written in SQL, or built on a question written in SQL, cannot take it — `create`/`update`/`run` refuse with `transform-test.now-on-native-sql` (501). It must lie from `1970-01-01T00:00:01Z` to `2038-01-19T03:14:07Z`; `null` clears it, and `get` shows it.
 
 <!-- /requires -->
 

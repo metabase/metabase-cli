@@ -13,11 +13,16 @@ import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
 import { SEEDED } from "./seed/seeded";
-import { requirementFailure, requireServer, requireServerWithout, serverHas } from "./server-gate";
+import {
+  requirementFailure,
+  requireServer,
+  requireServerWithout,
+  serverHas,
+  DOWNGRADE_REMEDY,
+} from "./server-gate";
 
 const REMOTE_SYNC_REFUSAL =
   "This operation requires the 'remote_sync' premium feature (not enabled on this server).";
-const DOWNGRADE_REMEDY = "Or install an `@metabase/cli` release that targets this server.";
 
 // The bootstrap's Library on a server that creates it synced, listed in name order.
 const SYNCED_LIBRARY = [
