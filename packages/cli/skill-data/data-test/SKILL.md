@@ -1,6 +1,6 @@
 ---
 name: data-test
-description: Author, run and debug Metabase data tests via `mb test` — fixtures that stand in for the tables an entity reads, and expectations checked against what it outputs. Covers the body shape, every refusal and how to fix it, run results and history, how `mb ci run` treats a changed entity, and what differs for a card (a question, model or metric) and for a transform. Load when the user wants to test a card, question, model, metric or transform, or debug such a test — "test this question", "add a test to my model", "test a transform", "fix a failing transform test", "why does my card test fail", "card-test refused", or anything `mb test …` with `--id card:…` / `card-test:…` / `transform:…` / `transform-test:…`.
+description: Author, run and debug Metabase data tests via `mb test` — fixtures that stand in for the tables an entity reads, and expectations checked against what it outputs. Covers the body shape, every refusal and how to fix it, run results and history, how `mb ci run` treats a changed entity, and what differs for a card (a question, model or metric), a segment and a transform. Load when the user wants to test a card, question, model, metric, segment or transform, or debug such a test — "test this question", "add a test to my model", "test this segment", "test a transform", "fix a failing transform test", "why does my card test fail", "card-test refused", or anything `mb test …` with `--id card:…` / `card-test:…` / `segment:…` / `segment-test:…` / `transform:…` / `transform-test:…`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -125,9 +125,35 @@ A card test covers a question, model or metric, built with the query builder or 
 
 - **`inputs`** cover the tables of a question or model the card is built on, too.
 - A card's result columns are named as the query names them: an MBQL count is `count`, a SQL alias is the alias. Run the card once (`mb card query <id> --json`) to read them before writing an `equals` expectation.
-- Listing card tests needs Data Studio access. Running one needs read access to it, permission to run the card's query, and native query access to the card's database.
+- Listing card tests needs Data Studio access. Running one needs read access to it and permission to run the card's query, which for a card written in SQL includes native query access.
 - An archived card's tests are refused (`archived-subject`) and left out of `mb test list` unless `--include-archived`.
 - A git-synced card test is saved in a folder beside its card's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`), so it travels with the card.
+
+<!-- /requires -->
+
+<!-- requires: segmentTests -->
+
+## Segments
+
+A segment test checks which rows a segment keeps. Its output is the rows of the segment's table that match the filter, and expectation SQL names it `{{output}}`, the only placeholder it takes.
+
+```json
+{
+  "type": "equals",
+  "name": "keeps the large order only",
+  "format": "rows",
+  "columns": [{ "name": "id", "cast_type": "INTEGER" }],
+  "rows": [{ "id": 2 }]
+}
+```
+
+- **`inputs`** cover the segment's table, and each table the filter reads through a foreign key.
+- A `rows` input of the segment's table declares the filter's columns, the foreign key columns it reads through, and any column an expectation reads. The output has only the declared columns.
+- A `sql` input of the segment's table returns every column of that table, and the output then has them all.
+- An input of a table read through a foreign key, `rows` or `sql`, has every column of that table.
+- Listing segment tests needs Data Studio access. Creating one needs native query access to the segment's database. Running one needs read access to it and permission to query each table the segment reads.
+- An archived segment's tests are refused (`archived-subject`) and left out of `mb test list` unless `--include-archived`.
+- A git-synced segment test is saved in a folder beside its segment's file, named after it (`segments/large_orders.yaml`, `segments/large_orders/<test>.yaml`).
 
 <!-- /requires -->
 

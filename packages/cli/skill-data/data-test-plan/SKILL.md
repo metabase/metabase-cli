@@ -1,6 +1,6 @@
 ---
 name: data-test-plan
-description: Derive a comprehensive test plan for a data test — the fixture cast, the expectations, hand-derived expected rows, and a coverage matrix — from the model's declared design. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written for a transform, question, model or metric — "write tests for my transforms", "plan tests for this question", "is my model right", "test plan for this pipeline", "add data quality checks" — whether the model is mid-build or already deployed. The `mb test` command and body shapes live in the `data-test` skill; this one decides what to test.
+description: Derive a comprehensive test plan for a data test — the fixture cast, the expectations, hand-derived expected rows, and a coverage matrix — from the model's declared design. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written for a transform, question, model, metric or segment — "write tests for my transforms", "plan tests for this question", "is my model right", "test plan for this pipeline", "add data quality checks" — whether the model is mid-build or already deployed. The `mb test` command and body shapes live in the `data-test` skill; this one decides what to test.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -80,6 +80,16 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 - A question's grain is its breakout. With an aggregation and no breakout it is one row; with neither, it is the grain of its source after its joins.
 - A metric is an aggregation: recompute it from the fixtures (A3) and reconcile its sum with the inputs where it is additive (A2).
 - A relative date filter ("last 30 days") on a card built with the query builder depends on the run's time: fix it with `now` and place the cast's dates on both sides of the window's edges, rather than leaving the filtered rows out.
+
+<!-- /requires -->
+
+<!-- requires: segmentTests -->
+
+## Segments
+
+- A segment is a filter: its grain is its table's, and the plan is which rows it keeps. For each condition, cast a row on each side of it, one on its boundary, and one with NULL in its column, each meeting all the other conditions.
+- Pin the kept rows with one `equals` on the table's key. An `empty` expectation that only selects output rows passes against a segment that keeps nothing.
+- A relative date filter ("last 30 days") depends on the run's time: fix it with `now` and place the cast's dates on both sides of the window's edges.
 
 <!-- /requires -->
 
