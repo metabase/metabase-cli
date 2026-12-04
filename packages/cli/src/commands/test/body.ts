@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { DataTestDefinition, DataTestParameters } from "@metabase/client/domain/data-test";
 import { ConfigError } from "@metabase/client/errors";
 
-import type { DataTestRef } from "../test-ref";
+import type { DataTestRef } from "../../core/data-test";
 
 // A test's body without the id of the entity under test, which `--id` names instead. `parameters`
 // belongs to an action test alone.

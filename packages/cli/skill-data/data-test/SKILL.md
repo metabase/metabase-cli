@@ -114,7 +114,10 @@ A 403 is a permission, not a refusal: the identity lacks access to the entity, i
 ```bash
 mb test runs --id <type>-test:<id> --profile <n> --json              # past runs, newest first
 mb test runs --type <type> --statuses failed,error --start-time past7days~ --profile <n> --json
+mb test get-run <run-id> --profile <n> --json                        # one past run, with its stored result
 ```
+
+`get-run` takes a run's `id` from `test runs`, not a test's. Its `result` is what `run` answered, or the `message` and `error-code` of the refusal that ended the run. With `can_read_result: false`, this identity may not read the result: rerun the test instead.
 
 <!-- /requires -->
 

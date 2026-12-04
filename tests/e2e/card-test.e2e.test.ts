@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { assert, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 
 import { CardCompact } from "@metabase/client/domain/card";
@@ -6,11 +6,13 @@ import {
   DATA_TEST_SCHEMAS,
   DataTestCompact,
   type DataTestRunCompact,
+  DataTestRunDetailCompact,
   DataTestRunResult,
 } from "@metabase/client/domain/data-test";
 import { parseJson } from "@metabase/client/json";
 
 import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
+import { RESULT_OVERSIZE_HINT } from "../../packages/cli/src/commands/test/get-run";
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import { TestRunListEnvelope } from "../../packages/cli/src/commands/test/runs";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
@@ -21,7 +23,13 @@ import {
   ORDER_TOTALS_INPUTS,
 } from "./card-test-fixtures";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { type RunCliResult, runCliAsAdmin } from "./run-cli";
+import {
+  cleanupConfigHome,
+  mkTempConfigHome,
+  runCli,
+  runCliAsAdmin,
+  type RunCliResult,
+} from "./run-cli";
 import { SEEDED } from "./seed/seeded";
 import { requireServer } from "./server-gate";
 
@@ -140,6 +148,16 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
 
   function mb(args: string[], stdin?: string): Promise<RunCliResult> {
     return runCliAsAdmin(bootstrap, args, stdin);
+  }
+
+  async function mbAsLimited(args: string[]): Promise<RunCliResult> {
+    const configHome = await mkTempConfigHome();
+    try {
+      const env = { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.limitedApiKey };
+      return await runCli({ args, configHome, env });
+    } finally {
+      await cleanupConfigHome(configHome);
+    }
   }
 
   async function createCard(body: object = ORDER_TOTALS_CARD): Promise<number> {
@@ -410,6 +428,120 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
 
     expect(run.exitCode).toBe(1);
     expect(cliErrorMessage(run.stderr)).toBe(`card-test:${testId} failed`);
+  });
+
+  async function runFailingCardTest(
+    collectionId: number | null = SEEDED.defaultCollectionId,
+  ): Promise<DataTestRunCompact> {
+    const cardId = await createCard({ ...ORDER_TOTALS_CARD, collection_id: collectionId });
+    const testId = await createCardTest(cardId, ALWAYS_FAILING_TEST);
+    await runTest(testId, 1);
+    const runs = await mb(["test", "runs", "--id", `card-test:${testId}`, "--json"]);
+    expect(runs.exitCode, runs.stderr).toBe(0);
+    const [listed] = parseJson(runs.stdout, TestRunListEnvelope).data;
+    assert(listed !== undefined, "expected the run in the test's history");
+    return listed;
+  }
+
+  it("gets a failed run by its run id, with the result it stored", async () => {
+    const listed = await runFailingCardTest();
+
+    const got = await mb(["test", "get-run", String(listed.id), "--json"]);
+
+    expect(got.exitCode, got.stderr).toBe(0);
+    const detail = parseJson(got.stdout, DataTestRunDetailCompact);
+    expect(detail).toEqual({
+      ...listed,
+      result: {
+        status: "failed",
+        expectations: [
+          {
+            name: "no rows",
+            type: "empty",
+            status: "failed",
+            columns: [
+              { name: "id", database_type: "int4" },
+              { name: "total_cents", database_type: "int8" },
+            ],
+            sample: [{ id: 1, total_cents: 110 }],
+            truncated: 0,
+          },
+        ],
+        tables: expect.any(Object),
+      },
+      can_read_result: true,
+    });
+    expect(stoodInFor(DataTestRunResult.parse(detail.result))).toEqual([
+      "Order totals",
+      "public.orders",
+    ]);
+  });
+
+  it("names the ways past the output cap when the stored result is over it", async () => {
+    const listed = await runFailingCardTest();
+
+    const got = await mb(["test", "get-run", String(listed.id), "--json", "--max-bytes", "100"]);
+
+    expect(got.exitCode).toBe(2);
+    expect(cliErrorMessage(got.stderr)).toContain(
+      `over the 100-byte --max-bytes cap; ${RESULT_OVERSIZE_HINT}`,
+    );
+    expect(got.stdout).toBe("");
+  });
+
+  it("summarizes the stored result of a run under --format text", async () => {
+    const listed = await runFailingCardTest();
+
+    const got = await mb(["test", "get-run", String(listed.id), "--format", "text"]);
+
+    expect(got.exitCode, got.stderr).toBe(0);
+    expect(got.stdout).toBe(
+      [
+        `ID       ${listed.id}`,
+        `Test     card-test:${listed.test_id}`,
+        "Status   failed",
+        `Started  ${listed.start_time}`,
+        `Ended    ${listed.end_time}`,
+        "Result   failed: no rows.",
+      ].join("\n"),
+    );
+  });
+
+  it("refuses a run of a test the caller may not read", async () => {
+    const listed = await runFailingCardTest();
+
+    const got = await mbAsLimited(["test", "get-run", String(listed.id)]);
+
+    expect(got.exitCode).toBe(1);
+    expect(cliErrorMessage(got.stderr)).toBe("You don't have permissions to do that.");
+  });
+
+  it("withholds the stored result from a caller who may read the test but did not start the run", async () => {
+    const listed = await runFailingCardTest(null);
+
+    const got = await mbAsLimited(["test", "get-run", String(listed.id), "--json"]);
+
+    expect(got.exitCode, got.stderr).toBe(0);
+    expect(parseJson(got.stdout, DataTestRunDetailCompact)).toEqual({
+      ...listed,
+      result: null,
+      can_read_result: false,
+    });
+  });
+
+  it("exits 2 on a run id that is not an integer", async () => {
+    const got = await mb(["test", "get-run", "abc"]);
+
+    expect(got.exitCode).toBe(2);
+    expect(cliErrorMessage(got.stderr)).toBe('invalid run id: "abc" (expected integer)');
+    expect(got.stdout).toBe("");
+  });
+
+  it("exits 1 on a run id the server does not hold", async () => {
+    const got = await mb(["test", "get-run", "9999999"]);
+
+    expect(got.exitCode).toBe(1);
+    expect(cliErrorMessage(got.stderr)).toBe("Not found: GET /api/ee/data-test-run/9999999.");
   });
 
   it("deletes a card test, after which it is not found", async () => {
