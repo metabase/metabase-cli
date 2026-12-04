@@ -77,6 +77,8 @@ import {
   WorkspaceCreateInput,
   TestSuiteCreateInput,
   TestSuiteUpdateInput,
+  WorktreeCheckoutInput,
+  WorktreeCreateInput,
 } from "./index";
 import type {
   ClientCredentials,
@@ -178,6 +180,8 @@ const writePath = {
   WorkspaceCreateInput: pin<WorkspaceCreateInput>(WorkspaceCreateInput),
   TestSuiteCreateInput: pin<TestSuiteCreateInput>(TestSuiteCreateInput),
   TestSuiteUpdateInput: pin<TestSuiteUpdateInput>(TestSuiteUpdateInput),
+  WorktreeCheckoutInput: pin<WorktreeCheckoutInput>(WorktreeCheckoutInput),
+  WorktreeCreateInput: pin<WorktreeCreateInput>(WorktreeCreateInput),
 };
 
 const INPUT_SUFFIX = "Input";

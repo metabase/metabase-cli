@@ -53,7 +53,20 @@ mb test run --id <type>-test:<id> --profile <n> --json               # exits 1 u
 
 - **`inputs`** — one per table the entity's query reads, each naming a `table` plus either `format: "rows"` with `columns` (each a `name` and a `cast_type`) and `rows`, or `format: "sql"` with `sql`. A `rows` input declares every column the query reads from its table, spelled as the table spells it, and every row carries exactly its declared columns. A `sql` input runs verbatim against the entity's database, so it may read real tables.
 - **`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per database: MySQL casts to `SIGNED` and reports `BIGINT`, and takes `DOUBLE` where the example's `DOUBLE PRECISION` suits Postgres; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is database-specific: never copy a run result's `database_type` into a `cast_type`, and don't expect one body to run everywhere.
-- **`expectations`** — `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold. `equals` compares the rows as a multiset over the declared columns only, so an output column it does not declare is never checked. An `equals` without a `format` is refused, and one with `format: "sql"` is saved but reports `error` on every run, so its test can never pass. Expectation names are unique within a test.
+- **`expectations`** — `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold. `equals` compares the rows as a multiset over the declared columns only, so an output column it does not declare is never checked. An `equals` without a `format` is refused. Expectation names are unique within a test.
+
+<!-- requires: transformTestEqualsSql -->
+
+- An `equals` may instead carry `format: "sql"` and a `sql`: the output must hold exactly the rows that query returns, over the columns it returns, matched to output columns by name.
+
+<!-- /requires -->
+
+<!-- requires: transformTestEqualsRowsOnly -->
+
+- An `equals` with `format: "sql"` is saved but reports `error` on every run, so its test can never pass.
+
+<!-- /requires -->
+
 - **Expectation SQL may only name the entity's output and its declared input tables.** Those are rewritten to the run's temp tables; how SQL names the output differs by type (below). Any other table is refused, and so is a column qualified by its table name (`people.id`), in expectation SQL and in the entity's own SQL alike: qualify by an alias (`FROM people p … p.id`) or leave the column bare.
 
 <!-- requires: cardTests -->

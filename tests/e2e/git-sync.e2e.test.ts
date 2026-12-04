@@ -12,10 +12,12 @@ import { readBootstrap, type E2EBootstrap, type ServerIdentity } from "./bootstr
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
+import { SEEDED } from "./seed/seeded";
 import {
   requirementFailure,
   requireServer,
   requireServerWithout,
+  serverHas,
   DOWNGRADE_REMEDY,
 } from "./server-gate";
 
