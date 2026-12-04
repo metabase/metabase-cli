@@ -12,10 +12,10 @@ import { requirementFailure, requireServer, requireServerWithout } from "./serve
 
 const DOWNGRADE_REMEDY = "Or install an `@metabase/cli` release that targets this server.";
 const FORBIDDEN_MESSAGE = "You don't have permissions to do that.";
-const MODEL_NAME = "Lint model";
+const SOURCE_NAME = "Lint source";
 const DEPENDENT_NAME = "Lint dependent";
 const NATIVE_NAME = "Lint native";
-// A column the orders table has and the products table does not, so pointing the model at products
+// A column the orders table has and the products table does not, so pointing the source at products
 // breaks a dependent that reads it.
 const ORDERS_ONLY_COLUMN = "total_cents";
 // A table no schema of the warehouse holds, so the parser resolves it to nothing.
@@ -67,11 +67,11 @@ interface IdentifiedCard {
 }
 
 interface BrokenDependent {
-  model: IdentifiedCard;
+  source: IdentifiedCard;
   dependent: IdentifiedCard;
 }
 
-type LintCardInput = Pick<CardCreateInput, "name" | "type" | "dataset_query">;
+type LintCardInput = Pick<CardCreateInput, "name" | "dataset_query">;
 
 interface MbOptions {
   stdin?: string;
@@ -128,12 +128,12 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
     return { id, entity_id };
   }
 
-  // A model of the orders table and a question that filters on a column only orders has, then the
-  // model pointed at products: the question is broken, and the model is the cause.
-  async function breakDependentOfModel(): Promise<BrokenDependent> {
-    const model = await createCard({
-      name: MODEL_NAME,
-      type: "model",
+  // A question on the orders table and a second one that filters it on a column only orders has, then
+  // the first pointed at products: the second is broken, and the first is the cause. The source is a
+  // question because patches of one major differ on whether a model with no tests draws a warning.
+  async function breakDependentOfQuestion(): Promise<BrokenDependent> {
+    const source = await createCard({
+      name: SOURCE_NAME,
       dataset_query: tableQuery(SEEDED.tables.orders),
     });
     const dependent = await createCard({
@@ -144,7 +144,7 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
         stages: [
           {
             "lib/type": "mbql.stage/mbql",
-            "source-card": model.id,
+            "source-card": source.id,
             filters: [
               [">", {}, ["field", { "base-type": "type/BigInteger" }, ORDERS_ONLY_COLUMN], 100],
             ],
@@ -152,11 +152,11 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
         ],
       },
     });
-    const broken = await mb(["card", "update", String(model.id), "--json"], {
+    const broken = await mb(["card", "update", String(source.id), "--json"], {
       stdin: JSON.stringify({ dataset_query: tableQuery(SEEDED.tables.products) }),
     });
     expect(broken.exitCode, broken.stderr).toBe(0);
-    return { model, dependent };
+    return { source, dependent };
   }
 
   it("passes with an empty report on the restored snapshot", async () => {
@@ -166,8 +166,8 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
     expect(parseJson(result.stdout, LintReport)).toEqual(PASSED_REPORT);
   });
 
-  it("fails on a question its model no longer satisfies, naming the model as the cause", async () => {
-    const { model, dependent } = await breakDependentOfModel();
+  it("fails on a question its source no longer satisfies, naming the source as the cause", async () => {
+    const { source, dependent } = await breakDependentOfQuestion();
 
     const result = await mb(["lint", "--json"]);
 
@@ -185,9 +185,9 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
         {
           ruleId: "missing-column",
           entity_id: dependent.entity_id,
-          message: `Column ${ORDERS_ONLY_COLUMN} is not on card "${MODEL_NAME}"`,
+          message: `Column ${ORDERS_ONLY_COLUMN} is not on card "${SOURCE_NAME}"`,
           detail: ORDERS_ONLY_COLUMN,
-          cause: { type: "card", id: model.id, entity_id: model.entity_id, name: MODEL_NAME },
+          cause: { type: "card", id: source.id, entity_id: source.entity_id, name: SOURCE_NAME },
         },
       ],
     });
@@ -226,7 +226,7 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
   });
 
   it("writes the report as text under --format text", async () => {
-    const { dependent } = await breakDependentOfModel();
+    const { dependent } = await breakDependentOfQuestion();
 
     const result = await mb(["lint", "--format", "text"]);
 
@@ -235,14 +235,14 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
     expect(result.stdout).toBe(
       [
         `✗ card "${DEPENDENT_NAME}" ${dependent.entity_id}`,
-        `    missing-column  Column ${ORDERS_ONLY_COLUMN} is not on card "${MODEL_NAME}"`,
+        `    missing-column  Column ${ORDERS_ONLY_COLUMN} is not on card "${SOURCE_NAME}"`,
         "FAILED  1 error in 1 entity",
       ].join("\n"),
     );
   });
 
   it("withholds a failed report over --max-bytes and still exits 1", async () => {
-    await breakDependentOfModel();
+    await breakDependentOfQuestion();
 
     const result = await mb(["lint", "--json", "--max-bytes", "10"]);
 
