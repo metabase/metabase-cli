@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- Search uses `curated` in place of `verified` in `SearchParams`. The filter includes verified items, official-collection content and qualifying Library content. The `curatedSearch` feature requires Metabase 67; older servers silently ignore the parameter, so the client refuses it before sending. False input omits the filter.
+
 ## 0.10.0
 
 - `Transform` carries `requestable_indexes`, a `TransformRequestableIndexes`: the kinds of index its output table can have, keyed by kind, each a `TransformIndexMethod` with its `lifecycle` and the `TransformIndexMethodField`s a request fills in. Only `transform.get` on a server with `transformIndexes` reports it, so it is absent from every other answer; `null` means the server offers no kind of index for the target: its driver builds none, the target database is gone, or the driver failed to say.

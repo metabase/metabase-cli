@@ -142,6 +142,19 @@ describe("search e2e", () => {
         env: authEnv(),
       });
       expect(created.exitCode, created.stderr).toBe(0);
+      await pollUntil(
+        async () => {
+          const unfiltered = await runCli({
+            args: ["search", CURATED_PROBE_CARD_NAME, "--json"],
+            configHome,
+            env: authEnv(),
+          });
+          expect(unfiltered.exitCode, unfiltered.stderr).toBe(0);
+          return parseJson(unfiltered.stdout, SearchListEnvelope);
+        },
+        (found) => found.returned > 0,
+        SEARCH_INDEX_POLL,
+      );
       const result = await runCli({
         args: ["search", CURATED_PROBE_CARD_NAME, "--curated", "--json"],
         configHome,
