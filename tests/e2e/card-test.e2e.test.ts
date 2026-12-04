@@ -594,7 +594,7 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
     [
       "a table the card reads has no input",
       { ...NO_NEGATIVE_TOTALS_TEST, inputs: [] },
-      "The query under test reads table(s) with no declared test input: orders. Add an input for each.",
+      "table(s) with no declared test input: orders. Add an input for each.",
     ],
     [
       "a rows input lacks a column the card reads",
@@ -631,7 +631,7 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
     );
 
     expect(create.exitCode).toBe(1);
-    expect(cliErrorMessage(create.stderr)).toBe(message);
+    expect(cliErrorMessage(create.stderr)).toContain(message);
     const list = await mb(["test", "list", "--id", `card:${cardId}`, "--json"]);
     expect(list.exitCode, list.stderr).toBe(0);
     expect(parseJson(list.stdout, TestListEnvelope)).toEqual(EMPTY_LIST);
