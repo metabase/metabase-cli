@@ -290,7 +290,7 @@ describe.skipIf(fixedClockSkipReason !== null)(
       });
     });
 
-    it("passes on the server's refusal of a `now` that names no moment", async () => {
+    it("refuses a `now` that names no moment", async () => {
       const testId = await createFixedTest();
 
       const update = await mb(
@@ -299,9 +299,9 @@ describe.skipIf(fixedClockSkipReason !== null)(
       );
 
       expect(update.exitCode).toBe(1);
-      expect(cliErrorCategory(update.stderr)).toBe("http");
+      expect(cliErrorCategory(update.stderr)).toBe("validation");
       expect(cliErrorMessage(update.stderr)).toBe(
-        'now: must be an ISO-8601 date-time with an offset, such as 2026-10-13T00:00:00Z, received: "yesterday"',
+        "request body: value did not match expected schema\n  /now: Invalid ISO datetime",
       );
     });
 
