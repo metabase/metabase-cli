@@ -237,6 +237,10 @@ export {
 export {
   BreakingSource,
   BreakingSourceCompact,
+  DependencyBackfillFailure,
+  DependencyBackfillFailureCompact,
+  DependencyBackfillStatus,
+  DependencyBackfillStatusCompact,
   DependencyEdge,
   DependencyEntity,
   DependencyEntityCompact,

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { renderTable } from "../table";
 import type { ColumnDef, ResourceView } from "../view";
-import { breakingSourceView, dependencyGraphView, dependencyNodeView } from "./dependency";
+import {
+  breakingSourceView,
+  dependencyBackfillStatusView,
+  dependencyGraphView,
+  dependencyNodeView,
+} from "./dependency";
 
 const ORDERS_TABLE = {
   id: 12,
@@ -120,6 +125,23 @@ describe("breakingSourceView errors cell", () => {
         },
       ]),
     ).toBe("card 7: missing-column; transform 3: syntax-error");
+  });
+});
+
+describe("dependencyBackfillStatusView failed cell", () => {
+  const formatFailed = formatterOf(dependencyBackfillStatusView, "failed");
+
+  it("names each entity the job gave up on by kind and id", () => {
+    expect(
+      formatFailed([
+        { type: "card", id: 42 },
+        { type: "transform", id: 5 },
+      ]),
+    ).toBe("card 42; transform 5");
+  });
+
+  it("tells a server reporting no failures apart from one that does not report them", () => {
+    expect([formatFailed([]), formatFailed(null)]).toEqual(["none", "not reported"]);
   });
 });
 

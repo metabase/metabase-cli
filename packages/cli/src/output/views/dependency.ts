@@ -3,6 +3,8 @@ import { z } from "zod";
 import {
   type BreakingSource,
   BreakingSourceCompact,
+  type DependencyBackfillStatus,
+  DependencyBackfillStatusCompact,
   DependencyEdge,
   type DependencyEntity,
   DependencyEntityCompact,
@@ -21,6 +23,7 @@ const DependentsCount = DependencyNodeCompact.shape.dependents_count;
 const DependentsErrors = BreakingSourceCompact.shape.dependents_errors;
 const GraphNodes = z.array(DependencyNodeCompact);
 const GraphEdges = z.array(DependencyEdge);
+const BackfillFailures = DependencyBackfillStatusCompact.shape.failed;
 // The graph renders as a key-value item, whose value column cannot carry a line break: a
 // continuation line would start under the labels.
 const GRAPH_ITEM_SEPARATOR = "; ";
@@ -113,6 +116,22 @@ function formatGraphEdges(value: unknown): string {
     .join(GRAPH_ITEM_SEPARATOR);
 }
 
+// A server that does not report the entities the job gave up on answers null, which must not read
+// as the empty list a server that does report them answers.
+function formatBackfillFailures(value: unknown): string {
+  const parsed = BackfillFailures.safeParse(value);
+  if (!parsed.success) {
+    return MALFORMED_CELL;
+  }
+  if (parsed.data === null) {
+    return "not reported";
+  }
+  if (parsed.data.length === 0) {
+    return "none";
+  }
+  return parsed.data.map((failure) => `${failure.type} ${failure.id}`).join(GRAPH_ITEM_SEPARATOR);
+}
+
 const entityColumns: ColumnDef<DependencyEntity>[] = [
   { key: "id", label: "ID" },
   { key: "type", label: "Type" },
@@ -142,6 +161,14 @@ export const breakingSourceView: ResourceView<BreakingSource> = {
     ...entityColumns,
     dependentsCountColumn,
     { key: "dependents_errors", label: "Errors", format: formatDependentsErrors },
+  ],
+};
+
+export const dependencyBackfillStatusView: ResourceView<DependencyBackfillStatus> = {
+  compactPick: DependencyBackfillStatusCompact,
+  tableColumns: [
+    { key: "complete", label: "Complete" },
+    { key: "failed", label: "Failed", format: formatBackfillFailures },
   ],
 };
 

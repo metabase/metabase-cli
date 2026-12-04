@@ -452,6 +452,8 @@ const ALL_COMMANDS = [
   "dependency broken",
   "dependency unreferenced",
   "dependency breaking",
+  "dependency backfill",
+  "dependency backfill-status",
   "timeline list",
   "timeline get",
   "timeline events",

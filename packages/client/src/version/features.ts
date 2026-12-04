@@ -133,6 +133,9 @@ export const FEATURE_RULES = {
   dependencyItemListings: { since: 59, tokenFeature: "dependencies" },
   dependencyAsyncBackfill: { since: 60, tokenFeature: "dependencies" },
   lintReport: { since: 66, tokenFeature: "dependencies" },
+  dependencyBackfill: { since: 67, tokenFeature: "dependencies" },
+  // Older servers answer the backfill status with `complete` alone.
+  dependencyBackfillFailures: { since: 66 },
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },

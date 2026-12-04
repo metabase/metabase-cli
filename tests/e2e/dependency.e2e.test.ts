@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CardCompact } from "@metabase/client/domain/card";
 import { DashboardCompact } from "@metabase/client/domain/dashboard";
 import {
+  DependencyBackfillStatus,
   DependencyGraphCompact,
   type DependencyNodeCompact,
   type DependencyType,
@@ -20,7 +21,7 @@ import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
 import { SEEDED } from "./seed/seeded";
-import { requirementFailure, requireServer, serverHas } from "./server-gate";
+import { requirementFailure, requireServer, requireServerWithout, serverHas } from "./server-gate";
 
 const DEPENDENCIES_REFUSAL =
   "This operation requires the 'dependencies' premium feature (not enabled on this server).";
@@ -53,6 +54,28 @@ const skipReason = requireServer("dependency › dependency e2e against EE depen
   "dependencyGraph",
 ]);
 const listingGap = requirementFailure(["dependencyItemListings"]);
+
+const backfillStatusSkipReason = requireServer(
+  "dependency › backfill-status against the EE backfill-status endpoint",
+  ["dependencyAsyncBackfill"],
+);
+const backfillSkipReason = requireServer("dependency › backfill against the EE backfill endpoint", [
+  "dependencyBackfill",
+]);
+const withoutBackfillSkipReason = requireServerWithout(
+  "dependency › backfill on a server without the backfill endpoint",
+  ["dependencyBackfill"],
+);
+const backfillGap = requirementFailure(["dependencyBackfill"]);
+
+function backfillLiveRefusal(): string {
+  if (backfillGap === null) {
+    throw new Error("this lane runs only on a server without the backfill endpoint");
+  }
+  return backfillGap.reason === "version-too-old"
+    ? `${backfillGap.detail}\n${DOWNGRADE_REMEDY}`
+    : backfillGap.detail;
+}
 
 // The listing verbs need a newer server than `graph`, and the explained refusal names the version
 // gap before the missing token feature.
@@ -93,6 +116,14 @@ describe("dependency arg validation e2e (no Metabase contact required)", () => {
     expect(cliErrorMessage(result.stderr)).toBe(
       `invalid type: "user" (expected one of: ${DEPENDENCY_TYPES})`,
     );
+    expect(result.stdout).toBe("");
+  });
+
+  it("backfill rejects a non-integer --timeout with ConfigError", async () => {
+    const result = await runOffline("backfill", "--timeout", "abc");
+
+    expect(result.exitCode).toBe(2);
+    expect(cliErrorMessage(result.stderr)).toBe('invalid timeout: "abc" (expected integer)');
     expect(result.stdout).toBe("");
   });
 
@@ -574,4 +605,67 @@ describe.skipIf(skipReason !== null)("dependency e2e against EE dependency endpo
     );
     expect(result.stdout).toBe("");
   });
+});
+
+describe("dependency backfill e2e", () => {
+  let bootstrap: E2EBootstrap;
+  const tempDirs: string[] = [];
+
+  beforeAll(async () => {
+    bootstrap = await readBootstrap();
+  });
+
+  afterEach(async () => {
+    await Promise.all(tempDirs.splice(0).map(cleanupConfigHome));
+  });
+
+  async function runLive(verb: string) {
+    const configHome = await mkTempConfigHome();
+    tempDirs.push(configHome);
+    return runCli({
+      args: ["dependency", verb, "--json"],
+      configHome,
+      env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
+    });
+  }
+
+  // The bootstrap captures its snapshot only once the job owes nothing, so every test opens on a
+  // complete graph. Whether the job gave up on any Usage analytics entity is the server's to say.
+  it.skipIf(backfillStatusSkipReason !== null)(
+    "backfill-status reports a complete graph, with a failed list only where the server reports one",
+    async () => {
+      const result = await runLive("backfill-status");
+
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(parseJson(result.stdout, DependencyBackfillStatus)).toEqual({
+        complete: true,
+        failed: serverHas("dependencyBackfillFailures") ? expect.any(Array) : null,
+      });
+    },
+  );
+
+  it.skipIf(backfillSkipReason !== null)(
+    "backfill drains the job and answers a complete graph with its failed list",
+    async () => {
+      const result = await runLive("backfill");
+
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(parseJson(result.stdout, DependencyBackfillStatus)).toEqual({
+        complete: true,
+        failed: expect.any(Array),
+      });
+    },
+  );
+
+  it.skipIf(withoutBackfillSkipReason !== null)(
+    "backfill on a server without the endpoint refuses with CapabilityError (exit 2) after a live probe",
+    async () => {
+      const result = await runLive("backfill");
+
+      expect(result.exitCode).toBe(2);
+      expect(cliErrorCategory(result.stderr)).toBe("capability");
+      expect(cliErrorMessage(result.stderr)).toBe(backfillLiveRefusal());
+      expect(result.stdout).toBe("");
+    },
+  );
 });

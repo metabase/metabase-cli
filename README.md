@@ -1473,7 +1473,7 @@ mb measure archive 1 --revision-message "deprecated"
 
 ## Dependencies
 
-What Metabase content depends on and what depends on it, from `/api/ee/dependencies`. Metabase records an edge from every card, dashboard, document, snippet, transform, sandbox, segment or measure to what its query reads (a table, a card, a snippet, a transform's output), and analyses each dependent's query for errors traced back to what it reads. Every verb needs the `dependencies` premium feature (Pro/Enterprise), and without it the server's refusal is reported as that missing feature; `graph` works on every supported server (a measure as its starting entity from Metabase v59, an action or a data app from v65), the other four need Metabase v59 or newer, and an action or a data app in `--types` or `--dependent-types` needs v65, where an older server's 400 is reported as the missing feature. The graph is recomputed by a background job shortly after content changes, so a freshly saved query can take a few seconds to appear.
+What Metabase content depends on and what depends on it, from `/api/ee/dependencies`. Metabase records an edge from every card, dashboard, document, snippet, transform, sandbox, segment or measure to what its query reads (a table, a card, a snippet, a transform's output), and analyses each dependent's query for errors traced back to what it reads. Every verb needs the `dependencies` premium feature (Pro/Enterprise), and without it the server's refusal is reported as that missing feature; `graph` works on every supported server (a measure as its starting entity from Metabase v59, an action or a data app from v65), `dependents`, `broken`, `unreferenced` and `breaking` need Metabase v59 or newer, `backfill-status` v60 and `backfill` v67, and an action or a data app in `--types` or `--dependent-types` needs v65, where an older server's 400 is reported as the missing feature. The graph is recomputed by a background job shortly after content changes, so a freshly saved query can take a few seconds to appear.
 
 Every row is `{ id, type, data }` plus, where the verb reports it, `dependents_count`, a map from usage kind (`question`, `model`, `metric`, `dashboard`, `document`, `transform`, …) to how many depend on the row directly, or `null` when nothing does. `data` names and places the entity by kind: a table carries `name`, `display_name`, `db_id`, `schema` and its `db` (`{ id, name }`); a card `name`, `type` (`question` | `model` | `metric`), `database_id`, `view_count` and its `collection` (plus the `dashboard` or `document` it lives inside, when it does); a dashboard or document its `view_count` and `collection`, a snippet its `collection`; a segment, measure or sandbox its `table` (`{ id, name, display_name }`); a transform carries its `name` and `description` only, with `table` always `null`; a data app its `slug`, which `mb data-app get` takes, and its `name`. The compact projection keeps those; `--full` adds the heavier hydrations (a table's `fields`, a card's `result_metadata`, creators, last-edit info). An entity's location, which `--query` matches and `--sort-column location` orders by and the text table shows, is the dashboard, document or collection holding a card, a table's database, a segment's or measure's table, and the collection of a snippet, dashboard or document; a sandbox has none. A transform's row carries no collection: `unreferenced` and `breaking`, which match and sort on the server, use its collection's name (`Transforms` for one at the root), while `dependents`, `broken` and the text table give it no location.
 
@@ -1549,6 +1549,29 @@ mb dependency breaking
 mb dependency breaking --types table --json
 mb dependency breaking --sort-column dependents-errors --sort-direction desc --json
 ```
+
+### `mb dependency backfill-status`
+
+Show whether the background job has computed the dependencies of every entity. `complete` is true when no entity is waiting. `failed` lists the entities (`{ type, id }`) the job gave up on until they change. Those don't count as waiting, so the graph is whole only when `complete` is true and `failed` is empty. Servers older than Metabase v66 don't report them and answer `failed: null`. From Metabase v65 only a superuser may read the status; older servers answer any user.
+
+```sh
+mb dependency backfill-status
+mb dependency backfill-status --json
+```
+
+### `mb dependency backfill`
+
+Ask the server to backfill the dependency graph on demand instead of waiting for the background job. The server computes the dependencies of every pending entity before it answers, so the request waits for the whole drain. Prints the backfill status in the same shape as `backfill-status`. Needs Metabase v67 or newer. Superusers only.
+
+```sh
+mb dependency backfill
+mb dependency backfill --json
+mb dependency backfill --timeout 300000
+```
+
+| Flag             | Description                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------- |
+| `--timeout <ms>` | Request timeout in ms (default 30000); the request lasts as long as the drain does. |
 
 ## Timelines
 

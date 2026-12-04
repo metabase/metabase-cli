@@ -1,6 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
+import { ResponseShapeError } from "../errors";
 import type { ClientCredentials } from "../http/transport";
 import type { Page } from "../paginate";
 import {
@@ -110,6 +111,48 @@ const V59_SERVER = createServerProfile({
   hash: null,
   tokenFeatures: { dependencies: true },
 });
+
+// The last generation whose backfill status carries `complete` alone.
+const V65_SERVER = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.65.0", major: 65, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { dependencies: true },
+});
+
+// The first generation to report the entities the job gave up on, and the last without a manual backfill.
+const V66_SERVER = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { dependencies: true },
+});
+
+const DEV_SERVER = createServerProfile({
+  edition: "ee",
+  version: { kind: "development", tag: "v1.67.0-SNAPSHOT" },
+  date: null,
+  hash: null,
+  tokenFeatures: { dependencies: true },
+});
+
+const UNLICENSED_DEV_SERVER = createServerProfile({
+  edition: "ee",
+  version: { kind: "development", tag: "v1.67.0-SNAPSHOT" },
+  date: null,
+  hash: null,
+  tokenFeatures: { dependencies: false },
+});
+
+const BACKFILL_STATUS_WITH_FAILURES = {
+  complete: false,
+  failed: [
+    { type: "card", id: 42 },
+    { type: "transform", id: 5 },
+  ],
+};
 
 function clientOver(responses: FetchScript, server: ServerProfile = SERVER) {
   const capture = captureFetch(responses);
@@ -333,6 +376,184 @@ describe("dependency resource wire requests", () => {
     expect(capture.calls.map((call) => call.url)).toEqual([
       "https://mb.example.com/metabase/api/ee/dependencies/graph/dependents?type=table&id=3&dependent-types=card",
     ]);
+  });
+
+  it("sends the backfill-status request as a bare GET", async () => {
+    const { mb, capture } = clientOver([jsonResponse({ complete: true, failed: [] })], DEV_SERVER);
+
+    await mb.dependency.backfillStatus();
+
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/ee/dependencies/backfill-status",
+        method: "GET",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
+    ]);
+  });
+
+  it("reads the entities the job gave up on from a development build it probes", async () => {
+    const capture = captureFetch([
+      probeResponse(DEV_SERVER),
+      jsonResponse(BACKFILL_STATUS_WITH_FAILURES),
+    ]);
+    const mb = createClient(CREDENTIALS, { userAgent: TEST_USER_AGENT, fetchImpl: capture.fetch });
+
+    expect(await mb.dependency.backfillStatus()).toEqual({
+      complete: false,
+      failed: [
+        { type: "card", id: 42 },
+        { type: "transform", id: 5 },
+      ],
+    });
+  });
+
+  it("reads a backfill status of `complete` alone as one that cannot say what failed", async () => {
+    const { mb } = clientOver([jsonResponse({ complete: true })], V65_SERVER);
+
+    expect(await mb.dependency.backfillStatus()).toEqual({ complete: true, failed: null });
+  });
+
+  it("reads the entities the job gave up on, a data app among them, from the first release to report them", async () => {
+    const { mb } = clientOver(
+      [
+        jsonResponse({
+          complete: true,
+          failed: [
+            { type: "data-app", id: 7 },
+            { type: "card", id: 42 },
+          ],
+        }),
+      ],
+      V66_SERVER,
+    );
+
+    expect(await mb.dependency.backfillStatus()).toEqual({
+      complete: true,
+      failed: [
+        { type: "data-app", id: 7 },
+        { type: "card", id: 42 },
+      ],
+    });
+  });
+
+  it("refuses a failed list from a server its profile says cannot report one", async () => {
+    const { mb } = clientOver(
+      [jsonResponse({ complete: true, failed: [{ type: "card", id: 42 }] })],
+      V65_SERVER,
+    );
+
+    const error = await thrownBy(() => mb.dependency.backfillStatus());
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.userMessage).toBe(
+      "On Metabase v1.65.0 the response shape was unexpected:\n" +
+        "  failed: Invalid input: expected never, received array",
+    );
+  });
+
+  it("refuses a backfill status without a failed list from a server its profile says reports one", async () => {
+    const { mb } = clientOver([jsonResponse({ complete: true })], V66_SERVER);
+
+    const error = await thrownBy(() => mb.dependency.backfillStatus());
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.userMessage).toBe(
+      "On Metabase v1.66.0 the response shape was unexpected:\n" +
+        "  failed: Invalid input: expected array, received undefined",
+    );
+  });
+
+  it("explains an unrouted backfill status on a licensed server below its floor", async () => {
+    const { mb } = clientOver([routeMissingResponse(), probeResponse(V59_SERVER)], V59_SERVER);
+
+    const error = await thrownBy(() => mb.dependency.backfillStatus());
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "version-too-old",
+      detail:
+        "This operation requires Metabase v60+ (this server is v1.59.0). Upgrade Metabase to use it.",
+      feature: "dependencyAsyncBackfill",
+      since: 60,
+      tokenFeature: "dependencies",
+      serverVersion: "v1.59.0",
+    });
+  });
+
+  it("sends the backfill request as a POST without a body", async () => {
+    const { mb, capture } = clientOver([jsonResponse({ complete: true, failed: [] })], DEV_SERVER);
+
+    await mb.dependency.backfill();
+
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/ee/dependencies/backfill",
+        method: "POST",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
+    ]);
+  });
+
+  it("answers the backfill with the status the server reports, failures included", async () => {
+    const { mb } = clientOver([jsonResponse(BACKFILL_STATUS_WITH_FAILURES)], DEV_SERVER);
+
+    expect(await mb.dependency.backfill()).toEqual({
+      complete: false,
+      failed: [
+        { type: "card", id: 42 },
+        { type: "transform", id: 5 },
+      ],
+    });
+  });
+
+  it("explains an unrouted backfill on the last release without it", async () => {
+    const { mb, capture } = clientOver(
+      [routeMissingResponse(), probeResponse(V66_SERVER)],
+      V66_SERVER,
+    );
+
+    const error = await thrownBy(() => mb.dependency.backfill());
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.userMessage).toBe(
+      "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.",
+    );
+    expect(error.developerDetail).toEqual({
+      reason: "version-too-old",
+      detail:
+        "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.",
+      feature: "dependencyBackfill",
+      since: 67,
+      tokenFeature: "dependencies",
+      serverVersion: "v1.66.0",
+    });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/ee/dependencies/backfill",
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+
+  it("explains a premium refusal of the backfill on a development build as the missing token", async () => {
+    const { mb } = clientOver(
+      [premiumRefusalResponse("Dependencies"), probeResponse(UNLICENSED_DEV_SERVER)],
+      UNLICENSED_DEV_SERVER,
+    );
+
+    const error = await thrownBy(() => mb.dependency.backfill());
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "missing-token-feature",
+      detail:
+        "This operation requires the 'dependencies' premium feature (not enabled on this server).",
+      feature: "dependencyBackfill",
+      since: 67,
+      tokenFeature: "dependencies",
+      serverVersion: "v1.67.0-SNAPSHOT",
+    });
   });
 
   it("sends a kebab-case item-listing filter on the first generation with the item listings", async () => {

@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { CardType } from "../domain/card";
 import {
   BreakingSource,
+  DependencyBackfillStatus,
+  dependencyBackfillStatusSchema,
   DependencyEntity,
   DependencyGraph,
   type DependencyItemsSortColumn,
@@ -221,7 +223,37 @@ export function dependencyResource(transport: Transport) {
     });
   }
 
+  /**
+   * Whether the background job has computed the dependencies of every entity, as `complete`, and
+   * the entities it gave up on until they change, as `failed`, which is null on a server without
+   * `dependencyBackfillFailures`. From Metabase v65 the server answers superusers only; older
+   * servers answer any user.
+   */
+  async function backfillStatus(options: RequestOptions = {}): Promise<DependencyBackfillStatus> {
+    const { features } = await transport.server(options);
+    return transport.requestParsed(
+      dependencyBackfillStatusSchema(features),
+      "/api/ee/dependencies/backfill-status",
+      options,
+    );
+  }
+
+  /**
+   * Ask the server to backfill the dependency graph by hand instead of waiting for the background
+   * job. The server drains every pending entity before it answers, so the request lasts as long as
+   * the drain; it then answers the backfill status in the shape `backfillStatus` reads. Superusers
+   * only.
+   */
+  async function backfill(options: RequestOptions = {}): Promise<DependencyBackfillStatus> {
+    return transport.requestParsed(DependencyBackfillStatus, "/api/ee/dependencies/backfill", {
+      ...options,
+      method: "POST",
+    });
+  }
+
   return {
+    backfillStatus: explain("backfillStatus", backfillStatus),
+    backfill: explain("backfill", backfill),
     graph: explain("graph", graph, entityTypeFeatures),
     dependents: explain("dependents", dependents, dependentsFeatures),
     broken: explain("broken", broken, dependentsFeatures),

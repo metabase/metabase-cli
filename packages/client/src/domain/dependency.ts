@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isPlainObject } from "../predicates";
+import type { Features } from "../version/features";
 import { CardType } from "./card";
 import { CollectionAuthorityLevel, CollectionId } from "./collection";
 
@@ -243,3 +244,55 @@ export const DependencyGraphCompact = DependencyGraph.pick({ edges: true })
   .strip()
   .extend({ nodes: z.array(DependencyNodeCompact) });
 export type DependencyGraphCompact = z.infer<typeof DependencyGraphCompact>;
+
+// An entity whose dependencies the backfill job gave up computing until the entity changes.
+export const DependencyBackfillFailure = z
+  .object({
+    type: DependencyType,
+    id: z.number().int(),
+  })
+  .loose();
+export type DependencyBackfillFailure = z.infer<typeof DependencyBackfillFailure>;
+
+export const DependencyBackfillFailureCompact = DependencyBackfillFailure.pick({
+  type: true,
+  id: true,
+}).strip();
+export type DependencyBackfillFailureCompact = z.infer<typeof DependencyBackfillFailureCompact>;
+
+// `complete` says no entity awaits the computation of its dependencies. The entities in `failed`
+// do not count as awaiting, so the graph is whole only when `complete` holds and `failed` is empty;
+// `failed` is null on a server that does not report them.
+export const DependencyBackfillStatus = z
+  .object({
+    complete: z.boolean(),
+    failed: z.array(DependencyBackfillFailure).nullable(),
+  })
+  .loose();
+export type DependencyBackfillStatus = z.infer<typeof DependencyBackfillStatus>;
+
+export const DependencyBackfillStatusCompact = DependencyBackfillStatus.pick({ complete: true })
+  .strip()
+  .extend({ failed: z.array(DependencyBackfillFailureCompact).nullable() });
+export type DependencyBackfillStatusCompact = z.infer<typeof DependencyBackfillStatusCompact>;
+
+// A `failed` list on this reader means the cached profile is older than the server, so it fails
+// the parse rather than reading as a server that cannot say.
+const DependencyBackfillStatusWireV60 = DependencyBackfillStatus.omit({ failed: true }).extend({
+  failed: z.never().optional(),
+});
+
+function withoutFailures(
+  wire: z.infer<typeof DependencyBackfillStatusWireV60>,
+): DependencyBackfillStatus {
+  return { ...wire, failed: null };
+}
+
+/** The shape `GET /api/ee/dependencies/backfill-status` answers on a server with `features`, read as `DependencyBackfillStatus`. */
+export function dependencyBackfillStatusSchema(
+  features: Features,
+): z.ZodType<DependencyBackfillStatus> {
+  return features.dependencyBackfillFailures
+    ? DependencyBackfillStatus
+    : DependencyBackfillStatusWireV60.transform(withoutFailures);
+}

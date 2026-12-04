@@ -61,6 +61,8 @@ export const METHOD_REQUIREMENTS = {
   "dataset.native": [],
   "dataset.queryMetadata": [],
   "dataset.exportQuery": [],
+  "dependency.backfill": ["dependencyBackfill"],
+  "dependency.backfillStatus": ["dependencyAsyncBackfill"],
   "dependency.breakingPages": ["dependencyItemListings"],
   "dependency.broken": ["dependencyItemListings"],
   "dependency.dependents": ["dependencyItemListings"],

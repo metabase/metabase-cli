@@ -9,5 +9,7 @@ export default defineCommandGroup({
     broken: () => import("./broken").then((m) => m.default),
     unreferenced: () => import("./unreferenced").then((m) => m.default),
     breaking: () => import("./breaking").then((m) => m.default),
+    backfill: () => import("./backfill").then((m) => m.default),
+    "backfill-status": () => import("./backfill-status").then((m) => m.default),
   },
 });
