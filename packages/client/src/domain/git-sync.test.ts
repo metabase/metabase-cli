@@ -104,9 +104,29 @@ describe("syncDirtyItemSchema", () => {
     });
   });
 
+  it("places a changed action of no model in its own collection", () => {
+    const sales = { id: 3, name: "Sales", type: null, effective_ancestors: [] };
+    const item = { id: 7, model: "action", name: "Rename customer", sync_status: "update" };
+    const row = {
+      name: item.name,
+      model_id: null,
+      model: { collection: { id: "root" } },
+      collection: sales,
+    };
+
+    expect(syncDirtyItemSchema(SERVER_66.features).parse({ ...item, data: row })).toEqual({
+      ...item,
+      collection_id: 3,
+      collection: sales,
+      model_id: null,
+    });
+  });
+
   it.each([
     ["card, whose row carries no segment", "card", { collection: { id: "root" } }],
     ["segment test, whose segment is null", "segmenttest", { segment: null }],
+    ["action test, whose action is null", "actiontest", { action: null }],
+    ["action test, whose row carries no action", "actiontest", {}],
   ])("places in no collection a changed %s", (_, model, row) => {
     const item = { id: 5, model, name: "paid orders", sync_status: "update" };
 

@@ -246,8 +246,8 @@ export type DataTestCompact = z.infer<typeof DataTestCompact>;
 /**
  * A test as a client writes it, without the entity it tests. `now` is the moment the entity reads as
  * the current time when a run compiles it, an ISO-8601 date-time with an offset; without it, the
- * entity reads the real clock. The server drops a key it does not declare, so the map is closed
- * here: a misspelt key is refused rather than lost.
+ * entity reads the real clock. An action test takes no `now`. The server drops a key it does not
+ * declare, so the map is closed here: a misspelt key is refused rather than lost.
  */
 export const DataTestDefinition = z
   .object({

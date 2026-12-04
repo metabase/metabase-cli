@@ -249,7 +249,7 @@ type ActionPlaceV66 = z.infer<typeof ActionPlaceV66>;
 
 // The fields of a row that name it or lead to its collection. A model's row carries only those of
 // its own; every other key is left unread.
-const SyncRowV66 = z.object({
+const SyncRowV66 = ActionPlaceV66.extend({
   name: z.string().nullable().optional(),
   display_name: z.string().nullable().optional(),
   term: z.string().optional(),
@@ -257,9 +257,6 @@ const SyncRowV66 = z.object({
   slug: z.string().optional(),
   type: z.string().nullable().optional(),
   effective_ancestors: SyncItemCollectionV66.shape.effective_ancestors.optional(),
-  collection: CollectionOrRootV66,
-  model_id: z.number().int().positive().nullable().optional(),
-  model: InCollectionV66,
   action: ActionPlaceV66.nullable().optional(),
   card: InCollectionV66,
   transform: InCollectionV66,

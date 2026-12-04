@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { DataActionCompact } from "@metabase/client/domain/data-action";
 import {
@@ -15,14 +15,14 @@ import {
   ONE_RENAMED_TEST,
   RENAME_CUSTOMER_ACTION,
   RENAME_PARAMETERS,
+  requireActionTests,
 } from "./action-test-fixtures";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorMessage } from "./cli-error";
-import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
-import { requireActionTestServer } from "./server-gate";
 
-const skipReason = requireActionTestServer("test › action tests");
+const skipReason = requireActionTests("test › action tests");
 
 const EMPTY_LIST = {
   data: [],
@@ -66,25 +66,13 @@ function savedTest(testId: number, actionId: number): object {
 
 describe.skipIf(skipReason !== null)("test e2e, action tests", () => {
   let bootstrap: E2EBootstrap;
-  const tempDirs: string[] = [];
 
   beforeAll(async () => {
     bootstrap = await readBootstrap();
   });
 
-  afterEach(async () => {
-    await Promise.all(tempDirs.splice(0).map(cleanupConfigHome));
-  });
-
-  async function mb(args: string[], stdin?: string): Promise<RunCliResult> {
-    const dir = await mkTempConfigHome();
-    tempDirs.push(dir);
-    return runCli({
-      args,
-      configHome: dir,
-      env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
-      ...(stdin === undefined ? {} : { stdin }),
-    });
+  function mb(args: string[], stdin?: string): Promise<RunCliResult> {
+    return runCliAsAdmin(bootstrap, args, stdin);
   }
 
   async function createAction(): Promise<number> {
@@ -227,6 +215,7 @@ describe.skipIf(skipReason !== null)("test e2e, action tests", () => {
     expect(cliErrorMessage(create.stderr)).toBe(
       "A test of a query that modifies tables needs a writable connection on the database. Without one, the query writes through the connection that its tests run on.",
     );
+    expect(await listTests(actionId)).toEqual(EMPTY_LIST);
   });
 
   it("hides an archived action's tests unless --include-archived, and refuses to run them", async () => {

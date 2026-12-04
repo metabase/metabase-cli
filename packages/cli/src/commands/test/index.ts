@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "test",
-  description: "Manage data tests — fixtures and expectations run against an entity's output",
+  description: "Manage data tests — fixtures and expectations that check an entity's query",
   skills: [
     { skill: "data-test", purpose: "test a question, model, metric or transform" },
     { skill: "data-test-plan", purpose: "plan what a test should check" },

@@ -64,7 +64,6 @@ export const FEATURE_RULES = {
   segmentTests: { since: 66, tokenFeature: "transforms-testing" },
   measureTests: { since: 66, tokenFeature: "transforms-testing" },
   actionTests: { since: 66, tokenFeature: "transforms-testing" },
-  writableConnection: { since: 59, tokenFeature: "writable_connection" },
   dataTestFixedClock: { since: 66, tokenFeature: "transforms-testing" },
   dataTestRuns: { since: 66, tokenFeature: "transforms-testing" },
   testSuites: { since: 66, tokenFeature: "transforms-testing" },

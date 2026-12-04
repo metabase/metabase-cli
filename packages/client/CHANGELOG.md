@@ -9,8 +9,7 @@ Notable changes to `@metabase/client`.
 - `dataTestRun.list` lists the runs of one test type, newest first, optionally those of one test, and answers a `DataTestRunPage`: the page's runs and the `total` that match. It needs the `dataTestRuns` feature, which holds from Metabase 66. `DataTestRunCompact` picks a run's identity, test, initiator, times and status.
 - `HttpError` carries the columns and placeholders a data-test refusal names: `columns`, the output's columns (`duplicate-output-columns`), `tableColumns`, the columns each input table lacks keyed by its table (`missing-input-columns`), and `placeholders`, the `{{...}}` an expectation writes that is not `{{output}}` (`unknown-placeholder`). Each is `null` when the refusal names none.
 - `RevisionEntity` accepts `card-test`, `segment-test` and `action-test`, which `revision.list` and `revision.revert` explain by `cardTests`, `segmentTests` and `actionTests` on a server without them.
-- `SyncDirtyItem` places a changed segment test in the collection of its segment's table, and a changed action test in that of its action, or of the action's model.
-- The `writableConnection` feature holds on a server licensed for a database's separate writable connection, which action tests need.
+- `SyncDirtyItem` places a changed segment test in the collection of its segment's table, and a changed action test in that of its action. A changed action is in its model's collection, or in its own when it has no model.
 - `testSuite.list`, `get`, `create`, `update`, `delete`, `run` and `runPages` keep and run test suites: transform, card, segment and action tests that run together, in order. They need the `testSuites` feature, which holds from Metabase 66.
 
 ## 0.4.1

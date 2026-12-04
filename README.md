@@ -386,7 +386,7 @@ mb transform-tag delete 5 --yes
 
 ## Data tests
 
-A data test pins what an entity outputs: every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. Tests live on `/api/ee/<type>-test` and need the `transforms-testing` premium feature. `--id` names the entity under test as `<type>:<id>` (`card:41`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`card-test:35`) for `get`, `update`, `delete`, `run` and `runs`.
+A data test pins what an entity outputs or, for an action, what it does to the tables it modifies: every table the entity's query reads or modifies is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output or the modified tables. Tests live on `/api/ee/<type>-test` and need the `transforms-testing` premium feature. `--id` names the entity under test as `<type>:<id>` (`card:41`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`card-test:35`) for `get`, `update`, `delete`, `run` and `runs`.
 
 | Type        | Tests                                  | Metabase    | Expectation SQL names the output as |
 | ----------- | -------------------------------------- | ----------- | ----------------------------------- |
@@ -395,7 +395,7 @@ A data test pins what an entity outputs: every table the entity's query reads is
 | `segment`   | a segment                              | 66 or newer | `{{output}}`                        |
 | `action`    | a query action                         | 66 or newer | none: it names the modified tables  |
 
-`--type` also takes `measure` (Metabase 66 or newer). An action test also takes the `parameters` to run its action with, and needs Postgres or MySQL with a writable connection. Only an entity on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server can be tested. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
+`--type` also takes `measure` (Metabase 66 or newer). An action test also takes the `parameters` to run its action with, and needs Postgres or MySQL with a writable connection, a premium feature of its own (`writable_connection`). Only an entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
 
 ```json
 {

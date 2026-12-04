@@ -125,22 +125,7 @@ function apiKeyClient(apiKey: string): Transport {
 async function probeIdentity(client: Transport): Promise<ServerIdentity> {
   const probed = await probeServer(client, { retries: DEFAULT_MAX_RETRIES });
   const oauthSupported = (await tryDiscoverMetadata(BASE_URL, USER_AGENT)) !== null;
-  return { ...probed, oauthSupported, actionTestsServed: await servesActionTests(client, probed) };
-}
-
-async function servesActionTests(client: Transport, server: ServerInfo): Promise<boolean> {
-  if (!createServerProfile(server).features.actionTests) {
-    return false;
-  }
-  try {
-    await client.requestParsed(z.unknown(), "/api/ee/action-test");
-    return true;
-  } catch (error) {
-    if (error instanceof HttpError && error.kind === "route-missing") {
-      return false;
-    }
-    throw error;
-  }
+  return { ...probed, oauthSupported };
 }
 
 async function main(): Promise<void> {

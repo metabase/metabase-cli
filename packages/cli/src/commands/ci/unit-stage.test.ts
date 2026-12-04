@@ -8,9 +8,12 @@ import type { ClientCredentials } from "@metabase/client/http/transport";
 import {
   captureFetch,
   jsonResponse,
+  probeResponse,
+  routeMissingResponse,
   TEST_USER_AGENT,
 } from "@metabase/client/testing/fetch-capture";
 import { CapabilityError } from "@metabase/client/version/capability-error";
+import { createServerProfile } from "@metabase/client/version/profile";
 
 import type {
   CheckedEntity,
@@ -544,6 +547,14 @@ const CREDENTIALS: ClientCredentials = {
   credential: { kind: "apiKey", apiKey: "mb_wire_test_key" },
 };
 
+const SERVER_66 = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: {},
+});
+
 function clientOver(responses: Response[]) {
   const capture = captureFetch(responses);
   const client = createClient(CREDENTIALS, {
@@ -554,34 +565,27 @@ function clientOver(responses: Response[]) {
 }
 
 describe("clientPort", () => {
-  it("looks up every entity's id in one request, grouped by model", async () => {
+  it("looks up each type in its own request, so types that share an entity id keep their own answers", async () => {
+    const sharedId = REVENUE_CARD.entity_id;
     const { client } = clientOver([
-      jsonResponse({
-        entity_ids: {
-          [ORDERS_TRANSFORM.entity_id]: { status: "ok", type: "transform", id: 7 },
-          [REVENUE_CARD.entity_id]: { status: "not-found", type: "card" },
-        },
-      }),
+      jsonResponse({ entity_ids: { [sharedId]: { status: "ok", type: "card", id: 12 } } }),
+      jsonResponse({ entity_ids: { [sharedId]: { status: "not-found", type: "action" } } }),
     ]);
     const translate = vi.spyOn(client.eidTranslation, "translate");
 
-    const lookups = await clientPort(client).lookUpEntities([ORDERS_TRANSFORM, REVENUE_CARD]);
+    const lookups = await clientPort(client).lookUpEntities([
+      REVENUE_CARD,
+      { type: "action", entity_id: sharedId, name: "rename" },
+    ]);
 
     expect(translate.mock.calls).toEqual([
-      [
-        {
-          entity_ids: {
-            transform: [ORDERS_TRANSFORM.entity_id],
-            card: [REVENUE_CARD.entity_id],
-          },
-        },
-        { signal: interruptSignal },
-      ],
+      [{ entity_ids: { card: [sharedId] } }, { signal: interruptSignal }],
+      [{ entity_ids: { action: [sharedId] } }, { signal: interruptSignal }],
     ]);
     expect(lookups).toEqual(
       new Map([
-        ["transform:AbCdEfGhIjKlMnOpQrStU", { kind: "found", id: 7 }],
-        ["card:VwXyZaBcDeFgHiJkLmNoP", { kind: "not-found" }],
+        [`card:${sharedId}`, { kind: "found", id: 12 }],
+        [`action:${sharedId}`, { kind: "not-found" }],
       ]),
     );
   });
@@ -614,9 +618,35 @@ describe("clientPort", () => {
   });
 
   it("reads an action the server answers 404 for as archived", async () => {
-    const { client } = clientOver([jsonResponse("Not found.", 404)]);
+    const { client, capture } = clientOver([
+      probeResponse(SERVER_66),
+      jsonResponse("Not found.", 404),
+    ]);
 
     expect(await clientPort(client).readEntity("action", 12)).toEqual({ archived: true });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/api/session/properties",
+      "https://mb.example.com/api/action/12",
+    ]);
+  });
+
+  it("does not read an action as archived when the server's version answers 404", async () => {
+    const { client } = clientOver([jsonResponse("Not found.", 404)]);
+
+    await expect(clientPort(client).readEntity("action", 12)).rejects.toSatisfy(
+      (error) => error instanceof HttpError && error.status === 404,
+    );
+  });
+
+  it.each([
+    ["the caller may not read", jsonResponse("You don't have permissions to do that.", 403), 403],
+    ["of a server without the route", routeMissingResponse(), 404],
+  ])("does not read an action %s as archived", async (_, answer, status) => {
+    const { client } = clientOver([probeResponse(SERVER_66), answer]);
+
+    await expect(clientPort(client).readEntity("action", 12)).rejects.toSatisfy(
+      (error) => error instanceof HttpError && error.status === status,
+    );
   });
 
   it("runs a test with the 120 s per-test timeout and the interrupt signal", async () => {

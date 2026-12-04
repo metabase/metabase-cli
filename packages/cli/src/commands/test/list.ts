@@ -57,7 +57,7 @@ export default defineMetabaseCommand({
     const named = entity?.type ?? onlyType;
     if (includeArchived && named !== null && !isArchivable(named)) {
       throw new ConfigError(
-        `--include-archived takes only ${ARCHIVABLE_TYPES.join(", ")} tests; a ${named} test has no archived entity to include`,
+        `--include-archived does not apply to ${named} tests, only to these types: ${ARCHIVABLE_TYPES.join(", ")}`,
       );
     }
     const client = await getClient();

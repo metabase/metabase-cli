@@ -224,7 +224,8 @@ export function classifyContentFile(path: string, document: unknown): ContentFil
   const testType = TEST_MODELS.get(last.model);
   if (testType !== undefined) {
     const key = `${testType}_id`;
-    const rule = `a ${last.model} must name its ${key}, and its expectations must be a list`;
+    const article = /^[AEIOU]/.test(last.model) ? "an" : "a";
+    const rule = `${article} ${last.model} must name its ${key}, and its expectations must be a list`;
     const entityId = parseOrRefuse(path, EntityReference, document[key], rule);
     const { expectations } = parseOrRefuse(path, TestDocument, document, rule);
     const hasExpectations =

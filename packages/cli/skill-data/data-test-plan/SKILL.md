@@ -21,7 +21,7 @@ Every check derives from what the model **declares** — detected from its SQL, 
 ## The procedure
 
 1. **Profile the real inputs**: per table, row count; per column, min/max/distinct-count/null incidence; orphan counts across declared links (`mb field summary`, `mb query`). Profiling feeds domains, bounds, null partitions, and key candidates — and every fixture edge cites the real-data condition that warrants it, with its count ("the warehouse has 67 ship-before-order rows").
-2. **Detect.** Read the entity's query (`mb <type> get <id> --full --json`) for: grain candidates (`GROUP BY` or breakout keys, the joins' driving table), join types (orphan handling), correlated aggregates (stored aggregates), `<entity>_<attr>` naming (copies), effective/end/current columns (version history), `now()`/`current_date` (volatile columns). An entity whose grain you cannot state in one phrase is itself a finding — raise it before writing any test.
+2. **Detect.** Read the entity's query (`mb <type> get <id> --full --json`; for an action, `mb data-action get`) for: grain candidates (`GROUP BY` or breakout keys, the joins' driving table), join types (orphan handling), correlated aggregates (stored aggregates), `<entity>_<attr>` naming (copies), effective/end/current columns (version history), `now()`/`current_date` (volatile columns). An entity whose grain you cannot state in one phrase is itself a finding — raise it before writing any test.
 3. **Confirm.** Walk [references/checklist.md](references/checklist.md). Three stages: classify the model, per-table declarations, per-column declarations. Each question carries its detection hint; answer autonomously where the hint resolves, ask where it doesn't. In build-along mode these are design questions — treat an undecided answer as a decision to make together, not a blocker.
 4. **Derive.** Route every output column through [references/checks.md](references/checks.md) — declared property → expectation shape, fixture implication, expected-row convention. Read it in full once per plan; it is the plan's content.
 5. **Design the fixture cast**: one small cast per entity (≈5–10 rows per table), human-named rows ("Alice Premium"), every row a named edge — zero-case entities for every outer join and aggregation, ≥2-member groups for every grouping and join, one dirty row per screenable defect, boundary dates. Document it as a table (row → attributes → purpose) in the plan.
@@ -98,8 +98,8 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 ## Actions
 
 - An action is a write: the plan is which rows it changes, to what, and which it leaves alone. Cast a row the parameters match, one they nearly match, and, for a join or subquery, one with no counterpart.
-- Pin the table after the write from both sides: an `empty` expectation for rows with the wrong values, and one for the wrong number of rows. The first alone passes against an action that deletes everything.
-- Parameters are inputs too: give each optional one a test with a value and a test without.
+- An action has no output, so no `equals`. Pin the table after the write from both sides: an `empty` expectation for rows with the wrong values, and one for the wrong number of rows. The first alone passes against an action that deletes everything.
+- Give each optional parameter a test with a value and a test without.
 - The fixtures enforce no constraint, so uniqueness, foreign keys and generated values are out of scope: list them in the coverage matrix as not checked.
 
 <!-- /requires -->

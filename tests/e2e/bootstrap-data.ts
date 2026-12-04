@@ -50,8 +50,6 @@ export const ServerIdentity = z.object({
   tokenFeatures: TokenFeatures.nullable(),
   // Whether the server supports full-API OAuth login, as `tryDiscoverMetadata` decides it.
   oauthSupported: z.boolean().default(false),
-  // Whether the server routes action tests at all, which no release number or license says of a head image.
-  actionTestsServed: z.boolean().default(false),
 });
 export type ServerIdentity = z.infer<typeof ServerIdentity>;
 

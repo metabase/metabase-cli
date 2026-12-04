@@ -5,9 +5,11 @@ import { z } from "zod";
 import { USER_AGENT } from "../../packages/cli/src/core/user-agent";
 import type { E2EBootstrap } from "./bootstrap-data";
 import { SEEDED } from "./seed/seeded";
+import { requireRelease, requireServer } from "./server-gate";
 
 // Metabase tests an action only on a database with data actions on and a writable connection, which
-// no `mb` command configures. One that gives no login of its own takes the main connection's.
+// no `mb` command adds. A writable connection that gives no login of its own takes the main
+// connection's.
 export async function allowActionTests(bootstrap: E2EBootstrap): Promise<void> {
   const admin = createTransport(
     { url: bootstrap.baseUrl, credential: { kind: "apiKey", apiKey: bootstrap.adminApiKey } },
@@ -93,7 +95,7 @@ const ONLY_ONE_RENAMED = [
   {
     type: "empty",
     name: "only customer 1 is renamed",
-    sql: "SELECT * FROM public.customers WHERE (full_name = 'Ada Lovelace') <> (id = 1)",
+    sql: "SELECT * FROM public.customers WHERE (full_name = 'Ada Lovelace') IS DISTINCT FROM (id = 1)",
   },
 ];
 
@@ -109,3 +111,8 @@ export const ONE_RENAMED_RESULT = {
   type: "empty",
   status: "passed",
 };
+
+// A head image counts as newer than every release, even one built before the action test API.
+export function requireActionTests(lane: string): string | null {
+  return requireRelease(lane) ?? requireServer(lane, ["actionTests"]);
+}

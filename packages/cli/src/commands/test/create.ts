@@ -12,7 +12,7 @@ import { printable } from "../../output/table";
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a data test from JSON" },
   details:
-    "The body needs a `name`, the `inputs` standing in for every table the entity reads or modifies, and the `expectations` checked against its output or, for an action, the tables it modified. `now`, an ISO-8601 date-time with an offset such as 2026-10-13T00:00:00Z, fixes the time the entity reads as the current time; `parameters`, an action test's alone, are the values it calls its action with. The entity comes from --id, so the body names no `<type>_id`.",
+    "The body needs a `name`, the `inputs` standing in for every table the entity reads or modifies, and the `expectations` checked against its output or, for an action, the tables it modified. `now`, an ISO-8601 date-time with an offset such as 2026-10-13T00:00:00Z, fixes the time the entity reads as the current time, except in an action test, which takes none; `parameters`, an action test's alone, are the values it calls its action with. The entity comes from --id, so the body names no `<type>_id`.",
   requires: ["dataTest.create"],
   args: {
     ...outputFlags,

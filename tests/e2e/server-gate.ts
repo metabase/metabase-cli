@@ -135,20 +135,6 @@ export function requireOAuthServer(lane: string): string | null {
   return OAUTH_UNSUPPORTED_REASON;
 }
 
-const ACTION_TESTS_UNSERVED_REASON =
-  "server has no action test API — re-run e2e:bootstrap if the image changed";
-
-// A head image counts as newer than every release, so the features alone would run these lanes on one
-// built before the API.
-export function requireActionTestServer(lane: string): string | null {
-  const unmet = requireServer(lane, ["actionTests", "writableConnection"]);
-  if (unmet !== null || readBootstrapSync().server.actionTestsServed) {
-    return unmet;
-  }
-  recordGateSkip(lane, ACTION_TESTS_UNSERVED_REASON);
-  return ACTION_TESTS_UNSERVED_REASON;
-}
-
 // The first of `required` this stack lacks, as the client explains the server's refusal of it, so a
 // suite pinning a live refusal can pick the generation's exact message by its reason.
 export function requirementFailure(required: readonly FeatureName[]): RequirementFailure | null {

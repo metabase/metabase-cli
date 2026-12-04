@@ -4,7 +4,7 @@ import type { MetabaseClient } from "@metabase/client/client";
 import type { EidTranslateEntry } from "@metabase/client/domain/eid-translation";
 import type { DataTest, DataTestRunResult, DataTestType } from "@metabase/client/domain/data-test";
 import { InternalError } from "@metabase/client/errors";
-import { isHttpNotFound } from "@metabase/client/http/errors";
+import { HttpError } from "@metabase/client/http/errors";
 
 import { entityKey } from "../../core/ci-affected";
 import type { CheckedEntity, CheckOutcome, CiStage, StageStop } from "../../core/ci-events";
@@ -90,20 +90,20 @@ export function clientPort(client: MetabaseClient): UnitStagePort {
   const runOptions = { ...options, timeoutMs: TEST_TIMEOUT_MS };
   return {
     lookUpEntities: async (entities) => {
-      const entityIds: Partial<Record<DataTestType, string[]>> = {};
-      for (const { type, entity_id } of entities) {
-        const ids = entityIds[type];
-        if (ids === undefined) {
-          entityIds[type] = [entity_id];
-        } else {
-          ids.push(entity_id);
-        }
-      }
-      const result = await client.eidTranslation.translate({ entity_ids: entityIds }, options);
       const lookups = new Map<string, EntityLookup>();
-      for (const entity of entities) {
-        const entry = result.entity_ids[entity.entity_id];
-        lookups.set(checkedKey(entity), entityLookup(entity.entity_id, entry));
+      // The server keys its answer by entity id alone, so in one request two types that share an id
+      // would get one answer between them.
+      for (const type of new Set(entities.map((entity) => entity.type))) {
+        const ofType = entities.filter((entity) => entity.type === type);
+        const ids = ofType.map((entity) => entity.entity_id);
+        const result = await client.eidTranslation.translate(
+          { entity_ids: { [type]: ids } },
+          options,
+        );
+        for (const entity of ofType) {
+          const entry = result.entity_ids[entity.entity_id];
+          lookups.set(checkedKey(entity), entityLookup(entity.entity_id, entry));
+        }
       }
       return lookups;
     },
@@ -121,8 +121,10 @@ export function clientPort(client: MetabaseClient): UnitStagePort {
           try {
             return await client.dataAction.get(entityId, options);
           } catch (error) {
-            // Metabase answers 404 for an archived action, which the entity id lookup still finds.
-            if (isHttpNotFound(error)) {
+            // Metabase answers 404 for an archived action, which the entity id lookup still finds. The
+            // client also reads the server's version here, and a 404 for that says nothing of the action.
+            const isMissing = error instanceof HttpError && error.kind === "resource-missing";
+            if (isMissing && error.developerDetail.url.endsWith(`/${entityId}`)) {
               return { archived: true };
             }
             throw error;
