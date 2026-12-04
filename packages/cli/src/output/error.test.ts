@@ -334,6 +334,13 @@ describe("reportError", () => {
     );
   });
 
+  it("breaks a CI runner's command on a later line of a server message", () => {
+    reportError(refusalSaying("The query failed to run:\n  ::error::forged"));
+    expect(streams.stderr).toBe(
+      "The query failed to run:\n  \\u003a:error::forged\n(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
   it("prints the other control characters of a server message escaped, so it cannot drive the terminal", () => {
     reportError(refusalSaying("The query failed to run:\nno column \u001b[2K\u009b8m\u202etotal"));
     expect(streams.stderr).toBe(

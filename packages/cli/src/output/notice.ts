@@ -1,5 +1,7 @@
+import { escapeRunnerCommands } from "./table";
+
 export function warn(message: string): void {
-  process.stderr.write(message + "\n");
+  process.stderr.write(escapeRunnerCommands(message) + "\n");
 }
 
 // What sending a call the client's own checks would have refused risks, said both where the flag is
