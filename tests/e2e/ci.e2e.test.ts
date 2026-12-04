@@ -18,7 +18,6 @@ import {
   ONE_RENAMED_RESULT,
   ONE_RENAMED_TEST,
   RENAME_CUSTOMER_ACTION,
-  requireActionTests,
 } from "./action-test-fixtures";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { NO_NEGATIVE_TOTALS_TEST, ORDER_TOTALS_CARD } from "./card-test-fixtures";
@@ -633,7 +632,7 @@ describe.skipIf(segmentUnitSkipReason !== null)("ci e2e › unit stage › segme
   coversSyncedEntity(TESTED_SEGMENT, ONLY_POSITIVE_IDS_RESULT);
 });
 
-const actionUnitSkipReason = requireActionTests("ci › unit stage › action tests");
+const actionUnitSkipReason = requireServer("ci › unit stage › action tests", ["actionTests"]);
 
 describe.skipIf(actionUnitSkipReason !== null)("ci e2e › unit stage › action tests", () => {
   const TESTED_ACTION: SyncedEntity = {

@@ -15,14 +15,14 @@ import {
   ONE_RENAMED_TEST,
   RENAME_CUSTOMER_ACTION,
   RENAME_PARAMETERS,
-  requireActionTests,
 } from "./action-test-fixtures";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorMessage } from "./cli-error";
 import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
+import { requireServer } from "./server-gate";
 
-const skipReason = requireActionTests("test › action tests");
+const skipReason = requireServer("test › action tests", ["actionTests"]);
 
 const EMPTY_LIST = {
   data: [],

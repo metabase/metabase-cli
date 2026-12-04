@@ -5,7 +5,6 @@ import { z } from "zod";
 import { USER_AGENT } from "../../packages/cli/src/core/user-agent";
 import type { E2EBootstrap } from "./bootstrap-data";
 import { SEEDED } from "./seed/seeded";
-import { requireRelease, requireServer } from "./server-gate";
 
 // Metabase tests an action only on a database with data actions on and a writable connection, which
 // no `mb` command adds. A writable connection that gives no login of its own takes the main
@@ -111,8 +110,3 @@ export const ONE_RENAMED_RESULT = {
   type: "empty",
   status: "passed",
 };
-
-// A head image counts as newer than every release, even one built before the action test API.
-export function requireActionTests(lane: string): string | null {
-  return requireRelease(lane) ?? requireServer(lane, ["actionTests"]);
-}
