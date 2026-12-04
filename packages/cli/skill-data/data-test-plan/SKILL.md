@@ -1,6 +1,6 @@
 ---
 name: data-test-plan
-description: Derive a comprehensive test plan for a data test — the fixture cast, the expectations, hand-derived expected rows, and a coverage matrix — from the model's declared design. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written for a transform, question, model, metric or segment — "write tests for my transforms", "plan tests for this question", "is my model right", "test plan for this pipeline", "add data quality checks" — whether the model is mid-build or already deployed. The `mb test` command and body shapes live in the `data-test` skill; this one decides what to test.
+description: Derive a comprehensive test plan for a data test — the fixture cast, the expectations, hand-derived expected rows, and a coverage matrix — from the model's declared design. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written for a transform, question, model, metric, segment or data action — "write tests for my transforms", "plan tests for this question", "is my model right", "test plan for this pipeline", "add data quality checks" — whether the model is mid-build or already deployed. The `mb test` command and body shapes live in the `data-test` skill; this one decides what to test.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -21,7 +21,7 @@ Every check derives from what the model **declares** — detected from its SQL, 
 ## The procedure
 
 1. **Profile the real inputs**: per table, row count; per column, min/max/distinct-count/null incidence; orphan counts across declared links (`mb field summary`, `mb query`). Profiling feeds domains, bounds, null partitions, and key candidates — and every fixture edge cites the real-data condition that warrants it, with its count ("the warehouse has 67 ship-before-order rows").
-2. **Detect.** Read the entity's query (`mb <type> get <id> --full --json`) for: grain candidates (`GROUP BY` or breakout keys, the joins' driving table), join types (orphan handling), correlated aggregates (stored aggregates), `<entity>_<attr>` naming (copies), effective/end/current columns (version history), `now()`/`current_date` (volatile columns). An entity whose grain you cannot state in one phrase is itself a finding — raise it before writing any test.
+2. **Detect.** Read the entity's query (`mb <type> get <id> --full --json`; for an action, `mb data-action get`) for: grain candidates (`GROUP BY` or breakout keys, the joins' driving table), join types (orphan handling), correlated aggregates (stored aggregates), `<entity>_<attr>` naming (copies), effective/end/current columns (version history), `now()`/`current_date` (volatile columns). An entity whose grain you cannot state in one phrase is itself a finding — raise it before writing any test.
 3. **Confirm.** Walk [references/checklist.md](references/checklist.md). Three stages: classify the model, per-table declarations, per-column declarations. Each question carries its detection hint; answer autonomously where the hint resolves, ask where it doesn't. In build-along mode these are design questions — treat an undecided answer as a decision to make together, not a blocker.
 4. **Derive.** Route every output column through [references/checks.md](references/checks.md) — declared property → expectation shape, fixture implication, expected-row convention. Read it in full once per plan; it is the plan's content.
 5. **Design the fixture cast**: one small cast per entity (≈5–10 rows per table), human-named rows ("Alice Premium"), every row a named edge — zero-case entities for every outer join and aggregation, ≥2-member groups for every grouping and join, one dirty row per screenable defect, boundary dates. Document it as a table (row → attributes → purpose) in the plan.
@@ -90,6 +90,17 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 - A segment is a filter: its grain is its table's, and the plan is which rows it keeps. For each condition, cast a row on each side of it, one on its boundary, and one with NULL in its column, each meeting all the other conditions.
 - Pin the kept rows with one `equals` on the table's key. An `empty` expectation that only selects output rows passes against a segment that keeps nothing.
 - A relative date filter ("last 30 days") depends on the run's time: fix it with `now` and place the cast's dates on both sides of the window's edges.
+
+<!-- /requires -->
+
+<!-- requires: actionTests -->
+
+## Actions
+
+- An action is a write: the plan is which rows it changes, to what, and which it leaves alone. Cast a row the parameters match, one they nearly match, and, for a join or subquery, one with no counterpart.
+- An action has no output, so no `equals`. Pin the table after the write from both sides: an `empty` expectation for rows with the wrong values, and one for the wrong number of rows. The first alone passes against an action that deletes everything.
+- Give each optional parameter a test with a value and a test without.
+- The fixtures enforce no constraint, so uniqueness, foreign keys and generated values are out of scope: list them in the coverage matrix as not checked.
 
 <!-- /requires -->
 

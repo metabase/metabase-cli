@@ -75,7 +75,7 @@ const SERVER_58 = createServerProfile({
   tokenFeatures: null,
 });
 
-// The last server before card and segment tests, licensed for the tests it does hold.
+// The last server before card, segment and action tests, licensed for the tests it does hold.
 const LICENSED_65 = createServerProfile({
   edition: "ee",
   version: { kind: "release", tag: "v1.65.0", major: 65, patch: 0 },
@@ -87,6 +87,7 @@ const LICENSED_65 = createServerProfile({
 const GATED_TESTS = [
   ["card-test", "cardTests"],
   ["segment-test", "segmentTests"],
+  ["action-test", "actionTests"],
 ] as const;
 
 const TOO_OLD_FOR_TESTS = {
