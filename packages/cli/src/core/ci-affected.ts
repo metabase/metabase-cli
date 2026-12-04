@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { DataTestType } from "@metabase/client/domain/data-test";
+import { DATA_TEST_TYPES, type DataTestType } from "@metabase/client/domain/data-test";
 import { InternalError, ValidationError } from "@metabase/client/errors";
 import { isPlainObject } from "@metabase/client/predicates";
 
@@ -168,20 +168,27 @@ const TRANSFORM_RULE = "a Transform must have an entity_id, a name, a source and
 
 const EntityDocument = z.object({ entity_id: z.string().min(1), name: z.string().min(1) }).loose();
 
-const ENTITY_MODELS: ReadonlyMap<string, Exclude<DataTestType, "transform">> = new Map([
-  ["Card", "card"],
-  ["Segment", "segment"],
-  ["Measure", "measure"],
-  ["Action", "action"],
-]);
+const SERDES_MODELS: Record<DataTestType, string> = {
+  transform: "Transform",
+  card: "Card",
+  segment: "Segment",
+  measure: "Measure",
+  action: "Action",
+};
 
-// The types whose tests are serialized; the others' tests live on the instance alone.
-const TEST_MODELS: ReadonlyMap<string, DataTestType> = new Map([
-  ["TransformTest", "transform"],
-  ["CardTest", "card"],
-  ["SegmentTest", "segment"],
-  ["ActionTest", "action"],
-]);
+const TEST_MODELS: ReadonlyMap<string, DataTestType> = new Map(
+  DATA_TEST_TYPES.map((type) => [`${SERDES_MODELS[type]}Test`, type]),
+);
+
+type EntityTestType = Exclude<DataTestType, "transform">;
+
+function isEntityTestType(type: DataTestType): type is EntityTestType {
+  return type !== "transform";
+}
+
+const ENTITY_MODELS: ReadonlyMap<string, EntityTestType> = new Map(
+  DATA_TEST_TYPES.filter(isEntityTestType).map((type) => [SERDES_MODELS[type], type]),
+);
 const TestDocument = z.object({ expectations: z.array(z.unknown()).nullish() }).loose();
 const EntityReference = z.string().min(1);
 
@@ -304,11 +311,7 @@ export function affectedEntities(changes: readonly ClassifiedChange[]): Affected
 // entity's model alone finds them; only a model written with an escape (`\x54ransform`), which no
 // export writes, is missed. Every match is read, so the scan also reads the other content files that
 // mention the word. A POSIX extended pattern, for `git grep -E`.
-const TEST_MODEL_SUFFIX = "Test";
-
-export const TESTED_MODEL_PATTERN = [...TEST_MODELS.keys()]
-  .map((model) => model.slice(0, -TEST_MODEL_SUFFIX.length))
-  .join("|");
+export const TESTED_MODEL_PATTERN = DATA_TEST_TYPES.map((type) => SERDES_MODELS[type]).join("|");
 
 interface HeadEntities {
   byKey: Map<string, EntityFile>;

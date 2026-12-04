@@ -11,7 +11,7 @@ import { printable } from "../../output/table";
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a test suite from JSON" },
   details:
-    'The JSON body needs a `name` and the `members` the suite runs, in order. Each member is a `test_type` (`transform`, `card`, `segment` or `action`) and exactly one of `test_id` or `test_entity_id`, such as `{ "test_type": "card", "test_id": 34 }`; a test can be in a suite at most once, and the caller must be able to read it. `description` is optional. The body is closed at every level. On an instance where remote sync keeps synced content read-only, the server refuses every suite write with a plain 400 that carries no error code.',
+    'The JSON body needs a `name` and the `members` the suite runs, in order. Each member is a `test_type` (`transform`, `card`, `segment`, `measure` or `action`) and exactly one of `test_id` or `test_entity_id`, such as `{ "test_type": "card", "test_id": 34 }`; a test can be in a suite at most once, and the caller must be able to read it. `description` is optional. The body is closed at every level. On an instance where remote sync keeps synced content read-only, the server refuses every suite write with a plain 400 that carries no error code.',
   requires: ["testSuite.create"],
   args: {
     ...outputFlags,

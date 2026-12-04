@@ -76,8 +76,8 @@ export function dataTestResource(transport: Transport) {
 
   /**
    * List the tests of one type the caller can read, optionally only those of one entity. The tests of
-   * an archived card, segment or action are left out unless `include-archived` is true; the other
-   * types take no such filter. The server reports no total.
+   * an archived card, segment, measure or action are left out unless `include-archived` is true; a
+   * transform test takes no such filter. The server reports no total.
    */
   async function list<T extends DataTestType>(
     type: T,

@@ -6,7 +6,12 @@ import { z } from "zod";
 
 import { Card } from "@metabase/client/domain/card";
 import { DataAction } from "@metabase/client/domain/data-action";
-import { DataTestCompact, DataTestRunResult } from "@metabase/client/domain/data-test";
+import {
+  DataTestCompact,
+  DataTestRunResult,
+  type DataTestType,
+} from "@metabase/client/domain/data-test";
+import { Measure } from "@metabase/client/domain/measure";
 import { Segment } from "@metabase/client/domain/segment";
 import type { TransformCreateInput } from "@metabase/client/domain/transform";
 import { parseJson } from "@metabase/client/json";
@@ -22,6 +27,11 @@ import {
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { NO_NEGATIVE_TOTALS_TEST, ORDER_TOTALS_CARD } from "./card-test-fixtures";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
+import {
+  POSITIVE_ID_COUNT_MEASURE,
+  TWO_POSITIVE_IDS_RESULT,
+  TWO_POSITIVE_IDS_TEST,
+} from "./measure-test-fixtures";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
 import {
@@ -414,10 +424,10 @@ interface TestBody {
 }
 
 interface SyncedEntity {
-  type: "transform" | "card" | "segment" | "action";
-  model: "Transform" | "Card" | "Segment" | "Action";
-  noun: "transform" | "card" | "segment" | "data-action";
-  schema: z.ZodType<Pick<Card | Segment | DataAction, "id" | "entity_id">>;
+  type: DataTestType;
+  model: "Transform" | "Card" | "Segment" | "Measure" | "Action";
+  noun: "transform" | "card" | "segment" | "measure" | "data-action";
+  schema: z.ZodType<Pick<Card | Segment | Measure | DataAction, "id" | "entity_id">>;
   path: string;
   yaml?: string;
   body: Pick<Card, "name">;
@@ -630,6 +640,22 @@ describe.skipIf(segmentUnitSkipReason !== null)("ci e2e › unit stage › segme
   };
 
   coversSyncedEntity(TESTED_SEGMENT, ONLY_POSITIVE_IDS_RESULT);
+});
+
+const measureUnitSkipReason = requireServer("ci › unit stage › measure tests", ["measureTests"]);
+
+describe.skipIf(measureUnitSkipReason !== null)("ci e2e › unit stage › measure tests", () => {
+  const TESTED_MEASURE: SyncedEntity = {
+    type: "measure",
+    model: "Measure",
+    noun: "measure",
+    schema: Measure,
+    path: "databases/warehouse/schemas/public/tables/orders/measures/positive_id_order_count",
+    body: POSITIVE_ID_COUNT_MEASURE,
+    test: TWO_POSITIVE_IDS_TEST,
+  };
+
+  coversSyncedEntity(TESTED_MEASURE, TWO_POSITIVE_IDS_RESULT);
 });
 
 const actionUnitSkipReason = requireServer("ci › unit stage › action tests", ["actionTests"]);

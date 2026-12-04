@@ -242,6 +242,16 @@ describe("classifyContentFile", () => {
     ).toEqual({ kind: "test", type: "card", entityId: CARD_ID, hasExpectations: true });
   });
 
+  it("classifies a measure test by the measure it names in measure_id", () => {
+    expect(
+      classifyDocument("databases/d/tables/orders/measures/revenue/t.yaml", {
+        measure_id: CARD_ID,
+        expectations: [{ name: "e", type: "equals" }],
+        "serdes/meta": [{ model: "MeasureTest" }],
+      }),
+    ).toEqual({ kind: "test", type: "measure", entityId: CARD_ID, hasExpectations: true });
+  });
+
   it("classifies an action test by the action it names in action_id", () => {
     expect(
       classifyDocument("collections/c/refund/t.yaml", {

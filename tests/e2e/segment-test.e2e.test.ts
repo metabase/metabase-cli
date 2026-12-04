@@ -9,10 +9,10 @@ import { SegmentCompact } from "@metabase/client/domain/segment";
 import { parseJson } from "@metabase/client/json";
 
 import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
-import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import { TestRunListEnvelope } from "../../packages/cli/src/commands/test/runs";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorMessage } from "./cli-error";
+import { EMPTY_TEST_LIST, entityTests, testListOf } from "./data-test-cli";
 import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import {
   ONLY_POSITIVE_IDS,
@@ -25,30 +25,8 @@ import { requireServer } from "./server-gate";
 
 const skipReason = requireServer("test › segment tests", ["segmentTests", "dataTestRuns"]);
 
-const EMPTY_LIST = {
-  data: [],
-  returned: 0,
-  offset: 0,
-  total: 0,
-  has_more: false,
-  next_offset: null,
-};
-
 function listOf(testId: number, segmentId: number): object {
-  return {
-    ...EMPTY_LIST,
-    data: [
-      {
-        test_type: "segment",
-        id: testId,
-        target_id: segmentId,
-        name: "keeps only positive ids",
-        description: null,
-      },
-    ],
-    returned: 1,
-    total: 1,
-  };
+  return testListOf("segment", "keeps only positive ids", testId, segmentId);
 }
 
 describe.skipIf(skipReason !== null)("test e2e, segment tests", () => {
@@ -68,27 +46,17 @@ describe.skipIf(skipReason !== null)("test e2e, segment tests", () => {
     return parseJson(segment.stdout, SegmentCompact).id;
   }
 
-  async function createTest(segmentId: number, body: object): Promise<RunCliResult> {
-    return mb(["test", "create", "--id", `segment:${segmentId}`, "--json"], JSON.stringify(body));
-  }
+  const tests = entityTests(mb, "segment");
 
-  async function createSegmentTest(segmentId: number): Promise<number> {
-    const test = await createTest(segmentId, ONLY_POSITIVE_IDS_TEST);
-    expect(test.exitCode, test.stderr).toBe(0);
-    return parseJson(test.stdout, DataTestCompact).id;
-  }
-
-  async function listTests(segmentId: number, flags: string[] = []): Promise<unknown> {
-    const list = await mb(["test", "list", "--id", `segment:${segmentId}`, "--json", ...flags]);
-    expect(list.exitCode, list.stderr).toBe(0);
-    return parseJson(list.stdout, TestListEnvelope);
+  function createSegmentTest(segmentId: number): Promise<number> {
+    return tests.createId(segmentId, ONLY_POSITIVE_IDS_TEST);
   }
 
   it("creates a segment test and lists it under its segment", async () => {
     const segmentId = await createSegment();
     const testId = await createSegmentTest(segmentId);
 
-    expect(await listTests(segmentId)).toEqual(listOf(testId, segmentId));
+    expect(await tests.list(segmentId)).toEqual(listOf(testId, segmentId));
   });
 
   it("gets a segment test in full, with its inputs, its expectations and no run yet", async () => {
@@ -221,11 +189,11 @@ describe.skipIf(skipReason !== null)("test e2e, segment tests", () => {
   ])("refuses to create a segment test when %s, saving nothing", async (_case, body, message) => {
     const segmentId = await createSegment();
 
-    const create = await createTest(segmentId, body);
+    const create = await tests.create(segmentId, body);
 
     expect(create.exitCode).toBe(1);
     expect(cliErrorMessage(create.stderr)).toBe(message);
-    expect(await listTests(segmentId)).toEqual(EMPTY_LIST);
+    expect(await tests.list(segmentId)).toEqual(EMPTY_TEST_LIST);
   });
 
   it("hides an archived segment's tests unless --include-archived, and refuses to run them", async () => {
@@ -234,8 +202,8 @@ describe.skipIf(skipReason !== null)("test e2e, segment tests", () => {
     const archived = await mb(["segment", "archive", String(segmentId), "--json"]);
     expect(archived.exitCode, archived.stderr).toBe(0);
 
-    expect(await listTests(segmentId)).toEqual(EMPTY_LIST);
-    expect(await listTests(segmentId, ["--include-archived"])).toEqual(listOf(testId, segmentId));
+    expect(await tests.list(segmentId)).toEqual(EMPTY_TEST_LIST);
+    expect(await tests.list(segmentId, ["--include-archived"])).toEqual(listOf(testId, segmentId));
 
     const run = await mb(["test", "run", "--id", `segment-test:${testId}`, "--json"]);
 

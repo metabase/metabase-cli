@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-import { DataTestRunResult, DataTestRunStatus } from "./data-test";
-
-export const TestSuiteTestType = z.enum(["transform", "card", "segment", "action"]);
-export type TestSuiteTestType = z.infer<typeof TestSuiteTestType>;
+import { DataTestRunResult, DataTestRunStatus, DataTestType } from "./data-test";
 
 // A stored member keeps whatever type it was written with, including one this client or the
 // server answering does not know, so its `test_type` is open.
@@ -51,11 +48,11 @@ export const TestSuiteCompact = TestSuite.pick({
 export type TestSuiteCompact = z.infer<typeof TestSuiteCompact>;
 
 const TestSuiteMemberById = z
-  .object({ test_type: TestSuiteTestType, test_id: z.number().int().positive() })
+  .object({ test_type: DataTestType, test_id: z.number().int().positive() })
   .strict();
 
 const TestSuiteMemberByEntityId = z
-  .object({ test_type: TestSuiteTestType, test_entity_id: z.string().min(1) })
+  .object({ test_type: DataTestType, test_entity_id: z.string().min(1) })
   .strict();
 
 // The server takes exactly one of `test_id` and `test_entity_id`.
