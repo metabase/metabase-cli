@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- Search uses `curated` in place of `verified` in `SearchParams`. The filter includes verified items, official-collection content and qualifying Library content. The `curatedSearch` feature requires Metabase 67; older servers silently ignore the parameter, so the client refuses it before sending. False input omits the filter.
+
 ## 0.6.0
 
 - `ClientOptions.worktree` and `DerivedClientOptions.worktree` (a `WorktreeChoice`, `"main"` or a worktree id) name the remote-sync worktree every request works in, sent as `X-Metabase-Worktree-Id`, the probe included; `null` or left out names none and the server decides. `Transport.worktree` reads the choice back. `remoteSyncWorktrees`, from Metabase 66 with the `remote_sync` token, says a server has worktrees; one without ignores the header and answers from the main app, so a worktree id is refused before every request there, through `onPreflightSkipped` like other such refusals, and `"main"` is sent to every server.
