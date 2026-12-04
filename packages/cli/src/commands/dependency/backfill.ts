@@ -15,7 +15,7 @@ export default defineMetabaseCommand({
       "Backfill the dependency graph on demand instead of waiting for the background job",
   },
   details:
-    "The server computes the dependencies of every pending entity before it answers, so the request waits for the whole drain and --timeout bounds all of it; raise it on an instance with a large backlog. Answers the backfill status in the shape `mb dependency backfill-status` prints: `complete` and the `failed` entities (`{ type, id }`) the job gave up on. Needs Metabase v67 or newer. Superusers only.",
+    "The server computes the dependencies of every pending entity before it answers, so the request waits for the whole drain. An attempt that outlasts the response-header limit is resent, and --timeout bounds every attempt together; raise it on an instance with a large backlog. Answers the backfill status in the shape `mb dependency backfill-status` prints: `complete` and the `failed` entities (`{ type, id }`) the job gave up on. Needs Metabase v67 or newer. Superusers only.",
   requires: ["dependency.backfill"],
   args: {
     ...outputFlags,
@@ -23,7 +23,7 @@ export default defineMetabaseCommand({
     ...connectionFlags,
     timeout: {
       type: "string",
-      description: "Request timeout in ms",
+      description: "Deadline in ms across every attempt",
       default: String(DEFAULT_TIMEOUT_MS),
     },
   },

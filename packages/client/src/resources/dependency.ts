@@ -18,6 +18,7 @@ import type { ListResult } from "../list";
 import { type Page, type PaginateOptions, paginatePages } from "../paginate";
 import type { FeatureName } from "../version/features";
 import { explainer, type ParameterRequirement } from "../version/refusal";
+import { postUntilDeadline } from "./post-until-deadline";
 
 const DependencyNodeApiList = z.array(DependencyNode);
 const DependencyEntityApiList = z.array(DependencyEntity);
@@ -241,14 +242,18 @@ export function dependencyResource(transport: Transport) {
   /**
    * Ask the server to backfill the dependency graph by hand instead of waiting for the background
    * job. The server drains every pending entity before it answers, so the request lasts as long as
-   * the drain; it then answers the backfill status in the shape `backfillStatus` reads. Superusers
-   * only.
+   * the drain; it then answers the backfill status in the shape `backfillStatus` reads. `timeoutMs`
+   * is the deadline across every attempt; an attempt that times out is resent. Superusers only.
    */
   async function backfill(options: RequestOptions = {}): Promise<DependencyBackfillStatus> {
-    return transport.requestParsed(DependencyBackfillStatus, "/api/ee/dependencies/backfill", {
-      ...options,
-      method: "POST",
-    });
+    // Safe to resend: the server keeps draining after an attempt is abandoned and serializes
+    // concurrent drains, so the resent POST waits behind the abandoned one, then answers.
+    return postUntilDeadline(
+      transport,
+      "/api/ee/dependencies/backfill",
+      DependencyBackfillStatus,
+      options,
+    );
   }
 
   return {

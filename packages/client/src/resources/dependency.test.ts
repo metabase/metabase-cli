@@ -1,7 +1,8 @@
-import { assert, describe, expect, it } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import { createClient } from "../client";
-import { ResponseShapeError } from "../errors";
+import { ResponseShapeError, TimeoutError } from "../errors";
+import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import type { Page } from "../paginate";
 import {
@@ -14,6 +15,13 @@ import {
   TEST_USER_AGENT,
   thrownBy,
 } from "../testing/fetch-capture";
+import {
+  type Answer,
+  HANG,
+  scriptedFetch,
+  timedFailure,
+  timeoutOnTimers,
+} from "../testing/slow-fetch";
 import { CapabilityError } from "../version/capability-error";
 import { PROBE_PATH } from "../version/probe";
 import { createServerProfile, type ServerProfile } from "../version/profile";
@@ -564,5 +572,75 @@ describe("dependency resource wire requests", () => {
     expect(capture.calls.map((call) => call.url)).toEqual([
       "https://mb.example.com/metabase/api/ee/dependencies/graph/unreferenced?sort-direction=desc&limit=50&offset=0",
     ]);
+  });
+});
+
+// Answers every timeout asked for on the fake clock: the deadline's, then each attempt's.
+function fakeClock(): () => number[] {
+  vi.useFakeTimers();
+  const timeouts = vi.spyOn(AbortSignal, "timeout").mockImplementation(timeoutOnTimers);
+  return () => timeouts.mock.calls.map(([ms]) => ms);
+}
+
+describe("dependency.backfill past one attempt", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function slowClientOver(answers: readonly Answer[]) {
+    const scripted = scriptedFetch(answers);
+    const mb = createClient(CREDENTIALS, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: scripted.fetch,
+      server: DEV_SERVER,
+    });
+    return { mb, calls: scripted.calls };
+  }
+
+  it("resends a backfill whose attempt timed out, answering with the resent attempt's status", async () => {
+    fakeClock();
+    const { mb, calls } = slowClientOver([HANG, jsonResponse(BACKFILL_STATUS_WITH_FAILURES)]);
+
+    const backfilling = mb.dependency.backfill({ timeoutMs: 600_000 });
+    await vi.runAllTimersAsync();
+
+    expect(await backfilling).toEqual({
+      complete: false,
+      failed: [
+        { type: "card", id: 42 },
+        { type: "transform", id: 5 },
+      ],
+    });
+    expect(calls()).toBe(2);
+  });
+
+  it("keeps resending past Node's five-minute headers limit until the caller's deadline", async () => {
+    const timeouts = fakeClock();
+    const { mb, calls } = slowClientOver([HANG, HANG, HANG, HANG]);
+
+    const backfilling = timedFailure(() => mb.dependency.backfill({ timeoutMs: 600_000 }));
+    await vi.runAllTimersAsync();
+    const { error, elapsedMs } = await backfilling;
+
+    expect(error).toBeInstanceOf(TimeoutError);
+    assert(error instanceof TimeoutError, "expected TimeoutError");
+    expect(error.message).toBe("Request timed out after 600000ms");
+    expect(error.developerDetail).toEqual({ kind: "polling", timeoutMs: 600_000, attempts: 3 });
+    expect(calls()).toBe(3);
+    expect(timeouts()).toEqual([600_000, 290_000, 290_000, 290_000]);
+    expect(elapsedMs).toBe(600_000);
+  });
+
+  it("does not resend a backfill the server answered with an error status", async () => {
+    const { mb, calls } = slowClientOver([jsonResponse({ message: "Backfill failed" }, 500)]);
+
+    const error = await thrownBy(() => mb.dependency.backfill({ timeoutMs: 600_000 }));
+
+    expect(error).toBeInstanceOf(HttpError);
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.status).toBe(500);
+    expect(error.message).toContain("Backfill failed");
+    expect(calls()).toBe(1);
   });
 });

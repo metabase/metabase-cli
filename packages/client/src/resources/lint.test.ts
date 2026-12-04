@@ -5,6 +5,13 @@ import { AbortError, TimeoutError } from "../errors";
 import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import { captureFetch, jsonResponse, TEST_USER_AGENT, thrownBy } from "../testing/fetch-capture";
+import {
+  type Answer,
+  HANG,
+  scriptedFetch,
+  timedFailure,
+  timeoutOnTimers,
+} from "../testing/slow-fetch";
 import { createServerProfile } from "../version/profile";
 
 const CREDENTIALS: ClientCredentials = {
@@ -31,56 +38,6 @@ const CLEAN_REPORT = {
 const ATTEMPT_MS = 290_000;
 const DEADLINE_MS = 30 * 60_000;
 
-const HANG = "hang";
-// A connection the peer closes this long into the request, unless its signal aborts first.
-interface Drop {
-  closedAfterMs: number;
-}
-type Answer = Response | typeof HANG | Drop;
-
-interface ScriptedFetch {
-  fetch: typeof fetch;
-  calls: () => number;
-}
-
-// Answers each request with the next of `answers`; a `HANG` stays pending until its signal aborts,
-// then rejects with an AbortError.
-function scriptedFetch(answers: readonly Answer[]): ScriptedFetch {
-  const queue = [...answers];
-  let calls = 0;
-  const answer = (next: Answer, signal: AbortSignal | undefined): Promise<Response> => {
-    if (next instanceof Response) {
-      return Promise.resolve(next);
-    }
-    return new Promise<Response>((_resolve, reject) => {
-      signal?.addEventListener("abort", () => {
-        reject(new DOMException("Aborted", "AbortError"));
-      });
-      if (next !== HANG) {
-        setTimeout(() => {
-          reject(connectionClosed());
-        }, next.closedAfterMs);
-      }
-    });
-  };
-  const fetchImpl: typeof fetch = (_input, init) => {
-    calls += 1;
-    const next = queue.shift();
-    if (next === undefined) {
-      return Promise.reject(new Error("scriptedFetch: no more answers queued"));
-    }
-    return answer(next, init?.signal ?? undefined);
-  };
-  return { fetch: fetchImpl, calls: () => calls };
-}
-
-// What Node's `fetch` rejects with when the peer closes the connection.
-function connectionClosed(): TypeError {
-  return Object.assign(new TypeError("fetch failed"), {
-    cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }),
-  });
-}
-
 function clientOver(answers: readonly Answer[]) {
   const scripted = scriptedFetch(answers);
   const mb = createClient(CREDENTIALS, {
@@ -91,31 +48,11 @@ function clientOver(answers: readonly Answer[]) {
   return { mb, calls: scripted.calls };
 }
 
-// Fake timers do not drive the runtime's own `AbortSignal.timeout`, so each timeout is rebuilt on a
-// timer they do drive. Answers every timeout asked for: the deadline's, then each attempt's.
+// Answers every timeout asked for on the fake clock: the deadline's, then each attempt's.
 function fakeClock(): () => number[] {
   vi.useFakeTimers();
-  const timeouts = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-    const controller = new AbortController();
-    setTimeout(() => {
-      controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
-    }, ms);
-    return controller.signal;
-  });
+  const timeouts = vi.spyOn(AbortSignal, "timeout").mockImplementation(timeoutOnTimers);
   return () => timeouts.mock.calls.map(([ms]) => ms);
-}
-
-interface TimedFailure {
-  error: unknown;
-  elapsedMs: number;
-}
-
-// The fake clock's reading when the report fails: timers of abandoned attempts outlive the call, so
-// the clock runs on after it.
-async function timedFailure(run: () => Promise<unknown>): Promise<TimedFailure> {
-  const startedAt = Date.now();
-  const error = await thrownBy(run);
-  return { error, elapsedMs: Date.now() - startedAt };
 }
 
 afterEach(() => {

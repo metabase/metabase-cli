@@ -1569,9 +1569,9 @@ mb dependency backfill --json
 mb dependency backfill --timeout 300000
 ```
 
-| Flag             | Description                                                                         |
-| ---------------- | ----------------------------------------------------------------------------------- |
-| `--timeout <ms>` | Request timeout in ms (default 30000); the request lasts as long as the drain does. |
+| Flag             | Description                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--timeout <ms>` | Deadline in ms across every attempt (default 30000); an attempt that outlasts Node's five-minute header limit is resent until the deadline. |
 
 ## Timelines
 
