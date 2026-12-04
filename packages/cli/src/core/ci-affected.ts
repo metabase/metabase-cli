@@ -168,13 +168,6 @@ const TRANSFORM_RULE = "a Transform must have an entity_id, a name, a source and
 
 const EntityDocument = z.object({ entity_id: z.string().min(1), name: z.string().min(1) }).loose();
 
-const ENTITY_MODELS: ReadonlyMap<string, Exclude<DataTestType, "transform">> = new Map([
-  ["Card", "card"],
-  ["Segment", "segment"],
-  ["Measure", "measure"],
-  ["Action", "action"],
-]);
-
 const SERDES_MODELS: Record<DataTestType, string> = {
   transform: "Transform",
   card: "Card",
@@ -185,6 +178,16 @@ const SERDES_MODELS: Record<DataTestType, string> = {
 
 const TEST_MODELS: ReadonlyMap<string, DataTestType> = new Map(
   DATA_TEST_TYPES.map((type) => [`${SERDES_MODELS[type]}Test`, type]),
+);
+
+type EntityTestType = Exclude<DataTestType, "transform">;
+
+function isEntityTestType(type: DataTestType): type is EntityTestType {
+  return type !== "transform";
+}
+
+const ENTITY_MODELS: ReadonlyMap<string, EntityTestType> = new Map(
+  DATA_TEST_TYPES.filter(isEntityTestType).map((type) => [SERDES_MODELS[type], type]),
 );
 const TestDocument = z.object({ expectations: z.array(z.unknown()).nullish() }).loose();
 const EntityReference = z.string().min(1);

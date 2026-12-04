@@ -610,7 +610,6 @@ export {
   TestSuiteRunEntry,
   TestSuiteRunRecord,
   TestSuiteRunRecordCompact,
-  TestSuiteTestType,
   TestSuiteUpdateInput,
 } from "./domain/test-suite";
 export { UploadResult, UploadUpdateAction, UploadUpdateResult } from "./domain/upload";
