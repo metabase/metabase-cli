@@ -457,6 +457,31 @@ describe("ciEventLines", () => {
     ]);
   });
 
+  it("starts no line with a command a column's name spells", () => {
+    const result: DataTestRunResult = {
+      status: "failed",
+      tables: {},
+      expectations: [
+        {
+          name: "revenue per order",
+          type: "equals",
+          status: "failed",
+          columns: [{ name: "::error::forged", database_type: "numeric" }],
+          "row-counts": { actual: 1, expected: 1 },
+          "missing-rows": [{ "::error::forged": "0.00" }],
+          "extra-rows": [],
+          "cell-mismatches": [{ column: "::error::forged", expected: "0.00", actual: null }],
+          truncated: 0,
+        },
+      ],
+    };
+
+    const lines = render([unitCheck("failed", result)], DEFAULT_MAX_ROWS);
+
+    expect(lines).toContain("          missing  ::error::forged=0.00");
+    expect(lines.filter((line) => line.trimStart().startsWith("::"))).toEqual([]);
+  });
+
   it("ends a failed job by asking for a fix to what the failed checks name", () => {
     expect(render([TEST_FAILED, FAILED_JOB_END], DEFAULT_MAX_ROWS).at(-1)).toBe(
       "FAILED  fix what the failed checks name (exit 1)",

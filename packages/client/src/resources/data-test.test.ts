@@ -8,6 +8,7 @@ import {
   type DataTestType,
   isDataTestCode,
 } from "../domain/data-test";
+import { ConfigError } from "../errors";
 import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
@@ -507,11 +508,11 @@ describe.each(["card", "segment", "measure", "action"] as const)(
   },
 );
 
-describe.each(["segment", "measure", "action"] as const)(
+describe.each(["segment", "measure"] as const)(
   "data-test resource fixed clock of a %s test, which every server with the type fixes",
   (type) => {
     const { transform_id: _transformId, ...shared } = TEST;
-    const stored = { ...shared, [`${type}_id`]: 7, parameters: {}, now: NOW };
+    const stored = { ...shared, [`${type}_id`]: 7, now: NOW };
 
     it("sends `now` with no check beyond the type's own", async () => {
       const { mb, capture } = clientOver([jsonResponse(stored)], LICENSED_66);
@@ -527,3 +528,34 @@ describe.each(["segment", "measure", "action"] as const)(
     });
   },
 );
+
+describe("data-test resource fixed clock of an action test, which no server fixes", () => {
+  it.each([
+    ["an update", (mb: MetabaseClient) => mb.dataTest.update("action", 12, { now: NOW })],
+    [
+      "a create",
+      (mb: MetabaseClient) => mb.dataTest.create("action", 7, { ...DEFINITION, now: NOW }),
+    ],
+  ] as const)(
+    "refuses `now` on %s before sending, since the server would drop it",
+    async (_, write) => {
+      const { mb, capture } = clientOver([], LICENSED_66);
+
+      const error = await thrownBy(() => write(mb));
+
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe("action tests take no `now`");
+      expect(capture.calls).toEqual([]);
+    },
+  );
+
+  it("sends the null `now` a test read in full carries", async () => {
+    const { transform_id: _transformId, ...shared } = TEST;
+    const stored = { ...shared, action_id: 7, parameters: null };
+    const { mb, capture } = clientOver([jsonResponse(stored)], LICENSED_66);
+
+    await mb.dataTest.update("action", 12, { now: null });
+
+    expect(capture.calls.map((call) => call.body)).toEqual(['{"now":null}']);
+  });
+});

@@ -68,10 +68,12 @@ function isControl(code: number): boolean {
   );
 }
 
-// GitHub Actions runs a `##[command]` found anywhere in a log line. The escape is JSON's own, so a
-// JSON line still parses to the text it held.
-export function escapeRunnerCommands(line: string): string {
-  return line.replaceAll("##[", "##\\u005b");
+const LINE_START_COMMAND = /^([^\S\r\n\u2028\u2029]*)::/gm;
+
+// GitHub Actions runs a `##[command]` found anywhere in a log line, and a `::command` that only
+// whitespace precedes. The escapes are JSON's own, so a JSON line still parses to the text it held.
+export function escapeRunnerCommands(text: string): string {
+  return text.replaceAll("##[", "##\\u005b").replace(LINE_START_COMMAND, "$1\\u003a:");
 }
 
 // A terminal acts on a control character (newline, ESC, a C1 code, a bidi override), so a string
