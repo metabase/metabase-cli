@@ -103,8 +103,9 @@ export function testSuiteResource(transport: Transport) {
 
   /**
    * Walk the runs of a test suite, newest first. A member's outcome has no `test_id`, `name`, or
-   * `result`. It has an `error` only when the member's test exists and the caller may run it. Every
-   * member's `status` is shown, even to a caller who cannot read the member's test.
+   * `result`. It has an `error` only when the member's test exists, the caller may run it, and the
+   * caller is an admin or started the suite run. Every member's `status` is shown, even to a caller
+   * who cannot read the member's test.
    */
   async function* runPages(
     id: number,

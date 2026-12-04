@@ -492,7 +492,7 @@ dependency graph's `DependencyFindingError`, the entity relationship diagram's `
 `ErdField`, the transform inspector's `TransformInspection` and `TransformLens`, a DAG run's
 `TransformDagRunResult` and `TransformDagTransform`, the Python runner's `PythonLibrary` and
 `PythonTestRunResult`, git-sync's
-`SyncExportPreflight`, a metadata copy's `MetadataSyncRequest`, `MetadataSyncAnswer`, `MetadataSyncApplied` and `MetadataSyncCounts`, and a data test's `DataTestTable`, `DataTestColumn`, `DataTestRow`, `DataTestInput`, `DataTestExpectation`, `DataTestRunResult`, `DataTestExpectationResult` and `DataTestResultColumn`.
+`SyncExportPreflight`, a metadata copy's `MetadataSyncRequest`, `MetadataSyncAnswer`, `MetadataSyncApplied` and `MetadataSyncCounts`, and a data test's `DataTestTable`, `DataTestColumn`, `DataTestRow`, `DataTestInput`, `DataTestExpectation`, `DataTestRunResult`, `DataTestRunRefusal` (the refusal a run's stored `result` holds when it was refused after it started), `DataTestExpectationResult` and `DataTestResultColumn`.
 
 Request bodies (`<Resource>CreateInput`, `<Resource>UpdateInput`, and `MetricDefinition`, the expression
 over metric and measure leaves that `metric.query` and `metric.breakoutValues` run) and the domain vocabulary enums

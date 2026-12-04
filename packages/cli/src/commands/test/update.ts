@@ -4,7 +4,8 @@ import { anyTestView } from "../../output/views/data-test";
 import { interruptSignal } from "../../runtime/interrupt";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
-import { parseTestRef, testRefText } from "../test-ref";
+import { parseTestRef } from "../test-ref";
+import { testRefText } from "../../core/data-test";
 import { defineMetabaseCommand } from "../runtime";
 import { refuseForeignFields, TestPatch } from "./body";
 
