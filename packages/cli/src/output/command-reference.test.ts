@@ -548,6 +548,23 @@ describe("renderCommandReference", () => {
     },
   );
 
+  it("reads a `#` line inside a code block as a comment, not as a heading", async () => {
+    const docs = ["Run it:", "```sh\n# list the things first\nmb thing list\n```"].join("\n\n");
+    const commented = defineMetabaseCommand({
+      meta: { name: "list" },
+      docs,
+      requires: null,
+      args: {},
+      run() {
+        return;
+      },
+    });
+
+    const page = await renderedPage(rootOf({ thing: groupOf({ list: commented }) }), "thing.md");
+
+    expect(page).toContain(`\n\n${docs}\n\n`);
+  });
+
   it.each([
     ["{% if x %}", "{% raw %}{% if x %}{% endraw %}"],
     ["a lone {{", "a lone {% raw %}{{{% endraw %}"],
@@ -720,6 +737,41 @@ describe("renderCommandReference with guides", () => {
         "Use both.",
         "",
         "Outro.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("makes the servers a section needs a paragraph of its own, whatever its marker stands next to", async () => {
+    const page = await renderedGuide([
+      "",
+      "Intro.",
+      "<!-- requires: transforms -->",
+      "Run one.",
+      "<!-- /requires -->",
+      "",
+      "<!-- requires: transforms -->",
+      "## Transforms",
+      "Run two.",
+      "<!-- /requires -->",
+    ]);
+
+    const needs = `Needs \`transforms\` (${featureAvailability("transforms")}).`;
+    expect(page).toContain(
+      [
+        "# Export rows",
+        "",
+        "Intro.",
+        "",
+        needs,
+        "",
+        "Run one.",
+        "",
+        "## Transforms",
+        "",
+        needs,
+        "",
+        "Run two.",
         "",
       ].join("\n"),
     );

@@ -38,13 +38,20 @@ const LEADING_KEYWORDS: ReadonlySet<string> = new Set([
   "{",
   "time",
 ]);
-// What a command substitution stands as in the word that holds it.
-const SUBSTITUTION = "$(…)";
+const LINE_CONTINUATION = "\\\n";
+const SUBSHELL_OPENING = "(";
+const COMMAND_SUBSTITUTION_OPENING = "$(";
+const PROCESS_SUBSTITUTION_OPENINGS = ["<(", ">("] as const;
+const PARAMETER_EXPANSION_OPENING = "${";
+// After its opening, what a substitution stands as in the word that holds it: `$(…)`.
+const SUBSTITUTION_REST = "…)";
+const CASE_KEYWORD = "case";
 
 /**
  * Every simple command a shell script runs, the ones in pipelines, lists, subshells and command
- * substitutions included. Comments, redirections and here-documents are left out. `firstLine` is
- * the line the script starts on in the text that holds it.
+ * and process substitutions included. Comments, redirections and here-documents are left out. A
+ * `case` statement is refused. `firstLine` is the line the script starts on in the text that
+ * holds it.
  */
 export function shellCommands(script: string, firstLine = 1): ShellCommand[] {
   return new ShellReader(script, firstLine).read();
@@ -79,24 +86,25 @@ class ShellReader {
         finish();
         this.position += 1;
         this.skipHeredocs();
-      } else if (this.startsWith("\\\n")) {
-        this.position += 2;
+      } else if (this.startsWith(LINE_CONTINUATION)) {
+        this.position += LINE_CONTINUATION.length;
       } else if (BLANK.test(char)) {
         this.position += 1;
       } else if (char === "#") {
         this.skipComment();
       } else if (char === ")") {
+        // Finished first, so that the `)` of a `case` pattern is refused as the `case` it is.
+        finish();
         if (openedAt === null) {
           throw this.refusal("`)` closes nothing", this.position);
         }
-        finish();
         this.position += 1;
         return;
       } else if (this.skipRedirection()) {
         continue;
-      } else if (char === "(") {
+      } else if (char === SUBSHELL_OPENING) {
         finish();
-        this.readParenthesis(1);
+        this.readParenthesis(SUBSHELL_OPENING);
       } else if (OPERATOR.test(char)) {
         finish();
         this.position += 1;
@@ -115,24 +123,48 @@ class ShellReader {
 
   private addCommand(words: readonly string[], line: number): void {
     const start = words.findIndex((word) => !LEADING_KEYWORDS.has(word) && !ASSIGNMENT.test(word));
-    if (start >= 0) {
-      this.commands.push({ words: words.slice(start), line });
+    if (start < 0) {
+      return;
     }
+    if (words[start] === CASE_KEYWORD) {
+      throw this.refusalOnLine(
+        "a `case` statement isn't supported; write its branches with `if`",
+        line,
+      );
+    }
+    this.commands.push({ words: words.slice(start), line });
   }
 
-  private readParenthesis(openingLength: number): void {
+  private readParenthesis(opening: string): void {
     const openedAt = this.position;
-    this.position += openingLength;
+    this.position += opening.length;
     this.readList(openedAt);
+  }
+
+  // Reads the commands between `opening` and its `)`.
+  private readSubstitution(opening: string): string {
+    this.readParenthesis(opening);
+    return `${opening}${SUBSTITUTION_REST}`;
+  }
+
+  private processSubstitutionOpening(): string | null {
+    return PROCESS_SUBSTITUTION_OPENINGS.find((opening) => this.startsWith(opening)) ?? null;
+  }
+
+  // A shell passes a process substitution to the command as a path, so it is a word or part of one.
+  private readProcessSubstitution(): string | null {
+    const opening = this.processSubstitutionOpening();
+    return opening === null ? null : this.readSubstitution(opening);
   }
 
   private readWord(): string {
     let word = "";
     while (this.position < this.script.length) {
       const char = this.current();
-      const placeholder = this.match(PLACEHOLDER);
-      if (placeholder !== null) {
-        word += placeholder;
+      // Each starts with a character that otherwise ends the word.
+      const angled = this.match(PLACEHOLDER) ?? this.readProcessSubstitution();
+      if (angled !== null) {
+        word += angled;
       } else if (WORD_END.test(char)) {
         return word;
       } else if (char === "'") {
@@ -171,12 +203,12 @@ class ShellReader {
     if (this.current() === "`") {
       throw this.refusal("write a command substitution as `$(…)`, not in backticks", this.position);
     }
-    if (this.startsWith("$(")) {
-      this.readParenthesis(2);
-      return SUBSTITUTION;
+    if (this.startsWith(COMMAND_SUBSTITUTION_OPENING)) {
+      return this.readSubstitution(COMMAND_SUBSTITUTION_OPENING);
     }
-    if (this.startsWith("${")) {
-      return `\${${this.readUntil("}", this.position + 2)}}`;
+    if (this.startsWith(PARAMETER_EXPANSION_OPENING)) {
+      const name = this.readUntil("}", this.position + PARAMETER_EXPANSION_OPENING.length);
+      return `${PARAMETER_EXPANSION_OPENING}${name}}`;
     }
     return null;
   }
@@ -198,12 +230,8 @@ class ShellReader {
   }
 
   private skipRedirection(): boolean {
-    if (this.matchAhead(PLACEHOLDER) !== null) {
+    if (this.matchAhead(PLACEHOLDER) !== null || this.processSubstitutionOpening() !== null) {
       return false;
-    }
-    if (this.startsWith("<(") || this.startsWith(">(")) {
-      this.readParenthesis(2);
-      return true;
     }
     this.match(FILE_DESCRIPTOR);
     const operator = this.match(REDIRECTION);
@@ -284,6 +312,10 @@ class ShellReader {
   }
 
   private refusal(message: string, at: number): ConfigError {
-    return new ConfigError(`line ${this.lineNumber(at)}: ${message}`);
+    return this.refusalOnLine(message, this.lineNumber(at));
+  }
+
+  private refusalOnLine(message: string, line: number): ConfigError {
+    return new ConfigError(`line ${line}: ${message}`);
   }
 }

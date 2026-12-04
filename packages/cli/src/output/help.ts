@@ -26,10 +26,17 @@ const TRAILING_WHITESPACE = /[ \t]+$/;
 // Descriptions are Markdown for the command reference, which bolds a UI path
 // (`**Admin** > **Settings**`); a terminal would print the marks. Bold text never starts or ends
 // with a `/`, so a glob's `**/` stays.
-const MARKDOWN_BOLD = /\*\*([^\s*/](?:[^*\n]*[^\s*/])?)\*\*/g;
+const MARKDOWN_BOLD = /\*\*([^\s*/](?:[^*\n]*[^\s*/])?)\*\*/;
 // The same pages link commands to each other's sections (`[mb db get](#mb-db-get)`), and a group
 // heads the sections of its details with `##`; a terminal keeps the link's text and the heading's.
-const MARKDOWN_LINK = /\[([^\]\n]+)\]\([^)\s]+\)/g;
+const MARKDOWN_LINK = /\[([^\]\n]+)\]\([^)\s]+\)/;
+const MARKDOWN_CODE_SPAN = /`[^`]*`/;
+// Markdown reads no mark inside a code span, so a span is found with the marks: of the three, the
+// one that starts first is read whole.
+const MARKDOWN_INLINE = new RegExp(
+  [MARKDOWN_LINK, MARKDOWN_BOLD, MARKDOWN_CODE_SPAN].map((pattern) => pattern.source).join("|"),
+  "g",
+);
 const MARKDOWN_HEADING = /^#{1,6} (.+)$/;
 const MARKDOWN_BLOCK_SEPARATOR = "\n\n";
 // A table row, a list item, a quote or a code fence.
@@ -260,7 +267,17 @@ function renderSkillsSection(skills: readonly SkillPointer[], includeListPointer
 }
 
 function plainText(markdown: string): string {
-  return markdown.replaceAll(MARKDOWN_BOLD, "$1").replaceAll(MARKDOWN_LINK, "$1");
+  return markdown.replaceAll(MARKDOWN_INLINE, plainInline);
+}
+
+// The text of a link or of bold text can hold marks of its own.
+function plainInline(
+  found: string,
+  linkText: string | undefined,
+  boldText: string | undefined,
+): string {
+  const marked = linkText ?? boldText;
+  return marked === undefined ? found : plainText(marked);
 }
 
 // Laid out as a man page lays out a section: a heading at the indent of the commands list, the

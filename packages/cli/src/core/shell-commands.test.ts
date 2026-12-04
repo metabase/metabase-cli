@@ -56,12 +56,22 @@ describe("shellCommands", () => {
     ]);
   });
 
-  it("reads the commands inside subshells and process substitutions", () => {
-    expect(commandWords("(cd app && mb card list) ; diff <(mb card get 1) b.json")).toEqual([
+  it("reads the commands inside subshells", () => {
+    expect(commandWords("(cd app && mb card list) ; mb uuid")).toEqual([
       ["cd", "app"],
       ["mb", "card", "list"],
-      ["mb", "card", "get", "1"],
-      ["diff", "b.json"],
+      ["mb", "uuid"],
+    ]);
+  });
+
+  it("reads a process substitution as a word, or as part of one, and the commands inside it", () => {
+    expect(
+      commandWords("mb card create --file <(jq .card b.json) --out=>(tee log) 2> >(cat)"),
+    ).toEqual([
+      ["jq", ".card", "b.json"],
+      ["tee", "log"],
+      ["cat"],
+      ["mb", "card", "create", "--file", "<(…)", "--out=>(…)"],
     ]);
   });
 
@@ -148,6 +158,14 @@ describe("shellCommands", () => {
     ['mb uuid\nmb query "x', 'line 2: `"` is never closed'],
     ["U=$(mb uuid", "line 1: `(` is never closed"],
     ["mb uuid)", "line 1: `)` closes nothing"],
+    [
+      'mb uuid\ncase "$1" in\n  list) mb card list ;;\nesac',
+      "line 2: a `case` statement isn't supported; write its branches with `if`",
+    ],
+    [
+      'if true; then case "$1" in list) mb card list ;; esac; fi',
+      "line 1: a `case` statement isn't supported; write its branches with `if`",
+    ],
     ["U=`mb uuid`", "line 1: write a command substitution as `$(…)`, not in backticks"],
     ["cat <<EOF\ntext", "line 2: the here-document that ends at EOF is never closed"],
   ])("refuses a script it can't read: %j", (script, message) => {

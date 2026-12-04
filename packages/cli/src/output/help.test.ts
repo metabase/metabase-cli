@@ -303,10 +303,9 @@ describe("showUsage", () => {
 
   it("keeps the `**` of a glob", async () => {
     const cmd = defineMetabaseCommand({
-      meta: { name: "demo", description: "Sync files" },
+      meta: { name: "demo", description: "Sync models/**/*.yaml and metrics/**/*.yaml" },
       requires: [],
       args: {},
-      details: "Reads `models/**/*.yaml` and `metrics/**/*.yaml`.",
       run() {
         return;
       },
@@ -314,7 +313,37 @@ describe("showUsage", () => {
 
     await showUsage(cmd);
     const out = chunks.join("");
-    expect(out).toContain("Reads `models/**/*.yaml` and `metrics/**/*.yaml`.\n");
+    expect(out).toContain("Sync models/**/*.yaml and metrics/**/*.yaml\n");
+  });
+
+  it("prints a code span as written, the Markdown marks inside it included", async () => {
+    const cmd = defineMetabaseCommand({
+      meta: { name: "demo", description: "Sync files" },
+      requires: [],
+      args: {},
+      details: "Reads `collections/**` and `**/*.yaml`, and never `[a](b.md)`.",
+      run() {
+        return;
+      },
+    });
+
+    await showUsage(cmd);
+    const out = chunks.join("");
+    expect(out).toContain("Reads `collections/**` and `**/*.yaml`, and never `[a](b.md)`.\n");
+  });
+
+  it("omits the DETAILS section of a group whose details are empty", async () => {
+    const group = defineCommandGroup({
+      name: "demo",
+      description: "Manage demos",
+      details: "",
+      subCommands: {},
+    });
+
+    await showUsage(group);
+    const out = chunks.join("");
+    expect(out).toContain("Manage demos");
+    expect(out).not.toContain("DETAILS");
   });
 
   it("omits the DETAILS section when no details are declared", async () => {

@@ -8,6 +8,7 @@ import {
 } from "@metabase/client/version/features";
 
 import type { Guide } from "../core/guides";
+import { readMarkdownLines } from "../core/markdown";
 import { readSections } from "../core/skills";
 import {
   isShortAlias,
@@ -66,7 +67,7 @@ const ANCHOR_SPACE = / /g;
 const LIST_FORMAT = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
 // A command's details and docs sit inside its own `##` section, so only a group's may head a
 // section.
-const MARKDOWN_HEADING = /^#{1,6} /m;
+const MARKDOWN_HEADING = /^#{1,6} /;
 // The Metabase docs site runs Liquid over a page's body: it prints nothing for `{{snippet: Name}}`,
 // and an unknown or unclosed tag stops the build of the whole site. A raw tag keeps the text as
 // written.
@@ -235,7 +236,7 @@ async function collectCommand(
     ["details", entry.details ?? null],
     ["docs", docs],
   ] as const) {
-    if (text !== null && MARKDOWN_HEADING.test(text)) {
+    if (text !== null && hasHeading(text)) {
       throw new ConfigError(
         `${commandName(path)} has a heading in its ${field}, which only a group's may hold`,
       );
@@ -374,8 +375,16 @@ function renderGuide(guide: Guide): string {
   ]);
 }
 
+// A `#` line inside a code block is a comment of the code.
+function hasHeading(markdown: string): boolean {
+  return readMarkdownLines(markdown).some(
+    (line) => line.place === "prose" && MARKDOWN_HEADING.test(line.text),
+  );
+}
+
 // A section between `requires` markers opens with the servers it needs, under its own heading
-// when it starts with one.
+// when it starts with one. The sentence is a paragraph of its own, whatever the marker stood next
+// to.
 function guideBody(guide: Guide): string {
   const out: string[] = [];
   let needs: string | null = null;
@@ -396,10 +405,22 @@ function guideBody(guide: Guide): string {
       out.push(text);
       continue;
     }
-    out.push(...(MARKDOWN_HEADING.test(text) ? [text, "", needs] : [needs, "", text]));
+    if (MARKDOWN_HEADING.test(text)) {
+      out.push(text, "", needs, "");
+      collapseBlank = true;
+    } else {
+      endParagraph(out);
+      out.push(needs, "", text);
+    }
     needs = null;
   }
   return out.join("\n").trim();
+}
+
+function endParagraph(lines: string[]): void {
+  if (lines.length > 0 && lines[lines.length - 1] !== "") {
+    lines.push("");
+  }
 }
 
 function renderPage(page: ReferencePage): string {

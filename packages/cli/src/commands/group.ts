@@ -28,7 +28,7 @@ export function defineCommandGroup(def: CommandGroupDef): CommandDef {
   const cmd = defineCommand(commandDef);
   setMetabaseAugment(cmd, {
     examples: [],
-    details: def.details ?? null,
+    details: def.details ? def.details : null,
     docs: def.docs ?? null,
     skills: def.skills ?? [],
     input: null,
