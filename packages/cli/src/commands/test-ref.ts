@@ -1,20 +1,13 @@
 import { DATA_TEST_TYPES, DataTestType } from "@metabase/client/domain/data-test";
 import { ConfigError } from "@metabase/client/errors";
 
-import { TEST_SUFFIX, testKind } from "../core/data-test";
+import { type DataTestRef, REF_SEPARATOR, TEST_SUFFIX } from "../core/data-test";
 import { parseEnumFlag } from "./parse-enum";
 import { parseId } from "./parse-id";
 
 const ID_FLAG = "--id";
-const REF_SEPARATOR = ":";
 
 const TYPE_LIST = DATA_TEST_TYPES.join(", ");
-
-// The entity a test checks (`card:12`), or one of its tests (`card-test:34`).
-export interface DataTestRef {
-  type: DataTestType;
-  id: number;
-}
 
 interface SplitRef {
   name: string;
@@ -61,10 +54,6 @@ export function parseTestRef(value: string): DataTestRef {
     );
   }
   return { type: testType(name.slice(0, -TEST_SUFFIX.length), value, TEST_FORM), id };
-}
-
-export function testRefText(ref: DataTestRef): string {
-  return `${testKind(ref.type)}${REF_SEPARATOR}${ref.id}`;
 }
 
 export function parseTypeFlag(
