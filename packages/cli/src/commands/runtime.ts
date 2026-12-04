@@ -153,6 +153,7 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
             { url: resolved.url, credential: resolved.credential },
             {
               userAgent: USER_AGENT,
+              worktree: resolved.worktree,
               ...(server !== null && { server }),
               refreshCredential: createCredentialRefresher(resolved.profile),
               onServerProbed: (fresh, profile) => {
@@ -460,6 +461,9 @@ function pickCommonArgs<A extends ArgsDef>(
   if (typeof args["apiKey"] === "string") {
     out.apiKey = args["apiKey"];
   }
+  if (typeof args["worktree"] === "string") {
+    out.worktree = args["worktree"];
+  }
   if (typeof args["skipPreflight"] === "boolean") {
     out.skipPreflight = args["skipPreflight"];
   }
@@ -476,6 +480,9 @@ function buildConfigFlags(ctx: CommonContext): ConfigFlags {
   }
   if (ctx.apiKey !== undefined) {
     flags.apiKey = ctx.apiKey;
+  }
+  if (ctx.worktree !== undefined) {
+    flags.worktree = ctx.worktree;
   }
   return flags;
 }

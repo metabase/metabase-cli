@@ -60,6 +60,7 @@ import { uploadResource } from "./resources/upload";
 import { userResource } from "./resources/user";
 import { workspaceInstanceResource } from "./resources/workspace-instance";
 import { workspaceManagerResource } from "./resources/workspace-manager";
+import { worktreeResource } from "./resources/worktree";
 
 // The return type is left for inference on purpose: `MetabaseClient` extends `ReturnType<typeof
 // surfaceOn>`, so any annotation here would freeze the client at what that annotation names and the
@@ -118,6 +119,7 @@ function surfaceOn(transport: Transport) {
     user: userResource(transport),
     workspaceInstance: workspaceInstanceResource(transport),
     workspaceManager: workspaceManagerResource(transport),
+    worktree: worktreeResource(transport),
     server: transport.server,
     verifiedServer: transport.verifiedServer,
     probesSettled: transport.probesSettled,
@@ -132,7 +134,7 @@ type ClientSurface = ReturnType<typeof surfaceOn>;
 
 export interface MetabaseClient extends ClientSurface {
   // A client on this one's transport: the same credential and server profile, so it probes nothing
-  // this one holds, with its own user agent, signal, guard and error observer.
+  // this one holds, with its own user agent, worktree, signal, guard and error observer.
   with(options: DerivedClientOptions): MetabaseClient;
 }
 

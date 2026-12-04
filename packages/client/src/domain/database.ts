@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+import type { Features } from "../version/features";
+
 import { CardType } from "./card";
-import { Table, TableCompact, withoutPublicationFlags } from "./table";
+import { Table, TableCompact, tableSchema } from "./table";
 
 // A saved question standing in as a table of the Saved Questions virtual database, id `card__<id>`.
 // A database listing carries it without its columns.
@@ -58,12 +60,16 @@ export const Database = z
     // The driver's capabilities; absent when the server has no driver loaded for the engine.
     features: z.array(z.string()).optional(),
     settings: DatabaseSettings.nullable().optional(),
-    tables: z
-      .array(z.union([Table.transform(withoutPublicationFlags), DatabaseVirtualTable]))
-      .optional(),
+    tables: z.array(z.union([Table, DatabaseVirtualTable])).optional(),
   })
   .loose();
 export type Database = z.infer<typeof Database>;
+
+export function databaseSchema(features: Features): z.ZodType<Database> {
+  return Database.extend({
+    tables: z.array(z.union([tableSchema(Table, features), DatabaseVirtualTable])).optional(),
+  });
+}
 
 export const DatabaseCompact = Database.pick({
   id: true,

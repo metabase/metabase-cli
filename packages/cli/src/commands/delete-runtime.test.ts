@@ -19,6 +19,7 @@ const CTX: CommonContext = {
   range: FULL_RANGE,
   url: undefined,
   apiKey: undefined,
+  worktree: undefined,
   profile: undefined,
   skipPreflight: false,
 };

@@ -1,4 +1,4 @@
-import { Erd } from "../domain/erd";
+import { type Erd, erdSchema } from "../domain/erd";
 import type { RequestOptions, Transport } from "../http/transport";
 import { explainer } from "../version/refusal";
 
@@ -20,7 +20,8 @@ export function erdResource(transport: Transport) {
    * none.
    */
   async function get(params: ErdParams, options: RequestOptions = {}): Promise<Erd> {
-    return transport.requestParsed(Erd, ERD_PATH, {
+    const { features } = await transport.server(options);
+    return transport.requestParsed(erdSchema(features), ERD_PATH, {
       ...options,
       query: {
         "database-id": params["database-id"],

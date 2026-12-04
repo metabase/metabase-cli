@@ -9,8 +9,10 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: {
     name: "create-branch",
-    description: "Create a new branch on the git remote and switch git-sync to it",
+    description: "Create a new branch on the git remote, without exporting to it",
   },
+  details:
+    "Metabase 58 to 65 start the branch at the last synced commit (the tracked branch's tip when nothing has synced yet) and switch git-sync to it, so `create-branch` then `git-sync export` moves unpushed work onto a new branch there; `git-sync stash --new-branch` would start it at the tracked branch's tip, and its export is refused, or ends in `conflict`, once the remote has moved past the last sync. Metabase 66 and newer start it at the tip of the branch the main app tracks and keep tracking that branch; there `git-sync stash --new-branch` moves the work, starting the branch at the last synced commit. `tracked` in the result says whether git-sync switched.",
   requires: ["gitSync.createBranch"],
   args: {
     ...outputFlags,
@@ -30,11 +32,13 @@ export default defineMetabaseCommand({
     }
     const mb = await getClient();
     const result = await mb.gitSync.createBranch({ name });
-    renderSummary(
-      result,
-      syncBranchCreatedView,
-      `Created branch "${name}" and switched git-sync to it.`,
-      ctx,
-    );
+    renderSummary(result, syncBranchCreatedView, createdSummary(result), ctx);
   },
 });
+
+function createdSummary(result: SyncBranchCreated): string {
+  if (result.tracked) {
+    return `Created branch "${result.branch}" and switched git-sync to it.`;
+  }
+  return `Created branch "${result.branch}"; git-sync still tracks the branch it tracked before.`;
+}

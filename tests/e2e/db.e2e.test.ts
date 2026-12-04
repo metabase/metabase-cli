@@ -8,7 +8,7 @@ import {
   DatabaseWithSettings,
   DatabaseWithSettingsCompact,
 } from "@metabase/client/domain/database";
-import { TableCompact } from "@metabase/client/domain/table";
+import { TableCompact, type TableDataLayer } from "@metabase/client/domain/table";
 import { parseJson } from "@metabase/client/json";
 
 import {
@@ -23,6 +23,9 @@ import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { cliErrorMessage } from "./cli-error";
 import { SEEDED } from "./seed/seeded";
+import { serverHas } from "./server-gate";
+
+const SEEDED_TABLE_LAYER: TableDataLayer = serverHas("tableDataLayerTiers") ? "internal" : "bronze";
 
 // A warehouse database lists real tables only; the virtual ones belong to the Saved Questions database.
 const WarehouseDatabaseCompact = DatabaseCompact.extend({
@@ -38,7 +41,7 @@ const PUBLIC_TABLES_SORTED_BY_DISPLAY_NAME: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/GenericTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   {
@@ -49,7 +52,7 @@ const PUBLIC_TABLES_SORTED_BY_DISPLAY_NAME: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/TransactionTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   {
@@ -60,7 +63,7 @@ const PUBLIC_TABLES_SORTED_BY_DISPLAY_NAME: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/TransactionTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   {
@@ -71,7 +74,7 @@ const PUBLIC_TABLES_SORTED_BY_DISPLAY_NAME: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/TransactionTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   {
@@ -82,7 +85,7 @@ const PUBLIC_TABLES_SORTED_BY_DISPLAY_NAME: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/ProductTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
   {
@@ -93,7 +96,7 @@ const PUBLIC_TABLES_SORTED_BY_DISPLAY_NAME: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "public",
     entity_type: "entity/GenericTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
 ];
@@ -107,7 +110,7 @@ const ANALYTICS_TABLES_SORTED_BY_DISPLAY_NAME: TableCompact[] = [
     db_id: SEEDED.warehouseDbId,
     schema: "analytics",
     entity_type: "entity/TransactionTable",
-    visibility_type: null,
+    data_layer: SEEDED_TABLE_LAYER,
     active: true,
   },
 ];

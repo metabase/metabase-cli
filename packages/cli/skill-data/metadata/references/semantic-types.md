@@ -1,6 +1,6 @@
 # Metadata — full reference
 
-The semantic-type catalog, the `has_field_values` / `visibility_type` value tables, and the exact writable-key lists for `field update` and `table update`. All values are strings in JSON (`"type/Currency"`). Unknown values are rejected — a new server type surfaces as a parse error, a deliberate signal.
+The semantic-type catalog, the `has_field_values` / field `visibility_type` / table `data_layer` value tables, and the exact writable-key lists for `field update` and `table update`. All values are strings in JSON (`"type/Currency"`). Unknown values are rejected — a new server type surfaces as a parse error, a deliberate signal.
 
 ## Semantic types by base type
 
@@ -39,15 +39,20 @@ Location maps need clean inputs: lat/long must be numeric; `City`/`State`/`Count
 
 Controls the filter widget and whether Metabase stores a distinct-value set (scanned from the column).
 
-| Value       | Widget      | Value set stored?                                 | Use for                                          |
-| ----------- | ----------- | ------------------------------------------------- | ------------------------------------------------ |
-| `list`      | dropdown    | yes (kept even if cardinality grows)              | low-cardinality columns you want as a picker     |
-| `auto-list` | dropdown    | yes (sync-assigned; reverts if too many distinct) | the default Metabase picks automatically         |
-| `search`    | search box  | no                                                | high-cardinality text (names, emails)            |
-| `none`      | plain input | no                                                | free-form values                                 |
-| `null`      | inferred    | —                                                 | let sync decide (you rarely set this explicitly) |
+| Value       | Widget      | Value set stored?                                 | Use for                                      |
+| ----------- | ----------- | ------------------------------------------------- | -------------------------------------------- |
+| `list`      | dropdown    | yes (kept even if cardinality grows)              | low-cardinality columns you want as a picker |
+| `auto-list` | dropdown    | yes (sync-assigned; reverts if too many distinct) | the default Metabase picks automatically     |
+| `search`    | search box  | no                                                | high-cardinality text (names, emails)        |
+| `none`      | plain input | no                                                | free-form values                             |
 
 A `list`/`auto-list` column's dropdown is refreshed by `mb db rescan-values <db-id>`.
+
+<!-- requires: fieldUserValueWithdrawal -->
+
+`null` for `has_field_values`, `visibility_type` or `display_name` withdraws the edit and lets sync decide again (you rarely set this explicitly).
+
+<!-- /requires -->
 
 ## `visibility_type` (field)
 
@@ -59,19 +64,45 @@ A `list`/`auto-list` column's dropdown is refreshed by `mb db rescan-values <db-
 | `sensitive`    | **queries touching the field error** — stronger than hidden                                                     |
 | `retired`      | auto-set for dropped columns; **queries error**                                                                 |
 
-## `visibility_type` (table)
+<!-- requires: tableDataLayerTiers -->
 
-`hidden` · `technical` · `cruft` — all hide the table from the query builder and data reference (degrees of "don't show this"). `null` is normal.
+## `data_layer` (table)
+
+| Value      | Effect                                                                              |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `final`    | visible; a table published for downstream use                                       |
+| `internal` | visible; where sync places a new table                                              |
+| `hidden`   | removed from the query builder and data reference — **UI only, not access control** |
+
+<!-- /requires -->
 
 ## Writable keys
 
 Everything else on a field/table (physical `name`, `base_type`, `effective_type`, `active`, ids, timestamps) is read-only, set by sync.
 
 **`PUT /api/field/:id` (`mb field update`)**
-`display_name` · `description` · `caveats` · `points_of_interest` · `semantic_type` · `coercion_strategy` · `fk_target_field_id` · `visibility_type` · `has_field_values` · `settings` · `nfc_path` · `json_unfolding`
+`display_name` · `description` · `caveats` · `points_of_interest` · `semantic_type` · `coercion_strategy` · `fk_target_field_id` · `visibility_type` · `has_field_values` · `settings` · `json_unfolding`
+
+<!-- requires: fieldDataSensitivity -->
+
+· `data_sensitivity` — a person's sensitivity label, `null` to withdraw it (`mb field set-sensitivity`)
+
+<!-- /requires -->
+
+<!-- requires: fieldNfcPathWrite -->
+
+· `nfc_path` — the JSON path of an unfolded field
+
+<!-- /requires -->
 
 **`PUT /api/table/:id` (`mb table update`)**
-`display_name` · `description` · `visibility_type` · `field_order` (`database` / `alphabetical` / `custom` / `smart`) · `entity_type` · `caveats` · `points_of_interest` · `show_in_getting_started` · `owner_user_id` / `owner_email` (ownership) · `data_layer` / `data_authority` / `data_source` (data-governance tiers)
+`display_name` · `description` · `field_order` (`database` / `alphabetical` / `custom` / `smart`) · `entity_type` · `caveats` · `points_of_interest` · `show_in_getting_started` · `owner_user_id` / `owner_email` (ownership) · `data_layer` / `data_authority` / `data_source` (data-governance tiers)
+
+<!-- requires: tableVisibilityType -->
+
+· `visibility_type` — `hidden` / `technical` / `cruft` hides the whole table, `null` shows it again
+
+<!-- /requires -->
 
 <!-- requires: library -->
 

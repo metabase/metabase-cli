@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isPlainObject } from "../predicates";
 import { CardType } from "./card";
 import { CollectionAuthorityLevel, CollectionId } from "./collection";
 
@@ -14,6 +15,7 @@ export const DependencyType = z.enum([
   "segment",
   "measure",
   "action",
+  "data-app",
 ]);
 export type DependencyType = z.infer<typeof DependencyType>;
 
@@ -30,6 +32,7 @@ export const DependencyUsageType = z.enum([
   "metric",
   "measure",
   "action",
+  "data-app",
 ]);
 export type DependencyUsageType = z.infer<typeof DependencyUsageType>;
 
@@ -85,7 +88,7 @@ const DependencyDatabaseRef = z
 
 // A segment's, measure's or sandbox's table: a whole hydrated table. A transform's `table` is
 // always null, since the server hydrates it from target columns it does not select.
-const DependencyTableRef = z
+const DependencyTableRefFields = z
   .object({
     id: z.number().int(),
     name: z.string(),
@@ -93,14 +96,27 @@ const DependencyTableRef = z
   })
   .loose();
 
+// Whether the table is hidden is left out: a server before 66 keeps it apart from `data_layer`, so
+// the stored pair reads differently by server, and the table's own read answers it on every one.
+function withoutHiddenState(table: unknown): unknown {
+  if (!isPlainObject(table)) {
+    return table;
+  }
+  const { visibility_type: _visibility, data_layer: _layer, ...rest } = table;
+  return rest;
+}
+
+const DependencyTableRef = z.preprocess(withoutHiddenState, DependencyTableRefFields);
+
 // An action's own type: a saved query, or a row operation implied by a model's table.
 const DependencyActionType = z.enum(["implicit", "query"]);
 
 // The wire carries a per-type subset of these keys on every server: a table names a schema and a
-// database, a card a collection and a card type, an action a collection and an action type, and no
-// type sends every key.
+// database, a card a collection and a card type, an action a collection and an action type, a data
+// app the slug its own reads take, and no type sends every key.
 export const DependencyEntityData = z
   .object({
+    slug: z.string().nullable().optional(),
     name: z.string().nullable().optional(),
     display_name: z.string().nullable().optional(),
     description: z.string().nullable().optional(),
@@ -133,6 +149,7 @@ export const DependencyEntity = z
 export type DependencyEntity = z.infer<typeof DependencyEntity>;
 
 const DependencyEntityDataCompact = DependencyEntityData.pick({
+  slug: true,
   name: true,
   display_name: true,
   description: true,
@@ -149,7 +166,7 @@ const DependencyEntityDataCompact = DependencyEntityData.pick({
   .strip()
   .extend({
     db: DependencyDatabaseRef.pick({ id: true, name: true }).strip().nullable().optional(),
-    table: DependencyTableRef.pick({ id: true, name: true, display_name: true })
+    table: DependencyTableRefFields.pick({ id: true, name: true, display_name: true })
       .strip()
       .nullable()
       .optional(),

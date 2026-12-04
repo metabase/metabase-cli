@@ -13,7 +13,11 @@ export interface NonEmptyTrigger {
   readonly kind: "nonEmpty";
 }
 
-export type GateTrigger = PresentTrigger | ValuesTrigger | NonEmptyTrigger;
+export interface NonNullTrigger {
+  readonly kind: "nonNull";
+}
+
+export type GateTrigger = PresentTrigger | ValuesTrigger | NonEmptyTrigger | NonNullTrigger;
 
 // `needs`: the server must hold the feature to take the value. `supersededBy`: a server holding
 // the feature reads the value as something else, so it must not hold it. `droppedBy`: a server
@@ -38,6 +42,9 @@ export function gateTriggered(gate: InputGate, value: unknown): boolean {
     }
     case "nonEmpty": {
       return Array.isArray(value) && value.length > 0;
+    }
+    case "nonNull": {
+      return value !== undefined && value !== null;
     }
   }
 }

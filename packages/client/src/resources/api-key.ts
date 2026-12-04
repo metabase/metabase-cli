@@ -1,14 +1,25 @@
 import { z } from "zod";
 
-import { ApiKey, type ApiKeyCreateInput, CreatedApiKey } from "../domain/api-key";
+import {
+  type ApiKey,
+  type ApiKeyCreateInput,
+  apiKeyReader,
+  type CreatedApiKey,
+  createdApiKeyReader,
+} from "../domain/api-key";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 
 // Every path parameter here is a numeric id, so no fragment needs `encodeURIComponent`.
 export function apiKeyResource(transport: Transport) {
-  /** List the API keys, each with its masked key and the group it acts as. `GET /api/api-key` answers a bare array. */
+  /**
+   * List the API keys, each with its masked key, the group it acts as and its scope: a server from
+   * Metabase 66 lists its `workspace-manager` keys too. `GET /api/api-key` answers a bare array.
+   */
   async function list(options: RequestOptions = {}): Promise<ListResult<ApiKey>> {
-    const data = await transport.requestParsed(z.array(ApiKey), "/api/api-key", { ...options });
+    const data = await transport.requestParsed(z.array(apiKeyReader), "/api/api-key", {
+      ...options,
+    });
     return { data, total: null };
   }
 
@@ -17,7 +28,7 @@ export function apiKeyResource(transport: Transport) {
     params: ApiKeyCreateInput,
     options: RequestOptions = {},
   ): Promise<CreatedApiKey> {
-    return transport.requestParsed(CreatedApiKey, "/api/api-key", {
+    return transport.requestParsed(createdApiKeyReader, "/api/api-key", {
       ...options,
       method: "POST",
       body: params,

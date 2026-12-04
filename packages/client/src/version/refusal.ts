@@ -112,14 +112,16 @@ export function explainer<N extends MethodNamespace>(transport: Transport, names
 
   // The read is a probe of the call's own, never an older one settled, so a setting changed since
   // is seen. The refusal judges the profile that same answer describes, not whichever probe is
-  // newest by the time it asks, so the call costs one request however other calls interleave. The
+  // newest by the time it asks, so the refusal costs no request however other calls interleave. The
   // call takes nothing but the options, so they never need telling apart from an argument of the
-  // method's own, and their budget is the read's. The read is also the method's own data, so a
-  // failed read fails the call even when the caller skips checks before the wire.
+  // method's own, and their budget is the read's; the method is handed them beside the properties
+  // for what the properties cannot say, such as the branch of a worktree. The read is also the
+  // method's own data, so a failed read fails the call even when the caller skips checks before
+  // the wire.
   function refuseAfterReading<P extends SessionProperties, R>(
     name: MethodName<N>,
     reader: ZodType<P>,
-    method: (properties: P) => R,
+    method: (properties: P, options: RequestOptions) => Promise<R>,
   ): (options?: RequestOptions) => Promise<R> {
     const key = methodKey(namespace, name);
     return async (options: RequestOptions = {}) => {
@@ -128,7 +130,7 @@ export function explainer<N extends MethodNamespace>(transport: Transport, names
       for (const failure of featureFailures(methodRequirements(key), profile)) {
         transport.refuseBeforeSending(new CapabilityError(failure));
       }
-      return method(properties);
+      return method(properties, options);
     };
   }
 

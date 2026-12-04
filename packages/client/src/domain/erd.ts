@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+import type { Features } from "../version/features";
+
 import { FieldBaseType, FieldSemanticType } from "./field";
-import { TableVisibilityType } from "./table";
+import { TableDataLayerTier, TableVisibilityType } from "./table";
 
 // `fk_target_field_id` and `fk_target_table_id` are `null` when the field is no foreign key or when
 // its target table is one the caller may not read; a readable target outside the drawn nodes still
@@ -40,12 +42,25 @@ export const ErdNode = z
     description: z.string().nullable(),
     owner: ErdOwner,
     schema: z.string().nullable(),
-    visibility_type: TableVisibilityType.nullable(),
+    // `null` on a server that says only whether a table is hidden, and so cannot tell a visible
+    // table's layer.
+    data_layer: TableDataLayerTier.nullable(),
     db_id: z.number().int(),
     fields: z.array(ErdField),
   })
   .loose();
 export type ErdNode = z.infer<typeof ErdNode>;
+
+// A server with `tableVisibilityType` draws a node with the table's `visibility_type`, any value of
+// which hides it, and without its layer.
+const ErdNodeWireV62 = ErdNode.omit({ data_layer: true }).extend({
+  visibility_type: TableVisibilityType.nullable(),
+});
+type ErdNodeWireV62 = z.infer<typeof ErdNodeWireV62>;
+
+function erdNodeFromV62({ visibility_type, ...node }: ErdNodeWireV62): ErdNode {
+  return { ...node, data_layer: visibility_type === null ? null : "hidden" };
+}
 
 // `one-to-one` when both ends are primary keys in the warehouse, else `many-to-one` from the source.
 export const ErdEdge = z
@@ -66,3 +81,10 @@ export const Erd = z
   })
   .loose();
 export type Erd = z.infer<typeof Erd>;
+
+export function erdSchema(features: Features): z.ZodType<Erd> {
+  if (!features.tableVisibilityType) {
+    return Erd;
+  }
+  return Erd.extend({ nodes: z.array(ErdNodeWireV62.transform(erdNodeFromV62)) });
+}

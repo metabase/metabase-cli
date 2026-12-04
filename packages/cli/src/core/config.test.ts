@@ -102,6 +102,7 @@ describe("resolveConfig", () => {
       credential: { kind: "apiKey", apiKey: "flag-key" },
       profile: "default",
       source: "flag",
+      worktree: null,
     });
   });
 
@@ -114,6 +115,7 @@ describe("resolveConfig", () => {
       credential: { kind: "apiKey", apiKey: "env-key" },
       profile: "default",
       source: "env",
+      worktree: null,
     });
   });
 
@@ -128,6 +130,7 @@ describe("resolveConfig", () => {
       credential: { kind: "apiKey", apiKey: "saved-key" },
       profile: "default",
       source: "stored",
+      worktree: null,
     });
   });
 
@@ -140,6 +143,7 @@ describe("resolveConfig", () => {
       credential: { kind: "apiKey", apiKey: "staging-key" },
       profile: "staging",
       source: "stored",
+      worktree: null,
     });
   });
 
@@ -153,6 +157,7 @@ describe("resolveConfig", () => {
       credential: { kind: "apiKey", apiKey: "prod-key" },
       profile: "prod",
       source: "stored",
+      worktree: null,
     });
   });
 
@@ -166,6 +171,7 @@ describe("resolveConfig", () => {
       credential: { kind: "apiKey", apiKey: "staging-key" },
       profile: "staging",
       source: "stored",
+      worktree: null,
     });
   });
 
@@ -177,6 +183,7 @@ describe("resolveConfig", () => {
       credential: { kind: "apiKey", apiKey: "saved-key" },
       profile: "default",
       source: "mixed",
+      worktree: null,
     });
   });
 
@@ -189,6 +196,7 @@ describe("resolveConfig", () => {
       credential: { kind: "apiKey", apiKey: "env-key" },
       profile: "default",
       source: "mixed",
+      worktree: null,
     });
   });
 
@@ -233,6 +241,7 @@ describe("resolveConfig", () => {
       credential: { kind: "apiKey", apiKey: "saved-key" },
       profile: "still_works",
       source: "stored",
+      worktree: null,
     });
   });
 
@@ -359,6 +368,7 @@ describe("resolveConfig OAuth credentials", () => {
       credential: { ...STORED_OAUTH, expiresAt: "2099-01-01T00:00:00.000Z" },
       profile: "oauthp",
       source: "stored",
+      worktree: null,
     });
   });
 
@@ -387,6 +397,7 @@ describe("resolveConfig OAuth credentials", () => {
       credential: valid,
       profile: "oauthp",
       source: "mixed",
+      worktree: null,
     });
   });
 
@@ -398,6 +409,7 @@ describe("resolveConfig OAuth credentials", () => {
       credential: REFRESHED_OAUTH,
       profile: "oauthp",
       source: "stored",
+      worktree: null,
     });
     expect(await readProfileCredential("oauthp")).toEqual({
       url: "https://oauth.example.com",
@@ -419,6 +431,7 @@ describe("resolveConfig OAuth credentials", () => {
         credential: STORED_OAUTH,
         profile: "oauthp",
         source: "stored",
+        worktree: null,
       });
     } finally {
       hoisted.refreshError = null;
