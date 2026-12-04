@@ -4,6 +4,8 @@ import { join, resolve } from "node:path";
 
 import { execa } from "execa";
 
+import type { E2EBootstrap } from "./bootstrap-data";
+
 const REPO_ROOT = resolve(import.meta.dirname, "..", "..");
 const CLI_ENTRY = resolve(REPO_ROOT, "packages", "cli", "dist", "cli.mjs");
 
@@ -73,6 +75,20 @@ export async function runCli(opts: RunCliOptions): Promise<RunCliResult> {
     exitCode: result.exitCode,
     configHome,
   };
+}
+
+export async function runCliAsAdmin(
+  { baseUrl, adminApiKey }: E2EBootstrap,
+  args: ReadonlyArray<string>,
+  stdin = "",
+): Promise<RunCliResult> {
+  const configHome = await mkTempConfigHome();
+  try {
+    const env = { MB_URL: baseUrl, MB_API_KEY: adminApiKey };
+    return await runCli({ args, configHome, env, stdin });
+  } finally {
+    await cleanupConfigHome(configHome);
+  }
 }
 
 export interface RunCliInterruptOptions extends RunCliOptions {

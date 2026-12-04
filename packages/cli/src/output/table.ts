@@ -68,6 +68,12 @@ function isControl(code: number): boolean {
   );
 }
 
+// GitHub Actions runs a `##[command]` found anywhere in a log line. The escape is JSON's own, so a
+// JSON line still parses to the text it held.
+export function escapeRunnerCommands(line: string): string {
+  return line.replaceAll("##[", "##\\u005b");
+}
+
 // A terminal acts on a control character (newline, ESC, a C1 code, a bidi override), so a string
 // that holds one could forge, hide or reorder lines; each control character prints as a `\uXXXX`
 // escape. A bare scalar keeps its own characters, so a multi-line value still composes in a shell.
@@ -77,7 +83,7 @@ export function printable(text: string): string {
     const code = character.charCodeAt(0);
     out += isControl(code) ? `\\u${code.toString(16).padStart(4, "0")}` : character;
   }
-  return out;
+  return escapeRunnerCommands(out);
 }
 
 export function formatScalar(value: unknown): string {

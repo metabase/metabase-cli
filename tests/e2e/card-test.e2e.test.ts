@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 
 import { CardCompact } from "@metabase/client/domain/card";
@@ -21,7 +21,7 @@ import {
   ORDER_TOTALS_INPUTS,
 } from "./card-test-fixtures";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
 import { requireServer } from "./server-gate";
 
@@ -133,25 +133,13 @@ function runIds(page: z.infer<typeof TestRunListEnvelope>): number[] {
 
 describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
   let bootstrap: E2EBootstrap;
-  const tempDirs: string[] = [];
 
   beforeAll(async () => {
     bootstrap = await readBootstrap();
   });
 
-  afterEach(async () => {
-    await Promise.all(tempDirs.splice(0).map(cleanupConfigHome));
-  });
-
-  async function mb(args: string[], stdin?: string): Promise<RunCliResult> {
-    const dir = await mkTempConfigHome();
-    tempDirs.push(dir);
-    return runCli({
-      args,
-      configHome: dir,
-      env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
-      ...(stdin === undefined ? {} : { stdin }),
-    });
+  function mb(args: string[], stdin?: string): Promise<RunCliResult> {
+    return runCliAsAdmin(bootstrap, args, stdin);
   }
 
   async function createCard(body: object = ORDER_TOTALS_CARD): Promise<number> {

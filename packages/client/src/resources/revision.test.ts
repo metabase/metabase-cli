@@ -75,7 +75,7 @@ const SERVER_58 = createServerProfile({
   tokenFeatures: null,
 });
 
-// The last server before card tests, licensed for the tests it does hold.
+// The last server before card and segment tests, licensed for the tests it does hold.
 const LICENSED_65 = createServerProfile({
   edition: "ee",
   version: { kind: "release", tag: "v1.65.0", major: 65, patch: 0 },
@@ -84,11 +84,15 @@ const LICENSED_65 = createServerProfile({
   tokenFeatures: { "transforms-testing": true },
 });
 
-const NO_CARD_TESTS = {
+const GATED_TESTS = [
+  ["card-test", "cardTests"],
+  ["segment-test", "segmentTests"],
+] as const;
+
+const TOO_OLD_FOR_TESTS = {
   reason: "version-too-old",
   detail:
     "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
-  feature: "cardTests",
   since: 66,
   tokenFeature: "transforms-testing",
   serverVersion: "v1.65.0",
@@ -235,44 +239,45 @@ describe("revision resource wire requests", () => {
     ]);
   });
 
-  it("explains an unrouted card-test listing on a server without card tests", async () => {
+  it.each(GATED_TESTS)("explains an unrouted %s listing by %s", async (entity, feature) => {
     const { mb, capture } = clientOver(
       [routeMissingResponse(), probeResponse(LICENSED_65)],
       LICENSED_65,
     );
 
-    const error = await thrownBy(() => mb.revision.list("card-test", 34));
+    const error = await thrownBy(() => mb.revision.list(entity, 34));
 
     assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual(NO_CARD_TESTS);
+    expect(error.developerDetail).toEqual({ ...TOO_OLD_FOR_TESTS, feature });
     expect(capture.calls.map((call) => call.url)).toEqual([
-      "https://mb.example.com/metabase/api/revision/card-test/34",
+      `https://mb.example.com/metabase/api/revision/${entity}/34`,
       `https://mb.example.com/metabase${PROBE_PATH}`,
     ]);
   });
 
-  it("explains a rejected card-test entity on a revert the same way", async () => {
-    const { mb } = clientOver(
-      [
-        jsonResponse(
-          {
-            errors: {
-              entity:
-                "value must be one of: card, dashboard, document, measure, segment, transform, transform-test.",
+  it.each(GATED_TESTS)(
+    "explains a rejected %s entity on a revert by %s",
+    async (entity, feature) => {
+      const { mb } = clientOver(
+        [
+          jsonResponse(
+            {
+              errors: {
+                entity:
+                  "value must be one of: card, dashboard, document, measure, segment, transform, transform-test.",
+              },
             },
-          },
-          400,
-        ),
-        probeResponse(LICENSED_65),
-      ],
-      LICENSED_65,
-    );
+            400,
+          ),
+          probeResponse(LICENSED_65),
+        ],
+        LICENSED_65,
+      );
 
-    const error = await thrownBy(() =>
-      mb.revision.revert({ entity: "card-test", id: 34, revision_id: 2 }),
-    );
+      const error = await thrownBy(() => mb.revision.revert({ entity, id: 34, revision_id: 2 }));
 
-    assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual(NO_CARD_TESTS);
-  });
+      assert(error instanceof CapabilityError, "expected CapabilityError");
+      expect(error.developerDetail).toEqual({ ...TOO_OLD_FOR_TESTS, feature });
+    },
+  );
 });
