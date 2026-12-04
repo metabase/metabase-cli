@@ -11,6 +11,7 @@ import {
 import type { SharedFlagSet } from "../output/command-reference";
 import { DEFAULT_MAX_BYTES } from "../output/types";
 import type { ListMarker } from "../runtime/citty";
+import { STDIN_FIRST_CHUNK_TIMEOUT_MS } from "../runtime/input";
 import { bodyInputFlags } from "./body-flags";
 
 interface ListFlagDef extends StringArgDef {
@@ -27,11 +28,7 @@ export function listFlag<const T extends ListFlagDef>(def: T): T & ListMarker {
 // A command whose output is always the server's JSON as-is has nothing to project or cap, so it
 // takes only the format pair, which still picks the shape of an error report.
 export const formatFlags = {
-  format: {
-    type: "string",
-    description: "auto | json | text; `auto` is text on a terminal and JSON otherwise",
-    default: "auto",
-  },
+  format: { type: "string", description: "auto | json | text", default: "auto" },
   json: { type: "boolean", description: "Shorthand for `--format json`" },
 } as const;
 
@@ -80,45 +77,48 @@ export function listFlagsWithDefaultLimit(defaultLimit: number) {
 }
 
 export const profileFlag = {
-  profile: {
-    type: "string",
-    description: `Named profile (default: \`$${ENV_PROFILE}\`, else \`${DEFAULT_PROFILE}\`)`,
-    alias: "p",
-  },
+  profile: { type: "string", description: "Named profile (default: 'default')", alias: "p" },
 } as const;
 
 export const urlFlag = {
-  url: {
-    type: "string",
-    description: `Metabase URL, including any subpath the instance is served under (\`https://example.com/metabase\`). Default: \`$${ENV_URL}\`, else the profile's`,
-  },
+  url: { type: "string", description: "Metabase URL" },
 } as const;
 
 export const connectionFlags = {
   ...urlFlag,
-  apiKey: {
-    type: "string",
-    description: `API key. Default: \`$${ENV_API_KEY}\`, else the profile's credential`,
-    alias: "api-key",
-  },
+  apiKey: { type: "string", description: "API key", alias: "api-key" },
   worktree: {
     type: "string",
-    description: `Remote-sync worktree to work in: main, or a worktree id. Default: \`$${ENV_WORKTREE_ID}\`, else the profile's, else the one you checked out, else main`,
+    description:
+      "Remote-sync worktree to work in: main, or a worktree id (default: the one you checked out, else main)",
   },
   skipPreflight: {
     type: "boolean",
-    description: `Skip the client's version and license checks made before a request, and let the server answer; \`${ENV_SKIP_PREFLIGHT}=1\` does the same`,
+    description:
+      "Skip the client's version and license checks made before a request, and let the server answer",
     alias: "skip-preflight",
   },
 } as const;
 
+const FORMAT_DOCS = "`--format auto` prints text on a terminal and JSON otherwise.";
+
+const BODY_DOCS = `To read the body from stdin, pass \`--file -\`. With neither flag, piped stdin is the body if it starts within ${STDIN_FIRST_CHUNK_TIMEOUT_MS} ms, so pass \`--file -\` for a slower pipe.`;
+
+const PROFILE_DOCS = `Without \`--profile\`, the CLI uses \`$${ENV_PROFILE}\`, else \`${DEFAULT_PROFILE}\`.`;
+
+const CONNECTION_DOCS = [
+  "`--url` includes any subpath the instance is served under (`https://example.com/metabase`).",
+  `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. With no worktree in either place, the CLI works in the one you checked out, else in \`main\`.`,
+  `\`${ENV_SKIP_PREFLIGHT}=1\` does the same as \`--skip-preflight\`.`,
+].join("\n\n");
+
 // The sets the command reference documents once, on its index, instead of on every command.
 // `outputFlags` holds `formatFlags`, so it comes first.
 export const SHARED_FLAG_SETS: readonly SharedFlagSet[] = [
-  { name: "output", flags: outputFlags },
-  { name: "format", flags: formatFlags },
+  { name: "output", flags: outputFlags, docs: FORMAT_DOCS },
+  { name: "format", flags: formatFlags, docs: FORMAT_DOCS },
   { name: "list", flags: listFlags },
-  { name: "body", flags: bodyInputFlags },
-  { name: "profile", flags: profileFlag },
-  { name: "connection", flags: connectionFlags },
+  { name: "body", flags: bodyInputFlags, docs: BODY_DOCS },
+  { name: "profile", flags: profileFlag, docs: PROFILE_DOCS },
+  { name: "connection", flags: connectionFlags, docs: CONNECTION_DOCS },
 ];

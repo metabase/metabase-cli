@@ -25,7 +25,7 @@ const regionFlags = {
 
 const FIXTURE_SETS: readonly SharedFlagSet[] = [
   { name: "verbose", flags: verboseFlags },
-  { name: "region", flags: regionFlags },
+  { name: "region", flags: regionFlags, docs: "Without `--region`, reads `$REGION`." },
 ];
 
 const GENERATED_COMMENT =
@@ -178,6 +178,8 @@ describe("renderCommandReference", () => {
         "| Flag | Description |",
         "| --- | --- |",
         "| `--region <value>` | Region to read. Default: `eu`. |",
+        "",
+        "Without `--region`, reads `$REGION`.",
         "",
       ].join("\n"),
     );

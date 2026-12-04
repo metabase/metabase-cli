@@ -76,6 +76,9 @@ const LIQUID_RAW = "{% raw %}$&{% endraw %}";
 export interface SharedFlagSet {
   name: string;
   flags: ArgsDef;
+  // Prose only the index prints, under the set's table: a flag's description prints in the help
+  // of every command that takes the set.
+  docs?: string;
 }
 
 interface ReferenceInput {
@@ -348,6 +351,7 @@ function renderIndex(
     ...sharedFlagSets.flatMap((set) => [
       `### ${sharedSetHeading(set)}`,
       argTable(convertArgs(set.flags)),
+      ...detailsBlocks(set.docs ?? null),
     ]),
   ]);
 }

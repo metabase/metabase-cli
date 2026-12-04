@@ -30,6 +30,8 @@ Put a sentence in the narrowest place that owns it, and in only one.
 
 Command text never goes in the root `README.md`, and no copy of the generated pages is committed.
 
+A shared flag's `description` prints in the help of every command that takes its set, so keep it to what an agent needs. Text about the set for people only goes in the set's `docs`, which the index prints under the set's table.
+
 A page links to a shared set only when the command spreads every flag of the set as it is. Redefine one, and the set's other flags print again in the command's own table.
 
 ## What `details` and `docs` can hold
