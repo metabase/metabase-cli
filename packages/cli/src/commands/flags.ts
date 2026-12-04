@@ -1,7 +1,13 @@
 import type { StringArgDef } from "citty";
 
 import { DEFAULT_PROFILE } from "../core/auth/default-profile";
-import { ENV_API_KEY, ENV_PROFILE, ENV_SKIP_PREFLIGHT, ENV_URL } from "../core/env";
+import {
+  ENV_API_KEY,
+  ENV_PROFILE,
+  ENV_SKIP_PREFLIGHT,
+  ENV_URL,
+  ENV_WORKTREE_ID,
+} from "../core/env";
 import type { SharedFlagSet } from "../output/command-reference";
 import { DEFAULT_MAX_BYTES } from "../output/types";
 import type { ListMarker } from "../runtime/citty";
@@ -94,6 +100,10 @@ export const connectionFlags = {
     type: "string",
     description: `API key. Default: \`$${ENV_API_KEY}\`, else the profile's credential`,
     alias: "api-key",
+  },
+  worktree: {
+    type: "string",
+    description: `Remote-sync worktree to work in: main, or a worktree id. Default: \`$${ENV_WORKTREE_ID}\`, else the profile's, else the one you checked out, else main`,
   },
   skipPreflight: {
     type: "boolean",

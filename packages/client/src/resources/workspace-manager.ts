@@ -31,8 +31,9 @@ export function workspaceManagerResource(transport: Transport) {
   /**
    * Create a workspace attached to the given databases, each of which must be eligible for
    * workspaces, and provision it. The server provisions every database before it answers, so the
-   * caller sets a `timeoutMs` long enough for that. A provisioning failure whose cleanup also fails
-   * answers the workspace with its databases `unprovisioned`, to be torn down by a delete.
+   * caller sets a `timeoutMs` long enough for that. A failed provisioning is refused with an
+   * `HttpError`, carrying the database's status or 500, whose body has the server's `message` and
+   * `cleanup_required`: true when the workspace was kept and must be deleted to finish the teardown.
    */
   async function create(
     params: WorkspaceCreateInput,

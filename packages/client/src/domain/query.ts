@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isPlainObject } from "../predicates";
 import type { FeatureName } from "../version/features";
 
 // `dataset_query: {}` is accepted by the server's `::query` schema for historic
@@ -34,3 +35,33 @@ export type VisualizationSettings = z.infer<typeof VisualizationSettings>;
 
 export const SortDirection = z.enum(["asc", "desc"]);
 export type SortDirection = z.infer<typeof SortDirection>;
+
+// An MBQL 5 native stage holds its tags itself, keyed by name or, as a saved card reads back, as a
+// list; a legacy native query holds them under `native`. An MBQL 5 stage's own `native` is the SQL
+// string, so it never reads as a tag holder.
+function templateTagsOf(query: unknown): unknown[] {
+  if (!isPlainObject(query)) {
+    return [];
+  }
+  const holders: unknown[] = Array.isArray(query["stages"]) ? query["stages"] : [query["native"]];
+  return holders.flatMap((holder) => {
+    const tags = isPlainObject(holder) ? holder["template-tags"] : undefined;
+    if (Array.isArray(tags)) {
+      return tags;
+    }
+    return isPlainObject(tags) ? Object.values(tags) : [];
+  });
+}
+
+function bindsColumnOnlyByFieldId(tag: unknown): boolean {
+  return isPlainObject(tag) && tag["field-id"] !== undefined && tag["dimension"] === undefined;
+}
+
+/**
+ * The features a server needs to read `query`'s template tags as sent. A server without
+ * `templateTagFieldId` drops a tag's `field-id` unread and keeps a field filter bound to no column;
+ * a tag that also names its column by `dimension` reads the same on every server.
+ */
+export function templateTagFeatures(query: unknown): FeatureName[] {
+  return templateTagsOf(query).some(bindsColumnOnlyByFieldId) ? ["templateTagFieldId"] : [];
+}

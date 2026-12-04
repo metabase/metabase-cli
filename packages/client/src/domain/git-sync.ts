@@ -256,6 +256,7 @@ const SyncRowV66 = z.object({
   card: InCollectionV66,
   transform: InCollectionV66,
   table: NamedInCollectionV66,
+  segment: z.object({ table: NamedInCollectionV66 }).nullable().optional(),
   field: z
     .object({
       name: z.string().nullable().optional(),
@@ -282,6 +283,9 @@ function rowCollectionV66(model: string, id: number, row: SyncRowV66): Collectio
   }
   if (model === "transformtest") {
     return row.transform?.collection;
+  }
+  if (model === "segmenttest") {
+    return row.segment?.table?.collection;
   }
   if (model === "segment" || model === "measure") {
     return row.table?.collection;
@@ -511,9 +515,13 @@ export const SyncExportPreflightCompact = SyncExportPreflight.pick({
 }).strip();
 export type SyncExportPreflightCompact = z.infer<typeof SyncExportPreflightCompact>;
 
+// What creating a branch did. `tracked` says whether git-sync tracks `branch` from then on: a server
+// with `remoteSyncCreateBranchSwitchesBranch` switches to it in the same request, a newer one leaves
+// the tracked branch as it was, and neither says which in its answer.
 export const SyncBranchCreated = z.object({
-  status: z.literal("success"),
+  branch: z.string(),
   message: z.string(),
+  tracked: z.boolean(),
 });
 export type SyncBranchCreated = z.infer<typeof SyncBranchCreated>;
 

@@ -22,9 +22,10 @@ import {
   writeProbeFailure,
   writeProbeResult,
   writeProfile,
+  writeProfileWorktree,
 } from "../../core/auth/storage";
 import { verifyAndProbe, type VerifyFailure, type VerifyWhich } from "../../core/auth/verify";
-import { explicitProfileName, readEnvCredentials } from "../../core/config";
+import { chosenWorktree, explicitProfileName, readEnvCredentials } from "../../core/config";
 import { ProbedUser } from "../../core/auth/profile-record";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
 import { OAUTH_CLIENT_NAME, USER_AGENT } from "../../core/user-agent";
@@ -76,7 +77,7 @@ const loginView: ResourceView<LoginResultJson> = {
 export default defineMetabaseCommand({
   meta: { name: "login", description: "Log in to a Metabase instance for a profile" },
   details:
-    "Interactive login offers browser OAuth (recommended; Metabase v63+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (`--api-key -` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY.",
+    "Interactive login offers browser OAuth (recommended; Metabase v63+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (`--api-key -` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none.",
   docs: [
     "A login that isn't on a terminal fails without an API key. Unless `--skip-verify` is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as `lastFailure`.",
     "Create an API key in **Admin** > **Settings** > **Authentication** > **API keys**. `--api-key -` keeps the key out of shell history.",
@@ -115,6 +116,15 @@ export default defineMetabaseCommand({
   async run({ args, ctx }) {
     const profileName = await resolveLoginProfile(args.profile);
     const env = readEnvCredentials();
+    const worktree = chosenWorktree(args.worktree);
+    const storedWorktree = worktree === null ? null : String(worktree);
+    const persisting =
+      (write: PersistCredential): PersistCredential =>
+      async () => {
+        const location = await write();
+        await writeProfileWorktree(profileName, storedWorktree);
+        return location;
+      };
 
     if (args.apiKey && args.apiKey !== STDIN_ARG) {
       warn(
@@ -132,7 +142,7 @@ export default defineMetabaseCommand({
         { kind: "apiKey", apiKey },
         args["skip-verify"],
         ctx,
-        () => writeProfile({ url, apiKey }, profileName),
+        persisting(() => writeProfile({ url, apiKey }, profileName)),
       );
       return;
     }
@@ -154,7 +164,7 @@ export default defineMetabaseCommand({
         { kind: "apiKey", apiKey: promptedKey },
         args["skip-verify"],
         ctx,
-        () => writeProfile({ url, apiKey: promptedKey }, profileName),
+        persisting(() => writeProfile({ url, apiKey: promptedKey }, profileName)),
       );
       return;
     }
@@ -169,8 +179,13 @@ export default defineMetabaseCommand({
       },
       { openBrowser, onAuthorizeUrl: announceAuthorizeUrl, now: () => Date.now() },
     );
-    await completeLogin(profileName, url, credential, args["skip-verify"], ctx, () =>
-      writeOAuthProfile(url, credential, profileName),
+    await completeLogin(
+      profileName,
+      url,
+      credential,
+      args["skip-verify"],
+      ctx,
+      persisting(() => writeOAuthProfile(url, credential, profileName)),
     );
   },
 });

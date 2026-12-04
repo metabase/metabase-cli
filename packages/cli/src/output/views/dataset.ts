@@ -5,6 +5,7 @@ import {
   type CompiledQuery,
   CompiledQueryCompact,
   type QueryMetadata,
+  QueryMetadataCard,
   QueryMetadataCompact,
   VirtualTable,
 } from "@metabase/client/domain/dataset";
@@ -12,7 +13,7 @@ import { Field } from "@metabase/client/domain/field";
 import { Snippet } from "@metabase/client/domain/snippet";
 import { TableQueryMetadata } from "@metabase/client/domain/table";
 
-import { MALFORMED_CELL } from "../table";
+import { formatScalar, MALFORMED_CELL } from "../table";
 import type { ResourceView } from "../view";
 
 const DatabaseNames = z.array(Database.pick({ name: true }));
@@ -22,6 +23,7 @@ const TableNames = z.array(
     VirtualTable.pick({ display_name: true }),
   ]),
 );
+const CardNames = z.array(QueryMetadataCard.pick({ name: true })).nullable();
 const FieldNames = z.array(Field.pick({ display_name: true }));
 const SnippetNames = z.array(Snippet.pick({ name: true }));
 
@@ -30,6 +32,16 @@ function joinLabels<T>(schema: z.ZodType<T[]>, label: (item: T) => string) {
     const parsed = schema.safeParse(value);
     return parsed.success ? parsed.data.map(label).join(", ") : MALFORMED_CELL;
   };
+}
+
+function formatCardNames(value: unknown): string {
+  const parsed = CardNames.safeParse(value);
+  if (!parsed.success) {
+    return MALFORMED_CELL;
+  }
+  return parsed.data === null
+    ? formatScalar(null)
+    : parsed.data.map((card) => card.name).join(", ");
 }
 
 export const compiledQueryView: ResourceView<CompiledQuery> = {
@@ -53,6 +65,11 @@ export const queryMetadataView: ResourceView<QueryMetadata> = {
       key: "tables",
       label: "Tables",
       format: joinLabels(TableNames, (table) => table.display_name),
+    },
+    {
+      key: "cards",
+      label: "Cards",
+      format: formatCardNames,
     },
     {
       key: "fields",

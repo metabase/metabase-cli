@@ -130,7 +130,6 @@ export const CardUpdateInput = z
     embedding_params: EmbeddingParams.nullable().optional(),
     collection_id: z.number().int().positive().nullable().optional(),
     collection_position: z.number().int().positive().nullable().optional(),
-    collection_preview: z.boolean().nullable().optional(),
     cache_ttl: z.number().int().positive().nullable().optional(),
     dashboard_id: z.number().int().positive().nullable().optional(),
     dashboard_tab_id: z.number().int().positive().nullable().optional(),

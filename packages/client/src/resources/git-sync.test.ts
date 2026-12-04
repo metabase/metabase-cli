@@ -714,12 +714,14 @@ describe("git-sync resource wire requests", () => {
 
   it("sends the create-branch request with the name in the body", async () => {
     const { mb, capture } = clientOver([
+      sessionProperties({ "token-features": { remote_sync: true } }),
       jsonResponse({ status: "success", message: "Created feat/x" }),
     ]);
 
     await mb.gitSync.createBranch({ name: "feat/x" });
 
     expect(capture.calls).toEqual([
+      PROPERTIES_READ,
       {
         url: "https://mb.example.com/metabase/api/ee/remote-sync/create-branch",
         method: "POST",

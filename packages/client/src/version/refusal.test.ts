@@ -69,6 +69,7 @@ function probingTransport(): { transport: Transport; reads: () => number } {
     probesSettled: notOnThisPath,
     with: notOnThisPath,
     signal: undefined,
+    worktree: null,
   };
   return { transport, reads: () => reads };
 }

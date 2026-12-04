@@ -8,8 +8,12 @@ import {
   CardQueryResult,
   type CardUpdateInput,
 } from "../domain/card";
-import { QueryMetadata } from "../domain/dataset";
-import { CSV_BYTE_ORDER_MARK_FEATURE, type ExportFormat } from "../domain/query";
+import { type QueryMetadata, queryMetadataSchema } from "../domain/dataset";
+import {
+  CSV_BYTE_ORDER_MARK_FEATURE,
+  type ExportFormat,
+  templateTagFeatures,
+} from "../domain/query";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { assertPivotedExport } from "./pivot-export";
@@ -59,6 +63,7 @@ export function cardResource(transport: Transport) {
     params: CardCreateInput,
     options: RequestOptions = {},
   ): Promise<CardDetail> {
+    await transport.requireFeatures(templateTagFeatures(params.dataset_query), options);
     return transport.requestParsed(CardDetail, "/api/card", {
       ...options,
       method: "POST",
@@ -72,6 +77,7 @@ export function cardResource(transport: Transport) {
     params: CardUpdateInput,
     options: RequestOptions = {},
   ): Promise<CardDetail> {
+    await transport.requireFeatures(templateTagFeatures(params.dataset_query), options);
     return transport.requestParsed(CardDetail, `/api/card/${id}`, {
       ...options,
       method: "PUT",
@@ -137,13 +143,18 @@ export function cardResource(transport: Transport) {
   }
 
   /**
-   * Get all of the required query metadata for a saved card: the databases, tables, fields and
-   * snippets its query references, plus the card's own metadata for a model or a native query.
+   * Get all of the required query metadata for a saved card: the databases, tables, cards, fields
+   * and snippets its query references, plus the card's own metadata for a model or a native query.
    */
   async function queryMetadata(id: number, options: RequestOptions = {}): Promise<QueryMetadata> {
-    return transport.requestParsed(QueryMetadata, `/api/card/${id}/query_metadata`, {
-      ...options,
-    });
+    const { features } = await transport.server(options);
+    return transport.requestParsed(
+      queryMetadataSchema(features),
+      `/api/card/${id}/query_metadata`,
+      {
+        ...options,
+      },
+    );
   }
 
   return { list, get, create, update, archive, query, exportQuery, queryMetadata };

@@ -414,6 +414,7 @@ export async function writeProfile(
             url: profile.url,
             apiKey: inlineApiKey,
             oauth: null,
+            worktree: null,
             lastProbe: null,
             lastFailure: null,
           }
@@ -454,7 +455,7 @@ export async function writeOAuthProfile(
     ]);
     const updated: ProfileRecord =
       existing === null
-        ? { name, url, apiKey: null, oauth, lastProbe: null, lastFailure: null }
+        ? { name, url, apiKey: null, oauth, worktree: null, lastProbe: null, lastFailure: null }
         : { ...existing, url, apiKey: null, oauth };
     await upsertRecord(file, name, updated);
     return onFile
@@ -487,6 +488,17 @@ export async function writeProbeResult(
     );
     await writeProfilesFile({ ...file, profiles });
     return probe;
+  });
+}
+
+export async function writeProfileWorktree(name: string, worktree: string | null): Promise<void> {
+  await exclusively(async () => {
+    const file = await readProfilesFile();
+    const existing = findRecord(file, name);
+    if (existing === null) {
+      return;
+    }
+    await upsertRecord(file, name, { ...existing, worktree });
   });
 }
 

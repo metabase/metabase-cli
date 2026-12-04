@@ -9,7 +9,7 @@ import {
   type TableListFilter,
   TableVisibilityType,
 } from "@metabase/client/domain/table";
-import { featureAvailability } from "@metabase/client/version/features";
+import { type FeatureName, featureAvailability } from "@metabase/client/version/features";
 import { tableView } from "../../output/views/table";
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
@@ -21,6 +21,8 @@ import { defineMetabaseCommand } from "../runtime";
 
 export const TableListEnvelope = listEnvelopeSchema(TableCompact);
 
+const VISIBILITY_TYPE_FEATURE = "tableVisibilityType" satisfies FeatureName;
+
 function filterNeeds(filter: TableListFilter): string {
   const feature = TABLE_LIST_FILTER_FEATURES[filter];
   return `needs \`${feature}\` (${featureAvailability(feature)})`;
@@ -28,7 +30,7 @@ function filterNeeds(filter: TableListFilter): string {
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List tables, optionally filtered" },
-  docs: "Returns a flat, compact list without fields. When you know the schema, start with `mb db schema-tables <db-id> <schema>` instead. `--db-id` filters on the client, and the server applies the other filters. A boolean filter that needs a feature is refused before the request (exit 2) on a server without it. A `--data-layer` value is sent as it is. When the server refuses a value because it lacks the feature, the error says so.",
+  docs: `Returns a flat, compact list without fields. When you know the schema, start with \`mb db schema-tables <db-id> <schema>\` instead. \`--db-id\` filters on the client, and so does \`--data-layer\` on a server with \`${VISIBILITY_TYPE_FEATURE}\` (${featureAvailability(VISIBILITY_TYPE_FEATURE)}), which would filter on the layer it stores and miss a table hidden through \`visibility_type\`. The server applies the other filters. A boolean filter that needs a feature is refused before the request (exit 2) on a server without it. So are \`--visibility-type\` on a server without \`${VISIBILITY_TYPE_FEATURE}\` and, where \`--data-layer\` filters on the client, a layer name the server doesn't use.`,
   requires: ["table.list"],
   args: {
     ...outputFlags,
@@ -43,11 +45,11 @@ export default defineMetabaseCommand({
     },
     "visibility-type": {
       type: "string",
-      description: `Only tables with this visibility: ${TableVisibilityType.options.join("|")}`,
+      description: `Only tables hidden this way, on Metabase 65 and older (from 66, --data-layer hidden): ${TableVisibilityType.options.join("|")}`,
     },
     "data-layer": {
       type: "string",
-      description: `Only tables in this data layer: ${TableDataLayerTier.options.join("|")}; a server without \`${DATA_LAYER_TIER_GATE.feature}\` (${featureAvailability(DATA_LAYER_TIER_GATE.feature)}) names them ${TableDataLayerMedallion.options.join("|")}`,
+      description: `Only tables whose data_layer reads as this layer: ${TableDataLayerTier.options.join("|")}; a server without \`${DATA_LAYER_TIER_GATE.feature}\` (${featureAvailability(DATA_LAYER_TIER_GATE.feature)}) names them ${TableDataLayerMedallion.options.join("|")}`,
     },
     "data-source": {
       type: "string",
@@ -70,7 +72,7 @@ export default defineMetabaseCommand({
     },
     "can-write": {
       type: "boolean",
-      description: `Only tables whose metadata you can edit; ${filterNeeds("can-write")}`,
+      description: `Only tables whose data model you can edit; ${filterNeeds("can-write")}`,
     },
     "include-transform-targets": {
       type: "boolean",

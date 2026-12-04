@@ -10,13 +10,20 @@ import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorMessage } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
-import { requireServer } from "./server-gate";
+import { requireServer, requireServerWithout, serverHas } from "./server-gate";
 
 const LIBRARY_UNAVAILABLE = requireServer("library › with the library feature", ["library"]);
 const REMOTE_SYNC_UNAVAILABLE = requireServer(
   "library › with the library and remote_sync features",
   ["remoteSync"],
 );
+// A Library created synced is in git-sync scope from the start, so there is no hint to give.
+const LIBRARY_SYNCED_ON_CREATE = requireServerWithout(
+  "library › with the library and remote_sync features",
+  ["libraryCreatedSynced"],
+);
+const SCOPE_HINT_UNAVAILABLE =
+  LIBRARY_UNAVAILABLE ?? REMOTE_SYNC_UNAVAILABLE ?? LIBRARY_SYNCED_ON_CREATE;
 
 const SYNC_SCOPE_HINT_MARKER = "is not marked for git-sync";
 
@@ -38,20 +45,22 @@ function childrenByName(library: Library): LibraryChild[] {
     .toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
+const LIBRARY_CREATED_SYNCED = serverHas("libraryCreatedSynced");
+
 const LIBRARY_CHILDREN = [
   {
     id: SEEDED.libraryDataCollectionId,
     name: "Data",
     description: null,
     type: "library-data",
-    is_remote_synced: false,
+    is_remote_synced: LIBRARY_CREATED_SYNCED,
   },
   {
     id: expect.any(Number),
     name: "Metrics",
     description: null,
     type: "library-metrics",
-    is_remote_synced: false,
+    is_remote_synced: LIBRARY_CREATED_SYNCED,
   },
 ];
 
@@ -230,7 +239,7 @@ describe("library e2e", () => {
     });
   });
 
-  describe.skipIf(LIBRARY_UNAVAILABLE !== null || REMOTE_SYNC_UNAVAILABLE !== null)(
+  describe.skipIf(SCOPE_HINT_UNAVAILABLE !== null)(
     "with the library and remote_sync features",
     () => {
       it("publish warns on stderr when the Library is outside the git-sync scope and a remote is configured", async () => {

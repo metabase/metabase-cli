@@ -19,7 +19,7 @@ export default defineMetabaseCommand({
     description: "Rename, describe, move, trash, or restore a collection by id (partial)",
   },
   details:
-    "Patches only what you send: `--name`, `--description` or `--clear-description`, `--parent-id` (`root` moves it to the top level), `--archived true|false`, or a JSON body with any of `name`, `description`, `parent_id`, `authority_level`, `archived`. The server reads an absent `archived` as false, so when the patch leaves it out the CLI reads the collection first and sends its current state: an archived collection stays archived unless you pass `--archived false`. The server ignores `parent_id` in a request that trashes a collection, so moving and trashing a live collection together is sent as the move and then the trash. A collection enters the Trash only by being trashed, so a `--parent-id` that names the Trash (looked up with one more request whenever `--parent-id` is a collection id) is read as the trash alone with `--archived true` and refused otherwise. Setting `authority_level` needs admin and the Official Collections feature. Takes the integer id only; `root`, `trash`, and entity ids are refused.",
+    "Patches only what you send: `--name`, `--description` or `--clear-description`, `--parent-id` (`root` moves it to the top level), `--archived true|false`, or a JSON body with any of `name`, `description`, `parent_id`, `authority_level`, `archived`. A patch that leaves `archived` out keeps the collection's stored state on every server: Metabase 65 and older read an absent `archived` as false, so there the collection is read first and its current state sent, while 66 keeps it itself. An archived collection stays archived unless you pass `--archived false`. The server ignores `parent_id` in a request that trashes a collection, so moving and trashing a live collection together is sent as the move and then the trash. A collection enters the Trash only by being trashed, so a `--parent-id` that names the Trash (looked up with one more request whenever `--parent-id` is a collection id) is read as the trash alone with `--archived true` and refused otherwise. Setting `authority_level` needs admin and the Official Collections feature. Takes the integer id only; `root`, `trash`, and entity ids are refused.",
   docs: "If the trash fails after the move, the error says the collection moved but isn't in the Trash. Flags and a body can't be combined (exit 2). In a body, `description: null` clears the description and `parent_id: null` moves the collection to the top level.",
   requires: ["collection.get", "collection.update", "collection.archive"],
   args: {
@@ -55,25 +55,18 @@ export default defineMetabaseCommand({
         ctx,
       );
     };
-    // The server reads an absent `archived` as false, and when `archived` turns true it trashes the
-    // collection without reading `parent_id`. So a patch that leaves `archived` out carries the
-    // stored value, and one that trashes and moves a live collection to another parent is sent as
-    // the move and then the trash.
+    // When `archived` turns true the server trashes the collection without reading `parent_id`, so a
+    // patch that trashes and moves a live collection to another parent is sent as the move and then
+    // the trash.
     const trashesAndMoves = patch.archived === true && patch.parent_id !== undefined;
-    if (patch.archived !== undefined && !trashesAndMoves) {
+    if (!trashesAndMoves) {
       render(await client.collection.update(id, patch));
       return;
     }
     const stored = await client.collection.get(id);
-    const storedIsArchived = storedArchived(stored);
     const staysUnderParent = stored.parent_id === patch.parent_id;
-    if (patch.archived === undefined || storedIsArchived || staysUnderParent) {
-      render(
-        await client.collection.update(id, {
-          ...patch,
-          archived: patch.archived ?? storedIsArchived,
-        }),
-      );
+    if (storedArchived(stored) || staysUnderParent) {
+      render(await client.collection.update(id, patch));
       return;
     }
     await client.collection.update(id, { ...patch, archived: false });

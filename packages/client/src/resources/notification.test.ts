@@ -5,6 +5,7 @@ import { Notification } from "../domain/notification";
 import { ConfigError } from "../errors";
 import type { ClientCredentials } from "../http/transport";
 import { captureFetch, jsonResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
+import { createServerProfile } from "../version/profile";
 
 import { assertCardAlert, mergeAlertUpdate } from "./notification";
 
@@ -61,6 +62,14 @@ function clientOver(responses: Array<Response>) {
   });
   return { mb, capture };
 }
+
+const SERVER_WITHOUT_SEND_OUTCOME = createServerProfile({
+  edition: "oss",
+  version: { kind: "release", tag: "v0.65.0", major: 65, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: null,
+});
 
 describe("notification resource wire requests", () => {
   it("scopes the listing to the card payload type", async () => {
@@ -182,7 +191,12 @@ describe("notification resource wire requests", () => {
   });
 
   it("checks the alert is a card alert before sending it off-schedule", async () => {
-    const { mb, capture } = clientOver([jsonResponse(STORED), new Response(null, { status: 204 })]);
+    const capture = captureFetch([jsonResponse(STORED), new Response(null, { status: 204 })]);
+    const mb = createClient(CREDENTIALS, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: capture.fetch,
+      server: SERVER_WITHOUT_SEND_OUTCOME,
+    });
 
     await mb.notification.send(9);
 

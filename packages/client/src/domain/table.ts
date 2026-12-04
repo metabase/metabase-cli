@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { Features } from "../version/features";
 import { gateInput } from "../version/input-gate-registry";
 import type { FeatureName } from "../version/features";
 import type { InputGate } from "../version/input-gates";
@@ -49,7 +50,8 @@ export const Table = z
     db_id: z.number().int(),
     schema: z.string().nullable(),
     entity_type: TableEntityType.nullable(),
-    visibility_type: TableVisibilityType.nullable().optional(),
+    // Whether the table is hidden, and where a visible one sits. `null` only on Metabase 58, after a
+    // write cleared it.
     data_layer: TableDataLayer.nullable(),
     // The database's own estimate as its last sync read it, `null` where the engine keeps none or
     // had none yet.
@@ -60,15 +62,65 @@ export const Table = z
   .loose();
 export type Table = z.infer<typeof Table>;
 
-// Metabase before 66 also sends `is_published` and `collection_id` on every table. 66 keeps neither
-// and sends a published table's `collection` instead, on the endpoints that hydrate one, so the two
-// are dropped wherever a server sends them and a table reads as the newest server answers it.
-// `collection` is left as each server sends it.
-export function withoutPublicationFlags<T extends Table>(table: T): T {
+// Metabase before 66 also sends `is_published` and `collection_id` on every table, and from 59
+// `transform_id`. 66 keeps none of them: it sends a published table's `collection` instead, on the
+// endpoints that hydrate one, and the table listing hydrates a transform target's `transform` where
+// transforms are enabled. So the three are dropped wherever a server sends them and
+// a table reads as the newest server answers it. `collection` and `transform` are left as each
+// server sends them.
+export function withoutPublicationAndTransformKeys<T extends Table>(table: T): T {
   const answered = { ...table };
   delete answered["is_published"];
   delete answered["collection_id"];
+  delete answered["transform_id"];
   return answered;
+}
+
+// Metabase before 66 says a table is hidden through `visibility_type` (`hidden`, `technical` or
+// `cruft`) and keeps `data_layer` in step only when an update writes one of the two, so a table sync
+// hid on creation carries a visible layer. 66 drops `visibility_type` and its upgrade makes
+// `data_layer` agree with it, so the layer is read here as that upgrade writes it and a table reads
+// the same before and after it: the three kinds of hidden become the one hidden layer. That merges
+// three wire states into one on purpose, since it is the state the upgrade leaves the table in.
+const TableVisibilityWireV58 = z.object({ visibility_type: TableVisibilityType.nullable() });
+
+// A visible table whose layer says hidden, or says nothing, is `internal` after the upgrade.
+function tierLayer(
+  visibility: TableVisibilityType | null,
+  layer: TableDataLayer | null,
+): TableDataLayer {
+  if (visibility !== null) {
+    return "hidden";
+  }
+  return layer === null || layer === "hidden" ? "internal" : layer;
+}
+
+// Metabase 58 hides a table in the `copper` layer and has no layer a visible table falls back to.
+function medallionLayer(
+  visibility: TableVisibilityType | null,
+  layer: TableDataLayer | null,
+): TableDataLayer | null {
+  return visibility === null ? layer : "copper";
+}
+
+/**
+ * Reads `table`, a schema of a table, as Metabase 66 answers it from a server with `features`:
+ * `data_layer` alone says whether the table is hidden, and the table carries no `visibility_type`,
+ * `is_published` or `collection_id`.
+ */
+export function tableSchema<T extends Table>(
+  table: z.ZodType<T>,
+  features: Features,
+): z.ZodType<T> {
+  if (!features.tableVisibilityType) {
+    return table.transform(withoutPublicationAndTransformKeys);
+  }
+  const readLayer = features.tableDataLayerTiers ? tierLayer : medallionLayer;
+  return z.intersection(TableVisibilityWireV58, table).transform((wire) => {
+    const answered: T = { ...wire, data_layer: readLayer(wire.visibility_type, wire.data_layer) };
+    delete answered["visibility_type"];
+    return withoutPublicationAndTransformKeys(answered);
+  });
 }
 
 // The database a single table's metadata read carries. Named apart from `Database` because a
@@ -102,7 +154,7 @@ export const TableCompact = Table.pick({
   db_id: true,
   schema: true,
   entity_type: true,
-  visibility_type: true,
+  data_layer: true,
   active: true,
 })
   .strip()
@@ -145,6 +197,13 @@ export const DATA_LAYER_MEDALLION_GATE: InputGate = {
   when: { kind: "values", values: TableDataLayerMedallion.options },
 };
 
+// A server without the feature keeps every table in a layer and answers a `null` with a 400.
+export const DATA_LAYER_WITHDRAWAL_GATE: InputGate = {
+  feature: "tableDataLayerWithdrawal",
+  effect: "needs",
+  when: { kind: "values", values: [null] },
+};
+
 // A measure or segment create: a server holding the feature reads the table off the definition and
 // its closed body drops `table_id`; one without it requires the key, so every server is sent it.
 export const TABLE_FROM_DEFINITION_GATE: InputGate = {
@@ -153,18 +212,17 @@ export const TABLE_FROM_DEFINITION_GATE: InputGate = {
   when: { kind: "present" },
 };
 
-export const DATA_AUTHORITY_WITHDRAWAL_GATE: InputGate = {
-  feature: "tableUserValueWithdrawal",
+// A server without the feature drops `visibility_type` from an update unread and answers as if it
+// had hidden or shown the table.
+export const VISIBILITY_TYPE_GATE: InputGate = {
+  feature: "tableVisibilityType",
   effect: "needs",
-  when: { kind: "values", values: [null] },
+  when: { kind: "present" },
 };
 
-// `null` withdraws a user's value, which only a server that records user edits apart from the
-// table can do: the table's own column is NOT NULL.
-const TableDataAuthorityInput = gateInput(
-  TableDataAuthority.nullable().optional(),
-  DATA_AUTHORITY_WITHDRAWAL_GATE,
-);
+// No `null`: a server that writes it into the table's NOT NULL column fails with a bare 500, and
+// the rest answer it with a 400.
+const TableDataAuthorityInput = TableDataAuthority.optional();
 
 export const TableDataSource = z.enum([
   "unknown",
@@ -182,7 +240,7 @@ export const TableUpdateInput = z
   .object({
     display_name: z.string().min(1).optional(),
     entity_type: TableEntityType.optional(),
-    visibility_type: TableVisibilityType.nullable().optional(),
+    visibility_type: gateInput(TableVisibilityType.nullable().optional(), VISIBILITY_TYPE_GATE),
     description: z.string().nullable().optional(),
     caveats: z.string().nullable().optional(),
     points_of_interest: z.string().nullable().optional(),
@@ -194,6 +252,7 @@ export const TableUpdateInput = z
       TableDataLayer.nullable().optional(),
       DATA_LAYER_TIER_GATE,
       DATA_LAYER_MEDALLION_GATE,
+      DATA_LAYER_WITHDRAWAL_GATE,
     ),
     owner_email: z.string().nullable().optional(),
     owner_user_id: z.number().int().nullable().optional(),
@@ -227,7 +286,7 @@ export type TableSelectors = z.infer<typeof TableSelectors>;
 export const TableBulkEditFields = z.object({
   data_authority: TableDataAuthorityInput,
   data_source: TableDataSource.nullable().optional(),
-  data_layer: TableDataLayerTier.nullable().optional(),
+  data_layer: gateInput(TableDataLayerTier.nullable().optional(), DATA_LAYER_WITHDRAWAL_GATE),
   entity_type: TableEntityType.nullable().optional(),
   owner_email: z.string().nullable().optional(),
   owner_user_id: z.number().int().positive().nullable().optional(),
@@ -263,7 +322,7 @@ export type TableBulkEditResult = z.infer<typeof TableBulkEditResult>;
 
 // A field whose `fk_target_field_id` points into this table, the table's own fields included. Both
 // ends arrive with their `table` hydrated.
-const TableForeignKeyEnd = Field.extend({ table: Table.transform(withoutPublicationFlags) });
+const TableForeignKeyEnd = Field.extend({ table: Table });
 
 export const TableForeignKey = z
   .object({
@@ -275,6 +334,11 @@ export const TableForeignKey = z
   })
   .loose();
 export type TableForeignKey = z.infer<typeof TableForeignKey>;
+
+export function tableForeignKeySchema(features: Features): z.ZodType<TableForeignKey> {
+  const end = TableForeignKeyEnd.extend({ table: tableSchema(Table, features) });
+  return TableForeignKey.extend({ origin: end, destination: end });
+}
 
 // The destination table is the one asked about, so only the origin keeps its table.
 const TableForeignKeyOriginCompact = FieldCompact.extend({

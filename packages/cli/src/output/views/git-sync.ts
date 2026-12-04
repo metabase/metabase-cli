@@ -51,7 +51,8 @@ export const syncRemoteChangesView: ResourceView<SyncRemoteChanges> = {
 export const syncBranchCreatedView: ResourceView<SyncBranchCreated> = {
   compactPick: SyncBranchCreated,
   tableColumns: [
-    { key: "status", label: "Status" },
+    { key: "branch", label: "Branch" },
+    { key: "tracked", label: "Tracked" },
     { key: "message", label: "Message" },
   ],
 };
@@ -97,7 +98,7 @@ export const syncExportPreflightView: ResourceView<SyncExportPreflight> = {
 
 function preflightHeadline(branch: string, result: SyncExportPreflight): string {
   if (result.reason === "history-rewritten") {
-    return `Branch ${branch}: the remote history was rewritten, so no merge base exists; only a force push can export.`;
+    return `Branch ${branch}: the remote history was rewritten, so no merge base exists.`;
   }
   if (!result.has_changes) {
     return `Branch ${branch}: the remote has not moved past the last sync (on some servers a task that ended in conflict counts as one), or nothing has been synced yet; an export applies as-is.`;

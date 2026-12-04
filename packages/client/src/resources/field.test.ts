@@ -180,12 +180,12 @@ describe("field resource wire requests", () => {
   it("records on the update's data_sensitivity the gate it is refused by, and none on an ungated field", () => {
     expect({
       data_sensitivity: inputGatesOf(FieldUpdateInput.shape.data_sensitivity),
-      display_name: inputGatesOf(FieldUpdateInput.shape.display_name),
+      description: inputGatesOf(FieldUpdateInput.shape.description),
     }).toEqual({
       data_sensitivity: [
         { feature: "fieldDataSensitivity", effect: "needs", when: { kind: "present" } },
       ],
-      display_name: null,
+      description: null,
     });
   });
 

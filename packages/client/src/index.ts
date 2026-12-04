@@ -20,6 +20,7 @@ export type {
   SkippedPreflight,
   TransportOptions,
   TransportRequestOptions,
+  WorktreeChoice,
 } from "./http/transport";
 export type { ListResult } from "./list";
 
@@ -608,3 +609,9 @@ export {
   WorkspaceDatabaseStatus,
 } from "./domain/workspace";
 export { WorkspaceInstance, WorkspaceInstanceCompact } from "./domain/workspace-instance";
+export {
+  Worktree,
+  WorktreeCheckoutInput,
+  WorktreeCompact,
+  WorktreeCreateInput,
+} from "./domain/worktree";

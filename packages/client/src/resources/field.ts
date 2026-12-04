@@ -2,9 +2,11 @@ import { z } from "zod";
 
 import {
   DATA_SENSITIVITY_GATE,
+  FIELD_VALUE_WITHDRAWAL_GATE,
+  NFC_PATH_GATE,
   type FieldDataSensitivity,
+  Field,
   type FieldDetail,
-  fieldDetailSchema,
   type FieldRemappedValue,
   fieldRemappedValueSchema,
   FieldSearchMatches,
@@ -13,9 +15,11 @@ import {
   FieldValues,
   FieldWithDataSensitivity,
 } from "../domain/field";
+import { Table, tableSchema } from "../domain/table";
 import type { RequestOptions, Transport } from "../http/transport";
-import { gateTriggered } from "../version/input-gates";
-import { explainer } from "../version/refusal";
+import type { FeatureName, Features } from "../version/features";
+import { gateTriggered, type InputGate } from "../version/input-gates";
+import { explainer, type ParameterRequirement } from "../version/refusal";
 
 import { fetchOptionalParsed } from "./optional-parsed";
 
@@ -48,9 +52,43 @@ export interface FieldSetDataSensitivityParams {
   data_sensitivity: FieldDataSensitivity | null;
 }
 
+const WITHDRAWABLE_FIELDS = [
+  "display_name",
+  "visibility_type",
+  "has_field_values",
+] as const satisfies ReadonlyArray<keyof FieldUpdateInput>;
+
+// A server past `fieldUserValueWithdrawal` answers a `null` for one of these with a 400 naming the
+// field.
+function withdrawalFeatures(params: FieldUpdateInput): ParameterRequirement[] {
+  const fields = WITHDRAWABLE_FIELDS.filter((field) =>
+    gateTriggered(FIELD_VALUE_WITHDRAWAL_GATE, params[field]),
+  );
+  return fields.length === 0 ? [] : [{ feature: FIELD_VALUE_WITHDRAWAL_GATE.feature, fields }];
+}
+
+// What `GET` and `PUT /api/field/{id}` answer on a server with `features`: a field labelling data
+// sensitivity where the server has the column. The read hydrates the field's `table`, which reads
+// as a table does everywhere else; the update answers without it.
+function fieldDetailSchema(features: Features): z.ZodType<FieldDetail> {
+  const table = { table: tableSchema(Table, features).optional() };
+  return features.fieldDataSensitivity
+    ? FieldWithDataSensitivity.extend(table)
+    : Field.extend(table);
+}
+
+// The features of the update fields a server without them drops unread.
+function droppedFieldFeatures(params: FieldUpdateInput): FeatureName[] {
+  const gated: ReadonlyArray<readonly [InputGate, unknown]> = [
+    [DATA_SENSITIVITY_GATE, params.data_sensitivity],
+    [NFC_PATH_GATE, params.nfc_path],
+  ];
+  return gated.filter(([gate, value]) => gateTriggered(gate, value)).map(([gate]) => gate.feature);
+}
+
 // Every path parameter here is a numeric id, so no fragment needs `encodeURIComponent`.
 export function fieldResource(transport: Transport) {
-  const { refuse } = explainer(transport, "field");
+  const { explain, refuse } = explainer(transport, "field");
 
   /**
    * Get one field by id. A server that labels data sensitivity answers `data_sensitivity`, `null`
@@ -65,19 +103,15 @@ export function fieldResource(transport: Transport) {
    * Update a field by id, patching only the fields the body carries. A `data_sensitivity` label is
    * a person's call the server's classifier never overwrites, and `null` withdraws it so the
    * classifier's own applies again; a server without the column would drop the key silently, so
-   * the label is refused there before the wire. Answers the field the way `get` does.
+   * the label is refused there before the wire, as is an `nfc_path` on a server that lets only
+   * sync set it. Answers the field the way `get` does.
    */
   async function update(
     id: number,
     params: FieldUpdateInput,
     options: RequestOptions = {},
   ): Promise<FieldDetail> {
-    await transport.requireFeatures(
-      gateTriggered(DATA_SENSITIVITY_GATE, params.data_sensitivity)
-        ? [DATA_SENSITIVITY_GATE.feature]
-        : [],
-      options,
-    );
+    await transport.requireFeatures(droppedFieldFeatures(params), options);
     const { features } = await transport.server(options);
     return transport.requestParsed(fieldDetailSchema(features), `/api/field/${id}`, {
       ...options,
@@ -161,7 +195,7 @@ export function fieldResource(transport: Transport) {
 
   return {
     get,
-    update,
+    update: explain("update", update, (_id, params) => withdrawalFeatures(params)),
     // A server without the column drops `data_sensitivity` from the update and answers the field
     // as if the label had never been sent.
     setDataSensitivity: refuse("setDataSensitivity", setDataSensitivity),
