@@ -53,7 +53,7 @@ const JSON_REQUEST_HEADERS = {
   "x-api-key": "mb_wire_test_key",
 };
 
-const TEST_URL = "https://mb.example.com/metabase/api/action/test";
+const TEST_URL = "https://mb.example.com/metabase/api/ee/http-action/test";
 
 const DRAFT = {
   type: "http_action_provider",

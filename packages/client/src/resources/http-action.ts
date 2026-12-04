@@ -19,7 +19,7 @@ export function httpActionResource(transport: Transport) {
     params: HttpActionTestInput,
     options: RequestOptions = {},
   ): Promise<HttpActionTestRun> {
-    return transport.requestParsed(HttpActionTestRun, "/api/action/test", {
+    return transport.requestParsed(HttpActionTestRun, "/api/ee/http-action/test", {
       timeoutMs: TEST_TIMEOUT_MS,
       ...options,
       method: "POST",

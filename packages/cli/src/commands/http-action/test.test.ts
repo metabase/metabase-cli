@@ -38,7 +38,7 @@ vi.mock("@napi-rs/keyring", async () => {
 const { default: testCommand } = await import("./test");
 
 const SERVER_URL = "http://mb.example.com";
-const TEST_URL = `${SERVER_URL}/api/action/test`;
+const TEST_URL = `${SERVER_URL}/api/ee/http-action/test`;
 const TRANSLATE_URL = `${SERVER_URL}/api/eid-translation/translate`;
 const ENTITY_ID = "-mJAo3dF7QOuWqYl7gmXW";
 
