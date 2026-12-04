@@ -255,6 +255,7 @@ const SyncRowV66 = z.object({
   model: InCollectionV66,
   card: InCollectionV66,
   transform: InCollectionV66,
+  segment: z.object({ table: NamedInCollectionV66 }).nullable().optional(),
   table: NamedInCollectionV66,
   segment: z.object({ table: NamedInCollectionV66 }).nullable().optional(),
   field: z

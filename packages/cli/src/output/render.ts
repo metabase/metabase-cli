@@ -6,7 +6,14 @@ import type { ColumnDef, ResourceView } from "./view";
 import { type CapFit, capListEnvelope, fitWithinCap } from "./cap";
 import { itemOversizeMessage, listTruncationNotice, warn } from "./notice";
 import { applyProjection, isPlainObject, pickPath, projectForList } from "./projection";
-import { formatCell, formatScalar, printable, renderRows, renderTable } from "./table";
+import {
+  escapeRunnerCommands,
+  formatCell,
+  formatScalar,
+  printable,
+  renderRows,
+  renderTable,
+} from "./table";
 import type { ListEnvelope, RenderOptions } from "./types";
 
 export { formatScalar } from "./table";
@@ -53,7 +60,7 @@ export function lineWriter(stream: Writable): (line: string) => void {
 // One compact JSON value per line, whatever the terminal, so a stream stays line-parseable.
 export function jsonLineWriter(stream: Writable): (value: unknown) => void {
   const writeLine = lineWriter(stream);
-  return (value) => writeLine(serializeJson(value, false));
+  return (value) => writeLine(escapeRunnerCommands(serializeJson(value, false)));
 }
 
 export function writeText(text: string): void {
