@@ -6,7 +6,11 @@ import { z } from "zod";
 
 import { Card } from "@metabase/client/domain/card";
 import { DataAction } from "@metabase/client/domain/data-action";
-import { DataTestCompact, DataTestRunResult } from "@metabase/client/domain/data-test";
+import {
+  DataTestCompact,
+  DataTestRunResult,
+  type DataTestType,
+} from "@metabase/client/domain/data-test";
 import { Measure } from "@metabase/client/domain/measure";
 import { Segment } from "@metabase/client/domain/segment";
 import type { TransformCreateInput } from "@metabase/client/domain/transform";
@@ -421,7 +425,7 @@ interface TestBody {
 }
 
 interface SyncedEntity {
-  type: "transform" | "card" | "segment" | "measure" | "action";
+  type: DataTestType;
   model: "Transform" | "Card" | "Segment" | "Measure" | "Action";
   noun: "transform" | "card" | "segment" | "measure" | "data-action";
   schema: z.ZodType<Pick<Card | Segment | Measure | DataAction, "id" | "entity_id">>;

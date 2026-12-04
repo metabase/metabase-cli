@@ -80,12 +80,22 @@ export function escapeRunnerCommands(text: string): string {
 // that holds one could forge, hide or reorder lines; each control character prints as a `\uXXXX`
 // escape. A bare scalar keeps its own characters, so a multi-line value still composes in a shell.
 export function printable(text: string): string {
+  return escapeRunnerCommands(escapeEach(text, isControl));
+}
+
+// JSON.stringify escapes only the C0 characters; the other controls take JSON's own escape here, so
+// the JSON still parses to the text it held.
+export function escapeJsonForTerminal(json: string): string {
+  return escapeRunnerCommands(escapeEach(json, (code) => code > C0_END && isControl(code)));
+}
+
+function escapeEach(text: string, escapes: (code: number) => boolean): string {
   let out = "";
   for (const character of text) {
     const code = character.charCodeAt(0);
-    out += isControl(code) ? `\\u${code.toString(16).padStart(4, "0")}` : character;
+    out += escapes(code) ? `\\u${code.toString(16).padStart(4, "0")}` : character;
   }
-  return escapeRunnerCommands(out);
+  return out;
 }
 
 export function formatScalar(value: unknown): string {

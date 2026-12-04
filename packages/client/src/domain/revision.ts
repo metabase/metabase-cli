@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { DATA_TEST_TYPES } from "./data-test";
 import { gateInput } from "../version/input-gate-registry";
 import type { InputGate } from "../version/input-gates";
 
@@ -77,15 +78,13 @@ export type RevisionRow = z.infer<typeof RevisionRow>;
 export const REVISION_ENTITY_GATES: readonly InputGate[] = [
   { feature: "measures", effect: "needs", when: { kind: "values", values: ["measure"] } },
   { feature: "transforms", effect: "needs", when: { kind: "values", values: ["transform"] } },
-  { feature: "actionTests", effect: "needs", when: { kind: "values", values: ["action-test"] } },
-  { feature: "cardTests", effect: "needs", when: { kind: "values", values: ["card-test"] } },
-  { feature: "measureTests", effect: "needs", when: { kind: "values", values: ["measure-test"] } },
-  { feature: "segmentTests", effect: "needs", when: { kind: "values", values: ["segment-test"] } },
-  {
-    feature: "transformTests",
-    effect: "needs",
-    when: { kind: "values", values: ["transform-test"] },
-  },
+  ...DATA_TEST_TYPES.map(
+    (type): InputGate => ({
+      feature: `${type}Tests`,
+      effect: "needs",
+      when: { kind: "values", values: [`${type}-test`] },
+    }),
+  ),
 ];
 
 export const RevisionRevertInput = z

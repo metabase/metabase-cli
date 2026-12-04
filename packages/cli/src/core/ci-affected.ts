@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { DataTestType } from "@metabase/client/domain/data-test";
+import { DATA_TEST_TYPES, type DataTestType } from "@metabase/client/domain/data-test";
 import { InternalError, ValidationError } from "@metabase/client/errors";
 import { isPlainObject } from "@metabase/client/predicates";
 
@@ -175,13 +175,17 @@ const ENTITY_MODELS: ReadonlyMap<string, Exclude<DataTestType, "transform">> = n
   ["Action", "action"],
 ]);
 
-const TEST_MODELS: ReadonlyMap<string, DataTestType> = new Map([
-  ["TransformTest", "transform"],
-  ["CardTest", "card"],
-  ["SegmentTest", "segment"],
-  ["MeasureTest", "measure"],
-  ["ActionTest", "action"],
-]);
+const SERDES_MODELS: Record<DataTestType, string> = {
+  transform: "Transform",
+  card: "Card",
+  segment: "Segment",
+  measure: "Measure",
+  action: "Action",
+};
+
+const TEST_MODELS: ReadonlyMap<string, DataTestType> = new Map(
+  DATA_TEST_TYPES.map((type) => [`${SERDES_MODELS[type]}Test`, type]),
+);
 const TestDocument = z.object({ expectations: z.array(z.unknown()).nullish() }).loose();
 const EntityReference = z.string().min(1);
 
@@ -304,11 +308,7 @@ export function affectedEntities(changes: readonly ClassifiedChange[]): Affected
 // entity's model alone finds them; only a model written with an escape (`\x54ransform`), which no
 // export writes, is missed. Every match is read, so the scan also reads the other content files that
 // mention the word. A POSIX extended pattern, for `git grep -E`.
-const TEST_MODEL_SUFFIX = "Test";
-
-export const TESTED_MODEL_PATTERN = [...TEST_MODELS.keys()]
-  .map((model) => model.slice(0, -TEST_MODEL_SUFFIX.length))
-  .join("|");
+export const TESTED_MODEL_PATTERN = DATA_TEST_TYPES.map((type) => SERDES_MODELS[type]).join("|");
 
 interface HeadEntities {
   byKey: Map<string, EntityFile>;

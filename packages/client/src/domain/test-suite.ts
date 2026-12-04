@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { DataTestRunResult, DataTestRunStatus } from "./data-test";
+import { DataTestRunResult, DataTestRunStatus, DataTestType } from "./data-test";
 
-export const TestSuiteTestType = z.enum(["transform", "card", "segment", "measure", "action"]);
+export const TestSuiteTestType = DataTestType;
 export type TestSuiteTestType = z.infer<typeof TestSuiteTestType>;
 
 // A stored member keeps whatever type it was written with, including one this client or the

@@ -98,8 +98,8 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 ## Measures
 
 - A measure is one aggregation with no breakout: its output is one value, and the plan is what that value is over each cast. Recompute it by hand from the fixtures.
-- One value hides offsetting errors, so give each condition its own small test: cast a row the aggregation takes, one it must leave out, and one with NULL in the aggregated column, and for a distinct count a repeated value.
-- Give the zero case a test: an input with no matching row, expecting 0 from a count and NULL from a sum.
+- One value hides offsetting errors, so give each kind of row a small test of its own: a row the aggregation takes; a row it must leave out; a row with NULL in the aggregated column; for a distinct count, a value repeated across rows.
+- Give the zero case two tests: an input with no row, and, for a `count-where` or `sum-where`, rows that all fail its condition. The two answer different values; the `data-test` skill gives each.
 - A relative date filter ("last 30 days") depends on the run's time: fix it with `now` and place the cast's dates on both sides of the window's edges.
 
 <!-- /requires -->

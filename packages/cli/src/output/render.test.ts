@@ -691,3 +691,51 @@ describe("jsonLineWriter", () => {
     expect(lines).toEqual(['{"seq":0}\n']);
   });
 });
+
+interface LineCapture {
+  stream: Writable;
+  lines: string[];
+}
+
+function lineCapture(): LineCapture {
+  const lines: string[] = [];
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, done) {
+      lines.push(chunk.toString("utf8"));
+      done();
+    },
+  });
+  return { stream, lines };
+}
+
+describe("JSON output of server and branch text", () => {
+  it("breaks a CI runner's command in a JSON list, as the streamed writer does", () => {
+    const item: Card = { id: 1, name: "##[warning]x", archived: false };
+    const { stream, lines } = lineCapture();
+    jsonLineWriter(stream)({ id: item.id, name: item.name });
+    expect(lines).toEqual(['{"id":1,"name":"##\\u005bwarning]x"}\n']);
+
+    renderList(windowList([item], FULL_RANGE), cardView, baseOpts);
+
+    expect(streams.stdout).toBe(
+      '{"returned":1,"offset":0,"total":1,"has_more":false,"next_offset":null,"data":[{"id":1,"name":"##\\u005bwarning]x"}]}\n',
+    );
+  });
+
+  it("escapes a bidi control in JSON, as the text form does", () => {
+    const item: Card = { id: 1, name: "a‮rev", archived: false };
+    const envelope = windowList([item], FULL_RANGE);
+    renderList(envelope, cardView, { ...baseOpts, format: "text" });
+    expect(streams.stdout).toContain("│ a\\u202erev │");
+    streams.stdout = "";
+    const { stream, lines } = lineCapture();
+
+    jsonLineWriter(stream)({ id: item.id, name: item.name });
+    renderList(envelope, cardView, baseOpts);
+
+    expect({ streamed: lines, list: streams.stdout }).toEqual({
+      streamed: ['{"id":1,"name":"a\\u202erev"}\n'],
+      list: '{"returned":1,"offset":0,"total":1,"has_more":false,"next_offset":null,"data":[{"id":1,"name":"a\\u202erev"}]}\n',
+    });
+  });
+});

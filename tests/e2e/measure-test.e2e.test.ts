@@ -9,10 +9,10 @@ import { MeasureCompact } from "@metabase/client/domain/measure";
 import { parseJson } from "@metabase/client/json";
 
 import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
-import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import { TestRunListEnvelope } from "../../packages/cli/src/commands/test/runs";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
-import { cliErrorMessage } from "./cli-error";
+import { cliErrorCategory, cliErrorMessage } from "./cli-error";
+import { EMPTY_TEST_LIST, entityTests, testListOf } from "./data-test-cli";
 import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import {
   ORDER_ID_INPUTS,
@@ -25,30 +25,8 @@ import {
 
 const skipReason = requireMeasureTests("test › measure tests");
 
-const EMPTY_LIST = {
-  data: [],
-  returned: 0,
-  offset: 0,
-  total: 0,
-  has_more: false,
-  next_offset: null,
-};
-
 function listOf(testId: number, measureId: number): object {
-  return {
-    ...EMPTY_LIST,
-    data: [
-      {
-        test_type: "measure",
-        id: testId,
-        target_id: measureId,
-        name: "counts only positive ids",
-        description: null,
-      },
-    ],
-    returned: 1,
-    total: 1,
-  };
+  return testListOf("measure", "counts only positive ids", testId, measureId);
 }
 
 describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
@@ -71,27 +49,22 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
     return parseJson(measure.stdout, MeasureCompact).id;
   }
 
-  async function createTest(measureId: number, body: object): Promise<RunCliResult> {
-    return mb(["test", "create", "--id", `measure:${measureId}`, "--json"], JSON.stringify(body));
+  async function archiveMeasure(measureId: number): Promise<void> {
+    const archived = await mb(["measure", "archive", String(measureId), "--json"]);
+    expect(archived.exitCode, archived.stderr).toBe(0);
   }
 
-  async function createMeasureTest(measureId: number): Promise<number> {
-    const test = await createTest(measureId, TWO_POSITIVE_IDS_TEST);
-    expect(test.exitCode, test.stderr).toBe(0);
-    return parseJson(test.stdout, DataTestCompact).id;
-  }
+  const tests = entityTests(mb, "measure");
 
-  async function listTests(measureId: number, flags: string[] = []): Promise<unknown> {
-    const list = await mb(["test", "list", "--id", `measure:${measureId}`, "--json", ...flags]);
-    expect(list.exitCode, list.stderr).toBe(0);
-    return parseJson(list.stdout, TestListEnvelope);
+  function createMeasureTest(measureId: number): Promise<number> {
+    return tests.createId(measureId, TWO_POSITIVE_IDS_TEST);
   }
 
   it("creates a measure test and lists it under its measure", async () => {
     const measureId = await createMeasure();
     const testId = await createMeasureTest(measureId);
 
-    expect(await listTests(measureId)).toEqual(listOf(testId, measureId));
+    expect(await tests.list(measureId)).toEqual(listOf(testId, measureId));
   });
 
   it("gets a measure test in full, with its inputs, its expectations and no run yet", async () => {
@@ -134,7 +107,7 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
     });
   });
 
-  it("runs a measure test on the one value its measure computes, and lists the run in the test's history", async () => {
+  it("runs a measure test on the one value its measure computes", async () => {
     const testId = await createMeasureTest(await createMeasure());
 
     const run = await mb(["test", "run", "--id", `measure-test:${testId}`, "--json"]);
@@ -150,6 +123,12 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
       "Positive id order count",
       "public.orders",
     ]);
+  });
+
+  it("lists a measure test's run in the test's history", async () => {
+    const testId = await createMeasureTest(await createMeasure());
+    const run = await mb(["test", "run", "--id", `measure-test:${testId}`, "--json"]);
+    expect(run.exitCode, run.stderr).toBe(0);
 
     const runs = await mb(["test", "runs", "--id", `measure-test:${testId}`, "--json"]);
 
@@ -197,6 +176,7 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
     const get = await mb(["test", "get", "--id", `measure-test:${testId}`, "--json"]);
 
     expect(get.exitCode).toBe(1);
+    expect(cliErrorCategory(get.stderr)).toBe("http");
     expect(cliErrorMessage(get.stderr)).toBe(`Not found: GET /api/ee/measure-test/${testId}.`);
   });
 
@@ -224,25 +204,32 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
   ])("refuses to create a measure test when %s, saving nothing", async (_case, body, message) => {
     const measureId = await createMeasure();
 
-    const create = await createTest(measureId, body);
+    const create = await tests.create(measureId, body);
 
     expect(create.exitCode).toBe(1);
+    expect(cliErrorCategory(create.stderr)).toBe("http");
     expect(cliErrorMessage(create.stderr)).toBe(message);
-    expect(await listTests(measureId)).toEqual(EMPTY_LIST);
+    expect(await tests.list(measureId)).toEqual(EMPTY_TEST_LIST);
   });
 
-  it("hides an archived measure's tests unless --include-archived, and refuses to run them", async () => {
+  it("hides an archived measure's tests unless --include-archived", async () => {
     const measureId = await createMeasure();
     const testId = await createMeasureTest(measureId);
-    const archived = await mb(["measure", "archive", String(measureId), "--json"]);
-    expect(archived.exitCode, archived.stderr).toBe(0);
+    await archiveMeasure(measureId);
 
-    expect(await listTests(measureId)).toEqual(EMPTY_LIST);
-    expect(await listTests(measureId, ["--include-archived"])).toEqual(listOf(testId, measureId));
+    expect(await tests.list(measureId)).toEqual(EMPTY_TEST_LIST);
+    expect(await tests.list(measureId, ["--include-archived"])).toEqual(listOf(testId, measureId));
+  });
+
+  it("refuses to run the test of an archived measure", async () => {
+    const measureId = await createMeasure();
+    const testId = await createMeasureTest(measureId);
+    await archiveMeasure(measureId);
 
     const run = await mb(["test", "run", "--id", `measure-test:${testId}`, "--json"]);
 
     expect(run.exitCode).toBe(1);
+    expect(cliErrorCategory(run.stderr)).toBe("http");
     expect(cliErrorMessage(run.stderr)).toBe("The measure is archived. Restore it to test it.");
   });
 });
