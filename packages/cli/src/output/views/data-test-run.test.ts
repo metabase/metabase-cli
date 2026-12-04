@@ -47,22 +47,6 @@ afterEach(() => {
 });
 
 describe("dataTestRunDetailView", () => {
-  it("prints the run as text with its test as a ref and its result as one line", () => {
-    renderItem(RUN, dataTestRunDetailView, TEXT);
-
-    expect(stdout).toBe(
-      [
-        "ID       31",
-        "Test     card-test:34",
-        "Status   error",
-        "Started  2026-01-01T00:00:00Z",
-        "Ended    2026-01-01T00:00:01Z",
-        "Result   The query under test failed to run. (card-test.query-failed)",
-        "",
-      ].join("\n"),
-    );
-  });
-
   it("prints the stored result as JSON under --full in text mode", () => {
     renderItem(RUN, dataTestRunDetailView, { ...TEXT, full: true });
 

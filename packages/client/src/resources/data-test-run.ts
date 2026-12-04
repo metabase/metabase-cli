@@ -51,9 +51,9 @@ export function dataTestRunResource(transport: Transport) {
   /**
    * Get one run with the result it stored: what each expectation found, or the refusal that ended
    * the run. The caller needs read access to the run's test, and the run of a deleted test is not
-   * found. An admin receives the result, and so does the user who started the run while they may
-   * still run its test and see every row of its database. Any other caller gets `result: null` and
-   * `can_read_result: false`, whether or not a result was stored.
+   * found. `can_read_result` is true for an admin, and for the user who started the run while they
+   * may still run its test and see every row of its database. `result` is null when
+   * `can_read_result` is false, and when the run has no stored result.
    */
   async function get(id: number, options: RequestOptions = {}): Promise<DataTestRunDetail> {
     return transport.requestParsed(DataTestRunDetail, `${DATA_TEST_RUN_PATH}/${id}`, options);

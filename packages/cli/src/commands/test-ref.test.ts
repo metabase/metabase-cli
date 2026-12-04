@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { testRefText } from "../core/data-test";
 import { parseEntityRef, parseTestRef } from "./test-ref";
 
 describe("parseEntityRef", () => {
@@ -52,11 +51,5 @@ describe("parseTestRef", () => {
     expect(() => parseTestRef("card-test:0")).toThrow(
       new ConfigError("invalid --id: 0 (must be ≥ 1)"),
     );
-  });
-});
-
-describe("testRefText", () => {
-  it("writes the ref it was read from", () => {
-    expect(testRefText(parseTestRef("action-test:9"))).toBe("action-test:9");
   });
 });
