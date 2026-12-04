@@ -29,7 +29,6 @@ import { NO_NEGATIVE_TOTALS_TEST, ORDER_TOTALS_CARD } from "./card-test-fixtures
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import {
   POSITIVE_ID_COUNT_MEASURE,
-  requireMeasureTests,
   TWO_POSITIVE_IDS_RESULT,
   TWO_POSITIVE_IDS_TEST,
 } from "./measure-test-fixtures";
@@ -643,7 +642,7 @@ describe.skipIf(segmentUnitSkipReason !== null)("ci e2e › unit stage › segme
   coversSyncedEntity(TESTED_SEGMENT, ONLY_POSITIVE_IDS_RESULT);
 });
 
-const measureUnitSkipReason = requireMeasureTests("ci › unit stage › measure tests");
+const measureUnitSkipReason = requireServer("ci › unit stage › measure tests", ["measureTests"]);
 
 describe.skipIf(measureUnitSkipReason !== null)("ci e2e › unit stage › measure tests", () => {
   const TESTED_MEASURE: SyncedEntity = {

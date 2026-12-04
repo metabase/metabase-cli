@@ -23,7 +23,7 @@ describe("test list command", () => {
     home.cleanup();
   });
 
-  it.each(["card", "measure", "action"])(
+  it.each(["card", "segment", "measure", "action"])(
     "lists the %s tests of archived entities on request",
     async (type) => {
       const capture = captureFetch([jsonResponse([])]);

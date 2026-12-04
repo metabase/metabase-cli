@@ -17,13 +17,13 @@ import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import {
   ORDER_ID_INPUTS,
   POSITIVE_ID_COUNT_MEASURE,
-  requireMeasureTests,
   TWO_POSITIVE_IDS,
   TWO_POSITIVE_IDS_RESULT,
   TWO_POSITIVE_IDS_TEST,
 } from "./measure-test-fixtures";
+import { requireServer } from "./server-gate";
 
-const skipReason = requireMeasureTests("test › measure tests");
+const skipReason = requireServer("test › measure tests", ["measureTests", "dataTestRuns"]);
 
 function listOf(testId: number, measureId: number): object {
   return testListOf("measure", "counts only positive ids", testId, measureId);

@@ -1,7 +1,6 @@
 import type { MeasureCreateInput } from "@metabase/client/domain/measure";
 
 import { SEEDED } from "./seed/seeded";
-import { requireRelease, requireServer } from "./server-gate";
 
 export const POSITIVE_ID_COUNT_MEASURE: MeasureCreateInput = {
   name: "Positive id order count",
@@ -52,8 +51,3 @@ export const TWO_POSITIVE_IDS_RESULT = {
   "cell-mismatches": [],
   truncated: 0,
 };
-
-// A head image counts as newer than every release, even one built before the measure test API.
-export function requireMeasureTests(lane: string): string | null {
-  return requireRelease(lane) ?? requireServer(lane, ["measureTests", "dataTestRuns"]);
-}
