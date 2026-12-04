@@ -243,19 +243,42 @@ export const DataTestCompact = z
   .strip();
 export type DataTestCompact = z.infer<typeof DataTestCompact>;
 
+// The server strips a nested key it does not declare without a word, so a body closes every level
+// the read schemas leave open.
+const DataTestTableWrite = DataTestTable.strict();
+const DataTestColumnWrite = DataTestColumn.strict();
+
+const DataTestInputWrite = z.discriminatedUnion("format", [
+  DataTestSqlInput.extend({ table: DataTestTableWrite }).strict(),
+  DataTestRowsInput.extend({
+    table: DataTestTableWrite,
+    columns: z.array(DataTestColumnWrite).min(1),
+  }).strict(),
+]);
+
+const DataTestExpectationWrite = z.discriminatedUnion("type", [
+  z.discriminatedUnion("format", [
+    DataTestEqualsSqlExpectation.strict(),
+    DataTestEqualsRowsExpectation.extend({
+      columns: z.array(DataTestColumnWrite).min(1),
+    }).strict(),
+  ]),
+  DataTestEmptyExpectation.strict(),
+]);
+
 /**
  * A test as a client writes it, without the entity it tests. `now` is the moment the entity reads as
  * the current time when a run compiles it, an ISO-8601 date-time with an offset; without it, the
- * entity reads the real clock. The server drops a key it does not declare, so the map is closed
- * here: a misspelt key is refused rather than lost.
+ * entity reads the real clock. The server drops a key it does not declare, at any level, so the map
+ * is closed here: a misspelt key is refused rather than lost.
  */
 export const DataTestDefinition = z
   .object({
     name: z.string().min(1),
     description: z.string().nullable().optional(),
-    now: z.string().min(1).nullable().optional(),
-    inputs: z.array(DataTestInput),
-    expectations: z.array(DataTestExpectation),
+    now: z.iso.datetime({ offset: true }).nullable().optional(),
+    inputs: z.array(DataTestInputWrite),
+    expectations: z.array(DataTestExpectationWrite),
   })
   .strict();
 
