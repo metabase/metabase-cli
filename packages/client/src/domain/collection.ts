@@ -47,17 +47,14 @@ export const COLLECTION_ITEM_FILTER_MODELS = [
   "measure",
   "pulse",
   "timeline",
+  "action",
   "no_models",
 ] as const;
 export const CollectionItemFilterModel = z.enum(COLLECTION_ITEM_FILTER_MODELS);
 export type CollectionItemFilterModel = z.infer<typeof CollectionItemFilterModel>;
 
-// `indexed-entity` and `action` are valid response models but not accepted as filter values.
-export const COLLECTION_ITEM_MODELS = [
-  ...COLLECTION_ITEM_FILTER_MODELS,
-  "indexed-entity",
-  "action",
-] as const;
+// `indexed-entity` is a valid response model but not accepted as a filter value.
+export const COLLECTION_ITEM_MODELS = [...COLLECTION_ITEM_FILTER_MODELS, "indexed-entity"] as const;
 export const CollectionItemModel = z.enum(COLLECTION_ITEM_MODELS);
 export type CollectionItemModel = z.infer<typeof CollectionItemModel>;
 
@@ -182,9 +179,10 @@ export const CollectionCreateInput = z
   .loose();
 export type CollectionCreateInput = z.infer<typeof CollectionCreateInput>;
 
-// The server drops a key it does not declare and reads an absent `archived` as false, so a
-// misspelt key would leave an empty patch that still restores an archived collection. The input
-// therefore names exactly the keys the server takes and refuses a patch that carries none.
+// The server drops a key it does not declare, and one with `collectionUpdateAbsentArchivedRestores`
+// reads an absent `archived` as false, so a misspelt key would leave an empty patch that still
+// restores an archived collection. The input therefore names exactly the keys the server takes and
+// refuses a patch that carries none.
 const CollectionUpdateFields = z
   .object({
     name: NonBlankText.optional(),

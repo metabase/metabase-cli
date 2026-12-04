@@ -20,6 +20,18 @@ export function testKind(type: DataTestType): TestKind {
 
 export const TEST_KINDS: readonly TestKind[] = DATA_TEST_TYPES.map(testKind);
 
+export const REF_SEPARATOR = ":";
+
+// The entity a test checks (`card:12`), or one of its tests (`card-test:34`).
+export interface DataTestRef {
+  type: DataTestType;
+  id: number;
+}
+
+export function testRefText(ref: DataTestRef): string {
+  return `${testKind(ref.type)}${REF_SEPARATOR}${ref.id}`;
+}
+
 const { transform, card, segment, measure, action } = DATA_TEST_SCHEMAS;
 export const AnyTest = z.union([transform, card, segment, measure, action]);
 export type AnyTest = z.infer<typeof AnyTest>;

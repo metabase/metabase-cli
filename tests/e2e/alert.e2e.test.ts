@@ -12,6 +12,7 @@ import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorMessage } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
+import { serverHas } from "./server-gate";
 
 const RECIPIENT = "team@example.com";
 const DAILY_AT_EIGHT = "0 0 8 * * ? *";
@@ -403,7 +404,11 @@ describe("alert e2e", () => {
     });
 
     expect(result.exitCode, result.stderr).toBe(0);
-    expect(parseJson(result.stdout, AlertSendResult)).toEqual({ id: created.id, sent: true });
+    expect(parseJson(result.stdout, AlertSendResult)).toEqual({
+      id: created.id,
+      status: serverHas("notificationSendOutcome") ? "sent" : null,
+      skip_reason: null,
+    });
   });
 
   it("send against a missing alert id surfaces a 404 HttpError", async () => {

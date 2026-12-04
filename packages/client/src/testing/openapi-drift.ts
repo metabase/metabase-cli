@@ -256,9 +256,10 @@ function componentAt(ref: string, schemas: OpenApiBodies["components"]["schemas"
   return component;
 }
 
-// Only a gate on the field's presence explains its absence from a server's body: a gate on some of
-// its values leaves the field itself on every server. A server without a field it `needs` does not
-// declare it, and neither does one that holds the feature a field is `droppedBy`.
+// Only a gate on the field's presence, or on every value but a `null` the server drops as it would the
+// absent field, explains its absence from a server's body: a gate on some of its values leaves the
+// field itself on every server. A server without a field it `needs` does not declare it, and neither
+// does one that holds the feature a field is `droppedBy`.
 function excusingFeature(
   field: z.core.$ZodType,
   serverHasFeature: (feature: FeatureName) => boolean,
@@ -267,10 +268,12 @@ function excusingFeature(
   if (gates === null) {
     return null;
   }
-  const excuse = gates.find(
-    (gate) => gate.when.kind === "present" && excuses(gate, serverHasFeature),
-  );
+  const excuse = gates.find((gate) => gatesPresence(gate) && excuses(gate, serverHasFeature));
   return excuse === undefined ? null : excuse.feature;
+}
+
+function gatesPresence(gate: InputGate): boolean {
+  return gate.when.kind === "present" || gate.when.kind === "nonNull";
 }
 
 function excuses(gate: InputGate, serverHasFeature: (feature: FeatureName) => boolean): boolean {

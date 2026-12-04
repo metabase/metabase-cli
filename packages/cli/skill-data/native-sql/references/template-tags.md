@@ -52,6 +52,12 @@ SQL: `{{min_total}}`, spliced literally — you write the operator (`total > {{m
 | `options`     | —   | filter options map (e.g. case sensitivity)                                          |
 | `alias`       | —   | set when the column comes from an aliased table in the SQL                          |
 
+<!-- requires: templateTagFieldId -->
+
+A saved field filter reads back with `"field-id": <id>` in place of `dimension`; a body carrying it is sent back as read.
+
+<!-- /requires -->
+
 SQL: bare — `WHERE {{status}}`. Never `WHERE status = {{status}}`.
 
 ### Snippet — `snippet`

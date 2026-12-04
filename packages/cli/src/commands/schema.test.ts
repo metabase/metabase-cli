@@ -204,7 +204,7 @@ describe("gate notes", () => {
 
   it("says the cached server reads a superseded value differently", async () => {
     expect(await inputNote(["table", "update"], serverAt(59), "data_layer")).toBe(
-      'needs tableDataLayerTiers (v59+) for "final", "internal", "hidden"; read differently under tableDataLayerTiers (v59+) for "gold", "silver", "bronze", "copper"; this server reads it differently',
+      'needs tableDataLayerTiers (v59+) for "final", "internal", "hidden"; read differently under tableDataLayerTiers (v59+) for "gold", "silver", "bronze", "copper"; this server reads it differently; needs tableDataLayerWithdrawal (up to v65) for null',
     );
   });
 

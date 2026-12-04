@@ -243,19 +243,42 @@ export const DataTestCompact = z
   .strip();
 export type DataTestCompact = z.infer<typeof DataTestCompact>;
 
+// The server strips a nested key it does not declare without a word, so a body closes every level
+// the read schemas leave open.
+const DataTestTableWrite = DataTestTable.strict();
+const DataTestColumnWrite = DataTestColumn.strict();
+
+const DataTestInputWrite = z.discriminatedUnion("format", [
+  DataTestSqlInput.extend({ table: DataTestTableWrite }).strict(),
+  DataTestRowsInput.extend({
+    table: DataTestTableWrite,
+    columns: z.array(DataTestColumnWrite).min(1),
+  }).strict(),
+]);
+
+const DataTestExpectationWrite = z.discriminatedUnion("type", [
+  z.discriminatedUnion("format", [
+    DataTestEqualsSqlExpectation.strict(),
+    DataTestEqualsRowsExpectation.extend({
+      columns: z.array(DataTestColumnWrite).min(1),
+    }).strict(),
+  ]),
+  DataTestEmptyExpectation.strict(),
+]);
+
 /**
  * A test as a client writes it, without the entity it tests. `now` is the moment the entity reads as
  * the current time when a run compiles it, an ISO-8601 date-time with an offset; without it, the
  * entity reads the real clock. An action test takes no `now`. The server drops a key it does not
- * declare, so the map is closed here: a misspelt key is refused rather than lost.
+ * declare, at any level, so the map is closed here: a misspelt key is refused rather than lost.
  */
 export const DataTestDefinition = z
   .object({
     name: z.string().min(1),
     description: z.string().nullable().optional(),
-    now: z.string().min(1).nullable().optional(),
-    inputs: z.array(DataTestInput),
-    expectations: z.array(DataTestExpectation),
+    now: z.iso.datetime({ offset: true }).nullable().optional(),
+    inputs: z.array(DataTestInputWrite),
+    expectations: z.array(DataTestExpectationWrite),
   })
   .strict();
 
@@ -307,6 +330,39 @@ export const DataTestRunCompact = DataTestRun.pick({
   status: true,
 }).strip();
 export type DataTestRunCompact = z.infer<typeof DataTestRunCompact>;
+
+export const DataTestRunRefusal = z
+  .object({
+    message: z.string(),
+    "error-code": z.string(),
+  })
+  .loose();
+export type DataTestRunRefusal = z.infer<typeof DataTestRunRefusal>;
+
+// A result stored by a server newer than this client, such as one with an expectation type added
+// since, is kept as it was stored, so the run it belongs to still reads.
+const DataTestRunUnreadResult = z.record(z.string(), z.unknown());
+
+// The server answers 404 for the run of a deleted test, so a run read by id always names its test.
+export const DataTestRunDetail = DataTestRun.extend({
+  test_id: z.number().int(),
+  result: z.union([DataTestRunResult, DataTestRunRefusal, DataTestRunUnreadResult]).nullable(),
+  can_read_result: z.boolean(),
+});
+export type DataTestRunDetail = z.infer<typeof DataTestRunDetail>;
+
+export const DataTestRunDetailCompact = DataTestRunDetail.pick({
+  id: true,
+  test_type: true,
+  test_id: true,
+  initiated_by: true,
+  start_time: true,
+  end_time: true,
+  status: true,
+  result: true,
+  can_read_result: true,
+}).strip();
+export type DataTestRunDetailCompact = z.infer<typeof DataTestRunDetailCompact>;
 
 // Every code the server publishes for a test's refusal or failed run is prefixed by its type
 // (`card-test.missing-inputs`), including codes newer than this client.

@@ -87,10 +87,10 @@ export const TimelineUpdateInput = z
   .object({
     name: z.string().min(1).nullable().optional(),
     description: z.string().nullable().optional(),
-    icon: TimelineIcon.nullable().optional(),
+    icon: TimelineIcon.optional(),
     collection_id: z.number().int().positive().nullable().optional(),
-    default: z.boolean().nullable().optional(),
-    archived: z.boolean().nullable().optional(),
+    default: z.boolean().optional(),
+    archived: z.boolean().optional(),
   })
   .loose();
 export type TimelineUpdateInput = z.infer<typeof TimelineUpdateInput>;
@@ -115,12 +115,12 @@ export const TimelineEventUpdateInput = z
   .object({
     name: z.string().min(1).nullable().optional(),
     description: z.string().nullable().optional(),
-    timestamp: z.string().min(1).nullable().optional(),
-    timezone: z.string().min(1).nullable().optional(),
-    time_matters: z.boolean().nullable().optional(),
-    icon: TimelineIcon.nullable().optional(),
-    timeline_id: z.number().int().positive().nullable().optional(),
-    archived: z.boolean().nullable().optional(),
+    timestamp: z.string().min(1).optional(),
+    timezone: z.string().min(1).optional(),
+    time_matters: z.boolean().optional(),
+    icon: TimelineIcon.optional(),
+    timeline_id: z.number().int().positive().optional(),
+    archived: z.boolean().optional(),
   })
   .loose();
 export type TimelineEventUpdateInput = z.infer<typeof TimelineEventUpdateInput>;

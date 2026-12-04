@@ -14,7 +14,7 @@ export const TestSuiteRunListEnvelope = listEnvelopeSchema(TestSuiteRunRecordCom
 export default defineMetabaseCommand({
   meta: { name: "runs", description: "List the runs of a test suite" },
   details:
-    "Runs are listed newest first. Pass --full for each run's member outcomes: every member's `status` is shown, but never its test's id, name or result, and its `error` only when the test exists and you may run it. A run's `members` is null while it is started, and stays null when it ends in `error` or `timeout`.",
+    "Runs are listed newest first. Pass --full for each run's member outcomes: every member's `status` is shown, but never its test's id, name or result, and its `error` only when the test exists, you may run it, and you are an admin or started the suite run. A run's `members` is null while it is started, and stays null when it ends in `error`, or in `timeout` because the process running it stopped.",
   requires: ["testSuite.runPages"],
   args: {
     ...outputFlags,

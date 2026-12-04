@@ -25,7 +25,7 @@ import { requirementFailure, requireServer, serverHas, DOWNGRADE_REMEDY } from "
 const DEPENDENCIES_REFUSAL =
   "This operation requires the 'dependencies' premium feature (not enabled on this server).";
 const DEPENDENCY_TYPES =
-  "table, card, snippet, transform, dashboard, document, sandbox, segment, measure, action";
+  "table, card, snippet, transform, dashboard, document, sandbox, segment, measure, action, data-app";
 const CARD_TYPES = "question, model, metric";
 const DEFAULT_COLLECTION_NAME = "E2E Default";
 const WAREHOUSE_DB_NAME = "Warehouse";

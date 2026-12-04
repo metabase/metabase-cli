@@ -46,7 +46,7 @@ describe("api key resource wire requests", () => {
 
     const result = await mb.apiKey.list();
 
-    expect(result).toEqual({ data: [API_KEY], total: null });
+    expect(result).toEqual({ data: [{ ...API_KEY, scope: null }], total: null });
     expect(capture.calls).toEqual([
       {
         url: "https://mb.example.com/metabase/api/api-key",
@@ -67,7 +67,7 @@ describe("api key resource wire requests", () => {
 
     const result = await mb.apiKey.create(CREATE_BODY);
 
-    expect(result).toEqual(created);
+    expect(result).toEqual({ ...created, scope: null });
     expect(capture.calls).toEqual([
       {
         url: "https://mb.example.com/metabase/api/api-key",

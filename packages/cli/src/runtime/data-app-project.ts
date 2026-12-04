@@ -139,7 +139,6 @@ export async function writeDataAppManifest({
     [
       "allowed_hosts: []",
       `collection: ${collectionEntityId}`,
-      "description: null",
       `entity_id: ${entityId}`,
       `name: ${slug}`,
       `path: ${DATA_APP_BUNDLE_PATH}`,

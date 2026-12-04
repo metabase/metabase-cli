@@ -1,6 +1,11 @@
 import { CardQueryResult } from "../domain/card";
-import { CompiledQuery, QueryMetadata } from "../domain/dataset";
-import type { DatasetQuery, ExportFormat, VisualizationSettings } from "../domain/query";
+import { CompiledQuery, type QueryMetadata, queryMetadataSchema } from "../domain/dataset";
+import {
+  type DatasetQuery,
+  type ExportFormat,
+  templateTagFeatures,
+  type VisualizationSettings,
+} from "../domain/query";
 import type { RequestOptions, Transport } from "../http/transport";
 import { assertPivotedExport } from "./pivot-export";
 
@@ -46,15 +51,19 @@ export function datasetResource(transport: Transport) {
   }
 
   /**
-   * Get all of the required query metadata for an ad-hoc query: the databases, tables, fields and
-   * snippets it references. `{ settings: { "include-sensitive-fields": true } }` inside the query
-   * widens the field filter.
+   * Get all of the required query metadata for an ad-hoc query: the databases, tables, cards,
+   * fields and snippets it references. `{ settings: { "include-sensitive-fields": true } }` inside the query
+   * widens the field filter. A field filter or temporal-unit tag naming its column only by
+   * `field-id` is refused before the wire on a server without `templateTagFieldId`, which reads no
+   * column from it and answers without a word.
    */
   async function queryMetadata(
     datasetQuery: DatasetQuery,
     options: RequestOptions = {},
   ): Promise<QueryMetadata> {
-    return transport.requestParsed(QueryMetadata, "/api/dataset/query_metadata", {
+    await transport.requireFeatures(templateTagFeatures(datasetQuery), options);
+    const { features } = await transport.server(options);
+    return transport.requestParsed(queryMetadataSchema(features), "/api/dataset/query_metadata", {
       ...options,
       method: "POST",
       body: datasetQuery,
@@ -80,10 +89,9 @@ export function datasetResource(transport: Transport) {
     if (params.pivot_results) {
       await assertPivotedExport(transport, format, options);
     }
-    await transport.requireFeatures(
-      params.csv_include_bom ? ["exportCsvByteOrderMark"] : [],
-      options,
-    );
+    if (params.csv_include_bom) {
+      await transport.requireFeatures(["exportCsvByteOrderMark"], options);
+    }
     const exported = params.pivot_results ? { ...params.query, "was-pivot": true } : params.query;
     return transport.requestStream(`/api/dataset/${format}`, {
       ...options,

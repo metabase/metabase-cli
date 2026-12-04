@@ -115,6 +115,38 @@ describe("data-test-run resource wire requests", () => {
     ]);
   });
 
+  it("gets one run with the result it stored", async () => {
+    const detail = {
+      ...RUN,
+      result: {
+        message: "The query under test failed to run: ERROR: division by zero",
+        "error-code": "card-test.query-failed",
+      },
+      can_read_result: true,
+    };
+    const { mb, capture } = clientOver([jsonResponse(detail)]);
+
+    expect(await mb.dataTestRun.get(31)).toEqual(detail);
+    expect(capture.calls.map((call) => [call.method, call.url])).toEqual([
+      ["GET", "https://mb.example.com/metabase/api/ee/data-test-run/31"],
+    ]);
+  });
+
+  it("gets a run whose result has an expectation type newer than this client, as stored", async () => {
+    const detail = {
+      ...RUN,
+      result: {
+        status: "failed",
+        expectations: [{ name: "ids are unique", type: "unique", status: "failed" }],
+        tables: {},
+      },
+      can_read_result: true,
+    };
+    const { mb } = clientOver([jsonResponse(detail)]);
+
+    expect(await mb.dataTestRun.get(31)).toEqual(detail);
+  });
+
   it("explains an unrouted call on a server older than the run history", async () => {
     const { mb } = clientOver([routeMissingResponse(), probeResponse(LICENSED_65)], LICENSED_65);
 

@@ -47,10 +47,12 @@ const TABLE = {
   schema: "public",
   entity_type: "entity/TransactionTable",
   caveats: null,
-  data_layer: null,
+  data_layer: "internal",
   estimated_row_count: null,
   active: true,
 };
+
+const TABLE_V65 = { ...TABLE, visibility_type: null };
 
 const JSON_REQUEST_HEADERS = {
   accept: "application/json",
@@ -103,10 +105,6 @@ function dataLayerUpdateRejected(value: string): Response {
   );
 }
 
-function dataLayerFilterRejected(): Response {
-  return jsonResponse({ errors: { "data-layer": "enum of gold, silver, bronze, copper" } }, 400);
-}
-
 const SERVER_58 = createServerProfile({
   edition: "oss",
   version: { kind: "release", tag: "v0.58.0", major: 58, patch: 0 },
@@ -138,7 +136,7 @@ const UNPUBLISHED = { is_published: false, collection_id: null };
 
 const TABLE_URL = "https://mb.example.com/metabase/api/table/11";
 
-const FOREIGN_KEY = {
+const foreignKeyWith = (table: typeof TABLE | typeof TABLE_V65) => ({
   relationship: "Mt1",
   origin_id: 205,
   origin: {
@@ -147,11 +145,13 @@ const FOREIGN_KEY = {
     table_id: 12,
     name: "order_id",
     fk_target_field_id: 100,
-    table: { ...TABLE, id: 12, name: "order_items", display_name: "Order Items" },
+    table: { ...table, id: 12, name: "order_items", display_name: "Order Items" },
   },
   destination_id: 100,
-  destination: { ...FIELD, id: 100, name: "id", table: TABLE },
-};
+  destination: { ...FIELD, id: 100, name: "id", table },
+});
+
+const FOREIGN_KEY = foreignKeyWith(TABLE);
 
 function clientOver(responses: Array<Response>, server = SERVER_60) {
   const capture = captureFetch(responses);
@@ -165,7 +165,7 @@ function clientOver(responses: Array<Response>, server = SERVER_60) {
 
 describe("table resource wire requests", () => {
   it("sends the list request with no query parameters", async () => {
-    const { mb, capture } = clientOver([jsonResponse([TABLE])]);
+    const { mb, capture } = clientOver([jsonResponse([TABLE_V65])]);
 
     await mb.table.list();
 
@@ -180,7 +180,7 @@ describe("table resource wire requests", () => {
   });
 
   it("sends every list filter under the server's own kebab-case name, after probing for the access filters", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER_60), jsonResponse([TABLE])]);
+    const { mb, capture } = clientOver([probeResponse(SERVER_60), jsonResponse([TABLE_V65])]);
 
     await mb.table.list({
       term: "ord",
@@ -197,7 +197,7 @@ describe("table resource wire requests", () => {
 
     expect(capture.calls.map((call) => call.url)).toEqual([
       PROBE_URL,
-      "https://mb.example.com/metabase/api/table?term=ord&visibility-type=hidden&data-layer=final&data-source=upload&owner-user-id=7&owner-email=ada%40example.com&orphan-only=false&can-query=true&can-write=false&include-transform-targets=true",
+      "https://mb.example.com/metabase/api/table?term=ord&visibility-type=hidden&data-source=upload&owner-user-id=7&owner-email=ada%40example.com&orphan-only=false&can-query=true&can-write=false&include-editable-data-model=false&include-transform-targets=true",
     ]);
   });
 
@@ -221,7 +221,7 @@ describe("table resource wire requests", () => {
 
   it("sends an access filter a cached profile from before an upgrade would have refused", async () => {
     const { mb, capture } = clientOver(
-      [probeResponse(SERVER_60), jsonResponse([TABLE])],
+      [probeResponse(SERVER_60), jsonResponse([TABLE_V65])],
       SERVER_58,
     );
 
@@ -251,7 +251,7 @@ describe("table resource wire requests", () => {
   });
 
   it("lists with the filters the oldest supported server takes without asking it", async () => {
-    const { mb, capture } = clientOver([jsonResponse([TABLE])], SERVER_58);
+    const { mb, capture } = clientOver([jsonResponse([TABLE_V65])], SERVER_58);
 
     await mb.table.list({ term: "ord", "orphan-only": true });
 
@@ -261,7 +261,7 @@ describe("table resource wire requests", () => {
   });
 
   it("lists with every gated filter set to false without asking the oldest supported server", async () => {
-    const { mb, capture } = clientOver([jsonResponse([TABLE])], SERVER_58);
+    const { mb, capture } = clientOver([jsonResponse([TABLE_V65])], SERVER_58);
 
     await mb.table.list({
       "can-query": false,
@@ -272,18 +272,18 @@ describe("table resource wire requests", () => {
     });
 
     expect(capture.calls.map((call) => call.url)).toEqual([
-      "https://mb.example.com/metabase/api/table?unused-only=false&published-only=false&can-query=false&can-write=false&include-transform-targets=false",
+      "https://mb.example.com/metabase/api/table?unused-only=false&published-only=false&can-query=false&can-write=false&include-editable-data-model=false&include-transform-targets=false",
     ]);
   });
 
   it("reports no total for the bare-array listing, which the server does not count", async () => {
-    const { mb } = clientOver([jsonResponse([TABLE])]);
+    const { mb } = clientOver([jsonResponse([TABLE_V65])]);
 
     expect(await mb.table.list()).toEqual({ data: [TABLE], total: null });
   });
 
   it("sends the fks request accepting any content type, since no fields answers none", async () => {
-    const { mb, capture } = clientOver([jsonResponse([FOREIGN_KEY])]);
+    const { mb, capture } = clientOver([jsonResponse([foreignKeyWith(TABLE_V65)])]);
 
     await mb.table.fks(11);
 
@@ -298,7 +298,7 @@ describe("table resource wire requests", () => {
   });
 
   it("reports the foreign keys as an uncounted list", async () => {
-    const { mb } = clientOver([jsonResponse([FOREIGN_KEY])]);
+    const { mb } = clientOver([jsonResponse([foreignKeyWith(TABLE_V65)])]);
 
     expect(await mb.table.fks(11)).toEqual({ data: [FOREIGN_KEY], total: null });
   });
@@ -384,28 +384,8 @@ describe("table resource wire requests", () => {
     ]);
   });
 
-  it("refuses a data_authority withdrawal on bulk edit before the wire on a server that keeps it on the table, as a fresh probe finds it", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER_60)], SERVER_64);
-
-    const error = await thrownBy(() =>
-      mb.table.bulkEdit({ table_ids: [11], data_authority: null }),
-    );
-
-    assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual({
-      reason: "version-too-old",
-      detail:
-        "This operation requires Metabase v64+ (this server is v0.60.4). Upgrade Metabase to use it.",
-      feature: "tableUserValueWithdrawal",
-      since: 64,
-      tokenFeature: null,
-      serverVersion: "v0.60.4",
-    });
-    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL]);
-  });
-
   it("sends the get request", async () => {
-    const { mb, capture } = clientOver([jsonResponse(TABLE)]);
+    const { mb, capture } = clientOver([jsonResponse(TABLE_V65)]);
 
     await mb.table.get(11);
 
@@ -420,7 +400,7 @@ describe("table resource wire requests", () => {
   });
 
   it("sends the update request as a PUT carrying only the patched fields", async () => {
-    const { mb, capture } = clientOver([jsonResponse({ ...TABLE, display_name: "Customers" })]);
+    const { mb, capture } = clientOver([jsonResponse({ ...TABLE_V65, display_name: "Customers" })]);
 
     await mb.table.update(11, { display_name: "Customers" });
 
@@ -459,7 +439,10 @@ describe("table resource wire requests", () => {
   });
 
   it("sends a medallion name for data_layer to the server a fresh probe finds speaking it", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER_58), jsonResponse(TABLE)], SERVER_58);
+    const { mb, capture } = clientOver(
+      [probeResponse(SERVER_58), jsonResponse(TABLE_V65)],
+      SERVER_58,
+    );
 
     await mb.table.update(11, { data_layer: "gold" });
 
@@ -478,39 +461,8 @@ describe("table resource wire requests", () => {
     expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL]);
   });
 
-  it("refuses a data_authority withdrawal on update before the wire on a server that keeps it on the table, as a fresh probe finds it", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER_60)], SERVER_64);
-
-    const error = await thrownBy(() => mb.table.update(11, { data_authority: null }));
-
-    assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual({
-      reason: "version-too-old",
-      detail:
-        "This operation requires Metabase v64+ (this server is v0.60.4). Upgrade Metabase to use it.",
-      feature: "tableUserValueWithdrawal",
-      since: 64,
-      tokenFeature: null,
-      serverVersion: "v0.60.4",
-    });
-    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL]);
-  });
-
-  it("sends a data_authority withdrawal on update to the server a fresh probe finds keeping user edits apart", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER_64), jsonResponse(TABLE)]);
-
-    await mb.table.update(11, { data_authority: null });
-
-    expect(
-      capture.calls.map((call) => ({ url: call.url, method: call.method, body: call.body })),
-    ).toEqual([
-      { url: PROBE_URL, method: "GET", body: null },
-      { url: TABLE_URL, method: "PUT", body: '{"data_authority":null}' },
-    ]);
-  });
-
   it("fails an update the server answers with the table outside the collection asked for", async () => {
-    const { mb, capture } = clientOver([jsonResponse({ ...TABLE, ...UNPUBLISHED })], SERVER_64);
+    const { mb, capture } = clientOver([jsonResponse({ ...TABLE_V65, ...UNPUBLISHED })], SERVER_64);
 
     const error = await thrownBy(() => mb.table.update(11, { collection_id: 7 }));
 
@@ -523,7 +475,7 @@ describe("table resource wire requests", () => {
 
   it("sends a collection on update without consulting the server first", async () => {
     const { mb, capture } = clientOver([
-      jsonResponse({ ...TABLE, is_published: true, collection_id: 7 }),
+      jsonResponse({ ...TABLE_V65, is_published: true, collection_id: 7 }),
     ]);
 
     expect(await mb.table.update(11, { collection_id: 7 })).toEqual(TABLE);
@@ -540,7 +492,7 @@ describe("table resource wire requests", () => {
   });
 
   it("drops the publication flags an older server's listing carries", async () => {
-    const { mb } = clientOver([jsonResponse([{ ...TABLE, ...UNPUBLISHED }])]);
+    const { mb } = clientOver([jsonResponse([{ ...TABLE_V65, ...UNPUBLISHED }])]);
 
     expect((await mb.table.list()).data).toEqual([TABLE]);
   });
@@ -548,32 +500,26 @@ describe("table resource wire requests", () => {
   it("drops the publication flags from a table's detail and keeps its collection", async () => {
     const collection = { id: 7, name: "Data", type: "library-data" };
     const { mb } = clientOver([
-      jsonResponse({ ...TABLE, is_published: true, collection_id: 7, collection }),
+      jsonResponse({ ...TABLE_V65, is_published: true, collection_id: 7, collection }),
     ]);
 
     expect(await mb.table.get(11)).toEqual({ ...TABLE, collection });
   });
 
-  it("explains a rejected tier name in the data-layer filter on a server that speaks medallions", async () => {
-    const { mb, capture } = clientOver(
-      [dataLayerFilterRejected(), probeResponse(SERVER_58)],
-      SERVER_58,
-    );
+  it("refuses a tier name in the data-layer filter before the wire on a server that speaks medallions", async () => {
+    const { mb, capture } = clientOver([probeResponse(SERVER_58)], SERVER_58);
 
     const error = await thrownBy(() => mb.table.list({ "data-layer": "hidden" }));
 
     assert(error instanceof CapabilityError, "expected CapabilityError");
     expect(error.developerDetail.feature).toBe("tableDataLayerTiers");
-    expect(capture.calls.map((call) => call.url)).toEqual([
-      "https://mb.example.com/metabase/api/table?data-layer=hidden",
-      PROBE_URL,
-    ]);
+    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL]);
   });
 
   it("sends the query-metadata request", async () => {
     const { mb, capture } = clientOver([
       jsonResponse({
-        ...TABLE,
+        ...TABLE_V65,
         db: { id: 1, name: "Warehouse", engine: "postgres" },
         fields: [{ ...FIELD, target: null }],
       }),

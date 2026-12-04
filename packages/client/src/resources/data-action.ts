@@ -10,6 +10,7 @@ import {
   dataActionSchema,
   type DataActionUpdateInput,
 } from "../domain/data-action";
+import { templateTagFeatures } from "../domain/query";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { gateTriggered } from "../version/input-gates";
@@ -45,6 +46,8 @@ export function dataActionResource(transport: Transport) {
     params: DataActionCreateInput,
     options: RequestOptions = {},
   ): Promise<DataAction> {
+    const query = params.type === "query" ? params.dataset_query : undefined;
+    await transport.requireFeatures(templateTagFeatures(query), options);
     const schema = await readSchema(options);
     return transport.requestParsed(schema, "/api/action", {
       ...options,
@@ -65,8 +68,10 @@ export function dataActionResource(transport: Transport) {
     options: RequestOptions = {},
   ): Promise<DataAction> {
     const tableId = "table_id" in params ? params.table_id : undefined;
+    const query = "dataset_query" in params ? params.dataset_query : undefined;
     await transport.requireFeatures(
       [
+        ...templateTagFeatures(query),
         ...(gateTriggered(DATA_ACTION_COLLECTION_GATE, params.collection_id)
           ? [DATA_ACTION_COLLECTION_GATE.feature]
           : []),

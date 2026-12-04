@@ -12,15 +12,24 @@ import { readBootstrap, type E2EBootstrap, type ServerIdentity } from "./bootstr
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
+import { SEEDED } from "./seed/seeded";
 import {
   requirementFailure,
   requireServer,
   requireServerWithout,
+  serverHas,
   DOWNGRADE_REMEDY,
 } from "./server-gate";
 
 const REMOTE_SYNC_REFUSAL =
   "This operation requires the 'remote_sync' premium feature (not enabled on this server).";
+
+// The bootstrap's Library on a server that creates it synced, listed in name order.
+const SYNCED_LIBRARY = [
+  { id: SEEDED.libraryDataCollectionId, name: "Data" },
+  { id: expect.any(Number), name: "Library" },
+  { id: expect.any(Number), name: "Metrics" },
+];
 
 const skipReason = requireServer("git-sync › git-sync e2e against EE git-sync endpoints", [
   "remoteSync",
@@ -34,8 +43,12 @@ const preflightSkipReason = requireServer(
   ["remoteSyncExportPreflight"],
 );
 const branchGuardSkipReason = requireServer(
-  "git-sync › import and export refuse an unset branch on a server guarding it",
+  "git-sync › export refuses an unset branch on a server guarding it",
   ["remoteSyncBranchGuard"],
+);
+const importAssertionSkipReason = requireServer(
+  "git-sync › import refuses an unset branch on a server requiring the assertion",
+  ["remoteSyncImportRequiresBranchAssertion"],
 );
 const preflightGap = requirementFailure(["remoteSyncExportPreflight"]);
 const remoteSyncGap = requirementFailure(["remoteSync"]);
@@ -414,7 +427,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
       branch: null,
       is_dirty: false,
       current_task: null,
-      synced_collections: [],
+      synced_collections: serverHas("libraryCreatedSynced") ? SYNCED_LIBRARY : [],
     });
   });
 
@@ -429,7 +442,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
     expect(parseJson(result.stdout, WaitResult)).toEqual({ status: "idle" });
   });
 
-  it.skipIf(branchGuardSkipReason !== null)(
+  it.skipIf(importAssertionSkipReason !== null)(
     "import without git-sync configured refuses before the request, having read the unset branch",
     async () => {
       const configHome = await makeIsolatedConfigHome();

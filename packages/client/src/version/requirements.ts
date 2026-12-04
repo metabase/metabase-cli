@@ -207,7 +207,7 @@ export const METHOD_REQUIREMENTS = {
   "transform.getRun": ["transforms"],
   "transform.runPages": ["transforms"],
   "transform.runSummaryPages": ["unifiedTransformRuns", "transforms"],
-  "transform.resetCheckpoint": ["transformCheckpointReset", "transforms"],
+  "transform.resetCheckpoint": ["transforms"],
   "transform.runDag": ["transformDagRuns", "transforms"],
   "transform.dagTransforms": ["transformDagRuns", "transforms"],
   "transform.run": ["transforms"],
@@ -238,6 +238,7 @@ export const METHOD_REQUIREMENTS = {
   "dataTest.delete": ["transformTests"],
   "dataTest.run": ["transformTests"],
   "dataTestRun.list": ["dataTestRuns"],
+  "dataTestRun.get": ["dataTestRuns"],
   "testSuite.list": ["testSuites"],
   "testSuite.get": ["testSuites"],
   "testSuite.create": ["testSuites"],
@@ -255,6 +256,11 @@ export const METHOD_REQUIREMENTS = {
   "workspaceManager.create": ["workspaces"],
   "workspaceManager.delete": ["workspaces"],
   "workspaceManager.config": ["workspaces"],
+  "worktree.list": ["remoteSyncWorktrees"],
+  "worktree.get": ["remoteSyncWorktrees"],
+  "worktree.create": ["remoteSyncWorktrees"],
+  "worktree.delete": ["remoteSyncWorktrees"],
+  "worktree.checkout": ["remoteSyncWorktrees"],
 } satisfies Record<string, readonly FeatureName[]>;
 
 export type MethodKey = keyof typeof METHOD_REQUIREMENTS;
