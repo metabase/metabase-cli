@@ -6,7 +6,8 @@ import { testRunResultView } from "../../output/views/data-test";
 import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, outputFlags, profileFlag, requestTimeoutFlag } from "../flags";
 import { parseId } from "../parse-id";
-import { parseTestRef, testRefText } from "../test-ref";
+import { parseTestRef } from "../test-ref";
+import { testRefText } from "../../core/data-test";
 import { defineMetabaseCommand } from "../runtime";
 
 export default defineMetabaseCommand({
