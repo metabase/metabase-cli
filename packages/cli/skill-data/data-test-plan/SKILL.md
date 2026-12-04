@@ -1,6 +1,6 @@
 ---
 name: data-test-plan
-description: Derive a comprehensive test plan for a data test — the fixture cast, the expectations, hand-derived expected rows, and a coverage matrix — from the model's declared design. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written for a transform, question, model, metric or segment — "write tests for my transforms", "plan tests for this question", "is my model right", "test plan for this pipeline", "add data quality checks" — whether the model is mid-build or already deployed. The `mb test` command and body shapes live in the `data-test` skill; this one decides what to test.
+description: Derive a comprehensive test plan for a data test — the fixture cast, the expectations, hand-derived expected rows, and a coverage matrix — from the model's declared design. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written for a transform, question, model, metric, segment or data action — "write tests for my transforms", "plan tests for this question", "is my model right", "test plan for this pipeline", "add data quality checks" — whether the model is mid-build or already deployed. The `mb test` command and body shapes live in the `data-test` skill; this one decides what to test.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -90,6 +90,17 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 - A segment is a filter: its grain is its table's, and the plan is which rows it keeps. For each condition, cast a row on each side of it, one on its boundary, and one with NULL in its column, each meeting all the other conditions.
 - Pin the kept rows with one `equals` on the table's key. An `empty` expectation that only selects output rows passes against a segment that keeps nothing.
 - A relative date filter ("last 30 days") depends on the run's time: fix it with `now` and place the cast's dates on both sides of the window's edges.
+
+<!-- /requires -->
+
+<!-- requires: actionTests -->
+
+## Actions
+
+- An action is a write: the plan is which rows it changes, to what, and which it leaves alone. Cast a row the parameters match, one they nearly match, and, for a join or subquery, one with no counterpart.
+- Pin the table after the write from both sides: an `empty` expectation for rows with the wrong values, and one for the wrong number of rows. The first alone passes against an action that deletes everything.
+- Parameters are inputs too: give each optional one a test with a value and a test without.
+- The fixtures enforce no constraint, so uniqueness, foreign keys and generated values are out of scope: list them in the coverage matrix as not checked.
 
 <!-- /requires -->
 

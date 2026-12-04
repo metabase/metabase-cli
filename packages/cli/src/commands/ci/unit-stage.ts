@@ -4,6 +4,7 @@ import type { MetabaseClient } from "@metabase/client/client";
 import type { EidTranslateEntry } from "@metabase/client/domain/eid-translation";
 import type { DataTest, DataTestRunResult, DataTestType } from "@metabase/client/domain/data-test";
 import { InternalError } from "@metabase/client/errors";
+import { isHttpNotFound } from "@metabase/client/http/errors";
 
 import { entityKey } from "../../core/ci-affected";
 import type { CheckedEntity, CheckOutcome, CiStage, StageStop } from "../../core/ci-events";
@@ -116,7 +117,17 @@ export function clientPort(client: MetabaseClient): UnitStagePort {
         card: (entityId) => client.card.get(entityId, options),
         segment: (entityId) => client.segment.get(entityId, options),
         measure: (entityId) => client.measure.get(entityId, options),
-        action: (entityId) => client.dataAction.get(entityId, options),
+        action: async (entityId) => {
+          try {
+            return await client.dataAction.get(entityId, options);
+          } catch (error) {
+            // Metabase answers 404 for an archived action, which the entity id lookup still finds.
+            if (isHttpNotFound(error)) {
+              return { archived: true };
+            }
+            throw error;
+          }
+        },
       };
       return { archived: (await readers[type](id)).archived };
     },

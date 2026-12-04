@@ -393,8 +393,9 @@ A data test pins what an entity outputs: every table the entity's query reads is
 | `transform` | a query transform (native SQL or MBQL) | 65 or newer | the transform's target table        |
 | `card`      | a question, model or metric            | 66 or newer | `{{output}}`                        |
 | `segment`   | a segment                              | 66 or newer | `{{output}}`                        |
+| `action`    | a query action                         | 66 or newer | none: it names the modified tables  |
 
-`--type` also takes `measure` and `action` (Metabase 66 or newer). Only an entity on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server can be tested. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
+`--type` also takes `measure` (Metabase 66 or newer). An action test also takes the `parameters` to run its action with, and needs Postgres or MySQL with a writable connection. Only an entity on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server can be tested. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
 
 ```json
 {
@@ -439,11 +440,11 @@ mb test list --id transform:12
 mb test list --type card
 ```
 
-| Flag                 | Description                                            |
-| -------------------- | ------------------------------------------------------ |
-| `--id <ref>`         | Only the tests of this entity, such as `transform:12`. |
-| `--type <type>`      | Only tests of this type.                               |
-| `--include-archived` | Also the tests of archived cards and segments.         |
+| Flag                 | Description                                             |
+| -------------------- | ------------------------------------------------------- |
+| `--id <ref>`         | Only the tests of this entity, such as `transform:12`.  |
+| `--type <type>`      | Only tests of this type.                                |
+| `--include-archived` | Also the tests of archived cards, segments and actions. |
 
 ### `mb test get --id <ref>`
 

@@ -12,7 +12,7 @@ import { parseEntityRef, parseTypeFlag } from "../test-ref";
 import { defineMetabaseCommand } from "../runtime";
 
 // The types whose list leaves out the tests of an archived entity unless asked.
-const ARCHIVABLE_TYPES: readonly DataTestType[] = ["card", "segment"];
+const ARCHIVABLE_TYPES: readonly DataTestType[] = ["card", "segment", "action"];
 
 function isArchivable(type: DataTestType): boolean {
   return ARCHIVABLE_TYPES.includes(type);
@@ -41,7 +41,7 @@ export default defineMetabaseCommand({
     },
     "include-archived": {
       type: "boolean",
-      description: `Also list the tests of archived entities (${ARCHIVABLE_TYPES.join(" and ")} tests only)`,
+      description: `Also list the tests of archived entities (${ARCHIVABLE_TYPES.join(", ")} tests only)`,
     },
   },
   outputSchema: TestListEnvelope,
@@ -57,7 +57,7 @@ export default defineMetabaseCommand({
     const named = entity?.type ?? onlyType;
     if (includeArchived && named !== null && !isArchivable(named)) {
       throw new ConfigError(
-        `--include-archived takes ${ARCHIVABLE_TYPES.join(" or ")} tests; a ${named} test has no archived entity to include`,
+        `--include-archived takes only ${ARCHIVABLE_TYPES.join(", ")} tests; a ${named} test has no archived entity to include`,
       );
     }
     const client = await getClient();

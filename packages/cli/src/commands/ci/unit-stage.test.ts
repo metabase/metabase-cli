@@ -613,6 +613,12 @@ describe("clientPort", () => {
     expect(capture.calls.map((call) => call.url)).toEqual(["https://mb.example.com/api/card/12"]);
   });
 
+  it("reads an action the server answers 404 for as archived", async () => {
+    const { client } = clientOver([jsonResponse("Not found.", 404)]);
+
+    expect(await clientPort(client).readEntity("action", 12)).toEqual({ archived: true });
+  });
+
   it("runs a test with the 120 s per-test timeout and the interrupt signal", async () => {
     const { client } = clientOver([jsonResponse(PASSED_RUN)]);
     const run = vi.spyOn(client.dataTest, "run");

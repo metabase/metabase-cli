@@ -5,12 +5,19 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it } from "
 import { z } from "zod";
 
 import { Card } from "@metabase/client/domain/card";
+import { DataAction } from "@metabase/client/domain/data-action";
 import { DataTestCompact, DataTestRunResult } from "@metabase/client/domain/data-test";
 import { Segment } from "@metabase/client/domain/segment";
 import { parseJson } from "@metabase/client/json";
 
 import { CiEvent } from "../../packages/cli/src/core/ci-events";
 import { type TempGitRepo, createTempGitRepo } from "../../packages/cli/src/runtime/temp-git-repo";
+import {
+  allowActionTests,
+  ONE_RENAMED_RESULT,
+  ONE_RENAMED_TEST,
+  RENAME_CUSTOMER_ACTION,
+} from "./action-test-fixtures";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { NO_NEGATIVE_TOTALS_TEST, ORDER_TOTALS_CARD } from "./card-test-fixtures";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
@@ -21,7 +28,7 @@ import {
   ONLY_POSITIVE_IDS_TEST,
   POSITIVE_ID_SEGMENT,
 } from "./segment-test-fixtures";
-import { requirementFailure, requireServer } from "./server-gate";
+import { requireActionTestServer, requirementFailure, requireServer } from "./server-gate";
 
 const TRANSFORM_ID = "7JwIkkAG-06-nsl4jzsaq";
 const ANY_ENVELOPE = { job: expect.any(String), at: expect.any(String) };
@@ -404,8 +411,8 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
 });
 
 interface SyncedEntity {
-  type: "card" | "segment";
-  model: "Card" | "Segment";
+  type: "card" | "segment" | "action";
+  model: "Card" | "Segment" | "Action";
   id: number;
   entityId: string;
   name: string;
@@ -693,6 +700,98 @@ describe.skipIf(segmentUnitSkipReason !== null)("ci e2e › unit stage › segme
     expect(result.exitCode).toBe(1);
     expect(unitEvents(result.stdout)).toEqual(
       archivedEntityStage({ kind: "segment-test", id: entityId, label: "Positive id orders" }),
+    );
+  });
+});
+
+const actionUnitSkipReason = requireActionTestServer("ci › unit stage › action tests");
+
+describe.skipIf(actionUnitSkipReason !== null)("ci e2e › unit stage › action tests", () => {
+  interface TestedAction extends TestedBranch {
+    actionId: number;
+    entityId: string;
+  }
+
+  async function testedActionBranch(): Promise<TestedAction> {
+    await allowActionTests(bootstrap);
+    const action = await mb(
+      ["data-action", "create", "--json", "--full"],
+      JSON.stringify(RENAME_CUSTOMER_ACTION),
+    );
+    expect(action.exitCode, action.stderr).toBe(0);
+    const { id: actionId, entity_id: entityId } = parseJson(action.stdout, DataAction);
+    assert(entityId !== null, "expected the action to carry an entity_id");
+    const branch = await testedBranch(
+      {
+        type: "action",
+        model: "Action",
+        id: actionId,
+        entityId,
+        name: RENAME_CUSTOMER_ACTION.name,
+      },
+      "collections/data-actions/rename_customer",
+      ONE_RENAMED_TEST,
+    );
+    return { actionId, entityId, ...branch };
+  }
+
+  it("runs the action test of an action the branch changed, as an action-test check", async () => {
+    const { entityId, testId, base, head } = await testedActionBranch();
+
+    const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(eventsOf(result.stdout)).toEqual(
+      sequenced(
+        [
+          {
+            type: "job.start",
+            v: 2,
+            snapshot: { base, head },
+            checked: [{ type: "action", entity_id: entityId, name: "Rename customer" }],
+            warnings: [],
+          },
+          ...lintStage(),
+          { type: "stage.start", stage: "unit" },
+          {
+            type: "check.result",
+            stage: "unit",
+            check: {
+              kind: "action-test",
+              id: testId,
+              label: "Rename customer: renames one customer",
+            },
+            verdict: "passed",
+            warnings: [],
+            ms: expect.any(Number),
+            detail: {
+              status: "passed",
+              expectations: [ONE_RENAMED_RESULT],
+              tables: expect.any(Object),
+            },
+          },
+          { type: "stage.end", stage: "unit", status: "passed", stopped: null, skipped: null },
+          {
+            type: "job.end",
+            state: "passed",
+            counts: { checks: 1 + LINT_CHECKS, warnings: 0 },
+          },
+        ],
+        0,
+      ),
+    );
+  });
+
+  it("refuses a tested action the instance holds archived", async () => {
+    const { actionId, entityId } = await testedActionBranch();
+    const archived = await mb(["data-action", "archive", String(actionId), "--json"]);
+    expect(archived.exitCode, archived.stderr).toBe(0);
+
+    const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
+
+    expect(result.exitCode).toBe(1);
+    expect(unitEvents(result.stdout)).toEqual(
+      archivedEntityStage({ kind: "action-test", id: entityId, label: "Rename customer" }),
     );
   });
 });

@@ -71,6 +71,40 @@ describe("syncDirtyItemSchema", () => {
   });
 
   it.each([
+    [
+      "its action's own collection",
+      (held: object) => ({
+        model_id: null,
+        model: { collection: { id: "root" } },
+        collection: held,
+      }),
+    ],
+    [
+      "the collection of its action's model",
+      (held: object) => ({ model_id: 8, model: { collection: held }, collection: { id: "root" } }),
+    ],
+  ])("places a changed action test in %s", (_place, action) => {
+    const sales = { id: 3, name: "Sales", type: null, effective_ancestors: [] };
+    const wire = {
+      id: 5,
+      model: "actiontest",
+      name: "renames one customer",
+      sync_status: "update",
+      data: { name: "renames one customer", action: action(sales) },
+    };
+
+    expect(syncDirtyItemSchema(SERVER_66.features).parse(wire)).toEqual({
+      id: 5,
+      model: "actiontest",
+      name: "renames one customer",
+      sync_status: "update",
+      collection_id: 3,
+      collection: sales,
+      model_id: null,
+    });
+  });
+
+  it.each([
     ["card, whose row carries no segment", "card", { collection: { id: "root" } }],
     ["segment test, whose segment is null", "segmenttest", { segment: null }],
   ])("places in no collection a changed %s", (_, model, row) => {
