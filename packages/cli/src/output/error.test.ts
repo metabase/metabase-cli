@@ -316,6 +316,31 @@ describe("reportError", () => {
     expect(streams.stderr).toBe("Metabase returned 500.\n(rerun with MB_VERBOSE=1 for details)\n");
   });
 
+  function refusalSaying(message: string): HttpError {
+    return new HttpError({
+      status: 400,
+      statusText: "Bad Request",
+      method: "POST",
+      url: "https://m.example.com/api/ee/segment-test/1/run",
+      responseHeaders: { "content-type": "application/json" },
+      rawBody: JSON.stringify({ message }),
+    });
+  }
+
+  it("keeps the line breaks of a multi-line server message", () => {
+    reportError(refusalSaying("The query failed to run:\nno such column"));
+    expect(streams.stderr).toBe(
+      "The query failed to run:\nno such column\n(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
+  it("prints the other control characters of a server message escaped, so it cannot drive the terminal", () => {
+    reportError(refusalSaying("The query failed to run:\nno column \u001b[2K\u009b8m\u202etotal"));
+    expect(streams.stderr).toBe(
+      "The query failed to run:\nno column \\u001b[2K\\u009b8m\\u202etotal\n(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
   it("carries the rejected fields into the JSON error envelope under MB_VERBOSE=1", () => {
     process.env["MB_VERBOSE"] = "1";
     const rawBody = JSON.stringify({ errors: { name: "value must be a non-blank string." } });

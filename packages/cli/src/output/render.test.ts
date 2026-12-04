@@ -658,6 +658,22 @@ describe("jsonLineWriter", () => {
     expect(lines).toEqual(['{"type":"job.end","counts":{"checks":1}}\n']);
   });
 
+  it("breaks a CI runner's command in a line that still parses to the same value", () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        lines.push(chunk.toString("utf8"));
+        done();
+      },
+    });
+    const value = { label: "##[set-output name=deploy]yes" };
+
+    jsonLineWriter(stream)(value);
+
+    expect(lines).toEqual(['{"label":"##\\u005bset-output name=deploy]yes"}\n']);
+    expect(lines.map((line) => parseJson(line, z.unknown()))).toEqual([value]);
+  });
+
   it("drops the lines after the reader closes the pipe, rather than crashing", async () => {
     const lines: string[] = [];
     const stream = new Writable({
