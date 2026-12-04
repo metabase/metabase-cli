@@ -8,6 +8,7 @@ import {
   DataTestRunResult,
   DataTestType,
 } from "../domain/data-test";
+import { ConfigError } from "../errors";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import type { FeatureName } from "../version/features";
@@ -30,13 +31,13 @@ function typeRequirements(type: DataTestType): readonly ParameterRequirement[] {
 }
 
 // What a server needs to fix the clock of each type's tests, beyond serving the type: nothing where
-// every server with the type fixes its clock.
-const FIXED_CLOCK_FEATURES: Record<DataTestType, readonly FeatureName[]> = {
+// every server with the type fixes its clock, and null where none does.
+const FIXED_CLOCK_FEATURES: Record<DataTestType, readonly FeatureName[] | null> = {
   transform: ["dataTestFixedClock"],
   card: [],
   segment: [],
   measure: [],
-  action: [],
+  action: null,
 };
 
 function fixesClock(body: object): boolean {
@@ -63,15 +64,20 @@ export function dataTestResource(transport: Transport) {
     body: object,
     options: RequestOptions,
   ): Promise<void> {
-    if (fixesClock(body)) {
-      await transport.requireFeatures(FIXED_CLOCK_FEATURES[DataTestType.parse(type)], options);
+    if (!fixesClock(body)) {
+      return;
     }
+    const features = FIXED_CLOCK_FEATURES[DataTestType.parse(type)];
+    if (features === null) {
+      throw new ConfigError(`${type} tests take no \`now\``);
+    }
+    await transport.requireFeatures(features, options);
   }
 
   /**
    * List the tests of one type the caller can read, optionally only those of one entity. The tests of
-   * an archived card or segment are left out unless `include-archived` is true; the other types take
-   * no such filter and refuse it with a 400. The server reports no total.
+   * an archived card, segment or action are left out unless `include-archived` is true; the other
+   * types take no such filter. The server reports no total.
    */
   async function list<T extends DataTestType>(
     type: T,

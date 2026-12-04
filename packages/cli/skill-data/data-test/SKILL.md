@@ -1,15 +1,15 @@
 ---
 name: data-test
-description: Author, run and debug Metabase data tests via `mb test` — fixtures that stand in for the tables an entity reads, and expectations checked against what it outputs. Covers the body shape, every refusal and how to fix it, run results and history, how `mb ci run` treats a changed entity, and what differs for a card (a question, model or metric), a segment and a transform. Load when the user wants to test a card, question, model, metric, segment or transform, or debug such a test — "test this question", "add a test to my model", "test this segment", "test a transform", "fix a failing transform test", "why does my card test fail", "card-test refused", or anything `mb test …` with `--id card:…` / `card-test:…` / `segment:…` / `segment-test:…` / `transform:…` / `transform-test:…`.
+description: Author, run and debug Metabase data tests via `mb test` — fixtures that stand in for the tables an entity reads, and expectations checked against what it outputs. Covers the body shape, every refusal and how to fix it, run results and history, how `mb ci run` treats a changed entity, and what differs for a card (a question, model or metric), a segment, a data action and a transform. Load when the user wants to test a card, question, model, metric, segment, data action or transform, or debug such a test — "test this question", "add a test to my model", "test this segment", "test this action", "test a transform", "fix a failing transform test", "why does my card test fail", "card-test refused", or anything `mb test …` with an `--id` such as `card:…` or `card-test:…`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
 
 # Data tests
 
-A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares; the sections at the end hold what differs for each type. What to test is the `data-test-plan` skill's (`mb skills get data-test-plan`).
+A data test pins what an entity outputs or, for an action, what it does to the tables it modifies. Every table the entity's query reads or modifies is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output or the modified tables. This skill holds the rules every test type shares; the sections at the end hold what differs for each type. What to test is the `data-test-plan` skill's (`mb skills get data-test-plan`).
 
-Flag conventions, body-input precedence and the `./.scratch` convention live in `core` (`mb skills get core`). `--id` names the entity under test as `<type>:<id>` (`card:12`, `transform:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`card-test:34`) for every other verb. Only an entity on Postgres, MySQL, H2, ClickHouse, Redshift or SQL Server can be tested.
+Flag conventions, body-input precedence and the `./.scratch` convention live in `core` (`mb skills get core`). `--id` names the entity under test as `<type>:<id>` (`card:12`, `transform:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`card-test:34`) for every other verb. Only an entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested.
 
 ```bash
 mb test list --id <type>:<id> --profile <n> --json                   # --type <type> for every entity's; --include-archived adds archived entities'
@@ -103,11 +103,11 @@ A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=
 
 A code missing here: read the message, which names what to fix.
 
-A 403 is a permission, not a refusal: the identity lacks access to the entity, its query or its database.
+A 403 is a permission, not a refusal: the identity lacks access to the entity, its query or its database. Running a test of any type needs unrestricted access to the data of every table in the entity's database, whether or not the test reads it.
 
 ## Results
 
-`run` answers `status` `passed` or `failed`, each expectation's own `status`, and `tables`, which maps each temp table to what it stood in for: the output, and each input's table. A failed `empty` expectation carries a `sample` of the rows it found; a failed `equals` carries `missing-rows`, `extra-rows` and `cell-mismatches`. An expectation that could not be checked reports `error` with the server's message, and the others still report: its own SQL failed, or an `equals` names a column the output lacks (`unknown-column`), holds twice (`ambiguous-column`), or declares one column twice (`colliding-columns`).
+`run` answers `status` `passed` or `failed`, each expectation's own `status`, and `tables`, which maps each temp table to what it stood in for: each input's table and, except for an action, the output. A failed `empty` expectation carries a `sample` of the rows it found; a failed `equals` carries `missing-rows`, `extra-rows` and `cell-mismatches`. An expectation that could not be checked reports `error` with the server's message, and the others still report: its own SQL failed, or an `equals` names a column the output lacks (`unknown-column`), holds twice (`ambiguous-column`), or declares one column twice (`colliding-columns`).
 
 <!-- requires: dataTestRuns -->
 
@@ -127,9 +127,16 @@ mb test get-run <run-id> --profile <n> --json                        # one past 
 
 <!-- requires: cardTests -->
 
+## Cards, segments and actions
+
+- In a card or segment test, expectation SQL names the output `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name. An action has no output, so its expectation SQL takes no `{{...}}` (`unparseable-source`).
+- Listing their tests needs Data Studio access.
+- An archived entity's tests are refused (`archived-subject`) and left out of `mb test list` unless `--include-archived`.
+- A git-synced test is saved in a folder beside its entity's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`), so it travels with the entity.
+
 ## Cards
 
-A card test covers a question, model or metric, built with the query builder or written in SQL. Its output is the card's query without remapped columns and without the default row limit, and expectation SQL names it `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name.
+A card test covers a question, model or metric, built with the query builder or written in SQL. Its output is the card's query without remapped columns and without the default row limit.
 
 ```json
 {
@@ -141,9 +148,7 @@ A card test covers a question, model or metric, built with the query builder or 
 
 - **`inputs`** cover the tables of a question or model the card is built on, too.
 - A card's result columns are named as the query names them: an MBQL count is `count`, a SQL alias is the alias. Run the card once (`mb card query <id> --json`) to read them before writing an `equals` expectation.
-- Listing card tests needs Data Studio access. Running one needs read access to it and permission to run the card's query, which for a card written in SQL includes native query access.
-- An archived card's tests are refused (`archived-subject`) and left out of `mb test list` unless `--include-archived`.
-- A git-synced card test is saved in a folder beside its card's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`), so it travels with the card.
+- Running a card test needs read access to the card and permission to run its query, which for a card written in SQL includes native query access.
 
 <!-- /requires -->
 
@@ -151,7 +156,7 @@ A card test covers a question, model or metric, built with the query builder or 
 
 ## Segments
 
-A segment test checks which rows a segment keeps. Its output is the rows of the segment's table that match the filter, and expectation SQL names it `{{output}}`, the only placeholder it takes.
+A segment test checks which rows a segment keeps. Its output is the rows of the segment's table that match the filter.
 
 ```json
 {
@@ -167,9 +172,56 @@ A segment test checks which rows a segment keeps. Its output is the rows of the 
 - A `rows` input of the segment's table declares the filter's columns, the foreign key columns it reads through, and any column an expectation reads. The output has only the declared columns.
 - A `sql` input of the segment's table returns every column of that table, and the output then has them all.
 - An input of a table read through a foreign key, `rows` or `sql`, has every column of that table.
-- Listing segment tests needs Data Studio access. Creating one needs native query access to the segment's database. Running one needs read access to it and permission to query each table the segment reads.
-- An archived segment's tests are refused (`archived-subject`) and left out of `mb test list` unless `--include-archived`.
-- A git-synced segment test is saved in a folder beside its segment's file, named after it (`segments/large_orders.yaml`, `segments/large_orders/<test>.yaml`).
+- Creating a segment test needs native query access to the segment's database. Running one needs read access to it and permission to query each table the segment reads.
+
+<!-- /requires -->
+
+<!-- requires: actionTests -->
+
+## Actions
+
+An action test runs a query action's SQL on the fixtures and checks the tables it modified. The SQL runs on temp tables, in a transaction that is rolled back. Where the database's main connection can write, a function, sequence or `COMMIT` in the SQL can still change real data: read the SQL before running its tests. For an action that runs `UPDATE public.orders SET note = {{note}} WHERE id = {{order_id}}`:
+
+```json
+{
+  "name": "sets the note of one order",
+  "parameters": { "order_id": 1, "note": "rush" },
+  "inputs": [
+    {
+      "table": { "schema": "public", "name": "orders" },
+      "format": "rows",
+      "columns": [
+        { "name": "id", "cast_type": "INTEGER" },
+        { "name": "note", "cast_type": "TEXT" }
+      ],
+      "rows": [
+        { "id": 1, "note": "gift" },
+        { "id": 2, "note": "gift" }
+      ]
+    }
+  ],
+  "expectations": [
+    {
+      "type": "empty",
+      "name": "order 1 is rush and order 2 is still gift",
+      "sql": "SELECT * FROM public.orders WHERE note IS DISTINCT FROM CASE id WHEN 1 THEN 'rush' ELSE 'gift' END"
+    },
+    {
+      "type": "empty",
+      "name": "both orders remain",
+      "sql": "SELECT 1 AS wrong WHERE (SELECT COUNT(*) FROM public.orders) <> 2"
+    }
+  ]
+}
+```
+
+- **`parameters`** holds the action's values, by parameter id or slug. One left out takes its default; if it has none and the SQL needs a value, the test is refused (`uncompilable-subject`): give the value here. A value for a hidden or unknown parameter is refused (`invalid-parameters`).
+- An action test takes no `now`: its SQL reads the real clock.
+- **`inputs`** cover every table the SQL reads or modifies, and declare the columns it writes as well as those it reads.
+- **`expectations`** are `empty` only, since there is no output to compare (`no-output`). Their SQL reads the modified tables, each under the schema and name its input gives.
+- The temp tables have no keys, constraints, defaults or triggers: a Postgres `ON CONFLICT (…)` fails to run, a generated id is NULL on Postgres and can be 0 on MySQL, and a write that breaks a constraint passes.
+- Only a query action can be tested (`unsupported-action`), on a Postgres or MySQL database with data actions on (`actions-disabled`) and a writable connection (`shared-write-login`). An admin adds the connection in the database's settings, on a server with the `writable_connection` premium feature; a workspace instance needs none.
+- Saving an action test needs an admin. Running one needs read access to the action and to any card its SQL includes.
 
 <!-- /requires -->
 
