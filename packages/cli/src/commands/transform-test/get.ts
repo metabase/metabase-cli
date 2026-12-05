@@ -10,6 +10,7 @@ export default defineMetabaseCommand({
   meta: { name: "get", description: "Get a transform test by id" },
   details:
     "The compact form carries the id, transform, name and description. Pass --full for the `inputs` and `expectations` themselves, which is also the body to edit and send back to `update` once `id`, `entity_id`, `creator_id`, `created_at` and `updated_at` are shed.",
+  docs: "Shed `last_run` too before you send the body back to `update`.",
   requires: ["transformTest.get"],
   args: {
     ...outputFlags,

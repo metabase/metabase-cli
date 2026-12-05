@@ -13,6 +13,7 @@ export default defineMetabaseCommand({
   },
   details:
     "Metabase 66 and newer take only a top-level collection that isn't personal, and always sync the Library: either refusal is a 400. Every server refuses a toggle while `remote-sync-type` is `read-only`.",
+  docs: "Like `add-collection`, it returns `{ success, task_id? }`.",
   requires: ["gitSync.setCollectionSynced"],
   args: {
     ...outputFlags,

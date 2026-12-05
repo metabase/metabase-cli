@@ -1,9 +1,15 @@
 import {
+  DATA_LAYER_TIER_GATE,
+  TABLE_LIST_FILTER_FEATURES,
   TableCompact,
   TableDataLayer,
+  TableDataLayerMedallion,
+  TableDataLayerTier,
   TableDataSource,
+  type TableListFilter,
   TableVisibilityType,
 } from "@metabase/client/domain/table";
+import { type FeatureName, featureAvailability } from "@metabase/client/version/features";
 import { tableView } from "../../output/views/table";
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
@@ -15,8 +21,16 @@ import { defineMetabaseCommand } from "../runtime";
 
 export const TableListEnvelope = listEnvelopeSchema(TableCompact);
 
+const VISIBILITY_TYPE_FEATURE = "tableVisibilityType" satisfies FeatureName;
+
+function filterNeeds(filter: TableListFilter): string {
+  const feature = TABLE_LIST_FILTER_FEATURES[filter];
+  return `needs \`${feature}\` (${featureAvailability(feature)})`;
+}
+
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List tables, optionally filtered" },
+  docs: `Returns a flat, compact list without fields. When you know the schema, start with \`mb db schema-tables <db-id> <schema>\` instead. \`--db-id\` filters on the client, and so does \`--data-layer\` on a server with \`${VISIBILITY_TYPE_FEATURE}\` (${featureAvailability(VISIBILITY_TYPE_FEATURE)}), which would filter on the layer it stores and miss a table hidden through \`visibility_type\`. The server applies the other filters. A boolean filter that needs a feature is refused before the request (exit 2) on a server without it. So are \`--visibility-type\` on a server without \`${VISIBILITY_TYPE_FEATURE}\` and, where \`--data-layer\` filters on the client, a layer name the server doesn't use.`,
   requires: ["table.list"],
   args: {
     ...outputFlags,
@@ -26,7 +40,8 @@ export default defineMetabaseCommand({
     "db-id": { type: "string", description: "Filter by database id" },
     term: {
       type: "string",
-      description: "Match table names and display names by prefix (`*` is a wildcard)",
+      description:
+        "Match table names and display names by prefix, and display names by the start of any word too (`ite` matches Order Items); `*` is a wildcard",
     },
     "visibility-type": {
       type: "string",
@@ -34,7 +49,7 @@ export default defineMetabaseCommand({
     },
     "data-layer": {
       type: "string",
-      description: `Only tables whose data_layer reads as this layer: ${TableDataLayer.options.join("|")}`,
+      description: `Only tables whose data_layer reads as this layer: ${TableDataLayerTier.options.join("|")}; a server without \`${DATA_LAYER_TIER_GATE.feature}\` (${featureAvailability(DATA_LAYER_TIER_GATE.feature)}) names them ${TableDataLayerMedallion.options.join("|")}`,
     },
     "data-source": {
       type: "string",
@@ -45,14 +60,23 @@ export default defineMetabaseCommand({
     "orphan-only": { type: "boolean", description: "Only tables with no owner" },
     "unused-only": {
       type: "boolean",
-      description: "Only tables nothing depends on (needs the dependencies feature)",
+      description: `Only tables nothing depends on; ${filterNeeds("unused-only")}`,
     },
-    "published-only": { type: "boolean", description: "Only tables published to the library" },
-    "can-query": { type: "boolean", description: "Only tables you can run queries against" },
-    "can-write": { type: "boolean", description: "Only tables whose data model you can edit" },
+    "published-only": {
+      type: "boolean",
+      description: `Only tables published to the library; ${filterNeeds("published-only")}`,
+    },
+    "can-query": {
+      type: "boolean",
+      description: `Only tables you can run queries against; ${filterNeeds("can-query")}`,
+    },
+    "can-write": {
+      type: "boolean",
+      description: `Only tables whose data model you can edit; ${filterNeeds("can-write")}`,
+    },
     "include-transform-targets": {
       type: "boolean",
-      description: "Also list the inactive tables a transform writes to",
+      description: `Also list the inactive tables a transform writes to, which carry \`active: false\`; ${filterNeeds("include-transform-targets")}`,
     },
   },
   outputSchema: TableListEnvelope,

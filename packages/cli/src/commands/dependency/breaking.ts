@@ -1,4 +1,5 @@
 import { BreakingSourceCompact } from "@metabase/client/domain/dependency";
+import { featureAvailability, type FeatureName } from "@metabase/client/version/features";
 
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
@@ -11,6 +12,8 @@ import { itemFilterFlags, readItemFilters } from "./filter-flags";
 
 export const DependencyBreakingListEnvelope = listEnvelopeSchema(BreakingSourceCompact);
 
+const TRANSFORM_SOURCE_FEATURE = "dependencyTransformErrorSources" satisfies FeatureName;
+
 export default defineMetabaseCommand({
   meta: {
     name: "breaking",
@@ -18,6 +21,7 @@ export default defineMetabaseCommand({
   },
   details:
     "Each row is a source of breakage with `dependents_errors`, the validation errors query analysis traced back to it, each naming the dependent it was found in. Cards and tables are listed unless `--types` says otherwise; only a table, a card or a transform can be a source, so any other kind lists nothing. The server pages the answer, so `total` is its count and `--limit` / `--offset` size the request.",
+  docs: `Each error names its dependent as \`analyzed_entity_type\` and \`analyzed_entity_id\`, and carries an \`error_type\`. A transform can be a source only on a server with \`${TRANSFORM_SOURCE_FEATURE}\` (${featureAvailability(TRANSFORM_SOURCE_FEATURE)}) and on some earlier patch releases.`,
   requires: ["dependency.breakingPages"],
   args: {
     ...outputFlags,

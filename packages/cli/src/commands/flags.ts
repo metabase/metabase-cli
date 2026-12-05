@@ -1,7 +1,18 @@
 import type { StringArgDef } from "citty";
 
+import { DEFAULT_PROFILE } from "../core/auth/default-profile";
+import {
+  ENV_API_KEY,
+  ENV_PROFILE,
+  ENV_SKIP_PREFLIGHT,
+  ENV_URL,
+  ENV_WORKTREE_ID,
+} from "../core/env";
+import type { SharedFlagSet } from "../output/command-reference";
 import { DEFAULT_MAX_BYTES } from "../output/types";
 import type { ListMarker } from "../runtime/citty";
+import { STDIN_FIRST_CHUNK_TIMEOUT_MS } from "../runtime/input";
+import { bodyInputFlags } from "./body-flags";
 
 interface ListFlagDef extends StringArgDef {
   type: "string";
@@ -18,18 +29,18 @@ export function listFlag<const T extends ListFlagDef>(def: T): T & ListMarker {
 // takes only the format pair, which still picks the shape of an error report.
 export const formatFlags = {
   format: { type: "string", description: "auto | json | text", default: "auto" },
-  json: { type: "boolean", description: "Shorthand for --format json" },
+  json: { type: "boolean", description: "Shorthand for `--format json`" },
 } as const;
 
 export const outputFlags = {
   ...formatFlags,
   full: {
     type: "boolean",
-    description: "Return the full object (default: compact)",
+    description: "Return the full object instead of the compact one",
   },
   fields: listFlag({
     type: "string",
-    description: "Dot-paths, comma separated (mutually exclusive with --full)",
+    description: "Comma-separated dot-paths to keep; can't be used with `--full`",
   }),
   maxBytes: {
     type: "string",
@@ -46,7 +57,7 @@ export const listFlags = {
   },
   offset: {
     type: "string",
-    description: "Start at this item index; pass the previous run's next_offset to continue",
+    description: "Start at this item index; pass the previous run's `next_offset` to continue",
     default: "0",
   },
 } as const;
@@ -88,3 +99,26 @@ export const connectionFlags = {
     alias: "skip-preflight",
   },
 } as const;
+
+const FORMAT_DOCS = "`--format auto` prints text on a terminal and JSON otherwise.";
+
+const BODY_DOCS = `To read the body from stdin, pass \`--file -\`. With neither flag, piped stdin is the body if it starts within ${STDIN_FIRST_CHUNK_TIMEOUT_MS} ms, so pass \`--file -\` for a slower pipe.`;
+
+const PROFILE_DOCS = `Without \`--profile\`, the CLI uses \`$${ENV_PROFILE}\`, else \`${DEFAULT_PROFILE}\`.`;
+
+const CONNECTION_DOCS = [
+  "`--url` includes any subpath the instance is served under (`https://example.com/metabase`).",
+  `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. With no worktree in either place, the CLI works in the one you checked out, else in \`main\`.`,
+  `\`${ENV_SKIP_PREFLIGHT}=1\` does the same as \`--skip-preflight\`.`,
+].join("\n\n");
+
+// The sets the command reference documents once, on its index, instead of on every command.
+// `outputFlags` holds `formatFlags`, so it comes first.
+export const SHARED_FLAG_SETS: readonly SharedFlagSet[] = [
+  { name: "output", flags: outputFlags, docs: FORMAT_DOCS },
+  { name: "format", flags: formatFlags, docs: FORMAT_DOCS },
+  { name: "list", flags: listFlags },
+  { name: "body", flags: bodyInputFlags, docs: BODY_DOCS },
+  { name: "profile", flags: profileFlag, docs: PROFILE_DOCS },
+  { name: "connection", flags: connectionFlags, docs: CONNECTION_DOCS },
+];

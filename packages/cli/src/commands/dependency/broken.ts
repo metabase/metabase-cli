@@ -1,4 +1,5 @@
 import { DependencyEntityCompact } from "@metabase/client/domain/dependency";
+import { featureAvailability, type FeatureName } from "@metabase/client/version/features";
 
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
@@ -13,6 +14,8 @@ import { dependentFilterFlags, readDependentFilters } from "./filter-flags";
 
 export const DependencyBrokenListEnvelope = listEnvelopeSchema(DependencyEntityCompact);
 
+const TRANSFORM_SOURCE_FEATURE = "dependencyTransformErrorSources" satisfies FeatureName;
+
 export default defineMetabaseCommand({
   meta: {
     name: "broken",
@@ -20,6 +23,7 @@ export default defineMetabaseCommand({
   },
   details:
     "An entity is listed when Metabase's query analysis traced a validation error in it (a missing column, a syntax error) back to this entity, whether it reads the entity directly or through others. Only a table, a card or a transform is ever traced as the cause, so any other `<type>` lists nothing. Rows carry no `dependents_count`. `mb dependency dependents <type> <id> --broken` answers a different set: the direct dependents whose analysis failed for any cause.",
+  docs: `A transform is traced as the cause only on a server with \`${TRANSFORM_SOURCE_FEATURE}\` (${featureAvailability(TRANSFORM_SOURCE_FEATURE)}) and on some earlier patch releases.`,
   requires: ["dependency.broken"],
   args: {
     ...outputFlags,

@@ -14,6 +14,11 @@ export default defineMetabaseCommand({
   },
   details:
     "Compares the current Metabase content with the remote branch. `has_changes` says whether the remote has advanced past the last synced version (on servers that count a task that ended in `conflict` as synced, false after one), `clean` whether a three-way merge would apply without conflicts, `conflicts` names the entities that would conflict, `summary` counts the remote changes a merge would fold in, `force_push_casualties` names the remote content a force push would discard, and `reason` is `history-rewritten` when the remote was force-pushed or rebased so no merge base exists. On an instance that has never synced, Metabase 63 to 65 answer `has_changes` false and no casualties, although a forced export then replaces the remote's managed directories wholesale, and Metabase 66 compares against an empty base, so everything the remote holds counts as its change. With no merge base, 63 to 65 can only force-push, while 66 merges against an empty base, which brings back what either side deleted. The branch must be the one git-sync tracks; the server answers 409 otherwise.",
+  docs: [
+    "`reason` is `null` unless the history was rewritten.",
+    "When `has_changes` is `true` and `reason` is `null`: if `clean` is `true`, run `export --merge`; if it's `false`, push to a new branch as [mb git-sync export](#mb-git-sync-export) describes, and open a PR into the old branch.",
+    "After a task that ended in `conflict`, don't export on this answer: the remote's changes aren't in Metabase, and an export, `--merge` included, doesn't bring them in. Keep one side, or both through a PR, as [mb git-sync import](#mb-git-sync-import) describes.",
+  ].join("\n\n"),
   requires: ["gitSync.exportPreflight", "gitSync.trackedBranch"],
   args: {
     ...outputFlags,
@@ -22,7 +27,7 @@ export default defineMetabaseCommand({
     branch: {
       type: "string",
       description:
-        "Branch to preview against (defaults to the remote-sync-branch setting; must be that branch)",
+        "Branch to preview against. Defaults to the tracked branch (the `remote-sync-branch` setting), which it must be (409 otherwise); can't be blank",
       alias: "b",
     },
   },

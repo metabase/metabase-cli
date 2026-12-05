@@ -10,6 +10,7 @@ export default defineMetabaseCommand({
   meta: { name: "subscriptions", description: "List subscriptions on a dashboard" },
   details:
     "Manage them with `mb subscription create|update|archive`, which take the subscription id printed here.",
+  docs: "`mb subscription get` takes the subscription id too. `mb subscription create` adds a subscription, and takes no id.",
   requires: ["pulse.list"],
   args: {
     ...outputFlags,

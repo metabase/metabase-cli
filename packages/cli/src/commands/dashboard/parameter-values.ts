@@ -15,6 +15,10 @@ export default defineMetabaseCommand({
   },
   details:
     "Reads the chain-filter value endpoint. With --query the server returns only values containing the substring (first 1000 matches). --constraints sets other parameters' values, by parameter id, which narrow the values of a parameter linked to them; an array sets several values.",
+  docs: [
+    "Returns `{ values, has_more_values }`.",
+    "The values come from the parameter's static list, its source card, or the field it's mapped to.",
+  ].join("\n\n"),
   skills: [{ skill: "dashboard", purpose: "dashboard parameters, mapping, value sources" }],
   requires: ["dashboard.parameterValues", "dashboard.searchParameterValues"],
   args: {

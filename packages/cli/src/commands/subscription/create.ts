@@ -1,9 +1,12 @@
-import { Pulse, PulseCreateInput } from "@metabase/client/domain/pulse";
+import { Pulse, PulseCreateInput, SUBSCRIPTION_FILTERS_GATE } from "@metabase/client/domain/pulse";
+import { featureAvailability } from "@metabase/client/version/features";
 import { pulseView } from "../../output/views/pulse";
 import { renderSummary } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+
+const FILTERS_FEATURE = SUBSCRIPTION_FILTERS_GATE.feature;
 
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a dashboard subscription from JSON" },
@@ -14,6 +17,7 @@ export default defineMetabaseCommand({
     "`daily` needs `schedule_hour` (0-23); `weekly` also needs `schedule_day` (mon..sun); `monthly` also needs `schedule_frame` (first|mid|last).",
     'Email recipients are `[{email: "a@b.com"} | {id: <user-id>}]`; Slack targets a channel via `details: {channel: "#general"}`.',
   ].join(" "),
+  docs: `A channel is \`enabled\` unless it says otherwise. Non-empty \`parameters\` (filter values for this subscription only) need \`${FILTERS_FEATURE}\` (${featureAvailability(FILTERS_FEATURE)}) and are refused (exit 2) without it, since such a server would send the dashboard's own filter values instead.`,
   requires: ["pulse.create"],
   args: {
     ...outputFlags,
@@ -24,7 +28,7 @@ export default defineMetabaseCommand({
   inputSchema: PulseCreateInput,
   outputSchema: Pulse,
   examples: [
-    'mb subscription create --body \'{"name":"Weekly orders","dashboard_id":10,"cards":[{"id":94,"dashboard_card_id":87,"include_csv":false,"include_xls":false}],"channels":[{"channel_type":"email","schedule_type":"daily","schedule_hour":8,"recipients":[{"email":"team@example.com"}]}]}\'',
+    'mb subscription create --body \'{"name":"Daily orders","dashboard_id":10,"cards":[{"id":94,"dashboard_card_id":87,"include_csv":false,"include_xls":false}],"channels":[{"channel_type":"email","schedule_type":"daily","schedule_hour":8,"recipients":[{"email":"team@example.com"}]}]}\'',
     "cat subscription.json | mb subscription create",
     "mb subscription create --file subscription.json",
   ],

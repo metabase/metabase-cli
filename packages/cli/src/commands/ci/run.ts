@@ -28,6 +28,7 @@ export default defineMetabaseCommand({
     "Exits 0 when the job passes. Exits 1 after `job.end` when it does not: `state` is `failed` when a check failed (fix what it names), and `errored` when no check failed but one could not judge the change (fix the test or the setup); a failure outranks errors, since it is a finding about the change. Exits 2 on a usage or config error: a bad flag, a --repo, --base or --head that git cannot resolve or relate, or, found after `job.start` when a stage connects, a configuration it cannot use, such as a browser-login profile bound to another URL; a missing credential is not one, since it ends each stage instead.",
     "A test run that times out, loses its connection or gets an HTTP error is an `error` check whose `detail.error_code` starts with `ci.`, and the next test runs. A failure every later request would repeat ends the unit stage early, `errored` unless a check failed, with the reason in `stage.end.stopped`: no Metabase credential is configured (`ci.no-credential`, before any request), Metabase rejects the credential, the server has no transform testing, the entity-id lookup fails, or Metabase cannot be reached before a test runs. Exits 1 on a crash, such as a content file the change touched that does not parse at --head, and 130 on an interrupt: the stream stops before `job.end`, the error is on stderr, and no --results file is left, not even an earlier run's. When the reader closes stdout early, the job still runs to the end, writes --results and exits by its state.",
   ].join("\n\n"),
+  docs: "A 403 on the read of a transform or the run of its test is a `refused` check, not an `error` check, and an error the server gives a `transform-test.` code is judged by that code. The unit stage ends early when Metabase can't be reached to read a transform or list its tests. A content file that doesn't parse at `--head` is found before `job.start`, so that crash leaves no log.",
   requires: [
     "eidTranslation.translate",
     "lint.report",
@@ -49,14 +50,13 @@ export default defineMetabaseCommand({
     },
     "run-log": {
       type: "boolean",
-      description:
-        "Append every event to a log under .scratch/ci-runs, so a UI can show the run (default: true; pass --no-run-log to skip it)",
+      description: "Append every event to a log under `.scratch/ci-runs`, so a UI can show the run",
       default: true,
     },
     "max-rows": {
       type: "string",
       description:
-        "Row lines each failed expectation shows under --format text; 0 shows only counts. JSON output and the --results file keep every row",
+        "Row lines each failed expectation shows under `--format text`; 0 shows only counts",
       default: String(DEFAULT_MAX_ROWS),
     },
   },

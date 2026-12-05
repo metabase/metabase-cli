@@ -47,7 +47,7 @@ export default defineMetabaseCommand({
     id: { type: "positional", description: "Field id", required: true },
     label: {
       type: "positional",
-      description: `Sensitivity label (${SensitivityArg.options.join(" | ")})`,
+      description: `Sensitivity label, most severe first (${FieldDataSensitivity.options.join(" | ")}), or ${NONE} to withdraw it`,
       required: true,
     },
   },

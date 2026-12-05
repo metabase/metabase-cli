@@ -1,8 +1,22 @@
+import { DEFAULT_MAX_INTERVAL_MS } from "@metabase/client/poll";
+import { featureAvailability, type FeatureName } from "@metabase/client/version/features";
+
 import { defineCommandGroup } from "../group";
+
+const BRANCH_GUARD_FEATURE = "remoteSyncBranchGuard" satisfies FeatureName;
 
 export default defineCommandGroup({
   name: "git-sync",
   description: "Sync Metabase content with a git remote",
+  docs: [
+    "Only admins can run these commands: the server refuses anyone else (exit 1). A command that needs the `remote-sync-branch` setting, which only admins see, refuses first (exit 2).",
+    `With \`${BRANCH_GUARD_FEATURE}\` (${featureAvailability(BRANCH_GUARD_FEATURE)}), \`import\` refuses (exit 2) when no branch is tracked or the setting isn't readable, with or without \`--branch\`, and so does \`export\` without \`--branch\`. On every server, \`export --branch\` refuses when the setting isn't readable, and \`export-preflight\` without \`--branch\` refuses as a guarded \`import\` does, before it contacts the remote.`,
+    "`import`, `export` and `stash` wait for their task and exit as `git-sync wait` does; `--no-wait` returns once the task starts.",
+    "## Import and export use the tracked branch",
+    "[mb git-sync import](#mb-git-sync-import), [mb git-sync export](#mb-git-sync-export) and [mb git-sync export-preflight](#mb-git-sync-export-preflight) work by default on the branch that git-sync tracks: the `remote-sync-branch` setting, which the server's `MB_REMOTE_SYNC_BRANCH` environment variable can also set. `import --branch` imports the branch you name instead, and once that import succeeds, git-sync tracks that branch. Servers without the branch guard don't check for a tracked branch: `import` goes through, and `export` writes to the branch the server tracks.",
+    "## Import, export and stash wait for their task",
+    `[mb git-sync import](#mb-git-sync-import), [mb git-sync export](#mb-git-sync-export) and [mb git-sync stash](#mb-git-sync-stash) start a task on the server and wait for it to end, as [mb git-sync wait](#mb-git-sync-wait) does. A wait polls at once, then after \`--interval\`, and doubles the delay after each poll, up to ${DEFAULT_MAX_INTERVAL_MS} ms.`,
+  ].join("\n\n"),
   skills: [{ skill: "git-sync", purpose: "import/export round-trip and dirty checks" }],
   subCommands: {
     status: () => import("./status").then((mod) => mod.default),

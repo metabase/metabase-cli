@@ -16,6 +16,7 @@ export default defineMetabaseCommand({
     "`subscriptions` and `handlers` replace the whole list, so send every schedule and recipient you want to keep —",
     "`mb alert get <id>` prints the current ones. An alert's card cannot be moved to a different card.",
   ].join(" "),
+  docs: "Don't send a `payload.id`: it passes on, and on some patch releases one that differs from the stored id makes the server delete the payload and insert a new one.",
   requires: ["notification.update"],
   args: {
     ...outputFlags,

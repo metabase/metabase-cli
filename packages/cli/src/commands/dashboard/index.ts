@@ -3,6 +3,15 @@ import { defineCommandGroup } from "../group";
 export default defineCommandGroup({
   name: "dashboard",
   description: "Manage Metabase dashboards",
+  docs: [
+    "A body with an unknown parameter `type` is refused before sending, and the error lists every allowed type. An edit replaces the whole `parameters` array: a parameter it leaves out is deleted. A parameter's `id` is any non-blank string unique within the dashboard, and each dashcard's `parameter_mappings[].parameter_id` must match one exactly.",
+    '`create` and `update` read each card a positive dashcard `card_id` names before sending. If one doesn\'t exist, is archived, or can\'t be read, nothing is created or changed: stdout gets `{ "ok": false, "errors": [{ "path", "message" }] }`, one entry per such dashcard with a `path` like `/dashcards/3/card_id`, and the command exits 2. No flag skips the check.',
+    "## Dashcards",
+    "A dashboard groups cards (questions, models, metrics) into one layout. Each card on a dashboard is a dashcard: a placement with its own `id`, a position (`row`, `col`) and a size (`size_x`, `size_y`). Dashcards live in the dashboard's `dashcards` array.",
+    "## Dashboard parameters (filters)",
+    "A dashboard's `parameters` are its filter widgets, such as `string/=`, `string/contains`, `number/between`, `date/range`, `category`, `id` or `temporal-unit`. To read them, run `mb dashboard get <id> --fields parameters --json`. To change them, change that array and send all of it back with `mb dashboard update <id> --body '{\"parameters\":[…]}'`.",
+    "A parameter's `id` needn't be random: its `slug` (`order_status`) is a good choice, and [mb uuid](uuid.md) makes an opaque one if you want it.",
+  ].join("\n\n"),
   skills: [
     {
       skill: "dashboard",

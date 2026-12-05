@@ -2,6 +2,16 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.6.1
+
+- The `ConfigError` that `discoverLoginMetadata` and `discoverMetadata` throw for a server without OAuth login (`OAUTH_UNSUPPORTED_MESSAGE`) names Metabase v62.3.3 as the release it needs: the first whose discovery advertises the full-access scope. `OAUTH_MINIMUM_RELEASE` on `@metabase/client/http/oauth` is that release, `"v62.3.3"`.
+- `featureImplies(feature, other)` on `@metabase/client/version/features` says whether every supported server that holds `feature` also holds `other`: the majors its rule spans lie within the other's, and it needs the other's token feature, if the other needs one. Two features that imply each other hold on the same servers.
+- `CSV_BYTE_ORDER_MARK_FEATURE` on `@metabase/client/domain/query` is the feature `csv_include_bom` needs, `exportCsvByteOrderMark`, which `card.exportQuery` and `dataset.exportQuery` refuse the parameter without.
+- `dependencyKeepsArchivedSources` on `@metabase/client/version/features` holds on a server whose dependency graph keeps archived and dropped sources: `graph` includes archived upstream entities, the unreferenced and breaking listings keep dropped and hidden tables, and the breaking listing keeps archived sources. It needs Metabase 63 and the `dependencies` token feature.
+- `dependencyTransformErrorSources` on `@metabase/client/version/features` holds on a server whose query analysis traces an error back to a transform, so a transform can be a source in `dependency.breakingPages` and `dependency.broken`. It needs Metabase 63 and the `dependencies` token feature.
+- `timelineExtendedIcons` on `@metabase/client/version/features` holds on a server whose timelines and timeline events take the icons `mail_at`, `info`, `note` and `event`. It needs Metabase 64.
+- `TableListFilter` on `@metabase/client/domain/table` names the `table.list` filters an older server drops unread, and `TABLE_LIST_FILTER_FEATURES` gives the feature each one needs. `table.list` refuses a filter set to `true` on a server without that feature; a `false` one needs none.
+
 ## 0.6.0
 
 - `ClientOptions.worktree` and `DerivedClientOptions.worktree` (a `WorktreeChoice`, `"main"` or a worktree id) name the remote-sync worktree every request works in, sent as `X-Metabase-Worktree-Id`, the probe included; `null` or left out names none and the server decides. `Transport.worktree` reads the choice back. `remoteSyncWorktrees`, from Metabase 66 with the `remote_sync` token, says a server has worktrees; one without ignores the header and answers from the main app, so a worktree id is refused before every request there, through `onPreflightSkipped` like other such refusals, and `"main"` is sent to every server.

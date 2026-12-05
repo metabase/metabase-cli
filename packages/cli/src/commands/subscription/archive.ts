@@ -12,6 +12,7 @@ export default defineMetabaseCommand({
   },
   details:
     "Archiving also disables every channel on the subscription. Restore it with `mb subscription update <id> --body '{\"archived\":false}'`, then re-enable its channels.",
+  docs: "Metabase can't delete a subscription, so archiving is as far as removal goes.",
   requires: ["pulse.archive"],
   args: {
     ...outputFlags,
