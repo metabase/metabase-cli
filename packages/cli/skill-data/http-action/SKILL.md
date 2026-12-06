@@ -142,7 +142,7 @@ serdes/meta:
 - `method`, required: `GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
 - `url`, required, `http` or `https`. Its scheme and host are literal or come from `{{env.*}}`, never from a parameter: `{{env.crm_url}}/deals/{{params.deal_id}}`.
 - `headers`: a map of name to template. Names that differ only in case are refused.
-- `query`: a map of name to template, added to any query string in `url`; a name in both is refused. A list value repeats the name, and an optional parameter with no value drops it.
+- `query`: a map of name to template, added to any query string in `url`; a name in both is refused. A missing optional value drops its name.
 - `body`: `{ type: json, content: <any JSON> }`, `{ type: form, content: { <name>: <template> } }`, `{ type: text, content: <template> }`, `{ type: graphql, query, variables }` (_GraphQL_), or `{ type: none }`, the default. A GET has no body. `Content-Type` follows the type unless a header sets it.
 - `timeout_ms`: 1 to 30000, default 10000.
 - `sign_identity: true` sends `X-Metabase-Identity`, a JWT about the viewer signed with the instance's JWT SSO secret. It needs JWT SSO, and the service's origin among those that receive the identity. Any holder of that secret can sign in to Metabase as anyone, so send it only to a service that already holds it.
@@ -158,8 +158,9 @@ serdes/meta:
 Rules:
 
 - `[[ ... ]]` is an optional block, dropped when a placeholder in it has no value. It must hold a placeholder.
-- In the URL and query, `params`, `user` and `request` values are URL-encoded; `env` and `secrets` values go in as they are.
-- In a `json` body or GraphQL `variables`, a string that is one placeholder alone (`"{{params.count}}"`) keeps the value's type, and a missing optional value drops its key. In longer text a value is text, and a list such as `user.groups` is joined with commas.
+- An unset `env` or `secrets` name fails the call, even in an optional block. Outside one, a missing parameter fails it too, and any other missing value (a viewer's `user.last_name`) is empty.
+- Values in the URL and `query` are URL-encoded, except `env` and `secrets` before the URL's first `?`, which go in as they are, for a base URL or a secret path.
+- In a `json` body or GraphQL `variables`, a string that is one placeholder alone (`"{{params.count}}"`) keeps the value's type, and a missing optional value drops its key. In longer text, a list such as `user.groups` is joined with commas.
 - A value is never read as a template: a viewer who sends `{{secrets.x}}` sends that text.
 - **Literal braces.** `\{{` is the text `{{`, and `\[[` is `[[`; `\\{{params.n}}` is a backslash, then the value. A lone `}}` or `]]` is text already; a lone `{{` or `[[` is refused. In YAML, plain, single-quoted and block (`|`) strings keep the backslash (`text: 'Use \{{name}} as is'`); a double-quoted one needs `"\\{{"`.
 
