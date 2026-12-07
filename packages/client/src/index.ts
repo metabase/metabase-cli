@@ -611,6 +611,7 @@ export {
 } from "./domain/user";
 export {
   Workspace,
+  WorkspaceAddDatabaseInput,
   WorkspaceCompact,
   WorkspaceCreateInput,
   WorkspaceDatabase,

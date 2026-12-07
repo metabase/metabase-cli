@@ -165,6 +165,8 @@ export const FEATURE_RULES = {
   oauthFullAccessScopeUnadvertised: { since: 64 },
   exportCsvByteOrderMark: { since: 63 },
   workspaces: { since: 66, tokenFeature: "workspaces" },
+  // A workspace takes one more database, or gives one up, after its create.
+  workspaceDatabaseChanges: { since: 67 },
   taskRuns: { since: 59 },
   // A 60 server reports both switches from 60.1 on, and a 61 one always does.
   aiFeatureSwitches: { since: 61 },

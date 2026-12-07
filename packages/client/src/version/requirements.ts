@@ -249,6 +249,8 @@ export const METHOD_REQUIREMENTS = {
   "workspaceManager.create": ["workspaces"],
   "workspaceManager.delete": ["workspaces"],
   "workspaceManager.config": ["workspaces"],
+  "workspaceManager.addDatabase": ["workspaceDatabaseChanges", "workspaces"],
+  "workspaceManager.removeDatabase": ["workspaceDatabaseChanges", "workspaces"],
   "worktree.list": ["remoteSyncWorktrees"],
   "worktree.get": ["remoteSyncWorktrees"],
   "worktree.create": ["remoteSyncWorktrees"],

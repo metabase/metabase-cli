@@ -1,8 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
 import type { ClientCredentials } from "../http/transport";
-import { captureFetch, type FetchScript, TEST_USER_AGENT } from "../testing/fetch-capture";
+import {
+  captureFetch,
+  type FetchScript,
+  jsonResponse,
+  probeResponse,
+  routeMissingResponse,
+  TEST_USER_AGENT,
+  thrownBy,
+} from "../testing/fetch-capture";
+import { CapabilityError } from "../version/capability-error";
+import { PROBE_PATH } from "../version/probe";
+import { createServerProfile } from "../version/profile";
 
 const CREDENTIALS: ClientCredentials = {
   url: "https://mb.example.com/metabase",
@@ -13,6 +24,48 @@ const BINARY_READ_HEADERS = {
   accept: "*/*",
   "user-agent": TEST_USER_AGENT,
   "x-api-key": "mb_wire_test_key",
+};
+
+const JSON_REQUEST_HEADERS = {
+  accept: "application/json",
+  "content-type": "application/json",
+  "user-agent": TEST_USER_AGENT,
+  "x-api-key": "mb_wire_test_key",
+};
+
+const WORKSPACE = {
+  id: 3,
+  name: "Finches",
+  creator: null,
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+  databases: [
+    {
+      database_id: 7,
+      input_schemas: ["public", "raw"],
+      output_namespace: "mb__isolation_3_7",
+      status: "provisioned",
+    },
+  ],
+};
+
+// The newest server with workspaces and without what Metabase 67 adds to them.
+const SERVER_66 = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { workspaces: true },
+});
+
+const DATABASE_CHANGES_TOO_OLD = {
+  reason: "version-too-old",
+  detail:
+    "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.",
+  feature: "workspaceDatabaseChanges",
+  since: 67,
+  tokenFeature: null,
+  serverVersion: "v1.66.0",
 };
 
 function clientOver(responses: FetchScript) {
@@ -52,6 +105,68 @@ describe("workspace manager resource wire requests", () => {
         headers: BINARY_READ_HEADERS,
         body: null,
       },
+    ]);
+  });
+
+  it("sends the add of a database as a POST of its id", async () => {
+    const { mb, capture } = clientOver([jsonResponse(WORKSPACE)]);
+
+    await mb.workspaceManager.addDatabase(3, { database_id: 7 });
+
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/ee/workspace-manager/3/database",
+        method: "POST",
+        headers: JSON_REQUEST_HEADERS,
+        body: JSON.stringify({ database_id: 7 }),
+      },
+    ]);
+  });
+
+  it("answers the workspace the add leaves", async () => {
+    const { mb } = clientOver([jsonResponse(WORKSPACE)]);
+
+    expect(await mb.workspaceManager.addDatabase(3, { database_id: 7 })).toEqual(WORKSPACE);
+  });
+
+  it("sends the remove of a database as a bodiless DELETE accepting any content type", async () => {
+    const { mb, capture } = clientOver([new Response(null, { status: 204 })]);
+
+    await mb.workspaceManager.removeDatabase(3, 7);
+
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/ee/workspace-manager/3/database/7",
+        method: "DELETE",
+        headers: BINARY_READ_HEADERS,
+        body: null,
+      },
+    ]);
+  });
+
+  it("explains an unrouted add on a server without database changes", async () => {
+    const { mb, capture } = clientOver([routeMissingResponse(), probeResponse(SERVER_66)]);
+
+    const error = await thrownBy(() => mb.workspaceManager.addDatabase(3, { database_id: 7 }));
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual(DATABASE_CHANGES_TOO_OLD);
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/ee/workspace-manager/3/database",
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+
+  it("explains an unrouted remove on a server without database changes", async () => {
+    const { mb, capture } = clientOver([routeMissingResponse(), probeResponse(SERVER_66)]);
+
+    const error = await thrownBy(() => mb.workspaceManager.removeDatabase(3, 7));
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual(DATABASE_CHANGES_TOO_OLD);
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/ee/workspace-manager/3/database/7",
+      `https://mb.example.com/metabase${PROBE_PATH}`,
     ]);
   });
 });
