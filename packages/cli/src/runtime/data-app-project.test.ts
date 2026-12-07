@@ -169,7 +169,7 @@ type: http_action_provider
 http_action_provider: { template: linear/list_projects }   # a page of projects
 `;
   const GENERATED = {
-    path: "actions/linearprojects.yaml",
+    path: "http-actions/linearprojects.yaml",
     contents: `entity_id: ${ENTITY_ID}
 http_action_provider:
   template: linear/list_projects
@@ -183,7 +183,7 @@ serdes/meta:
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "mb-http-action-"));
-    mkdirSync(join(root, "actions"));
+    mkdirSync(join(root, "http-actions"));
   });
 
   afterEach(() => {
@@ -191,14 +191,14 @@ serdes/meta:
   });
 
   function actionFiles(): Record<string, string> {
-    const dir = join(root, "actions");
+    const dir = join(root, "http-actions");
     return Object.fromEntries(
       readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")]),
     );
   }
 
   function written(name: string, text: string): string {
-    const path = join(root, "actions", name);
+    const path = join(root, "http-actions", name);
     writeFileSync(path, text);
     return path;
   }
@@ -239,7 +239,7 @@ serdes/meta:
   it("refuses a file outside the repository root, and changes nothing", async () => {
     const outside = join(root, "elsewhere.yaml");
     writeFileSync(outside, HAND_WRITTEN);
-    const actions = join(root, "actions");
+    const actions = join(root, "http-actions");
 
     const error = await replaceHttpActionFile({
       root: actions,
@@ -251,7 +251,7 @@ serdes/meta:
     expect(error.message).toBe(
       `${outside} is outside ${actions}: run this from the root of the synced repository`,
     );
-    expect(readdirSync(root).toSorted()).toEqual(["actions", "elsewhere.yaml"]);
+    expect(readdirSync(root).toSorted()).toEqual(["elsewhere.yaml", "http-actions"]);
     expect(actionFiles()).toEqual({});
   });
 
@@ -261,7 +261,7 @@ serdes/meta:
 
     await replaceHttpActionFile({ root, source, file: GENERATED });
 
-    expect(readdirSync(root).toSorted()).toEqual(["actions"]);
+    expect(readdirSync(root).toSorted()).toEqual(["http-actions"]);
     expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
   });
 
@@ -276,7 +276,7 @@ serdes/meta:
 
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe(
-      "actions/linearprojects.yaml holds another action (entity ID Qm7tR2vXk9LpN4bWc8yZd): rename this action, or remove that file if its action is gone",
+      "http-actions/linearprojects.yaml holds another action (entity ID Qm7tR2vXk9LpN4bWc8yZd): rename this action, or remove that file if its action is gone",
     );
     expect(actionFiles()).toEqual({
       "linear_projects.yaml": HAND_WRITTEN,

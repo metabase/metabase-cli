@@ -1,6 +1,6 @@
 ---
 name: http-action
-description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file in the synced repository's `actions/` folder - from a shipped template (`http_action_provider`, for Slack and Linear) or as a request of its own (`http_action`, with parameters, secrets, env values, a GraphQL body, result fields, failure conditions and a cache). Covers when one fits, paged reads within the per-user limits, the rules that refuse a file, the import, `allowed_actions`, and the secrets the user sets. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "write an actions/*.yaml file", "a GraphQL action".
+description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file in the synced repository's `http-actions/` folder - from a shipped template (`http_action_provider`, for Slack and Linear) or as a request of its own (`http_action`, with parameters, secrets, env values, a GraphQL body, result fields, failure conditions and a cache). Covers when one fits, paged reads within the per-user limits, the rules that refuse a file, the import, `allowed_actions`, and the secrets the user sets. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "write an http-actions/*.yaml file", "a GraphQL action".
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataAppHttpActions]
 ---
@@ -20,7 +20,7 @@ An action is content of the instance: a YAML file in the synced repository, impo
 
 ## The file
 
-One file per action, in the `actions/` folder at the top of the synced repository, never under `collections/`.
+One file per action, in the synced repository's top-level `http-actions/` folder, never under `collections/`.
 
 ```yaml
 name: postSupportMessage
@@ -38,7 +38,7 @@ serdes/meta:
 - `name` starts with a letter and holds only letters, digits and underscores. It is unique on the instance, ignoring case, and is the action's key in each app's generated schema: write it in camelCase.
 - `type` is `http_action` or `http_action_provider`, and the file holds only the map of that name.
 - No `collection_id`, `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`: Metabase computes the parameters from the definition.
-- Then run `mb http-action generate <file>` from the repository's root. It checks the file as an import does and rewrites it as Metabase writes it, at `actions/<name in lowercase>.yaml`: remote sync compares exact text, so a hand-written file reads as changed and later edits conflict. Comments go: keep notes in `description`.
+- Then run `mb http-action generate <file>` from the repository's root. It checks the file as an import does and rewrites it as Metabase writes it, at `http-actions/<name in lowercase>.yaml`: remote sync compares exact text, so a hand-written file reads as changed and later edits conflict. Comments go: keep notes in `description`.
 
 ## From a template (`http_action_provider`)
 
@@ -223,9 +223,9 @@ Each call reads one page, and every viewer who opens the app reads every page of
 
 ## Write, import, hand over
 
-1. Look in `actions/*.yaml` for an action that already makes the call.
-2. Mint the ID with `mb nano-id`, write `actions/<name in lowercase>.yaml`, and run `mb http-action generate` on it until it passes (_The file_).
-3. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file actions/<name>.yaml --params '<json>' --profile <name>`: it calls the service, so it needs its secrets (step 7), and a write writes (step 8).
+1. Look in `http-actions/*.yaml` for an action that already makes the call.
+2. Mint the ID with `mb nano-id`, write the file, and run `mb http-action generate` on it until it passes (_The file_).
+3. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file http-actions/<name>.yaml --params '<json>' --profile <name>`: it calls the service, so it needs its secrets (step 7), and a write writes (step 8).
 4. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
 5. Commit the file to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import with its message: fix it, commit, push, import again.
 6. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` shows the definition and its `status`: `ok`, `needs-setup` with the names not set yet, or `broken`.

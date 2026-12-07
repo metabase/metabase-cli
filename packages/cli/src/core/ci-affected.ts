@@ -282,6 +282,7 @@ export const CONTENT_TOP_LEVEL_FOLDERS = [
   "databases",
   "embedding_themes",
   "glossary",
+  "http-actions",
   "metabots",
   "python_libraries",
   "python-libraries",

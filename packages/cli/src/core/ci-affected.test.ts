@@ -468,8 +468,9 @@ describe("isContentPath", () => {
         "collections/x/cards/b.yaml",
         "python-libraries/c.yaml",
         "data_apps/app/data_app.yaml",
+        "http-actions/d.yaml",
       ].map(isContentPath),
-    ).toEqual([true, true, true, true]);
+    ).toEqual([true, true, true, true, true]);
   });
 
   it("refuses what Metabase's import does not read as an entity file", () => {

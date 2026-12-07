@@ -821,7 +821,7 @@ describe("the http-action skill", () => {
     const { body } = content();
 
     for (const text of [
-      "mb http-action test --file actions/<name>.yaml",
+      "mb http-action test --file http-actions/<name>.yaml",
       "mb http-action test <entity_id>",
       "Test tab",
     ]) {

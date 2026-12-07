@@ -47,7 +47,7 @@ http_action_provider: { template: linear/list_projects }   # a page of projects
 `;
 
 const GENERATED = {
-  path: "actions/linearprojects.yaml",
+  path: "http-actions/linearprojects.yaml",
   contents: `entity_id: IwaI5-PYmhsiVnX69YEH2
 http_action_provider:
   template: linear/list_projects
@@ -74,7 +74,7 @@ beforeEach(async () => {
   hoisted.store.clear();
   home = setupTempConfigHome();
   root = join(home.path, "repo");
-  mkdirSync(join(root, "actions"), { recursive: true });
+  mkdirSync(join(root, "http-actions"), { recursive: true });
   for (const name of ["URL", "API_KEY", "PROFILE"]) {
     delete process.env[`MB_${name}`];
     delete process.env[`METABASE_${name}`];
@@ -127,13 +127,13 @@ function errorEnvelope(category: string, message: string, exitCode: number): str
 }
 
 function actionFile(name: string, text: string): string {
-  const path = join(root, "actions", name);
+  const path = join(root, "http-actions", name);
   writeFileSync(path, text);
   return path;
 }
 
 function actionFiles(): Record<string, string> {
-  const dir = join(root, "actions");
+  const dir = join(root, "http-actions");
   return Object.fromEntries(
     readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")]),
   );
@@ -146,7 +146,8 @@ describe("http-action generate", () => {
     const result = await run([source], [jsonResponse(GENERATED)]);
 
     expect(result).toEqual({
-      stdout: "Wrote actions/linearprojects.yaml in place of actions/linear_projects.yaml.\n",
+      stdout:
+        "Wrote http-actions/linearprojects.yaml in place of http-actions/linear_projects.yaml.\n",
       stderr: NEWER_NOTICE,
       exitCode: 0,
       sent: [{ contents: HAND_WRITTEN }],
@@ -160,7 +161,7 @@ describe("http-action generate", () => {
 
     const result = await run([source], [jsonResponse(GENERATED)]);
 
-    expect(result.stdout).toBe("Wrote actions/linearprojects.yaml.\n");
+    expect(result.stdout).toBe("Wrote http-actions/linearprojects.yaml.\n");
     expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
   });
 

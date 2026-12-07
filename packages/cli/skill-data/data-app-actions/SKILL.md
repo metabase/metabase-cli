@@ -119,12 +119,12 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 
 <!-- requires: dataAppHttpActions -->
 
-An **HTTP action** calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions are defined in the instance, by an admin in Data Studio or as `actions/*.yaml` in the synced repository, never in the app: there is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. Only the actions the app lists can run.
+An **HTTP action** calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions are defined in the instance, by an admin in Data Studio or as `http-actions/*.yaml` in the synced repository, never in the app: there is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. Only the actions the app lists can run.
 
 **Use one.**
 
 1. The action must exist on the dev instance first: its types come from the instance, never from a local YAML file. A missing action is data-engineering work, found through skill discovery. The app builder doesn't write action files.
-2. List its entity ID (the `entity_id` of its `actions/*.yaml` in the synced repository; if the user created it in Data Studio, ask them for it or export the repository) under `allowed_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
+2. List its entity ID (the `entity_id` of its `http-actions/*.yaml` in the synced repository; if the user created it in Data Studio, ask them for it or export the repository) under `allowed_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
 
    ```yaml
    allowed_actions:

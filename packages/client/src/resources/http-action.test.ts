@@ -64,7 +64,7 @@ http_action_provider: { template: linear/list_projects }   # a page of projects
 `;
 
 const GENERATED_FILE = {
-  path: "actions/linearprojects.yaml",
+  path: "http-actions/linearprojects.yaml",
   contents: `entity_id: IwaI5-PYmhsiVnX69YEH2
 http_action_provider:
   template: linear/list_projects
@@ -239,16 +239,16 @@ describe("HTTP action resource wire requests", () => {
     ]);
   });
 
-  it("refuses a generated file whose path is outside the top-level actions folder", async () => {
+  it("refuses a generated file whose path is outside the top-level http-actions folder", async () => {
     const { mb } = clientOver([
-      jsonResponse({ ...GENERATED_FILE, path: "actions/../.github/workflows/run.yaml" }),
+      jsonResponse({ ...GENERATED_FILE, path: "http-actions/../.github/workflows/run.yaml" }),
     ]);
 
     const error = await thrownBy(() => mb.httpAction.generate({ contents: HAND_WRITTEN_FILE }));
 
     assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
     expect(error.userMessage).toContain(
-      "\n  path: Invalid string: must match pattern /^actions\\/[^/\\\\]+\\.yaml$/",
+      "\n  path: Invalid string: must match pattern /^http-actions\\/[^/\\\\]+\\.yaml$/",
     );
   });
 
