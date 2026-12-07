@@ -854,8 +854,28 @@ describe("the http-action skill", () => {
     const { body } = content();
 
     expect(body).toContain("Then run `mb http-action generate <file>` from the repository's root.");
-    expect(body).toContain("Run `mb http-action generate` on the action's file until it passes");
+    expect(body).toContain(
+      "Write the action, and run `mb http-action generate` on the action's file until it passes.",
+    );
     expect(body).toContain("isn't on this instance yet");
+  });
+
+  it("imports a new folder alone, as Metabase writes it, so no import finds the instance changed", () => {
+    const { body } = content();
+
+    expect(body).toContain(
+      [
+        "name: Post support message",
+        "entity_id: Hq3vN8sLk2WpZ6tRm9YcB",
+        "slug: post_support_message",
+        "namespace: data-actions",
+        "serdes/meta:",
+        "- model: Collection",
+      ].join("\n"),
+    );
+    expect(body).toContain("write its file and import it alone first");
+    expect(body).toContain("export them and pull");
+    expect(body).not.toContain("if it rewrote the file, commit, push and import again");
   });
 
   it("puts each action in a Data actions folder of its own, never in the old http-actions folder", () => {

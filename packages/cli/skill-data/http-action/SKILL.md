@@ -20,15 +20,15 @@ An action is content of the instance: a YAML file in the synced repository, impo
 
 ## The file
 
-Each action lives in a Data actions folder of its own, so that who can run it is set for it alone (_Who can run it_). Write the folder, `collections/data_actions/<folder>.yaml`, `<folder>` being its `slug`:
+Each action lives in a Data actions folder of its own, so that who can run it is set for it alone (_Who can run it_). Write a new folder's file, `collections/data_actions/<folder>.yaml`, exactly as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces:
 
-```yaml
+```
 name: Post support message
 entity_id: Hq3vN8sLk2WpZ6tRm9YcB
-namespace: data-actions
 slug: post_support_message
+namespace: data-actions
 serdes/meta:
-  - model: Collection
+- model: Collection
 ```
 
 and the action in its directory, `collections/data_actions/<folder>/<name in lowercase>.yaml`:
@@ -230,11 +230,11 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 ## Write, import, hand over
 
 1. Look under `collections/data_actions/` for an action that already makes the call: `grep -rl "type: http_action" collections/data_actions`.
-2. Mint the two IDs with `mb nano-id`, and write the folder and the action (_The file_).
-3. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file collections/data_actions/<folder>/<name>.yaml --params '<json>' --profile <name>`: it calls the service, so it needs its secrets (step 8), and a write writes (step 9).
-4. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
-5. Commit both files to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import with its message: fix it, commit, push, import again.
-6. Run `mb http-action generate` on the action's file until it passes; if it rewrote the file, commit, push and import again.
+2. Mint the IDs with `mb nano-id` (_The file_). For a new folder, write its file and import it alone first (steps 5 and 6): `generate` needs the folder on the instance.
+3. Write the action, and run `mb http-action generate` on the action's file until it passes.
+4. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file collections/data_actions/<folder>/<name>.yaml --params '<json>' --profile <name>`: it calls the service, so it needs its secrets (step 8), and a write writes (step 9).
+5. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
+6. Commit the files to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import with its message: fix it, commit, push, import again. Then `is-dirty` reports nothing; if it lists files you wrote, Metabase writes them otherwise: export them and pull, or the next import refuses.
 7. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` shows the definition and its `status`: `ok`, `needs-setup` with the names not set yet, or `broken`.
 8. Tell the user what to set in Data Studio > Data actions, on its Secrets, Variables and Identity tabs:
    - **Secrets**: each secret the action reads that isn't set, by name, with its allowed origins, each with its scheme (`https://api.linear.app`): a template slot's is listed above; otherwise it is the origin of the URL.
