@@ -181,7 +181,7 @@ response:
 - A path is `a.b`, `a[0]` or `a['x.y']`: no `a.0`, wildcards or filters.
 - `error_message` is the path of the message the viewer sees. When it finds nothing, a short text body is shown, or "The request failed with status N".
 - `failure_when` fails a success status when any condition matches: `{ path }` on a value that isn't empty (missing, null, `false`, `""`, `[]` and `{}` are empty; `0` isn't), `{ path, equals: <JSON value, not null> }`, or `{ path, absent: true }` on a missing or null value. The app gets `upstream-rejected` with the `error_message`. `[]` means none.
-- A response over 1 MB fails (`upstream-response-too-large`).
+- A response over 2 MB fails (`upstream-response-too-large`).
 - `cache: { ttl_seconds: <1 to 3600> }` keeps a success's `result` that long, shared by viewers unless the request names the user (`{{user.*}}`) or sends the identity. A failure is never kept. An app reads an action as a page renders only when it caches, so give every read a cache.
 - Only a read may cache: a cache is refused with `{{request.id}}` in the request, on `PUT`, `PATCH` and `DELETE`, and on a GraphQL `mutation` or `subscription`.
 
@@ -216,7 +216,7 @@ A file that breaks a rule fails its import, named: `The HTTP action "<name>" is 
 Each call reads one page, and every viewer who opens the app reads every page of each source it shows. Each viewer may make 60 calls a minute that reach the service and 120 HTTP-action calls a minute, cached answers included; past either, a call gets 429 `too-many-requests` with `Retry-After`. The service has its own limit, usually per key and so shared by all viewers (Linear's is); its rate-limit headers, which a test shows, give it and what is left, and its 429 reaches the app the same way. So a full load must stay well under those:
 
 - **Filter on the server**: pass the template's filters (`status_type`, `project_id`, `project_status_type`), or write the filter into your own query. Never read everything for the app to filter.
-- **Take the largest page the service allows**, under 1 MB and its cost limit, which a test finds (_GraphQL_): `first` up to 50 for Linear projects and updates, 250 for issues.
+- **Take the largest page the service allows**, under 2 MB and its cost limit, which a test finds (_GraphQL_): `first` up to 50 for Linear projects and updates, 250 for issues.
 - **Count the calls**: rows divided by page size, for each source a page reads. A workspace's 40,000 Linear issues are 160 calls of 250; filter them by project. More than about 40 pages per load is a design smell: filter harder, read fewer fields, or move the data to the warehouse.
 - **Paging backwards** (`last`, `before`): check that pages don't overlap. Linear returns a `last` page in reverse, so `before` is the page's `endCursor` (its last node's cursor), not `startCursor`.
 - **Cache every read**, so a second load within the TTL costs the service nothing.
