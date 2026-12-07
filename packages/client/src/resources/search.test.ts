@@ -1,7 +1,9 @@
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 
 import { createClient } from "../client";
-import type { ClientCredentials } from "../http/transport";
+import { ConfigError } from "../errors";
+import { HttpError } from "../http/errors";
+import type { ClientCredentials, SkippedPreflight } from "../http/transport";
 import {
   captureFetch,
   jsonResponse,
@@ -61,6 +63,175 @@ function clientOver(responses: Array<Response>) {
 }
 
 describe("search resource wire requests", () => {
+  it.each([
+    { profile: OLDER_SERVER, parameter: "verified" },
+    { profile: CURATING_SERVER, parameter: "curated" },
+  ])("preserves legacy JavaScript input as $parameter=true", async ({ profile, parameter }) => {
+    const { mb, capture } = clientOver([
+      probeResponse(profile),
+      jsonResponse({ data: [], total: 0 }),
+    ]);
+    const legacyParams = { q: "orders", verified: true };
+
+    await mb.search.query(legacyParams);
+
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      PROBE_URL,
+      `https://mb.example.com/metabase/api/search?q=orders&${parameter}=true`,
+    ]);
+  });
+
+  it("retains the legacy license refusal on older servers", async () => {
+    const profile = createServerProfile({
+      edition: "ee",
+      version: OLDER_SERVER.version,
+      date: null,
+      hash: null,
+      tokenFeatures: { official_collections: true, content_verification: false },
+    });
+    const { mb, capture } = clientOver([probeResponse(profile)]);
+    const legacyParams = { q: "orders", verified: true };
+
+    const error = await thrownBy(() => mb.search.query(legacyParams));
+
+    assert(error instanceof CapabilityError);
+    expect(error.developerDetail.feature).toBe("contentVerification");
+    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL]);
+  });
+
+  it.each([
+    { curated: true, verified: true },
+    { curated: false, verified: true },
+    { curated: true, verified: false },
+    { curated: false, verified: false },
+  ])("refuses both filter names before any request: %j", async (filters) => {
+    const { mb, capture } = clientOver([]);
+
+    await expect(mb.search.query({ q: "orders", ...filters })).rejects.toThrow(ConfigError);
+
+    expect(capture.calls).toEqual([]);
+  });
+
+  it("omits a disabled legacy filter without probing", async () => {
+    const { mb, capture } = clientOver([jsonResponse({ data: [], total: 0 })]);
+    const legacyParams = { q: "orders", verified: false };
+
+    await mb.search.query(legacyParams);
+
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/search?q=orders",
+    ]);
+  });
+
+  it("routes legacy input using a fresh profile instead of a stale cached version", async () => {
+    const capture = captureFetch([
+      probeResponse(OLDER_SERVER),
+      jsonResponse({ data: [], total: 0 }),
+    ]);
+    const mb = createClient(CREDENTIALS, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: capture.fetch,
+      server: CURATING_SERVER,
+    });
+    const legacyParams = { q: "orders", verified: true };
+
+    await mb.search.query(legacyParams);
+
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      PROBE_URL,
+      "https://mb.example.com/metabase/api/search?q=orders&verified=true",
+    ]);
+  });
+
+  it("keeps an ordinary v67 validation error instead of reporting a missing verification license", async () => {
+    const { mb, capture } = clientOver([
+      probeResponse(CURATING_SERVER),
+      jsonResponse({ message: "Invalid search query" }, 400),
+    ]);
+
+    const error = await thrownBy(() => mb.search.query({ q: "orders", verified: true }));
+
+    assert(error instanceof HttpError);
+    expect(error.status).toBe(400);
+    expect(capture.calls).toHaveLength(2);
+  });
+
+  it("retains the legacy spelling when the caller explicitly skips an unverifiable profile", async () => {
+    const capture = captureFetch([
+      jsonResponse({ message: "Probe forbidden" }, 403),
+      jsonResponse({ data: [], total: 0 }),
+    ]);
+    const skipped = vi.fn<(event: SkippedPreflight) => void>();
+    const mb = createClient(CREDENTIALS, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: capture.fetch,
+      server: CURATING_SERVER,
+      onPreflightSkipped: skipped,
+    });
+
+    await mb.search.query({ q: "orders", verified: true });
+
+    expect(skipped).toHaveBeenCalledTimes(1);
+    expect(skipped).toHaveBeenCalledWith(expect.objectContaining({ kind: "unverified" }));
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      PROBE_URL,
+      "https://mb.example.com/metabase/api/search?q=orders&verified=true",
+    ]);
+  });
+
+  it("fails a legacy call when its profile cannot be verified and no override was supplied", async () => {
+    const { mb, capture } = clientOver([jsonResponse({ message: "Probe forbidden" }, 403)]);
+
+    const error = await thrownBy(() => mb.search.query({ q: "orders", verified: true }));
+
+    assert(error instanceof HttpError);
+    expect(error.status).toBe(403);
+    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL]);
+  });
+
+  it("preserves the caller's explicit override of an older server's license refusal", async () => {
+    const profile = createServerProfile({
+      edition: "oss",
+      version: OLDER_SERVER.version,
+      date: null,
+      hash: null,
+      tokenFeatures: {},
+    });
+    const capture = captureFetch([probeResponse(profile), jsonResponse({ data: [], total: 0 })]);
+    const skipped = vi.fn<(event: SkippedPreflight) => void>();
+    const mb = createClient(CREDENTIALS, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: capture.fetch,
+      onPreflightSkipped: skipped,
+    });
+
+    await mb.search.query({ q: "orders", verified: true });
+
+    expect(skipped).toHaveBeenCalledTimes(1);
+    expect(skipped).toHaveBeenCalledWith({ kind: "refused", refusal: expect.any(CapabilityError) });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      PROBE_URL,
+      "https://mb.example.com/metabase/api/search?q=orders&verified=true",
+    ]);
+  });
+
+  it("does not treat an aborted legacy call as permission to skip its version check", async () => {
+    const capture = captureFetch([]);
+    const skipped = vi.fn<(event: SkippedPreflight) => void>();
+    const mb = createClient(CREDENTIALS, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: capture.fetch,
+      onPreflightSkipped: skipped,
+    });
+
+    await expect(
+      mb.search.query({ verified: true }, { signal: AbortSignal.abort() }),
+    ).rejects.toThrow();
+
+    expect(skipped).not.toHaveBeenCalled();
+    expect(capture.calls).toEqual([]);
+  });
+
   it("sends every search parameter, repeating the models and created_by keys per value", async () => {
     const { mb, capture } = clientOver([
       probeResponse(CURATING_SERVER),

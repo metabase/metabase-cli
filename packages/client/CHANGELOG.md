@@ -4,7 +4,8 @@ Notable changes to `@metabase/client`.
 
 ## Unreleased
 
-- Search uses `curated` in place of `verified` in `SearchParams`. The filter includes verified items, official-collection content and qualifying Library content. The `curatedSearch` feature requires Metabase 67; older servers silently ignore the parameter, so the client refuses it before sending. False input omits the filter.
+- Search supports `curated` in `SearchParams` for verified items, official-collection content and qualifying Library content. The filter requires Metabase 67; older servers silently ignore it, so the client refuses it before sending.
+- The deprecated `SearchParams.verified` remains compatible with existing callers. It retains verified-only filtering and the verification license requirement on older servers. From Metabase 67, it uses curated filtering without that license requirement. Supplying both names fails before any request. False or absent input omits filtering.
 
 ## 0.10.0
 

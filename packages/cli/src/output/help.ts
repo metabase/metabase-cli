@@ -1,7 +1,7 @@
 import { renderUsage } from "citty";
 import type { ArgsDef, CommandDef } from "citty";
 
-import { flagSpellings, readArgv, resolveCitty } from "../runtime/citty";
+import { flagSpellings, readArgv, resolveCitty, visibleArgs } from "../runtime/citty";
 import { getMetabaseAugment, type SkillPointer } from "../runtime/command-augment";
 import { buildHelpEntry, buildHelpIndex, CLI_NAME, findSubCommand } from "../runtime/command-help";
 import { jsonLine } from "./render";
@@ -44,11 +44,21 @@ export async function showUsage<T extends ArgsDef = ArgsDef>(
   parent?: CommandDef<T>,
   breadcrumb?: string,
 ): Promise<void> {
-  const raw = (await renderUsage(cmd, parent)).replace(ANSI_PATTERN, "");
-  const lines = raw.split("\n").map((line) => line.replace(TRAILING_WHITESPACE, ""));
-
   const cmdMeta = await resolveCitty(cmd.meta);
   const parentMeta = parent === undefined ? undefined : await resolveCitty(parent.meta);
+  const args = (await resolveCitty(cmd.args)) ?? {};
+  const raw = (
+    await renderUsage(
+      {
+        meta: cmdMeta ?? {},
+        args: visibleArgs(args),
+        ...(cmd.subCommands === undefined ? {} : { subCommands: cmd.subCommands }),
+      },
+      parentMeta === undefined ? undefined : { meta: parentMeta },
+    )
+  ).replace(ANSI_PATTERN, "");
+  const lines = raw.split("\n").map((line) => line.replace(TRAILING_WHITESPACE, ""));
+
   const cmdName = cmdMeta?.name ?? "";
   const cittyName = parentMeta?.name ? `${parentMeta.name} ${cmdName}` : cmdName;
   const hasSubCommands = Boolean(cmd.subCommands);

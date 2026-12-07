@@ -5,7 +5,7 @@ import { ConfigError } from "@metabase/client/errors";
 import { FEATURE_NAMES } from "@metabase/client/version/features";
 import { METHOD_KEYS } from "@metabase/client/version/requirements";
 
-import { resolveCitty, toAliasArray } from "./citty";
+import { resolveCitty, toAliasArray, visibleArgs } from "./citty";
 import {
   type CommandRequirements,
   getMetabaseAugment,
@@ -181,7 +181,7 @@ function readDescription(meta: CommandMeta | undefined): string | null {
 }
 
 function convertArgs(args: ArgsDef): CommandHelpArg[] {
-  return Object.entries(args).map(([name, def]) => convertArg(name, def));
+  return Object.entries(visibleArgs(args)).map(([name, def]) => convertArg(name, def));
 }
 
 function convertArg(name: string, def: ArgDef): CommandHelpArg {

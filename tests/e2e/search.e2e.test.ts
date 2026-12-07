@@ -115,74 +115,82 @@ describe("search e2e", () => {
     });
   });
 
-  it("--curated filters curated content, or refuses where the server would ignore it", async () => {
-    const configHome = await makeIsolatedConfigHome();
-    const search = async () =>
-      runCli({ args: ["search", "Orders", "--curated", "--json"], configHome, env: authEnv() });
+  it.each(["--curated", "--verified"])(
+    "%s filters content, or refuses unsupported filtering",
+    async (flag) => {
+      const configHome = await makeIsolatedConfigHome();
+      const search = async () =>
+        runCli({ args: ["search", "Orders", flag, "--json"], configHome, env: authEnv() });
 
-    if (!serverHas("curatedSearch")) {
-      const result = await search();
-      expect(result.exitCode).toBe(2);
-      expect(cliErrorCategory(result.stderr)).toBe("capability");
-      expect(cliErrorMessage(result.stderr)).toContain("This operation requires Metabase v67+");
-      expect(cliErrorMessage(result.stderr)).toContain(PREFLIGHT_SKIP_REMEDY);
-      expect(result.stdout).toBe("");
-      return;
-    }
-    if (!serverHas("contentVerification")) {
-      const created = await runCli({
-        args: [
-          "card",
-          "create",
-          "--body",
-          JSON.stringify({ ...NATIVE_PROBE_CARD_BODY, name: CURATED_PROBE_CARD_NAME }),
-          "--json",
-        ],
+      if (
+        !serverHas("curatedSearch") &&
+        (flag === "--curated" || !serverHas("contentVerification"))
+      ) {
+        const result = await search();
+        expect(result.exitCode).toBe(2);
+        expect(cliErrorCategory(result.stderr)).toBe("capability");
+        expect(cliErrorMessage(result.stderr)).toContain(
+          flag === "--curated" ? "This operation requires Metabase v67+" : "content_verification",
+        );
+        expect(cliErrorMessage(result.stderr)).toContain(PREFLIGHT_SKIP_REMEDY);
+        expect(result.stdout).toBe("");
+        return;
+      }
+      if (!serverHas("contentVerification")) {
+        const created = await runCli({
+          args: [
+            "card",
+            "create",
+            "--body",
+            JSON.stringify({ ...NATIVE_PROBE_CARD_BODY, name: CURATED_PROBE_CARD_NAME }),
+            "--json",
+          ],
+          configHome,
+          env: authEnv(),
+        });
+        expect(created.exitCode, created.stderr).toBe(0);
+        await pollUntil(
+          async () => {
+            const unfiltered = await runCli({
+              args: ["search", CURATED_PROBE_CARD_NAME, "--json"],
+              configHome,
+              env: authEnv(),
+            });
+            expect(unfiltered.exitCode, unfiltered.stderr).toBe(0);
+            return parseJson(unfiltered.stdout, SearchListEnvelope);
+          },
+          (found) => found.returned > 0,
+          SEARCH_INDEX_POLL,
+        );
+        const result = await runCli({
+          args: ["search", CURATED_PROBE_CARD_NAME, flag, "--json"],
+          configHome,
+          env: authEnv(),
+        });
+        expect(result.exitCode, result.stderr).toBe(0);
+        expect(parseJson(result.stdout, SearchListEnvelope).data).toEqual([]);
+        return;
+      }
+      const verified = await runCli({
+        args: ["card", "verify", String(SEEDED.ordersCardId), "--json"],
         configHome,
         env: authEnv(),
       });
-      expect(created.exitCode, created.stderr).toBe(0);
-      await pollUntil(
+      expect(verified.exitCode, verified.stderr).toBe(0);
+
+      const envelope = await pollUntil(
         async () => {
-          const unfiltered = await runCli({
-            args: ["search", CURATED_PROBE_CARD_NAME, "--json"],
-            configHome,
-            env: authEnv(),
-          });
-          expect(unfiltered.exitCode, unfiltered.stderr).toBe(0);
-          return parseJson(unfiltered.stdout, SearchListEnvelope);
+          const result = await search();
+          expect(result.exitCode, result.stderr).toBe(0);
+          return parseJson(result.stdout, SearchListEnvelope);
         },
         (found) => found.returned > 0,
         SEARCH_INDEX_POLL,
       );
-      const result = await runCli({
-        args: ["search", CURATED_PROBE_CARD_NAME, "--curated", "--json"],
-        configHome,
-        env: authEnv(),
-      });
-      expect(result.exitCode, result.stderr).toBe(0);
-      expect(parseJson(result.stdout, SearchListEnvelope).data).toEqual([]);
-      return;
-    }
-    const verified = await runCli({
-      args: ["card", "verify", String(SEEDED.ordersCardId), "--json"],
-      configHome,
-      env: authEnv(),
-    });
-    expect(verified.exitCode, verified.stderr).toBe(0);
 
-    const envelope = await pollUntil(
-      async () => {
-        const result = await search();
-        expect(result.exitCode, result.stderr).toBe(0);
-        return parseJson(result.stdout, SearchListEnvelope);
-      },
-      (found) => found.returned > 0,
-      SEARCH_INDEX_POLL,
-    );
-
-    expect(envelope.data).toEqual([ORDERS_BY_STATUS_COMPACT]);
-  });
+      expect(envelope.data).toEqual([ORDERS_BY_STATUS_COMPACT]);
+    },
+  );
 
   it("--models card narrows the result to the cards-only set", async () => {
     const configHome = await makeIsolatedConfigHome();
