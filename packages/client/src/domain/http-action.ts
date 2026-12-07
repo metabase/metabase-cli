@@ -48,9 +48,9 @@ export type HttpActionTestInput = z.infer<typeof HttpActionTestInput>;
 export const HttpActionGenerateInput = z.object({ contents: z.string() }).strict();
 export type HttpActionGenerateInput = z.infer<typeof HttpActionGenerateInput>;
 
-// Metabase keeps every HTTP action in the repository's top-level http-actions folder, so a path anywhere
-// else isn't one a caller should write.
-const ACTION_FILE_PATH = /^http-actions\/[^/\\]+\.yaml$/;
+// Metabase keeps every HTTP action under collections/data_actions/, at the root or in its folder's
+// directory, so a path anywhere else, or one that climbs out with a dot segment, isn't one a caller should write.
+const ACTION_FILE_PATH = /^collections\/data_actions\/(?:(?!\.\.?\/)[^/\\]+\/)*[^/\\]+\.yaml$/;
 
 /** An HTTP action file as Metabase writes it: its path in the synced repository and its text. */
 export const HttpActionFile = z

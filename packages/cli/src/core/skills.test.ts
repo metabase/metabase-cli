@@ -732,6 +732,26 @@ describe("the data-app-actions skill's HTTP actions section", () => {
     return readSkillContent(skill, { includeExtras: true, profile }).body;
   };
 
+  it("teaches canExecute, the fallback question and no-access only where HTTP actions exist", () => {
+    const texts = [
+      "canExecute",
+      "what a viewer who can't run it should see",
+      "no-access",
+      "action-missing",
+      "mockDataAppActionNoAccess",
+      "collections/data_actions/",
+    ];
+    const withHttpActions = body(profileAt(66, { "data-apps": true }));
+    for (const text of texts) {
+      expect(withHttpActions).toContain(text);
+    }
+    expect(withHttpActions).not.toContain("http-actions/");
+    const without = body(profileAt(65, { "data-apps": true }));
+    for (const text of texts) {
+      expect(without).not.toContain(text);
+    }
+  });
+
   it("teaches the read hooks, failure_when and the GraphQL failure default only where HTTP actions exist", () => {
     const withHttpActions = body(profileAt(66, { "data-apps": true }));
     for (const text of [
@@ -821,7 +841,7 @@ describe("the http-action skill", () => {
     const { body } = content();
 
     for (const text of [
-      "mb http-action test --file http-actions/<name>.yaml",
+      "mb http-action test --file collections/data_actions/<folder>/<name>.yaml",
       "mb http-action test <entity_id>",
       "Test tab",
     ]) {
@@ -830,18 +850,49 @@ describe("the http-action skill", () => {
     expect(body).not.toContain("No `mb` command runs one");
   });
 
-  it("has the agent rewrite each file it writes as Metabase writes it, before an import", () => {
+  it("has the agent rewrite each file it writes as Metabase writes it, once its folder is imported", () => {
     const { body } = content();
 
     expect(body).toContain("Then run `mb http-action generate <file>` from the repository's root.");
-    expect(body).toContain("and run `mb http-action generate` on it until it passes");
+    expect(body).toContain("Run `mb http-action generate` on the action's file until it passes");
+    expect(body).toContain("isn't on this instance yet");
+  });
+
+  it("puts each action in a Data actions folder of its own, never in the old http-actions folder", () => {
+    const { body, description } = content();
+
+    expect(body).toContain("collections/data_actions/<folder>.yaml");
+    expect(body).toContain("collections/data_actions/<folder>/<name in lowercase>.yaml");
+    expect(body).toContain("namespace: data-actions");
+    expect(`${description}\n${body}`).not.toContain("http-actions/");
+  });
+
+  it("has the agent ask who runs the action and tell the user to grant it on every instance", () => {
+    const { body } = content();
+
+    for (const text of [
+      "## Who can run it",
+      "Change permissions",
+      "every instance the app runs on",
+    ]) {
+      expect(body).toContain(text);
+    }
+  });
+
+  it("keeps apps that list a deleted action as they are", () => {
+    const { body } = content();
+
+    expect(body).toContain("The apps that list it keep opening");
+    expect(body).not.toContain("shows an error instead of opening");
   });
 
   it("says what a test prints over --max-bytes, and names no rate limit the service can change", () => {
     const { body } = content();
 
     expect(body).toContain("cuts the response body, then the result, to a prefix marked `cut`");
-    expect(body).toContain("rate-limit headers, which a test shows");
+    expect(
+      content().references.find(({ path }) => path.endsWith("paged-reads.md"))?.content,
+    ).toContain("rate-limit headers, which a test shows");
     expect(body).not.toContain("requests an hour");
   });
 
@@ -849,7 +900,10 @@ describe("the http-action skill", () => {
     const { body, references } = content();
     const message = "`A GET request can't have a body.`";
 
-    expect(references.map((file) => file.path)).toEqual(["references/import-errors.md"]);
+    expect(references.map((file) => file.path)).toEqual([
+      "references/import-errors.md",
+      "references/paged-reads.md",
+    ]);
     expect(references[0]?.content).toContain(message);
     expect(body).toContain("`references/import-errors.md`");
     expect(body).not.toContain(message);

@@ -468,7 +468,7 @@ describe("isContentPath", () => {
         "collections/x/cards/b.yaml",
         "python-libraries/c.yaml",
         "data_apps/app/data_app.yaml",
-        "http-actions/d.yaml",
+        "collections/data_actions/discounts/d.yaml",
       ].map(isContentPath),
     ).toEqual([true, true, true, true, true]);
   });
@@ -485,8 +485,9 @@ describe("isContentPath", () => {
         "docs/examples/f.yaml",
         "data_apps/app/src/g.yaml",
         "Transforms/h.yaml",
+        "http-actions/i.yaml",
       ].map(isContentPath),
-    ).toEqual([false, false, false, false, false, false, false, false, false]);
+    ).toEqual([false, false, false, false, false, false, false, false, false, false]);
   });
 });
 

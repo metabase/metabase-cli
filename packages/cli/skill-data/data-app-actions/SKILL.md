@@ -119,12 +119,12 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 
 <!-- requires: dataAppHttpActions -->
 
-An **HTTP action** calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions are defined in the instance, by an admin in Data Studio or as `http-actions/*.yaml` in the synced repository, never in the app: there is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. Only the actions the app lists can run.
+An **HTTP action** calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions are defined in the instance, by an admin in Data Studio or as YAML files under `collections/data_actions/` in the synced repository, never in the app: there is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. An action runs only when the app lists it, and only for a viewer one of whose groups can read the action's folder in Data actions.
 
 **Use one.**
 
 1. The action must exist on the dev instance first: its types come from the instance, never from a local YAML file. A missing action is data-engineering work, found through skill discovery. The app builder doesn't write action files.
-2. List its entity ID (the `entity_id` of its `http-actions/*.yaml` in the synced repository; if the user created it in Data Studio, ask them for it or export the repository) under `allowed_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
+2. List its entity ID (the `entity_id` of its file under `collections/data_actions/` in the synced repository; if the user created it in Data Studio, ask them for it or export the repository) under `allowed_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
 
    ```yaml
    allowed_actions:
@@ -145,11 +145,18 @@ await execute({ channel: "#ops", text: "Order 42 shipped" });
 
 - `execute`'s keys are the action's parameter slugs: a required parameter is a required key, the rest are optional, and each is typed from its `jsType` or its `values`. A list parameter's key takes an array of its item type (`readonly T[]`); the server checks each item, and an error names it (`Item 3: ...`). `result` holds the fields the action reads from the service's response, each optional, `null` before the first call.
 - A form is the same as for a table action: `isExecuting` disables the submit, `error` is shown as it comes, and `reset()` clears both. The SDK sends one request ID per submission, so a double click or a retry after a network error isn't sent twice as a new request; only pass your own `execute(params, { requestId })` to resubmit after a reload.
-- **Errors.** Show `error.data.message` as it comes, in a `white-space: pre-wrap` element, with `error.data.errors?.[slug]` beside its field. `error.data.errorCode` names the failure (`invalid-parameters`, `upstream-rejected`, `upstream-unavailable`, `upstream-timeout`, `too-many-requests`, `not-allowed`, `not-configured`, `not-cacheable`) and `error.data.upstreamStatus` is the status the service answered with, when it did. Branch on `errorCode` to decide what to offer (retry on `upstream-unavailable` or `upstream-timeout`, a fix of the input on `invalid-parameters`), never on the message text.
+- **Errors.** Show `error.data.message` as it comes, in a `white-space: pre-wrap` element, with `error.data.errors?.[slug]` beside its field. `error.data.errorCode` names the failure (`invalid-parameters`, `upstream-rejected`, `upstream-unavailable`, `upstream-timeout`, `too-many-requests`, `not-allowed`, `no-access`, `action-missing`, `not-configured`, `not-cacheable`) and `error.data.upstreamStatus` is the status the service answered with, when it did. Branch on `errorCode` to decide what to offer (retry on `upstream-unavailable` or `upstream-timeout`, a fix of the input on `invalid-parameters`), never on the message text.
 - **Limits.** Each viewer may make 120 HTTP-action calls a minute, cached answers included, and 60 that reach the service. Past either, or when the service itself asks to slow down, the call fails with `errorCode` `too-many-requests` and `error.retryAfter`, the seconds to wait. Show the message and leave the next call to the viewer: never retry a 429 in a loop. A page that calls an action per row runs out.
 - **A failure on a success status.** An action can declare `response.failure_when`, conditions that turn a 200 into an error. Slack's `ok: false` is one (the built-in `post_message` has it), and so is a GraphQL `errors` list. It arrives as `upstream-rejected` with `upstreamStatus` 200 and the service's message, so the app shows `error.data.message` as for any rejection, and a failed Slack post throws instead of returning `result.ok === false`. Nothing in the error says which condition matched.
-- A `not-configured` or `not-allowed` failure is the instance's to fix (a secret not set, the action missing from `allowed_actions`): tell the user, don't work around it in the app.
+- `not-configured`, `not-allowed` and `no-access` are the instance's to fix: a secret not set, the action missing from the app's `allowed_actions`, or none of the viewer's groups reading the action's folder. Tell the user; don't work around them in the app. `action-missing` means the action was archived or deleted: the app keeps opening, and no viewer can run it.
 - Refresh as for any write only when the call changed data the app reads; most HTTP actions don't.
+
+**Viewers who can't run it.** Who can run an action is set on each instance, so the app must work for a viewer who can't.
+
+- For each HTTP action the app uses, ask the user what a viewer who can't run it should see: the control hidden, the control disabled with a reason, or another view. Skip the question only when the user says every viewer can run them all.
+- `useAction`, `useActionQuery` and `useActionInfiniteQuery` return `canExecute`: whether this viewer can run the action. Build the answer on it, never on group names, which the app can't see. A read hook with `canExecute` false reads nothing and isn't loading.
+- A call can still fail with `no-access`, when a grant is taken away while the app is open: every hook of that action then turns `canExecute` false, so the same branch shows.
+- The dev preview runs every action the app lists, so it never shows that branch. Prove it with a unit test that mocks the action with `mockDataAppActionNoAccess`.
 
 **When the action changes.** A change to an action's parameters or result takes two imports. First the action's file is committed and imported, so the instance has the new definition. Then run `mb data-app generate-schema <slug> --profile <name>` again, fix what the new types break, rebuild, and commit and import the app again. The app's bundle is built from the schema, so it sees the change only after that second import.
 

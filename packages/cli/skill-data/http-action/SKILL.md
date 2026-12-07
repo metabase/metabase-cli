@@ -1,6 +1,6 @@
 ---
 name: http-action
-description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file in the synced repository's `http-actions/` folder - from a shipped template (`http_action_provider`, for Slack and Linear) or as a request of its own (`http_action`, with parameters, secrets, env values, a GraphQL body, result fields, failure conditions and a cache). Covers when one fits, paged reads within the per-user limits, the rules that refuse a file, the import, `allowed_actions`, and the secrets the user sets. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "write an http-actions/*.yaml file", "a GraphQL action".
+description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file in a Data actions folder of its own under the synced repository's `collections/data_actions/` - from a shipped template (`http_action_provider`, for Slack and Linear) or as a request of its own (`http_action`, with parameters, secrets, env values, a GraphQL body, result fields, failure conditions and a cache). Covers when one fits, paged reads within the per-user limits, the rules that refuse a file, the import, `allowed_actions`, who can run it, and the secrets the user sets. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "write an HTTP action file", "a GraphQL action".
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataAppHttpActions]
 ---
@@ -20,12 +20,24 @@ An action is content of the instance: a YAML file in the synced repository, impo
 
 ## The file
 
-One file per action, in the synced repository's top-level `http-actions/` folder, never under `collections/`.
+Each action lives in a Data actions folder of its own, so that who can run it is set for it alone (_Who can run it_). Write the folder, `collections/data_actions/<folder>.yaml`, `<folder>` being its `slug`:
+
+```yaml
+name: Post support message
+entity_id: Hq3vN8sLk2WpZ6tRm9YcB
+namespace: data-actions
+slug: post_support_message
+serdes/meta:
+  - model: Collection
+```
+
+and the action in its directory, `collections/data_actions/<folder>/<name in lowercase>.yaml`:
 
 ```yaml
 name: postSupportMessage
 description: Post a message to the support channel
 entity_id: 9aKt2LqWm4XzRb7NcV0pE
+collection_id: Hq3vN8sLk2WpZ6tRm9YcB
 type: http_action_provider
 http_action_provider:
   template: slack/post_message
@@ -34,11 +46,11 @@ serdes/meta:
   - model: Action
 ```
 
-- `entity_id` comes from `mb nano-id`, never invented. Keep it when editing the file: apps list the action by it.
+- Each `entity_id` comes from `mb nano-id`, never invented. Keep the action's when editing: apps list the action by it.
 - `name` starts with a letter and holds only letters, digits and underscores. It is unique on the instance, ignoring case, and is the action's key in each app's generated schema: write it in camelCase.
 - `type` is `http_action` or `http_action_provider`, and the file holds only the map of that name.
-- No `collection_id`, `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`: Metabase computes the parameters from the definition.
-- Then run `mb http-action generate <file>` from the repository's root. It checks the file as an import does and rewrites it as Metabase writes it, at `http-actions/<name in lowercase>.yaml`: remote sync compares exact text, so a hand-written file reads as changed and later edits conflict. Comments go: keep notes in `description`.
+- `collection_id` is the folder's `entity_id`. No `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`: Metabase computes the parameters from the definition.
+- Then run `mb http-action generate <file>` from the repository's root. It checks the file as an import does and rewrites it as Metabase writes it, at `collections/data_actions/<folder>/<name in lowercase>.yaml`: remote sync compares exact text, so a hand-written file reads as changed and later edits conflict. Comments go: keep notes in `description`. It needs the folder on the instance: until it is imported, the collection "isn't on this instance yet".
 
 ## From a template (`http_action_provider`)
 
@@ -58,7 +70,7 @@ http_action_provider:
 
 ### The shipped templates
 
-To read one in full, open `resources/metabase/actions/providers/<provider>.yaml` in the Metabase source of the instance's version, or the template picker in Data Studio's HTTP actions section. No `mb` command lists them.
+To read one in full, open `resources/metabase/actions/providers/<provider>.yaml` in the Metabase source of the instance's version, or the template picker in Data Studio (Data actions, New, From a template…). No `mb` command lists them.
 
 **Slack.** Secret slot `slack_bot_token`: a bot token (`xoxb-`) with the `chat:write` scope, from a bot that is a member of the channel, allowed origin `https://slack.com`. Env slot `slack_api_url`, default `https://slack.com/api`.
 
@@ -205,7 +217,7 @@ jq -n --rawfile query ./.scratch/query.graphql '{query: $query, variables: {firs
 
 401: the query is valid. 400: `errors[0].message` names the problem; fix it and check again. Send no key.
 
-**Cost.** The check proves only that a query is valid; a service can still refuse it for its cost, which Linear counts only once a key is sent. Linear refuses a query over 10,000 points and counts nested lists at about twice its documented rules: one query was refused at 40 projects a page and answered at 22. So size each page with the key: test the action at a page size (_Write, import, hand over_), read its cost in Linear's `X-Complexity` response header, halve the size after a refusal, and set `max` well below the largest page answered. Every test spends the service's quota.
+**Cost.** A valid query can still be refused for its cost: size its pages as `references/paged-reads.md` says (_Cost_).
 
 ## What an import refuses
 
@@ -213,40 +225,40 @@ A file that breaks a rule fails its import, named: `The HTTP action "<name>" is 
 
 ## Paged reads
 
-Each call reads one page, and every viewer who opens the app reads every page of each source it shows. Each viewer may make 60 calls a minute that reach the service and 120 HTTP-action calls a minute, cached answers included; past either, a call gets 429 `too-many-requests` with `Retry-After`. The service has its own limit, usually per key and so shared by all viewers (Linear's is); its rate-limit headers, which a test shows, give it and what is left, and its 429 reaches the app the same way. So a full load must stay well under those:
-
-- **Filter on the server**: pass the template's filters (`status_type`, `project_id`, `project_status_type`), or write the filter into your own query. Never read everything for the app to filter.
-- **Take the largest page the service allows**, under 2 MB and its cost limit, which a test finds (_GraphQL_): `first` up to 50 for Linear projects and updates, 250 for issues.
-- **Count the calls**: rows divided by page size, for each source a page reads. A workspace's 40,000 Linear issues are 160 calls of 250; filter them by project. More than about 40 pages per load is a design smell: filter harder, read fewer fields, or move the data to the warehouse.
-- **Paging backwards** (`last`, `before`): check that pages don't overlap. Linear returns a `last` page in reverse, so `before` is the page's `endCursor` (its last node's cursor), not `startCursor`.
-- **Cache every read**, so a second load within the TTL costs the service nothing.
+Before writing an action that reads page by page, read `references/paged-reads.md`: a full load must fit the per-user and the service's limits.
 
 ## Write, import, hand over
 
-1. Look in `http-actions/*.yaml` for an action that already makes the call.
-2. Mint the ID with `mb nano-id`, write the file, and run `mb http-action generate` on it until it passes (_The file_).
-3. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file http-actions/<name>.yaml --params '<json>' --profile <name>`: it calls the service, so it needs its secrets (step 7), and a write writes (step 8).
+1. Look under `collections/data_actions/` for an action that already makes the call: `grep -rl "type: http_action" collections/data_actions`.
+2. Mint the two IDs with `mb nano-id`, and write the folder and the action (_The file_).
+3. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file collections/data_actions/<folder>/<name>.yaml --params '<json>' --profile <name>`: it calls the service, so it needs its secrets (step 8), and a write writes (step 9).
 4. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
-5. Commit the file to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import with its message: fix it, commit, push, import again.
-6. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` shows the definition and its `status`: `ok`, `needs-setup` with the names not set yet, or `broken`.
-7. Tell the user what to set in Data Studio > HTTP actions:
+5. Commit both files to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import with its message: fix it, commit, push, import again.
+6. Run `mb http-action generate` on the action's file until it passes; if it rewrote the file, commit, push and import again.
+7. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` shows the definition and its `status`: `ok`, `needs-setup` with the names not set yet, or `broken`.
+8. Tell the user what to set in Data Studio > Data actions, on its Secrets, Variables and Identity tabs:
    - **Secrets**: each secret the action reads that isn't set, by name, with its allowed origins, each with its scheme (`https://api.linear.app`): a template slot's is listed above; otherwise it is the origin of the URL.
    - **Variables**: each env value without a default, by name, and what it holds.
-   - With `sign_identity`: the service's origin under "Origins that receive the identity" on the Secrets page, and JWT SSO set up.
+   - With `sign_identity`: the service's origin under "Origins that receive the identity" on the Identity tab, and JWT SSO set up.
 
    Never set a secret or env value yourself, and never ask for a secret in the chat.
 
-8. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>` (`--` before an ID starting with `-`), or the user runs it from its Test tab (Data Studio > HTTP actions). An app gets only the error's code and one message (`errors[0].message` for GraphQL). A test shows the whole failure, secrets masked: the request as sent, the response's status and headers (Linear's `X-Complexity`), and what the app gets; `--json` adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths, and keeps the rest; `--max-bytes 0` prints it all, in a new call. A test always calls the service, cache or not, and a write writes: test a write only when the user agrees, with values they chose.
-9. For each app that calls it, add its `entity_id` to `allowed_actions` in `data_apps/<slug>/data_app.yaml`, one per line, sorted in byte order (as `LC_ALL=C sort` sorts), then commit, push and import:
+9. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>` (`--` before an ID starting with `-`), or the user runs it from its Test tab. An app gets only the error's code and one message (`errors[0].message` for GraphQL); a test shows the whole failure, secrets masked: the request as sent, the response's status and headers (Linear's `X-Complexity`), and what the app gets, and `--json` adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call. A test always calls the service, cache or not, and a write writes: test a write only when the user agrees, with values they chose.
+10. Settle who can run it (_Who can run it_).
+11. For each app that calls it, add its `entity_id` to `allowed_actions` in `data_apps/<slug>/data_app.yaml`, one per line, sorted in byte order (as `LC_ALL=C sort` sorts), then commit, push and import:
 
-   ```yaml
-   allowed_actions:
-     - 9aKt2LqWm4XzRb7NcV0pE
-     - Tg7pW2nKx9LcQ4vRb1ZsM
-   ```
+    ```yaml
+    allowed_actions:
+      - 9aKt2LqWm4XzRb7NcV0pE
+      - Tg7pW2nKx9LcQ4vRb1ZsM
+    ```
+
+## Who can run it
+
+An app runs an action for a viewer only when it lists the action and one of the viewer's groups can read the action's folder. Ask the user which groups should run it. Grants aren't in git: tell the user to give those groups read on the folder (Data Studio > Data actions, the folder's menu, Change permissions) on every instance the app runs on, such as dev and production. Until then a new folder has the Data actions root's access. Other viewers still open the app; its Permissions tab names the groups that can't run what it lists.
 
 ## Change or remove
 
 - Edit the file, rerun `mb http-action generate`, and import; keep its `entity_id`. A new `name` renames the action's key in each app's generated schema, and new parameters or result fields change what apps send and read: tell whoever builds the apps. Each app sees the change only after an import of its own (use skill discovery).
-- Deleting the file deletes the action at the next import, and every app that lists it shows an error instead of opening until its `allowed_actions` drops the ID. Find them first: `grep -l <entity_id> data_apps/*/data_app.yaml`.
+- To delete an action, delete its file, and its folder's file and directory if they hold nothing else, then import. The apps that list it keep opening, and no viewer can run it there: leave their `allowed_actions` as they are, but name them to the user (`grep -l <entity_id> data_apps/*/data_app.yaml`).
 - Never write a secret, token or password in a file: list its name and let the user set the value.

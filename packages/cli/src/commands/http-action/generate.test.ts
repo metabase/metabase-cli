@@ -46,8 +46,10 @@ type: http_action_provider
 http_action_provider: { template: linear/list_projects }   # a page of projects
 `;
 
+const ACTION_DIR = ["collections", "data_actions", "linear_projects"];
+
 const GENERATED = {
-  path: "http-actions/linearprojects.yaml",
+  path: "collections/data_actions/linear_projects/linearprojects.yaml",
   contents: `entity_id: IwaI5-PYmhsiVnX69YEH2
 http_action_provider:
   template: linear/list_projects
@@ -74,7 +76,7 @@ beforeEach(async () => {
   hoisted.store.clear();
   home = setupTempConfigHome();
   root = join(home.path, "repo");
-  mkdirSync(join(root, "http-actions"), { recursive: true });
+  mkdirSync(join(root, ...ACTION_DIR), { recursive: true });
   for (const name of ["URL", "API_KEY", "PROFILE"]) {
     delete process.env[`MB_${name}`];
     delete process.env[`METABASE_${name}`];
@@ -127,13 +129,13 @@ function errorEnvelope(category: string, message: string, exitCode: number): str
 }
 
 function actionFile(name: string, text: string): string {
-  const path = join(root, "http-actions", name);
+  const path = join(root, ...ACTION_DIR, name);
   writeFileSync(path, text);
   return path;
 }
 
 function actionFiles(): Record<string, string> {
-  const dir = join(root, "http-actions");
+  const dir = join(root, ...ACTION_DIR);
   return Object.fromEntries(
     readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")]),
   );
@@ -147,7 +149,7 @@ describe("http-action generate", () => {
 
     expect(result).toEqual({
       stdout:
-        "Wrote http-actions/linearprojects.yaml in place of http-actions/linear_projects.yaml.\n",
+        "Wrote collections/data_actions/linear_projects/linearprojects.yaml in place of collections/data_actions/linear_projects/linear_projects.yaml.\n",
       stderr: NEWER_NOTICE,
       exitCode: 0,
       sent: [{ contents: HAND_WRITTEN }],
@@ -161,7 +163,9 @@ describe("http-action generate", () => {
 
     const result = await run([source], [jsonResponse(GENERATED)]);
 
-    expect(result.stdout).toBe("Wrote http-actions/linearprojects.yaml.\n");
+    expect(result.stdout).toBe(
+      "Wrote collections/data_actions/linear_projects/linearprojects.yaml.\n",
+    );
     expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
   });
 
