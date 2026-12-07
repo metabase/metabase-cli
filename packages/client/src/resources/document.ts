@@ -6,13 +6,23 @@ import {
   type DocumentCreateInput,
   type DocumentUpdateInput,
 } from "../domain/document";
+import { templateTagFeatures } from "../domain/query";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
+import type { FeatureName } from "../version/features";
 import { explainer } from "../version/refusal";
 
 // `GET /api/document` wraps its rows in `{ items }` and reports no count, so the total a caller
 // reads off `ListResult` is the array's own length.
 const DocumentApiList = z.object({ items: z.array(Document) }).loose();
+
+// A document saves its inline cards as any card is saved, so their queries need what a card's does.
+function inlineCardFeatures(params: DocumentCreateInput | DocumentUpdateInput): FeatureName[] {
+  if (params.cards === null || params.cards === undefined) {
+    return [];
+  }
+  return Object.values(params.cards).flatMap((card) => templateTagFeatures(card.dataset_query));
+}
 
 export function documentResource(transport: Transport) {
   const { explain } = explainer(transport, "document");
@@ -35,6 +45,7 @@ export function documentResource(transport: Transport) {
     params: DocumentCreateInput,
     options: RequestOptions = {},
   ): Promise<Document> {
+    await transport.requireFeatures(inlineCardFeatures(params), options);
     return transport.requestParsed(Document, "/api/document", {
       ...options,
       method: "POST",
@@ -48,6 +59,7 @@ export function documentResource(transport: Transport) {
     params: DocumentUpdateInput,
     options: RequestOptions = {},
   ): Promise<Document> {
+    await transport.requireFeatures(inlineCardFeatures(params), options);
     return transport.requestParsed(Document, `/api/document/${id}`, {
       ...options,
       method: "PUT",

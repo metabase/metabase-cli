@@ -10,9 +10,8 @@ export function workspaceInstanceResource(transport: Transport) {
   const { explain } = explainer(transport, "workspaceInstance");
 
   /**
-   * The workspace loaded on this instance, from its `config.yml` at boot or set at runtime; admins
-   * only. `null` when none is loaded, as on a manager-only instance. `can_write` is `false` when
-   * deployment config set the workspace, which then cannot be changed at runtime.
+   * The workspace this instance is: each database with a workspace schema, and that schema; admins
+   * only. `null` when the instance is not a workspace, its `workspaces-enabled` setting off.
    */
   async function current(options: RequestOptions = {}): Promise<WorkspaceInstance | null> {
     const response = await transport.requestParsed(

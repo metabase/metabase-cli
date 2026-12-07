@@ -140,6 +140,9 @@ describe("refusalVerdict", () => {
   it("refuses the test for every other refusal code, known to the client or not", () => {
     const changeFailures = new Set([
       "transform-test.transform-failed",
+      "transform-test.query-failed",
+      "transform-test.uncompilable-subject",
+      "transform-test.duplicate-output-columns",
       "transform-test.unparseable-source",
     ]);
     const others = [
@@ -269,7 +272,7 @@ describe("transformFailure, a failure that costs one check", () => {
       detail: {
         error_code: "ci.test-run-forbidden",
         message:
-          "Metabase did not let the CI identity run this test: running a test needs write access to it, and a read-only remote-synced instance refuses everyone",
+          "Metabase did not let the CI identity run this test: running a test needs read access to it and to its transform, and on Metabase 66 permission to run the transform's query",
       },
     });
   });

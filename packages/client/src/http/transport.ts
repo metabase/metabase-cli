@@ -23,7 +23,7 @@ import {
   type ServerInfo,
 } from "../version/probe";
 import { createServerProfile, type ServerProfile } from "../version/profile";
-import { featureFailures } from "../version/requirement-check";
+import { featureFailures, worktreeFailure } from "../version/requirement-check";
 
 import {
   assertCredentialHeaderSafe,
@@ -134,6 +134,7 @@ export interface Transport {
   // What ends this client's work: a wait a resource runs on a call's behalf ends with it, as every
   // request does.
   readonly signal: AbortSignal | undefined;
+  readonly worktree: WorktreeChoice | null;
 }
 
 export type WaitOptions = Pick<RequestOptions, "signal">;
@@ -194,12 +195,19 @@ export interface ClientCredentials {
   credential: TransportCredential;
 }
 
+export type WorktreeChoice = "main" | number;
+
+const WORKTREE_HEADER = "x-metabase-worktree-id";
+// The header names the main app `0`, whatever id the server's own row for it has.
+const MAIN_APP_WORKTREE_HEADER_VALUE = "0";
+
 type FetchBody = NonNullable<RequestInit["body"]>;
 
-// One client's identity on the transport it shares: the name its requests carry, what cancels them,
-// and the guards each passes before it is sent, outermost first.
+// One client's identity on the transport it shares: the name its requests carry, the worktree they
+// work in, what cancels them, and the guards each passes before it is sent, outermost first.
 interface ClientScope {
   userAgent: string;
+  worktree: WorktreeChoice | null;
   signal: AbortSignal | undefined;
   guards: readonly RequestGuard[];
 }
@@ -242,6 +250,13 @@ interface TrustedServerOption {
 // the caller's to declare, not something this layer invents on their behalf.
 interface TransportSettings {
   userAgent: string;
+  // The worktree every request works in, sent as `X-Metabase-Worktree-Id`. Left out or null, none is
+  // named and the server decides: the worktree an admin checked out, else the main app. A server
+  // without `remoteSyncWorktrees` ignores the header and works in the main app, so there a request
+  // naming a worktree id is refused before it is sent, through `refuseBeforeSending`, while `main`
+  // is what it works in anyway. The shared probe carries the root client's choice, never a derived
+  // client's, and is never refused.
+  worktree?: WorktreeChoice | null;
   fetchImpl?: typeof fetch;
   // Names the server in an HTTP error, and in a shape error read with no profile in force. Defaults
   // to the tag of the profile in force; a caller that resolves the tag some other way passes its
@@ -290,16 +305,17 @@ export type TransportOptions = TransportSettings & (CachedServerOption | Trusted
 
 export type ClientOptions = ClientSettings & (CachedServerOption | TrustedServerOption);
 
-// What a transport derived with `with` sets for itself. The user agent replaces its parent's; the
-// signal adds to its parent's, and the guard runs after its parent's.
+// What a transport derived with `with` sets for itself. The user agent and the worktree replace
+// their parent's, a null worktree naming none; the signal adds to its parent's, and the guard runs
+// after its parent's.
 export type DerivedTransportOptions = Partial<
-  Pick<TransportSettings, "userAgent" | "signal" | "guard">
+  Pick<TransportSettings, "userAgent" | "worktree" | "signal" | "guard">
 >;
 
 // What a client derived with `with` sets for itself: what a derived transport sets, and an error
 // observer that runs before its parent's.
 export type DerivedClientOptions = Partial<
-  Pick<ClientSettings, "userAgent" | "signal" | "guard" | "onError">
+  Pick<ClientSettings, "userAgent" | "worktree" | "signal" | "guard" | "onError">
 >;
 
 export function createTransport(config: ClientCredentials, options: TransportOptions): Transport {
@@ -321,6 +337,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
   const getServerTag = options.getServerTag ?? (async () => tagOf(inForce));
   const rootScope: ClientScope = {
     userAgent: options.userAgent,
+    worktree: checkedWorktree(options.worktree ?? null),
     signal: options.signal,
     guards: options.guard === undefined ? [] : [options.guard],
   };
@@ -492,6 +509,9 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     }
     headers.set("accept", acceptHeader(expectContentType));
     headers.set("user-agent", scope.userAgent);
+    if (scope.worktree !== null) {
+      headers.set(WORKTREE_HEADER, worktreeHeaderValue(scope.worktree));
+    }
     let body: FetchBody | null = null;
     if (opts.body !== undefined && opts.body !== null) {
       if (typeof opts.body === "string" || opts.body instanceof URLSearchParams) {
@@ -698,6 +718,18 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       scope.signal === undefined
         ? wait
         : { ...wait, signal: combineAborts(wait.signal, scope.signal) };
+    // A server without worktrees ignores the header and works in the main app, so it would answer a
+    // request naming a worktree id from the main app without a word. The probe reads through
+    // `readJson` below these wrappers and is never checked, or it would wait on itself. A request
+    // naming no worktree id is sent in the same tick it is asked for, as it would be without this.
+    const namesWorktreeId = typeof scope.worktree === "number";
+    const refuseOutsideWorktrees = async (opts: TransportRequestOptions | undefined) => {
+      const profile = await preflightServer(within(waitOf(opts)));
+      const failure = profile === null ? null : worktreeFailure(profile);
+      if (failure !== null) {
+        refuseBeforeSending(new CapabilityError(failure));
+      }
+    };
     return {
       server: async (wait = {}) => server(within(wait)),
       verifiedServer: async (wait = {}) => verifiedServer(within(wait)),
@@ -709,14 +741,24 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       probesSettled,
       with: (derived) => scoped(derivedScope(scope, derived)),
       signal: scope.signal,
+      worktree: scope.worktree,
       async requestRaw(path, opts) {
+        if (namesWorktreeId) {
+          await refuseOutsideWorktrees(opts);
+        }
         return (await executeWithAuthRefresh(path, opts ?? {}, scope)).response;
       },
       async requestParsed(schema, path, opts) {
+        if (namesWorktreeId) {
+          await refuseOutsideWorktrees(opts);
+        }
         const read = await readJson(path, opts ?? {}, scope);
         return parseJsonResponse(read.text, schema, read.context);
       },
       async requestStream(path, opts) {
+        if (namesWorktreeId) {
+          await refuseOutsideWorktrees(opts);
+        }
         const { response, prepared } = await executeWithAuthRefresh(
           path,
           { ...opts, expectContentType: opts?.expectContentType ?? "binary" },
@@ -740,10 +782,27 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
 function derivedScope(parent: ClientScope, derived: DerivedTransportOptions): ClientScope {
   return {
     userAgent: derived.userAgent ?? parent.userAgent,
+    worktree: derived.worktree === undefined ? parent.worktree : checkedWorktree(derived.worktree),
     signal:
       derived.signal === undefined ? parent.signal : combineAborts(derived.signal, parent.signal),
     guards: derived.guard === undefined ? parent.guards : [...parent.guards, derived.guard],
   };
+}
+
+// The server reads a worktree id as an integer and answers anything else as a worktree it lacks.
+function checkedWorktree(choice: WorktreeChoice | null): WorktreeChoice | null {
+  if (typeof choice === "number" && !(Number.isSafeInteger(choice) && choice > 0)) {
+    throw new ConfigError(`A worktree is "main" or a positive integer id, not ${choice}.`);
+  }
+  return choice;
+}
+
+function worktreeHeaderValue(choice: WorktreeChoice): string {
+  return choice === "main" ? MAIN_APP_WORKTREE_HEADER_VALUE : String(choice);
+}
+
+function waitOf(opts: TransportRequestOptions | undefined): WaitOptions {
+  return opts?.signal === undefined ? {} : { signal: opts.signal };
 }
 
 // A guard that answers a promise decides nothing before the request is sent, so it refuses every

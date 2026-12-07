@@ -33,6 +33,8 @@ jobs:
           - ee-64
           - oss-65
           - ee-65
+          - oss-66
+          - ee-66
           - oss-head
           - ee-head
     env:

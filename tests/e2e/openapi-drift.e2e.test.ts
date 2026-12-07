@@ -27,7 +27,6 @@ const ANSWER_CHECKED: readonly MissingField[] = [{ key: "table.update", field: "
 
 // Fields newer servers no longer declare, which the client still sends to the servers that take them.
 const DROPPED_BY_NEWER_SERVERS: readonly MissingField[] = [
-  { key: "card.update", field: "collection_preview" },
   { key: "field.update", field: "nfc_path" },
 ];
 

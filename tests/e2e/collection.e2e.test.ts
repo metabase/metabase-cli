@@ -899,7 +899,8 @@ describe("collection e2e", () => {
       env: authEnv(),
     });
 
+    const method = serverHas("collectionUpdateAbsentArchivedRestores") ? "GET" : "PUT";
     expect(result.exitCode).toBe(1);
-    expect(cliErrorMessage(result.stderr)).toBe("Not found: GET /api/collection/9999999.");
+    expect(cliErrorMessage(result.stderr)).toBe(`Not found: ${method} /api/collection/9999999.`);
   });
 });

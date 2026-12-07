@@ -23,7 +23,7 @@ export default defineMetabaseCommand({
     },
     saved: {
       type: "boolean",
-      description: "Include the Saved Questions virtual database",
+      description: "Include the Saved Questions virtual database (Metabase 65 and older)",
     },
   },
   outputSchema: DatabaseListEnvelope,

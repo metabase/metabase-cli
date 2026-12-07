@@ -26,42 +26,42 @@ const JSON_READ_HEADERS = {
   "x-api-key": "mb_wire_test_key",
 };
 
-const ERD = {
-  nodes: [
+const NODE = {
+  table_id: 11,
+  name: "orders",
+  display_name: "Orders",
+  description: null,
+  owner: null,
+  schema: "public",
+  db_id: 1,
+  fields: [
     {
-      table_id: 11,
-      name: "orders",
-      display_name: "Orders",
-      description: null,
-      owner: null,
-      schema: "public",
-      visibility_type: null,
-      db_id: 1,
-      fields: [
-        {
-          id: 101,
-          name: "customer_id",
-          display_name: "Customer ID",
-          database_type: "int4",
-          base_type: "type/Integer",
-          effective_type: "type/Integer",
-          semantic_type: "type/FK",
-          fk_target_field_id: 201,
-          fk_target_table_id: 12,
-        },
-      ],
-    },
-  ],
-  edges: [
-    {
-      source_table_id: 11,
-      source_field_id: 101,
-      target_table_id: 12,
-      target_field_id: 201,
-      relationship: "many-to-one",
+      id: 101,
+      name: "customer_id",
+      display_name: "Customer ID",
+      database_type: "int4",
+      base_type: "type/Integer",
+      effective_type: "type/Integer",
+      semantic_type: "type/FK",
+      fk_target_field_id: 201,
+      fk_target_table_id: 12,
     },
   ],
 };
+
+const EDGES = [
+  {
+    source_table_id: 11,
+    source_field_id: 101,
+    target_table_id: 12,
+    target_field_id: 201,
+    relationship: "many-to-one",
+  },
+];
+
+const ERD_V65 = { nodes: [{ ...NODE, visibility_type: null }], edges: EDGES };
+
+const ERD_V65_READ = { nodes: [{ ...NODE, data_layer: null }], edges: EDGES };
 
 const LICENSED_62 = createServerProfile({
   edition: "ee",
@@ -99,7 +99,7 @@ function clientOver(responses: Array<Response>, server = LICENSED_62) {
 
 describe("erd resource wire requests", () => {
   it("sends the database id and repeats the key for each focal table", async () => {
-    const { mb, capture } = clientOver([jsonResponse(ERD)]);
+    const { mb, capture } = clientOver([jsonResponse(ERD_V65)]);
 
     await mb.erd.get({ "database-id": 1, "table-ids": [11, 12], schema: "" });
 
@@ -114,15 +114,15 @@ describe("erd resource wire requests", () => {
   });
 
   it("answers the diagram as nodes and edges", async () => {
-    const { mb } = clientOver([jsonResponse(ERD)]);
+    const { mb } = clientOver([jsonResponse(ERD_V65)]);
 
-    expect(await mb.erd.get({ "database-id": 1 })).toEqual(ERD);
+    expect(await mb.erd.get({ "database-id": 1 })).toEqual(ERD_V65_READ);
   });
 
   it("sends the request a cached profile without the token would have refused", async () => {
-    const { mb, capture } = clientOver([jsonResponse(ERD)], UNLICENSED_62);
+    const { mb, capture } = clientOver([jsonResponse(ERD_V65)], UNLICENSED_62);
 
-    expect(await mb.erd.get({ "database-id": 1 })).toEqual(ERD);
+    expect(await mb.erd.get({ "database-id": 1 })).toEqual(ERD_V65_READ);
     expect(capture.calls.map((call) => call.url)).toEqual([
       "https://mb.example.com/metabase/api/ee/erd?database-id=1",
     ]);

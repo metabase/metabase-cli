@@ -42,6 +42,7 @@ export const tableView: ResourceView<Table> = {
     { key: "name", label: "Name" },
     { key: "display_name", label: "Display Name" },
     { key: "description", label: "Description" },
+    { key: "data_layer", label: "Layer" },
     { key: "active", label: "Active" },
   ],
 };

@@ -31,6 +31,7 @@ export interface CommonContext {
   range: ListRange;
   url: string | undefined;
   apiKey: string | undefined;
+  worktree: string | undefined;
   profile: string | undefined;
   // Unset when neither `--skip-preflight` nor `--no-skip-preflight` was typed, so the environment
   // decides.
@@ -67,6 +68,7 @@ export function resolveCommonFlags(args: CommonArgs, options: ResolveOptions = {
     range: parseRange(args.limit, args.offset),
     url: args.url,
     apiKey: args.apiKey,
+    worktree: args.worktree,
     profile: args.profile,
     skipPreflight: args.skipPreflight,
   };

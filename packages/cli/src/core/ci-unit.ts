@@ -48,10 +48,14 @@ export function testRefusal(error: unknown): TestRefusal | null {
   };
 }
 
-// Metabase could not run the transform under test, or could not parse its source: the change is
-// the likelier cause. Every other refusal, known to this client or not, refuses the test.
+// Metabase could not run, compile or parse the transform under test, or its output names a column
+// twice: the change is the likelier cause. Every other refusal, known to this client or not,
+// refuses the test.
 const CHANGE_FAILURE_CODES: ReadonlySet<string> = new Set([
   "transform-test.transform-failed",
+  "transform-test.query-failed",
+  "transform-test.uncompilable-subject",
+  "transform-test.duplicate-output-columns",
   "transform-test.unparseable-source",
 ] satisfies TransformTestRefusalCode[]);
 
@@ -91,7 +95,7 @@ const TRANSFORM_UNREADABLE: CiRefusal = {
 const TEST_RUN_FORBIDDEN: CiRefusal = {
   error_code: "ci.test-run-forbidden",
   message:
-    "Metabase did not let the CI identity run this test: running a test needs write access to it, and a read-only remote-synced instance refuses everyone",
+    "Metabase did not let the CI identity run this test: running a test needs read access to it and to its transform, and on Metabase 66 permission to run the transform's query",
 };
 
 // A request that failed without a refusal. `status` is the HTTP status, or null when no answer came.
@@ -130,8 +134,8 @@ function sessionStop(error: unknown): StageStop | null {
   return null;
 }
 
-// The entity-id lookup serves every checked transform, so any failure of it stops the stage. Null
-// means a bug or an interrupt, which the caller rethrows.
+// A request every later check depends on, such as the entity-id lookup, stops the stage when it
+// fails. Null means a bug or an interrupt, which the caller rethrows.
 export function lookupStop(error: unknown): StageStop | null {
   const stop = sessionStop(error);
   if (stop !== null) {
@@ -141,15 +145,16 @@ export function lookupStop(error: unknown): StageStop | null {
   return failure === null ? null : { code: failure.error_code, message: failure.message };
 }
 
-// With no credential, the stage ends without a test run rather than ending the job, so the lint
-// stage's findings still decide its state. Null for any other error, which the caller rethrows.
-export function connectStop(error: unknown): StageStop | null {
+// With no credential, the stage stops before its first request, so the job still ends with
+// `job.end` rather than a config error. `notDone` says what the stage did not do. Null for any
+// other error, which the caller rethrows.
+export function connectStop(error: unknown, notDone: string): StageStop | null {
   if (!(error instanceof NotAuthenticatedError)) {
     return null;
   }
   return {
     code: "ci.no-credential",
-    message: `no Metabase credential, so the transform tests did not run: ${error.message}`,
+    message: `no Metabase credential, so ${notDone}: ${error.message}`,
   };
 }
 

@@ -173,6 +173,12 @@ mb transform run "$ID" --wait --profile <n> --json     # → succeeded
 
 If you really must `create + delete` instead, do the `delete` **before** the first `git-sync export` so the failed entity never lands in git history — an export of a soft-failed state is noise that needs a follow-up cleanup commit. See `git-sync`, "Read state before mutating", for the ordering rule.
 
+<!-- requires: lintReport -->
+
+After a batch of transform changes, run `mb lint --profile <n> --json` (admin). It checks the instance's cards, transforms and segments and returns a report: `status` (`passed` or `failed`) and one entry of `results` per violation, each with its `ruleId`, the entity's `entity_id` (a key of `entities`) and a message. Fix each one and re-run until `status` is `passed`. A refused key, a timeout or a server error also exits 1 with no report, so read `status` rather than the exit code. It can take minutes after a large import, and gives up after 30 minutes.
+
+<!-- /requires -->
+
 <!-- requires: transformTests -->
 
 ## Transform tests
@@ -192,7 +198,23 @@ mb transform-test run <id> --profile <n> --json               # exits 1 unless i
 
 **`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per warehouse: MySQL casts to `SIGNED` and reports `BIGINT`; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is warehouse-specific — don't copy a `database_type` out of a run result into a `cast_type`, and don't expect one body to run everywhere.
 
-**`expectations`** — `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold exactly. `equals` compares the rows as a multiset over the declared columns only, so an output column it does not declare is never checked. An `equals` without a `format` is refused, and one with `format: "sql"` is saved but reports `error` on every run, so its test can never pass.
+**`expectations`** — `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold exactly. `equals` compares the rows as a multiset over the declared columns only, so an output column it does not declare is never checked. An `equals` without a `format` is refused.
+
+<!-- /requires -->
+
+<!-- requires: transformTests, transformTestEqualsSql -->
+
+An `equals` may instead carry `format: "sql"` and a `sql`: the output must hold exactly the rows that query returns, over the columns it returns, matched to output columns by name.
+
+<!-- /requires -->
+
+<!-- requires: transformTests, transformTestEqualsRowsOnly -->
+
+An `equals` with `format: "sql"` is saved but reports `error` on every run, so its test can never pass.
+
+<!-- /requires -->
+
+<!-- requires: transformTests -->
 
 **Expectation SQL may only name the transform's target table and its declared input tables.** Those are rewritten to the run's temp tables; any other table is refused with `transform-test.unremapped-reference` (400), at `create`/`update` as well as `run`. A column qualified by its table name (`people.id`) is refused the same way, in expectation SQL and in the transform's own SQL alike: qualify by an alias (`FROM people p … p.id`) or leave the column bare — for the transform's SQL that means editing the transform. Expectation names are unique within a test (refused with "expectation names must be unique within a test"), and every `rows` row carries exactly its declared columns (refused naming the missing or undeclared columns).
 
@@ -231,7 +253,13 @@ mb transform-test run <id> --profile <n> --json               # exits 1 unless i
 }
 ```
 
-Create and update bodies are closed at every level (the top level is checked before sending; a stray nested key is a 400) — strip `id`, `entity_id`, `creator_id`, `created_at` and `updated_at` from a `get --full` body before sending it back.
+Create and update bodies are closed at every level, checked before sending — strip `id`, `entity_id`, `creator_id`, `created_at` and `updated_at` from a `get --full` body before sending it back.
+
+<!-- /requires -->
+
+<!-- requires: transformTests, transformTestNow -->
+
+A test of a transform that reads the clock can pin `now`, the moment it reads as the current time (an ISO-8601 date-time with an offset; `null` reads the real clock), so it passes whatever day it runs. A transform whose query is native SQL, or built on a SQL question, is refused it with `transform-test.now-on-native-sql` (501): date its fixture rows from the day of the run instead.
 
 <!-- /requires -->
 
@@ -274,3 +302,9 @@ mb transform-job set-active false --profile <name> --json  # disable every job a
 Every job row carries `active`; it is `null` on a server that cannot switch jobs off, where every job runs on schedule. A job with `active: false` never runs on schedule, and a fresh install of a newer server starts the built-in jobs that no transform uses that way: before relying on one, check `active`, and turn it on only with the user's yes (`transform-job update <id> --body '{"active":true}'`, admin only).
 
 `transform-job run` is fire-and-forget — it returns `{message, started, run_id}` immediately (both `null` when the server does not number job runs: the request was accepted and whether a run started is unsaid), with no per-job-run polling (no `--wait`). Most ad-hoc agent work is one-off `transform run`, not job authoring.
+
+<!-- requires: transformJobRunNeedsTags -->
+
+A run of a job with no tags is refused with 403, as is one asked for from a remote-sync worktree other than the default, so a 403 may mean the job has no tags rather than a missing permission.
+
+<!-- /requires -->

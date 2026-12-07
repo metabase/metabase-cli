@@ -5,6 +5,8 @@ export const WorkspaceDatabaseStatus = z.enum([
   "provisioning",
   "provisioned",
   "deprovisioning",
+  "teardown_failed",
+  "never_started",
 ]);
 export type WorkspaceDatabaseStatus = z.infer<typeof WorkspaceDatabaseStatus>;
 

@@ -66,6 +66,7 @@ export const ProfileRecord = z
     url: z.string(),
     apiKey: z.string().nullable(),
     oauth: ProfileOAuth.nullable().default(null),
+    worktree: z.string().nullable().default(null),
     lastProbe: z.union([ProfileLastProbe, UntaggedLastProbe]).nullable(),
     lastFailure: ProfileLastFailure.nullable(),
   })
