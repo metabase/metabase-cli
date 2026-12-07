@@ -15,7 +15,6 @@ function guideText(body: string): string {
 describe("parseGuide", () => {
   it("reads the front matter, and the body with its lines counted in the file", () => {
     expect(parseGuide("export", guideText("## First"))).toEqual({
-      name: "export",
       file: "guides/export.md",
       title: "Export",
       summary: "How to export.",

@@ -1,11 +1,7 @@
 import type { ArgsDef, CommandDef } from "citty";
 
 import { ConfigError } from "@metabase/client/errors";
-import {
-  featureAvailability,
-  featureImplies,
-  type FeatureName,
-} from "@metabase/client/version/features";
+import { featureImplies, type FeatureName } from "@metabase/client/version/features";
 
 import type { Guide } from "../core/guides";
 import { readMarkdownLines } from "../core/markdown";
@@ -25,6 +21,7 @@ import {
   buildHelpIndex,
   CLI_NAME,
   convertArgs,
+  featureMention,
   OUTPUT_SCHEMA_FLAG,
   schemaCommand,
   skillCommand,
@@ -57,6 +54,8 @@ const MIN_COMMANDS_TO_HOIST = 2;
 
 const BLOCK_SEPARATOR = "\n\n";
 const VALUE_PLACEHOLDER = "<value>";
+// A delimiter row needs three dashes per column.
+const TABLE_RULE_MIN = 3;
 const CODE_SPAN = /(`[^`]*`)/;
 const SENTENCE_END = /[.!?]$/;
 // GitHub's heading anchors, which the docs site and lychee read the same way for the plain-text
@@ -68,6 +67,10 @@ const LIST_FORMAT = new Intl.ListFormat("en", { style: "long", type: "conjunctio
 // A command's details and docs sit inside its own `##` section, so only a group's may head a
 // section.
 const MARKDOWN_HEADING = /^#{1,6} /;
+// Terminal help prints `details` as wrapped paragraphs, so bold, a link or a line-based block
+// (heading, table, list, quote, fence) would print its marks; such text goes in `docs`.
+const TERMINAL_MARKDOWN = /\*\*\S|\]\(|^\s*(?:#{1,6} |\||[-*+] |\d+[.)] |>|`{3,}|~{3,})/m;
+const CODE_SPANS = /`[^`]*`/g;
 // The Metabase docs site runs Liquid over a page's body: it prints nothing for `{{snippet: Name}}`,
 // and an unknown or unclosed tag stops the build of the whole site. A raw tag keeps the text as
 // written.
@@ -100,22 +103,19 @@ interface ReferenceCommand {
   features: readonly FeatureName[];
 }
 
-// What every command on a page takes and needs, and the skills its header points to, which the
-// page says once.
+// What every command on a page takes and needs, which the page says once.
 interface PageCommon {
   sets: readonly SharedFlagSet[];
   features: readonly FeatureName[];
-  skills: readonly string[];
 }
 
-const NOTHING_COMMON: PageCommon = { sets: [], features: [], skills: [] };
+const NOTHING_COMMON: PageCommon = { sets: [], features: [] };
 
 interface GroupPage {
   kind: "group";
   file: string;
   name: string;
   description: string | null;
-  details: string | null;
   docs: string | null;
   aliases: readonly string[];
   defaultCommand: string | null;
@@ -198,12 +198,11 @@ async function collectPage(
     file,
     name: node.key,
     description: index.description,
-    details: index.details ?? null,
     docs: readDocs(node.command),
     aliases: toAliasArray(meta?.alias),
     defaultCommand: defaultCommand ?? null,
     skills: index.skills,
-    common: pageCommon(commands, sets, index.skills),
+    common: pageCommon(commands, sets),
     commands,
   };
 }
@@ -232,15 +231,16 @@ async function collectCommand(
 ): Promise<ReferenceCommand> {
   const entry = await buildHelpEntry(command, [...path]);
   const docs = readDocs(command);
-  for (const [field, text] of [
-    ["details", entry.details ?? null],
-    ["docs", docs],
-  ] as const) {
-    if (text !== null && hasHeading(text)) {
-      throw new ConfigError(
-        `${commandName(path)} has a heading in its ${field}, which only a group's may hold`,
-      );
-    }
+  const details = entry.details ?? null;
+  if (details !== null && TERMINAL_MARKDOWN.test(details.replaceAll(CODE_SPANS, ""))) {
+    throw new ConfigError(
+      `${commandName(path)} has Markdown in its details, which terminal help prints as plain text; move it to its docs`,
+    );
+  }
+  if (docs !== null && hasHeading(docs)) {
+    throw new ConfigError(
+      `${commandName(path)} has a heading in its docs, which only a group's may hold`,
+    );
   }
   const meta = await resolveCitty(command.meta);
   const argsDef = await resolveCitty(command.args);
@@ -285,16 +285,12 @@ function essentialFeatures(features: readonly FeatureName[]): FeatureName[] {
   );
 }
 
-// Terminal help shows a command's skills without its group's, so a command repeats the group's
-// pointers there; the page lists them once, in its header.
 function pageCommon(
   commands: readonly ReferenceCommand[],
   sets: readonly SharedFlagSet[],
-  pageSkills: readonly CommandHelpSkill[],
 ): PageCommon {
-  const skills = pageSkills.map((pointer) => pointer.skill);
   if (commands.length < MIN_COMMANDS_TO_HOIST) {
-    return { ...NOTHING_COMMON, skills };
+    return NOTHING_COMMON;
   }
   const candidates = [...new Set(commands.flatMap((command) => command.features))];
   const features = candidates.filter((feature) =>
@@ -303,7 +299,6 @@ function pageCommon(
   return {
     sets: sets.filter((set) => commands.every((command) => command.sharedSets.includes(set))),
     features: essentialFeatures(features),
-    skills,
   };
 }
 
@@ -430,7 +425,7 @@ function renderPage(page: ReferencePage): string {
     return pageText(frontMatter(title, description), [
       `# ${title}`,
       ...descriptionBlocks(description),
-      ...commandBlocks(page.command, NOTHING_COMMON),
+      ...commandBlocks(page.command, NOTHING_COMMON, []),
     ]);
   }
   return pageText(frontMatter(title, page.description), [
@@ -440,18 +435,24 @@ function renderPage(page: ReferencePage): string {
     ...defaultCommandBlocks(page.name, page.defaultCommand),
     ...pageCommonBlocks(page.common),
     ...skillsBlocks(page.skills),
-    ...detailsBlocks(page.details),
     ...detailsBlocks(page.docs),
     ...page.commands.flatMap((command) => [
       `## ${commandName(command.path)}`,
       ...descriptionBlocks(command.entry.description),
-      ...commandBlocks(command, page.common),
+      ...commandBlocks(command, page.common, page.skills),
     ]),
   ]);
 }
 
-function commandBlocks(command: ReferenceCommand, common: PageCommon): string[] {
+// Terminal help shows a command's skills without its group's, so a command repeats the group's
+// pointers there; the page lists them once, in its header.
+function commandBlocks(
+  command: ReferenceCommand,
+  common: PageCommon,
+  pageSkills: readonly CommandHelpSkill[],
+): string[] {
   const { entry } = command;
+  const listed = new Set(pageSkills.map((pointer) => pointer.skill));
   const positionals = command.ownArgs.filter((arg) => arg.type === "positional");
   const flags = command.ownArgs.filter((arg) => arg.type !== "positional");
   const takesFlags = flags.length > 0 || command.sharedSets.length > 0;
@@ -463,7 +464,7 @@ function commandBlocks(command: ReferenceCommand, common: PageCommon): string[] 
     ...(command.ownArgs.length === 0 ? [] : [argTable([...positionals, ...flags])]),
     ...sharedSetBlocks(command.sharedSets, common.sets),
     ...requirementBlocks(command.features, common.features),
-    ...skillsBlocks(entry.skills.filter((pointer) => !common.skills.includes(pointer.skill))),
+    ...skillsBlocks(entry.skills.filter((pointer) => !listed.has(pointer.skill))),
     ...exampleBlocks(entry.examples),
   ];
 }
@@ -641,10 +642,6 @@ function featureList(features: readonly FeatureName[]): string {
   return LIST_FORMAT.format(features.map(featureMention));
 }
 
-function featureMention(feature: FeatureName): string {
-  return `${code(feature)} (${featureAvailability(feature)})`;
-}
-
 function exampleBlocks(examples: readonly string[]): string[] {
   return examples.length === 0 ? [] : ["Examples:", shellBlock(examples)];
 }
@@ -660,11 +657,26 @@ function commandTable(pages: readonly ReferencePage[]): string {
   );
 }
 
+// Each column is padded to its widest cell, as a formatter lays out a table by hand, so the
+// Markdown reads as a table before it is rendered too.
 function table(header: readonly string[], rows: readonly (readonly string[])[]): string {
-  const lines = [header, header.map(() => "---"), ...rows].map(
-    (cells) => `| ${cells.map(escapePipes).join(" | ")} |`,
+  const body = [header, ...rows].map((cells) => cells.map(escapePipes));
+  const widths = header.map((_, column) =>
+    Math.max(TABLE_RULE_MIN, ...body.map((cells) => cellAt(cells, column).length)),
   );
-  return lines.join("\n");
+  const line = (cells: readonly string[]): string =>
+    `| ${widths.map((width, column) => cellAt(cells, column).padEnd(width)).join(" | ")} |`;
+  const rule = `| ${widths.map((width) => "-".repeat(width)).join(" | ")} |`;
+  const [head, ...rest] = body.map(line);
+  return [head, rule, ...rest].join("\n");
+}
+
+function cellAt(cells: readonly string[], column: number): string {
+  const cell = cells[column];
+  if (cell === undefined) {
+    throw new Error(`a table row has ${cells.length} cells, short of column ${column + 1}`);
+  }
+  return cell;
 }
 
 function shellBlock(lines: readonly string[]): string {

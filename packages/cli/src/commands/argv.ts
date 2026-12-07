@@ -15,7 +15,7 @@ import {
 } from "../runtime/citty";
 import { LIST_SEPARATOR } from "../runtime/csv";
 
-const BUILTIN_FLAGS: ReadonlyArray<string> = ["--help", "-h", "--version", "-v"];
+export const BUILTIN_FLAGS: ReadonlyArray<string> = ["--help", "-h", "--version", "-v"];
 const SHELL_SAFE_WORD = /^[\w.,:/@%+=-]+$/;
 
 function commandSpellings(argsDef: ArgsDef): FlagSpellings {

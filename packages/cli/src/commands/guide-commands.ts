@@ -19,9 +19,7 @@ export async function assertGuideCommands(guide: Guide, root: CommandDef): Promi
       assertNoCommandLine(block, guide);
       continue;
     }
-    for (const command of readShellBlock(block, guide)) {
-      await assertShellCommand(command, guide, root);
-    }
+    await assertScriptCommands(block.text, block.firstLine, guide.file, root);
   }
 }
 
@@ -33,20 +31,35 @@ function assertNoCommandLine(block: CodeBlock, guide: Guide): void {
   }
 }
 
-function readShellBlock(block: CodeBlock, guide: Guide): ShellCommand[] {
+/**
+ * Refuses a shell script, read from `firstLine` of `source`, holding an `mb` command that `root`
+ * would not take.
+ */
+export async function assertScriptCommands(
+  script: string,
+  firstLine: number,
+  source: string,
+  root: CommandDef,
+): Promise<void> {
+  for (const command of readScript(script, firstLine, source)) {
+    await assertShellCommand(command, source, root);
+  }
+}
+
+function readScript(script: string, firstLine: number, source: string): ShellCommand[] {
   try {
-    return shellCommands(block.text, block.firstLine);
+    return shellCommands(script, firstLine);
   } catch (error) {
-    throw new ConfigError(`${guide.file} ${errorMessage(error)}`);
+    throw new ConfigError(`${source} ${errorMessage(error)}`);
   }
 }
 
 async function assertShellCommand(
   command: ShellCommand,
-  guide: Guide,
+  source: string,
   root: CommandDef,
 ): Promise<void> {
-  const where = `${guide.file} line ${command.line}`;
+  const where = `${source} line ${command.line}`;
   const [name, ...argv] = command.words;
   if (name !== CLI_NAME) {
     if (argv.includes(CLI_NAME)) {

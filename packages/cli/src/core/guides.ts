@@ -28,7 +28,6 @@ const TITLE_HEADING = /^#\s/;
 const HAND_WRITTEN_VERSION = /\b(?:v|Metabase |versions? )\d{2,}\b/;
 
 export interface Guide {
-  name: string;
   // The guide's path beside the reference pages, which errors name it by.
   file: string;
   title: string;
@@ -55,7 +54,7 @@ export function parseGuide(name: string, content: string): Guide {
       assertGuideProse(line, file);
     }
   }
-  return { name, file, title, summary, body: lines };
+  return { file, title, summary, body: lines };
 }
 
 function assertGuideProse(line: MarkdownLine, file: string): void {

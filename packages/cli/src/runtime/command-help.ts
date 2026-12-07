@@ -2,7 +2,11 @@ import type { ArgDef, ArgsDef, CommandDef, CommandMeta, SubCommandsDef } from "c
 import { z } from "zod";
 
 import { ConfigError } from "@metabase/client/errors";
-import { FEATURE_NAMES } from "@metabase/client/version/features";
+import {
+  FEATURE_NAMES,
+  featureAvailability,
+  type FeatureName,
+} from "@metabase/client/version/features";
 import { METHOD_KEYS } from "@metabase/client/version/requirements";
 
 import { resolveCitty, toAliasArray } from "./citty";
@@ -40,6 +44,11 @@ export function schemaCommand(command: string): string {
   return `${CLI_NAME} schema ${command}`;
 }
 
+// How help and the pages name a feature: the name, then the servers that hold it.
+export function featureMention(feature: FeatureName): string {
+  return `\`${feature}\` (${featureAvailability(feature)})`;
+}
+
 const CommandHelpRequires: z.ZodType<CommandRequirements> = z.object({
   methods: z.array(z.enum(METHOD_KEYS)),
   features: z.array(z.enum(FEATURE_NAMES)),
@@ -64,7 +73,6 @@ type CommandIndexEntry = z.infer<typeof CommandIndexEntry>;
 
 export const CommandHelpIndex = z.object({
   description: z.string().nullable(),
-  details: z.string().optional(),
   skills: z.array(CommandHelpSkill),
   commands: z.array(CommandIndexEntry),
 });
@@ -107,15 +115,11 @@ export async function buildHelpIndex<T extends ArgsDef = ArgsDef>(
 ): Promise<CommandHelpIndex> {
   const meta = await resolveCitty(cmd.meta);
   const augment = getMetabaseAugment(cmd) ?? EMPTY_AUGMENT;
-  const index: CommandHelpIndex = {
+  return {
     description: readDescription(meta),
     skills: Array.from(augment.skills),
     commands: await walk(cmd, path),
   };
-  if (augment.details !== null) {
-    index.details = augment.details;
-  }
-  return index;
 }
 
 export async function resolveCommandPath(

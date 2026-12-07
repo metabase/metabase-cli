@@ -8,7 +8,7 @@ import {
 } from "@metabase/client/domain/query";
 import { ConfigError } from "@metabase/client/errors";
 import type { CardExportParams } from "@metabase/client/resources/card";
-import { featureAvailability } from "@metabase/client/version/features";
+import { featureMention } from "../runtime/command-help";
 
 import { parseEnumFlag } from "./parse-enum";
 
@@ -29,7 +29,7 @@ const exportOnlyFlags = {
   },
   "csv-include-bom": {
     type: "boolean",
-    description: `With \`--export-format csv\`: start the file with a UTF-8 byte order mark, so Excel reads it as UTF-8. Needs \`${CSV_BYTE_ORDER_MARK_FEATURE}\` (${featureAvailability(CSV_BYTE_ORDER_MARK_FEATURE)})`,
+    description: `With \`--export-format csv\`: start the file with a UTF-8 byte order mark, so Excel reads it as UTF-8. Needs ${featureMention(CSV_BYTE_ORDER_MARK_FEATURE)}`,
     default: false,
   },
 } as const;

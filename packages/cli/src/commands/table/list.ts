@@ -9,7 +9,8 @@ import {
   type TableListFilter,
   TableVisibilityType,
 } from "@metabase/client/domain/table";
-import { type FeatureName, featureAvailability } from "@metabase/client/version/features";
+import type { FeatureName } from "@metabase/client/version/features";
+import { featureMention } from "../../runtime/command-help";
 import { tableView } from "../../output/views/table";
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
@@ -25,12 +26,12 @@ const VISIBILITY_TYPE_FEATURE = "tableVisibilityType" satisfies FeatureName;
 
 function filterNeeds(filter: TableListFilter): string {
   const feature = TABLE_LIST_FILTER_FEATURES[filter];
-  return `needs \`${feature}\` (${featureAvailability(feature)})`;
+  return `needs ${featureMention(feature)}`;
 }
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List tables, optionally filtered" },
-  docs: `Returns a flat, compact list without fields. When you know the schema, start with \`mb db schema-tables <db-id> <schema>\` instead. \`--db-id\` filters on the client, and so does \`--data-layer\` on a server with \`${VISIBILITY_TYPE_FEATURE}\` (${featureAvailability(VISIBILITY_TYPE_FEATURE)}), which would filter on the layer it stores and miss a table hidden through \`visibility_type\`. The server applies the other filters. A boolean filter that needs a feature is refused before the request (exit 2) on a server without it. So are \`--visibility-type\` on a server without \`${VISIBILITY_TYPE_FEATURE}\` and, where \`--data-layer\` filters on the client, a layer name the server doesn't use.`,
+  docs: `Returns a flat, compact list without fields. When you know the schema, start with \`mb db schema-tables <db-id> <schema>\` instead. \`--db-id\` filters on the client, and so does \`--data-layer\` on a server with ${featureMention(VISIBILITY_TYPE_FEATURE)}, which would filter on the layer it stores and miss a table hidden through \`visibility_type\`. The server applies the other filters. A boolean filter that needs a feature is refused before the request (exit 2) on a server without it. So are \`--visibility-type\` on a server without \`${VISIBILITY_TYPE_FEATURE}\` and, where \`--data-layer\` filters on the client, a layer name the server doesn't use.`,
   requires: ["table.list"],
   args: {
     ...outputFlags,
@@ -49,7 +50,7 @@ export default defineMetabaseCommand({
     },
     "data-layer": {
       type: "string",
-      description: `Only tables whose data_layer reads as this layer: ${TableDataLayerTier.options.join("|")}; a server without \`${DATA_LAYER_TIER_GATE.feature}\` (${featureAvailability(DATA_LAYER_TIER_GATE.feature)}) names them ${TableDataLayerMedallion.options.join("|")}`,
+      description: `Only tables whose data_layer reads as this layer: ${TableDataLayerTier.options.join("|")}; a server without ${featureMention(DATA_LAYER_TIER_GATE.feature)} names them ${TableDataLayerMedallion.options.join("|")}`,
     },
     "data-source": {
       type: "string",

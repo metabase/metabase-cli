@@ -1,12 +1,10 @@
 import { Pulse, PulseCreateInput, SUBSCRIPTION_FILTERS_GATE } from "@metabase/client/domain/pulse";
-import { featureAvailability } from "@metabase/client/version/features";
+import { featureMention } from "../../runtime/command-help";
 import { pulseView } from "../../output/views/pulse";
 import { renderSummary } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
-
-const FILTERS_FEATURE = SUBSCRIPTION_FILTERS_GATE.feature;
 
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a dashboard subscription from JSON" },
@@ -17,7 +15,7 @@ export default defineMetabaseCommand({
     "`daily` needs `schedule_hour` (0-23); `weekly` also needs `schedule_day` (mon..sun); `monthly` also needs `schedule_frame` (first|mid|last).",
     'Email recipients are `[{email: "a@b.com"} | {id: <user-id>}]`; Slack targets a channel via `details: {channel: "#general"}`.',
   ].join(" "),
-  docs: `A channel is \`enabled\` unless it says otherwise. Non-empty \`parameters\` (filter values for this subscription only) need \`${FILTERS_FEATURE}\` (${featureAvailability(FILTERS_FEATURE)}) and are refused (exit 2) without it, since such a server would send the dashboard's own filter values instead.`,
+  docs: `A channel is \`enabled\` unless it says otherwise. Non-empty \`parameters\` (filter values for this subscription only) need ${featureMention(SUBSCRIPTION_FILTERS_GATE.feature)} and are refused (exit 2) without it, since such a server would send the dashboard's own filter values instead.`,
   requires: ["pulse.create"],
   args: {
     ...outputFlags,

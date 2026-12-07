@@ -5,13 +5,11 @@ import { z } from "zod";
 import { errorMessage } from "@metabase/client/errors";
 import { type MethodKey, methodRequirements } from "@metabase/client/version/requirements";
 
-import { assertCommandLine } from "../commands/command-line";
-import { defineCommandGroup } from "../commands/group";
+import { assertScriptCommands } from "../commands/guide-commands";
 import { defineMetabaseCommand } from "../commands/runtime";
-import { shellCommands } from "../core/shell-commands";
 import main from "../main";
 import { getMetabaseAugment } from "./command-augment";
-import { buildHelpEntry, buildHelpIndex, CLI_NAME, resolveCommandPath } from "./command-help";
+import { buildHelpEntry, buildHelpIndex, resolveCommandPath } from "./command-help";
 import type { CommandHelpEntry } from "./command-help";
 
 describe("buildHelpIndex", () => {
@@ -73,32 +71,6 @@ describe("buildHelpIndex", () => {
       description: null,
       skills: [],
       commands: [{ command: "visible", description: "visible" }],
-    });
-  });
-
-  it("carries a group's details", async () => {
-    const leaf = defineMetabaseCommand({
-      meta: { name: "leaf", description: "a leaf" },
-      requires: [],
-      args: {},
-      run() {
-        return;
-      },
-    });
-    const group = defineCommandGroup({
-      name: "group",
-      description: "a group",
-      details: "## Rows\n\nA group holds rows.",
-      subCommands: { leaf: () => Promise.resolve(leaf) },
-    });
-
-    const index = await buildHelpIndex(group, ["group"]);
-
-    expect(index).toEqual({
-      description: "a group",
-      details: "## Rows\n\nA group holds rows.",
-      skills: [],
-      commands: [{ command: "group leaf", description: "a leaf" }],
     });
   });
 
@@ -571,12 +543,7 @@ function allEntries(): Promise<CommandHelpEntry[]> {
 
 async function exampleRefusal(example: string): Promise<string | null> {
   try {
-    for (const { words } of shellCommands(example)) {
-      const [name, ...argv] = words;
-      if (name === CLI_NAME) {
-        await assertCommandLine(main, argv);
-      }
-    }
+    await assertScriptCommands(example, 1, "example", main);
     return null;
   } catch (error) {
     return `${example}: ${errorMessage(error)}`;

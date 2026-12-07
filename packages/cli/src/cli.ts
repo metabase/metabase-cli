@@ -5,7 +5,7 @@ import type { ArgsDef, CommandDef } from "citty";
 import { ConfigError } from "@metabase/client/errors";
 
 import { assertRequiredPositionals } from "./commands/argv";
-import { HELP_FLAGS, normalizeArgv } from "./commands/command-line";
+import { HELP_FLAGS, JSON_HELP_FLAG, normalizeArgv } from "./commands/command-line";
 import { resolveOutputFormat } from "./commands/context";
 import type { Format } from "./output/types";
 import { trustSystemCa } from "./core/system-ca";
@@ -20,7 +20,6 @@ import {
 } from "./output/help";
 import { installInterruptHandler } from "./runtime/interrupt";
 
-const JSON_HELP_FLAG = "--json";
 const OUTPUT_FORMAT_FLAGS = ["json", "format"] as const;
 
 async function run(): Promise<void> {

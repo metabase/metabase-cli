@@ -111,9 +111,9 @@ describe("renderCommandReference", () => {
         "mb thing run <id> [flags]",
         "```",
         "",
-        "| Argument or flag | Description |",
-        "| --- | --- |",
-        "| `<id>` | Thing id. |",
+        "| Argument or flag     | Description                              |",
+        "| -------------------- | ---------------------------------------- |",
+        "| `<id>`               | Thing id.                                |",
         "| `--interval <value>` | Polling interval in ms. Default: `2000`. |",
         "",
         "Takes the [verbose](index.md#verbose-flags) flags.",
@@ -155,8 +155,8 @@ describe("renderCommandReference", () => {
         "",
         "## Commands",
         "",
-        "| Command | Description |",
-        "| --- | --- |",
+        "| Command              | Description    |",
+        "| -------------------- | -------------- |",
         "| [mb thing](thing.md) | Manage things. |",
         "",
         "Some commands and flags need a newer Metabase or a paid plan. Their text names the feature they need, with the servers that have it: `v59+` is Metabase 59 and later, and `token dependencies` is a license that includes the `dependencies` token feature.",
@@ -169,14 +169,14 @@ describe("renderCommandReference", () => {
         "",
         "### Verbose flags",
         "",
-        "| Flag | Description |",
-        "| --- | --- |",
-        "| `--verbose` | Say more. |",
+        "| Flag        | Description |",
+        "| ----------- | ----------- |",
+        "| `--verbose` | Say more.   |",
         "",
         "### Region flags",
         "",
-        "| Flag | Description |",
-        "| --- | --- |",
+        "| Flag               | Description                    |",
+        "| ------------------ | ------------------------------ |",
         "| `--region <value>` | Region to read. Default: `eu`. |",
         "",
         "Without `--region`, reads `$REGION`.",
@@ -250,12 +250,12 @@ describe("renderCommandReference", () => {
 
     expect(page).toContain(
       [
-        "| Flag | Description |",
-        "| --- | --- |",
-        "| `--max-rows <value>` | Rows to show. |",
-        "| `-m, --message <value>` | Required. Commit message. |",
+        "| Flag                      | Description                      |",
+        "| ------------------------- | -------------------------------- |",
+        "| `--max-rows <value>`      | Rows to show.                    |",
+        "| `-m, --message <value>`   | Required. Commit message.        |",
         "| `--run-log, --no-run-log` | Keep a run log. Default: `true`. |",
-        "| `--dry-run` | Check without writing. |",
+        "| `--dry-run`               | Check without writing.           |",
       ].join("\n"),
     );
   });
@@ -399,7 +399,7 @@ describe("renderCommandReference", () => {
 
     const page = await renderedPage(rootOf({ thing: groupOf({ reset }) }), "thing.md");
 
-    expect(page).toContain("| `--force` | Overwrite. |\n");
+    expect(page).toContain("| `--force` | Overwrite.  |\n");
   });
 
   it("names a group's alias and the command it runs without one", async () => {
@@ -455,8 +455,8 @@ describe("renderCommandReference", () => {
         "mb search [query]",
         "```",
         "",
-        "| Argument | Description |",
-        "| --- | --- |",
+        "| Argument  | Description    |",
+        "| --------- | -------------- |",
         "| `[query]` | Words to find. |",
         "",
         "Examples:",
@@ -489,11 +489,10 @@ describe("renderCommandReference", () => {
     expect(files.get("thing.md")).not.toContain("mb thing purge");
   });
 
-  it("opens a group page with the group's details, then its docs, before the commands", async () => {
+  it("opens a group page with the group's docs, before the commands", async () => {
     const thing = defineCommandGroup({
       name: "thing",
       description: "Manage things",
-      details: "Things hold rows.",
       docs: "## Rows\n\nA thing holds rows.",
       subCommands: { list: () => Promise.resolve(list) },
     });
@@ -501,7 +500,7 @@ describe("renderCommandReference", () => {
     const page = await renderedPage(rootOf({ thing }), "thing.md");
 
     expect(page).toContain(
-      "# mb thing\n\nManage things.\n\nThings hold rows.\n\n## Rows\n\nA thing holds rows.\n\n## mb thing list\n",
+      "# mb thing\n\nManage things.\n\n## Rows\n\nA thing holds rows.\n\n## mb thing list\n",
     );
   });
 
@@ -524,29 +523,69 @@ describe("renderCommandReference", () => {
     );
   });
 
-  it.each(["details", "docs"] as const)(
-    "refuses a command whose %s hold a heading",
-    async (field) => {
-      const headed = defineMetabaseCommand({
-        meta: { name: "list" },
-        [field]: "## Rows\n\nA thing holds rows.",
-        requires: null,
-        args: {},
-        run() {
-          return;
-        },
-      });
+  it("refuses a command whose docs hold a heading", async () => {
+    const headed = defineMetabaseCommand({
+      meta: { name: "list" },
+      docs: "## Rows\n\nA thing holds rows.",
+      requires: null,
+      args: {},
+      run() {
+        return;
+      },
+    });
 
-      const error = await renderFixture(rootOf({ thing: groupOf({ list: headed }) })).catch(
-        (caught: unknown) => caught,
-      );
+    const error = await renderFixture(rootOf({ thing: groupOf({ list: headed }) })).catch(
+      (caught: unknown) => caught,
+    );
 
-      expect(error).toBeInstanceOf(ConfigError);
-      expect(errorMessage(error)).toBe(
-        `mb thing list has a heading in its ${field}, which only a group's may hold`,
-      );
-    },
-  );
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(errorMessage(error)).toBe(
+      "mb thing list has a heading in its docs, which only a group's may hold",
+    );
+  });
+
+  it.each([
+    ["a heading", "## Rows"],
+    ["bold text", "Open **Admin**."],
+    ["a link", "See [rows](https://example.com/rows)."],
+    ["a table", "| a | b |\n| --- | --- |"],
+    ["a list", "- one\n- two"],
+  ])("refuses a command whose details hold %s", async (_kind, details) => {
+    const marked = defineMetabaseCommand({
+      meta: { name: "list" },
+      details,
+      requires: null,
+      args: {},
+      run() {
+        return;
+      },
+    });
+
+    const error = await renderFixture(rootOf({ thing: groupOf({ list: marked }) })).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(errorMessage(error)).toBe(
+      "mb thing list has Markdown in its details, which terminal help prints as plain text; move it to its docs",
+    );
+  });
+
+  it("takes Markdown marks inside a code span of a command's details", async () => {
+    const spanned = defineMetabaseCommand({
+      meta: { name: "list" },
+      details: "Matches `**/*.yaml` and `[a](b)`.",
+      requires: null,
+      args: {},
+      run() {
+        return;
+      },
+    });
+
+    const page = await renderedPage(rootOf({ thing: groupOf({ list: spanned }) }), "thing.md");
+
+    expect(page).toContain("Matches `**/*.yaml` and `[a](b)`.");
+  });
 
   it("reads a `#` line inside a code block as a comment, not as a heading", async () => {
     const docs = ["Run it:", "```sh\n# list the things first\nmb thing list\n```"].join("\n\n");
@@ -663,8 +702,8 @@ describe("renderCommandReference with guides", () => {
       [
         "## Guides",
         "",
-        "| Guide | Description |",
-        "| --- | --- |",
+        "| Guide                      | Description    |",
+        "| -------------------------- | -------------- |",
         "| [A \\| B](guides/export.md) | How to export. |",
         "| [Search](guides/search.md) | How to search. |",
         "",

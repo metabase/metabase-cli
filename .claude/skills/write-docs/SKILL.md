@@ -1,6 +1,6 @@
 ---
 name: write-docs
-description: Write or change the CLI's help text and docs — a command's `description`, `details`, `docs`, flag descriptions or `examples`, a group's `details` or `docs`, or a guide in `packages/cli/guides/`. Use whenever the user asks to "fix the help text", "update the docs", "document this flag" or "add a guide", and whenever a change alters what a command does (its output, exit codes, refusals, flags or defaults), since the help text is the source of the docs and has to change with it.
+description: Write or change the CLI's help text and docs — a command's `description`, `details`, `docs`, flag descriptions or `examples`, a group's `docs`, or a guide in `packages/cli/guides/`. Use whenever the user asks to "fix the help text", "update the docs", "document this flag" or "add a guide", and whenever a change alters what a command does (its output, exit codes, refusals, flags or defaults), since the help text is the source of the docs and has to change with it.
 ---
 
 # write-docs
@@ -9,7 +9,7 @@ The help text is the docs. `scripts/generate-docs.ts` writes the command referen
 
 Agents read help more than people do, so a command has two texts:
 
-- **`details`**: prints in all three places. Dense facts an agent needs to call the command right: required body fields, exit codes, refusals, limits, side effects, what the output holds, how servers differ. No links and no headings.
+- **`details`**: prints in all three places. Dense facts an agent needs to call the command right: required body fields, exit codes, refusals, limits, side effects, what the output holds, how servers differ. Paragraphs and code spans only.
 - **`docs`**: prints only on the page, after `details`. Prose for a person: background, links, tables and headings. It continues `details` and never repeats a fact that `details` states.
 
 Put a fact in `details` when an agent would act on it, and in `docs` when only a person reading the page needs it. `docs/architecture.md` ("Generated and vendored files") explains how the generator works.
@@ -22,7 +22,7 @@ Put a sentence in the narrowest place that owns it, and in only one.
 | ---------------------------- | --------------------------------------------------------------------------------------------- |
 | One flag or argument         | Its `description` in `args`                                                                   |
 | One command                  | The command's `details`, or its `docs` when it's for people only                              |
-| A group, but no one command  | The group's `details` or `docs` in `commands/<noun>/index.ts`                                 |
+| A group, but no one command  | The group's `docs` in `commands/<noun>/index.ts`                                              |
 | A task across groups         | A guide in `packages/cli/guides/`, which links to the commands' pages and doesn't repeat them |
 | A flag set many commands use | The set's definitions, with the set in `SHARED_FLAG_SETS` (`commands/flags.ts`)               |
 | A workflow an agent follows  | A shipped skill in `packages/cli/skill-data/`                                                 |
@@ -38,10 +38,9 @@ A page links to a shared set only when the command spreads every flag of the set
 
 Text of more than one block is an array joined with `"\n\n"`: one paragraph, heading, table or list per block.
 
-- **`details`:** paragraphs, short tables and lists, `**bold**` and code spans. Name another command in a code span (`` `mb table get` ``), not a link: terminal help prints a link's text without its target.
+- **`details`:** paragraphs and code spans. Terminal help prints it as plain text, so the build refuses bold, a link, a heading, a table, a list, a quote or a code block there; put those in `docs`. Name another command in a code span (`` `mb table get` ``).
 - **`docs`:** anything Markdown holds. A link to a command is its name and its section: ``[`mb table fields <table-id>`](table.md#mb-table-fields)``, or `#mb-db-get` on the same page.
-- **`##` headings:** in a group's `docs` only. The build refuses one in a command's `details` or `docs`.
-- **Lists, quotes and code blocks in `details`:** terminal help prints their lines as written, with no wrap, so keep them short. A code block can't hold a blank line.
+- **`##` headings:** in a group's `docs` only. The build refuses one in a command's `docs`.
 
 Help prints `details` after the examples, and the page prints `details` and `docs` before the usage line, so don't write "above" or "below".
 
@@ -51,11 +50,10 @@ Leave out what the renderers print: a flag's `default`, whether it's required, a
 
 Any other fact copied into prose goes stale without a failure. Interpolate it:
 
-- **A Metabase version:** never by hand. Name the feature, and let `featureAvailability` write its servers:
+- **A Metabase version:** never by hand. Name the feature with `featureMention` from `runtime/command-help.ts`, which writes it in backticks with its servers, as the page's "Needs" line does:
 
   ```ts
-  const ICONS_FEATURE = "timelineExtendedIcons" satisfies FeatureName;
-  `needs \`${ICONS_FEATURE}\` (${featureAvailability(ICONS_FEATURE)})`;
+  `On a server with ${featureMention("timelineExtendedIcons")}, \`icon\` also takes …`;
   ```
 
   A difference between servers that no feature names gets a rule in `packages/client/src/version/features.ts`. Help text alone is reason enough for one.
@@ -69,7 +67,7 @@ Any other fact copied into prose goes stale without a failure. Interpolate it:
 One Markdown file in `packages/cli/guides/`. The index lists every Markdown file directly in the folder, so notes for contributors can't live there.
 
 - The front matter holds a `title` and a `summary`, and nothing else. Headings start at `##`.
-- An `mb` command goes in an `sh` block, where the build checks its name, flags and argument count. A flag's value and an inline code span aren't checked.
+- An `mb` command goes in a shell block (`sh`, `bash`, `shell` or `zsh`), where the build checks its name, flags and argument count. It refuses an `mb` command in any other code block. A flag's value and an inline code span aren't checked.
 - A passage about a feature sits between `<!-- requires: <feature> -->` and `<!-- /requires -->`, each on its own line. The build refuses `v63`, `Metabase 63` and "version 63", but not every way to write a version.
 - Links are relative to the written folder: `../card.md#mb-card-list`. A link to another Metabase doc is a full URL. Image files aren't copied.
 - Write `<card-id>` in code only. In prose it becomes an HTML tag, and the site shows nothing.

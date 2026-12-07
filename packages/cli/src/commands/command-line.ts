@@ -4,12 +4,13 @@ import { ConfigError } from "@metabase/client/errors";
 
 import { findUnknownCommand, resolveLeafArgv } from "../output/help";
 import { isFlagToken } from "../runtime/citty";
-import { assertArgv, assertRequiredPositionals, separatePositionals } from "./argv";
+import { assertArgv, assertRequiredPositionals, BUILTIN_FLAGS, separatePositionals } from "./argv";
 import { hoistGlobalFlags } from "./global-flags";
 
 export const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
+export const JSON_HELP_FLAG = "--json";
 // The flags a group answers itself, since it runs nothing.
-const GROUP_FLAGS: ReadonlySet<string> = new Set([...HELP_FLAGS, "--version", "-v", "--json"]);
+const GROUP_FLAGS: ReadonlySet<string> = new Set([...BUILTIN_FLAGS, JSON_HELP_FLAG]);
 
 export async function normalizeArgv(root: CommandDef, argv: readonly string[]): Promise<string[]> {
   const hoisted = hoistGlobalFlags(argv);
