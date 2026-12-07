@@ -15,6 +15,7 @@ import type { ListResult } from "../list";
 import { checkSchedule, type PollOptions, pollUntil } from "../poll";
 import { combineAborts } from "../signal";
 import type { Features } from "../version/features";
+import { explainer } from "../version/refusal";
 
 // `GET /api/database` is the one Metabase list endpoint that wraps its rows in a `{ data, total }`
 // envelope and reports a real server count, so `ListResult.total` carries the server's number rather
@@ -52,6 +53,8 @@ export interface DatabaseSyncSchemaParams {
 }
 
 export function databaseResource(transport: Transport) {
+  const { explain } = explainer(transport, "database");
+
   /**
    * List databases. `include` hydrates each database's tables; `saved` adds the Saved Questions
    * virtual database, on a server with `savedQuestionsDatabase`, while nested queries are on and
@@ -164,5 +167,30 @@ export function databaseResource(transport: Transport) {
     return { id, status: ack.status };
   }
 
-  return { list, get, update, schemas, schemaTables, syncSchema, rescanValues };
+  /**
+   * Turn a database into a stub; superusers only. Its connection details and the secrets they
+   * hold are deleted and it is no longer synced, while its tables, fields and the content built on
+   * them stay. Answers the database as `get` does without `include`, and a stub stays one. The
+   * server refuses the Sample Database, the audit database, an attached data warehouse and a
+   * database in database routing with 400, and a database a workspace holds in any status but
+   * `unprovisioned` with 409. Connection details sent with `PUT /api/database/:id` make it a
+   * database to sync again.
+   */
+  async function stub(id: number, options: RequestOptions = {}): Promise<Database> {
+    return transport.requestParsed(Database, `/api/database/${id}/stub`, {
+      ...options,
+      method: "POST",
+    });
+  }
+
+  return {
+    list,
+    get,
+    update,
+    schemas,
+    schemaTables,
+    syncSchema,
+    rescanValues,
+    stub: explain("stub", stub),
+  };
 }

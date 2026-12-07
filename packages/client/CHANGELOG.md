@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- `database.stub(id, options)` turns a database into a stub through `POST /api/database/:id/stub`, superusers only: its connection details and the secrets they hold are deleted and it is no longer synced, while its tables, fields and the content built on them stay. It answers the `Database` as `database.get` does, and a stub stays one. The server refuses the Sample Database, the audit database, an attached data warehouse and a database in database routing with 400, and a database a workspace holds in any status but `unprovisioned` with 409. It needs `databaseStubbing`, from Metabase 67; an older server's refusal is explained as a `CapabilityError`.
+
 ## 0.7.1
 
 - `gitSync.branch`, `gitSync.trackedBranch` and `gitSync.remote` report the main app's `remote-sync-branch` setting, and `gitSync.import` and `gitSync.export` given no branch assert it, where the worktree the client works in is the main app's own row (`is_default`), whose `branch` is empty whatever the setting says. Some servers answer that row off `GET /api/user/current` for a caller who checked out no worktree, and off `GET /api/ee/remote-sync/worktree/:id` for its id. With the setting unset, `branch` there answers `null`, `trackedBranch` and `export` refuse with a `ConfigError` before the request, and `import` sends no `expected_branch`.

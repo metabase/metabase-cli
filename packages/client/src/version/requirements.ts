@@ -57,6 +57,7 @@ export const METHOD_REQUIREMENTS = {
   "database.schemaTables": [],
   "database.syncSchema": [],
   "database.rescanValues": [],
+  "database.stub": ["databaseStubbing"],
   "dataset.query": [],
   "dataset.native": [],
   "dataset.queryMetadata": [],

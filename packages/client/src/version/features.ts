@@ -140,6 +140,9 @@ export const FEATURE_RULES = {
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
   // From v66 no database stands in for the saved questions.
   savedQuestionsDatabase: { since: 58, until: 65 },
+  // A database can be made a stub, which keeps its tables and the content on them and loses its
+  // connection details.
+  databaseStubbing: { since: 67 },
   tableListAccessFilters: { since: 59 },
   tableListTransformTargets: { since: 60 },
   tableListPublishedFilter: { since: 63 },
