@@ -209,7 +209,8 @@ export const OAUTH_UNSUPPORTED_MESSAGE =
   "this Metabase does not support OAuth login (requires Metabase v63 or newer)";
 
 // Pre-v60 Metabase answers the discovery path with the SPA shell (200 text/html) or a 404, so "no
-// OAuth server" is any non-2xx or non-JSON response. Network-level failures still throw.
+// OAuth server" is any other non-2xx or non-JSON response. A redirect and a network-level failure
+// throw: neither says what the server supports.
 // The well-known path is appended after any subpath (base + /.well-known/...), not inserted
 // between host and path as RFC 8414 prescribes — Metabase routes it like /api/*, so a
 // subpath-hosted instance serves discovery under its prefix.

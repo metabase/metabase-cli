@@ -1694,7 +1694,7 @@ describe("createTransport redirects", () => {
       assert(error instanceof HttpError);
       expect(error.kind).toBe("redirect");
       expect(error.message).toBe(
-        `Metabase answered GET /api/user/current with a redirect (307) to ${servers.target}, which this client does not follow. Use the address the server redirects to.`,
+        `Metabase answered GET /api/user/current with a redirect (307) to ${servers.target}, which this client does not follow. If Metabase moved, use its new address.`,
       );
       expect(servers.targetRequests()).toBe(0);
     } finally {

@@ -35,8 +35,8 @@ export const TOO_MANY_REQUESTS_STATUS = 429;
 export const INTERNAL_SERVER_ERROR_STATUS = 500;
 export const SERVICE_UNAVAILABLE_STATUS = 503;
 
-const REDIRECT_STATUSES_START = 300;
-const REDIRECT_STATUSES_END = 400;
+// The statuses `fetch` follows. A 300 or a 304 names no single address to go to, so it is not one.
+const FOLLOWED_REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 const SERVER_ERROR_STATUSES_START = 500;
 const SERVER_ERROR_STATUSES_END = 600;
 
@@ -396,7 +396,7 @@ interface SanitizedAnswer {
 }
 
 export function isRedirectStatus(status: number): boolean {
-  return status >= REDIRECT_STATUSES_START && status < REDIRECT_STATUSES_END;
+  return FOLLOWED_REDIRECT_STATUSES.has(status);
 }
 
 function classifyKind(status: number, answer: SanitizedAnswer): HttpErrorKind {
@@ -512,14 +512,21 @@ function buildRouteMissingMessage(input: HttpErrorInput): string {
   );
 }
 
-// Only the target's origin is named; the path and query of a redirect are the server's own.
+// Only the target's origin is named; the path and query of a redirect are the server's own. A
+// sign-in proxy redirects to its login page, often on the same origin, which is no address to use.
 function buildRedirectMessage(input: HttpErrorInput): string {
+  const path = pathFromUrl(input.url);
+  const status = String(input.status);
+  return `Metabase answered ${input.method} ${path} with a redirect (${status}) to ${redirectTarget(input)}, which this client does not follow. If Metabase moved, use its new address.`;
+}
+
+function redirectTarget(input: HttpErrorInput): string {
   const location = new Headers(input.responseHeaders).get("location");
-  const target =
-    location !== null && URL.canParse(location, input.url)
-      ? new URL(location, input.url).origin
-      : "another address";
-  return `Metabase answered ${input.method} ${pathFromUrl(input.url)} with a redirect (${String(input.status)}) to ${target}, which this client does not follow. Use the address the server redirects to.`;
+  if (location === null || !URL.canParse(location, input.url)) {
+    return "another address";
+  }
+  const origin = new URL(location, input.url).origin;
+  return origin === new URL(input.url).origin ? "another path on the same server" : origin;
 }
 
 function pathFromUrl(url: string): string {
