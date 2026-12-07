@@ -830,6 +830,13 @@ describe("the http-action skill", () => {
     expect(body).not.toContain("No `mb` command runs one");
   });
 
+  it("has the agent rewrite each file it writes as Metabase writes it, before an import", () => {
+    const { body } = content();
+
+    expect(body).toContain("Then run `mb http-action generate <file>` from the repository's root.");
+    expect(body).toContain("and run `mb http-action generate` on it until it passes");
+  });
+
   it("says what a test prints over --max-bytes, and names no rate limit the service can change", () => {
     const { body } = content();
 

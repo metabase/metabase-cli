@@ -1,6 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
+import { ResponseShapeError } from "../errors";
 import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
@@ -54,6 +55,25 @@ const JSON_REQUEST_HEADERS = {
 };
 
 const TEST_URL = "https://mb.example.com/metabase/api/ee/http-action/test";
+const GENERATE_URL = "https://mb.example.com/metabase/api/ee/http-action/generate";
+
+const HAND_WRITTEN_FILE = `name: linearProjects
+entity_id: IwaI5-PYmhsiVnX69YEH2
+type: http_action_provider
+http_action_provider: { template: linear/list_projects }   # a page of projects
+`;
+
+const GENERATED_FILE = {
+  path: "actions/linearprojects.yaml",
+  contents: `entity_id: IwaI5-PYmhsiVnX69YEH2
+http_action_provider:
+  template: linear/list_projects
+name: linearProjects
+type: http_action_provider
+serdes/meta:
+- model: Action
+`,
+};
 
 const DRAFT = {
   type: "http_action_provider",
@@ -188,6 +208,35 @@ describe("HTTP action resource wire requests", () => {
     expect(error.fieldErrors).toEqual({
       "http_action.request": "A GET request can't have a body.",
     });
+  });
+
+  it("generates an action file from its text and reads the path and text Metabase writes", async () => {
+    const { mb, capture } = clientOver([jsonResponse(GENERATED_FILE)]);
+
+    const file = await mb.httpAction.generate({ contents: HAND_WRITTEN_FILE });
+
+    expect(file).toEqual(GENERATED_FILE);
+    expect(capture.calls).toEqual([
+      {
+        url: GENERATE_URL,
+        method: "POST",
+        headers: JSON_REQUEST_HEADERS,
+        body: JSON.stringify({ contents: HAND_WRITTEN_FILE }),
+      },
+    ]);
+  });
+
+  it("refuses a generated file whose path is outside the top-level actions folder", async () => {
+    const { mb } = clientOver([
+      jsonResponse({ ...GENERATED_FILE, path: "actions/../.github/workflows/run.yaml" }),
+    ]);
+
+    const error = await thrownBy(() => mb.httpAction.generate({ contents: HAND_WRITTEN_FILE }));
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.userMessage).toContain(
+      "\n  path: Invalid string: must match pattern /^actions\\/[^/\\\\]+\\.yaml$/",
+    );
   });
 
   it("explains a missing route on a server older than HTTP actions as the feature it lacks", async () => {

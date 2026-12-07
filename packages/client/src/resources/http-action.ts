@@ -1,4 +1,9 @@
-import { type HttpActionTestInput, HttpActionTestRun } from "../domain/http-action";
+import {
+  HttpActionFile,
+  type HttpActionGenerateInput,
+  type HttpActionTestInput,
+  HttpActionTestRun,
+} from "../domain/http-action";
 import type { RequestOptions, Transport } from "../http/transport";
 import { explainer } from "../version/refusal";
 
@@ -27,5 +32,22 @@ export function httpActionResource(transport: Transport) {
     });
   }
 
-  return { test: explain("test", test) };
+  /**
+   * The file of the HTTP action whose file text is `contents`, as Metabase writes it: its `path` in
+   * the synced repository and its `contents`, those an export writes once a pull reads `contents`,
+   * so remote sync finds it unchanged. It is checked as a save checks it, and a key a pull would drop
+   * is refused. Nothing is saved. Superusers only.
+   */
+  async function generate(
+    params: HttpActionGenerateInput,
+    options: RequestOptions = {},
+  ): Promise<HttpActionFile> {
+    return transport.requestParsed(HttpActionFile, "/api/ee/http-action/generate", {
+      ...options,
+      method: "POST",
+      body: params,
+    });
+  }
+
+  return { test: explain("test", test), generate: explain("generate", generate) };
 }

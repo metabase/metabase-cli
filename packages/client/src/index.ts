@@ -323,6 +323,8 @@ export { Health, HealthCompact } from "./domain/health";
 export {
   HttpActionDraft,
   HttpActionFailureCondition,
+  HttpActionFile,
+  HttpActionGenerateInput,
   HttpActionParameterValues,
   HttpActionTestError,
   HttpActionTestInput,

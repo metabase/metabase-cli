@@ -10,6 +10,7 @@ import { findSkillByName, loadAllSkills } from "../core/skills";
 import {
   ignoreLocalEnv,
   parseDataAppAllowedActions,
+  replaceHttpActionFile,
   scaffoldDataAppProject,
   writeProjectFile,
 } from "./data-app-project";
@@ -157,5 +158,129 @@ describe("parseDataAppAllowedActions", () => {
     expect(() =>
       parseDataAppAllowedActions("allowed_actions: nope\n", "data_apps/a/data_app.yaml"),
     ).toThrow("data_apps/a/data_app.yaml");
+  });
+});
+
+describe("replaceHttpActionFile", () => {
+  const ENTITY_ID = "IwaI5-PYmhsiVnX69YEH2";
+  const HAND_WRITTEN = `name: linearProjects
+entity_id: ${ENTITY_ID}
+type: http_action_provider
+http_action_provider: { template: linear/list_projects }   # a page of projects
+`;
+  const GENERATED = {
+    path: "actions/linearprojects.yaml",
+    contents: `entity_id: ${ENTITY_ID}
+http_action_provider:
+  template: linear/list_projects
+name: linearProjects
+type: http_action_provider
+serdes/meta:
+- model: Action
+`,
+  };
+  let root: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "mb-http-action-"));
+    mkdirSync(join(root, "actions"));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  function actionFiles(): Record<string, string> {
+    const dir = join(root, "actions");
+    return Object.fromEntries(
+      readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")]),
+    );
+  }
+
+  function written(name: string, text: string): string {
+    const path = join(root, "actions", name);
+    writeFileSync(path, text);
+    return path;
+  }
+
+  it("rewrites a file that Metabase names as it is", async () => {
+    const source = written("linearprojects.yaml", HAND_WRITTEN);
+
+    await replaceHttpActionFile({ root, source, file: GENERATED });
+
+    expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
+  });
+
+  it("writes the file at the path Metabase names and removes the given one", async () => {
+    const source = written("linear_projects.yaml", HAND_WRITTEN);
+
+    await replaceHttpActionFile({ root, source, file: GENERATED });
+
+    expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
+  });
+
+  it("renames a file whose name differs only in case, also on a disk that ignores case", async () => {
+    const source = written("linearProjects.yaml", HAND_WRITTEN);
+
+    await replaceHttpActionFile({ root, source, file: GENERATED });
+
+    expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
+  });
+
+  it("replaces a file of the same action at the path Metabase names", async () => {
+    written("linearprojects.yaml", "entity_id: " + ENTITY_ID + "\nname: linearProjects\n");
+    const source = written("linear_projects.yaml", HAND_WRITTEN);
+
+    await replaceHttpActionFile({ root, source, file: GENERATED });
+
+    expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
+  });
+
+  it("refuses a file outside the repository root, and changes nothing", async () => {
+    const outside = join(root, "elsewhere.yaml");
+    writeFileSync(outside, HAND_WRITTEN);
+    const actions = join(root, "actions");
+
+    const error = await replaceHttpActionFile({
+      root: actions,
+      source: outside,
+      file: GENERATED,
+    }).catch((caught: unknown) => caught);
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      `${outside} is outside ${actions}: run this from the root of the synced repository`,
+    );
+    expect(readdirSync(root).toSorted()).toEqual(["actions", "elsewhere.yaml"]);
+    expect(actionFiles()).toEqual({});
+  });
+
+  it("takes a file at the root whose name starts with two dots", async () => {
+    const source = join(root, "..linear_projects.yaml");
+    writeFileSync(source, HAND_WRITTEN);
+
+    await replaceHttpActionFile({ root, source, file: GENERATED });
+
+    expect(readdirSync(root).toSorted()).toEqual(["actions"]);
+    expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
+  });
+
+  it("refuses to replace a file of another action, and changes nothing", async () => {
+    const other = "entity_id: Qm7tR2vXk9LpN4bWc8yZd\nname: LinearProjects\n";
+    written("linearprojects.yaml", other);
+    const source = written("linear_projects.yaml", HAND_WRITTEN);
+
+    const error = await replaceHttpActionFile({ root, source, file: GENERATED }).catch(
+      (caught: unknown) => caught,
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      "actions/linearprojects.yaml holds another action (entity ID Qm7tR2vXk9LpN4bWc8yZd): rename this action, or remove that file if its action is gone",
+    );
+    expect(actionFiles()).toEqual({
+      "linear_projects.yaml": HAND_WRITTEN,
+      "linearprojects.yaml": other,
+    });
   });
 });

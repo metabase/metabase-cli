@@ -1318,6 +1318,14 @@ mb nano-id --count 5 --json
 
 An HTTP action calls an outside service for a data app. It lives in an action file, `actions/<name>.yaml`, and reaches Metabase through an import of the repository. HTTP actions need Metabase v66 and the `data-apps` premium feature. The `http-action` skill covers writing one.
 
+### `mb http-action generate <file>`
+
+Rewrite an action file as Metabase writes it, from the root of the synced repository. Metabase reads the file as a pull would, checks it as a save does, and answers the text an export writes for it and its path, `actions/<name>.yaml`; the file is rewritten with that text at that path, and the given file is removed when Metabase names it differently. Metabase's key order and layout replace the file's own, and its comments go. A file written this way reads as unchanged once the repository is imported, so the next push leaves it alone and a later edit to it in git isn't a conflict. A key Metabase doesn't know, a file without an `entity_id`, and anything a save refuses fail with the server's message, and the file stays as it is. Nothing changes in Metabase until the repository is imported. Admins only.
+
+```sh
+mb http-action generate actions/request_discount.yaml
+```
+
 ### `mb http-action test [<id-or-entity-id>]`
 
 Run an HTTP action once and print the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. `--json` adds the request and response bodies. Over `--max-bytes`, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{"cut": {"reason": "max_bytes", "bytes": <whole size>, "remedy": ...}, "head": <prefix>}`; `--max-bytes 0` prints all of it. Give a saved action's id or entity ID, or `--file` with a local action file to test it as a draft before an import: the file's `type` and its `http_action` or `http_action_provider` map are sent, and the rest is ignored. Every run calls the service and counts against its quota, since a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked. Admins only. A run whose request failed exits `1`.

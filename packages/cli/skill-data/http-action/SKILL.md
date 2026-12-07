@@ -38,7 +38,7 @@ serdes/meta:
 - `name` starts with a letter and holds only letters, digits and underscores. It is unique on the instance, ignoring case, and is the action's key in each app's generated schema: write it in camelCase.
 - `type` is `http_action` or `http_action_provider`, and the file holds only the map of that name.
 - No `collection_id`, `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`: Metabase computes the parameters from the definition.
-- An export names the file after `name` in lowercase (`postsupportmessage.yaml`). Name it so, and an export leaves it in place.
+- Then run `mb http-action generate <file>` from the repository's root. It checks the file as an import does and rewrites it as Metabase writes it, at `actions/<name in lowercase>.yaml`: remote sync compares exact text, so a hand-written file reads as changed and later edits conflict. Comments go: keep notes in `description`.
 
 ## From a template (`http_action_provider`)
 
@@ -133,7 +133,7 @@ serdes/meta:
   - model: Action
 ```
 
-**`parameters`**, a list. Each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601) or `enum` with `values`, or `list` with `items: {type, <that type's limits>}`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings. A string without `max_length` is capped at 65536 characters. A list's item type is `string`, `integer`, `number`, `date`, `datetime` or `enum` (no `boolean`); `min_items` and `max_items` bound its length, and without `max_items` it holds at most 100 items. A list sends an array as a whole JSON value (a `json` body value or a `graphql` variable, e.g. `variables: { ids: "{{params.ids}}" }` with `$ids: [String!]` for an `in:` filter), repeats the key as a whole query or form value, and joins its items with commas inside other text. A template's `config` entries can't be lists. Metabase checks every value before the call, so put the service's limits here.
+**`parameters`**, a list. Each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601), `enum` with `values`, or `list` with `items: {type, <that type's limits>}`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings (65536 characters without it). A list's items take any type but `boolean` and `list`; `min_items` and `max_items` bound its length, at most 100 without `max_items`. A list sends an array as a whole JSON value (a `json` body value or a `graphql` variable, e.g. `variables: { ids: "{{params.ids}}" }` with `$ids: [String!]` for an `in:` filter), repeats the key as a whole query or form value, and joins its items with commas inside other text. A template's `config` entries can't be lists. Metabase checks every value before the call, so put the service's limits here.
 
 **`secrets` and `env`** list every name the request reads as `{{secrets.<name>}}` or `{{env.<name>}}`. A value is set once per instance and shared by the actions that name it: reuse a template's slot name, such as `linear_api_key`, and one secret serves both. A secret is sent only to the origins the user allows for it. An env value fits what differs between instances, such as an API root.
 
@@ -205,15 +205,15 @@ jq -n --rawfile query ./.scratch/query.graphql '{query: $query, variables: {firs
 
 401: the query is valid. 400: `errors[0].message` names the problem; fix it and check again. Send no key.
 
-**Cost.** The check proves only that a query is valid. A service can still refuse it for its cost, and Linear counts cost only once a key is sent. Linear refuses a query over 10,000 points and counts nested lists at about twice its documented rules: one query was refused at 40 projects a page and answered at 22. So size each page with the key: test the action at a page size (_Write, import, hand over_), read what it cost in Linear's `X-Complexity` response header, halve the size after a refusal, and set `max` well below the largest page the service answered. Every test is a call against the service's quota.
+**Cost.** The check proves only that a query is valid; a service can still refuse it for its cost, which Linear counts only once a key is sent. Linear refuses a query over 10,000 points and counts nested lists at about twice its documented rules: one query was refused at 40 projects a page and answered at 22. So size each page with the key: test the action at a page size (_Write, import, hand over_), read its cost in Linear's `X-Complexity` response header, halve the size after a refusal, and set `max` well below the largest page answered. Every test spends the service's quota.
 
 ## What an import refuses
 
-A file that breaks a rule fails its import, named: `The HTTP action "<name>" is invalid: <path>: <message>; ...`. `mb http-action test --file` answers with the same messages before an import, without checking the name, and also refuses an unknown template, which an import takes as broken until the template exists. Every message you can meet: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
+A file that breaks a rule fails its import, named: `The HTTP action "<name>" is invalid: <path>: <message>; ...`. `mb http-action generate`, and `mb http-action test --file` without the name rules, answer with the same messages before an import. Both refuse an unknown template, which an import keeps as broken; `generate` refuses a key an import would drop. Every message you can meet: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
 
 ## Paged reads
 
-Each call reads one page, and every viewer who opens the app reads every page of each source it shows. Each viewer may make 60 calls a minute that reach the service and 120 HTTP-action calls a minute, cached answers included. Past either, a call gets 429 `too-many-requests` with `Retry-After`. The service has its own limit, usually per key and so shared by every viewer, as Linear's is. Its rate-limit headers, which a test shows, give that limit and what is left of it, and its 429 reaches the app the same way. So a full load must stay well under those:
+Each call reads one page, and every viewer who opens the app reads every page of each source it shows. Each viewer may make 60 calls a minute that reach the service and 120 HTTP-action calls a minute, cached answers included; past either, a call gets 429 `too-many-requests` with `Retry-After`. The service has its own limit, usually per key and so shared by all viewers (Linear's is); its rate-limit headers, which a test shows, give it and what is left, and its 429 reaches the app the same way. So a full load must stay well under those:
 
 - **Filter on the server**: pass the template's filters (`status_type`, `project_id`, `project_status_type`), or write the filter into your own query. Never read everything for the app to filter.
 - **Take the largest page the service allows**, under 1 MB and its cost limit, which a test finds (_GraphQL_): `first` up to 50 for Linear projects and updates, 250 for issues.
@@ -224,8 +224,8 @@ Each call reads one page, and every viewer who opens the app reads every page of
 ## Write, import, hand over
 
 1. Look in `actions/*.yaml` for an action that already makes the call.
-2. Mint the ID with `mb nano-id` and write `actions/<name in lowercase>.yaml`.
-3. Optionally, check a GraphQL query without a key (_GraphQL_). Then check the file before an import: `mb http-action test --file actions/<name>.yaml --params '<json>' --profile <name>` answers a broken file with the import's messages (_What an import refuses_). A file that passes is sent to the service: it needs its secrets set (step 7), and a write writes (step 8).
+2. Mint the ID with `mb nano-id`, write `actions/<name in lowercase>.yaml`, and run `mb http-action generate` on it until it passes (_The file_).
+3. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file actions/<name>.yaml --params '<json>' --profile <name>`: it calls the service, so it needs its secrets (step 7), and a write writes (step 8).
 4. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
 5. Commit the file to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import with its message: fix it, commit, push, import again.
 6. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` shows the definition and its `status`: `ok`, `needs-setup` with the names not set yet, or `broken`.
@@ -236,7 +236,7 @@ Each call reads one page, and every viewer who opens the app reads every page of
 
    Never set a secret or env value yourself, and never ask for a secret in the chat.
 
-8. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>`, with `--` before an ID that starts with `-`. The user can run it instead in its Test tab, on its page in Data Studio's HTTP actions section. An app sees the error's code and one message (`errors[0].message` for GraphQL), never the raw response. A test shows the whole failure, secrets masked: the request as sent, the response's status and headers (Linear's `X-Complexity`), and what the app gets; Its JSON adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it keeps the status, the headers and the error, and cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths. `--max-bytes 0` prints all of it; a rerun is another call. A test always calls the service, cache or not, and a write writes: test a write only when the user agrees, with values they chose.
+8. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>` (`--` before an ID starting with `-`), or the user runs it from its Test tab (Data Studio > HTTP actions). An app gets only the error's code and one message (`errors[0].message` for GraphQL). A test shows the whole failure, secrets masked: the request as sent, the response's status and headers (Linear's `X-Complexity`), and what the app gets; `--json` adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths, and keeps the rest; `--max-bytes 0` prints it all, in a new call. A test always calls the service, cache or not, and a write writes: test a write only when the user agrees, with values they chose.
 9. For each app that calls it, add its `entity_id` to `allowed_actions` in `data_apps/<slug>/data_app.yaml`, one per line, sorted in byte order (as `LC_ALL=C sort` sorts), then commit, push and import:
 
    ```yaml
@@ -247,6 +247,6 @@ Each call reads one page, and every viewer who opens the app reads every page of
 
 ## Change or remove
 
-- Edit the file and import; keep its `entity_id`. A new `name` renames the action's key in each app's generated schema, and new parameters or result fields change what apps send and read: tell whoever builds the apps. Each app sees the change only after an import of its own (use skill discovery).
+- Edit the file, rerun `mb http-action generate`, and import; keep its `entity_id`. A new `name` renames the action's key in each app's generated schema, and new parameters or result fields change what apps send and read: tell whoever builds the apps. Each app sees the change only after an import of its own (use skill discovery).
 - Deleting the file deletes the action at the next import, and every app that lists it shows an error instead of opening until its `allowed_actions` drops the ID. Find them first: `grep -l <entity_id> data_apps/*/data_app.yaml`.
 - Never write a secret, token or password in a file: list its name and let the user set the value.

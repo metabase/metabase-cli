@@ -44,6 +44,20 @@ const DraftActionTest = z
 export const HttpActionTestInput = z.union([SavedActionTest, DraftActionTest]);
 export type HttpActionTestInput = z.infer<typeof HttpActionTestInput>;
 
+/** The text of an HTTP action file to write as Metabase writes it. */
+export const HttpActionGenerateInput = z.object({ contents: z.string() }).strict();
+export type HttpActionGenerateInput = z.infer<typeof HttpActionGenerateInput>;
+
+// Metabase keeps every HTTP action in the repository's top-level actions folder, so a path anywhere
+// else isn't one a caller should write.
+const ACTION_FILE_PATH = /^actions\/[^/\\]+\.yaml$/;
+
+/** An HTTP action file as Metabase writes it: its path in the synced repository and its text. */
+export const HttpActionFile = z
+  .object({ path: z.string().regex(ACTION_FILE_PATH), contents: z.string() })
+  .strict();
+export type HttpActionFile = z.infer<typeof HttpActionFile>;
+
 export const HttpActionTestRequest = z
   .object({
     method: z.string(),

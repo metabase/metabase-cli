@@ -1,6 +1,6 @@
 # What an import refuses
 
-A file that breaks a rule fails its import, named: `The HTTP action "<name>" is invalid: <path>: <message>; ...`. A test of the file as a draft (`mb http-action test --file`) answers with the same messages as `The HTTP action is invalid: ...`, without the name rules. The messages are in the Metabase source, `src/metabase/actions/http.clj` and `src/metabase/http_request/render.clj`; each map's fields, in `src/metabase/actions/schema.clj` and `src/metabase/http_request/schema.clj`. The ones you can meet:
+A file that breaks a rule fails its import, named: `The HTTP action "<name>" is invalid: <path>: <message>; ...`. `mb http-action generate` answers with the import's own messages, and a test of the file as a draft (`mb http-action test --file`) with the same messages as `The HTTP action is invalid: ...`, without the name rules. The messages are in the Metabase source, `src/metabase/actions/http.clj` and `src/metabase/http_request/render.clj`; each map's fields, in `src/metabase/actions/schema.clj` and `src/metabase/http_request/schema.clj`. The ones you can meet:
 
 - `must start with a letter and hold only letters, digits and underscores` (a name or slug)
 - `An HTTP action named <name> already exists.`
