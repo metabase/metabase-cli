@@ -1,10 +1,6 @@
 import { z } from "zod";
 
-import {
-  HttpActionTestRequest,
-  HttpActionTestResponse,
-  HttpActionTestRun,
-} from "@metabase/client/domain/http-action";
+import { HttpActionTestRun } from "@metabase/client/domain/http-action";
 
 import type { ResourceView } from "../view";
 
@@ -21,11 +17,9 @@ export type CutPart = z.infer<typeof CutPart>;
 
 /**
  * A test run as the CLI prints it. Over --max-bytes the response body, the result and the request
- * body are cut in that order; the rest is printed whole.
+ * body are cut in that order, a JSON body as its JSON text; the rest is printed whole.
  */
 export const HttpActionTestReport = HttpActionTestRun.extend({
-  request: HttpActionTestRequest.extend({ body: z.union([CutPart, z.string()]).nullable() }),
-  response: HttpActionTestResponse.extend({ body: z.union([CutPart, z.string()]) }).optional(),
   result: z.union([CutPart, z.record(z.string(), z.unknown())]).optional(),
 });
 export type HttpActionTestReport = z.infer<typeof HttpActionTestReport>;

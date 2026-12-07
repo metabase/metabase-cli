@@ -43,6 +43,17 @@ const CUT_REMEDY = "--max-bytes 0 prints all of it";
 
 const UNCAPPED = 0;
 
+// A JSON body is cut as its JSON text.
+function bodyText(part: { body: unknown; content_type: string | null } | undefined): string | null {
+  if (part === undefined) {
+    return null;
+  }
+  if (part.content_type === "application/json") {
+    return JSON.stringify(part.body);
+  }
+  return typeof part.body === "string" ? part.body : null;
+}
+
 interface CuttablePart {
   path: string;
   textOf: (run: HttpActionTestRun) => string | null;
@@ -55,7 +66,7 @@ interface CuttablePart {
 const CUTTABLE_PARTS: readonly CuttablePart[] = [
   {
     path: "response.body",
-    textOf: (run) => run.response?.body ?? null,
+    textOf: (run) => bodyText(run.response),
     cutInto: (report, cut) =>
       report.response === undefined
         ? report
@@ -68,7 +79,7 @@ const CUTTABLE_PARTS: readonly CuttablePart[] = [
   },
   {
     path: "request.body",
-    textOf: (run) => run.request.body,
+    textOf: (run) => bodyText(run.request),
     cutInto: (report, cut) => ({ ...report, request: { ...report.request, body: cut } }),
   },
 ];

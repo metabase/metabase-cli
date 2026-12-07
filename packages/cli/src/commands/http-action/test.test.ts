@@ -51,12 +51,17 @@ const ANSWERED_RUN = {
     method: "POST",
     url: "https://api.linear.app/graphql",
     headers: { Authorization: "***", "Content-Type": "application/json" },
-    body: '{"query":"query Teams($first: Int!) { teams(first: $first) { nodes { id } } }","variables":{"first":2}}',
+    body: {
+      query: "query Teams($first: Int!) { teams(first: $first) { nodes { id } } }",
+      variables: { first: 2 },
+    },
+    content_type: "application/json",
   },
   response: {
     status: 200,
     headers: { "content-type": "application/json", "x-complexity": "12", via: ["a", "b"] },
-    body: '{"data":{"teams":{"nodes":[{"id":"t1"},{"id":"t2"}]}}}',
+    body: { data: { teams: { nodes: [{ id: "t1" }, { id: "t2" }] } } },
+    content_type: "application/json",
     truncated: false,
   },
   result: { nodes: [{ id: "t1" }, { id: "t2" }], page: { has_next: false }, cursor: null },
@@ -82,7 +87,9 @@ const REJECTED_RUN = {
   response: {
     status: 200,
     headers: { "content-type": "application/json" },
-    body: '{"errors":[{"message":"Query too complex"}]}',
+    // JSON that was cut comes as text
+    body: '{"errors":[{"message":"Query too comp',
+    content_type: "text/plain",
     truncated: true,
   },
   error: {
@@ -93,7 +100,13 @@ const REJECTED_RUN = {
 };
 
 const UNSENT_RUN = {
-  request: { method: "GET", url: "http://10.0.0.5/health", headers: {}, body: null },
+  request: {
+    method: "GET",
+    url: "http://10.0.0.5/health",
+    headers: {},
+    body: null,
+    content_type: null,
+  },
   error: { message: "The host may not be reached.", "error-code": "host-not-allowed" },
 };
 
@@ -101,7 +114,9 @@ const BIG_NODES = Array.from({ length: 3000 }, (_, index) => ({
   id: `t${index}`,
   name: `Team ${index}`,
 }));
-const BIG_BODY = JSON.stringify({ data: { teams: { nodes: BIG_NODES } } });
+const BIG_JSON = { data: { teams: { nodes: BIG_NODES } } };
+// a JSON body is cut as its JSON text
+const BIG_BODY = JSON.stringify(BIG_JSON);
 const BIG_RESULT = { nodes: BIG_NODES, has_next_page: false };
 const CUT_REMEDY = "--max-bytes 0 prints all of it";
 
@@ -110,7 +125,8 @@ const OVERSIZED_REJECTED_RUN = {
   response: {
     status: 200,
     headers: { "content-type": "application/json", "x-complexity": "12000" },
-    body: BIG_BODY,
+    body: BIG_JSON,
+    content_type: "application/json",
     truncated: false,
   },
   error: REJECTED_RUN.error,
@@ -118,7 +134,7 @@ const OVERSIZED_REJECTED_RUN = {
 
 const OVERSIZED_ANSWERED_RUN = {
   request: ANSWERED_RUN.request,
-  response: { ...ANSWERED_RUN.response, body: BIG_BODY },
+  response: { ...ANSWERED_RUN.response, body: BIG_JSON },
   result: BIG_RESULT,
 };
 
@@ -472,7 +488,7 @@ describe("http-action test", () => {
       expect(parseJson(result.stdout, z.unknown(), { source: "stdout" })).toEqual({
         request: {
           ...OVERSIZED_REJECTED_RUN.request,
-          body: cutMarker(OVERSIZED_REJECTED_RUN.request.body.length, ""),
+          body: cutMarker(JSON.stringify(OVERSIZED_REJECTED_RUN.request.body).length, ""),
         },
         response: { ...OVERSIZED_REJECTED_RUN.response, body: cutMarker(BIG_BODY.length, "") },
         error: OVERSIZED_REJECTED_RUN.error,

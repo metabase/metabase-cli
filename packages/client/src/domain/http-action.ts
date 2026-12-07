@@ -58,12 +58,19 @@ export const HttpActionFile = z
   .strict();
 export type HttpActionFile = z.infer<typeof HttpActionFile>;
 
+// A whole body of a JSON media type arrives as its JSON value, with the content type application/json;
+// any other as its text, with its media type, or null for none.
+const HttpActionTestBody = {
+  body: z.unknown(),
+  content_type: z.string().nullable(),
+};
+
 export const HttpActionTestRequest = z
   .object({
     method: z.string(),
     url: z.string(),
     headers: z.record(z.string(), z.string()),
-    body: z.string().nullable(),
+    ...HttpActionTestBody,
   })
   .loose();
 export type HttpActionTestRequest = z.infer<typeof HttpActionTestRequest>;
@@ -75,8 +82,8 @@ export const HttpActionTestResponse = z
   .object({
     status: z.number().int(),
     headers: z.record(z.string(), HttpActionResponseHeaderValue),
-    body: z.string(),
-    // The body holds the first 1 MB of a longer response.
+    ...HttpActionTestBody,
+    // The body holds the first 2 MB of a longer response, as text.
     truncated: z.boolean(),
   })
   .loose();

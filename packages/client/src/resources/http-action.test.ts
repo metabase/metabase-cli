@@ -87,7 +87,11 @@ const ANSWERED_RUN = {
     method: "POST",
     url: "https://api.linear.app/graphql",
     headers: { Authorization: "***", "Content-Type": "application/json" },
-    body: '{"query":"query Teams($first: Int!) { teams(first: $first) { nodes { id key } } }","variables":{"first":2}}',
+    body: {
+      query: "query Teams($first: Int!) { teams(first: $first) { nodes { id key } } }",
+      variables: { first: 2 },
+    },
+    content_type: "application/json",
   },
   response: {
     status: 200,
@@ -96,7 +100,8 @@ const ANSWERED_RUN = {
       "x-complexity": "12",
       "set-cookie": ["a=1", "b=2"],
     },
-    body: '{"data":{"teams":{"nodes":[{"id":"t1","key":"ENG"}]}}}',
+    body: { data: { teams: { nodes: [{ id: "t1", key: "ENG" }] } } },
+    content_type: "application/json",
     truncated: false,
   },
   result: { nodes: [{ id: "t1", key: "ENG" }], has_next_page: false },
@@ -108,12 +113,14 @@ const REJECTED_RUN = {
     method: "POST",
     url: "https://api.linear.app/graphql",
     headers: { Authorization: "***", "Content-Type": "application/json" },
-    body: '{"query":"query Projects { projects { nodes { id } } }","variables":{}}',
+    body: { query: "query Projects { projects { nodes { id } } }", variables: {} },
+    content_type: "application/json",
   },
   response: {
     status: 200,
     headers: { "content-type": "application/json" },
-    body: '{"errors":[{"message":"Query too complex","extensions":{"code":"QUERY_TOO_COMPLEX"}}]}',
+    body: { errors: [{ message: "Query too complex", extensions: { code: "QUERY_TOO_COMPLEX" } }] },
+    content_type: "application/json",
     truncated: false,
   },
   error: {
@@ -125,7 +132,13 @@ const REJECTED_RUN = {
 
 // A request that never reached the service has no response.
 const UNSENT_RUN = {
-  request: { method: "GET", url: "http://10.0.0.5/health", headers: {}, body: null },
+  request: {
+    method: "GET",
+    url: "http://10.0.0.5/health",
+    headers: {},
+    body: null,
+    content_type: null,
+  },
   error: {
     message: "The host 10.0.0.5 is on a network that HTTP requests may not reach.",
     "error-code": "host-not-allowed",
