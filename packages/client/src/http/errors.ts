@@ -10,6 +10,7 @@ import { ERROR_BODY_BYTE_CAP, errorBodyJson, keepErrorBodyJson } from "./error-b
 import { redactBody, redactHeaders, type RedactionContext } from "./sanitize";
 
 export type HttpErrorKind =
+  | "redirect"
   | "route-missing"
   | "resource-missing"
   | "auth"
@@ -34,6 +35,8 @@ export const TOO_MANY_REQUESTS_STATUS = 429;
 export const INTERNAL_SERVER_ERROR_STATUS = 500;
 export const SERVICE_UNAVAILABLE_STATUS = 503;
 
+// The statuses `fetch` follows. A 300 or a 304 names no single address to go to, so it is not one.
+const FOLLOWED_REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 const SERVER_ERROR_STATUSES_START = 500;
 const SERVER_ERROR_STATUSES_END = 600;
 
@@ -392,7 +395,14 @@ interface SanitizedAnswer {
   envelope: ErrorEnvelope | null;
 }
 
+export function isRedirectStatus(status: number): boolean {
+  return FOLLOWED_REDIRECT_STATUSES.has(status);
+}
+
 function classifyKind(status: number, answer: SanitizedAnswer): HttpErrorKind {
+  if (isRedirectStatus(status)) {
+    return "redirect";
+  }
   // 401: Metabase did not accept the credential. 403: it identified the user and refused the
   // request. 409: the request conflicts with existing state. None of the last two is about the key.
   if (status === UNAUTHORIZED_STATUS) {
@@ -444,6 +454,9 @@ interface ServerSaid {
 }
 
 function buildUserMessage(kind: HttpErrorKind, input: HttpErrorInput, said: ServerSaid): string {
+  if (kind === "redirect") {
+    return buildRedirectMessage(input);
+  }
   if (kind === "route-missing") {
     return buildRouteMissingMessage(input);
   }
@@ -497,6 +510,23 @@ function buildRouteMissingMessage(input: HttpErrorInput): string {
     `This endpoint is not available on Metabase ${input.serverTag}: ${input.method} ${path}. ` +
     `It may require a newer Metabase major version.`
   );
+}
+
+// Only the target's origin is named; the path and query of a redirect are the server's own. A
+// sign-in proxy redirects to its login page, often on the same origin, which is no address to use.
+function buildRedirectMessage(input: HttpErrorInput): string {
+  const path = pathFromUrl(input.url);
+  const status = String(input.status);
+  return `Metabase answered ${input.method} ${path} with a redirect (${status}) to ${redirectTarget(input)}, which this client does not follow. If Metabase moved, use its new address.`;
+}
+
+function redirectTarget(input: HttpErrorInput): string {
+  const location = new Headers(input.responseHeaders).get("location");
+  if (location === null || !URL.canParse(location, input.url)) {
+    return "another address";
+  }
+  const origin = new URL(location, input.url).origin;
+  return origin === new URL(input.url).origin ? "another path on the same server" : origin;
 }
 
 function pathFromUrl(url: string): string {

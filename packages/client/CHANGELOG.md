@@ -2,6 +2,11 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.7.0
+
+- The client follows no redirect, on an API call made through the transport (unless the caller's own `fetchImpl` chooses otherwise) or on an OAuth call: discovery, registration, the code exchange, the refresh and the revocation. A 301, 302, 303, 307 or 308 is an `HttpError` of the new kind `redirect`, so a caller with an exhaustive switch over `HttpErrorKind` needs a case. Its message names the method, the path and the origin the redirect goes to, or says it stays on the same server, as a sign-in proxy's redirect to its login page often does: `Metabase answered GET /api/user/current with a redirect (307) to https://new.example.com, which this client does not follow. If Metabase moved, use its new address.` A configured URL that redirects, such as `http://` to `https://` or an old host name to a new one, fails this way.
+- A redirect at the OAuth discovery path throws that `HttpError` from `tryDiscoverMetadata`, `discoverLoginMetadata` and `discoverMetadata`, where any other non-2xx answer still means the server has no OAuth. A redirect from the token endpoint is an `HttpError`, not a `ConfigError`, so a refresh that gets one is not read as a grant that has ended.
+
 ## 0.6.0
 
 - `ClientOptions.worktree` and `DerivedClientOptions.worktree` (a `WorktreeChoice`, `"main"` or a worktree id) name the remote-sync worktree every request works in, sent as `X-Metabase-Worktree-Id`, the probe included; `null` or left out names none and the server decides. `Transport.worktree` reads the choice back. `remoteSyncWorktrees`, from Metabase 66 with the `remote_sync` token, says a server has worktrees; one without ignores the header and answers from the main app, so a worktree id is refused before every request there, through `onPreflightSkipped` like other such refusals, and `"main"` is sent to every server.
