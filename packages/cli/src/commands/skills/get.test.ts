@@ -71,7 +71,7 @@ const CONNECTION_ENV = [
 ];
 
 const UNFILTERED_NOTICE =
-  'Skills are unfiltered, since no server could be read: profile "default" has no usable login and MB_URL with MB_API_KEY is not set (run `mb auth login`, or set both).\n';
+  'Skills are unfiltered, since no server could be read: profile "default" does not exist and MB_URL is not set (run `mb auth login`, or set MB_URL).\n';
 
 function gammaContent(body: string) {
   return {
@@ -149,7 +149,7 @@ describe("skills get command", () => {
     expect(stderr.chunks.join("")).toBe(UNFILTERED_NOTICE);
   });
 
-  it("filters by the server MB_URL names, probed now, when no profile holds a probe", async () => {
+  it("filters by the server MB_URL names, probed, when no profile holds a probe", async () => {
     vi.stubEnv(ENV_URL, "https://mb.example.com");
     vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
     const probe = captureFetch([probeResponse(createServerProfile(probeAt(60)))]);
@@ -183,38 +183,6 @@ describe("skills get command", () => {
     expect(stderr.chunks.join("")).toBe(
       "Skills are unfiltered, since no server could be read: URL must start with http:// or https://\n",
     );
-  });
-
-  it("never prints the password MB_URL carries", async () => {
-    vi.stubEnv(ENV_URL, "http://reader:hunter2@127.0.0.1:1");
-    vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
-    capture(process.stdout);
-    const stderr = capture(process.stderr);
-
-    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--json"] });
-
-    const notice = stderr.chunks.join("");
-    expect(notice).toContain(
-      "Skills are unfiltered, since no server could be read: http://***@127.0.0.1:1 did not answer the probe: ",
-    );
-    expect(notice).not.toContain("hunter2");
-  });
-
-  it("masks the whole userinfo when the MB_URL password contains a literal '@'", async () => {
-    vi.stubEnv(ENV_URL, "http://reader:p@ssword@127.0.0.1:1");
-    vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
-    capture(process.stdout);
-    const stderr = capture(process.stderr);
-
-    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--json"] });
-
-    const notice = stderr.chunks.join("");
-    expect(notice).toContain(
-      "Skills are unfiltered, since no server could be read: http://***@127.0.0.1:1 did not answer the probe: ",
-    );
-    expect(notice).not.toContain("reader");
-    expect(notice).not.toContain("p@ss");
-    expect(notice).not.toContain("ssword");
   });
 
   it("refuses a call naming no skill before it asks any server", async () => {
@@ -302,6 +270,51 @@ describe("skills get command", () => {
       'Skipped skill "gamma": This operation requires Metabase v59+ (this server is v0.58.0). Upgrade Metabase to use it. Pass --unfiltered to print it anyway.\n' +
         `Skills are filtered by profile "default"'s server as last recorded at ${probedAt} (run \`mb auth list\` to probe it again).\n`,
     );
+  });
+
+  it("filters by the cached probe for the URL MB_URL names without asking the server", async () => {
+    await seedProbedProfile("default", probeAt(60));
+    vi.stubEnv(ENV_URL, UNREACHABLE_URL);
+    vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
+    const probe = captureFetch([probeResponse(createServerProfile(probeAt(61)))]);
+    vi.stubGlobal("fetch", probe.fetch);
+    const stdout = capture(process.stdout);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--json"] });
+
+    expect(stdout.parse(SkillGetEnvelope)).toEqual({
+      returned: 1,
+      offset: 0,
+      total: 1,
+      has_more: false,
+      next_offset: null,
+      unavailable: [],
+      data: [gammaContent(GAMMA_WITHOUT_ACTIVATION)],
+    });
+    expect(probe.calls).toEqual([]);
+  });
+
+  it("--unfiltered asks no server, though MB_URL and MB_API_KEY name one", async () => {
+    vi.stubEnv(ENV_URL, "https://mb.example.com");
+    vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
+    const probe = captureFetch([probeResponse(createServerProfile(probeAt(60)))]);
+    vi.stubGlobal("fetch", probe.fetch);
+    const stdout = capture(process.stdout);
+    const stderr = capture(process.stderr);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--unfiltered", "--json"] });
+
+    expect(stdout.parse(SkillGetEnvelope)).toEqual({
+      returned: 1,
+      offset: 0,
+      total: 1,
+      has_more: false,
+      next_offset: null,
+      unavailable: null,
+      data: [gammaContent(GAMMA_SKILL_MD)],
+    });
+    expect(probe.calls).toEqual([]);
+    expect(stderr.chunks).toEqual([]);
   });
 
   it("strips a section the cached server lacks the feature for", async () => {

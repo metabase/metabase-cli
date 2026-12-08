@@ -99,7 +99,7 @@ describe("skills list command", () => {
 
     expect(stdout.chunks.join("")).toBe("alpha\n  The first skill.\n\n");
     expect(stderr.chunks.join("")).toBe(
-      'Skills are unfiltered, since no server could be read: profile "default" has no usable login and MB_URL with MB_API_KEY is not set (run `mb auth login`, or set both).\n',
+      'Skills are unfiltered, since no server could be read: profile "default" does not exist and MB_URL is not set (run `mb auth login`, or set MB_URL).\n',
     );
   });
 
@@ -164,7 +164,7 @@ describe("skills list command", () => {
       ],
     });
     expect(stderr.chunks.join("")).toBe(
-      'Skills are unfiltered, since no server could be read: profile "default" has no usable login and MB_URL with MB_API_KEY is not set (run `mb auth login`, or set both).\n',
+      'Skills are unfiltered, since no server could be read: profile "default" does not exist and MB_URL is not set (run `mb auth login`, or set MB_URL).\n',
     );
   });
 

@@ -2,9 +2,11 @@ import { z } from "zod";
 
 import { RequirementFailure } from "@metabase/client/version/capability-error";
 
+import { skewNotice } from "../core/auth/server-summary";
 import type { SkillServer } from "../core/skill-server";
 import type { UnavailableSkill } from "../core/skills";
 import { listTruncationNotice, warn } from "./notice";
+import { printable } from "./table";
 
 export interface SkillListRow {
   name: string;
@@ -44,19 +46,22 @@ export function skillFilterNotices(
   if (server === null) {
     return [];
   }
+  // The reason can quote the server, whose control characters a terminal would act on.
   if (server.kind === "unread") {
-    return [`Skills are unfiltered, since no server could be read: ${server.reason}`];
+    return [`Skills are unfiltered, since no server could be read: ${printable(server.reason)}`];
   }
+  const skew = skewNotice(server.profile);
+  const notes = skew === null ? [] : [skew];
   if (unavailable === null || unavailable.length === 0) {
-    return [];
+    return notes;
   }
   const skipped = unavailable.map(
     (skill) =>
       `Skipped skill "${skill.name}": ${skill.failure.detail} Pass --unfiltered to print it anyway.`,
   );
   return server.kind === "probed"
-    ? skipped
-    : [...skipped, probeAgeNotice(context.profileName, server.probedAt)];
+    ? [...notes, ...skipped]
+    : [...notes, ...skipped, probeAgeNotice(context.profileName, server.probedAt)];
 }
 
 // The filter reads the server as the profile last recorded it, when it was logged in, listed, or

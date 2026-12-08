@@ -1,12 +1,14 @@
 import { createClient } from "@metabase/client/client";
-import { ConfigError, errorMessage, isNonInterruptFailure } from "@metabase/client/errors";
+import { errorMessage } from "@metabase/client/errors";
+import { displayUrl, normalizeUrl } from "@metabase/client/url";
 import { probeServer } from "@metabase/client/version/probe";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 
 import { interruptSignal } from "../runtime/interrupt";
 import { type CachedServerProfile, readCachedServerProfile } from "./auth/cached-server";
-import { NotAuthenticatedError, type ResolvedConfig } from "./config";
-import { ENV_API_KEY, ENV_URL } from "./env";
+import { readProfileRecord } from "./auth/storage";
+import { readEnvCredentials } from "./config";
+import { ENV_URL } from "./env";
 import { USER_AGENT } from "./user-agent";
 
 type CachedServer = Extract<CachedServerProfile, { kind: "found" }>;
@@ -23,49 +25,73 @@ interface UnreadServer {
 
 export type SkillServer = CachedServer | ProbedServer | UnreadServer;
 
-// A URL in the reason can carry a password in its userinfo, and the reason is printed.
-const URL_USERINFO = /\/\/[^/?#\s]*@/g;
+// The URL the command would connect to, and where it came from, which a reason names so the
+// reader knows what to fix.
+interface ProbeTarget {
+  url: string;
+  source: string;
+}
 
 function unread(reason: string): UnreadServer {
-  return { kind: "unread", reason: reason.replace(URL_USERINFO, "//***@") };
+  return { kind: "unread", reason };
 }
 
 // The server the skills are filtered by: the profile's cached probe, read without a request, else
-// the server the command would connect to, probed now as a login probes it. Reading skills needs no
-// server, so a connection that cannot be resolved or probed leaves them unfiltered, never failed.
-export async function readSkillServer(
-  profileName: string,
-  connection: () => Promise<ResolvedConfig>,
-): Promise<SkillServer> {
-  let config: ResolvedConfig;
+// the server the command would connect to, probed with no credential. Metabase answers its version
+// and token features to anyone, so the probe carries no key or token to a host that MB_URL or a
+// redirect names, refreshes no login, and writes nothing. Reading skills needs no server, so every
+// failure but an interrupt leaves them unfiltered, with the reason.
+export async function readSkillServer(profileName: string): Promise<SkillServer> {
   try {
     const cached = await readCachedServerProfile(profileName);
     if (cached.kind === "found") {
       return cached;
     }
-    config = await connection();
-  } catch (error) {
-    if (error instanceof NotAuthenticatedError) {
+    const target = await probeTarget(profileName);
+    if (target === null) {
       return unread(
-        `profile "${profileName}" has no usable login and ${ENV_URL} with ${ENV_API_KEY} is not set (run \`mb auth login\`, or set both).`,
+        `profile "${profileName}" does not exist and ${ENV_URL} is not set (run \`mb auth login\`, or set ${ENV_URL}).`,
       );
     }
-    if (error instanceof ConfigError) {
-      return unread(error.message);
+    return await probeWithoutCredential(target);
+  } catch (error) {
+    if (interruptSignal.aborted) {
+      throw error;
     }
-    throw error;
+    return unread(errorMessage(error));
+  }
+}
+
+async function probeTarget(profileName: string): Promise<ProbeTarget | null> {
+  const envUrl = readEnvCredentials().url;
+  if (envUrl !== null) {
+    return { url: envUrl, source: ENV_URL };
+  }
+  const record = await readProfileRecord(profileName);
+  return record === null ? null : { url: record.url, source: `profile "${profileName}"'s URL` };
+}
+
+// A reason never quotes the URL as given: its userinfo is a password, which may hold any character
+// that would end a pattern looking for it. `displayUrl` leaves the userinfo out, which fetch refuses
+// to send anyway.
+async function probeWithoutCredential(target: ProbeTarget): Promise<SkillServer> {
+  let url: string;
+  try {
+    url = displayUrl(normalizeUrl(target.url));
+  } catch (error) {
+    return unread(`${target.source} is not a valid URL: ${errorMessage(error)}`);
   }
   const client = createClient(
-    { url: config.url, credential: config.credential },
+    { url, credential: { kind: "anonymous" } },
     { userAgent: USER_AGENT, signal: interruptSignal },
   );
   try {
     return { kind: "probed", profile: createServerProfile(await probeServer(client)) };
   } catch (error) {
-    if (!isNonInterruptFailure(error)) {
+    if (interruptSignal.aborted) {
       throw error;
     }
-    return unread(`${config.url} did not answer the probe: ${errorMessage(error)}`);
+    return unread(`${url} did not answer the probe: ${errorMessage(error)}`);
   }
 }
 

@@ -45,7 +45,7 @@ export default defineMetabaseCommand({
   meta: {
     name: "get",
     description:
-      "Print one or more skills' SKILL.md content, as the server can use it: a skill it lacks the features for is reported under `unavailable`, and a section it cannot use is left out. The server is the profile's as last recorded, else the one MB_URL names, probed now; with neither, a notice on stderr says the skills are unfiltered. Pass comma-separated names, or --all for every non-hidden skill. A named skill prints whole unless --max-bytes is given; --all keeps the default cap. --unfiltered prints the selection as written, regardless of the server. --full includes references and templates.",
+      "Print one or more skills' SKILL.md content, as the server can use it: a skill it lacks the features for is reported under `unavailable`, and a section it cannot use is left out. The server is the one the command would connect to, the one MB_URL names or else the profile's: as the profile last recorded it, else probed without a credential; when it cannot be read, the skills print unfiltered and a notice on stderr says why. Pass comma-separated names, or --all for every non-hidden skill. A named skill prints whole unless --max-bytes is given; --all keeps the default cap. --unfiltered prints the selection as written, regardless of the server. --full includes references and templates.",
   },
   requires: [],
   args: {
@@ -72,11 +72,10 @@ export default defineMetabaseCommand({
     "mb skills get --all --json",
     "mb skills get transform --unfiltered",
   ],
-  async run({ args, ctx, getResolvedConfig }) {
+  async run({ args, ctx }) {
     const picked = pickSkills({ names: args.names, all: args.all === true });
     const profileName = resolveProfileName(args.profile);
-    const server =
-      args.unfiltered === true ? null : await readSkillServer(profileName, getResolvedConfig);
+    const server = args.unfiltered === true ? null : await readSkillServer(profileName);
     const profile = skillProfile(server);
     const selection = selectForProfile(picked, profile);
     const payloads = selection.skills.map((info) =>
