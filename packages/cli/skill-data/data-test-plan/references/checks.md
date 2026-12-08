@@ -36,7 +36,7 @@ Throughout, `<target>` stands for the entity's output as expectation SQL names i
 
 - Applies: per declared tie (which input, which declared exclusions).
 - Assert (`empty`): independent scalar subqueries compared with `IS DISTINCT FROM`, returning the mismatched pair: `SELECT (SELECT SUM(t.m) FROM <target> t) AS output_sum, (SELECT SUM(s.m) FROM <input> s) AS input_sum WHERE (…) IS DISTINCT FROM (…)`. Never reconcile via a fact-to-fact join — cardinality is uncontrollable and wrong results are silent.
-- Fixtures: amounts chosen so partial survival is visible (distinct values, odd cents).
+- Fixtures: amounts chosen so partial survival is visible (distinct values across groups, odd cents), and inside one group two equal values, so a stray `DISTINCT` shows.
 
 **A3 — Derived-measure recomputation.** Averages, lags, ratios, rounded presentations recompute from their components per row.
 

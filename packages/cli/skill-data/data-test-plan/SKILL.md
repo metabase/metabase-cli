@@ -20,11 +20,16 @@ Every check derives from what the model **declares** — detected from its SQL, 
 
 ## The procedure
 
-1. **Profile the real inputs**: per table, row count; per column, min/max/distinct-count/null incidence; orphan counts across declared links (`mb field summary`, `mb query`). Profiling feeds domains, bounds, null partitions, and key candidates — and every fixture edge cites the real-data condition that warrants it, with its count ("the warehouse has 67 ship-before-order rows").
+1. **Profile the real inputs**: per table, row count; per column, min/max/distinct-count/null incidence; orphan counts across declared links (`mb field summary`, `mb query`). Profiling feeds domains, bounds, null partitions, and key candidates — and every fixture edge cites the real-data condition that warrants it, with its count ("the warehouse has 67 ship-before-order rows"). A count of zero does not remove an edge the query handles (an orphan for a join, a NULL for a filter): cast it anyway, and write "none today" as its count.
 2. **Detect.** Read the entity's query (`mb <type> get <id> --full --json`; for an action, `mb data-action get`) for: grain candidates (`GROUP BY` or breakout keys, the joins' driving table), join types (orphan handling), correlated aggregates (stored aggregates), `<entity>_<attr>` naming (copies), effective/end/current columns (version history), `now()`/`current_date` (volatile columns). An entity whose grain you cannot state in one phrase is itself a finding — raise it before writing any test.
 3. **Confirm.** Walk [references/checklist.md](references/checklist.md). Three stages: classify the model, per-table declarations, per-column declarations. Each question carries its detection hint; answer autonomously where the hint resolves, ask where it doesn't. In build-along mode these are design questions — treat an undecided answer as a decision to make together, not a blocker.
 4. **Derive.** Route every output column through [references/checks.md](references/checks.md) — declared property → expectation shape, fixture implication, expected-row convention. Read it in full once per plan; it is the plan's content.
 5. **Design the fixture cast**: one small cast per entity (≈5–10 rows per table), human-named rows ("Alice Premium"), every row a named edge — zero-case entities for every outer join and aggregation, ≥2-member groups for every grouping and join, one dirty row per screenable defect, boundary dates. Document it as a table (row → attributes → purpose) in the plan.
+
+   Whatever the entity, the cast also holds:
+   - For each filter condition (a `WHERE` clause, a card filter, a segment condition): a row on each side of it, one on its boundary, and one with NULL in its column, each meeting all the other conditions. Cast the NULL row even when the column is NOT NULL today.
+   - In one group of two or more rows, two rows with the same value in each aggregated column, so a stray `DISTINCT` or dedupe shows.
+   - Two grain entities that share every grouped column outside the grain key (two customers with one name), each reaching the output, so grouping on a column that is not the key shows as one merged row.
 
    Express the cast as literal rows rather than as a query, so the story stays legible in the test itself; a query is worth it only when the rows are mechanical to generate. A cast is written against one warehouse and does not carry to another.
 
