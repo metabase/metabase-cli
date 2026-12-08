@@ -526,7 +526,7 @@ describe("data-test resource on a build whose version serves a type it has no ro
     expect(error.developerDetail).toEqual({
       reason: "route-missing",
       detail:
-        "This operation needs 'actionTests', which this server (v1.66.0.4-beta) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.",
+        "This operation needs 'actionTests', which this server (v1.66.0.4-beta) should serve by its version, but it has no route for the request. A pre-release build can lack what its release serves; if this is one, a later build may serve it.",
       feature: "actionTests",
       since: 66,
       tokenFeature: "transforms-testing",

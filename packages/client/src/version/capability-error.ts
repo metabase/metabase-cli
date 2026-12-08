@@ -41,7 +41,7 @@ export function versionTooNewMessage(until: number, serverVersion: string): stri
 }
 
 export function routeMissingMessage(feature: string, serverVersion: string): string {
-  return `This operation needs '${feature}', which this server (${serverVersion}) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.`;
+  return `This operation needs '${feature}', which this server (${serverVersion}) should serve by its version, but it has no route for the request. A pre-release build can lack what its release serves; if this is one, a later build may serve it.`;
 }
 
 export function missingTokenFeatureMessage(tokenFeature: string): string {

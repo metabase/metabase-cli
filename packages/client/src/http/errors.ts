@@ -405,11 +405,14 @@ export class SyncRefusedError extends HttpError {
   }
 }
 
-// Whether Metabase answered that no route serves the path, in its own words. The `route-missing`
-// kind also takes a bare text 404 a route can send for a missing row, so a caller blaming the
-// server's build for the 404 reads this instead.
+// Whether Metabase answered that no route serves the path, in its own words, which it always sends
+// as a 404. The `route-missing` kind also takes a bare text 404 a route can send for a missing row,
+// so a caller blaming the server's build for the 404 reads this instead.
 export function isUnroutedAnswer(error: HttpError): boolean {
-  return error.developerDetail.body?.includes(ROUTE_MISSING_LITERAL) === true;
+  return (
+    error.status === NOT_FOUND_STATUS &&
+    error.developerDetail.body?.includes(ROUTE_MISSING_LITERAL) === true
+  );
 }
 
 // Answers the status alone. `HttpError.kind` splits the same 404 into `route-missing` (this

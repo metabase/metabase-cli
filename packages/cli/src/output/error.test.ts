@@ -316,7 +316,7 @@ describe("reportError", () => {
     });
     reportError(new CapabilityError(unroutedFeature("dataTestRuns", beta), routeMissingError()));
     expect(streams.stderr).toBe(
-      "This operation needs 'dataTestRuns', which this server (v1.66.0.4-beta) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.\n" +
+      "This operation needs 'dataTestRuns', which this server (v1.66.0.4-beta) should serve by its version, but it has no route for the request. A pre-release build can lack what its release serves; if this is one, a later build may serve it.\n" +
         "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.\n" +
         "(rerun with MB_VERBOSE=1 for details)\n",
     );

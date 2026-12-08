@@ -2,7 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { AbortError } from "../errors";
-import { HttpError, PAYMENT_REQUIRED_STATUS } from "../http/errors";
+import { BAD_REQUEST_STATUS, HttpError, PAYMENT_REQUIRED_STATUS } from "../http/errors";
 import {
   type ClientCredentials,
   createTransport,
@@ -10,6 +10,7 @@ import {
   type Transport,
 } from "../http/transport";
 import {
+  jsonResponse,
   premiumRefusalResponse,
   probeResponse,
   routeMissingResponse,
@@ -17,6 +18,7 @@ import {
 } from "../testing/fetch-capture";
 
 import { CapabilityError } from "./capability-error";
+import { KNOWN_RANGE } from "./known-range";
 import { PROBE_PATH } from "./probe";
 import { createServerProfile } from "./profile";
 import { explainer, explainRefusal } from "./refusal";
@@ -241,7 +243,7 @@ describe("explainRefusal", () => {
     expect(explained.developerDetail).toEqual({
       reason: "route-missing",
       detail:
-        "This operation needs 'remoteSyncMerge', which this server (v1.63.0) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.",
+        "This operation needs 'remoteSyncMerge', which this server (v1.63.0) should serve by its version, but it has no route for the request. A pre-release build can lack what its release serves; if this is one, a later build may serve it.",
       feature: "remoteSyncMerge",
       since: 63,
       tokenFeature: "remote_sync",
@@ -266,7 +268,7 @@ describe("explainRefusal", () => {
     expect(explained.developerDetail).toEqual({
       reason: "route-missing",
       detail:
-        "This operation needs 'remoteSync', which this server (v1.63.0) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.",
+        "This operation needs 'remoteSync', which this server (v1.63.0) should serve by its version, but it has no route for the request. A pre-release build can lack what its release serves; if this is one, a later build may serve it.",
       feature: "remoteSync",
       since: 58,
       tokenFeature: "remote_sync",
@@ -303,6 +305,42 @@ describe("explainRefusal", () => {
     expect(
       await explainRefusal(transport, { parameters: [], method: ["remoteSync"] }, unrouted),
     ).toBe(unrouted);
+  });
+
+  it("lets an unrouted answer from a release past the known range stand", async () => {
+    const past = KNOWN_RANGE.max + 1;
+    const newer = createServerProfile({
+      edition: "ee",
+      version: { kind: "release", tag: `v1.${past}.0`, major: past, patch: 0 },
+      date: null,
+      hash: null,
+      tokenFeatures: { remote_sync: true },
+    });
+    const { transport } = transportOver(
+      routeMissingResponse(),
+      answering(() => probeResponse(newer)),
+    );
+    const unrouted = await failedRequest(transport);
+
+    expect(
+      await explainRefusal(transport, { parameters: [], method: ["remoteSync"] }, unrouted),
+    ).toBe(unrouted);
+  });
+
+  it("lets a 400 or a 402 carrying the unrouted text stand when the server's version holds every feature", async () => {
+    for (const status of [BAD_REQUEST_STATUS, PAYMENT_REQUIRED_STATUS]) {
+      const { transport } = transportOver(
+        jsonResponse("API endpoint does not exist.", status),
+        answering(() => probeResponse(LICENSED_63)),
+      );
+      const rejected = await failedRequest(transport);
+      assert(rejected instanceof HttpError, "expected HttpError");
+      expect(rejected.status).toBe(status);
+
+      expect(
+        await explainRefusal(transport, { parameters: [], method: ["remoteSync"] }, rejected),
+      ).toBe(rejected);
+    }
   });
 
   it("never blames a missing row on a feature, and asks the server nothing", async () => {

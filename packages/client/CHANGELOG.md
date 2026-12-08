@@ -4,7 +4,7 @@ Notable changes to `@metabase/client`.
 
 ## Unreleased
 
-- `RequirementReason` adds `route-missing`. A gated call that a server answers with Metabase's own unrouted 404 while its version holds every feature the call needs, as a build cut before its major's release does, throws a `CapabilityError` naming the feature its route carries, where the `HttpError` stood. A consumer that switches on `reason` exhaustively handles the new value. `isUnroutedAnswer(error)` says whether an `HttpError` is that answer.
+- `RequirementReason` adds `route-missing`. A gated call that a server inside `KNOWN_RANGE` answers with Metabase's own unrouted 404 while its version holds every feature the call needs, as a build cut before its major's release does, throws a `CapabilityError` naming the feature its route carries, where the `HttpError` stood; a development build or a release past the range keeps the `HttpError`. A consumer that switches on `reason` exhaustively handles the new value. `isUnroutedAnswer(error)` says whether an `HttpError` is that answer, a 404 whose body is Metabase's unrouted text.
 - An `HttpError` redacts a credential the server echoed JSON-escaped (`\u0063…`, `\/`), which parsing the body would otherwise give back whole in `message`, `serverMessage` and the field errors; such a body is kept as its redacted re-serialization.
 - `transformTestTransformFailedCode`, on Metabase 65 with the `transforms-testing` token, says a transform test whose transform does not run is refused with `transform-failed`; later servers say `query-failed`.
 
