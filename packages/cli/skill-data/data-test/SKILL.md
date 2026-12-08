@@ -47,7 +47,7 @@ mb test get --id <type>-test:<id> --full --profile <n> --json        # --full fo
 mb test create --id <type>:<id> --file ./.scratch/test.json --profile <n> --json
 mb test update --id <type>-test:<id> --file ./.scratch/patch.json --profile <n> --json  # patches only the fields the body carries
 mb test delete --id <type>-test:<id> --yes --profile <n>
-mb test run --id <type>-test:<id> --profile <n> --json               # exits 1 unless it passes
+mb test run --id <type>-test:<id> --profile <n> --json               # result on stdout; exits 1 unless it passes, and then adds an error envelope on stderr: parse stdout only
 ```
 
 ## Body
@@ -226,6 +226,7 @@ A card test covers a question, model or metric, built with the query builder or 
 
 - Expectation SQL names the card's output `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name.
 - **`inputs`** cover the tables of a question or model the card is built on, too.
+- An input of a table read through a foreign key, `rows` or `sql`, has every column of that table.
 - A card's result columns are named as the query names them: an MBQL count is `count`, a SQL alias is the alias. To read the names before writing an `equals` expectation, run the card once (`mb card query <id> --json`), and take only the names: it reads the real tables, not the fixtures. When a run fails, its `missing-rows` and `extra-rows` show how the output over the fixtures differs from the expected rows.
 - Running a card test needs read access to the card and permission to run its query, which for a card written in SQL includes native query access.
 

@@ -58,6 +58,7 @@ Every check derives from what the model **declares** — detected from its SQL, 
    - For each filter condition (a `WHERE` clause, a card filter, a segment condition): a row on each side of it, one on its boundary, and one with NULL in its column, each meeting all the other conditions. Cast the NULL row even when the column is NOT NULL today.
    - In one group of two or more rows, two rows with the same value in each aggregated column, so a stray `DISTINCT` or dedupe shows.
    - Two grain entities that share every grouped column outside the grain key (two customers with one name), each reaching the output, so grouping on a column that is not the key shows as one merged row.
+   - For each join, inner or outer: a row whose join key matches nothing on the other side (an order for customer 99), meeting every filter condition. Pin its fate (dropped, or kept with NULLs) in the `equals`, and exclude it from any conservation tie. Cast it even when the warehouse has none today.
 
    Express the cast as literal rows rather than as a query, so the story stays legible in the test itself; a query is worth it only when the rows are mechanical to generate. A cast is written against one warehouse and does not carry to another.
 
