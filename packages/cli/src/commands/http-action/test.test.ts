@@ -478,6 +478,21 @@ describe("http-action test", () => {
       expect(result.exitCode).toBe(0);
     });
 
+    it("keeps whole a response body shorter than the share each cut part gets", async () => {
+      const resultText = JSON.stringify(BIG_RESULT);
+      const answered = { ...ANSWERED_RUN, result: BIG_RESULT };
+
+      const result = await run(["132"], [jsonResponse(answered)], "json");
+
+      expect(parseJson(result.stdout, z.unknown(), { source: "stdout" })).toEqual({
+        ...answered,
+        result: cutMarker(resultText.length),
+      });
+      expect(result.stderr).toBe(
+        `${NEWER_NOTICE}cut result (${resultText.length} bytes) to fit --max-bytes ${DEFAULT_MAX_BYTES}; ${CUT_REMEDY}\n`,
+      );
+    });
+
     it("prints the status, the headers and the error even when nothing else fits", async () => {
       const result = await run(
         ["132", "--max-bytes", "200"],

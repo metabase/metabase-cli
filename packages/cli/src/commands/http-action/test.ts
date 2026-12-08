@@ -62,7 +62,7 @@ interface CuttablePart {
 
 // The service was already called, so a report over --max-bytes is cut rather than dropped. Parts
 // are cut in the order they are usually largest, as many as it takes, and those cut share the room
-// left as prefixes of one length: enough to show a body's shape.
+// left as prefixes of one length: enough to show a body's shape. One no longer than that stays whole.
 const CUTTABLE_PARTS: readonly CuttablePart[] = [
   {
     path: "response.body",
@@ -108,7 +108,8 @@ function withHeads(
 ): HttpActionTestReport {
   const uncut: HttpActionTestReport = run;
   return parts.reduce(
-    (report, { part, text }) => part.cutInto(report, cutPart(text, length)),
+    (report, { part, text }) =>
+      text.length <= length ? report : part.cutInto(report, cutPart(text, length)),
     uncut,
   );
 }
@@ -133,9 +134,10 @@ function fitToCap(run: HttpActionTestRun, opts: RenderOptions): FittedReport {
   }
   const longest = Math.max(...toCut.map(({ text }) => text.length));
   const length = longestFitting(longest, (head) => fits(withHeads(run, toCut, head)));
+  const cut = toCut.filter(({ text }) => text.length > length);
   return {
-    report: withHeads(run, toCut, length),
-    cuts: toCut.map(({ part, text }) => `${part.path} (${Buffer.byteLength(text, "utf8")} bytes)`),
+    report: withHeads(run, cut, length),
+    cuts: cut.map(({ part, text }) => `${part.path} (${Buffer.byteLength(text, "utf8")} bytes)`),
   };
 }
 
@@ -282,7 +284,7 @@ function summaryOf(run: HttpActionTestRun): string {
 export default defineMetabaseCommand({
   meta: { name: "test", description: "Run an HTTP action once and show the whole exchange" },
   details:
-    "Runs a saved HTTP action, by its id or entity ID, or with --file the draft in a local action file (collections/data_actions/<folder>/<name>.yaml), so a draft is checked before an import. A draft sends the file's `type` and its `http_action` or `http_action_provider` map; the rest of the file is ignored. --params, or --params-file, holds the parameter values: a JSON object keyed by parameter slug. It prints the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. --json adds the request and response bodies. Over --max-bytes, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{cut: {reason, bytes, remedy}, head}` with its whole size; --max-bytes 0 prints all of it. Every run calls the service and counts against its quota: a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked in all of it. Admins only. A run whose request failed exits 1. Pass `--` before an entity ID that starts with `-`.",
+    "Runs a saved HTTP action, by its id or entity ID, or with --file the draft in a local action file (collections/data_actions/<folder>/<name>.yaml), so a draft is checked before an import. A draft sends the file's `type` and its `http_action` or `http_action_provider` map; the rest of the file is ignored. --params, or --params-file, holds the parameter values: a JSON object keyed by parameter slug. It prints the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. --json adds the request and response bodies. Over --max-bytes, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{cut: {reason, bytes, remedy}, head}` with its whole size; a part no longer than that stays whole, and --max-bytes 0 prints all of it. Every run calls the service and counts against its quota: a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked in all of it. Admins only. A run whose request failed exits 1. Pass `--` before an entity ID that starts with `-`.",
   skills: [{ skill: "http-action", purpose: "size a page, read a failure, check a draft" }],
   requires: ["eidTranslation.translate", "httpAction.test"],
   args: {
