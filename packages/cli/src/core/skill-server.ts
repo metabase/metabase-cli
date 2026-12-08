@@ -24,7 +24,7 @@ interface UnreadServer {
 export type SkillServer = CachedServer | ProbedServer | UnreadServer;
 
 // A URL in the reason can carry a password in its userinfo, and the reason is printed.
-const URL_USERINFO = /\/\/[^/@\s]*@/g;
+const URL_USERINFO = /\/\/[^/?#\s]*@/g;
 
 function unread(reason: string): UnreadServer {
   return { kind: "unread", reason: reason.replace(URL_USERINFO, "//***@") };

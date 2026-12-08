@@ -27,7 +27,7 @@ import {
   type TempConfigHome,
   UNREACHABLE_URL,
 } from "../../core/auth/temp-config-home";
-import { ENV_API_KEY, ENV_PROFILE, ENV_SKILLS_DIR, ENV_URL } from "../../core/env";
+import { ENV_API_KEY, ENV_PROFILE, ENV_SKILLS_DIR, ENV_URL, ENV_WORKTREE_ID } from "../../core/env";
 import { loadVisibleSkills, readSkillContent, SKILL_MD_FILENAME } from "../../core/skills";
 import {
   createTempSkillsDir,
@@ -63,9 +63,11 @@ const CONNECTION_ENV = [
   ENV_URL,
   ENV_API_KEY,
   ENV_PROFILE,
+  ENV_WORKTREE_ID,
   "METABASE_URL",
   "METABASE_API_KEY",
   "METABASE_PROFILE",
+  "METABASE_WORKTREE_ID",
 ];
 
 const UNFILTERED_NOTICE =
@@ -84,18 +86,22 @@ function gammaContent(body: string) {
 describe("skills get command", () => {
   let skills: TempSkillsDir;
   let home: TempConfigHome;
+  let originalExitCode: typeof process.exitCode;
 
   beforeEach(() => {
+    originalExitCode = process.exitCode;
+    process.exitCode = 0;
     hoisted.store.clear();
     home = setupTempConfigHome();
     for (const name of CONNECTION_ENV) {
-      delete process.env[name];
+      vi.stubEnv(name, undefined);
     }
     skills = createTempSkillsDir();
     vi.stubEnv(ENV_SKILLS_DIR, skills.path);
   });
 
   afterEach(() => {
+    process.exitCode = originalExitCode;
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -192,6 +198,23 @@ describe("skills get command", () => {
       "Skills are unfiltered, since no server could be read: http://***@127.0.0.1:1 did not answer the probe: ",
     );
     expect(notice).not.toContain("hunter2");
+  });
+
+  it("masks the whole userinfo when the MB_URL password contains a literal '@'", async () => {
+    vi.stubEnv(ENV_URL, "http://reader:p@ssword@127.0.0.1:1");
+    vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
+    capture(process.stdout);
+    const stderr = capture(process.stderr);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--json"] });
+
+    const notice = stderr.chunks.join("");
+    expect(notice).toContain(
+      "Skills are unfiltered, since no server could be read: http://***@127.0.0.1:1 did not answer the probe: ",
+    );
+    expect(notice).not.toContain("reader");
+    expect(notice).not.toContain("p@ss");
+    expect(notice).not.toContain("ssword");
   });
 
   it("refuses a call naming no skill before it asks any server", async () => {
