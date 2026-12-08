@@ -47,7 +47,7 @@ export default defineMetabaseCommand({
   outputSchema: TestListEnvelope,
   examples: [
     "mb test list",
-    "mb test list --id card:12",
+    "mb test list --id transform:5",
     "mb test list --type segment --include-archived --json",
   ],
   async run({ args, ctx, getClient }) {

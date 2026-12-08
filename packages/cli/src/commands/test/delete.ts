@@ -16,7 +16,7 @@ export default defineMetabaseCommand({
     id: { type: "string", description: "The test, such as card-test:34", required: true },
   },
   outputSchema: DeleteResult,
-  examples: ["mb test delete --id card-test:34 --yes", "mb test delete --id transform-test:7"],
+  examples: ["mb test delete --id transform-test:7 --yes", "mb test delete --id card-test:34"],
   async run({ args, ctx, getClient }) {
     const ref = parseTestRef(args.id);
     const text = testRefText(ref);

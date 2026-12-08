@@ -13,7 +13,7 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "run", description: "Run a data test" },
   details:
-    "The run is one synchronous request, so --timeout bounds the whole of it. A test that does not pass exits 1.",
+    'The run is one synchronous request, so --timeout bounds the whole of it. The result goes to stdout. A test that does not pass exits 1 and also writes a one-line error to stderr, a `{"ok":false,...}` envelope in JSON output.',
   requires: ["dataTest.run"],
   args: {
     ...outputFlags,
@@ -24,8 +24,8 @@ export default defineMetabaseCommand({
   },
   outputSchema: DataTestRunResult,
   examples: [
-    "mb test run --id card-test:34",
-    "mb test run --id transform-test:7 --json",
+    "mb test run --id transform-test:7",
+    "mb test run --id card-test:34 --json",
     "mb test run --id card-test:34 --timeout 300000",
   ],
   async run({ args, ctx, getClient }) {

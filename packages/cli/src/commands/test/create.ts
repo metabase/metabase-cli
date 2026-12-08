@@ -13,7 +13,7 @@ import { printable } from "../../output/table";
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a data test from JSON" },
   details:
-    "The body needs a `name`, the `inputs` standing in for every table the entity reads or modifies, and the `expectations` checked against its output or, for an action, the tables it modified. `now`, an ISO-8601 date-time with an offset such as 2026-10-13T00:00:00Z, fixes the time the entity reads as the current time, except in an action test, which takes none; `parameters`, an action test's alone, are the values it calls its action with. The entity comes from --id, so the body names no `<type>_id`.",
+    "The body needs a `name`, the `inputs` standing in for every table the entity reads or modifies, and the `expectations` checked against its output or, for an action, the tables it modified. `now`, an ISO-8601 date-time with an offset such as 2026-10-13T00:00:00Z, fixes the time the entity reads as the current time, except in an action test, which takes none. `now` needs Metabase 66 or newer and must lie from 1970-01-01T00:00:01Z to 2038-01-19T03:14:07Z. It reaches the entity's own query only, so input and expectation SQL read the database's clock, and an entity written in SQL, or built on a question written in SQL, refuses it (`now-on-native-sql`). `parameters`, an action test's alone, are the values it calls its action with. The entity comes from --id, so the body names no `<type>_id`.",
   requires: ["dataTest.create"],
   args: {
     ...outputFlags,
@@ -25,8 +25,8 @@ export default defineMetabaseCommand({
   inputSchema: TestBody,
   outputSchema: AnyTest,
   examples: [
-    "mb test create --id card:12 --file test.json",
-    "cat test.json | mb test create --id transform:5",
+    "mb test create --id transform:5 --file test.json",
+    "cat test.json | mb test create --id card:12",
   ],
   async run({ args, ctx, getClient, readBody }) {
     const entity = parseEntityRef(args.id);

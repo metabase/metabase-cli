@@ -24,7 +24,7 @@ export default defineMetabaseCommand({
   inputSchema: TestPatch,
   outputSchema: AnyTest,
   examples: [
-    "mb test update --id card-test:34 --file patch.json",
+    "mb test update --id transform-test:7 --file patch.json",
     'mb test update --id segment-test:2 --body \'{"name":"renamed"}\'',
   ],
   async run({ args, ctx, getClient, readBody }) {

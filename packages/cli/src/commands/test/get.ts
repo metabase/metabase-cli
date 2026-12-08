@@ -18,7 +18,7 @@ export default defineMetabaseCommand({
     id: { type: "string", description: "The test, such as card-test:34", required: true },
   },
   outputSchema: AnyTest,
-  examples: ["mb test get --id card-test:34", "mb test get --id transform-test:7 --full --json"],
+  examples: ["mb test get --id transform-test:7", "mb test get --id card-test:34 --full --json"],
   async run({ args, ctx, getClient }) {
     const ref = parseTestRef(args.id);
     const client = await getClient();

@@ -27,7 +27,7 @@ const DEFAULT_RUN_LIMIT = 20;
 export default defineMetabaseCommand({
   meta: { name: "runs", description: "List the runs of data tests, newest first" },
   details:
-    "Lists the runs of one test with --id, or of every test of one type with --type. A run's `status` is `started` while it is in flight, then `passed`, `failed`, `error` or `timeout`. The runs of a deleted test are not listed.",
+    "Lists the runs of one test with --id, or of every test of one type with --type. A run's `status` is `started` while it is in flight, then `passed`, `failed`, `error` or `timeout`. The runs of a deleted test are not listed. Needs Metabase 66 or newer.",
   requires: ["dataTestRun.list"],
   args: {
     ...outputFlags,
@@ -55,7 +55,7 @@ export default defineMetabaseCommand({
   },
   outputSchema: TestRunListEnvelope,
   examples: [
-    "mb test runs --id card-test:34",
+    "mb test runs --id transform-test:7",
     "mb test runs --type card --json",
     "mb test runs --type transform --statuses failed,error --limit 50",
     "mb test runs --type card --start-time past7days~",
