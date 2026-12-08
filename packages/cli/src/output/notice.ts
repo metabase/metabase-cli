@@ -1,7 +1,17 @@
 import { escapeRunnerCommands } from "./table";
 
+// A URL's userinfo is a password. Wherever a request's URL is quoted, the URL parser has
+// percent-encoded every character that could end the userinfo, so it runs from `//` to an `@` with
+// no `/`, `?`, `#`, space or quote before it; the quote keeps a match inside one JSON string.
+const SERIALIZED_USERINFO = /\/\/[^/?#\s"]*@/g;
+const MASKED_USERINFO = "//***@";
+
+export function maskUrlUserinfo(text: string): string {
+  return text.replace(SERIALIZED_USERINFO, MASKED_USERINFO);
+}
+
 export function warn(message: string): void {
-  process.stderr.write(escapeRunnerCommands(message) + "\n");
+  process.stderr.write(escapeRunnerCommands(maskUrlUserinfo(message)) + "\n");
 }
 
 // What sending a call the client's own checks would have refused risks, said both where the flag is

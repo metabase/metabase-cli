@@ -8,6 +8,7 @@ import {
   AbortError,
   ConfigError,
   type ErrorCategory,
+  NetworkError,
   ResponseShapeError,
   UnknownError,
   ValidationError,
@@ -578,3 +579,43 @@ describe("reportError", () => {
   });
 });
 
+describe("reportError and the password a URL carries", () => {
+  it("never prints the password a request URL carries, in the message or the JSON detail", () => {
+    process.env["MB_VERBOSE"] = "1";
+    const url = "http://reader:pa%2Fss@other.example.com/api/user/current";
+
+    reportError(
+      new NetworkError(
+        `Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: ${url}`,
+        { method: "GET", url, cause: "TypeError" },
+      ),
+      "json",
+    );
+
+    expect(streams.stderr).toBe(
+      JSON.stringify({
+        ok: false,
+        error: {
+          category: "network",
+          message:
+            "Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: http://***@other.example.com/api/user/current",
+          exitCode: 1,
+          detail: {
+            method: "GET",
+            url: "http://***@other.example.com/api/user/current",
+            cause: "TypeError",
+          },
+        },
+      }) + "\n",
+    );
+  });
+
+  it("masks nothing across the fields of the JSON detail", () => {
+    process.env["MB_VERBOSE"] = "1";
+    const detail = { originalMessage: "boom at http://mb.internal", stack: "ops@example.com" };
+
+    reportError(new UnknownError(detail));
+
+    expect(streams.stderr).toBe(`boom at http://mb.internal\n${JSON.stringify(detail)}\n`);
+  });
+});

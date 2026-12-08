@@ -9,7 +9,7 @@ import { parseTag } from "@metabase/client/version/tag";
 
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
-import { PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
+import { maskUrlUserinfo, PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
 import { isPromptCancel } from "./prompt";
 import { terminalJson } from "./render";
 import { printable } from "./table";
@@ -138,7 +138,8 @@ function remediesFor(handled: MetabaseError): readonly string[] {
 }
 
 function writeTextError(handled: MetabaseError, verbose: boolean): void {
-  process.stderr.write(handled.userMessage.replace(MESSAGE_TEXT, printable) + "\n");
+  const message = maskUrlUserinfo(handled.userMessage);
+  process.stderr.write(message.replace(MESSAGE_TEXT, printable) + "\n");
   for (const remedy of remediesFor(handled)) {
     process.stderr.write(remedy + "\n");
   }
@@ -146,7 +147,8 @@ function writeTextError(handled: MetabaseError, verbose: boolean): void {
     return;
   }
   if (verbose) {
-    process.stderr.write(terminalJson(handled.developerDetail, stderrPretty()) + "\n");
+    const detail = terminalJson(handled.developerDetail, stderrPretty());
+    process.stderr.write(maskUrlUserinfo(detail) + "\n");
   } else {
     process.stderr.write(VERBOSE_BREADCRUMB + "\n");
   }
@@ -159,12 +161,12 @@ function stderrPretty(): boolean {
 function writeJsonError(handled: MetabaseError, exitCode: number, verbose: boolean): void {
   const payload: JsonErrorPayload = {
     category: handled.category,
-    message: [handled.userMessage, ...remediesFor(handled)].join("\n"),
+    message: maskUrlUserinfo([handled.userMessage, ...remediesFor(handled)].join("\n")),
     exitCode,
   };
   if (verbose && handled.developerDetail !== null) {
     payload.detail = handled.developerDetail;
   }
   const envelope: JsonErrorEnvelope = { ok: false, error: payload };
-  process.stderr.write(terminalJson(envelope, stderrPretty()) + "\n");
+  process.stderr.write(maskUrlUserinfo(terminalJson(envelope, stderrPretty())) + "\n");
 }
