@@ -51,14 +51,37 @@ describe("assertArgv", () => {
     expectUnknownFlag(["--totally-bogus", "x"], "--totally-bogus");
   });
 
-  it.each([{ argv: ["--id", "42"] }, { argv: ["--id=42"] }])(
-    "suggests a positional id for $argv",
+  it.each([{ argv: ["--id", "42"] }, { argv: ["--id=42"] }, { argv: ["42", "--id", "1"] }])(
+    "describes positional usage for $argv",
     ({ argv }) => {
       const error = thrownBy(() => assertArgv(argv, ARGS));
       assert(error instanceof ConfigError, "expected ConfigError");
-      expect(error.message).toBe("unknown flag: --id (pass <id> as a positional argument)");
+      expect(error.message).toBe("unknown flag: --id (this command takes <id>)");
     },
   );
+
+  it("accepts a declared --id flag", () => {
+    expect(() => assertArgv(["--id", "card-test:34"], { id: { type: "string" } })).not.toThrow();
+  });
+
+  it("lists multiple positionals in declaration order", () => {
+    const args = { id: { type: "positional" }, schema: { type: "positional" } } satisfies ArgsDef;
+    const error = thrownBy(() => assertArgv(["public", "--id", "1"], args));
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("unknown flag: --id (this command takes <id> <schema>)");
+  });
+
+  it.each([
+    { positional: "dashboard-id", flag: "--dashboard-id" },
+    { positional: "dashboard-id", flag: "--dashboardId" },
+    { positional: "dashboardId", flag: "--dashboard-id" },
+    { positional: "key", flag: "--key" },
+    { positional: "slug", flag: "--slug" },
+  ])("names <$positional> for $flag", ({ positional, flag }) => {
+    const error = thrownBy(() => assertArgv([flag], { [positional]: { type: "positional" } }));
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(`unknown flag: ${flag} (this command takes <${positional}>)`);
+  });
 
   it("keeps the generic --id error when the command has no positional id", () => {
     const error = thrownBy(() => assertArgv(["--id", "42"], { name: { type: "positional" } }));
@@ -68,6 +91,10 @@ describe("assertArgv", () => {
 
   it("rejects a typo of a known flag (silent no-op footgun)", () => {
     expectUnknownFlag(["--jsonn"], "--jsonn");
+  });
+
+  it.each(["--ids", "--no-id", "-id", "--ID"])("keeps the generic error for %s", (flag) => {
+    expectUnknownFlag([flag], flag);
   });
 
   it("rejects a flag the command does not declare even though a sibling command does", () => {

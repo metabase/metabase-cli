@@ -94,11 +94,16 @@ function readValueFlag(
 ): ValueFlag | null {
   const { flag, name } = item;
   if (flag === null) {
-    const hint =
-      name === "--id" && argsDef["id"]?.type === "positional"
-        ? " (pass <id> as a positional argument)"
-        : "";
-    throw new ConfigError(`unknown flag: ${name}${hint}`);
+    const declared = positionalEntries(argsDef);
+    // Use the flag parser's spelling rules without adding positionals to the accepted flags.
+    const matchesPositional = declared.some(
+      ([arg]) => flagSpellings({ [arg]: { type: "string" } }).get(name)?.negated === false,
+    );
+    if (matchesPositional) {
+      const usage = declared.map(([arg]) => `<${arg}>`).join(" ");
+      throw new ConfigError(`unknown flag: ${name} (this command takes ${usage})`);
+    }
+    throw new ConfigError(`unknown flag: ${name}`);
   }
   if (flag.takes === "nothing") {
     return null;
@@ -117,7 +122,7 @@ export function assertRequiredPositionals(rawArgs: readonly string[], argsDef: A
   const given = [...readArgv(rawArgs, commandSpellings(argsDef))].filter(
     (item) => item.kind === "positional",
   ).length;
-  const declared = Object.entries(argsDef).filter(([, def]) => def.type === "positional");
+  const declared = positionalEntries(argsDef);
   const missing = declared.slice(given).find(([, def]) => def.required === true);
   if (missing === undefined) {
     return;
@@ -127,10 +132,12 @@ export function assertRequiredPositionals(rawArgs: readonly string[], argsDef: A
   throw new ConfigError(`missing argument: <${missing[0]}> (this command takes ${usage})`);
 }
 
+function positionalEntries(argsDef: ArgsDef) {
+  return Object.entries(argsDef).filter(([, def]) => def.type === "positional");
+}
+
 function assertPositionalCount(positionals: readonly string[], argsDef: ArgsDef): void {
-  const declared = Object.entries(argsDef)
-    .filter(([, def]) => def.type === "positional")
-    .map(([name]) => `<${name}>`);
+  const declared = positionalEntries(argsDef).map(([name]) => `<${name}>`);
   const extra = positionals[declared.length];
   if (extra === undefined) {
     return;
