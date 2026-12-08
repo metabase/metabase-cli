@@ -1,13 +1,41 @@
 ---
 name: data-test-plan
-description: Derive a comprehensive test plan for a data test — the fixture cast, the expectations, hand-derived expected rows, and a coverage matrix — from the model's declared design. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written for a transform, question, model, metric, segment, measure or data action — "write tests for my transforms", "plan tests for this question", "is my model right", "test plan for this pipeline", "add data quality checks" — whether the model is mid-build or already deployed. The `mb test` command and body shapes live in the `data-test` skill; this one decides what to test.
+description: Plan the data tests that make sure a transform, question, model, metric, segment, measure or action is right — the fixture cast, the expectations, hand-derived expected rows, and a coverage matrix — from the model's declared design. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written, mid-build or deployed — "write tests for my transforms", "plan tests for this question", "is my model right", "make sure this transform is right", "verify my transform", "add data quality checks". The `data-test` skill holds the `mb test` commands and body shapes; this one decides what to test.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
 
 # Planning data tests
 
-Turn the entity under test into a fixture cast that proves the logic on small known rows, expectations that state the model's invariants, and a coverage matrix showing what's checked and what's deliberately not. Mechanics — the `inputs`/`expectations` body shape and every `mb test` verb — live in the `data-test` skill (`mb skills get data-test`); load it before authoring, and never restate it here. The two references this skill routes through, `references/checklist.md` and `references/checks.md`, come with `mb skills get data-test-plan --full`, or read them from `mb skills path data-test-plan`.
+Turn the entity under test into a fixture cast that proves the logic on small known rows, expectations that state the model's invariants, and a coverage matrix showing what's checked and what's deliberately not. Mechanics — the `inputs`/`expectations` body shape and every `mb test` verb — live in the `data-test` skill (`mb skills get data-test --format text`); load it before authoring, and never restate it here. The two references this skill routes through, `references/checklist.md` and `references/checks.md`, come with `mb skills get data-test-plan --full --format text`, or read them from `mb skills path data-test-plan`.
+
+Plan only for a type the server tests; it refuses any other:
+
+- a transform
+
+<!-- requires: cardTests -->
+
+- a card: a question, model or metric
+
+<!-- /requires -->
+
+<!-- requires: segmentTests -->
+
+- a segment
+
+<!-- /requires -->
+
+<!-- requires: measureTests -->
+
+- a measure
+
+<!-- /requires -->
+
+<!-- requires: actionTests -->
+
+- a query action
+
+<!-- /requires -->
 
 Every check derives from what the model **declares** — detected from its SQL, confirmed with its owner — never from conformance to a modeling doctrine. One plan serves two moments: while the model is **built**, checks pin each design decision; once **deployed**, the same SQL screens production tables for anomalies.
 
@@ -21,7 +49,7 @@ Every check derives from what the model **declares** — detected from its SQL, 
 ## The procedure
 
 1. **Profile the real inputs**: per table, row count; per column, min/max/distinct-count/null incidence; orphan counts across declared links (`mb field summary`, `mb query`). Profiling feeds domains, bounds, null partitions, and key candidates — and every fixture edge cites the real-data condition that warrants it, with its count ("the warehouse has 67 ship-before-order rows"). A count of zero does not remove an edge the query handles (an orphan for a join, a NULL for a filter): cast it anyway, and write "none today" as its count.
-2. **Detect.** Read the entity's query (`mb <type> get <id> --full --json`; for an action, `mb data-action get`) for: grain candidates (`GROUP BY` or breakout keys, the joins' driving table), join types (orphan handling), correlated aggregates (stored aggregates), `<entity>_<attr>` naming (copies), effective/end/current columns (version history), `now()`/`current_date` (volatile columns). An entity whose grain you cannot state in one phrase is itself a finding — raise it before writing any test.
+2. **Detect.** Read the entity's query (`mb <type> get <id> --full --json`) for: grain candidates (`GROUP BY` or breakout keys, the joins' driving table), join types (orphan handling), correlated aggregates (stored aggregates), `<entity>_<attr>` naming (copies), effective/end/current columns (version history), `now()`/`current_date` (volatile columns). An entity whose grain you cannot state in one phrase is itself a finding — raise it before writing any test.
 3. **Confirm.** Walk [references/checklist.md](references/checklist.md). Three stages: classify the model, per-table declarations, per-column declarations. Each question carries its detection hint; answer autonomously where the hint resolves, ask where it doesn't. In build-along mode these are design questions — treat an undecided answer as a decision to make together, not a blocker.
 4. **Derive.** Route every output column through [references/checks.md](references/checks.md) — declared property → expectation shape, fixture implication, expected-row convention. Read it in full once per plan; it is the plan's content.
 5. **Design the fixture cast**: one small cast per entity (≈5–10 rows per table), human-named rows ("Alice Premium"), every row a named edge — zero-case entities for every outer join and aggregation, ≥2-member groups for every grouping and join, one dirty row per screenable defect, boundary dates. Document it as a table (row → attributes → purpose) in the plan.
@@ -34,14 +62,14 @@ Every check derives from what the model **declares** — detected from its SQL, 
    Express the cast as literal rows rather than as a query, so the story stays legible in the test itself; a query is worth it only when the rows are mechanical to generate. A cast is written against one warehouse and does not carry to another.
 
 6. **Hand-derive the expected rows**, arithmetic recorded in the plan (premium: 3 orders / 350.50 / 3.0). Every fixture row's fate appears in some expected cell. Pin NULL-vs-0-vs-empty for every zero-case row — that cell is the null policy's only enforcement.
-7. **Author the test.** One test per entity, per coherent story: an `equals` pinning the output, declaring every output column, since `equals` compares only the columns it declares, and `empty` expectations stating the invariants that survive a change to the cast.
+7. **Author the test.** Unless the type's notes below say otherwise, one test per entity, per coherent story: an `equals` pinning the output, declaring every output column, since `equals` compares only the columns it declares, and `empty` expectations stating the invariants that survive a change to the cast.
 
    Give each expectation a name that states the invariant, because the name is what a failure leads with ("revenue never negative", not "check 3"), and open each `empty` expectation's SQL with a `--` contract comment: the invariant, and the failure modes it catches ("catches both dropped orders and join fan-out").
 
    Where one invariant applies to several entities, duplicate the SQL. Nothing is shared between tests, so give each copy its own name and comment rather than one that only makes sense next to its twin.
 
 8. **Emit the coverage matrix** in the plan: rows = output columns with the table's grain; columns = check classes (grain, conservation, recomputation, conformance, domains, referential integrity, temporal, screens); cells name the covering expectation or expected-row cell, or state `gap: <reason>`. Scan shared-attribute columns across entities for cross-table agreement obligations. Empty cells are honest; silent gaps are not.
-9. **Prove the tests have teeth.** Once per test: corrupt one expected cell, `run`, confirm `cell-mismatches` names exactly that column; revert. Then perturb one input cell and confirm exactly the declared output cells move. An `empty` expectation that only selects output rows passes against an empty output, so a green test can still be vacuous.
+9. **Prove the tests have teeth.** Once per test, unless the type's notes below say otherwise: corrupt one expected cell, `run`, confirm `cell-mismatches` names exactly that column; revert. Then perturb one input cell and confirm exactly the declared output cells move. An `empty` expectation that only selects output rows passes against an empty output, so a green test can still be vacuous.
 
 ## Severity: error, or the tolerated oddity
 
@@ -57,11 +85,11 @@ Non-negotiable: **never soften the test to green** — expected values state cor
 
 ## When the doctrine doesn't apply
 
-The vocabulary follows Kimball's dimensional modeling (grain, additivity, conformed attributes, slowly changing dimensions) — precise, widely understood terms. Real models are Kimball-inspired at most; no check may score adherence:
+The vocabulary follows Kimball's dimensional modeling (grain, additivity, conformed attributes, slowly changing dimensions) — precise, widely understood terms. Kimball's measure, a numeric column such as an amount, is a **measure column** here; a measure alone is a Metabase measure. Real models are Kimball-inspired at most; no check may score adherence:
 
 - Full calendar date dimensions are rare. Never demand one; test date _semantics_ — ranges, orderings, volatile derivations.
 - Surrogate keys are doctrine, natural-key joins are practice. Test whichever key the model declares; never flag natural-key joins.
-- "No NULL FKs / no NULL attributes" is doctrine routinely dropped. Null policy is three independent declarations — measures, attributes, FKs — each detected and confirmed, never presumed.
+- "No NULL FKs / no NULL attributes" is doctrine routinely dropped. Null policy is three independent declarations — measure columns, attributes, FKs — each detected and confirmed, never presumed.
 - One-big-table is legitimate: it still has a grain, its copies still need agreement checks, its functional dependencies still hold.
 - An `ORDER BY` in the entity's query has no testable effect — the output carries no row order and the `equals` comparison is a multiset. Flag it as probable dead weight (clustering hints aside); never write an ordering expectation.
 
@@ -113,8 +141,9 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 
 ## Actions
 
-- An action is a write: the plan is which rows it changes, to what, and which it leaves alone. Cast a row the parameters match, one they nearly match, and, for a join or subquery, one with no counterpart.
+- An action is a write: the plan is which rows it changes, to what, and which it leaves alone. Read its SQL with `mb data-action get`. Cast a row the parameters match, one they nearly match, and, for a join or subquery, one with no counterpart.
 - An action has no output, so no `equals`. Pin the table after the write from both sides: an `empty` expectation for rows with the wrong values, and one for the wrong number of rows. The first alone passes against an action that deletes everything.
+- Prove the teeth without an expected cell: change one value in an `empty` expectation's SQL (the note it expects, say), `run`, confirm that expectation fails; revert.
 - Give each optional parameter a test with a value and a test without.
 - The fixtures enforce no constraint, so uniqueness, foreign keys and generated values are out of scope: list them in the coverage matrix as not checked.
 
