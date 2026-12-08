@@ -535,7 +535,7 @@ mb test get-run 31 --json
 
 ### `mb test-suite`
 
-A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `update` patches only the fields its body carries, and `members` replaces every member, in the order given: to add a test, send the current members with the new one. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs. Deleting a suite keeps its tests.
+A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `update` patches only the fields its body carries, and `members` replaces every member, in the order given. To add a test, send every current member as `{ "test_type", "test_id" }` (a member you cannot read as `{ "test_type", "test_entity_id" }`) and the new one, as the second `update` example below does. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs. Deleting a suite keeps its tests.
 
 ```sh
 mb test-suite list
@@ -2920,7 +2920,7 @@ The former `METABASE_`-prefixed names (`METABASE_URL`, `METABASE_API_KEY`, `META
 Every node of the command tree answers `--help --json` with machine-readable help, mirroring what text help shows at that level:
 
 - A leaf command emits its full entry — name, description, `details`, examples, citty args with types/defaults/enums, and `requires` (the client methods the command calls and the server features they need). The body schema is `mb schema <command>`, the output schema `mb schema <command> --output`.
-- A command group (and the root) emits `{ description, skills, commands }` — its own sentence (`null` when it declares none), its own agent-skill pointers, and a flat `commands: [{ command, description }]` index of every leaf in its subtree, with full-path names.
+- A command group (and the root) emits `{ description, details, skills, commands }` — its own sentence (`null` when it declares none), its `details` (left out when it declares none), its own agent-skill pointers, and a flat `commands: [{ command, description }]` index of every leaf in its subtree, with full-path names.
 
 ```sh
 mb --help --json | jq -r '.commands[].command'    # every command

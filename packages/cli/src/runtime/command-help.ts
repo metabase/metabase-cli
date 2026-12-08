@@ -97,15 +97,13 @@ export async function buildHelpIndex<T extends ArgsDef = ArgsDef>(
 ): Promise<CommandHelpIndex> {
   const meta = await resolveCitty(cmd.meta);
   const augment = getMetabaseAugment(cmd) ?? EMPTY_AUGMENT;
-  const index: CommandHelpIndex = {
+  const details = augment.details === null ? {} : { details: augment.details };
+  return {
     description: readDescription(meta),
+    ...details,
     skills: Array.from(augment.skills),
     commands: await walk(cmd, path),
   };
-  if (augment.details !== null) {
-    index.details = augment.details;
-  }
-  return index;
 }
 
 export async function resolveCommandPath(

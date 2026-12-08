@@ -8,6 +8,7 @@ import { assertRequiredPositionals, separatePositionals } from "./commands/argv"
 import { resolveOutputFormat } from "./commands/context";
 import type { Format } from "./output/types";
 import { hoistGlobalFlags, withoutGlobalFlags } from "./commands/global-flags";
+import { isFlagToken } from "./runtime/citty";
 import { trustSystemCa } from "./core/system-ca";
 import main from "./main";
 import { reportError } from "./output/error";
@@ -47,12 +48,14 @@ async function run(): Promise<void> {
     return;
   }
   const wantsHelp = rawArgs.some((arg) => HELP_FLAGS.has(arg));
-  // Help resolves the verb chain past a global flag anywhere in it, such as
-  // `mb card --format json --help`, so the check must not read the flag's value as a command.
+  // Under help a global flag can sit anywhere in the verb chain, such as
+  // `mb card --format json --help`, so the check skips the global flags and their values.
   const commandArgs = wantsHelp ? withoutGlobalFlags(rawArgs) : rawArgs;
   const unknown = await findUnknownCommand(main, commandArgs);
   if (unknown !== null) {
-    reportError(new ConfigError(unknownCommandMessage(unknown)));
+    const firstCommand = commandArgs.find((arg) => !isFlagToken(arg));
+    const message = unknownCommandMessage(unknown, firstCommand === unknown);
+    reportError(new ConfigError(message), wantsJsonHelp ? "json" : undefined);
     return;
   }
   if (!wantsHelp && (await refusedLeafArgv(rawArgs))) {
@@ -61,14 +64,14 @@ async function run(): Promise<void> {
   await runMain(main, { showUsage: showUsageWithBreadcrumb, rawArgs });
 }
 
-// Commands a released CLI had, with where their work is done today.
+// Top-level commands a released CLI had, with where their work is done today.
 const REMOVED_COMMANDS: ReadonlyMap<string, string> = new Map([
   ["transform-test", "use mb test, such as mb test list --type transform"],
 ]);
 
-function unknownCommandMessage(token: string): string {
+function unknownCommandMessage(token: string, isFirstCommand: boolean): string {
   const message = `unknown command: ${token}`;
-  const successor = REMOVED_COMMANDS.get(token);
+  const successor = isFirstCommand ? REMOVED_COMMANDS.get(token) : undefined;
   return successor === undefined ? message : `${message} (${successor})`;
 }
 
