@@ -4,7 +4,6 @@ Notable changes to `@metabase/client`.
 
 ## Unreleased
 
-- `measureTests` holds on no release through Metabase 66, which serves no measure tests, so a measure test there is explained by the feature, as on 65. A development build holds it.
 - `RequirementReason` adds `route-missing`. A gated call that a server answers with Metabase's own unrouted 404 while its version holds every feature the call needs, as a build cut before its major's release does, throws a `CapabilityError` naming the feature its route carries, where the `HttpError` stood. A consumer that switches on `reason` exhaustively handles the new value. `isUnroutedAnswer(error)` says whether an `HttpError` is that answer.
 - `transformTestTransformFailedCode`, on Metabase 65 with the `transforms-testing` token, says a transform test whose transform does not run is refused with `transform-failed`; later servers say `query-failed`.
 

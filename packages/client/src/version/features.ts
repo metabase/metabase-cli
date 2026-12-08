@@ -112,8 +112,7 @@ export const FEATURE_RULES = {
   transformTests: { since: 65, tokenFeature: "transforms-testing" },
   cardTests: { since: 66, tokenFeature: "transforms-testing" },
   segmentTests: { since: 66, tokenFeature: "transforms-testing" },
-  // No release through v66 serves measure tests; a development build does.
-  measureTests: { since: 67, tokenFeature: "transforms-testing" },
+  measureTests: { since: 66, tokenFeature: "transforms-testing" },
   actionTests: { since: 66, tokenFeature: "transforms-testing" },
   dataTestFixedClock: { since: 66, tokenFeature: "transforms-testing" },
   dataTestRuns: { since: 66, tokenFeature: "transforms-testing" },
