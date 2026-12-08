@@ -1,7 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import { createClient } from "@metabase/client/client";
-import { jsonResponse, probeResponse } from "@metabase/client/testing/fetch-capture";
+import {
+  jsonResponse,
+  premiumRefusalResponse,
+  probeResponse,
+} from "@metabase/client/testing/fetch-capture";
+import { CapabilityError } from "@metabase/client/version/capability-error";
 import { PROBE_PATH } from "@metabase/client/version/probe";
 import { createServerProfile } from "@metabase/client/version/profile";
 
@@ -11,14 +16,14 @@ const FILES = [{ path: "src/metabase.schema.ts", contents: "export {};\n" }];
 const ACTION_IDS = ["AAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBBB"];
 const SCHEMA_URL = "https://mb.example.com/api/ee/apps/generate/schema";
 
-function clientOn(major: number) {
+function clientOn(major: number, dataApps = true) {
   const urls: string[] = [];
   const server = createServerProfile({
     edition: "ee",
     version: { kind: "release", tag: `v1.${major}.0`, major, patch: 0 },
     date: null,
     hash: null,
-    tokenFeatures: { "data-apps": true },
+    tokenFeatures: { "data-apps": dataApps },
   });
   const mb = createClient(
     { url: "https://mb.example.com", credential: { kind: "apiKey", apiKey: "mb_test_key" } },
@@ -31,7 +36,7 @@ function clientOn(major: number) {
           return probeResponse(server);
         }
         urls.push(url);
-        return jsonResponse(FILES);
+        return dataApps ? jsonResponse(FILES) : premiumRefusalResponse("Data apps");
       },
     },
   );
@@ -70,7 +75,38 @@ describe("fetchSchemaFiles", () => {
     expect(urls).toEqual([SCHEMA_URL]);
     expect(stderr).toHaveBeenCalledTimes(1);
     expect(stderr).toHaveBeenCalledWith(
-      "This Metabase predates HTTP actions, so the schema has no httpActions for the 2 actions in allowed_actions. Upgrade the instance to type them.\n",
+      "This Metabase predates HTTP actions, so the schema leaves out the app's allowed_actions (2 actions). Upgrade Metabase to type them.\n",
     );
+  });
+
+  it("counts a single listed action as one", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const { mb } = clientOn(65);
+
+    await fetchSchemaFiles(mb, ACTION_IDS.slice(0, 1));
+
+    expect(stderr).toHaveBeenCalledWith(
+      "This Metabase predates HTTP actions, so the schema leaves out the app's allowed_actions (1 action). Upgrade Metabase to type them.\n",
+    );
+  });
+
+  it("refuses an instance without the data-apps license as such, not as one that predates HTTP actions", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const { mb, urls } = clientOn(66, false);
+
+    const error = await fetchSchemaFiles(mb, ACTION_IDS).catch((caught: unknown) => caught);
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "missing-token-feature",
+      detail:
+        "This operation requires the 'data-apps' premium feature (not enabled on this server).",
+      feature: "dataAppHttpActions",
+      since: 66,
+      tokenFeature: "data-apps",
+      serverVersion: "v1.66.0",
+    });
+    expect(stderr).not.toHaveBeenCalled();
+    expect(urls).toEqual([]);
   });
 });

@@ -23,9 +23,11 @@ export interface DataAppGenerateSchemaParams {
   "action-ids"?: readonly string[] | undefined;
 }
 
-// A server older than HTTP actions answers an `action-ids` it does not know with a 400 naming it.
+// A server without HTTP actions drops `action-ids` unread, or answers a 400 naming it. An empty list
+// sends no parameter, so it needs nothing.
 function schemaActionFeatures(params: DataAppGenerateSchemaParams = {}): ParameterRequirement[] {
-  return params["action-ids"] === undefined
+  const actionIds = params["action-ids"];
+  return actionIds === undefined || actionIds.length === 0
     ? []
     : [{ feature: "dataAppHttpActions", fields: ["action-ids"] }];
 }
@@ -74,8 +76,9 @@ export function dataAppResource(transport: Transport) {
 
   /**
    * An app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, the
-   * Library's metrics, and the parameters and result of the HTTP actions `action-ids` names. A server without HTTP
-   * actions rejects `action-ids`, so naming any is refused there before the wire.
+   * Library's metrics, and the parameters and result of the HTTP actions `action-ids` names. An ID that names no
+   * unarchived HTTP action is skipped. A server without HTTP actions drops `action-ids` unread, so naming any is
+   * refused there before the wire.
    */
   async function generateSchema(
     params: DataAppGenerateSchemaParams = {},

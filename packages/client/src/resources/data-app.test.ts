@@ -225,6 +225,16 @@ describe("data app resource wire requests", () => {
     ]);
   });
 
+  it("sends an empty action-ids as none, also to a server without HTTP actions", async () => {
+    const { mb, capture } = clientOver([jsonResponse([])]);
+
+    await mb.dataApp.generateSchema({ "action-ids": [] });
+
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/ee/apps/generate/schema",
+    ]);
+  });
+
   it("refuses naming actions on a server without HTTP actions, before the schema request", async () => {
     const { mb, capture } = clientOver([probeResponse(SERVER)]);
 
