@@ -387,7 +387,9 @@ function guideBody(guide: Guide): string {
   for (const item of readSections(guide.body, guide.file)) {
     if (item.kind !== "text") {
       needs = item.kind === "open" ? `Needs ${featureList(item.features)}.` : null;
-      collapseBlank = out.length === 0 || out[out.length - 1] === "";
+      // A marker ends the paragraph it follows, so text on either side of it never joins.
+      endParagraph(out);
+      collapseBlank = true;
       continue;
     }
     const { text } = item.line;
@@ -404,7 +406,6 @@ function guideBody(guide: Guide): string {
       out.push(text, "", needs, "");
       collapseBlank = true;
     } else {
-      endParagraph(out);
       out.push(needs, "", text);
     }
     needs = null;
@@ -701,11 +702,17 @@ function pageText(front: string, body: readonly string[]): string {
   return `${blocks.join(BLOCK_SEPARATOR)}\n`;
 }
 
-// Markdown reads a `<` outside a code span as the start of an HTML tag, which GitHub then strips,
-// so `"<db-id>:<schema>"` would render as `":"`.
+// Markdown reads a `<` outside code as the start of an HTML tag, which GitHub then strips, so
+// `"<db-id>:<schema>"` would render as `":"`. Inside a code block, `&lt;` would print as it is.
 function escapeText(text: string): string {
+  return readMarkdownLines(text)
+    .map((line) => (line.place === "prose" ? escapeProse(line.text) : line.text))
+    .join("\n");
+}
+
+function escapeProse(line: string): string {
   // Splitting on a capturing pattern alternates the text between code spans with the spans.
-  return text
+  return line
     .split(CODE_SPAN)
     .map((part, index) => (isOdd(index) ? part : part.replaceAll("<", "&lt;")))
     .join("");

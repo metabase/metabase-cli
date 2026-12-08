@@ -105,6 +105,12 @@ describe("shellCommands", () => {
     ]);
   });
 
+  it("keeps the digits before a placeholder in the word, rather than reading a redirection", () => {
+    expect(commandWords("mb card get 5<suffix> 2<file>")).toEqual([
+      ["mb", "card", "get", "5<suffix>", "2<file>"],
+    ]);
+  });
+
   it("leaves out comments, but not a `#` inside a word", () => {
     expect(commandWords("# mb one\nmb uuid # mb two\nmb get a#b")).toEqual([
       ["mb", "uuid"],

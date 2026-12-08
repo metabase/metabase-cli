@@ -17,8 +17,8 @@ const BLANK = /[^\S\n]/;
 const WORD_END = /[\s|&;()<>]/;
 const OPERATOR = /[|&;]/;
 // A documented command writes an argument the reader fills in as `<id>`, which a shell would read
-// as two redirections.
-const PLACEHOLDER = /<[A-Za-z][\w.-]*>/y;
+// as two redirections. Digits before one are part of the word, not a redirection's file descriptor.
+const PLACEHOLDER = /\d*<[A-Za-z][\w.-]*>/y;
 const FILE_DESCRIPTOR = /\d+(?=[<>])/y;
 const REDIRECTION = /&>>?|<<<|<<-?|<&|<>|>>|>&|>\||<|>/y;
 const HEREDOC = "<<";

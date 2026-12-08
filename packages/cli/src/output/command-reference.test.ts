@@ -504,6 +504,22 @@ describe("renderCommandReference", () => {
     );
   });
 
+  it("escapes a `<` in the prose of a command's docs, but not inside a fenced code block", async () => {
+    const documented = defineMetabaseCommand({
+      meta: { name: "list" },
+      docs: ["Pass <id>.", "", "~~~sh", "mb thing list <id>", "~~~"].join("\n"),
+      requires: null,
+      args: {},
+      run() {
+        return;
+      },
+    });
+
+    const page = await renderedPage(rootOf({ thing: groupOf({ list: documented }) }), "thing.md");
+
+    expect(page).toContain("Pass &lt;id>.\n\n~~~sh\nmb thing list <id>\n~~~");
+  });
+
   it("prints a command's docs after its details, before the usage line", async () => {
     const documented = defineMetabaseCommand({
       meta: { name: "list" },
@@ -813,6 +829,21 @@ describe("renderCommandReference with guides", () => {
         "Run two.",
         "",
       ].join("\n"),
+    );
+  });
+
+  it("keeps the text on either side of a closing marker in separate paragraphs", async () => {
+    const page = await renderedGuide([
+      "",
+      "<!-- requires: transforms -->",
+      "Run one.",
+      "<!-- /requires -->",
+      "Ungated.",
+    ]);
+
+    const needs = `Needs \`transforms\` (${featureAvailability("transforms")}).`;
+    expect(page).toContain(
+      ["# Export rows", "", needs, "", "Run one.", "", "Ungated.", ""].join("\n"),
     );
   });
 

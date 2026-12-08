@@ -108,7 +108,7 @@ const PROFILE_DOCS = `Without \`--profile\`, the CLI uses \`$${ENV_PROFILE}\`, e
 
 const CONNECTION_DOCS = [
   "`--url` includes any subpath the instance is served under (`https://example.com/metabase`).",
-  `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. With no worktree in either place, the CLI works in the one you checked out, else in \`main\`.`,
+  `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. The profile's worktree applies only while the CLI connects to the profile's own URL. With no worktree from either place, the CLI works in the one you checked out, else in \`main\`.`,
   `\`${ENV_SKIP_PREFLIGHT}=1\` does the same as \`--skip-preflight\`.`,
 ].join("\n\n");
 
