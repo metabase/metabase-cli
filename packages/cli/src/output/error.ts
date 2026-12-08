@@ -4,6 +4,8 @@ import {
   CapabilityError,
   type RequirementFailure,
 } from "@metabase/client/version/capability-error";
+import { FEATURE_RULES, type FeatureName, ruleGap } from "@metabase/client/version/features";
+import { parseTag } from "@metabase/client/version/tag";
 
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
@@ -21,6 +23,10 @@ const DOWNGRADE_REMEDY = "Or install an `@metabase/cli` release that targets thi
 // A server without the run history still runs a test and answers with its result.
 export const RUN_HISTORY_REMEDY =
   "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.";
+
+// A server too old for the run history runs a test only if its version holds this, which every
+// test type needs.
+const TEST_RUN_FEATURE: FeatureName = "transformTests";
 
 const MESSAGE_TEXT = /[^\n\t]+/g;
 
@@ -90,14 +96,26 @@ function isVersionTooOld(detail: unknown): detail is RequirementFailure {
   );
 }
 
-// A license without data testing runs no test either, so only a server too old for the history, or a
-// build without its route, is pointed at a run.
+// A license without data testing runs no test either, so only a build without the history's route,
+// or a server too old for the history but not for test runs, is pointed at a run. A refusal carries
+// no license, so a server old enough for test runs but without one is pointed at a run too; it
+// holds no test to run.
 function lacksRunHistory(handled: MetabaseError): boolean {
   if (!(handled instanceof CapabilityError) || handled.developerDetail.feature !== "dataTestRuns") {
     return false;
   }
-  const { reason } = handled.developerDetail;
-  return reason === "version-too-old" || reason === "route-missing";
+  const { reason, serverVersion } = handled.developerDetail;
+  if (reason === "route-missing") {
+    return true;
+  }
+  return reason === "version-too-old" && runsTests(serverVersion);
+}
+
+// A development build is past every floor.
+function runsTests(serverVersion: string): boolean {
+  const version = parseTag(serverVersion);
+  const major = version.kind === "release" ? version.major : "development";
+  return ruleGap(FEATURE_RULES[TEST_RUN_FEATURE], major, null)?.kind !== "version";
 }
 
 // A refusal the client made before the wire carries no server answer as its cause. One the server

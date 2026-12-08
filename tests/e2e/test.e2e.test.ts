@@ -65,8 +65,13 @@ function liveRefusal(feature: FeatureName): string {
   if (gap.reason !== "version-too-old") {
     return gap.detail;
   }
-  const runHistory = feature === "dataTestRuns" ? [RUN_HISTORY_REMEDY] : [];
+  const runHistory = feature === "dataTestRuns" && runsTests() ? [RUN_HISTORY_REMEDY] : [];
   return [gap.detail, DOWNGRADE_REMEDY, ...runHistory].join("\n");
+}
+
+// A server too old for the run history is pointed at a test run only when its version runs tests.
+function runsTests(): boolean {
+  return requirementFailure(["transformTests"])?.reason !== "version-too-old";
 }
 
 describe("test e2e, refs", () => {
