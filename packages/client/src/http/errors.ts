@@ -314,9 +314,11 @@ function partsOf(error: HttpError, restatedAs: string | undefined): HttpErrorPar
 // All of it is read off the sanitized body rather than the raw one, so a secret quoted back inside a
 // field message is already redacted by the time it reaches a typed surface.
 function readParts(input: HttpErrorInput): HttpErrorParts {
-  const sanitizedBody = sanitizeBody(input.rawBody, input.redactionContext);
+  const { text: sanitizedBody, json: bodyJson } = redactedBody(
+    input.rawBody,
+    input.redactionContext,
+  );
   const redactedHeaders = redactHeaders(input.responseHeaders);
-  const bodyJson = parseBodyJson(sanitizedBody);
   const envelope = parseOrNull(ErrorEnvelope, bodyJson);
   const answer: SanitizedAnswer = { body: sanitizedBody, headers: redactedHeaders, envelope };
   const kind = classifyKind(input.status, answer);
@@ -348,6 +350,25 @@ function readParts(input: HttpErrorInput): HttpErrorParts {
     },
     bodyJson,
   };
+}
+
+interface RedactedBody {
+  text: string | null;
+  json: unknown;
+}
+
+// JSON may escape any character of a secret (`\/`, `m`), which hides it from the redaction of
+// the raw text and gives it back whole once parsed, so the parsed body is redacted again as JSON
+// re-serializes it, and where that finds a secret the body is kept in that redacted form.
+function redactedBody(rawBody: string | null, ctx: RedactionContext | undefined): RedactedBody {
+  const text = sanitizeBody(rawBody, ctx);
+  const json = parseBodyJson(text);
+  if (json === null || ctx === undefined) {
+    return { text, json };
+  }
+  const decoded = JSON.stringify(json);
+  const redacted = redactBody(decoded, ctx);
+  return redacted === decoded ? { text, json } : { text: redacted, json: parseBodyJson(redacted) };
 }
 
 function parseBodyJson(sanitizedBody: string | null): unknown {
