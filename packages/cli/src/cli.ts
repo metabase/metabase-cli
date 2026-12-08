@@ -46,17 +46,26 @@ async function run(): Promise<void> {
     await showUsageWithBreadcrumb(main);
     return;
   }
-  if (!rawArgs.some((arg) => HELP_FLAGS.has(arg))) {
-    const unknown = await findUnknownCommand(main, rawArgs);
-    if (unknown !== null) {
-      reportError(new ConfigError(`unknown command: ${unknown}`));
-      return;
-    }
-    if (await refusedLeafArgv(rawArgs)) {
-      return;
-    }
+  const unknown = await findUnknownCommand(main, rawArgs);
+  if (unknown !== null) {
+    reportError(new ConfigError(unknownCommandMessage(unknown)));
+    return;
+  }
+  if (!rawArgs.some((arg) => HELP_FLAGS.has(arg)) && (await refusedLeafArgv(rawArgs))) {
+    return;
   }
   await runMain(main, { showUsage: showUsageWithBreadcrumb, rawArgs });
+}
+
+// Commands a released CLI had, with where their work is done today.
+const REMOVED_COMMANDS: ReadonlyMap<string, string> = new Map([
+  ["transform-test", "use mb test, such as mb test list --type transform"],
+]);
+
+function unknownCommandMessage(token: string): string {
+  const message = `unknown command: ${token}`;
+  const successor = REMOVED_COMMANDS.get(token);
+  return successor === undefined ? message : `${message} (${successor})`;
 }
 
 async function refusedLeafArgv(rawArgs: readonly string[]): Promise<boolean> {
