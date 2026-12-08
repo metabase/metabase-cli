@@ -25,7 +25,7 @@ const CREDENTIALS: ClientCredentials = {
 
 const SERVER = createServerProfile({
   edition: "ee",
-  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
   date: null,
   hash: null,
   tokenFeatures: { "data-apps": true },
@@ -33,7 +33,7 @@ const SERVER = createServerProfile({
 
 const SERVER_BEFORE_HTTP_ACTIONS = createServerProfile({
   edition: "ee",
-  version: { kind: "release", tag: "v1.65.0", major: 65, patch: 0 },
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
   date: null,
   hash: null,
   tokenFeatures: { "data-apps": true },
@@ -41,7 +41,7 @@ const SERVER_BEFORE_HTTP_ACTIONS = createServerProfile({
 
 const UNLICENSED_SERVER = createServerProfile({
   edition: "ee",
-  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
   date: null,
   hash: null,
   tokenFeatures: { "data-apps": false },
@@ -280,11 +280,11 @@ describe("HTTP action resource wire requests", () => {
     expect(error.developerDetail).toEqual({
       reason: "version-too-old",
       detail:
-        "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
+        "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.",
       feature: "dataAppHttpActions",
-      since: 66,
+      since: 67,
       tokenFeature: "data-apps",
-      serverVersion: "v1.65.0",
+      serverVersion: "v1.66.0",
     });
     expect(capture.calls.map((call) => call.url)).toEqual([
       TEST_URL,
@@ -306,9 +306,9 @@ describe("HTTP action resource wire requests", () => {
       detail:
         "This operation requires the 'data-apps' premium feature (not enabled on this server).",
       feature: "dataAppHttpActions",
-      since: 66,
+      since: 67,
       tokenFeature: "data-apps",
-      serverVersion: "v1.66.0",
+      serverVersion: "v1.67.0",
     });
   });
 });

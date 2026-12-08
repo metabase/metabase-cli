@@ -37,7 +37,7 @@ const SERVER_URL = "http://mb.example.com";
 const GENERATE_URL = `${SERVER_URL}/api/ee/http-action/generate`;
 
 // A server newer than the CLI knows, so HTTP actions are there whatever the CLI's known range.
-const SERVER_MAJOR = Math.max(KNOWN_RANGE.max + 1, 66);
+const SERVER_MAJOR = Math.max(KNOWN_RANGE.max + 1, 67);
 const NEWER_NOTICE = `Metabase v0.${SERVER_MAJOR}.0 is newer than this CLI supports (up to v${KNOWN_RANGE.max}); commands run as if it were v${KNOWN_RANGE.max + 1}. Run \`mb upgrade\` for a newer CLI.\n`;
 
 const HAND_WRITTEN = `name: linearProjects

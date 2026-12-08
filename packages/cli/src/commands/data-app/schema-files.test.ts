@@ -49,7 +49,7 @@ describe("fetchSchemaFiles", () => {
   });
 
   it("sends the manifest's allowed actions as action-ids", async () => {
-    const { mb, urls } = clientOn(66);
+    const { mb, urls } = clientOn(67);
 
     const files = await fetchSchemaFiles(mb, ACTION_IDS);
 
@@ -58,7 +58,7 @@ describe("fetchSchemaFiles", () => {
   });
 
   it("sends no action-ids when the manifest lists none", async () => {
-    const { mb, urls } = clientOn(66);
+    const { mb, urls } = clientOn(67);
 
     await fetchSchemaFiles(mb, []);
 
@@ -67,7 +67,7 @@ describe("fetchSchemaFiles", () => {
 
   it("leaves action-ids out on an instance that predates HTTP actions, and says so", async () => {
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
-    const { mb, urls } = clientOn(65);
+    const { mb, urls } = clientOn(66);
 
     const files = await fetchSchemaFiles(mb, ACTION_IDS);
 
@@ -81,7 +81,7 @@ describe("fetchSchemaFiles", () => {
 
   it("counts a single listed action as one", async () => {
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
-    const { mb } = clientOn(65);
+    const { mb } = clientOn(66);
 
     await fetchSchemaFiles(mb, ACTION_IDS.slice(0, 1));
 
@@ -92,7 +92,7 @@ describe("fetchSchemaFiles", () => {
 
   it("refuses an instance without the data-apps license as such, not as one that predates HTTP actions", async () => {
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
-    const { mb, urls } = clientOn(66, false);
+    const { mb, urls } = clientOn(67, false);
 
     const error = await fetchSchemaFiles(mb, ACTION_IDS).catch((caught: unknown) => caught);
 
@@ -102,9 +102,9 @@ describe("fetchSchemaFiles", () => {
       detail:
         "This operation requires the 'data-apps' premium feature (not enabled on this server).",
       feature: "dataAppHttpActions",
-      since: 66,
+      since: 67,
       tokenFeature: "data-apps",
-      serverVersion: "v1.66.0",
+      serverVersion: "v1.67.0",
     });
     expect(stderr).not.toHaveBeenCalled();
     expect(urls).toEqual([]);

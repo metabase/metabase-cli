@@ -43,7 +43,7 @@ const TRANSLATE_URL = `${SERVER_URL}/api/eid-translation/translate`;
 const ENTITY_ID = "-mJAo3dF7QOuWqYl7gmXW";
 
 // A server newer than the CLI knows, so HTTP actions are there whatever the CLI's known range.
-const SERVER_MAJOR = Math.max(KNOWN_RANGE.max + 1, 66);
+const SERVER_MAJOR = Math.max(KNOWN_RANGE.max + 1, 67);
 const NEWER_NOTICE = `Metabase v0.${SERVER_MAJOR}.0 is newer than this CLI supports (up to v${KNOWN_RANGE.max}); commands run as if it were v${KNOWN_RANGE.max + 1}. Run \`mb upgrade\` for a newer CLI.\n`;
 
 const ANSWERED_RUN = {
@@ -382,7 +382,7 @@ describe("http-action test", () => {
   });
 
   it("explains a server without HTTP actions as the version it needs", async () => {
-    const before = probeAt(65, { "data-apps": true });
+    const before = probeAt(66, { "data-apps": true });
     await seedProbedProfile("default", before, { url: SERVER_URL, apiKey: "secret-key" });
 
     const result = await run(
@@ -393,7 +393,7 @@ describe("http-action test", () => {
     expect(result.urls).toEqual([TEST_URL, `${SERVER_URL}${PROBE_PATH}`]);
     expect(result.stderr).toBe(
       [
-        "This operation requires Metabase v66+ (this server is v0.65.0). Upgrade Metabase to use it.",
+        "This operation requires Metabase v67+ (this server is v0.66.0). Upgrade Metabase to use it.",
         "Or install an `@metabase/cli` release that targets this server.",
         "(rerun with MB_VERBOSE=1 for details)",
         "",

@@ -56,6 +56,14 @@ const SERVER = createServerProfile({
 
 const HTTP_ACTIONS_SERVER = createServerProfile({
   edition: "ee",
+  version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { "data-apps": true },
+});
+
+const SERVER_BEFORE_HTTP_ACTIONS = createServerProfile({
+  edition: "ee",
   version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
   date: null,
   hash: null,
@@ -236,7 +244,7 @@ describe("data app resource wire requests", () => {
   });
 
   it("refuses naming actions on a server without HTTP actions, before the schema request", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER)]);
+    const { mb, capture } = clientOver([probeResponse(SERVER_BEFORE_HTTP_ACTIONS)]);
 
     const error = await thrownBy(() =>
       mb.dataApp.generateSchema({ "action-ids": ["AAAAAAAAAAAAAAAAAAAAA"] }),

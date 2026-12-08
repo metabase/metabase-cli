@@ -2,6 +2,12 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.8.0
+
+- `httpAction.test` and `httpAction.generate` serve `POST /api/ee/http-action/test` and `POST /api/ee/http-action/generate`, each needing `dataAppHttpActions` (Metabase 67 with the `data-apps` token): a test run of a saved action (`action_id`) or a draft (`action`), answered as an `HttpActionTestRun`, and the path and text Metabase writes for an action file, an `HttpActionFile` whose `path` is under `collections/data_actions/`. The inputs are `HttpActionTestInput` and `HttpActionGenerateInput`, with `HttpActionDraft`, `HttpActionParameterValues`, `HttpActionTestRequest`, `HttpActionTestResponse`, `HttpActionTestError`, `HttpActionFailureCondition` and `HttpActionType`.
+- `dataApp.generateSchema(params, options)` takes its query parameters before the options: a non-empty `action-ids`, the entity IDs of the HTTP actions to type, needs `dataAppHttpActions` and is refused before the wire where it doesn't hold, as an older server drops it unread. A call that passed the options first passes `{}` first.
+- `DataAction.creator_id` is nullable: an HTTP action imported from git has no creator.
+
 ## 0.7.0
 
 - The client follows no redirect, on an API call made through the transport (unless the caller's own `fetchImpl` chooses otherwise) or on an OAuth call: discovery, registration, the code exchange, the refresh and the revocation. A 301, 302, 303, 307 or 308 is an `HttpError` of the new kind `redirect`, so a caller with an exhaustive switch over `HttpErrorKind` needs a case. Its message names the method, the path and the origin the redirect goes to, or says it stays on the same server, as a sign-in proxy's redirect to its login page often does: `Metabase answered GET /api/user/current with a redirect (307) to https://new.example.com, which this client does not follow. If Metabase moved, use its new address.` A configured URL that redirects, such as `http://` to `https://` or an old host name to a new one, fails this way.

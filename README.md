@@ -1316,7 +1316,7 @@ mb nano-id --count 5 --json
 
 ## HTTP actions
 
-An HTTP action calls an outside service for a data app. Its file lives in the Data actions collections of the synced repository: `collections/data_actions/<folder>/<name>.yaml` in a folder, whose `entity_id` is its `collection_id`, or `collections/data_actions/<name>.yaml` at the root, without a `collection_id`. It reaches Metabase through an import of the repository. An app runs only the actions its `data_app.yaml` lists in `allowed_actions`, for a viewer one of whose groups can view the action's folder, or the Data actions root for an action there. HTTP actions need Metabase v66 and the `data-apps` premium feature. The `http-action` skill covers writing one.
+An HTTP action calls an outside service for a data app. Its file lives in the Data actions collections of the synced repository: `collections/data_actions/<folder>/<name>.yaml` in a folder, whose `entity_id` is its `collection_id`, or `collections/data_actions/<name>.yaml` at the root, without a `collection_id`. It reaches Metabase through an import of the repository. An app runs only the actions its `data_app.yaml` lists in `allowed_actions`, for a viewer one of whose groups can view the action's folder, or the Data actions root for an action there. HTTP actions need Metabase v67 and the `data-apps` premium feature. The `http-action` skill covers writing one.
 
 ### `mb http-action generate <file>`
 
