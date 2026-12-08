@@ -19,8 +19,9 @@ export type RequirementReason = z.infer<typeof RequirementReason>;
 // server past the last major the feature holds on, which no upgrade answers.
 // `superseded-by-feature` is the converse of a lack: the profile has the feature, which takes the
 // value the call carried out of the server's vocabulary. `route-missing` is a server whose version
-// holds the feature but which has no route for it, as a build cut before its major's release. A schema rather than a bare type because a
-// consumer that reports the refusal in its own output wants to describe it.
+// holds the feature but which has no route for it, as a build cut before its major's release. A
+// schema rather than a bare type because a consumer that reports the refusal in its own output
+// wants to describe it.
 export const RequirementFailure = z.object({
   reason: RequirementReason,
   detail: z.string(),

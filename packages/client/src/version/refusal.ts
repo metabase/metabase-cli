@@ -195,13 +195,15 @@ export async function explainRefusal(
 
 // A server whose version holds every feature the call needs can still have no route for it, which
 // only Metabase's own unrouted answer says. The feature named is the one the route carries: a
-// parameter's that travels in the path, which names no field, else the method's own.
+// parameter's that travels in the path, which names no field, else the method's own. A development
+// build or a release past the known range is placed past every gate, so its missing route is more
+// likely a change this client predates, which the skew notice covers, than a build behind its major.
 function unroutedFailure(
   call: CallRequirement,
   profile: ServerProfile,
   refusal: HttpError,
 ): RequirementFailure | null {
-  if (!isUnroutedAnswer(refusal)) {
+  if (profile.skew !== "supported" || !isUnroutedAnswer(refusal)) {
     return null;
   }
   const inPath = call.parameters.filter((parameter) => parameter.fields.length === 0);

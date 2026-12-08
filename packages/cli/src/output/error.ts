@@ -19,7 +19,7 @@ const VERBOSE_BREADCRUMB = "(rerun with MB_VERBOSE=1 for details)";
 const DOWNGRADE_REMEDY = "Or install an `@metabase/cli` release that targets this server.";
 
 // A server without the run history still runs a test and answers with its result.
-const RUN_HISTORY_REMEDY =
+export const RUN_HISTORY_REMEDY =
   "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.";
 
 const MESSAGE_TEXT = /[^\n\t]+/g;

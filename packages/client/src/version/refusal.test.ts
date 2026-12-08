@@ -286,6 +286,25 @@ describe("explainRefusal", () => {
     ).toBe(missing);
   });
 
+  it("lets an unrouted answer from a development build stand, which the skew notice explains", async () => {
+    const development = createServerProfile({
+      edition: "ee",
+      version: { kind: "development", tag: "v1.67.0-SNAPSHOT" },
+      date: null,
+      hash: null,
+      tokenFeatures: { remote_sync: true },
+    });
+    const { transport } = transportOver(
+      routeMissingResponse(),
+      answering(() => probeResponse(development)),
+    );
+    const unrouted = await failedRequest(transport);
+
+    expect(
+      await explainRefusal(transport, { parameters: [], method: ["remoteSync"] }, unrouted),
+    ).toBe(unrouted);
+  });
+
   it("never blames a missing row on a feature, and asks the server nothing", async () => {
     const { transport, urls } = transportOver(
       new Response("Not found.", { status: 404, headers: { "content-type": "text/plain" } }),

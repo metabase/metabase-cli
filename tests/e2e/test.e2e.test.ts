@@ -22,6 +22,7 @@ import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import { TestSuiteListEnvelope } from "../../packages/cli/src/commands/test-suite/list";
 import { TestSuiteRunListEnvelope } from "../../packages/cli/src/commands/test-suite/runs";
+import { RUN_HISTORY_REMEDY } from "../../packages/cli/src/output/error";
 import { listEnvelopeSchema } from "../../packages/cli/src/output/types";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
@@ -61,7 +62,11 @@ function liveRefusal(feature: FeatureName): string {
   if (gap === null) {
     throw new Error(`this lane runs only on a server without ${feature}`);
   }
-  return gap.reason === "version-too-old" ? `${gap.detail}\n${DOWNGRADE_REMEDY}` : gap.detail;
+  if (gap.reason !== "version-too-old") {
+    return gap.detail;
+  }
+  const runHistory = feature === "dataTestRuns" ? [RUN_HISTORY_REMEDY] : [];
+  return [gap.detail, DOWNGRADE_REMEDY, ...runHistory].join("\n");
 }
 
 describe("test e2e, refs", () => {
