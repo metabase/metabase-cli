@@ -357,7 +357,7 @@ interface RedactedBody {
   json: unknown;
 }
 
-// JSON may escape any character of a secret (`\/`, `m`), which hides it from the redaction of
+// JSON may escape any character of a secret (`\/`, `\u006d`), which hides it from the redaction of
 // the raw text and gives it back whole once parsed, so the parsed body is redacted again as JSON
 // re-serializes it, and where that finds a secret the body is kept in that redacted form.
 function redactedBody(rawBody: string | null, ctx: RedactionContext | undefined): RedactedBody {
