@@ -10,6 +10,7 @@ export const RequirementReason = z.enum([
   "version-too-new",
   "missing-token-feature",
   "superseded-by-feature",
+  "route-missing",
 ]);
 export type RequirementReason = z.infer<typeof RequirementReason>;
 
@@ -17,7 +18,8 @@ export type RequirementReason = z.infer<typeof RequirementReason>;
 // consumer can explain the refusal without re-reading the feature table. `version-too-new` is a
 // server past the last major the feature holds on, which no upgrade answers.
 // `superseded-by-feature` is the converse of a lack: the profile has the feature, which takes the
-// value the call carried out of the server's vocabulary. A schema rather than a bare type because a
+// value the call carried out of the server's vocabulary. `route-missing` is a server whose version
+// holds the feature but which has no route for it, as a build cut before its major's release. A schema rather than a bare type because a
 // consumer that reports the refusal in its own output wants to describe it.
 export const RequirementFailure = z.object({
   reason: RequirementReason,
@@ -35,6 +37,10 @@ export function versionTooOldMessage(since: number, serverVersion: string): stri
 
 export function versionTooNewMessage(until: number, serverVersion: string): string {
   return `This operation is supported up to Metabase v${until} (this server is ${serverVersion}). This server is too new for it.`;
+}
+
+export function routeMissingMessage(feature: string, serverVersion: string): string {
+  return `This operation needs '${feature}', which this server (${serverVersion}) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.`;
 }
 
 export function missingTokenFeatureMessage(tokenFeature: string): string {

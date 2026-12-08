@@ -16,7 +16,7 @@ import { HttpError } from "@metabase/client/http/errors";
 import { parseJson } from "@metabase/client/json";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 import { createServerProfile } from "@metabase/client/version/profile";
-import { checkFeatures } from "@metabase/client/version/requirement-check";
+import { checkFeatures, unroutedFeature } from "@metabase/client/version/requirement-check";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { exitCodeFor, reportError } from "./error";
 
@@ -296,31 +296,49 @@ describe("reportError", () => {
     });
   }
 
-  it("names the command that shows the server version when an endpoint is missing from it", () => {
+  it("leaves a missing endpoint no call explained without a remedy line", () => {
     reportError(routeMissingError());
     expect(streams.stderr).toBe(
       "This endpoint is not available on Metabase v0.58.7: GET /api/transform. " +
         "It may require a newer Metabase major version.\n" +
-        "Run `mb auth list` to see this server's version.\n" +
         "(rerun with MB_VERBOSE=1 for details)\n",
     );
     expect(process.exitCode).toBe(1);
   });
 
-  it("carries the route-missing remedy into the JSON envelope", () => {
-    reportError(routeMissingError(), "json");
+  it("points a server without the run history at the command that still reads a test's result", () => {
+    const beta = createServerProfile({
+      edition: "ee",
+      version: { kind: "release", tag: "v1.66.0.4-beta", major: 66, patch: 0 },
+      date: null,
+      hash: null,
+      tokenFeatures: { "transforms-testing": true },
+    });
+    reportError(new CapabilityError(unroutedFeature("dataTestRuns", beta), routeMissingError()));
     expect(streams.stderr).toBe(
-      JSON.stringify({
-        ok: false,
-        error: {
-          category: "http",
-          message:
-            "This endpoint is not available on Metabase v0.58.7: GET /api/transform. " +
-            "It may require a newer Metabase major version.\n" +
-            "Run `mb auth list` to see this server's version.",
-          exitCode: 1,
-        },
-      }) + "\n",
+      "This operation needs 'dataTestRuns', which this server (v1.66.0.4-beta) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.\n" +
+        "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+    expect(process.exitCode).toBe(2);
+  });
+
+  it("points no unlicensed server at a test run, which the license refuses too", () => {
+    const failure = checkFeatures(
+      ["dataTestRuns"],
+      createServerProfile({
+        edition: "ee",
+        version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+        date: null,
+        hash: null,
+        tokenFeatures: {},
+      }),
+    );
+    assert(failure !== null);
+    reportError(new CapabilityError(failure, routeMissingError()));
+    expect(streams.stderr).toBe(
+      "This operation requires the 'transforms-testing' premium feature (not enabled on this server).\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
     );
   });
 

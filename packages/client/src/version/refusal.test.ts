@@ -9,7 +9,12 @@ import {
   type RequestOptions,
   type Transport,
 } from "../http/transport";
-import { premiumRefusalResponse, probeResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
+import {
+  premiumRefusalResponse,
+  probeResponse,
+  routeMissingResponse,
+  TEST_USER_AGENT,
+} from "../testing/fetch-capture";
 
 import { CapabilityError } from "./capability-error";
 import { PROBE_PATH } from "./probe";
@@ -216,6 +221,69 @@ describe("explainRefusal", () => {
     expect(
       await explainRefusal(transport, { parameters: [], method: ["remoteSync"] }, refusal),
     ).toBe(refusal);
+  });
+
+  it("names the feature carried in the path when a server whose version holds it has no route", async () => {
+    const { transport } = transportOver(
+      routeMissingResponse(),
+      answering(() => probeResponse(LICENSED_63)),
+    );
+    const unrouted = await failedRequest(transport);
+
+    const explained = await explainRefusal(
+      transport,
+      { parameters: [{ feature: "remoteSyncMerge", fields: [] }], method: ["remoteSync"] },
+      unrouted,
+    );
+
+    assert(explained instanceof CapabilityError, "expected CapabilityError");
+    expect(explained.cause).toBe(unrouted);
+    expect(explained.developerDetail).toEqual({
+      reason: "route-missing",
+      detail:
+        "This operation needs 'remoteSyncMerge', which this server (v1.63.0) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.",
+      feature: "remoteSyncMerge",
+      since: 63,
+      tokenFeature: "remote_sync",
+      serverVersion: "v1.63.0",
+    });
+  });
+
+  it("names the method's own feature for a missing route when the parameters travel in fields", async () => {
+    const { transport } = transportOver(
+      routeMissingResponse(),
+      answering(() => probeResponse(LICENSED_63)),
+    );
+    const unrouted = await failedRequest(transport);
+
+    const explained = await explainRefusal(
+      transport,
+      { parameters: [{ feature: "remoteSyncMerge", fields: ["branch"] }], method: ["remoteSync"] },
+      unrouted,
+    );
+
+    assert(explained instanceof CapabilityError, "expected CapabilityError");
+    expect(explained.developerDetail).toEqual({
+      reason: "route-missing",
+      detail:
+        "This operation needs 'remoteSync', which this server (v1.63.0) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.",
+      feature: "remoteSync",
+      since: 58,
+      tokenFeature: "remote_sync",
+      serverVersion: "v1.63.0",
+    });
+  });
+
+  it("lets a bare text 404 stand when the server's version holds every feature", async () => {
+    const { transport } = transportOver(
+      new Response("Run not found", { status: 404, headers: { "content-type": "text/plain" } }),
+      answering(() => probeResponse(LICENSED_63)),
+    );
+    const missing = await failedRequest(transport);
+
+    expect(
+      await explainRefusal(transport, { parameters: [], method: ["remoteSync"] }, missing),
+    ).toBe(missing);
   });
 
   it("never blames a missing row on a feature, and asks the server nothing", async () => {

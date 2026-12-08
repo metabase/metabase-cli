@@ -509,6 +509,37 @@ describe.each([
   });
 });
 
+describe("data-test resource on a build whose version serves a type it has no route for", () => {
+  const BETA_66 = createServerProfile({
+    edition: "ee",
+    version: { kind: "release", tag: "v1.66.0.4-beta", major: 66, patch: 0 },
+    date: null,
+    hash: null,
+    tokenFeatures: { "transforms-testing": true },
+  });
+
+  it("names the type's feature as one this build does not serve", async () => {
+    const { mb, capture } = clientOver([routeMissingResponse(), probeResponse(BETA_66)], BETA_66);
+
+    const error = await thrownBy(() => mb.dataTest.list("action"));
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "route-missing",
+      detail:
+        "This operation needs 'actionTests', which this server (v1.66.0.4-beta) does not serve: it has no route for the request, though its version should. Upgrade Metabase to a later build to use it.",
+      feature: "actionTests",
+      since: 66,
+      tokenFeature: "transforms-testing",
+      serverVersion: "v1.66.0.4-beta",
+    });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/ee/action-test",
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+});
+
 describe.each(["segment", "measure"] as const)(
   "data-test resource fixed clock of a %s test, which every server with the type fixes",
   (type) => {

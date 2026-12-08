@@ -84,6 +84,18 @@ const TOO_OLD_FOR_CARD_TESTS = new CapabilityError({
   serverVersion: "v1.65.0",
 });
 
+const UNROUTED_CARD_TESTS = new CapabilityError(
+  {
+    reason: "route-missing",
+    detail: "no card-test route",
+    feature: "cardTests",
+    since: 66,
+    tokenFeature: "transforms-testing",
+    serverVersion: "v1.66.0-beta",
+  },
+  ROUTE_MISSING,
+);
+
 const UNLICENSED_FOR_CARD_TESTS = new CapabilityError({
   reason: "missing-token-feature",
   detail: "no transforms-testing",
@@ -288,6 +300,7 @@ describe("unitStage", () => {
   it.each([
     ["the server is too old for", TOO_OLD_FOR_CARD_TESTS],
     ["the server has no route for yet", ROUTE_MISSING],
+    ["the server's build has no route for, though its version should", UNROUTED_CARD_TESTS],
   ])("reports nothing for an entity whose type %s", async (_case, error) => {
     const result = await runStage(
       port({
@@ -300,10 +313,13 @@ describe("unitStage", () => {
       }),
     );
 
-    expect(result.checks).toEqual([
-      testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
-      testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
-    ]);
+    expect(result).toEqual({
+      checks: [
+        testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
+        testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
   });
 
   it("refuses an entity the branch tests whose type the server cannot test, and runs the others", async () => {

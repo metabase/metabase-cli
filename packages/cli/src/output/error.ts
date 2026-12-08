@@ -18,11 +18,9 @@ const VERBOSE_BREADCRUMB = "(rerun with MB_VERBOSE=1 for details)";
 // The client states the version floor; naming a release that clears it is the CLI's own business.
 const DOWNGRADE_REMEDY = "Or install an `@metabase/cli` release that targets this server.";
 
-// The client reports which server the endpoint is missing from but may not name a command to inspect
-// it with, so the CLI supplies the one that prints the version it just quoted.
-const ROUTE_MISSING_REMEDY = "Run `mb auth list` to see this server's version.";
-
-const ROUTE_MISSING_KIND = "route-missing";
+// A server without the run history still runs a test and answers with its result.
+const RUN_HISTORY_REMEDY =
+  "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.";
 
 const MESSAGE_TEXT = /[^\n\t]+/g;
 
@@ -92,10 +90,14 @@ function isVersionTooOld(detail: unknown): detail is RequirementFailure {
   );
 }
 
-// `kind` belongs to `HttpError` alone, which `src/output/` may not import; no other error in the
-// taxonomy carries the property, so reading it off the value is unambiguous.
-function isRouteMissing(handled: MetabaseError): boolean {
-  return "kind" in handled && handled.kind === ROUTE_MISSING_KIND;
+// A license without data testing runs no test either, so only a server too old for the history, or a
+// build without its route, is pointed at a run.
+function lacksRunHistory(handled: MetabaseError): boolean {
+  if (!(handled instanceof CapabilityError) || handled.developerDetail.feature !== "dataTestRuns") {
+    return false;
+  }
+  const { reason } = handled.developerDetail;
+  return reason === "version-too-old" || reason === "route-missing";
 }
 
 // A refusal the client made before the wire carries no server answer as its cause. One the server
@@ -111,12 +113,10 @@ function remediesFor(handled: MetabaseError): readonly string[] {
   if (handled instanceof ProfileRefreshedError) {
     return [];
   }
-  if (isRouteMissing(handled)) {
-    return [ROUTE_MISSING_REMEDY];
-  }
   const downgrade = isVersionTooOld(handled.developerDetail) ? [DOWNGRADE_REMEDY] : [];
+  const runHistory = lacksRunHistory(handled) ? [RUN_HISTORY_REMEDY] : [];
   const skip = isRefusedBeforeSending(handled) ? [PREFLIGHT_SKIP_REMEDY] : [];
-  return [...downgrade, ...skip];
+  return [...downgrade, ...runHistory, ...skip];
 }
 
 function writeTextError(handled: MetabaseError, verbose: boolean): void {
