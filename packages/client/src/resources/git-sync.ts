@@ -112,14 +112,21 @@ const RemoteSyncBranchProperty = SessionProperties.extend({
 type RemoteSyncBranchProperty = z.infer<typeof RemoteSyncBranchProperty>;
 type BranchSetting = RemoteSyncBranchProperty["remote-sync-branch"];
 
-// The setting is the main app's in every worktree; a worktree tracks the branch on its own row. A
-// server with `remoteSyncWorktrees` names the worktree the caller checked out on the current user,
-// null for the main app.
-const WorktreeBranch = Worktree.pick({ branch: true }).strip();
+// The setting is the main app's in every worktree, and every worktree but the main app tracks its
+// branch on its own row. A server with `remoteSyncWorktrees` names the worktree the caller checked
+// out on the current user. Depending on the server, the main app is a null worktree or its own
+// `is_default` row, whose `branch` is empty whatever the setting says, so the main app's branch is
+// always the setting.
+const WorktreeBranch = Worktree.pick({ branch: true, is_default: true }).strip();
+type WorktreeBranch = z.infer<typeof WorktreeBranch>;
 const CheckedOutWorktree = z.object({
   is_superuser: z.boolean(),
   worktree: WorktreeBranch.nullable(),
 });
+
+function worktreeBranch(worktree: WorktreeBranch | null, mainApp: BranchSetting): BranchSetting {
+  return worktree === null || worktree.is_default ? mainApp : worktree.branch;
+}
 
 // Absent when the caller may not read the setting, null when no remote is configured.
 const RemoteSyncUrlProperty = SessionProperties.extend({
@@ -437,14 +444,14 @@ export function gitSyncResource(transport: Transport) {
       const user = await transport.requestParsed(CheckedOutWorktree, "/api/user/current", {
         ...options,
       });
-      return user.is_superuser && user.worktree !== null ? user.worktree.branch : mainApp;
+      return user.is_superuser ? worktreeBranch(user.worktree, mainApp) : mainApp;
     }
     const worktree = await transport.requestParsed(
       WorktreeBranch,
       `/api/ee/remote-sync/worktree/${choice}`,
       { ...options },
     );
-    return worktree.branch;
+    return worktreeBranch(worktree, mainApp);
   }
 
   // An import or export before `remoteSyncMerge` ignores `merge` and runs a plain one, which on a

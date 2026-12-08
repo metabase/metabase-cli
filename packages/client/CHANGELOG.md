@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.7.1
+
+- `gitSync.branch`, `gitSync.trackedBranch` and `gitSync.remote` report the main app's `remote-sync-branch` setting, and `gitSync.import` and `gitSync.export` given no branch assert it, where the worktree the client works in is the main app's own row (`is_default`), whose `branch` is empty whatever the setting says. Some servers answer that row off `GET /api/user/current` for a caller who checked out no worktree, and off `GET /api/ee/remote-sync/worktree/:id` for its id. With the setting unset, `branch` there answers `null`, `trackedBranch` and `export` refuse with a `ConfigError` before the request, and `import` sends no `expected_branch`.
+
 ## 0.7.0
 
 - The client follows no redirect, on an API call made through the transport (unless the caller's own `fetchImpl` chooses otherwise) or on an OAuth call: discovery, registration, the code exchange, the refresh and the revocation. A 301, 302, 303, 307 or 308 is an `HttpError` of the new kind `redirect`, so a caller with an exhaustive switch over `HttpErrorKind` needs a case. Its message names the method, the path and the origin the redirect goes to, or says it stays on the same server, as a sign-in proxy's redirect to its login page often does: `Metabase answered GET /api/user/current with a redirect (307) to https://new.example.com, which this client does not follow. If Metabase moved, use its new address.` A configured URL that redirects, such as `http://` to `https://` or an old host name to a new one, fails this way.

@@ -106,6 +106,19 @@ const UNLICENSED_SERVER = createServerProfile({
   tokenFeatures: { remote_sync: false },
 });
 
+const SERVER_WITH_WORKTREES = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { remote_sync: true },
+});
+
+// The main app's own worktree row, whose `branch` is empty whatever the setting says.
+const MAIN_APP_WORKTREE = { id: 1, branch: "", is_default: true };
+
+const CURRENT_USER_URL = "https://mb.example.com/metabase/api/user/current";
+
 function clientOver(responses: Array<Response>, server: ServerProfile = SERVER) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
@@ -138,6 +151,19 @@ function trackedBranchResponse(
     },
     profile,
   );
+}
+
+// The session properties an admin reads on a server with worktrees whose setting is `branch`.
+function worktreeServerProperties(branch: string | null): Response {
+  return sessionProperties(
+    { "remote-sync-branch": branch, "token-features": { remote_sync: true } },
+    SERVER_WITH_WORKTREES,
+  );
+}
+
+// What `/api/user/current` answers an admin whose requests work in `worktree`.
+function adminIn(worktree: object): Response {
+  return jsonResponse({ is_superuser: true, worktree });
 }
 
 function noContent(): Response {
@@ -920,6 +946,57 @@ describe("git-sync resource wire requests", () => {
     expect(error).toBeInstanceOf(HttpError);
     assert(error instanceof HttpError, "expected HttpError");
     expect(error.message).toBe("boom");
+  });
+
+  it("answers no branch for the main app's own worktree row while the setting is unset", async () => {
+    const { mb } = clientOver(
+      [worktreeServerProperties(null), adminIn(MAIN_APP_WORKTREE)],
+      SERVER_WITH_WORKTREES,
+    );
+
+    expect(await mb.gitSync.branch()).toBeNull();
+  });
+
+  it("answers the setting for the main app's own worktree row, whose branch is empty", async () => {
+    const { mb } = clientOver(
+      [worktreeServerProperties("main"), adminIn(MAIN_APP_WORKTREE)],
+      SERVER_WITH_WORKTREES,
+    );
+
+    expect(await mb.gitSync.branch()).toBe("main");
+  });
+
+  it("answers the branch of the worktree an admin checked out", async () => {
+    const { mb } = clientOver(
+      [worktreeServerProperties("main"), adminIn({ id: 2, branch: "feature", is_default: false })],
+      SERVER_WITH_WORKTREES,
+    );
+
+    expect(await mb.gitSync.branch()).toBe("feature");
+  });
+
+  it("answers the setting for a chosen worktree id whose row is the main app's own", async () => {
+    const { mb } = clientOver(
+      [worktreeServerProperties("main"), jsonResponse(MAIN_APP_WORKTREE)],
+      SERVER_WITH_WORKTREES,
+    );
+
+    expect(await mb.with({ worktree: 1 }).gitSync.branch()).toBe("main");
+  });
+
+  it("refuses an export before the wire in the main app's own worktree row while the setting is unset", async () => {
+    const { mb, capture } = clientOver(
+      [worktreeServerProperties(null), adminIn(MAIN_APP_WORKTREE)],
+      SERVER_WITH_WORKTREES,
+    );
+
+    const error = await thrownBy(() => mb.gitSync.export({}));
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      "git-sync tracks no branch: the remote-sync-branch setting is unset",
+    );
+    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL, CURRENT_USER_URL]);
   });
 
   it("answers the task in the status that ended the wait", async () => {
