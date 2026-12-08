@@ -1,6 +1,6 @@
 ---
 name: data-test-plan
-description: Plan the data tests that make sure a transform, question, model, metric, segment, measure or action is right — the fixture cast, the expectations, hand-derived expected rows, and a coverage matrix — from the model's declared design. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written, mid-build or deployed — "write tests for my transforms", "plan tests for this question", "is my model right", "make sure this transform is right", "verify my transform", "add data quality checks". The `data-test` skill holds the `mb test` commands and body shapes; this one decides what to test.
+description: Plan the data tests that make sure a transform or, where the server tests them, a question, model, metric, segment, measure or action is right, from the model's declared design. The plan holds the fixture cast, the expectations, hand-derived expected rows and a coverage matrix. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written, mid-build or deployed — "write tests for my transforms", "plan tests for this question", "is my model right", "make sure this transform is right", "verify my transform", "add data quality checks". The `data-test` skill holds the `mb test` commands and body shapes; this one decides what to test.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -58,7 +58,7 @@ Every check derives from what the model **declares** — detected from its SQL, 
    - For each filter condition (a `WHERE` clause, a card filter, a segment condition): a row on each side of it, one on its boundary, and one with NULL in its column, each meeting all the other conditions. Cast the NULL row even when the column is NOT NULL today.
    - In one group of two or more rows, two rows with the same value in each aggregated column, so a stray `DISTINCT` or dedupe shows.
    - Two grain entities that share every grouped column outside the grain key (two customers with one name), each reaching the output, so grouping on a column that is not the key shows as one merged row.
-   - For each join, inner or outer: a row whose join key matches nothing on the other side (an order for customer 99), meeting every filter condition. Pin its fate (dropped, or kept with NULLs) in the `equals`, and exclude it from any conservation tie. Cast it even when the warehouse has none today.
+   - For each join, inner or outer: a row whose join key matches nothing on the other side (an order for customer 99), meeting every filter condition. Pin its fate (dropped, or kept with NULLs) in the `equals`, or, for an action, in an `empty` expectation on the table it modifies, and exclude it from any conservation tie. Cast it even when the warehouse has none today.
 
    Express the cast as literal rows rather than as a query, so the story stays legible in the test itself; a query is worth it only when the rows are mechanical to generate. A cast is written against one warehouse and does not carry to another.
 
@@ -121,7 +121,7 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 
 ## Segments
 
-- A segment is a filter: its grain is its table's, and the plan is which rows it keeps. For each condition, cast a row on each side of it, one on its boundary, and one with NULL in its column, each meeting all the other conditions.
+- A segment is a filter: its grain is its table's, and the plan is which rows it keeps: cast step 5's rows for each of its conditions.
 - Pin the kept rows with one `equals` on the table's key. An `empty` expectation that only selects output rows passes against a segment that keeps nothing.
 - A relative date filter ("last 30 days") depends on the run's time: fix it with `now` and place the cast's dates on both sides of the window's edges.
 

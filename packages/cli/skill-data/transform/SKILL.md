@@ -1,6 +1,6 @@
 ---
 name: transform
-description: Author, run and test Metabase transforms via `mb`; to make sure a transform is right ("verify my transform", "is it right"), write a data test with the `data-test-plan` and `data-test` skills, where `mb skills list` offers them, rather than rerun its SQL. Covers body shape (native SQL or structured MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "list transform runs", "cancel a running transform", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-job …` / `mb transform-tag …`.
+description: Author and run Metabase transforms via `mb`; where `mb skills list` offers the `data-test-plan` and `data-test` skills, make sure a transform is right ("verify my transform", "is it right") with a data test from them rather than by rerunning its SQL. Covers body shape (native SQL or structured MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "list transform runs", "cancel a running transform", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-job …` / `mb transform-tag …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transforms]
 ---
@@ -182,14 +182,6 @@ If you really must `create + delete` instead, do the `delete` **before** the fir
 <!-- requires: lintReport -->
 
 After a batch of transform changes, run `mb lint --profile <n> --json` (admin). It checks the instance's cards, transforms and segments and returns a report: `status` (`passed` or `failed`) and one entry of `results` per violation, each with its `ruleId`, the entity's `entity_id` (a key of `entities`) and a message. Fix each one and re-run until `status` is `passed`. A refused key, a timeout or a server error also exits 1 with no report, so read `status` rather than the exit code. It can take minutes after a large import, and gives up after 30 minutes.
-
-<!-- /requires -->
-
-<!-- requires: transformTests, dataTestFixedClock -->
-
-## Transform test `now`
-
-**`now`** — optional: an ISO-8601 date-time with an offset (`"now": "2026-10-13T00:00:00Z"`) that the transform reads as the current time when a run compiles it, so a relative date filter such as "last 30 days" selects the same fixture rows on every run. It reaches the transform's own query only: input and expectation SQL read the database's clock. A transform written in SQL, or built on a question written in SQL, cannot take it — `create`/`update`/`run` refuse with `transform-test.now-on-native-sql` (501). It must lie from `1970-01-01T00:00:01Z` to `2038-01-19T03:14:07Z`; `null` clears it, and `get` shows it.
 
 <!-- /requires -->
 

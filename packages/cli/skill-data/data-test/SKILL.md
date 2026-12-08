@@ -1,6 +1,6 @@
 ---
 name: data-test
-description: Write, run and fix data tests of transforms, cards (questions, models, metrics), segments, measures and data actions via `mb test`, and run them together as suites via `mb test-suite`. Covers the body, partial updates, every refusal and its fix, run results and history, suites, how `mb ci run` treats a changed entity, and what differs per type. Load to test any of these, or to debug such a test — "test a transform", "fix a failing transform test", "test this question", "add a test to my model", "why does my card test fail", "add this test to the nightly suite", or anything `mb test …` or `mb test-suite …`.
+description: Write, run and fix data tests via `mb test` of transforms and, where the server tests them, of cards (questions, models, metrics), segments, measures and data actions; where the server has suites, run tests together via `mb test-suite`. Covers the body, partial updates, every refusal and its fix, run results, how `mb ci run` treats a changed entity, what differs per type, and, where the server has them, run history and suites. Load to test any of these, or to debug such a test — "test a transform", "fix a failing transform test", "test this question", "add a test to my model", "why does my card test fail", "add this test to the nightly suite", or anything `mb test …` or `mb test-suite …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -47,7 +47,7 @@ mb test get --id <type>-test:<id> --full --profile <n> --json        # --full fo
 mb test create --id <type>:<id> --file ./.scratch/test.json --profile <n> --json
 mb test update --id <type>-test:<id> --file ./.scratch/patch.json --profile <n> --json  # patches only the fields the body carries
 mb test delete --id <type>-test:<id> --yes --profile <n>
-mb test run --id <type>-test:<id> --profile <n> --json               # result on stdout; exits 1 unless it passes, and then adds an error envelope on stderr: parse stdout only
+mb test run --id <type>-test:<id> --profile <n> --json               # result on stdout; exits 1 unless it passes, with an error envelope on stderr. Over --max-bytes stdout is empty and stderr names the cap: raise it or narrow with --fields
 ```
 
 ## Body
@@ -101,13 +101,13 @@ mb test run --id <type>-test:<id> --profile <n> --json               # result on
 
 <!-- requires: dataTestFixedClock -->
 
-- **`now`** fixes the time the entity reads as the current time, for an entity built with the query builder. One whose query is written in SQL, or built on one, cannot take it (`now-on-native-sql`): drop `now`, or test an entity built with the query builder. To send a `get --full` body back, keep `now` too.
+- **`now`** fixes the time the entity reads as the current time when a run compiles it, so a relative date filter such as "last 30 days" selects the same fixture rows on every run. It is an ISO-8601 date-time with an offset (`"now": "2026-10-13T00:00:00Z"`) from `1970-01-01T00:00:01Z` to `2038-01-19T03:14:07Z`; `null` clears it. It reaches the entity's own query only: input and expectation SQL read the database's clock. An entity whose query is written in SQL, or built on one, cannot take it (`now-on-native-sql`): drop `now`, or test an entity built with the query builder.
 
 <!-- /requires -->
 
 - Create and update bodies are closed at every level, and name no entity: `--id` does.
 - **An update body may be partial.** It patches only the fields it carries and keeps the rest. `inputs` and `expectations` are each replaced whole, so to change one expectation, send every expectation the test keeps. `mb test update --id transform-test:34 --body '{"name":"one row per order, by id"}'` renames a test and keeps its fixtures.
-- To send a `get --full` body back, keep only `name`, `description`, `inputs` and `expectations`: `update` refuses the rest.
+- To send a `get --full` body back, keep only `name`, `description`, `now`, `inputs`, `expectations` and an action test's `parameters`: `update` refuses the rest.
 
 Derive the expected rows by hand from the fixtures, never from the entity's output.
 
@@ -208,6 +208,7 @@ A transform test runs the transform into a temp table and checks that output. On
 
 ## Every type but transforms
 
+- Where the entity has an output, expectation SQL names it `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name.
 - Listing tests of any type but transforms needs Data Studio access.
 - Running or editing the test of an archived entity is refused (`archived-subject`): unarchive the entity, or delete the test. `mb test list` leaves such a test out unless `--include-archived`.
 - A git-synced test is saved in a folder beside its entity's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`), so it travels with the entity.
@@ -224,10 +225,10 @@ A card test covers a question, model or metric, built with the query builder or 
 }
 ```
 
-- Expectation SQL names the card's output `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name.
 - **`inputs`** cover the tables of a question or model the card is built on, too.
-- An input of a table read through a foreign key, `rows` or `sql`, has every column of that table.
-- A card's result columns are named as the query names them: an MBQL count is `count`, a SQL alias is the alias. To read the names before writing an `equals` expectation, run the card once (`mb card query <id> --json`), and take only the names: it reads the real tables, not the fixtures. When a run fails, its `missing-rows` and `extra-rows` show how the output over the fixtures differs from the expected rows.
+- An input of a table read through a foreign key must have every column of that table: creation refuses a `rows` input that lacks one (`missing-input-columns`), and saves a `sql` input that lacks one, whose every run then fails (`query-failed`).
+- A card's result columns are named as the query names them: an MBQL count is `count`, a SQL alias is the alias. To read the names before writing an `equals` expectation, run the card once (`mb card query <id> --json`), and take only the names: it reads the real tables, not the fixtures.
+- When an `equals` expectation fails, its `missing-rows` and `extra-rows` show how the output over the fixtures differs from the expected rows: read them, not `mb card query`, to find the fault.
 - Running a card test needs read access to the card and permission to run its query, which for a card written in SQL includes native query access.
 
 <!-- /requires -->
@@ -248,7 +249,6 @@ A segment test checks which rows a segment keeps. Its output is the rows of the 
 }
 ```
 
-- Expectation SQL names the output `{{output}}`; any other `{{...}}` is refused (`unknown-placeholder`).
 - **`inputs`** cover the segment's table, and each table the filter reads through a foreign key.
 - A `rows` input of the segment's table declares the filter's columns, the foreign key columns it reads through, and any column an expectation reads. The output has only the declared columns.
 - A `sql` input of the segment's table returns every column of that table, and the output then has them all.
@@ -286,7 +286,6 @@ A measure test checks the value a measure computes. Its output is one row with o
 }
 ```
 
-- Expectation SQL names the output `{{output}}`; any other `{{...}}` is refused (`unknown-placeholder`).
 - The output has its one row whatever the input. Over an input with no row, a count or distinct count is 0, and a sum, `count-where` or `sum-where` is NULL. Over rows that all fail the condition of a `count-where` or `sum-where`, it is 0.
 - Pin the value with an `equals` on `result`. In `empty` SQL, compare with `IS DISTINCT FROM`: `WHERE result <> 12.5` returns no row for a NULL `result`, so the expectation passes.
 - A `rows` input of the measure's table must declare the columns the aggregation reads and the foreign key columns it reads through, or creation refuses it (`missing-input-columns`). An input of a table read through a foreign key must have every column of that table: creation refuses a `rows` input that lacks one (`missing-input-columns`), and saves a `sql` input that lacks one, whose every run then fails (`query-failed`).
@@ -333,7 +332,7 @@ An action test runs a query action's SQL on the fixtures and checks the tables i
 }
 ```
 
-- **`parameters`** holds the action's values, by parameter id or slug. One left out takes its default; if it has none and the SQL needs a value, the test is refused (`uncompilable-subject`): give the value here. A value for a hidden or unknown parameter is refused (`invalid-parameters`). To send a `get --full` body back, keep `parameters` too.
+- **`parameters`** holds the action's values, by parameter id or slug. One left out takes its default; if it has none and the SQL needs a value, the test is refused (`uncompilable-subject`): give the value here. A value for a hidden or unknown parameter is refused (`invalid-parameters`).
 - An action test takes no `now`: its SQL reads the real clock.
 - **`inputs`** cover every table the SQL reads or modifies, and declare the columns it writes as well as those it reads.
 - **`expectations`** are `empty` only, since there is no output to compare (`no-output`). Their SQL reads the modified tables, each under the schema and name its input gives, and takes no `{{...}}` (`unparseable-source`). A run's `tables` maps the inputs only.
