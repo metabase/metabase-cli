@@ -1,8 +1,9 @@
 import { ConfigError } from "@metabase/client/errors";
 
+import { NANO_ID_PATTERN } from "../nano-id";
+
 const SPECIAL_TOKENS: ReadonlySet<string> = new Set(["root", "trash"]);
 const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
-const NANO_ID_PATTERN = /^[A-Za-z0-9_-]{21}$/;
 
 const FORMAT_HINT = 'expected integer, "root", "trash", or 21-char entity id';
 

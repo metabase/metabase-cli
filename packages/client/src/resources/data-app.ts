@@ -10,12 +10,26 @@ import {
 } from "../domain/data-app";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
-import { explainer } from "../version/refusal";
+import { explainer, type ParameterRequirement } from "../version/refusal";
 
 const DATA_APPS_PATH = "/api/ee/apps";
 
 function appPath(slug: string): string {
   return `${DATA_APPS_PATH}/${encodeURIComponent(slug)}`;
+}
+
+export interface DataAppGenerateSchemaParams {
+  /** Entity IDs of the HTTP actions to type, an app's `allowed_actions`; the schema holds none when absent. */
+  "action-ids"?: readonly string[] | undefined;
+}
+
+// A server without HTTP actions drops `action-ids` unread, or answers a 400 naming it. An empty list
+// sends no parameter, so it needs nothing.
+function schemaActionFeatures(params: DataAppGenerateSchemaParams = {}): ParameterRequirement[] {
+  const actionIds = params["action-ids"];
+  return actionIds === undefined || actionIds.length === 0
+    ? []
+    : [{ feature: "dataAppHttpActions", fields: ["action-ids"] }];
 }
 
 export function dataAppResource(transport: Transport) {
@@ -60,10 +74,23 @@ export function dataAppResource(transport: Transport) {
     return response.text();
   }
 
-  /** An app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics. */
-  async function generateSchema(options: RequestOptions = {}): Promise<DataAppGeneratedFiles> {
+  /**
+   * An app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, the
+   * Library's metrics, and the parameters and result of the HTTP actions `action-ids` names. An ID that names no
+   * unarchived HTTP action is skipped. A server without HTTP actions drops `action-ids` unread, so naming any is
+   * refused there before the wire.
+   */
+  async function generateSchema(
+    params: DataAppGenerateSchemaParams = {},
+    options: RequestOptions = {},
+  ): Promise<DataAppGeneratedFiles> {
+    await transport.requireFeatures(
+      schemaActionFeatures(params).map(({ feature }) => feature),
+      options,
+    );
     return transport.requestParsed(DataAppGeneratedFiles, `${DATA_APPS_PATH}/generate/schema`, {
       ...options,
+      query: { "action-ids": params["action-ids"] },
     });
   }
 
@@ -96,7 +123,7 @@ export function dataAppResource(transport: Transport) {
     get: explain("get", get),
     update: explain("update", update),
     getBundle: explain("getBundle", getBundle),
-    generateSchema: explain("generateSchema", generateSchema),
+    generateSchema: explain("generateSchema", generateSchema, schemaActionFeatures),
     generateQueries: explain("generateQueries", generateQueries),
     generateActions: explain("generateActions", generateActions),
   };

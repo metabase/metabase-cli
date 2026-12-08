@@ -71,6 +71,17 @@ function itemBody<T>(item: T, view: ResourceView<T>, opts: RenderOptions): strin
   return renderItemBody(item, view, projected, opts) + "\n";
 }
 
+// What `item` prints as under `opts`, measured, so a command can shorten parts of it to fit
+// --max-bytes before it renders.
+export function itemBytes<T>(item: T, view: ResourceView<T>, opts: RenderOptions): number {
+  return Buffer.byteLength(itemBody(item, view, opts), "utf8");
+}
+
+/** Whether a summary prints the item itself, as `--json`, `--fields` and `--full` ask, not its text. */
+export function rendersItem(opts: RenderOptions): boolean {
+  return opts.format === "json" || opts.fields !== undefined || opts.full;
+}
+
 // Default text/human view prints `summaryText` — a bare scalar for single-value lookups
 // (setting get, git-sync is-dirty) so the result composes in a shell
 // (`URL=$(mb … --format text)`), or an action-confirmation sentence for mutations
@@ -122,7 +133,7 @@ function summaryBody<T>(
   summaryText: string | (() => string),
   opts: RenderOptions,
 ): string {
-  if (opts.format === "json" || opts.fields !== undefined || opts.full) {
+  if (rendersItem(opts)) {
     return itemBody(item, view, opts);
   }
   return (typeof summaryText === "function" ? summaryText() : summaryText) + "\n";

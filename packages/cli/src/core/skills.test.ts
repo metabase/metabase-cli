@@ -6,7 +6,7 @@ import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ConfigError, ValidationError } from "@metabase/client/errors";
-import { FEATURE_NAMES } from "@metabase/client/version/features";
+import { FEATURE_NAMES, FEATURE_RULES } from "@metabase/client/version/features";
 import type { ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 import { ENV_SKILLS_DIR } from "./env";
@@ -688,6 +688,7 @@ describe("the shipped skills", () => {
       "data-app-testing": ["dataApps"],
       "data-app-ui": ["dataApps"],
       "git-sync": ["remoteSync"],
+      "http-action": ["dataAppHttpActions"],
       transform: ["transforms"],
       "transform-test-plan": ["transformTests"],
     });
@@ -711,6 +712,7 @@ describe("the shipped skills", () => {
       "data-workflow",
       "document",
       "git-sync",
+      "http-action",
       "mbql",
       "metabase-cli",
       "metadata",
@@ -721,6 +723,252 @@ describe("the shipped skills", () => {
       "visualization",
     ]);
     expect(withMarkersLeft).toEqual([]);
+  });
+});
+
+// The first server with HTTP actions, and the one before it, both with data apps.
+const WITH_HTTP_ACTIONS = profileAt(FEATURE_RULES.dataAppHttpActions.since, { "data-apps": true });
+const WITHOUT_HTTP_ACTIONS = profileAt(FEATURE_RULES.dataAppHttpActions.since - 1, {
+  "data-apps": true,
+});
+
+function skillBody(name: string, profile: ServerProfile): string {
+  return readSkillContent(findSkillByName(loadAllSkills(), name), { includeExtras: true, profile })
+    .body;
+}
+
+function expectOnlyWithHttpActions(name: string, texts: readonly string[]): void {
+  const withHttpActions = skillBody(name, WITH_HTTP_ACTIONS);
+  const without = skillBody(name, WITHOUT_HTTP_ACTIONS);
+  for (const text of texts) {
+    expect(withHttpActions).toContain(text);
+    expect(without).not.toContain(text);
+  }
+}
+
+describe("the data-app-actions skill's HTTP actions section", () => {
+  const body = () => skillBody("data-app-actions", WITH_HTTP_ACTIONS);
+
+  it("teaches canExecute, the fallback question and no-access only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-app-actions", [
+      "canExecute",
+      "what a viewer who can't run it should see",
+      "no-access",
+      "action-missing",
+      "mockDataAppActionNoAccess",
+      "collections/data_actions/",
+    ]);
+    expect(body()).not.toContain("http-actions/");
+  });
+
+  it("teaches the read hooks, failure_when and the GraphQL failure default only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-app-actions", [
+      "useActionQuery",
+      "useActionInfiniteQuery",
+      "fetchAllPages",
+      "not-cacheable",
+      "failure_when",
+      "A GraphQL action fails",
+    ]);
+    expect(skillBody("data-app-actions", WITHOUT_HTTP_ACTIONS)).not.toContain("GraphQL");
+  });
+
+  it("leaves writing an HTTP action's request and response to the action file", () => {
+    for (const text of ["type: graphql", "absent: true", "\\{{"]) {
+      expect(body()).not.toContain(text);
+    }
+  });
+
+  it("says a changed action reaches the app after a second import only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-app-actions", ["takes two imports"]);
+  });
+
+  it("says when fetchAllPages reads a failed page again and when its list is whole, only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-app-actions", [
+      "until the app calls `fetchNextPage()` or the reader mounts again",
+      "whole only when `hasNextPage` is `false`",
+    ]);
+  });
+
+  it("names the Linear templates, their paging fields and filters only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-app-actions", [
+      "linear/list_issues",
+      "has_next_page",
+      "end_cursor",
+      "project_status_type",
+    ]);
+  });
+
+  it("points at mb http-action test for a failure's raw response only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-app-actions", ["mb http-action test <entity_id>"]);
+  });
+
+  it("keeps a cached result per viewer when the request names the viewer, as the server does", () => {
+    expect(body()).toContain(
+      "unless the action's request names the viewer (`{{user.*}}`) or signs their identity",
+    );
+    expect(body()).not.toContain("Otherwise viewers share one entry");
+  });
+
+  it("leaves a host the instance doesn't allow to the instance", () => {
+    expect(body()).toContain(
+      "`not-configured`, `host-not-allowed`, `not-allowed` and `no-access` are the instance's to fix",
+    );
+  });
+});
+
+describe("the http-action skill", () => {
+  const content = () =>
+    readSkillContent(findSkillByName(loadAllSkills(), "http-action"), {
+      includeExtras: true,
+      profile: WITH_HTTP_ACTIONS,
+    });
+
+  it("has the agent run each test with mb, the Test tab left as the user's alternative", () => {
+    const { body } = content();
+
+    for (const text of [
+      "mb http-action test --file collections/data_actions/<folder>/<name>.yaml",
+      "mb http-action test <entity_id>",
+      "Test tab",
+    ]) {
+      expect(body).toContain(text);
+    }
+    expect(body).not.toContain("No `mb` command runs one");
+  });
+
+  it("has the agent put -- before an entity ID that starts with -, which a command reads as a flag", () => {
+    expect(content().body).toContain("An ID can start with `-`: put `--` before it");
+  });
+
+  it("has the agent rewrite each file it writes as Metabase writes it, once its folder is imported", () => {
+    const { body } = content();
+
+    expect(body).toContain("Then run `mb http-action generate <file>` from the repository's root.");
+    expect(body).toContain(
+      "Write the action, and run `mb http-action generate` on the action's file until it passes.",
+    );
+    expect(body).toContain("isn't on this instance yet");
+  });
+
+  it("imports a new folder alone, as Metabase writes it, so no import finds the instance changed", () => {
+    const { body } = content();
+
+    expect(body).toContain(
+      [
+        "name: Post support message",
+        "entity_id: Hq3vN8sLk2WpZ6tRm9YcB",
+        "slug: post_support_message",
+        "namespace: data-actions",
+        "serdes/meta:",
+        "- model: Collection",
+      ].join("\n"),
+    );
+    expect(body).toContain("write its file and import it alone first");
+    expect(body).toContain("export them and pull");
+    expect(body).not.toContain("if it rewrote the file, commit, push and import again");
+  });
+
+  it("puts each action in Data actions, at its root or in a folder, never in the old http-actions folder", () => {
+    const { body, description } = content();
+
+    expect(body).toContain("collections/data_actions/<folder>.yaml");
+    expect(body).toContain("collections/data_actions/<folder>/<name in lowercase>.yaml");
+    expect(body).toContain("collections/data_actions/<name in lowercase>.yaml");
+    expect(body).toContain("namespace: data-actions");
+    expect(`${description}\n${body}`).not.toContain("http-actions/");
+  });
+
+  it("has the agent ask how to group the actions before writing any, a folder each being one choice", () => {
+    const { body, description } = content();
+
+    expect(body).toContain("ask the user how to group the actions");
+    expect(body).toContain("**Each action in a folder of its own**");
+    expect(body).toContain("Never choose the grouping yourself");
+    expect(`${description}\n${body}`).not.toContain("folder of its own, so that");
+    expect(description).not.toContain("in a Data actions folder of its own");
+  });
+
+  it("has the agent ask who runs the action and tell the user to grant it on every instance", () => {
+    const { body } = content();
+
+    for (const text of [
+      "## Who can run it",
+      "Change permissions",
+      "every instance the app runs on",
+    ]) {
+      expect(body).toContain(text);
+    }
+  });
+
+  it("keeps apps that list a deleted action as they are", () => {
+    const { body } = content();
+
+    expect(body).toContain("The apps that list it keep opening");
+    expect(body).not.toContain("shows an error instead of opening");
+  });
+
+  it("says what a test prints over --max-bytes, and names no rate limit the service can change", () => {
+    const { body } = content();
+
+    expect(body).toContain("cuts the response body, then the result, to a prefix marked `cut`");
+    expect(
+      content().references.find(({ path }) => path.endsWith("paged-reads.md"))?.content,
+    ).toContain("rate-limit headers, which a test shows");
+    expect(body).not.toContain("requests an hour");
+  });
+
+  it("keeps the import messages in a reference that the body points to", () => {
+    const { body, references } = content();
+    const message = "`A GET request can't have a body.`";
+
+    expect(references.map((file) => file.path)).toEqual([
+      "references/import-errors.md",
+      "references/paged-reads.md",
+    ]);
+    expect(references[0]?.content).toContain(message);
+    expect(body).toContain("`references/import-errors.md`");
+    expect(body).not.toContain(message);
+  });
+
+  it("names the enterprise source files the import messages come from", () => {
+    const errors = content().references[0]?.content;
+
+    for (const path of [
+      "enterprise/backend/src/metabase_enterprise/",
+      "`http_actions/definition.clj`",
+      "`http_request/render.clj`",
+    ]) {
+      expect(errors).toContain(path);
+    }
+    expect(errors).not.toContain("src/metabase/actions/http.clj");
+  });
+});
+
+describe("the data-app-testing skill", () => {
+  it("teaches one shared load for paged HTTP-action reads only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-app-testing", ['test.describe.configure({ mode: "serial" });']);
+  });
+});
+
+describe("the core skill", () => {
+  it("lists the http-action skill only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("core", ["**`http-action`**"]);
+  });
+});
+
+describe("the data-action skill", () => {
+  it("has the agent read a collection's HTTP actions before archiving it, only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-action", [
+      "stops them in every app that lists them",
+      "mb collection items <id>",
+    ]);
+  });
+});
+
+describe("the data-app skill", () => {
+  it("says what an app's HTTP actions need on another instance, only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-app", ["secrets, variables and who can run them don't"]);
   });
 });
 

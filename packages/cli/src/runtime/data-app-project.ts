@@ -1,6 +1,6 @@
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import type { Stats } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { z } from "zod";
 
@@ -8,11 +8,12 @@ import {
   DataAppActionDefinition,
   type DataAppGeneratedFile,
 } from "@metabase/client/domain/data-app";
+import type { HttpActionFile } from "@metabase/client/domain/http-action";
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
 import { runProcess } from "./process";
-import { parseYamlResult } from "./yaml";
+import { parseYaml, parseYamlResult } from "./yaml";
 
 const PackageManifest = z.object({}).loose();
 
@@ -179,6 +180,19 @@ export async function readDataAppCollectionEntityId(slug: string): Promise<strin
   return collection;
 }
 
+const DataAppAllowedActions = z.object({ allowed_actions: z.array(z.string()).optional() }).loose();
+
+export function parseDataAppAllowedActions(text: string, source: string): string[] {
+  const manifest = parseYaml(text, DataAppAllowedActions, { source });
+  return manifest.allowed_actions === undefined ? [] : manifest.allowed_actions;
+}
+
+/** The entity IDs of the HTTP actions the app's `data_app.yaml` allows, sorted as the file lists them. */
+export async function readDataAppAllowedActions(slug: string): Promise<string[]> {
+  const path = join(dataAppDir(slug), "data_app.yaml");
+  return parseDataAppAllowedActions(await readFile(path, "utf8"), path);
+}
+
 /** The model of the content a generated collection file holds. */
 export type DataAppContentModel = "Card" | "Action";
 
@@ -251,4 +265,68 @@ export function loadDataAppActions(
   slug: string,
 ): Promise<z.infer<typeof DataAppActionDefinitions>> {
   return loadDefinitions(slug, "./src/metabase.actions.ts", DataAppActionDefinitions);
+}
+
+interface HttpActionFileReplacement {
+  root: string;
+  source: string;
+  file: HttpActionFile;
+}
+
+const ActionFileEntityId = z.object({ entity_id: z.string() }).loose();
+
+function actionEntityId(text: string, source: string): string {
+  return parseYaml(text, ActionFileEntityId, { source }).entity_id;
+}
+
+async function fileIdentity(path: string): Promise<string | null> {
+  try {
+    const { dev, ino } = await stat(path, { bigint: true });
+    return `${dev}:${ino}`;
+  } catch (error) {
+    if (isFileNotFoundError(error)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Writes `file` at its path under `root`, the synced repository's root, in place of the action file
+ * at `source`, which goes when Metabase names the file differently. Refuses a `source` outside
+ * `root`, and to replace a file that holds another action.
+ */
+export async function replaceHttpActionFile({
+  root,
+  source,
+  file,
+}: HttpActionFileReplacement): Promise<void> {
+  const from = resolve(root, source);
+  const fromRoot = relative(root, from);
+  if (fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)) {
+    throw new ConfigError(
+      `${source} is outside ${root}: run this from the root of the synced repository`,
+    );
+  }
+  const target = resolve(root, file.path);
+  const [sourceId, targetId] = await Promise.all([fileIdentity(from), fileIdentity(target)]);
+  // On a disk that ignores case, a name that differs only in case is the same file: writing the new
+  // path and removing the old one would remove what was just written.
+  if (targetId !== null && targetId === sourceId) {
+    await writeFile(from, file.contents, "utf8");
+    if (from !== target) {
+      await rename(from, target);
+    }
+    return;
+  }
+  if (targetId !== null) {
+    const theirs = actionEntityId(await readFile(target, "utf8"), file.path);
+    if (theirs !== actionEntityId(file.contents, file.path)) {
+      throw new ConfigError(
+        `${file.path} holds another action (entity ID ${theirs}): rename this action, or remove that file if its action is gone`,
+      );
+    }
+  }
+  await writeProjectFile(target, file.contents);
+  await rm(from);
 }

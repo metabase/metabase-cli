@@ -54,6 +54,22 @@ const SERVER = createServerProfile({
   tokenFeatures: { "data-apps": true },
 });
 
+const HTTP_ACTIONS_SERVER = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { "data-apps": true },
+});
+
+const SERVER_BEFORE_HTTP_ACTIONS = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { "data-apps": true },
+});
+
 const UNLICENSED_SERVER = createServerProfile({
   edition: "ee",
   version: { kind: "release", tag: "v1.65.0", major: 65, patch: 0 },
@@ -186,6 +202,58 @@ describe("data app resource wire requests", () => {
         headers: JSON_REQUEST_HEADERS,
         body: JSON.stringify(body),
       },
+    ]);
+  });
+
+  it("asks for the schema of the whole Library when no actions are named", async () => {
+    const files = [{ path: "metabase.schema.ts", contents: "export {};\n" }];
+    const { mb, capture } = clientOver([jsonResponse(files)]);
+
+    const result = await mb.dataApp.generateSchema();
+
+    expect(result).toEqual(files);
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/ee/apps/generate/schema",
+    ]);
+  });
+
+  it("sends the allowed actions' entity IDs as repeated action-ids", async () => {
+    const { mb, capture } = clientOver(
+      [probeResponse(HTTP_ACTIONS_SERVER), jsonResponse([])],
+      HTTP_ACTIONS_SERVER,
+    );
+
+    await mb.dataApp.generateSchema({
+      "action-ids": ["AAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBBB"],
+    });
+
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+      "https://mb.example.com/metabase/api/ee/apps/generate/schema?action-ids=AAAAAAAAAAAAAAAAAAAAA&action-ids=BBBBBBBBBBBBBBBBBBBBB",
+    ]);
+  });
+
+  it("sends an empty action-ids as none, also to a server without HTTP actions", async () => {
+    const { mb, capture } = clientOver([jsonResponse([])]);
+
+    await mb.dataApp.generateSchema({ "action-ids": [] });
+
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/ee/apps/generate/schema",
+    ]);
+  });
+
+  it("refuses naming actions on a server without HTTP actions, before the schema request", async () => {
+    const { mb, capture } = clientOver([probeResponse(SERVER_BEFORE_HTTP_ACTIONS)]);
+
+    const error = await thrownBy(() =>
+      mb.dataApp.generateSchema({ "action-ids": ["AAAAAAAAAAAAAAAAAAAAA"] }),
+    );
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail.feature).toBe("dataAppHttpActions");
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      `https://mb.example.com/metabase${PROBE_PATH}`,
     ]);
   });
 

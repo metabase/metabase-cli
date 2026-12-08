@@ -1261,7 +1261,7 @@ TAG=$(mb data-app sdk-version --format text) && npm install "@metabase/embedding
 
 ### `mb data-app generate-schema <slug>`
 
-Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs.
+Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, the Library's metrics, by this instance's IDs, and the parameters and result of the HTTP actions the app's `data_app.yaml` lists in `allowed_actions`.
 
 ```sh
 mb data-app generate-schema sales-overview
@@ -1313,6 +1313,34 @@ Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entityI
 mb nano-id
 mb nano-id --count 5 --json
 ```
+
+## HTTP actions
+
+An HTTP action calls an outside service for a data app. Its file lives in the Data actions collections of the synced repository: `collections/data_actions/<folder>/<name>.yaml` in a folder, whose `entity_id` is its `collection_id`, or `collections/data_actions/<name>.yaml` at the root, without a `collection_id`. It reaches Metabase through an import of the repository. An app runs only the actions its `data_app.yaml` lists in `allowed_actions`, for a viewer one of whose groups can view the action's folder, or the Data actions root for an action there. HTTP actions need Metabase v67 and the `data-apps` premium feature. The `http-action` skill covers writing one.
+
+### `mb http-action generate <file>`
+
+Rewrite an action file as Metabase writes it, from the root of the synced repository. Metabase reads the file as a pull would, checks it as a save does, and answers the text an export writes for it and its path, in the directory of its Data actions folder. The folder must be on the instance, so a new folder's file is imported first. The file is rewritten with that text at that path, and the given file is removed when Metabase names it differently; a file already at that path that holds another action is left alone, and the command fails. Metabase's key order and layout replace the file's own, and its comments go. A file written this way reads as unchanged once the repository is imported, so the next push leaves it alone and a later edit to it in git isn't a conflict. A key Metabase doesn't know, a file without an `entity_id`, and anything a save refuses fail with the server's message, and the file stays as it is. Nothing changes in Metabase until the repository is imported. Admins only.
+
+```sh
+mb http-action generate collections/data_actions/discounts/request_discount.yaml
+```
+
+### `mb http-action test [<id-or-entity-id>]`
+
+Run an HTTP action once and print the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. `--json` adds the request and response bodies. Over `--max-bytes`, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{"cut": {"reason": "max_bytes", "bytes": <whole size>, "remedy": ...}, "head": <prefix>}`; a part no longer than that stays whole, and `--max-bytes 0` prints all of it. Give a saved action's id or entity ID, or `--file` with a local action file to test it as a draft before an import: the file's `type` and its `http_action` or `http_action_provider` map are sent, and the rest is ignored. Every run calls the service and counts against its quota, since a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked. Admins only. A run whose request failed exits `1`.
+
+```sh
+mb http-action test 12 --params '{"first": 5}'
+mb http-action test --params '{"first": 5}' -- -mJAo3dF7QOuWqYl7gmXW
+mb http-action test --file collections/data_actions/linear/linear_projects.yaml --params-file params.json --json
+```
+
+| Flag                   | Description                                                        |
+| ---------------------- | ------------------------------------------------------------------ |
+| `--file <path>`        | A local action file to test as a draft, instead of a saved action. |
+| `--params <json>`      | Parameter values, a JSON object keyed by parameter slug.           |
+| `--params-file <path>` | Read the parameter values from a JSON file (`-` for stdin).        |
 
 ## API keys
 
