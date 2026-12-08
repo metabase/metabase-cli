@@ -7,7 +7,7 @@ requires: [dataAppHttpActions]
 
 # HTTP actions
 
-An **HTTP action** is a call to an outside service that Metabase sends for a data app: post a Slack message, read a page of Linear projects, call the company's own API. Metabase holds the URL, the credentials and the request. The app sends parameters and gets back only the fields the action declares.
+An **HTTP action** (Metabase 67 and later) is a call to an outside service that Metabase sends for a data app: post a Slack message, read a page of Linear projects, call the company's own API. Metabase holds the URL, the credentials and the request. The app sends parameters and gets back only the fields the action declares.
 
 An action is content of the instance: a YAML file in the synced repository, imported with `mb git-sync import`. Using an action in an app's code is separate work: use skill discovery. Pass `--profile <name>` to every `mb` command.
 

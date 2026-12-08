@@ -119,7 +119,7 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 
 <!-- requires: dataAppHttpActions -->
 
-An **HTTP action** calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions are defined in the instance, by an admin in Data Studio or as YAML files under `collections/data_actions/` in the synced repository, never in the app: there is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. An action runs only when the app lists it, and only for a viewer one of whose groups can read the action's folder in Data actions.
+An **HTTP action** (Metabase 67 and later) calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions are defined in the instance, by an admin in Data Studio or as YAML files under `collections/data_actions/` in the synced repository, never in the app: there is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. An action runs only when the app lists it, and only for a viewer one of whose groups can read the action's folder in Data actions.
 
 **Use one.**
 
