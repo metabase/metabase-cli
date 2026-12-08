@@ -34,7 +34,7 @@ export default defineMetabaseCommand({
     ...listFlags,
     ...profileFlag,
     ...connectionFlags,
-    id: { type: "string", description: "Only the tests of this entity, such as card:12" },
+    id: { type: "string", description: "Only the tests of this entity, such as transform:5" },
     type: {
       type: "string",
       description: `Only tests of this type: ${DATA_TEST_TYPES.join(", ")}`,

@@ -15,7 +15,7 @@ export default defineMetabaseCommand({
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
-    id: { type: "string", description: "The test, such as card-test:34", required: true },
+    id: { type: "string", description: "The test, such as transform-test:7", required: true },
   },
   outputSchema: AnyTest,
   examples: ["mb test get --id transform-test:7", "mb test get --id card-test:34 --full --json"],

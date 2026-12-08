@@ -13,14 +13,14 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "run", description: "Run a data test" },
   details:
-    'The run is one synchronous request, so --timeout bounds the whole of it. The result goes to stdout. A test that does not pass exits 1 and also writes a one-line error to stderr, a `{"ok":false,...}` envelope in JSON output.',
+    'The run is one synchronous request, so --timeout bounds the whole of it. The result goes to stdout. A test that does not pass exits 1 and also writes an error to stderr, a `{"ok":false,...}` envelope in JSON output.',
   requires: ["dataTest.run"],
   args: {
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
     ...requestTimeoutFlag,
-    id: { type: "string", description: "The test, such as card-test:34", required: true },
+    id: { type: "string", description: "The test, such as transform-test:7", required: true },
   },
   outputSchema: DataTestRunResult,
   examples: [

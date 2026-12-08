@@ -13,7 +13,7 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     yes: { type: "boolean", description: "Skip confirmation", default: false },
-    id: { type: "string", description: "The test, such as card-test:34", required: true },
+    id: { type: "string", description: "The test, such as transform-test:7", required: true },
   },
   outputSchema: DeleteResult,
   examples: ["mb test delete --id transform-test:7 --yes", "mb test delete --id card-test:34"],

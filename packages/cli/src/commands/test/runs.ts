@@ -34,7 +34,7 @@ export default defineMetabaseCommand({
     ...listFlagsWithDefaultLimit(DEFAULT_RUN_LIMIT),
     ...profileFlag,
     ...connectionFlags,
-    id: { type: "string", description: "Only the runs of this test, such as card-test:34" },
+    id: { type: "string", description: "Only the runs of this test, such as transform-test:7" },
     type: {
       type: "string",
       description: `The runs of every test of this type: ${DATA_TEST_TYPES.join(", ")}`,

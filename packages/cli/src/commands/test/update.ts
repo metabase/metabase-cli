@@ -19,7 +19,7 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     ...bodyInputFlags,
-    id: { type: "string", description: "The test, such as card-test:34", required: true },
+    id: { type: "string", description: "The test, such as transform-test:7", required: true },
   },
   inputSchema: TestPatch,
   outputSchema: AnyTest,
