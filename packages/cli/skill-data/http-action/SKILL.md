@@ -20,7 +20,7 @@ An action is content of the instance: a YAML file in the synced repository, impo
 
 ## The file
 
-Ask the user how to group the actions first (_Who can run it_). Write each new folder's file, `collections/data_actions/<folder>.yaml`, exactly as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces:
+Write each new folder's file, `collections/data_actions/<folder>.yaml`, exactly as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces:
 
 ```
 name: Post support message
@@ -46,7 +46,7 @@ serdes/meta:
   - model: Action
 ```
 
-- Each `entity_id` comes from `mb nano-id`, never invented. Keep the action's when editing: apps list the action by it.
+- Each `entity_id` comes from `mb nano-id`, never invented. Keep the action's when editing: apps list the action by it. An ID can start with `-`: put `--` before it where a command takes it as an argument.
 - `name` starts with a letter and holds only letters, digits and underscores. It is unique on the instance, ignoring case, and is the action's key in each app's generated schema: write it in camelCase.
 - `type` is `http_action` or `http_action_provider`, and the file holds only the map of that name.
 - `collection_id` is the folder's `entity_id`, none at the root. No `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`: Metabase computes the parameters from the definition.
@@ -217,7 +217,7 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 ## Write, import, hand over
 
 1. Look under `collections/data_actions/` for an action that already makes the call: `grep -rl "type: http_action" collections/data_actions`.
-2. Ask how to group the actions (_Who can run it_). Mint the IDs with `mb nano-id` (_The file_). For a new folder, write its file and import it alone first (steps 5 and 6): `generate` needs the folder on the instance.
+2. Ask how to group the actions (_Who can run it_). Mint the IDs with `mb nano-id` (_The file_). For a new folder, write its file and import it alone first (steps 5 and 6).
 3. Write the action, and run `mb http-action generate` on the action's file until it passes.
 4. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file collections/data_actions/<folder>/<name>.yaml --params '<json>' --profile <name>`: it calls the service, so it needs its secrets (step 8), and a write writes (step 9).
 5. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
@@ -230,7 +230,7 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 
    Never set a secret or env value yourself, and never ask for a secret in the chat.
 
-9. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>` (`--` before an ID starting with `-`), or the user runs its Test tab. An app gets only the error's code and one message (`errors[0].message` for GraphQL); a test shows the whole failure, secrets masked: the request sent, the response's status and headers (Linear's `X-Complexity`) and what the app gets; `--json` adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call. A test always calls the service, cache or not: test a write only when the user agrees, with values they chose.
+9. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>`, or the user runs its Test tab. An app gets only the error's code and one message (`errors[0].message` for GraphQL); a test shows the whole failure, secrets masked: the request sent, the response's status and headers (Linear's `X-Complexity`) and what the app gets; `--json` adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call. A test always calls the service, cache or not: test a write only when the user agrees, with values they chose.
 10. Have the user grant read on each new folder (_Who can run it_).
 11. For each app that calls it, add its `entity_id` to `allowed_actions` in `data_apps/<slug>/data_app.yaml`, one per line, sorted in byte order (as `LC_ALL=C sort` sorts), then commit, push and import:
 

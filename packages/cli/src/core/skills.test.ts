@@ -6,7 +6,7 @@ import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ConfigError, ValidationError } from "@metabase/client/errors";
-import { FEATURE_NAMES } from "@metabase/client/version/features";
+import { FEATURE_NAMES, FEATURE_RULES } from "@metabase/client/version/features";
 import type { ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 import { ENV_SKILLS_DIR } from "./env";
@@ -726,107 +726,94 @@ describe("the shipped skills", () => {
   });
 });
 
+// The first server with HTTP actions, and the one before it, both with data apps.
+const WITH_HTTP_ACTIONS = profileAt(FEATURE_RULES.dataAppHttpActions.since, { "data-apps": true });
+const WITHOUT_HTTP_ACTIONS = profileAt(FEATURE_RULES.dataAppHttpActions.since - 1, {
+  "data-apps": true,
+});
+
+function skillBody(name: string, profile: ServerProfile): string {
+  return readSkillContent(findSkillByName(loadAllSkills(), name), { includeExtras: true, profile })
+    .body;
+}
+
+function expectOnlyWithHttpActions(name: string, texts: readonly string[]): void {
+  const withHttpActions = skillBody(name, WITH_HTTP_ACTIONS);
+  const without = skillBody(name, WITHOUT_HTTP_ACTIONS);
+  for (const text of texts) {
+    expect(withHttpActions).toContain(text);
+    expect(without).not.toContain(text);
+  }
+}
+
 describe("the data-app-actions skill's HTTP actions section", () => {
-  const body = (profile: ServerProfile) => {
-    const skill = findSkillByName(loadAllSkills(), "data-app-actions");
-    return readSkillContent(skill, { includeExtras: true, profile }).body;
-  };
+  const body = () => skillBody("data-app-actions", WITH_HTTP_ACTIONS);
 
   it("teaches canExecute, the fallback question and no-access only where HTTP actions exist", () => {
-    const texts = [
+    expectOnlyWithHttpActions("data-app-actions", [
       "canExecute",
       "what a viewer who can't run it should see",
       "no-access",
       "action-missing",
       "mockDataAppActionNoAccess",
       "collections/data_actions/",
-    ];
-    const withHttpActions = body(profileAt(66, { "data-apps": true }));
-    for (const text of texts) {
-      expect(withHttpActions).toContain(text);
-    }
-    expect(withHttpActions).not.toContain("http-actions/");
-    const without = body(profileAt(65, { "data-apps": true }));
-    for (const text of texts) {
-      expect(without).not.toContain(text);
-    }
+    ]);
+    expect(body()).not.toContain("http-actions/");
   });
 
   it("teaches the read hooks, failure_when and the GraphQL failure default only where HTTP actions exist", () => {
-    const withHttpActions = body(profileAt(66, { "data-apps": true }));
-    for (const text of [
+    expectOnlyWithHttpActions("data-app-actions", [
       "useActionQuery",
       "useActionInfiniteQuery",
       "fetchAllPages",
       "not-cacheable",
       "failure_when",
       "A GraphQL action fails",
-    ]) {
-      expect(withHttpActions).toContain(text);
-    }
-    const without = body(profileAt(65, { "data-apps": true }));
-    for (const text of [
-      "useActionQuery",
-      "useActionInfiniteQuery",
-      "fetchAllPages",
-      "failure_when",
-      "GraphQL",
-    ]) {
-      expect(without).not.toContain(text);
-    }
+    ]);
+    expect(skillBody("data-app-actions", WITHOUT_HTTP_ACTIONS)).not.toContain("GraphQL");
   });
 
   it("leaves writing an HTTP action's request and response to the action file", () => {
-    const withHttpActions = body(profileAt(66, { "data-apps": true }));
     for (const text of ["type: graphql", "absent: true", "\\{{"]) {
-      expect(withHttpActions).not.toContain(text);
+      expect(body()).not.toContain(text);
     }
   });
 
   it("says a changed action reaches the app after a second import only where HTTP actions exist", () => {
-    const twoImports = "takes two imports";
-
-    expect(body(profileAt(66, { "data-apps": true }))).toContain(twoImports);
-    expect(body(profileAt(65, { "data-apps": true }))).not.toContain(twoImports);
+    expectOnlyWithHttpActions("data-app-actions", ["takes two imports"]);
   });
 
   it("says when fetchAllPages reads a failed page again and when its list is whole, only where HTTP actions exist", () => {
-    const texts = [
+    expectOnlyWithHttpActions("data-app-actions", [
       "until the app calls `fetchNextPage()` or the reader mounts again",
       "whole only when `hasNextPage` is `false`",
-    ];
-    const withHttpActions = body(profileAt(66, { "data-apps": true }));
-    for (const text of texts) {
-      expect(withHttpActions).toContain(text);
-    }
-    const without = body(profileAt(65, { "data-apps": true }));
-    for (const text of texts) {
-      expect(without).not.toContain(text);
-    }
+    ]);
   });
 
   it("names the Linear templates, their paging fields and filters only where HTTP actions exist", () => {
-    const linearTexts = [
+    expectOnlyWithHttpActions("data-app-actions", [
       "linear/list_issues",
       "has_next_page",
       "end_cursor",
       "project_status_type",
-    ];
-    const withHttpActions = body(profileAt(66, { "data-apps": true }));
-    for (const text of linearTexts) {
-      expect(withHttpActions).toContain(text);
-    }
-    const without = body(profileAt(65, { "data-apps": true }));
-    for (const text of linearTexts) {
-      expect(without).not.toContain(text);
-    }
+    ]);
   });
 
   it("points at mb http-action test for a failure's raw response only where HTTP actions exist", () => {
-    const command = "mb http-action test <entity_id>";
+    expectOnlyWithHttpActions("data-app-actions", ["mb http-action test <entity_id>"]);
+  });
 
-    expect(body(profileAt(66, { "data-apps": true }))).toContain(command);
-    expect(body(profileAt(65, { "data-apps": true }))).not.toContain(command);
+  it("keeps a cached result per viewer when the request names the viewer, as the server does", () => {
+    expect(body()).toContain(
+      "unless the action's request names the viewer (`{{user.*}}`) or signs their identity",
+    );
+    expect(body()).not.toContain("Otherwise viewers share one entry");
+  });
+
+  it("leaves a host the instance doesn't allow to the instance", () => {
+    expect(body()).toContain(
+      "`not-configured`, `host-not-allowed`, `not-allowed` and `no-access` are the instance's to fix",
+    );
   });
 });
 
@@ -834,7 +821,7 @@ describe("the http-action skill", () => {
   const content = () =>
     readSkillContent(findSkillByName(loadAllSkills(), "http-action"), {
       includeExtras: true,
-      profile: profileAt(66, { "data-apps": true }),
+      profile: WITH_HTTP_ACTIONS,
     });
 
   it("has the agent run each test with mb, the Test tab left as the user's alternative", () => {
@@ -848,6 +835,10 @@ describe("the http-action skill", () => {
       expect(body).toContain(text);
     }
     expect(body).not.toContain("No `mb` command runs one");
+  });
+
+  it("has the agent put -- before an entity ID that starts with -, which a command reads as a flag", () => {
+    expect(content().body).toContain("An ID can start with `-`: put `--` before it");
   });
 
   it("has the agent rewrite each file it writes as Metabase writes it, once its folder is imported", () => {
@@ -939,28 +930,45 @@ describe("the http-action skill", () => {
     expect(body).toContain("`references/import-errors.md`");
     expect(body).not.toContain(message);
   });
+
+  it("names the enterprise source files the import messages come from", () => {
+    const errors = content().references[0]?.content;
+
+    for (const path of [
+      "enterprise/backend/src/metabase_enterprise/",
+      "`http_actions/definition.clj`",
+      "`http_request/render.clj`",
+    ]) {
+      expect(errors).toContain(path);
+    }
+    expect(errors).not.toContain("src/metabase/actions/http.clj");
+  });
 });
 
 describe("the data-app-testing skill", () => {
   it("teaches one shared load for paged HTTP-action reads only where HTTP actions exist", () => {
-    const skill = findSkillByName(loadAllSkills(), "data-app-testing");
-    const body = (profile: ServerProfile) =>
-      readSkillContent(skill, { includeExtras: true, profile }).body;
-    const sharedLoad = 'test.describe.configure({ mode: "serial" });';
-
-    expect(body(profileAt(66, { "data-apps": true }))).toContain(sharedLoad);
-    expect(body(profileAt(65, { "data-apps": true }))).not.toContain(sharedLoad);
+    expectOnlyWithHttpActions("data-app-testing", ['test.describe.configure({ mode: "serial" });']);
   });
 });
 
 describe("the core skill", () => {
   it("lists the http-action skill only where HTTP actions exist", () => {
-    const skill = findSkillByName(loadAllSkills(), "core");
-    const body = (profile: ServerProfile) =>
-      readSkillContent(skill, { includeExtras: false, profile }).body;
+    expectOnlyWithHttpActions("core", ["**`http-action`**"]);
+  });
+});
 
-    expect(body(profileAt(66, { "data-apps": true }))).toContain("**`http-action`**");
-    expect(body(profileAt(65, { "data-apps": true }))).not.toContain("**`http-action`**");
+describe("the data-action skill", () => {
+  it("has the agent read a collection's HTTP actions before archiving it, only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-action", [
+      "stops them in every app that lists them",
+      "mb collection items <id>",
+    ]);
+  });
+});
+
+describe("the data-app skill", () => {
+  it("says what an app's HTTP actions need on another instance, only where HTTP actions exist", () => {
+    expectOnlyWithHttpActions("data-app", ["secrets, variables and who can run them don't"]);
   });
 });
 
