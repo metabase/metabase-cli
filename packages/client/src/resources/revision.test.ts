@@ -85,20 +85,22 @@ const LICENSED_65 = createServerProfile({
 });
 
 const GATED_TESTS = [
-  ["card-test", "cardTests"],
-  ["segment-test", "segmentTests"],
-  ["measure-test", "measureTests"],
-  ["action-test", "actionTests"],
+  ["card-test", "cardTests", 66],
+  ["segment-test", "segmentTests", 66],
+  ["measure-test", "measureTests", 67],
+  ["action-test", "actionTests", 66],
 ] as const;
 
-const TOO_OLD_FOR_TESTS = {
-  reason: "version-too-old",
-  detail:
-    "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
-  since: 66,
-  tokenFeature: "transforms-testing",
-  serverVersion: "v1.65.0",
-};
+function tooOldForTests(feature: string, since: number) {
+  return {
+    reason: "version-too-old",
+    detail: `This operation requires Metabase v${since}+ (this server is v1.65.0). Upgrade Metabase to use it.`,
+    feature,
+    since,
+    tokenFeature: "transforms-testing",
+    serverVersion: "v1.65.0",
+  };
+}
 
 function clientOver(responses: Array<Response>, server = SERVER_59) {
   const capture = captureFetch(responses);
@@ -241,7 +243,7 @@ describe("revision resource wire requests", () => {
     ]);
   });
 
-  it.each(GATED_TESTS)("explains an unrouted %s listing by %s", async (entity, feature) => {
+  it.each(GATED_TESTS)("explains an unrouted %s listing by %s", async (entity, feature, since) => {
     const { mb, capture } = clientOver(
       [routeMissingResponse(), probeResponse(LICENSED_65)],
       LICENSED_65,
@@ -250,7 +252,7 @@ describe("revision resource wire requests", () => {
     const error = await thrownBy(() => mb.revision.list(entity, 34));
 
     assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual({ ...TOO_OLD_FOR_TESTS, feature });
+    expect(error.developerDetail).toEqual(tooOldForTests(feature, since));
     expect(capture.calls.map((call) => call.url)).toEqual([
       `https://mb.example.com/metabase/api/revision/${entity}/34`,
       `https://mb.example.com/metabase${PROBE_PATH}`,
@@ -259,7 +261,7 @@ describe("revision resource wire requests", () => {
 
   it.each(GATED_TESTS)(
     "explains a rejected %s entity on a revert by %s",
-    async (entity, feature) => {
+    async (entity, feature, since) => {
       const { mb } = clientOver(
         [
           jsonResponse(
@@ -279,7 +281,7 @@ describe("revision resource wire requests", () => {
       const error = await thrownBy(() => mb.revision.revert({ entity, id: 34, revision_id: 2 }));
 
       assert(error instanceof CapabilityError, "expected CapabilityError");
-      expect(error.developerDetail).toEqual({ ...TOO_OLD_FOR_TESTS, feature });
+      expect(error.developerDetail).toEqual(tooOldForTests(feature, since));
     },
   );
 });

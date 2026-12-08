@@ -2,6 +2,11 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- `measureTests` holds on no release through Metabase 66, which serves no measure tests, so a measure test there is explained by the feature, as on 65. A development build holds it.
+- `transformTestTransformFailedCode`, on Metabase 65 with the `transforms-testing` token, says a transform test whose transform does not run is refused with `transform-failed`; later servers say `query-failed`.
+
 ## 0.7.0
 
 - `dataTest` replaces `transformTest`, which is gone. `dataTest.list`, `get`, `create`, `update`, `delete` and `run` take the test's type first (`transform`, `card`, `segment`, `measure` or `action`) and reach that type's own routes, so `transformTest.get(id)` is `dataTest.get("transform", id)`. `create` takes the id of the entity tested and a `DataTestDefinition`, which names no `<type>_id`; an action test's definition also carries `parameters`. A type the server lacks is explained by its feature: `cardTests`, `segmentTests`, `measureTests` or `actionTests`, each from Metabase 66.

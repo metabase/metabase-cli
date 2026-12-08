@@ -482,31 +482,32 @@ describe("data-test resource path", () => {
   });
 });
 
-describe.each(["card", "segment", "measure", "action"] as const)(
-  "data-test resource refusals for a %s test",
-  (type) => {
-    it("explains an unrouted call on a server without the type as the type's own feature", async () => {
-      const { mb, capture } = clientOver([routeMissingResponse(), probeResponse(SERVER)], SERVER);
+describe.each([
+  ["card", 66],
+  ["segment", 66],
+  ["measure", 67],
+  ["action", 66],
+] as const)("data-test resource refusals for a %s test", (type, since) => {
+  it("explains an unrouted call on a server without the type as the type's own feature", async () => {
+    const { mb, capture } = clientOver([routeMissingResponse(), probeResponse(SERVER)], SERVER);
 
-      const error = await thrownBy(() => mb.dataTest.get(type, 12));
+    const error = await thrownBy(() => mb.dataTest.get(type, 12));
 
-      assert(error instanceof CapabilityError, "expected CapabilityError");
-      expect(error.developerDetail).toEqual({
-        reason: "version-too-old",
-        detail:
-          "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
-        feature: `${type}Tests`,
-        since: 66,
-        tokenFeature: "transforms-testing",
-        serverVersion: "v1.65.0",
-      });
-      expect(capture.calls.map((call) => call.url)).toEqual([
-        `https://mb.example.com/metabase/api/ee/${type}-test/12`,
-        `https://mb.example.com/metabase${PROBE_PATH}`,
-      ]);
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "version-too-old",
+      detail: `This operation requires Metabase v${since}+ (this server is v1.65.0). Upgrade Metabase to use it.`,
+      feature: `${type}Tests`,
+      since,
+      tokenFeature: "transforms-testing",
+      serverVersion: "v1.65.0",
     });
-  },
-);
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      `https://mb.example.com/metabase/api/ee/${type}-test/12`,
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+});
 
 describe.each(["segment", "measure"] as const)(
   "data-test resource fixed clock of a %s test, which every server with the type fixes",
