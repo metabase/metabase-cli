@@ -157,7 +157,7 @@ serdes/meta:
 - `query`: a map of name to template, added to any query string in `url`; a name in both is refused. A missing optional value drops its name.
 - `body`: `{ type: json, content: <any JSON> }`, `{ type: form, content: { <name>: <template> } }`, `{ type: text, content: <template> }`, `{ type: graphql, query, variables }` (_GraphQL_), or `{ type: none }`, the default. A GET has no body. `Content-Type` follows the type unless a header sets it.
 - `timeout_ms`: 1 to 30000, default 10000.
-- `sign_identity: true` sends `X-Metabase-Identity`, a JWT about the viewer signed with the instance's JWT SSO secret. It needs JWT SSO, and the service's origin among those that receive the identity. Any holder of that secret can sign in to Metabase as anyone, so send it only to a service that already holds it.
+- `sign_identity: true` sends `X-Metabase-Identity`, a JWT about the viewer signed with the instance's JWT SSO secret. It needs JWT SSO. The service verifies it with the same secret, and checks that its `aud`, `htm` and `htu` claims match the request it got. Any holder of that secret can sign in to Metabase as anyone, so send it only to a service that already holds it.
 
 ### Placeholders
 
@@ -223,10 +223,10 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 5. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
 6. Commit the files to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import with its message: fix it, commit, push, import again. Then `is-dirty` reports nothing; if it lists files you wrote, Metabase writes them otherwise: export them and pull, or the next import refuses.
 7. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` shows the definition and its `status`: `ok`, `needs-setup` with the names not set yet, or `broken`.
-8. Tell the user what to set in Data Studio > Data actions, on its Secrets, Variables and Identity tabs:
+8. Tell the user what to set in Data Studio > Data actions, on its Secrets and Variables tabs:
    - **Secrets**: each secret the action reads that isn't set, by name, with its allowed origins, each with its scheme (`https://api.linear.app`): a template slot's is listed above; otherwise it is the origin of the URL.
    - **Variables**: each env value without a default, by name, and what it holds.
-   - With `sign_identity`: the service's origin under "Origins that receive the identity" on the Identity tab, and JWT SSO set up.
+   - With `sign_identity`: JWT SSO, in the admin settings, if the action's `status` says it isn't set up.
 
    Never set a secret or env value yourself, and never ask for a secret in the chat.
 
