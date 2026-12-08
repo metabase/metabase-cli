@@ -70,14 +70,14 @@ const TABLE_ACTION = {
   ],
 };
 
-// An HTTP action imported from git has no creator, collection or query.
+// An HTTP action imported from git has no creator or query; it is in a Data actions folder.
 const HTTP_ACTION = {
   id: 9,
   name: "postToSlack",
   description: "Post a message to the support channel",
   type: "http_action_provider",
   model_id: null,
-  collection_id: null,
+  collection_id: 31,
   database_id: null,
   parameters: [
     {

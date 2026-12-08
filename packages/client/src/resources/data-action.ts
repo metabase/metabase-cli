@@ -32,7 +32,10 @@ export function dataActionResource(transport: Transport) {
     return { data, total: null };
   }
 
-  /** Get one unarchived data action by id. */
+  /**
+   * Get one data action by id, not found when archived unless it is an HTTP action. Only superusers read an HTTP
+   * action, which comes with its `status`.
+   */
   async function get(id: number, options: RequestOptions = {}): Promise<DataAction> {
     const schema = await readSchema(options);
     return transport.requestParsed(schema, `/api/action/${id}`, { ...options });
