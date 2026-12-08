@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hoistGlobalFlags } from "./global-flags";
+import { hoistGlobalFlags, withoutGlobalFlags } from "./global-flags";
 
 describe("hoistGlobalFlags", () => {
   it("moves a leading value-taking global flag to after the verb chain", () => {
@@ -91,5 +91,29 @@ describe("hoistGlobalFlags", () => {
 
   it("tolerates a trailing value-taking global flag with no value", () => {
     expect(hoistGlobalFlags(["--profile"])).toEqual(["--profile"]);
+  });
+});
+
+describe("withoutGlobalFlags", () => {
+  it("drops global flags and their values between the commands of the chain", () => {
+    expect(
+      withoutGlobalFlags(["card", "--format", "json", "-p", "staging", "list", "--help"]),
+    ).toEqual(["card", "list", "--help"]);
+  });
+
+  it("keeps a flag it does not know without reading the next token as its value", () => {
+    expect(withoutGlobalFlags(["--help", "--profile", "x", "transforms"])).toEqual([
+      "--help",
+      "transforms",
+    ]);
+  });
+
+  it("keeps everything after the separator", () => {
+    expect(withoutGlobalFlags(["query", "--json", "--", "--profile", "x"])).toEqual([
+      "query",
+      "--",
+      "--profile",
+      "x",
+    ]);
   });
 });

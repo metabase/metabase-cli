@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { cleanupConfigHome, mkTempConfigHome, runCli, type RunCliResult } from "./run-cli";
 
-interface CliOutcome {
-  stdout: string;
-  stderr: string;
-  exitCode: number;
-}
+type CliOutcome = Omit<RunCliResult, "configHome">;
 
 describe("unknown command e2e", () => {
   const tempDirs: string[] = [];
@@ -28,6 +24,12 @@ describe("unknown command e2e", () => {
       stderr: "unknown command: transforms\n",
       exitCode: 2,
     });
+  });
+
+  it("reads a global flag's value as a value, not a command, when asked for help", async () => {
+    const withFlags = await runIsolated(["--profile", "x", "card", "--format", "json", "--help"]);
+
+    expect(withFlags).toEqual(await runIsolated(["card", "--help"]));
   });
 
   it("names mb test for the removed transform-test command", async () => {

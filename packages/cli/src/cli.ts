@@ -7,7 +7,7 @@ import { ConfigError } from "@metabase/client/errors";
 import { assertRequiredPositionals, separatePositionals } from "./commands/argv";
 import { resolveOutputFormat } from "./commands/context";
 import type { Format } from "./output/types";
-import { hoistGlobalFlags } from "./commands/global-flags";
+import { hoistGlobalFlags, withoutGlobalFlags } from "./commands/global-flags";
 import { trustSystemCa } from "./core/system-ca";
 import main from "./main";
 import { reportError } from "./output/error";
@@ -46,12 +46,16 @@ async function run(): Promise<void> {
     await showUsageWithBreadcrumb(main);
     return;
   }
-  const unknown = await findUnknownCommand(main, rawArgs);
+  const wantsHelp = rawArgs.some((arg) => HELP_FLAGS.has(arg));
+  // Help resolves the verb chain past a global flag anywhere in it, such as
+  // `mb card --format json --help`, so the check must not read the flag's value as a command.
+  const commandArgs = wantsHelp ? withoutGlobalFlags(rawArgs) : rawArgs;
+  const unknown = await findUnknownCommand(main, commandArgs);
   if (unknown !== null) {
     reportError(new ConfigError(unknownCommandMessage(unknown)));
     return;
   }
-  if (!rawArgs.some((arg) => HELP_FLAGS.has(arg)) && (await refusedLeafArgv(rawArgs))) {
+  if (!wantsHelp && (await refusedLeafArgv(rawArgs))) {
     return;
   }
   await runMain(main, { showUsage: showUsageWithBreadcrumb, rawArgs });

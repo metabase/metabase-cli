@@ -43,3 +43,14 @@ function leadingGlobalFlagsEnd(rawArgs: readonly string[]): number {
   }
   return end;
 }
+
+// `rawArgs` without the recognized global flags and the values they take, wherever they sit, so a
+// walk of the verb chain does not read a flag's value as a command.
+export function withoutGlobalFlags(rawArgs: readonly string[]): string[] {
+  return [...readArgv(rawArgs, GLOBAL_FLAG_SPELLINGS)].flatMap((item) => {
+    if (item.kind === "flag") {
+      return item.flag === null ? rawArgs.slice(item.index, item.end) : [];
+    }
+    return item.kind === "positional" ? [item.token] : [ARGUMENT_SEPARATOR];
+  });
+}
