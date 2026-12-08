@@ -1,10 +1,10 @@
 import { defineCommandGroup } from "../group";
+import { ENTITY_REF_FORM, TEST_REF_FORM } from "./ref-forms";
 
 export default defineCommandGroup({
   name: "test",
   description: "Manage data tests — fixtures and expectations that check an entity's query",
-  details:
-    "`--id` names the entity under test as `<type>:<id>` for `list` and `create`, such as transform:5, and the test as `<type>-test:<id>` for `get`, `update`, `delete`, `run` and `runs`, such as transform-test:7. `<type>` is transform, card, segment, measure or action, and `create` returns the test's bare `id`. `get-run` takes a run id as a positional argument. Test verbs take no positional test id, while entity verbs such as `mb transform get 5`, `mb card get 12`, `mb segment get 3` and `mb table get 8` take the id only as a positional argument. `runs` and `get-run` need Metabase 66 or newer. A bare `list` leaves out the types the server cannot test.",
+  details: `\`--id\` names the entity under test for \`list\` and \`create\`, as ${ENTITY_REF_FORM}, and the test for \`get\`, \`update\`, \`delete\`, \`run\` and \`runs\`, as ${TEST_REF_FORM}. \`<type>\` is transform, card, segment, measure or action. \`create\` returns the test's numeric \`id\`; write it as \`<type>-test:<id>\` for the other commands. No \`mb test\` command takes a test id as a positional argument; \`get-run\` takes a run id, not a test id, as one. Commands on an entity itself take its id only as a positional argument, never through \`--id\`: \`mb transform get 5\`, \`mb card get 12\`, \`mb segment get 3\`, \`mb table get 8\`. \`runs\` and \`get-run\` need Metabase 66 or newer. A bare \`list\` leaves out a type the server is too old to test, and fails on a server that cannot test transforms.`,
   skills: [
     {
       skill: "data-test",

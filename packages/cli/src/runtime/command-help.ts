@@ -77,18 +77,15 @@ export async function buildHelpEntry<T extends ArgsDef = ArgsDef>(
   const meta = await resolveCitty(cmd.meta);
   const args = (await resolveCitty(cmd.args)) ?? {};
   const augment = getMetabaseAugment(cmd) ?? EMPTY_AUGMENT;
-  const entry: CommandHelpEntry = {
+  return {
     command: path.join(" "),
     description: readDescription(meta),
+    ...detailsOf(augment),
     skills: Array.from(augment.skills),
     examples: Array.from(augment.examples),
     args: convertArgs(args),
     requires: augment.requires,
   };
-  if (augment.details !== null) {
-    entry.details = augment.details;
-  }
-  return entry;
 }
 
 export async function buildHelpIndex<T extends ArgsDef = ArgsDef>(
@@ -97,13 +94,20 @@ export async function buildHelpIndex<T extends ArgsDef = ArgsDef>(
 ): Promise<CommandHelpIndex> {
   const meta = await resolveCitty(cmd.meta);
   const augment = getMetabaseAugment(cmd) ?? EMPTY_AUGMENT;
-  const details = augment.details === null ? {} : { details: augment.details };
   return {
     description: readDescription(meta),
-    ...details,
+    ...detailsOf(augment),
     skills: Array.from(augment.skills),
     commands: await walk(cmd, path),
   };
+}
+
+interface HelpDetails {
+  details?: string;
+}
+
+function detailsOf(augment: MetabaseAugment): HelpDetails {
+  return augment.details === null ? {} : { details: augment.details };
 }
 
 export async function resolveCommandPath(

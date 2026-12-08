@@ -398,7 +398,7 @@ A data test pins what an entity outputs or, for an action, what it does to the t
 | `measure`   | a measure                              | see below   | `{{output}}`                        |
 | `action`    | a query action                         | 66 or newer | none: it names the modified tables  |
 
-An action test also takes the `parameters` to run its action with, and needs Postgres or MySQL with a writable connection, a premium feature of its own (`writable_connection`). Measure tests need a Metabase that serves them. A server that cannot test a type refuses it, and a bare `mb test list` leaves the type out. Only an entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested, and on Metabase 65 a transform on H2 too. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
+An action test also takes the `parameters` to run its action with, and needs Postgres or MySQL with a writable connection, a premium feature of its own (`writable_connection`). Measure tests need a Metabase that serves them. A server that cannot test a type refuses it. A bare `mb test list` leaves out a type the server is too old to test, and fails on a server that cannot test transforms. Only an entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested, and on Metabase 65 a transform on H2 too. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
 
 A transform test's expectation SQL names the output by the transform's target table. This body tests a transform that writes `analytics.order_totals`:
 
@@ -428,7 +428,7 @@ A transform test's expectation SQL names the output by the transform's target ta
 
 A card, segment or measure test names its output `{{output}}` instead: `SELECT * FROM {{output}} WHERE total < 0`.
 
-`now`, an ISO-8601 date-time with an offset such as `"now": "2026-10-13T00:00:00Z"`, fixes the time the entity reads as the current time, so a relative date filter selects the same fixture rows on every run. It needs Metabase 66 or newer and must lie from `1970-01-01T00:00:01Z` to `2038-01-19T03:14:07Z`. It reaches the entity's own query only: input and expectation SQL read the database's clock, and an entity written in SQL, or built on a question written in SQL, refuses it (`<type>-test.now-on-native-sql`). An action test takes no `now`. On `update`, `null` puts the test back on the real clock.
+`now`, an ISO-8601 date-time with an offset such as `"now": "2026-10-13T00:00:00Z"`, fixes the time the entity reads as the current time, so a relative date filter selects the same fixture rows on every run. It needs Metabase 66 or newer and must lie from `1970-01-01T00:00:01Z` to `2038-01-19T03:14:07Z`. `now` reaches the entity's own query only; input and expectation SQL read the database's clock. The server refuses `now` on a test of an entity written in SQL, or built on a question written in SQL (`<type>-test.now-on-native-sql`). An action test takes no `now`. On `update`, `null` puts the test back on the real clock.
 
 Create and update bodies are closed at every level and never name the entity. To send a test read back with `get --full` to `update`, keep `name`, `description`, `now`, `inputs`, `expectations`, and an action test's `parameters`:
 
@@ -535,7 +535,7 @@ mb test get-run 31 --json
 
 ### `mb test-suite`
 
-A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `update` patches only the fields its body carries, and `members` replaces every member, in the order given. To add a test, send every current member as `{ "test_type", "test_id" }` (a member you cannot read as `{ "test_type", "test_entity_id" }`) and the new one, as the second `update` example below does. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs. Deleting a suite keeps its tests.
+A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `update` patches only the fields its body carries, and `members` replaces every member, in the order given. To add a test, send every current member and the new one: a member you can read as `{ "test_type", "test_id" }`, and a member you cannot read as `{ "test_type", "test_entity_id" }`. The second `update` example below sends two members this way. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs. Deleting a suite keeps its tests.
 
 ```sh
 mb test-suite list

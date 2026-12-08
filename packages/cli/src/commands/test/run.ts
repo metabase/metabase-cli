@@ -9,6 +9,7 @@ import { parseId } from "../parse-id";
 import { parseTestRef } from "../test-ref";
 import { testRefText } from "../../core/data-test";
 import { defineMetabaseCommand } from "../runtime";
+import { TEST_REF_FORM } from "./ref-forms";
 
 export default defineMetabaseCommand({
   meta: { name: "run", description: "Run a data test" },
@@ -20,7 +21,11 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     ...requestTimeoutFlag,
-    id: { type: "string", description: "The test, such as transform-test:7", required: true },
+    id: {
+      type: "string",
+      description: `The test, as ${TEST_REF_FORM}; not a positional argument`,
+      required: true,
+    },
   },
   outputSchema: DataTestRunResult,
   examples: [

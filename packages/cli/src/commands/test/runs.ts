@@ -18,6 +18,7 @@ import {
   profileFlag,
 } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { TEST_REF_FORM } from "./ref-forms";
 import { runScope } from "./run-scope";
 
 export const TestRunListEnvelope = listEnvelopeSchema(DataTestRunCompact);
@@ -34,7 +35,7 @@ export default defineMetabaseCommand({
     ...listFlagsWithDefaultLimit(DEFAULT_RUN_LIMIT),
     ...profileFlag,
     ...connectionFlags,
-    id: { type: "string", description: "Only the runs of this test, such as transform-test:7" },
+    id: { type: "string", description: `Only the runs of this test, as ${TEST_REF_FORM}` },
     type: {
       type: "string",
       description: `The runs of every test of this type: ${DATA_TEST_TYPES.join(", ")}`,

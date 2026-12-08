@@ -4,7 +4,7 @@ import { ARGUMENT_SEPARATOR, flagSpellings, readArgv } from "../runtime/citty";
 
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "./flags";
 
-const GLOBAL_FLAG_ARGS: ArgsDef = {
+export const GLOBAL_FLAG_ARGS: ArgsDef = {
   ...outputFlags,
   ...listFlags,
   ...profileFlag,
@@ -42,15 +42,4 @@ function leadingGlobalFlagsEnd(rawArgs: readonly string[]): number {
     end = item.end;
   }
   return end;
-}
-
-// `rawArgs` without the recognized global flags and the values they take, wherever they sit, so a
-// walk of the verb chain does not read a flag's value as a command.
-export function withoutGlobalFlags(rawArgs: readonly string[]): string[] {
-  return [...readArgv(rawArgs, GLOBAL_FLAG_SPELLINGS)].flatMap((item) => {
-    if (item.kind === "flag") {
-      return item.flag === null ? rawArgs.slice(item.index, item.end) : [];
-    }
-    return item.kind === "positional" ? [item.token] : [ARGUMENT_SEPARATOR];
-  });
 }

@@ -7,6 +7,7 @@ import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseTestRef } from "../test-ref";
 import { testRefText } from "../../core/data-test";
 import { defineMetabaseCommand } from "../runtime";
+import { TEST_REF_FORM } from "./ref-forms";
 import { refuseForeignFields, TestPatch } from "./body";
 
 export default defineMetabaseCommand({
@@ -19,7 +20,11 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     ...bodyInputFlags,
-    id: { type: "string", description: "The test, such as transform-test:7", required: true },
+    id: {
+      type: "string",
+      description: `The test, as ${TEST_REF_FORM}; not a positional argument`,
+      required: true,
+    },
   },
   inputSchema: TestPatch,
   outputSchema: AnyTest,

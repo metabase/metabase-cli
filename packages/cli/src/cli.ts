@@ -2,77 +2,59 @@
 import { parseArgs, runMain } from "citty";
 import type { ArgsDef, CommandDef } from "citty";
 
-import { ConfigError } from "@metabase/client/errors";
-
 import { assertRequiredPositionals, separatePositionals } from "./commands/argv";
+import { asksForJson, routeArgv } from "./commands/argv-route";
 import { resolveOutputFormat } from "./commands/context";
 import type { Format } from "./output/types";
-import { hoistGlobalFlags, withoutGlobalFlags } from "./commands/global-flags";
-import { isFlagToken } from "./runtime/citty";
+import { hoistGlobalFlags } from "./commands/global-flags";
 import { trustSystemCa } from "./core/system-ca";
 import main from "./main";
 import { reportError } from "./output/error";
-import {
-  findUnknownCommand,
-  resolveBreadcrumb,
-  resolveLeafArgv,
-  showUsage,
-  showUsageJson,
-} from "./output/help";
+import { resolveBreadcrumb, resolveLeafArgv, showUsage, showUsageJson } from "./output/help";
 import { installInterruptHandler } from "./runtime/interrupt";
 
-const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
-const JSON_HELP_FLAG = "--json";
 const OUTPUT_FORMAT_FLAGS = ["json", "format"] as const;
 
 async function run(): Promise<void> {
   installInterruptHandler((code) => process.exit(code));
   trustSystemCa();
-  const rawArgs = await normalizeArgv(process.argv.slice(2));
-  const wantsJsonHelp = rawArgs.includes(JSON_HELP_FLAG);
+  const argv = process.argv.slice(2);
+  const rawArgs = await normalizeArgv(argv);
+  const wantsJson = asksForJson(rawArgs);
 
-  const showUsageWithBreadcrumb = async <T extends ArgsDef = ArgsDef>(
+  const showHelp = async <T extends ArgsDef = ArgsDef>(
     cmd: CommandDef<T>,
-    parent?: CommandDef<T>,
+    parent: CommandDef<T> | undefined,
+    breadcrumb: string,
   ): Promise<void> => {
-    const breadcrumb = await resolveBreadcrumb(main, rawArgs);
-    if (wantsJsonHelp) {
+    if (wantsJson) {
       await showUsageJson(cmd, breadcrumb);
       return;
     }
     await showUsage(cmd, parent, breadcrumb);
   };
+  const showUsageWithBreadcrumb = async <T extends ArgsDef = ArgsDef>(
+    cmd: CommandDef<T>,
+    parent?: CommandDef<T>,
+  ): Promise<void> => showHelp(cmd, parent, await resolveBreadcrumb(main, rawArgs));
 
   if (rawArgs.length === 0) {
     await showUsageWithBreadcrumb(main);
     return;
   }
-  const wantsHelp = rawArgs.some((arg) => HELP_FLAGS.has(arg));
-  // Under help a global flag can sit anywhere in the verb chain, such as
-  // `mb card --format json --help`, so the check skips the global flags and their values.
-  const commandArgs = wantsHelp ? withoutGlobalFlags(rawArgs) : rawArgs;
-  const unknown = await findUnknownCommand(main, commandArgs);
-  if (unknown !== null) {
-    const firstCommand = commandArgs.find((arg) => !isFlagToken(arg));
-    const message = unknownCommandMessage(unknown, firstCommand === unknown);
-    reportError(new ConfigError(message), wantsJsonHelp ? "json" : undefined);
+  const route = await routeArgv(main, argv);
+  if (route.kind === "unknown-command") {
+    reportError(route.error, wantsJson ? "json" : undefined);
     return;
   }
-  if (!wantsHelp && (await refusedLeafArgv(rawArgs))) {
+  if (route.kind === "help") {
+    await showHelp(route.command, route.parent, route.breadcrumb);
+    return;
+  }
+  if (await refusedLeafArgv(rawArgs)) {
     return;
   }
   await runMain(main, { showUsage: showUsageWithBreadcrumb, rawArgs });
-}
-
-// Top-level commands a released CLI had, with where their work is done today.
-const REMOVED_COMMANDS: ReadonlyMap<string, string> = new Map([
-  ["transform-test", "use mb test, such as mb test list --type transform"],
-]);
-
-function unknownCommandMessage(token: string, isFirstCommand: boolean): string {
-  const message = `unknown command: ${token}`;
-  const successor = isFirstCommand ? REMOVED_COMMANDS.get(token) : undefined;
-  return successor === undefined ? message : `${message} (${successor})`;
 }
 
 async function refusedLeafArgv(rawArgs: readonly string[]): Promise<boolean> {

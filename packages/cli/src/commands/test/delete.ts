@@ -4,6 +4,7 @@ import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseTestRef } from "../test-ref";
 import { testRefText } from "../../core/data-test";
 import { defineMetabaseCommand } from "../runtime";
+import { TEST_REF_FORM } from "./ref-forms";
 
 export default defineMetabaseCommand({
   meta: { name: "delete", description: "Delete a data test" },
@@ -13,7 +14,11 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     yes: { type: "boolean", description: "Skip confirmation", default: false },
-    id: { type: "string", description: "The test, such as transform-test:7", required: true },
+    id: {
+      type: "string",
+      description: `The test, as ${TEST_REF_FORM}; not a positional argument`,
+      required: true,
+    },
   },
   outputSchema: DeleteResult,
   examples: ["mb test delete --id transform-test:7 --yes", "mb test delete --id card-test:34"],
