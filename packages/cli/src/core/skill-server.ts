@@ -71,15 +71,10 @@ async function probeTarget(profileName: string): Promise<ProbeTarget | null> {
   return record === null ? null : { url: record.url, source: `profile "${profileName}"'s URL` };
 }
 
-// A reason never quotes the URL as given: its userinfo is a password, which may hold any character
-// that would end a pattern looking for it. `displayUrl` leaves the userinfo out, which fetch refuses
-// to send anyway.
 async function probeWithoutCredential(target: ProbeTarget): Promise<SkillServer> {
-  let url: string;
-  try {
-    url = displayUrl(normalizeUrl(target.url));
-  } catch (error) {
-    return unread(`${target.source} is not a valid URL: ${errorMessage(error)}`);
+  const url = probeUrl(target);
+  if (typeof url !== "string") {
+    return url;
   }
   const client = createClient(
     { url, credential: { kind: "anonymous" } },
@@ -92,6 +87,32 @@ async function probeWithoutCredential(target: ProbeTarget): Promise<SkillServer>
       throw error;
     }
     return unread(`${url} did not answer the probe: ${errorMessage(error)}`);
+  }
+}
+
+// The URL parser ends the host at the first `/`, `?`, `#` or `\`.
+const AUTHORITY_END = /[/?#\\]/;
+
+// The URL without its userinfo, which is a password and which fetch refuses to send, or why there is
+// none. A reason never quotes the URL as given. A password holding an unencoded `/`, `?` or `#` ends
+// the host early and leaves the rest of itself, and an `@`, in the path, query or fragment, which
+// `displayUrl` would keep, so a URL with an `@` past its host is refused rather than guessed at.
+function probeUrl(target: ProbeTarget): string | UnreadServer {
+  const invalid = `${target.source} is not a valid URL`;
+  try {
+    const normalized = normalizeUrl(target.url);
+    const authorityStart = normalized.indexOf("//") + 2;
+    const authorityLength = normalized.slice(authorityStart).search(AUTHORITY_END);
+    const authorityEnd =
+      authorityLength === -1 ? normalized.length : authorityStart + authorityLength;
+    if (normalized.lastIndexOf("@") > authorityEnd) {
+      return unread(
+        `${invalid}: an \`@\` follows its host, as when a password holds an unencoded \`/\`, \`?\` or \`#\`.`,
+      );
+    }
+    return displayUrl(normalized);
+  } catch (error) {
+    return unread(`${invalid}: ${errorMessage(error)}`);
   }
 }
 

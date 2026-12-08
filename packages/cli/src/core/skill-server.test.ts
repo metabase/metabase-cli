@@ -237,8 +237,8 @@ describe("the skills probe", () => {
     expect(run.stdout.parse(SkillGetEnvelope)).toEqual(FILTERED_GAMMA_AT_60);
   });
 
-  it.each(["pa/ss", "pa?ss", "pa#ss"])(
-    "never prints an MB_URL password %j, which leaves no URL to parse",
+  it.each(["pa/ss", "pa?ss", "pa#ss", "12/ss", "12?ss", "12#ss", "443/pa%2Fss"])(
+    "never prints an MB_URL password %j, which ends the host early",
     async (password) => {
       await writeOAuthProfile(ISSUER_URL, oauthCredential(LIVE), "default");
       vi.stubEnv(ENV_URL, `https://reader:${password}@evil.example.com`);
@@ -248,7 +248,7 @@ describe("the skills probe", () => {
       const run = await runSkills(skillsGetCommand, ["gamma", "--json"]);
 
       expect(run.stderr.text()).toBe(
-        `${UNFILTERED_PREFIX}MB_URL is not a valid URL: Invalid URL\n`,
+        `${UNFILTERED_PREFIX}MB_URL is not a valid URL: an \`@\` follows its host, as when a password holds an unencoded \`/\`, \`?\` or \`#\`.\n`,
       );
       expect(run.exitCode).toBe(0);
       expect(probe.calls).toEqual([]);
