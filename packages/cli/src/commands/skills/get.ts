@@ -1,7 +1,7 @@
 import { ConfigError } from "@metabase/client/errors";
 
-import { readCachedServerProfile } from "../../core/auth/cached-server";
 import { resolveProfileName } from "../../core/config";
+import { readSkillServer, skillProfile } from "../../core/skill-server";
 import {
   loadAllSkills,
   loadVisibleSkills,
@@ -45,9 +45,9 @@ export default defineMetabaseCommand({
   meta: {
     name: "get",
     description:
-      "Print one or more skills' SKILL.md content, as the profile's server can use it: a skill it lacks the features for is reported under `unavailable`, and a section it cannot use is left out. Pass comma-separated names, or --all for every non-hidden skill. A named skill prints whole unless --max-bytes is given; --all keeps the default cap. --unfiltered prints the selection as written, regardless of the server. --full includes references and templates.",
+      "Print one or more skills' SKILL.md content, as the server can use it: a skill it lacks the features for is reported under `unavailable`, and a section it cannot use is left out. The server is the profile's as last recorded, else the one MB_URL names, probed now; with neither, a notice on stderr says the skills are unfiltered. Pass comma-separated names, or --all for every non-hidden skill. A named skill prints whole unless --max-bytes is given; --all keeps the default cap. --unfiltered prints the selection as written, regardless of the server. --full includes references and templates.",
   },
-  requires: null,
+  requires: [],
   args: {
     ...outputFlags,
     ...listFlags,
@@ -72,10 +72,11 @@ export default defineMetabaseCommand({
     "mb skills get --all --json",
     "mb skills get transform --unfiltered",
   ],
-  async run({ args, ctx }) {
+  async run({ args, ctx, getResolvedConfig }) {
     const profileName = resolveProfileName(args.profile);
-    const cached = args.unfiltered === true ? null : await readCachedServerProfile(profileName);
-    const profile = cached !== null && cached.kind === "found" ? cached.profile : null;
+    const server =
+      args.unfiltered === true ? null : await readSkillServer(profileName, getResolvedConfig);
+    const profile = skillProfile(server);
     const selection = selectForProfile(
       pickSkills({ names: args.names, all: args.all === true }),
       profile,
@@ -91,12 +92,10 @@ export default defineMetabaseCommand({
         maxBytes: skillOutputCap(ctx, args.names !== undefined),
         oversizeHint: SKILL_OVERSIZE_HINT,
       });
-      return;
-    }
-    if (envelope.data.length > 0) {
+    } else if (envelope.data.length > 0) {
       writeText(renderText(envelope.data, ctx.full));
     }
-    for (const notice of skillFilterNotices(selection.unavailable, { profileName, cached })) {
+    for (const notice of skillFilterNotices(selection.unavailable, { profileName, server })) {
       warn(notice);
     }
   },

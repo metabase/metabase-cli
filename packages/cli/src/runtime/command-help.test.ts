@@ -729,8 +729,6 @@ describe("command tree contract", () => {
       "data-app scaffold",
       "nano-id",
       "schema",
-      "skills get",
-      "skills list",
       "skills path",
       "upgrade",
       "uuid",

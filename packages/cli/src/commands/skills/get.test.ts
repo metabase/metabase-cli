@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ZodType } from "zod";
 
 import { parseJson } from "@metabase/client/json";
+import { captureFetch, probeResponse } from "@metabase/client/testing/fetch-capture";
+import { PROBE_PATH } from "@metabase/client/version/probe";
+import { createServerProfile } from "@metabase/client/version/profile";
 
 const hoisted = vi.hoisted(() => ({
   store: new Map<string, string>(),
@@ -22,8 +25,9 @@ import {
   seedProbedProfile,
   setupTempConfigHome,
   type TempConfigHome,
+  UNREACHABLE_URL,
 } from "../../core/auth/temp-config-home";
-import { ENV_SKILLS_DIR } from "../../core/env";
+import { ENV_API_KEY, ENV_SKILLS_DIR, ENV_URL } from "../../core/env";
 import { loadVisibleSkills, readSkillContent, SKILL_MD_FILENAME } from "../../core/skills";
 import {
   createTempSkillsDir,
@@ -54,6 +58,9 @@ function capture(stream: NodeJS.WriteStream): CapturedStream {
   };
 }
 
+const UNFILTERED_NOTICE =
+  'Skills are unfiltered, since no server could be read: profile "default" has no usable login and MB_URL with MB_API_KEY is not set (run `mb auth login`, or set both).\n';
+
 function gammaContent(body: string) {
   return {
     name: "gamma",
@@ -77,6 +84,7 @@ describe("skills get command", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     skills.cleanup();
     home.cleanup();
@@ -94,7 +102,7 @@ describe("skills get command", () => {
     );
   });
 
-  it("prints a skill as written, markers included, and `unavailable: null` without a cached probe", async () => {
+  it("prints a skill as written, markers included, and `unavailable: null` with no server to read, saying why on stderr", async () => {
     const stdout = capture(process.stdout);
     const stderr = capture(process.stderr);
 
@@ -109,10 +117,44 @@ describe("skills get command", () => {
       unavailable: null,
       data: [gammaContent(GAMMA_SKILL_MD)],
     });
+    expect(stderr.chunks.join("")).toBe(UNFILTERED_NOTICE);
+  });
+
+  it("says in text mode too that nothing was filtered with no server to read", async () => {
+    const stdout = capture(process.stdout);
+    const stderr = capture(process.stderr);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--format", "text"] });
+
+    expect(stdout.chunks.join("")).toBe(`${GAMMA_SKILL_MD.trimEnd()}\n`);
+    expect(stderr.chunks.join("")).toBe(UNFILTERED_NOTICE);
+  });
+
+  it("filters by the server MB_URL names, probed now, when no profile holds a probe", async () => {
+    vi.stubEnv(ENV_URL, "https://mb.example.com");
+    vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
+    const probe = captureFetch([probeResponse(createServerProfile(probeAt(60)))]);
+    vi.stubGlobal("fetch", probe.fetch);
+    const stdout = capture(process.stdout);
+    const stderr = capture(process.stderr);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--json"] });
+
+    expect(stdout.parse(SkillGetEnvelope)).toEqual({
+      returned: 1,
+      offset: 0,
+      total: 1,
+      has_more: false,
+      next_offset: null,
+      unavailable: [],
+      data: [gammaContent(GAMMA_WITHOUT_ACTIVATION)],
+    });
+    expect(probe.calls.map((call) => call.url)).toEqual([`https://mb.example.com${PROBE_PATH}`]);
     expect(stderr.chunks).toEqual([]);
   });
 
-  it("notes in text mode that nothing was filtered without a cached probe", async () => {
+  it("leaves skills unfiltered, saying why, when MB_URL is not a URL", async () => {
+    vi.stubEnv(ENV_URL, "mb.example.com");
     const stdout = capture(process.stdout);
     const stderr = capture(process.stderr);
 
@@ -120,12 +162,34 @@ describe("skills get command", () => {
 
     expect(stdout.chunks.join("")).toBe(`${GAMMA_SKILL_MD.trimEnd()}\n`);
     expect(stderr.chunks.join("")).toBe(
-      'Skills are unfiltered: there is no profile "default" (run `mb auth login` to create one and record its server).\n',
+      "Skills are unfiltered, since no server could be read: URL must start with http:// or https://\n",
+    );
+  });
+
+  it("leaves skills unfiltered, saying why, when the server MB_URL names does not answer the probe", async () => {
+    vi.stubEnv(ENV_URL, UNREACHABLE_URL);
+    vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
+    const stdout = capture(process.stdout);
+    const stderr = capture(process.stderr);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--json"] });
+
+    expect(stdout.parse(SkillGetEnvelope)).toEqual({
+      returned: 1,
+      offset: 0,
+      total: 1,
+      has_more: false,
+      next_offset: null,
+      unavailable: null,
+      data: [gammaContent(GAMMA_SKILL_MD)],
+    });
+    expect(stderr.chunks.join("")).toContain(
+      `Skills are unfiltered, since no server could be read: ${UNREACHABLE_URL} did not answer the probe: `,
     );
   });
 
   it("withholds a skill the cached server lacks a feature for and reports it under `unavailable`", async () => {
-    await seedProbedProfile("default", probeAt(58));
+    const probedAt = await seedProbedProfile("default", probeAt(58));
     const stdout = capture(process.stdout);
     const stderr = capture(process.stderr);
 
@@ -153,7 +217,10 @@ describe("skills get command", () => {
       ],
       data: [],
     });
-    expect(stderr.chunks).toEqual([]);
+    expect(stderr.chunks.join("")).toBe(
+      'Skipped skill "gamma": This operation requires Metabase v59+ (this server is v0.58.0). Upgrade Metabase to use it. Pass --unfiltered to print it anyway.\n' +
+        `Skills are filtered by profile "default"'s server as last recorded at ${probedAt} (run \`mb auth list\` to probe it again).\n`,
+    );
   });
 
   it("prints nothing but the skipped note in text mode for a withheld skill", async () => {
