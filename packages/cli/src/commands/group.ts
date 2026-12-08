@@ -8,6 +8,7 @@ interface CommandGroupDef {
   description: string;
   alias?: string;
   defaultCommand?: string;
+  details?: string;
   skills?: readonly SkillPointer[];
   subCommands: SubCommandsDef;
 }
@@ -24,7 +25,7 @@ export function defineCommandGroup(def: CommandGroupDef): CommandDef {
   const cmd = defineCommand(commandDef);
   setMetabaseAugment(cmd, {
     examples: [],
-    details: null,
+    details: def.details ?? null,
     skills: def.skills ?? [],
     input: null,
     outputSchema: null,

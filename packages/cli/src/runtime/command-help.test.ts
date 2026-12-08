@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { type MethodKey, methodRequirements } from "@metabase/client/version/requirements";
 
+import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
 import main from "../main";
 import { getMetabaseAugment } from "./command-augment";
@@ -91,6 +92,25 @@ describe("buildHelpIndex", () => {
       description: "root",
       skills: [],
       commands: [{ command: "leaf", description: null }],
+    });
+  });
+
+  it("carries a group's details", async () => {
+    const leaf = defineCommand({ meta: { name: "leaf", description: "a leaf" }, run() {} });
+    const group = defineCommandGroup({
+      name: "group",
+      description: "a group",
+      details: "how the group's ids read",
+      subCommands: { leaf: () => Promise.resolve(leaf) },
+    });
+
+    const index = await buildHelpIndex(group, ["group"]);
+
+    expect(index).toEqual({
+      description: "a group",
+      details: "how the group's ids read",
+      skills: [],
+      commands: [{ command: "group leaf", description: "a leaf" }],
     });
   });
 });
