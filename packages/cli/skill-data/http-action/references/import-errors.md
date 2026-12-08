@@ -4,7 +4,7 @@ Each message follows `The HTTP action "<name>" is invalid: <path>: ` (`The HTTP 
 
 - `must start with a letter and hold only letters, digits and underscores` (a name or slug)
 - `An HTTP action named <name> already exists.` (on its own, without the prefix)
-- `These placeholders aren't declared in secrets: {{secrets.<name>}}.` (or `parameters`, `env`); `Unknown placeholder {{user.name}}.`
+- `These placeholders aren't declared in secrets: {{secrets.<name>}}.` (or `parameters`, `variables`); `Unknown placeholder {{user.name}}.`
 - `min_items can't be more than max_items.` (or `than 100 without max_items`); `Each parameter needs its own slug: <slug>.`; `A hidden parameter needs a default.`
 - `The scheme and host of the URL must be literal or come from variables.`; `The URL must be an http or https URL with a host.`; `A path segment of the URL can't be . or ..`
 - `A GET request can't have a body.`; `Header names can't differ only in case: <names>.`; `The URL's query string already has <name>.`

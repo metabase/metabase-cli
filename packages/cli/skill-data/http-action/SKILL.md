@@ -1,6 +1,6 @@
 ---
 name: http-action
-description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file under the synced repository's `collections/data_actions/`, in the folder the user chooses - from a shipped template (`http_action_provider`, for Slack and Linear) or as a request of its own (`http_action`, with parameters, secrets, env values, a GraphQL body, result fields, failure conditions and a cache). Covers when one fits, paged reads within the per-user limits, the rules that refuse a file, the import, `allowed_actions`, who can run it, and the secrets the user sets. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "write an HTTP action file", "a GraphQL action".
+description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file under the synced repository's `collections/data_actions/`, in the folder the user chooses - from a shipped template (`http_action_provider`, for Slack and Linear) or as a request of its own (`http_action`, with parameters, secrets, variables, a GraphQL body, result fields, failure conditions and a cache). Covers when one fits, paged reads within the per-user limits, the rules that refuse a file, the import, `allowed_actions`, who can run it, and the secrets the user sets. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "write an HTTP action file", "a GraphQL action".
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataAppHttpActions]
 ---
@@ -64,7 +64,7 @@ http_action_provider:
 ```
 
 - `template` is `provider/template`, from the list below. Never invent one: an unknown template imports, but the action is broken and never runs.
-- `config` gives each of the template's config entries a value: a literal, or, in a string entry, text with `{{env.<name>}}`. A required entry needs one.
+- `config` gives each of the template's config entries a value: a literal, or, in a string entry, text with `{{variables.<name>}}`. A required entry needs one.
 - `timeout_ms` (1 to 30000) and `sign_identity` replace the template's.
 - Nothing else changes: not the request, `result` or `failure_when`. To change those, write a request of its own from the template's definition.
 
@@ -72,11 +72,11 @@ http_action_provider:
 
 Read one in full in Data Studio's template picker (Data actions, New, From a template…), or in `enterprise/backend/src/metabase_enterprise/http_actions/providers/<provider>.yaml` of the instance version's Metabase source; no `mb` command lists them.
 
-**Slack.** Secret slot `slack_bot_token`: a bot token (`xoxb-`) with the `chat:write` scope, from a bot that is a member of the channel, allowed origin `https://slack.com`. Env slot `slack_api_url`, default `https://slack.com/api`.
+**Slack.** Secret slot `slack_bot_token`: a bot token (`xoxb-`) with the `chat:write` scope, from a bot that is a member of the channel, allowed origin `https://slack.com`. Variable slot `slack_api_url`, default `https://slack.com/api`.
 
 - `slack/post_message`. Config `channel`, required: the channel's ID, such as `C0123456789`. Parameters `text` (string, required, at most 40000 characters) and `thread_ts` (the `ts` of the message to reply to). Result `ok`, `error`, `channel`, `ts`. No cache. Slack's `ok: false` fails the call with Slack's `error` as its message.
 
-**Linear.** Secret slot `linear_api_key`: a personal API key with Read permission (Settings > Account > Security & Access in Linear); calls see what its user can see. Allowed origin `https://api.linear.app`. Env slot `linear_api_url`, default `https://api.linear.app`.
+**Linear.** Secret slot `linear_api_key`: a personal API key with Read permission (Settings > Account > Security & Access in Linear); calls see what its user can see. Allowed origin `https://api.linear.app`. Variable slot `linear_api_url`, default `https://api.linear.app`.
 
 Each Linear template reads one page, newest first, and caches it for 300 seconds. Its result is `nodes` (`json`, the page's items), `has_next_page` (`boolean`) and `end_cursor` (`string`): pass `end_cursor` as `after` for the next page.
 
@@ -85,9 +85,9 @@ Each Linear template reads one page, newest first, and caches it for 300 seconds
 - `linear/list_issues`. Parameters `first` (1 to 250, default 50), `after`, `include_archived` (default false; a trashed issue is archived, with `trashed: true`), `project_id` and `project_status_type`. Each node: `id`, `identifier`, `title`, `url`, `priority`, `priorityLabel`, `estimate`, `createdAt`, `updatedAt`, `startedAt`, `completedAt`, `canceledAt`, `archivedAt`, `dueDate`, `trashed`, `state { id name type }`, `team { id key name }`, `project { id name }`, `assignee { id name email }`, and the first 10 `labels { id name }`.
 - **Filters.** `status_type` and `project_status_type` are one of `backlog`, `planned`, `started`, `paused`, `completed` and `canceled`; `project_id` is a Linear project ID. Each takes one value, and one left out filters nothing: to read planned and started projects, call once for each. Linear has no issue count, so to count a project's issues, page through them filtered by project.
 
-### Secrets and env values
+### Secrets and variables
 
-A provider declares slots. A slot reads the instance secret or env value of its own name, unless the action binds it to another: `secrets: { slack_bot_token: slack_bot_token_support }` reads the secret `slack_bot_token_support`. Leave the binding out to read the slot's own name, the usual case; bind only when the instance holds two values for one slot, such as a second Slack workspace. `env` binds the same way, and an env slot with a default needs no value on the instance.
+A provider declares slots. A slot reads the instance secret or variable of its own name, unless the action binds it to another: `secrets: { slack_bot_token: slack_bot_token_support }` reads the secret `slack_bot_token_support`, and `variables` binds the same way. Bind only when the instance holds two values for one slot, such as a second Slack workspace. A variable slot with a default needs no value on the instance.
 
 ### Narrowing parameters
 
@@ -147,12 +147,12 @@ serdes/meta:
 
 **`parameters`**, a list. Each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601), `enum` with `values`, or `list` with `items: {type, <that type's limits>}`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings (65536 characters without it). A list's items take any type but `boolean` and `list`; `min_items` and `max_items` bound its length, at most 100 without `max_items`. A list sends an array as a whole JSON value (a `json` body value or a `graphql` variable, e.g. `variables: { ids: "{{params.ids}}" }` with `$ids: [String!]` for an `in:` filter), and repeats the key as a whole query or form value. A template's `config` entries can't be lists. Metabase checks every value before the call, so put the service's limits here.
 
-**`secrets` and `env`** list every name the request reads as `{{secrets.<name>}}` or `{{env.<name>}}`. A value is set once per instance and shared by the actions that name it: reuse a template's slot name, such as `linear_api_key`, and one secret serves both. A secret is sent only to the origins the user allows for it. An env value fits what differs between instances, such as an API root.
+**`secrets` and `variables`** list every name the request reads as `{{secrets.<name>}}` or `{{variables.<name>}}` (not a GraphQL body's `variables`). A value is set once per instance and shared by the actions that name it: reuse a template's slot name, such as `linear_api_key`, and one secret serves both. A secret is sent only to the origins the user allows for it. A variable fits what differs between instances, such as an API root.
 
 **`request`:**
 
 - `method`, required: `GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
-- `url`, required, `http` or `https`. Its scheme and host are literal or come from `{{env.*}}`, never from a parameter: `{{env.crm_url}}/deals/{{params.deal_id}}`.
+- `url`, required, `http` or `https`. Its scheme and host are literal or come from `{{variables.*}}`, never from a parameter: `{{variables.crm_url}}/deals/{{params.deal_id}}`.
 - `headers`: a map of name to template. Names that differ only in case are refused.
 - `query`: a map of name to template, added to any query string in `url`; a name in both is refused. A missing optional value drops its name.
 - `body`: `{ type: json, content: <any JSON> }`, `{ type: form, content: { <name>: <template> } }`, `{ type: text, content: <template> }`, `{ type: graphql, query, variables }` (_GraphQL_), or `{ type: none }`, the default. A GET has no body. `Content-Type` follows the type unless a header sets it.
@@ -163,15 +163,15 @@ serdes/meta:
 
 - `{{params.<slug>}}`: a parameter's value, its default applied.
 - `{{user.id}}`, `{{user.email}}`, `{{user.first_name}}`, `{{user.last_name}}`, `{{user.groups}}`: the viewer.
-- `{{env.<name>}}`, `{{secrets.<name>}}`: the instance's values of the names the action lists.
+- `{{variables.<name>}}`, `{{secrets.<name>}}`: the instance's values of the listed names.
 - `{{request.id}}`: an idempotency key, one per submission, the same when the app resends it.
 - `{{app.slug}}`, `{{app.entity_id}}`: the calling app. `{{action.entity_id}}`: the action.
 
 Rules:
 
 - `[[ ... ]]` is an optional block, dropped when a placeholder in it has no value. It must hold a placeholder.
-- An unset `env` or `secrets` name fails the call, even in an optional block. Outside one, a missing parameter fails it too, and any other missing value (a viewer's `user.last_name`) is empty.
-- Values in the URL and `query` are URL-encoded, except `env` and `secrets` before the URL's first `?`, which go in as they are, for a base URL or a secret path.
+- An unset variable or secret fails the call, even in an optional block. Outside one, a missing parameter fails it too, and any other missing value (a viewer's `user.last_name`) is empty.
+- Values in the URL and `query` are URL-encoded, except variables and secrets before the URL's first `?`, which go in as they are, for a base URL or a secret path.
 - In a `json` body or GraphQL `variables`, a string that is one placeholder alone (`"{{params.count}}"`) keeps the value's type, and a missing optional value drops its key. In longer text, a list such as `user.groups` is joined with commas.
 - A value is never read as a template: a viewer who sends `{{secrets.x}}` sends that text.
 - **Literal braces.** `\{{` is the text `{{`, and `\[[` is `[[`; `\\{{params.n}}` is a backslash, then the value. A lone `}}` or `]]` is text already; a lone `{{` or `[[` is refused. In YAML, plain, single-quoted and block (`|`) strings keep the backslash (`text: 'Use \{{name}} as is'`); a double-quoted one needs `"\\{{"`.
@@ -200,7 +200,7 @@ response:
 ### GraphQL
 
 - `body: { type: graphql, query, variables }` sends `{"query": ..., "variables": ...}` as JSON.
-- `query` is sent as written: nothing in it is a placeholder or needs a backslash, and a `{{params.x}}` in it is refused. Values go in as GraphQL variables (`$first`), filled from `variables` as a `json` body is.
+- `query` is sent as written: nothing in it is a placeholder or needs a backslash, and a `{{params.x}}` in it is refused. Values go in as GraphQL variables (`$first`), filled from the body's `variables` as a `json` body is.
 - An optional parameter with no value drops its variable, and GraphQL then leaves out the argument or input field that reads it: `filter: { project: { id: { eq: $projectId } } }` filters nothing without a `project_id`.
 - By default a response with `errors` fails, partial `data` included, with `errors[0].message` as the message. To take partial data, set `failure_when: [{ path: data.projects, absent: true }]` (the query's root field) and add `errors: { path: errors, type: json }` to `result`. An action's own `failure_when` replaces the default, so list `{ path: errors }` in it beside other conditions.
 
@@ -225,10 +225,10 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 7. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` shows the definition and its `status`: `ok`, `needs-setup` with the names not set yet, or `broken`.
 8. Tell the user what to set in Data Studio > Data actions, on its Secrets and Variables tabs:
    - **Secrets**: each secret the action reads that isn't set, by name, with its allowed origins, each with its scheme (`https://api.linear.app`): a template slot's is listed above; otherwise it is the origin of the URL.
-   - **Variables**: each env value without a default, by name, and what it holds.
+   - **Variables**: each variable without a default, by name, and what it holds.
    - With `sign_identity`: JWT SSO, in the admin settings, if the action's `status` says it isn't set up.
 
-   Never set a secret or env value yourself, and never ask for a secret in the chat.
+   Never set a secret or variable yourself, and never ask for a secret in the chat.
 
 9. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>`, or the user runs its Test tab. An app gets only the error's code and one message (`errors[0].message` for GraphQL); a test shows the whole failure, secrets masked: the request sent, the response's status and headers (Linear's `X-Complexity`) and what the app gets; `--json` adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call. A test always calls the service, cache or not: test a write only when the user agrees, with values they chose.
 10. Have the user grant read on each new folder (_Who can run it_).
