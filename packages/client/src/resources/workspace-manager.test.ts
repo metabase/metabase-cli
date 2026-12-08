@@ -1,6 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
+import { HttpError, isHttpNotFound } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
   captureFetch,
@@ -58,6 +59,15 @@ const SERVER_66 = createServerProfile({
   tokenFeatures: { workspaces: true },
 });
 
+// A server with database changes, so it serves both calls.
+const SERVER_67 = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { workspaces: true },
+});
+
 const DATABASE_CHANGES_TOO_OLD = {
   reason: "version-too-old",
   detail:
@@ -67,6 +77,11 @@ const DATABASE_CHANGES_TOO_OLD = {
   tokenFeature: null,
   serverVersion: "v1.66.0",
 };
+
+const NOT_ATTACHED = "This database is not attached to the workspace.";
+
+const WORKSPACE_BUSY =
+  "Workspace is busy: a create or deprovision is still running on one of its databases. Nothing was changed. Retry once it finishes.";
 
 function clientOver(responses: FetchScript) {
   const capture = captureFetch(responses);
@@ -167,6 +182,45 @@ describe("workspace manager resource wire requests", () => {
     expect(capture.calls.map((call) => call.url)).toEqual([
       "https://mb.example.com/metabase/api/ee/workspace-manager/3/database/7",
       `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+
+  // Metabase answers in plain text, which the client reads as a missing route.
+  it("lets a remove's 404 for a database the workspace does not have stand as not found", async () => {
+    const { mb, capture } = clientOver([
+      new Response(NOT_ATTACHED, { status: 404, headers: { "content-type": "text/plain" } }),
+      probeResponse(SERVER_67),
+    ]);
+
+    const error = await thrownBy(() => mb.workspaceManager.removeDatabase(3, 7));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toBe(
+      "This endpoint is not available on the connected Metabase: DELETE /metabase/api/ee/workspace-manager/3/database/7.",
+    );
+    expect(error.status).toBe(404);
+    expect(error.kind).toBe("route-missing");
+    expect(error.serverMessage).toBe(NOT_ATTACHED);
+    expect(isHttpNotFound(error)).toBe(true);
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/ee/workspace-manager/3/database/7",
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+
+  it("leaves an add refused as busy to the caller without a probe", async () => {
+    const { mb, capture } = clientOver([
+      jsonResponse({ message: WORKSPACE_BUSY, "error-code": "workspace_busy" }, 409),
+    ]);
+
+    const error = await thrownBy(() => mb.workspaceManager.addDatabase(3, { database_id: 7 }));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toBe(WORKSPACE_BUSY);
+    expect(error.status).toBe(409);
+    expect(error.errorCode).toBe("workspace_busy");
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/ee/workspace-manager/3/database",
     ]);
   });
 });

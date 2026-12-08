@@ -94,7 +94,9 @@ export function workspaceManagerResource(transport: Transport) {
    * `workspace_has_no_databases`, which only deleting the workspace clears. A failed provisioning is
    * refused with an `HttpError`, carrying the database's status or 500, whose body has the server's
    * `message` and `cleanup_required`: false when the database was taken off the workspace again, so
-   * the add can be repeated, and true when it stays `teardown_failed` until `removeDatabase`.
+   * the add can be repeated, and true when it stays `teardown_failed` until `removeDatabase`. A
+   * database Metabase does not have is a 404 that arrives as an `HttpError` of kind
+   * `route-missing`, as in `removeDatabase`.
    */
   async function addDatabase(
     id: number,
@@ -115,6 +117,8 @@ export function workspaceManagerResource(transport: Transport) {
    * The server refuses with 409 and an `errorCode`: `workspace_busy` as `addDatabase` does, and
    * `workspace_last_database` for the workspace's only database, which goes with the workspace's
    * `delete`. A database the workspace does not have is a 404, also once a remove took it off.
+   * Metabase answers it in plain text, so it arrives as an `HttpError` of kind `route-missing`; a
+   * caller that repeats a remove reads it by its status, with `isHttpNotFound`.
    */
   async function removeDatabase(
     id: number,
