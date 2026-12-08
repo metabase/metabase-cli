@@ -878,13 +878,24 @@ describe("the http-action skill", () => {
     expect(body).not.toContain("if it rewrote the file, commit, push and import again");
   });
 
-  it("puts each action in a Data actions folder of its own, never in the old http-actions folder", () => {
+  it("puts each action in Data actions, at its root or in a folder, never in the old http-actions folder", () => {
     const { body, description } = content();
 
     expect(body).toContain("collections/data_actions/<folder>.yaml");
     expect(body).toContain("collections/data_actions/<folder>/<name in lowercase>.yaml");
+    expect(body).toContain("collections/data_actions/<name in lowercase>.yaml");
     expect(body).toContain("namespace: data-actions");
     expect(`${description}\n${body}`).not.toContain("http-actions/");
+  });
+
+  it("has the agent ask how to group the actions before writing any, a folder each being one choice", () => {
+    const { body, description } = content();
+
+    expect(body).toContain("ask the user how to group the actions");
+    expect(body).toContain("**Each action in a folder of its own**");
+    expect(body).toContain("Never choose the grouping yourself");
+    expect(`${description}\n${body}`).not.toContain("folder of its own, so that");
+    expect(description).not.toContain("in a Data actions folder of its own");
   });
 
   it("has the agent ask who runs the action and tell the user to grant it on every instance", () => {

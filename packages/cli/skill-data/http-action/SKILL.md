@@ -1,6 +1,6 @@
 ---
 name: http-action
-description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file in a Data actions folder of its own under the synced repository's `collections/data_actions/` - from a shipped template (`http_action_provider`, for Slack and Linear) or as a request of its own (`http_action`, with parameters, secrets, env values, a GraphQL body, result fields, failure conditions and a cache). Covers when one fits, paged reads within the per-user limits, the rules that refuse a file, the import, `allowed_actions`, who can run it, and the secrets the user sets. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "write an HTTP action file", "a GraphQL action".
+description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file under the synced repository's `collections/data_actions/`, in the folder the user chooses - from a shipped template (`http_action_provider`, for Slack and Linear) or as a request of its own (`http_action`, with parameters, secrets, env values, a GraphQL body, result fields, failure conditions and a cache). Covers when one fits, paged reads within the per-user limits, the rules that refuse a file, the import, `allowed_actions`, who can run it, and the secrets the user sets. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "write an HTTP action file", "a GraphQL action".
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataAppHttpActions]
 ---
@@ -20,7 +20,7 @@ An action is content of the instance: a YAML file in the synced repository, impo
 
 ## The file
 
-Each action lives in a Data actions folder of its own, so that who can run it is set for it alone (_Who can run it_). Write a new folder's file, `collections/data_actions/<folder>.yaml`, exactly as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces:
+Ask the user how to group the actions first (_Who can run it_). Write each new folder's file, `collections/data_actions/<folder>.yaml`, exactly as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces:
 
 ```
 name: Post support message
@@ -31,7 +31,7 @@ serdes/meta:
 - model: Collection
 ```
 
-and the action in its directory, `collections/data_actions/<folder>/<name in lowercase>.yaml`:
+and each action in its folder's directory, `collections/data_actions/<folder>/<name in lowercase>.yaml` (at the root, `collections/data_actions/<name in lowercase>.yaml`):
 
 ```yaml
 name: postSupportMessage
@@ -49,8 +49,8 @@ serdes/meta:
 - Each `entity_id` comes from `mb nano-id`, never invented. Keep the action's when editing: apps list the action by it.
 - `name` starts with a letter and holds only letters, digits and underscores. It is unique on the instance, ignoring case, and is the action's key in each app's generated schema: write it in camelCase.
 - `type` is `http_action` or `http_action_provider`, and the file holds only the map of that name.
-- `collection_id` is the folder's `entity_id`. No `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`: Metabase computes the parameters from the definition.
-- Then run `mb http-action generate <file>` from the repository's root. It checks the file as an import does and rewrites it as Metabase writes it, at `collections/data_actions/<folder>/<name in lowercase>.yaml`: remote sync compares exact text, so a hand-written file reads as changed and later edits conflict. Comments go: keep notes in `description`. It needs the folder on the instance: until it is imported, the collection "isn't on this instance yet".
+- `collection_id` is the folder's `entity_id`, none at the root. No `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`: Metabase computes the parameters from the definition.
+- Then run `mb http-action generate <file>` from the repository's root. It checks the file as an import does and rewrites it as Metabase writes it, at its path above: remote sync compares exact text, so a hand-written file reads as changed and later edits conflict. Comments go: keep notes in `description`. It needs the folder on the instance: until it is imported, the collection "isn't on this instance yet".
 
 ## From a template (`http_action_provider`)
 
@@ -70,7 +70,7 @@ http_action_provider:
 
 ### The shipped templates
 
-To read one in full, open `resources/metabase/actions/providers/<provider>.yaml` in the Metabase source of the instance's version, or the template picker in Data Studio (Data actions, New, From a template…). No `mb` command lists them.
+Read one in full in Data Studio's template picker (Data actions, New, From a template…), or in `enterprise/backend/src/metabase_enterprise/http_actions/providers/<provider>.yaml` of the instance version's Metabase source; no `mb` command lists them.
 
 **Slack.** Secret slot `slack_bot_token`: a bot token (`xoxb-`) with the `chat:write` scope, from a bot that is a member of the channel, allowed origin `https://slack.com`. Env slot `slack_api_url`, default `https://slack.com/api`.
 
@@ -145,7 +145,7 @@ serdes/meta:
   - model: Action
 ```
 
-**`parameters`**, a list. Each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601), `enum` with `values`, or `list` with `items: {type, <that type's limits>}`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings (65536 characters without it). A list's items take any type but `boolean` and `list`; `min_items` and `max_items` bound its length, at most 100 without `max_items`. A list sends an array as a whole JSON value (a `json` body value or a `graphql` variable, e.g. `variables: { ids: "{{params.ids}}" }` with `$ids: [String!]` for an `in:` filter), repeats the key as a whole query or form value, and joins its items with commas inside other text. A template's `config` entries can't be lists. Metabase checks every value before the call, so put the service's limits here.
+**`parameters`**, a list. Each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601), `enum` with `values`, or `list` with `items: {type, <that type's limits>}`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings (65536 characters without it). A list's items take any type but `boolean` and `list`; `min_items` and `max_items` bound its length, at most 100 without `max_items`. A list sends an array as a whole JSON value (a `json` body value or a `graphql` variable, e.g. `variables: { ids: "{{params.ids}}" }` with `$ids: [String!]` for an `in:` filter), and repeats the key as a whole query or form value. A template's `config` entries can't be lists. Metabase checks every value before the call, so put the service's limits here.
 
 **`secrets` and `env`** list every name the request reads as `{{secrets.<name>}}` or `{{env.<name>}}`. A value is set once per instance and shared by the actions that name it: reuse a template's slot name, such as `linear_api_key`, and one secret serves both. A secret is sent only to the origins the user allows for it. An env value fits what differs between instances, such as an API root.
 
@@ -204,20 +204,7 @@ response:
 - An optional parameter with no value drops its variable, and GraphQL then leaves out the argument or input field that reads it: `filter: { project: { id: { eq: $projectId } } }` filters nothing without a `project_id`.
 - By default a response with `errors` fails, partial `data` included, with `errors[0].message` as the message. To take partial data, set `failure_when: [{ path: data.projects, absent: true }]` (the query's root field) and add `errors: { path: errors, type: json }` to `result`. An action's own `failure_when` replaces the default, so list `{ path: errors }` in it beside other conditions.
 
-**Check a query without a key** (optional). A service that checks a query before the key says whether it is valid. Linear answers 400 for an invalid query and 401 for a valid one:
-
-```bash
-mkdir -p ./.scratch
-cat > ./.scratch/query.graphql <<'EOF'
-query Check($first: Int!) { projects(first: $first) { nodes { id externalLinks(first: 50) { nodes { url } } } } }
-EOF
-jq -n --rawfile query ./.scratch/query.graphql '{query: $query, variables: {first: 1}}' \
-  | curl -s -w '\n%{http_code}\n' -H 'Content-Type: application/json' --data @- https://api.linear.app/graphql
-```
-
-401: the query is valid. 400: `errors[0].message` names the problem; fix it and check again. Send no key.
-
-**Cost.** A valid query can still be refused for its cost: size its pages as `references/paged-reads.md` says (_Cost_).
+**Check a query** without a key (optional), and size its pages for its cost, as `references/paged-reads.md` says (_Check a query_, _Cost_).
 
 ## What an import refuses
 
@@ -230,7 +217,7 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 ## Write, import, hand over
 
 1. Look under `collections/data_actions/` for an action that already makes the call: `grep -rl "type: http_action" collections/data_actions`.
-2. Mint the IDs with `mb nano-id` (_The file_). For a new folder, write its file and import it alone first (steps 5 and 6): `generate` needs the folder on the instance.
+2. Ask how to group the actions (_Who can run it_). Mint the IDs with `mb nano-id` (_The file_). For a new folder, write its file and import it alone first (steps 5 and 6): `generate` needs the folder on the instance.
 3. Write the action, and run `mb http-action generate` on the action's file until it passes.
 4. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file collections/data_actions/<folder>/<name>.yaml --params '<json>' --profile <name>`: it calls the service, so it needs its secrets (step 8), and a write writes (step 9).
 5. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
@@ -243,8 +230,8 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 
    Never set a secret or env value yourself, and never ask for a secret in the chat.
 
-9. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>` (`--` before an ID starting with `-`), or the user runs it from its Test tab. An app gets only the error's code and one message (`errors[0].message` for GraphQL); a test shows the whole failure, secrets masked: the request as sent, the response's status and headers (Linear's `X-Complexity`), and what the app gets, and `--json` adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call. A test always calls the service, cache or not, and a write writes: test a write only when the user agrees, with values they chose.
-10. Settle who can run it (_Who can run it_).
+9. Once they are set, test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>` (`--` before an ID starting with `-`), or the user runs its Test tab. An app gets only the error's code and one message (`errors[0].message` for GraphQL); a test shows the whole failure, secrets masked: the request sent, the response's status and headers (Linear's `X-Complexity`) and what the app gets; `--json` adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call. A test always calls the service, cache or not: test a write only when the user agrees, with values they chose.
+10. Have the user grant read on each new folder (_Who can run it_).
 11. For each app that calls it, add its `entity_id` to `allowed_actions` in `data_apps/<slug>/data_app.yaml`, one per line, sorted in byte order (as `LC_ALL=C sort` sorts), then commit, push and import:
 
     ```yaml
@@ -255,7 +242,9 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 
 ## Who can run it
 
-An app runs an action for a viewer only when it lists the action and one of the viewer's groups can read the action's folder. Ask the user which groups should run it. Grants aren't in git: tell the user to give those groups read on the folder (Data Studio > Data actions, the folder's menu, Change permissions) on every instance the app runs on, such as dev and production. Until then a new folder has the Data actions root's access. Other viewers still open the app; its Permissions tab names the groups that can't run what it lists.
+An app runs an action for a viewer only when it lists the action and one of the viewer's groups can read the action's folder, or the Data actions root for an action there. So before writing any action, ask the user how to group the actions, once for all of them, naming each and what it reads or changes. Offer **Each action in a folder of its own**, named after it, so each one's access is its own, or a rule of their own, such as the root for actions every viewer may run (it often grants All Users), a folder per audience (Sales, Support), or an existing folder (its file gives its `entity_id`). Ask about any action their rule leaves unclear. Never choose the grouping yourself: whoever reads a folder runs every action in it.
+
+Grants aren't in git. Once the actions are imported, tell the user which groups to give read on each new folder (Data Studio > Data actions, the folder's menu, Change permissions) on every instance the app runs on, such as dev and production. Until then a new folder has the root's access; an action at the root or in an existing folder runs at once for whoever reads it. Other viewers still open the app; its Permissions tab names the groups that can't run what it lists.
 
 ## Change or remove
 
