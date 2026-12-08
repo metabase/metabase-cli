@@ -26,8 +26,7 @@ export const UnavailableSkills = z
 export const unfilteredFlag = {
   unfiltered: {
     type: "boolean",
-    description:
-      "Print the selected skills as written, regardless of what the profile's server supports",
+    description: "Print the selected skills as written, regardless of what the server supports",
   },
 } as const;
 

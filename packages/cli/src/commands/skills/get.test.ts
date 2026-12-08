@@ -27,7 +27,7 @@ import {
   type TempConfigHome,
   UNREACHABLE_URL,
 } from "../../core/auth/temp-config-home";
-import { ENV_API_KEY, ENV_SKILLS_DIR, ENV_URL } from "../../core/env";
+import { ENV_API_KEY, ENV_PROFILE, ENV_SKILLS_DIR, ENV_URL } from "../../core/env";
 import { loadVisibleSkills, readSkillContent, SKILL_MD_FILENAME } from "../../core/skills";
 import {
   createTempSkillsDir,
@@ -58,6 +58,16 @@ function capture(stream: NodeJS.WriteStream): CapturedStream {
   };
 }
 
+// The connection the shell running the tests may carry, legacy names included; each test sets its own.
+const CONNECTION_ENV = [
+  ENV_URL,
+  ENV_API_KEY,
+  ENV_PROFILE,
+  "METABASE_URL",
+  "METABASE_API_KEY",
+  "METABASE_PROFILE",
+];
+
 const UNFILTERED_NOTICE =
   'Skills are unfiltered, since no server could be read: profile "default" has no usable login and MB_URL with MB_API_KEY is not set (run `mb auth login`, or set both).\n';
 
@@ -78,6 +88,9 @@ describe("skills get command", () => {
   beforeEach(() => {
     hoisted.store.clear();
     home = setupTempConfigHome();
+    for (const name of CONNECTION_ENV) {
+      delete process.env[name];
+    }
     skills = createTempSkillsDir();
     vi.stubEnv(ENV_SKILLS_DIR, skills.path);
   });
@@ -164,6 +177,37 @@ describe("skills get command", () => {
     expect(stderr.chunks.join("")).toBe(
       "Skills are unfiltered, since no server could be read: URL must start with http:// or https://\n",
     );
+  });
+
+  it("never prints the password MB_URL carries", async () => {
+    vi.stubEnv(ENV_URL, "http://reader:hunter2@127.0.0.1:1");
+    vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
+    capture(process.stdout);
+    const stderr = capture(process.stderr);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--json"] });
+
+    const notice = stderr.chunks.join("");
+    expect(notice).toContain(
+      "Skills are unfiltered, since no server could be read: http://***@127.0.0.1:1 did not answer the probe: ",
+    );
+    expect(notice).not.toContain("hunter2");
+  });
+
+  it("refuses a call naming no skill before it asks any server", async () => {
+    vi.stubEnv(ENV_URL, "https://mb.example.com");
+    vi.stubEnv(ENV_API_KEY, "mb_skills_test_key");
+    const probe = captureFetch([]);
+    vi.stubGlobal("fetch", probe.fetch);
+    const stderr = capture(process.stderr);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["--format", "text"] });
+
+    expect(stderr.chunks.join("")).toBe(
+      "provide a skill name (comma-separated for multiple) or --all\n",
+    );
+    expect(process.exitCode).toBe(2);
+    expect(probe.calls).toEqual([]);
   });
 
   it("leaves skills unfiltered, saying why, when the server MB_URL names does not answer the probe", async () => {

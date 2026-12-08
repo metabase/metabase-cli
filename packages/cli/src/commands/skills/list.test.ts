@@ -23,7 +23,7 @@ import {
   setupTempConfigHome,
   type TempConfigHome,
 } from "../../core/auth/temp-config-home";
-import { ENV_API_KEY, ENV_SKILLS_DIR, ENV_URL } from "../../core/env";
+import { ENV_API_KEY, ENV_PROFILE, ENV_SKILLS_DIR, ENV_URL } from "../../core/env";
 import { createTempSkillsDir, type TempSkillsDir } from "../../core/temp-skills-dir";
 import skillsListCommand, { SkillListEnvelope } from "./list";
 
@@ -57,6 +57,16 @@ const GAMMA_UNAVAILABLE_ON_58 = {
   },
 };
 
+// The connection the shell running the tests may carry, legacy names included; each test sets its own.
+const CONNECTION_ENV = [
+  ENV_URL,
+  ENV_API_KEY,
+  ENV_PROFILE,
+  "METABASE_URL",
+  "METABASE_API_KEY",
+  "METABASE_PROFILE",
+];
+
 describe("skills list command", () => {
   let skills: TempSkillsDir;
   let home: TempConfigHome;
@@ -64,6 +74,9 @@ describe("skills list command", () => {
   beforeEach(() => {
     hoisted.store.clear();
     home = setupTempConfigHome();
+    for (const name of CONNECTION_ENV) {
+      delete process.env[name];
+    }
     skills = createTempSkillsDir();
     vi.stubEnv(ENV_SKILLS_DIR, skills.path);
   });

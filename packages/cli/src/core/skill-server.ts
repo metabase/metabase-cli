@@ -16,13 +16,19 @@ interface ProbedServer {
   profile: ServerProfile;
 }
 
-// No server to filter by, with the reason a notice gives.
 interface UnreadServer {
   kind: "unread";
   reason: string;
 }
 
 export type SkillServer = CachedServer | ProbedServer | UnreadServer;
+
+// A URL in the reason can carry a password in its userinfo, and the reason is printed.
+const URL_USERINFO = /\/\/[^/@\s]*@/g;
+
+function unread(reason: string): UnreadServer {
+  return { kind: "unread", reason: reason.replace(URL_USERINFO, "//***@") };
+}
 
 // The server the skills are filtered by: the profile's cached probe, read without a request, else
 // the server the command would connect to, probed now as a login probes it. Reading skills needs no
@@ -40,13 +46,12 @@ export async function readSkillServer(
     config = await connection();
   } catch (error) {
     if (error instanceof NotAuthenticatedError) {
-      return {
-        kind: "unread",
-        reason: `profile "${profileName}" has no usable login and ${ENV_URL} with ${ENV_API_KEY} is not set (run \`mb auth login\`, or set both).`,
-      };
+      return unread(
+        `profile "${profileName}" has no usable login and ${ENV_URL} with ${ENV_API_KEY} is not set (run \`mb auth login\`, or set both).`,
+      );
     }
     if (error instanceof ConfigError) {
-      return { kind: "unread", reason: error.message };
+      return unread(error.message);
     }
     throw error;
   }
@@ -60,10 +65,7 @@ export async function readSkillServer(
     if (!isNonInterruptFailure(error)) {
       throw error;
     }
-    return {
-      kind: "unread",
-      reason: `${config.url} did not answer the probe: ${errorMessage(error)}`,
-    };
+    return unread(`${config.url} did not answer the probe: ${errorMessage(error)}`);
   }
 }
 

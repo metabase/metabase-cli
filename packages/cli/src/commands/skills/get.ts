@@ -73,14 +73,12 @@ export default defineMetabaseCommand({
     "mb skills get transform --unfiltered",
   ],
   async run({ args, ctx, getResolvedConfig }) {
+    const picked = pickSkills({ names: args.names, all: args.all === true });
     const profileName = resolveProfileName(args.profile);
     const server =
       args.unfiltered === true ? null : await readSkillServer(profileName, getResolvedConfig);
     const profile = skillProfile(server);
-    const selection = selectForProfile(
-      pickSkills({ names: args.names, all: args.all === true }),
-      profile,
-    );
+    const selection = selectForProfile(picked, profile);
     const payloads = selection.skills.map((info) =>
       readSkillContent(info, { includeExtras: ctx.full, profile }),
     );
