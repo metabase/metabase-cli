@@ -42,9 +42,12 @@ export default defineMetabaseCommand({
     const file = await client.httpAction.generate({ contents }, { signal: interruptSignal });
     const root = process.cwd();
     await replaceHttpActionFile({ root, source: args.file, file });
-    const source = relative(root, resolve(root, args.file));
+    // Resolved alike, as Metabase's `/`-separated path and the OS path differ on Windows.
+    const source = resolve(root, args.file);
     writeText(
-      source === file.path ? `Wrote ${file.path}.` : `Wrote ${file.path} in place of ${source}.`,
+      source === resolve(root, file.path)
+        ? `Wrote ${file.path}.`
+        : `Wrote ${file.path} in place of ${relative(root, source)}.`,
     );
   },
 });
