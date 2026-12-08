@@ -2,7 +2,7 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.6.1
+## 0.7.1
 
 - The `ConfigError` that `discoverLoginMetadata` and `discoverMetadata` throw for a server without OAuth login (`OAUTH_UNSUPPORTED_MESSAGE`) names Metabase v62.3.3 as the release it needs: the first whose discovery advertises the full-access scope. `OAUTH_MINIMUM_RELEASE` on `@metabase/client/http/oauth` is that release, `"v62.3.3"`.
 - `featureImplies(feature, other)` on `@metabase/client/version/features` says whether every supported server that holds `feature` also holds `other`: the majors its rule spans lie within the other's, and it needs the other's token feature, if the other needs one. Two features that imply each other hold on the same servers.
@@ -11,6 +11,11 @@ Notable changes to `@metabase/client`.
 - `dependencyTransformErrorSources` on `@metabase/client/version/features` holds on a server whose query analysis traces an error back to a transform, so a transform can be a source in `dependency.breakingPages` and `dependency.broken`. It needs Metabase 63 and the `dependencies` token feature.
 - `timelineExtendedIcons` on `@metabase/client/version/features` holds on a server whose timelines and timeline events take the icons `mail_at`, `info`, `note` and `event`. It needs Metabase 64.
 - `TableListFilter` on `@metabase/client/domain/table` names the `table.list` filters an older server drops unread, and `TABLE_LIST_FILTER_FEATURES` gives the feature each one needs. `table.list` refuses a filter set to `true` on a server without that feature; a `false` one needs none.
+
+## 0.7.0
+
+- The client follows no redirect, on an API call made through the transport (unless the caller's own `fetchImpl` chooses otherwise) or on an OAuth call: discovery, registration, the code exchange, the refresh and the revocation. A 301, 302, 303, 307 or 308 is an `HttpError` of the new kind `redirect`, so a caller with an exhaustive switch over `HttpErrorKind` needs a case. Its message names the method, the path and the origin the redirect goes to, or says it stays on the same server, as a sign-in proxy's redirect to its login page often does: `Metabase answered GET /api/user/current with a redirect (307) to https://new.example.com, which this client does not follow. If Metabase moved, use its new address.` A configured URL that redirects, such as `http://` to `https://` or an old host name to a new one, fails this way.
+- A redirect at the OAuth discovery path throws that `HttpError` from `tryDiscoverMetadata`, `discoverLoginMetadata` and `discoverMetadata`, where any other non-2xx answer still means the server has no OAuth. A redirect from the token endpoint is an `HttpError`, not a `ConfigError`, so a refresh that gets one is not read as a grant that has ended.
 
 ## 0.6.0
 
