@@ -37,6 +37,8 @@ The server tests these types, and refuses any other with exit 2:
 
 - `action`: a query action
 
+An action test instead checks the tables its SQL modifies (Actions, below).
+
 <!-- /requires -->
 
 ```bash
@@ -99,19 +101,19 @@ mb test run --id <type>-test:<id> --profile <n> --json               # exits 1 u
 
 <!-- requires: dataTestFixedClock -->
 
-- **`now`** fixes the time the entity reads as the current time, for an entity built with the query builder. One whose query is written in SQL, or built on one, cannot take it.
+- **`now`** fixes the time the entity reads as the current time, for an entity built with the query builder. One whose query is written in SQL, or built on one, cannot take it (`now-on-native-sql`): drop `now`, or test an entity built with the query builder. To send a `get --full` body back, keep `now` too.
 
 <!-- /requires -->
 
 - Create and update bodies are closed at every level, and name no entity: `--id` does.
 - **An update body may be partial.** It patches only the fields it carries and keeps the rest. `inputs` and `expectations` are each replaced whole, so to change one expectation, send every expectation the test keeps. `mb test update --id transform-test:34 --body '{"name":"one row per order, by id"}'` renames a test and keeps its fixtures.
-- To send a `get --full` body back, keep only `name`, `description`, `now`, `inputs` and `expectations`: `update` refuses the rest.
+- To send a `get --full` body back, keep only `name`, `description`, `inputs` and `expectations`: `update` refuses the rest.
 
 Derive the expected rows by hand from the fixtures, never from the entity's output.
 
 ## Refusals
 
-A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=1` the JSON error's `detail` also carries `errorCode` and, where the refusal names them, `tables`, `tableColumns`, `columns` or `placeholders`. Every code is prefixed by the test's type: `transform-test.missing-inputs`, `card-test.missing-inputs`.
+A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=1` the JSON error's `detail` also carries `errorCode` and, where the refusal names them, `tables`, `tableColumns`, `columns` or `placeholders`. Every code is prefixed by the test's type, such as `transform-test.missing-inputs`.
 
 | Code                                 | Meaning                                                                                                                        | Fix                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
@@ -124,8 +126,6 @@ A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=
 | `unparseable-source`                 | The entity's SQL, or an expectation's SQL, could not be parsed.                                                                | Read the message; rewrite that SQL in a form the parser reads.  |
 | `uncompilable-subject`               | The entity's query would not compile: for a card, often a parameter that needs a value and has no default, or no query at all. | Read the message; give such a parameter a default.              |
 | `duplicate-output-columns`           | The output has two columns of one name (`columns`); case aside on some databases.                                              | Alias the columns apart in the entity's query.                  |
-| `now-on-native-sql`                  | `now` on an entity written in SQL, or built on one.                                                                            | Drop `now`, or test an entity built with the query builder.     |
-| `archived-subject`                   | The entity is archived.                                                                                                        | Unarchive it, or delete the test.                               |
 | `unsupported-transform`              | The transform is not a query transform (Python, say).                                                                          | Test only native SQL or MBQL transforms.                        |
 | `unsupported-driver`                 | The entity's database cannot run tests.                                                                                        | Test an entity on one of the databases listed above.            |
 | `query-failed` or `transform-failed` | The entity's query would not run against the fixtures.                                                                         | Read the message: usually a `cast_type` the column cannot hold. |
@@ -209,7 +209,7 @@ A transform test runs the transform into a temp table and checks that output. On
 ## Every type but transforms
 
 - Listing tests of any type but transforms needs Data Studio access.
-- Running or editing the test of an archived entity is refused (`archived-subject`), and `mb test list` leaves it out unless `--include-archived`.
+- Running or editing the test of an archived entity is refused (`archived-subject`): unarchive the entity, or delete the test. `mb test list` leaves such a test out unless `--include-archived`.
 - A git-synced test is saved in a folder beside its entity's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`), so it travels with the entity.
 
 ## Cards
