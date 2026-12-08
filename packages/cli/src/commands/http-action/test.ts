@@ -13,6 +13,7 @@ import { ConfigError, FailedResultError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 import { isPlainObject } from "@metabase/client/predicates";
 
+import { longestFitting } from "../../output/cap";
 import { warn } from "../../output/notice";
 import { pluralize } from "../../output/pluralize";
 import { itemBytes, renderVerdict, rendersItem, type VerdictFailure } from "../../output/render";
@@ -139,21 +140,6 @@ function fitToCap(run: HttpActionTestRun, opts: RenderOptions): FittedReport {
     report: withHeads(run, cut, length),
     cuts: cut.map(({ part, text }) => `${part.path} (${Buffer.byteLength(text, "utf8")} bytes)`),
   };
-}
-
-// The largest length up to `max` that `fits`, found by halving; zero when none does.
-function longestFitting(max: number, fits: (length: number) => boolean): number {
-  let low = 0;
-  let high = max;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (fits(middle)) {
-      low = middle;
-    } else {
-      high = middle - 1;
-    }
-  }
-  return low;
 }
 
 function reportOf(run: HttpActionTestRun, opts: RenderOptions): HttpActionTestReport {

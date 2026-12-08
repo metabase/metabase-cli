@@ -15,17 +15,26 @@ export function fitWithinCap<T>(envelope: ListEnvelope<T>, maxBytes: number): Ca
     return { count: envelope.data.length, fullBytes, cut: false };
   }
 
-  let lo = 0;
-  let hi = envelope.data.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (jsonByteLength(truncate(envelope, mid, fullBytes)) <= maxBytes) {
-      lo = mid;
+  const count = longestFitting(
+    envelope.data.length,
+    (rows) => jsonByteLength(truncate(envelope, rows, fullBytes)) <= maxBytes,
+  );
+  return { count, fullBytes, cut: true };
+}
+
+/** The largest length up to `max` that `fits`, found by halving; zero when none does. */
+export function longestFitting(max: number, fits: (length: number) => boolean): number {
+  let low = 0;
+  let high = max;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fits(middle)) {
+      low = middle;
     } else {
-      hi = mid - 1;
+      high = middle - 1;
     }
   }
-  return { count: lo, fullBytes, cut: true };
+  return low;
 }
 
 export function capListEnvelope<T>(envelope: ListEnvelope<T>, maxBytes: number): ListEnvelope<T> {
