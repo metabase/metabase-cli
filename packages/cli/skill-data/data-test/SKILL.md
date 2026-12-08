@@ -159,7 +159,7 @@ A test suite runs tests of any type, in order, as one run. A member names a test
 
 ```bash
 mb test-suite list --profile <n> --json
-mb test-suite get --id <id> --full --profile <n> --json                  # --full for the members, in order
+mb test-suite get --id <id> --profile <n> --json                         # its members, in run order
 mb test-suite create --file ./.scratch/suite.json --profile <n> --json   # a name and its members
 mb test-suite update --id <id> --file ./.scratch/suite-patch.json --profile <n> --json
 mb test-suite delete --id <id> --yes --profile <n>                        # keeps the tests
@@ -171,7 +171,7 @@ mb test-suite runs --id <id> --profile <n> --json                         # past
 - To add a member, send the current members with the new one in its place. To put a new test at the front, so it runs first:
 
   ```bash
-  mb test-suite get --id <id> --full --profile <n> --json \
+  mb test-suite get --id <id> --profile <n> --json \
     | jq '{members: ([{test_type: "transform", test_id: 34}] + [.members[] | {test_type, test_entity_id}])}' \
     > ./.scratch/suite-patch.json
   mb test-suite update --id <id> --file ./.scratch/suite-patch.json --profile <n> --json
