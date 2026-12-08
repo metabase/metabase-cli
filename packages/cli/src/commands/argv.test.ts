@@ -51,6 +51,21 @@ describe("assertArgv", () => {
     expectUnknownFlag(["--totally-bogus", "x"], "--totally-bogus");
   });
 
+  it.each([{ argv: ["--id", "42"] }, { argv: ["--id=42"] }])(
+    "suggests a positional id for $argv",
+    ({ argv }) => {
+      const error = thrownBy(() => assertArgv(argv, ARGS));
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe("unknown flag: --id (pass <id> as a positional argument)");
+    },
+  );
+
+  it("keeps the generic --id error when the command has no positional id", () => {
+    const error = thrownBy(() => assertArgv(["--id", "42"], { name: { type: "positional" } }));
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("unknown flag: --id");
+  });
+
   it("rejects a typo of a known flag (silent no-op footgun)", () => {
     expectUnknownFlag(["--jsonn"], "--jsonn");
   });

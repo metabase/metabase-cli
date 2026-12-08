@@ -71,7 +71,7 @@ export function assertArgv(rawArgs: readonly string[], argsDef: ArgsDef): void {
     if (item.kind === "positional") {
       positionals.push(item.token);
     } else if (item.kind === "flag") {
-      const valueFlag = readValueFlag(item, spellings);
+      const valueFlag = readValueFlag(item, spellings, argsDef);
       if (valueFlag !== null) {
         valueFlags.push(valueFlag);
       }
@@ -87,10 +87,18 @@ interface ValueFlag {
   value: string;
 }
 
-function readValueFlag(item: FlagItem, spellings: FlagSpellings): ValueFlag | null {
+function readValueFlag(
+  item: FlagItem,
+  spellings: FlagSpellings,
+  argsDef: ArgsDef,
+): ValueFlag | null {
   const { flag, name } = item;
   if (flag === null) {
-    throw new ConfigError(`unknown flag: ${name}`);
+    const hint =
+      name === "--id" && argsDef["id"]?.type === "positional"
+        ? " (pass <id> as a positional argument)"
+        : "";
+    throw new ConfigError(`unknown flag: ${name}${hint}`);
   }
   if (flag.takes === "nothing") {
     return null;
