@@ -21,7 +21,7 @@ describe("unknown command e2e", () => {
   it("refuses an unknown command asked for help instead of printing the root help", async () => {
     expect(await runIsolated(["transforms", "--help"])).toEqual({
       stdout: "",
-      stderr: "unknown command: transforms\n",
+      stderr: "unknown command: transforms",
       exitCode: 2,
     });
   });
@@ -36,7 +36,7 @@ describe("unknown command e2e", () => {
     expect(await runIsolated(["transform-test", "list"])).toEqual({
       stdout: "",
       stderr:
-        "unknown command: transform-test (use mb test, such as mb test list --type transform)\n",
+        "unknown command: transform-test (use mb test, such as mb test list --type transform)",
       exitCode: 2,
     });
   });
