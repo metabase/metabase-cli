@@ -72,9 +72,12 @@ http_action_provider:
 
 Read one in full in Data Studio's template picker (Data actions, New, From a template…), or in `enterprise/backend/src/metabase_enterprise/http_actions/providers/<provider>.yaml` of the instance version's Metabase source; no `mb` command lists them.
 
-**Slack.** Secret slot `slack_bot_token`: a bot token (`xoxb-`) with the `chat:write` scope, from a bot that is a member of the channel, allowed origin `https://slack.com`. Variable slot `slack_api_url`, default `https://slack.com/api`.
+**Slack.** Two ways to post, each with its own slots:
 
-- `slack/post_message`. Config `channel`, required: the channel's ID, such as `C0123456789`. Parameters `text` (string, required, at most 40000 characters) and `thread_ts` (the `ts` of the message to reply to). Result `ok`, `error`, `channel`, `ts`. No cache. Slack's `ok: false` fails the call with Slack's `error` as its message.
+- `slack/post_message`, with a bot. Secret slot `slack_bot_token`: a bot token (`xoxb-`) with the `chat:write` scope, from a bot that is a member of the channel, allowed origin `https://slack.com`. Variable slot `slack_api_url`, default `https://slack.com/api`. Config `channel`, required: the channel's ID, such as `C0123456789`. Parameters `text` (string, required, at most 40000 characters) and `thread_ts` (the `ts` of the message to reply to). Result `ok`, `error`, `channel`, `ts`. No cache. Slack's `ok: false` fails the call with Slack's `error` as its message.
+- `slack/post_webhook_message`, with an incoming webhook, which posts to the one channel it was made for. Secret slot `slack_webhook`: the webhook URL's part after `https://hooks.slack.com/services/`, such as `T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX`, allowed origin `https://hooks.slack.com`. Variable slot `slack_webhook_url`, default `https://hooks.slack.com/services`. Parameter `text` (string, required, at most 40000 characters). No result and no cache. A refusal fails the call with Slack's status, such as 404, and a message that names only the status; Slack's reason (`channel_not_found`) shows only in Data Studio's Test tab.
+
+Use the webhook when the instance has no Slack bot for the channel, or the admin prefers one; use the bot to pick the channel per action or to reply in a thread.
 
 **Linear.** Secret slot `linear_api_key`: a personal API key with Read permission (Settings > Account > Security & Access in Linear); calls see what its user can see. Allowed origin `https://api.linear.app`. Variable slot `linear_api_url`, default `https://api.linear.app`.
 
@@ -101,7 +104,7 @@ A provider declares slots. A slot reads the instance secret or variable of its o
 
 ### Cache
 
-A template action keeps the template's cache: 300 seconds for each Linear template, none for Slack.
+A template action keeps the template's cache: 300 seconds for each Linear template, none for either Slack template.
 
 - `cache: { ttl_seconds: 60 }` lowers it and `cache: false` turns it off. A higher TTL, or a cache on a template without one, is refused. Repeating the template's own TTL changes nothing: leave `cache` out.
 - Apps read a cached action as a page renders, and those reads fail once the cache is off, until the app's code changes. For a read that must stay nearly fresh, set `ttl_seconds: 1` instead.

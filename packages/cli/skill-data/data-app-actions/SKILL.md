@@ -213,7 +213,7 @@ const loadMore = issues.hasNextPage && (
 - If an admin turns the action's cache off, a read hook gets `error.data.errorCode` `not-cacheable` until the app is rebuilt: regenerate the schema and call the action with `useAction` from an event handler. An app that must stay nearly fresh asks the admin for `ttl_seconds: 1` instead.
 - Test a read with `mockDataAppAction(definition, result)`; `result` can be a function of the parameters, which is how a test serves one page per cursor: `mockDataAppAction(listProjects, ({ after }) => (after === undefined ? firstPage : lastPage))`. `mockDataAppActionError(definition, { status: 429, errorCode: "too-many-requests", retryAfter: 30 })` checks the error state.
 
-**Templates.** An action can be made from a template Metabase ships, which fills the request and the types: `slack/post_message`, and Linear's `linear/list_projects`, `linear/list_project_updates` and `linear/list_issues`. Each Linear template reads one page, keeps it for 300 seconds, and returns `nodes`, `has_next_page` and `end_cursor`. Any other call is an action with a request of its own. Never invent a template name.
+**Templates.** An action can be made from a template Metabase ships, which fills the request and the types: Slack's `slack/post_message` (a bot) and `slack/post_webhook_message` (an incoming webhook, no result), and Linear's `linear/list_projects`, `linear/list_project_updates` and `linear/list_issues`. Each Linear template reads one page, keeps it for 300 seconds, and returns `nodes`, `has_next_page` and `end_cursor`. Any other call is an action with a request of its own. Never invent a template name.
 
 <!-- /requires -->
 
