@@ -2,16 +2,11 @@ import { z } from "zod";
 
 export const TransformIndexColumn = z
   .object({
-    name: z.string().min(1).max(255),
+    name: z.string(),
     direction: z.enum(["asc", "desc"]).optional(),
   })
   .loose();
 export type TransformIndexColumn = z.infer<typeof TransformIndexColumn>;
-
-// 63 is the Postgres identifier limit, the tightest engine the server supports.
-const TransformIndexName = z.string().min(1).max(63);
-
-const TransformIndexColumns = z.array(TransformIndexColumn).min(1);
 
 // Postgres, MySQL and SQL Server secondary indexes share one shape.
 const ClassicalIndexDefinition = z
@@ -29,9 +24,9 @@ const ClassicalIndexDefinition = z
       "nonclustered",
       "columnstore",
     ]),
-    name: TransformIndexName,
-    columns: TransformIndexColumns,
-    include: z.array(z.string().min(1).max(255)).optional(),
+    name: z.string(),
+    columns: z.array(TransformIndexColumn),
+    include: z.array(z.string()).optional(),
     unique: z.boolean().optional(),
   })
   .loose();
@@ -41,16 +36,16 @@ const SortkeyDefinition = z
   .object({
     kind: z.literal("sortkey"),
     style: z.enum(["compound", "interleaved"]),
-    columns: TransformIndexColumns,
+    columns: z.array(TransformIndexColumn),
   })
   .loose();
 
-// Redshift distribution: only a `key` style names a column, exactly one.
+// Redshift distribution: only a `key` style names a column.
 const DistkeyDefinition = z
   .object({
     kind: z.literal("distkey"),
     style: z.enum(["key", "all", "even"]),
-    columns: TransformIndexColumns.max(1).optional(),
+    columns: z.array(TransformIndexColumn).optional(),
   })
   .loose();
 
@@ -58,8 +53,8 @@ const DistkeyDefinition = z
 const ClusteringDefinition = z
   .object({
     kind: z.literal("clustering"),
-    name: TransformIndexName.optional(),
-    columns: TransformIndexColumns,
+    name: z.string().optional(),
+    columns: z.array(TransformIndexColumn),
   })
   .loose();
 
@@ -67,7 +62,7 @@ const ClusteringDefinition = z
 const OrderByDefinition = z
   .object({
     kind: z.literal("order-by"),
-    columns: TransformIndexColumns,
+    columns: z.array(TransformIndexColumn),
   })
   .loose();
 
@@ -75,10 +70,10 @@ const OrderByDefinition = z
 const SkipIndexDefinition = z
   .object({
     kind: z.literal("skip-index"),
-    name: TransformIndexName,
-    columns: TransformIndexColumns,
+    name: z.string(),
+    columns: z.array(TransformIndexColumn),
     type: z.enum(["minmax", "bloom_filter"]),
-    granularity: z.number().int().positive().optional(),
+    granularity: z.number().int().optional(),
   })
   .loose();
 
