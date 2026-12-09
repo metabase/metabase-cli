@@ -42,8 +42,10 @@ const NEWER_NOTICE = `Metabase v0.${SERVER_MAJOR}.0 is newer than this CLI suppo
 
 const HAND_WRITTEN = `name: linearProjects
 entity_id: IwaI5-PYmhsiVnX69YEH2
-type: http_action_provider
-http_action_provider: { template: linear/list_projects }   # a page of projects
+type: http_action
+http_action:   # a page of projects, from Linear's service
+  service: 912P1K0v8o8pu4tx42FtX
+  request: { method: POST, body: { type: graphql, query: "query { projects { nodes { id } } }" } }
 `;
 
 const ACTION_DIR = ["collections", "data_actions", "linear_projects"];
@@ -51,10 +53,15 @@ const ACTION_DIR = ["collections", "data_actions", "linear_projects"];
 const GENERATED = {
   path: "collections/data_actions/linear_projects/linearprojects.yaml",
   contents: `entity_id: IwaI5-PYmhsiVnX69YEH2
-http_action_provider:
-  template: linear/list_projects
+http_action:
+  request:
+    body:
+      query: query { projects { nodes { id } } }
+      type: graphql
+    method: POST
+  service: 912P1K0v8o8pu4tx42FtX
 name: linearProjects
-type: http_action_provider
+type: http_action
 serdes/meta:
 - model: Action
 `,

@@ -1,18 +1,17 @@
 import { z } from "zod";
 
-export const HttpActionType = z.enum(["http_action", "http_action_provider"]);
+export const HttpActionType = z.enum(["http_action"]);
 export type HttpActionType = z.infer<typeof HttpActionType>;
 
 // The server checks a definition as a save would and names each wrong part by its path, so the
 // client carries it as written.
 const HttpActionDefinition = z.record(z.string(), z.unknown());
 
-/** An HTTP action that isn't saved: its type and the definition of that type. */
+/** An HTTP action that isn't saved: its type and its definition, which names the service it calls. */
 export const HttpActionDraft = z
   .object({
     type: HttpActionType,
     http_action: HttpActionDefinition.optional(),
-    http_action_provider: HttpActionDefinition.optional(),
   })
   .strict();
 export type HttpActionDraft = z.infer<typeof HttpActionDraft>;

@@ -1316,7 +1316,7 @@ mb nano-id --count 5 --json
 
 ## HTTP actions
 
-An HTTP action calls an outside service for a data app. Its file lives in the Data actions collections of the synced repository: `collections/data_actions/<folder>/<name>.yaml` in a folder, whose `entity_id` is its `collection_id`, or `collections/data_actions/<name>.yaml` at the root, without a `collection_id`. It reaches Metabase through an import of the repository. An app runs only the actions its `data_app.yaml` lists in `allowed_actions`, for a viewer one of whose groups can view the action's folder, or the Data actions root for an action there. HTTP actions need Metabase v67 and the `data-apps` premium feature. The `http-action` skill covers writing one.
+An HTTP action calls an outside service for a data app, through a service: a built-in one, such as Slack or Linear, or one whose file lives in `services/` of the synced repository (see _HTTP services_). Its own file lives in the Data actions collections of the synced repository: `collections/data_actions/<folder>/<name>.yaml` in a folder, whose `entity_id` is its `collection_id`, or `collections/data_actions/<name>.yaml` at the root, without a `collection_id`. It reaches Metabase through an import of the repository. An app runs only the actions its `data_app.yaml` lists in `allowed_actions`, for a viewer one of whose groups can view the action's folder, or the Data actions root for an action there. HTTP actions need Metabase v67 and the `data-apps` premium feature. The `http-action` skill covers writing one.
 
 ### `mb http-action generate <file>`
 
@@ -1328,7 +1328,7 @@ mb http-action generate collections/data_actions/discounts/request_discount.yaml
 
 ### `mb http-action test [<id-or-entity-id>]`
 
-Run an HTTP action once and print the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. `--json` adds the request and response bodies. Over `--max-bytes`, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{"cut": {"reason": "max_bytes", "bytes": <whole size>, "remedy": ...}, "head": <prefix>}`; a part no longer than that stays whole, and `--max-bytes 0` prints all of it. Give a saved action's id or entity ID, or `--file` with a local action file to test it as a draft before an import: the file's `type` and its `http_action` or `http_action_provider` map are sent, and the rest is ignored. Every run calls the service and counts against its quota, since a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked. Admins only. A run whose request failed exits `1`.
+Run an HTTP action once and print the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. `--json` adds the request and response bodies. Over `--max-bytes`, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{"cut": {"reason": "max_bytes", "bytes": <whole size>, "remedy": ...}, "head": <prefix>}`; a part no longer than that stays whole, and `--max-bytes 0` prints all of it. Give a saved action's id or entity ID, or `--file` with a local action file to test it as a draft before an import: the file's `type` and its `http_action` map, which names the service the action calls, are sent, and the rest is ignored. Every run calls the service and counts against its quota, since a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked. Admins only. A run whose request failed exits `1`.
 
 ```sh
 mb http-action test 12 --params '{"first": 5}'
@@ -1341,6 +1341,43 @@ mb http-action test --file collections/data_actions/linear/linear_projects.yaml 
 | `--file <path>`        | A local action file to test as a draft, instead of a saved action. |
 | `--params <json>`      | Parameter values, a JSON object keyed by parameter slug.           |
 | `--params-file <path>` | Read the parameter values from a JSON file (`-` for stdin).        |
+
+## HTTP services
+
+A service holds what every HTTP action of one backend shares: the root of its URL, its headers, how its actions read the response, and the secrets and variables those use. Metabase ships Slack, Slack incoming webhook and Linear; a custom service lives in `services/<name>.yaml` of the synced repository, or is made in Data Studio. A service's secrets and variables are set on each instance and never exported. These commands need Metabase v67 and the `data-apps` premium feature. Admins only. A service is given by its id, its entity ID or its name, ignoring case.
+
+### `mb http-service list`
+
+List the services, with their entity IDs, whether Metabase ships them (`builtin`), their `status` (`needs-setup` while a secret or variable that the service or its actions use has no value and no default) and how many actions call them.
+
+```sh
+mb http-service list
+```
+
+### `mb http-service values <service>`
+
+List each secret and variable of a service, never with its value: whether it is set, a secret's allowed origins, a variable's default, and its page in Data Studio, where a person sets it. A name that no stored secret or variable has opens the page that creates it.
+
+```sh
+mb http-service values Linear
+mb http-service values 912P1K0v8o8pu4tx42FtX --json
+```
+
+### `mb http-service set-value <service>`
+
+Set a secret (`--secret <name>`) or a variable (`--variable <name>`) of a service to the value piped on stdin, without one line end at its end. The value is read from stdin only, so that it never lands in shell history or a process list: a terminal on stdin, a value given as an argument or with `--value`, and an empty value are refused. A secret is sent only to its allowed origins: those given with `--allowed-host`, else its own, else those its service's file lists for it; with none, the command fails. It prints what it set, never the value.
+
+```sh
+mb http-service set-value Linear --secret linear_api_key < key.txt
+printf '%s' "$SLACK_BOT_TOKEN" | mb http-service set-value Slack --secret slack_bot_token
+echo https://crm.example.com | mb http-service set-value CRM --variable crm_base_url
+```
+
+| Flag                       | Description                                                                               |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `--secret <name>`          | The secret to set.                                                                        |
+| `--variable <name>`        | The variable to set.                                                                      |
+| `--allowed-host <origins>` | The origins the secret may be sent to, comma separated, such as `https://api.linear.app`. |
 
 ## API keys
 

@@ -333,6 +333,21 @@ export {
   HttpActionTestRun,
   HttpActionType,
 } from "./domain/http-action";
+export {
+  HttpService,
+  HttpServiceCompact,
+  HttpServiceOrigin,
+  HttpServiceSecret,
+  HttpServiceSecretCreateInput,
+  HttpServiceSecretEntry,
+  HttpServiceSecretUpdateInput,
+  HttpServiceUnsetName,
+  HttpServiceVariable,
+  HttpServiceVariableCreateInput,
+  HttpServiceVariableEntry,
+  HttpServiceVariableUpdateInput,
+  isStoredHttpServiceEntry,
+} from "./domain/http-service";
 export { Library, LibraryChild, LibraryCompact, LibraryPublishTablesInput } from "./domain/library";
 export { Measure, MeasureCompact, MeasureCreateInput, MeasureUpdateInput } from "./domain/measure";
 export {

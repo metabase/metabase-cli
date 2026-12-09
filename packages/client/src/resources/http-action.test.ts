@@ -59,25 +59,38 @@ const GENERATE_URL = "https://mb.example.com/metabase/api/ee/http-action/generat
 
 const HAND_WRITTEN_FILE = `name: linearProjects
 entity_id: IwaI5-PYmhsiVnX69YEH2
-type: http_action_provider
-http_action_provider: { template: linear/list_projects }   # a page of projects
+type: http_action
+http_action:   # a page of projects, from Linear's service
+  service: 912P1K0v8o8pu4tx42FtX
+  request: { method: POST, body: { type: graphql, query: "query { projects { nodes { id } } }" } }
 `;
 
 const GENERATED_FILE = {
   path: "collections/data_actions/linear_projects/linearprojects.yaml",
   contents: `entity_id: IwaI5-PYmhsiVnX69YEH2
-http_action_provider:
-  template: linear/list_projects
+http_action:
+  request:
+    body:
+      query: query { projects { nodes { id } } }
+      type: graphql
+    method: POST
+  service: 912P1K0v8o8pu4tx42FtX
 name: linearProjects
-type: http_action_provider
+type: http_action
 serdes/meta:
 - model: Action
 `,
 };
 
 const DRAFT = {
-  type: "http_action_provider",
-  http_action_provider: { template: "linear/list_projects" },
+  type: "http_action",
+  http_action: {
+    service: "912P1K0v8o8pu4tx42FtX",
+    request: {
+      method: "POST",
+      body: { type: "graphql", query: "query { projects { nodes { id } } }" },
+    },
+  },
 } as const;
 
 // What the endpoint answers for a read the service accepted: the key in `Authorization` is masked,

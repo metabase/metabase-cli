@@ -160,9 +160,19 @@ function cutMarker(bytes: number, head: unknown = expect.any(String)) {
 const DRAFT_FILE = `name: linearProjects
 description: A page of projects
 entity_id: IwaI5-PYmhsiVnX69YEH2
-type: http_action_provider
-http_action_provider:
-  template: linear/list_projects
+type: http_action
+http_action:
+  service: 912P1K0v8o8pu4tx42FtX
+  parameters:
+  - slug: first
+    type: integer
+  request:
+    method: POST
+    body:
+      type: graphql
+      query: 'query Projects($first: Int!) { projects(first: $first) { nodes { id } } }'
+      variables:
+        first: "{{params.first}}"
 serdes/meta:
 - model: Action
 `;
@@ -293,8 +303,19 @@ describe("http-action test", () => {
     expect(result.sent).toEqual([
       {
         action: {
-          type: "http_action_provider",
-          http_action_provider: { template: "linear/list_projects" },
+          type: "http_action",
+          http_action: {
+            service: "912P1K0v8o8pu4tx42FtX",
+            parameters: [{ slug: "first", type: "integer" }],
+            request: {
+              method: "POST",
+              body: {
+                type: "graphql",
+                query: "query Projects($first: Int!) { projects(first: $first) { nodes { id } } }",
+                variables: { first: "{{params.first}}" },
+              },
+            },
+          },
         },
         parameters: { first: 1, states: ["started", "planned"] },
       },
@@ -366,8 +387,8 @@ describe("http-action test", () => {
         jsonResponse(
           {
             message:
-              "The HTTP action is invalid: http_action_provider.template: The template linear/nope is unknown.",
-            errors: { "http_action_provider.template": "The template linear/nope is unknown." },
+              "The HTTP action is invalid: http_action.service: The service of this HTTP action is missing.",
+            errors: { "http_action.service": "The service of this HTTP action is missing." },
           },
           400,
         ),
@@ -376,7 +397,7 @@ describe("http-action test", () => {
 
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe(
-      `${NEWER_NOTICE}The HTTP action is invalid: http_action_provider.template: The template linear/nope is unknown.\n(rerun with MB_VERBOSE=1 for details)\n`,
+      `${NEWER_NOTICE}The HTTP action is invalid: http_action.service: The service of this HTTP action is missing.\n(rerun with MB_VERBOSE=1 for details)\n`,
     );
     expect(result.exitCode).toBe(1);
   });
@@ -427,7 +448,7 @@ describe("http-action test", () => {
     expect(result.stderr).toBe(
       [
         `${draft}: value did not match expected schema`,
-        '  /type: Invalid option: expected one of "http_action"|"http_action_provider"',
+        '  /type: Invalid input: expected "http_action"',
         "(rerun with MB_VERBOSE=1 for details)",
         "",
       ].join("\n"),

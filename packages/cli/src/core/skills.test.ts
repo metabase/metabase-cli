@@ -790,13 +790,14 @@ describe("the data-app-actions skill's HTTP actions section", () => {
     ]);
   });
 
-  it("names the Linear templates, their paging fields and filters only where HTTP actions exist", () => {
+  it("names the services HTTP actions call and the paging fields only where HTTP actions exist", () => {
     expectOnlyWithHttpActions("data-app-actions", [
-      "linear/list_issues",
+      "Slack incoming webhook",
       "has_next_page",
       "end_cursor",
-      "project_status_type",
     ]);
+    expect(body()).not.toContain("linear/list_");
+    expect(body()).not.toMatch(/\btemplates?\b/i);
   });
 
   it("points at mb http-action test for a failure's raw response only where HTTP actions exist", () => {
@@ -916,6 +917,40 @@ describe("the http-action skill", () => {
       content().references.find(({ path }) => path.endsWith("paged-reads.md"))?.content,
     ).toContain("rate-limit headers, which a test shows");
     expect(body).not.toContain("requests an hour");
+  });
+
+  it("has every action name a service, the built-in ones by their entity IDs, and no template", () => {
+    const { body, description } = content();
+
+    for (const text of [
+      "service: IV7OKnQHmFV6Q2_ugBPA_ # Slack",
+      "**Slack incoming webhook** (`m6fW85CzwlYizI8R_xgke`)",
+      "**Linear** (`912P1K0v8o8pu4tx42FtX`)",
+      "services/<name in lowercase>.yaml",
+      "- model: HttpService",
+      "mb http-service list",
+    ]) {
+      expect(body).toContain(text);
+    }
+    for (const text of ["http_action_provider", "slot", "From a template", "linear/list_"]) {
+      expect(`${description}\n${body}`).not.toContain(text);
+    }
+  });
+
+  it("has the user choose how each value not set is entered, and pipes a value typed in the chat on stdin", () => {
+    const { body } = content();
+
+    for (const text of [
+      "mb http-service values <service> --profile <name>",
+      "ask the user how they want to enter it",
+      "first say plainly that this isn't secure: the value stays in this conversation and its logs",
+      "printf '%s' '<value>' | mb http-service set-value <service> --secret <name> --allowed-host <origin> --profile <name>",
+      "Open its `url` in the browser",
+      "Never invent a value, never set one the user didn't give for it",
+    ]) {
+      expect(body).toContain(text);
+    }
+    expect(body).not.toContain("never ask for a secret in the chat");
   });
 
   it("keeps the import messages in a reference that the body points to", () => {
