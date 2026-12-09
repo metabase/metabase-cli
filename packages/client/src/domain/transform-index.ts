@@ -148,6 +148,7 @@ export const TransformIndexCompact = TransformIndex.pick({
   key_columns: true,
   is_unique: true,
   is_primary: true,
+  is_valid: true,
   metabase_managed: true,
   present_in_warehouse: true,
 })

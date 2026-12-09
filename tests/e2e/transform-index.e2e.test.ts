@@ -128,6 +128,7 @@ describe.skipIf(skipReason !== null)("transform-index e2e", () => {
           key_columns: ["one"],
           is_unique: false,
           is_primary: false,
+          is_valid: false,
           metabase_managed: true,
           present_in_warehouse: false,
           request: {
@@ -163,6 +164,7 @@ describe.skipIf(skipReason !== null)("transform-index e2e", () => {
           key_columns: ["one"],
           is_unique: false,
           is_primary: false,
+          is_valid: true,
           metabase_managed: true,
           present_in_warehouse: true,
           request: { ...request, status: "succeeded" },

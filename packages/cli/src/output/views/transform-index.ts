@@ -38,7 +38,6 @@ function formatRequest(value: unknown): string {
 
   const request = parsed.data;
 
-  // An index Metabase does not manage carries no request at all.
   if (request === undefined) {
     return "";
   }

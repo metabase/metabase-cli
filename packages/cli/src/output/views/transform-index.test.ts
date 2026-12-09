@@ -40,9 +40,7 @@ describe("transformIndexView request cell", () => {
     expect(renderCell("request", undefined)).toBe("");
   });
 
-  // A status this Metabase reports and the CLI does not know misses the closed enum. Blanking the
-  // cell would read as "Metabase does not manage this index".
-  it("marks a request whose status the CLI does not know as malformed", () => {
+  it("marks a malformed request as malformed rather than blank, which would read as unmanaged", () => {
     expect(
       renderCell("request", {
         id: 3,

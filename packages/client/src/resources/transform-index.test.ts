@@ -58,7 +58,7 @@ const JSON_READ_HEADERS = {
   "x-api-key": "mb_wire_test_key",
 };
 
-const SERVER = createServerProfile({
+const SERVER_64 = createServerProfile({
   edition: "oss",
   version: { kind: "release", tag: "v0.64.0", major: 64, patch: 0 },
   date: null,
@@ -74,7 +74,7 @@ const SERVER_63 = createServerProfile({
   tokenFeatures: {},
 });
 
-function clientOver(responses: FetchScript, server: ServerProfile = SERVER) {
+function clientOver(responses: FetchScript, server: ServerProfile = SERVER_64) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
     userAgent: TEST_USER_AGENT,
