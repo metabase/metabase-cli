@@ -140,6 +140,9 @@ export const FEATURE_RULES = {
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
   // From v66 no database stands in for the saved questions.
   savedQuestionsDatabase: { since: 58, until: 65 },
+  // A database can be made a stub, which keeps its tables and the content on them and loses its
+  // connection details.
+  databaseStubbing: { since: 67 },
   tableListAccessFilters: { since: 59 },
   tableListTransformTargets: { since: 60 },
   tableListPublishedFilter: { since: 63 },
@@ -162,6 +165,8 @@ export const FEATURE_RULES = {
   oauthFullAccessScopeUnadvertised: { since: 64 },
   exportCsvByteOrderMark: { since: 63 },
   workspaces: { since: 66, tokenFeature: "workspaces" },
+  // A workspace takes one more database, or gives one up, after its create.
+  workspaceDatabaseChanges: { since: 67 },
   taskRuns: { since: 59 },
   // A 60 server reports both switches from 60.1 on, and a 61 one always does.
   aiFeatureSwitches: { since: 61 },

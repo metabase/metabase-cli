@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { Workspace, type WorkspaceCreateInput } from "../domain/workspace";
+import {
+  Workspace,
+  type WorkspaceAddDatabaseInput,
+  type WorkspaceCreateInput,
+} from "../domain/workspace";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { explainer } from "../version/refusal";
@@ -79,11 +83,63 @@ export function workspaceManagerResource(transport: Transport) {
     return response.text();
   }
 
+  /**
+   * Attach one database to a workspace and provision it; the workspace's other databases are left
+   * as they are, and its config lists the new one from then on. The server provisions before it
+   * answers the workspace, so the caller sets a `timeoutMs` long enough for that. A repeat is safe:
+   * a database the workspace already has `provisioned` is answered at once. The server refuses with
+   * 409 and an `errorCode`: `workspace_busy` while a create, delete, add or remove runs on the
+   * workspace, which a repeat later clears; `workspace_database_not_provisioned` for a database the
+   * workspace has in another status, which `removeDatabase` and a new add clear; and
+   * `workspace_has_no_databases`, which only deleting the workspace clears. A failed provisioning is
+   * refused with an `HttpError`, carrying the database's status or 500, whose body has the server's
+   * `message` and `cleanup_required`: false when the database was taken off the workspace again, so
+   * the add can be repeated, and true when it stays `teardown_failed` until `removeDatabase`. A
+   * database Metabase does not have is a 404 that arrives as an `HttpError` of kind
+   * `route-missing`, as in `removeDatabase`.
+   */
+  async function addDatabase(
+    id: number,
+    params: WorkspaceAddDatabaseInput,
+    options: RequestOptions = {},
+  ): Promise<Workspace> {
+    return transport.requestParsed(Workspace, `${WORKSPACE_MANAGER_PATH}/${id}/database`, {
+      ...options,
+      method: "POST",
+      body: params,
+    });
+  }
+
+  /**
+   * Tear down one database's warehouse isolation and take it off the workspace; the workspace's
+   * other databases are left as they are. The server tears the database down before it answers, so
+   * the caller sets a `timeoutMs` long enough for that. It works on a database in any status. A
+   * failed teardown keeps the database, `teardown_failed` once the warehouse call failed, so a
+   * repeat tries again. The server refuses with 409 and an `errorCode`: `workspace_busy` as
+   * `addDatabase` does, and `workspace_last_database` for the workspace's only database, which goes
+   * with the workspace's `delete`. A database the workspace does not have is a 404, also once a
+   * remove took it off. Metabase answers it in plain text, so it arrives as an `HttpError` of kind
+   * `route-missing`; a caller that repeats a remove reads it by its status, with `isHttpNotFound`.
+   */
+  async function removeDatabase(
+    id: number,
+    databaseId: number,
+    options: RequestOptions = {},
+  ): Promise<void> {
+    await transport.requestRaw(`${WORKSPACE_MANAGER_PATH}/${id}/database/${databaseId}`, {
+      ...options,
+      method: "DELETE",
+      expectContentType: "binary",
+    });
+  }
+
   return {
     list: explain("list", list),
     get: explain("get", get),
     create: explain("create", create),
     delete: explain("delete", remove),
     config: explain("config", config),
+    addDatabase: explain("addDatabase", addDatabase),
+    removeDatabase: explain("removeDatabase", removeDatabase),
   };
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
 import type { ClientCredentials } from "../http/transport";
@@ -6,8 +6,11 @@ import {
   captureFetch,
   jsonResponse,
   probeResponse,
+  routeMissingResponse,
   TEST_USER_AGENT,
+  thrownBy,
 } from "../testing/fetch-capture";
+import { CapabilityError } from "../version/capability-error";
 import { KNOWN_RANGE } from "../version/known-range";
 import { PROBE_PATH } from "../version/probe";
 import { createServerProfile } from "../version/profile";
@@ -24,6 +27,9 @@ const DATABASE = {
   is_saved_questions: false,
   initial_sync_status: "complete",
 };
+
+// What a stub answers: the database without connection details, which the server no longer syncs.
+const STUB = { ...DATABASE, is_stub: true, details: {} };
 
 const TABLE = {
   id: 11,
@@ -63,6 +69,15 @@ const SERVER = createServerProfile({
 const SERVER_65 = createServerProfile({
   edition: "oss",
   version: { kind: "release", tag: "v0.65.8", major: 65, patch: 8 },
+  date: null,
+  hash: null,
+  tokenFeatures: null,
+});
+
+// The newest server without stubbing through the API.
+const SERVER_66 = createServerProfile({
+  edition: "oss",
+  version: { kind: "release", tag: "v0.66.0", major: 66, patch: 0 },
   date: null,
   hash: null,
   tokenFeatures: null,
@@ -253,5 +268,47 @@ describe("database resource wire requests", () => {
     const { mb } = clientOver([jsonResponse({ status: "ok" })]);
 
     expect(await mb.database.rescanValues(9)).toEqual({ id: 9, status: "ok" });
+  });
+
+  it("sends the stub request as a bodiless POST", async () => {
+    const { mb, capture } = clientOver([jsonResponse(STUB)]);
+
+    await mb.database.stub(1);
+
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/database/1/stub",
+        method: "POST",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
+    ]);
+  });
+
+  it("answers the database the server made a stub", async () => {
+    const { mb } = clientOver([jsonResponse(STUB)]);
+
+    expect(await mb.database.stub(1)).toEqual(STUB);
+  });
+
+  it("explains an unrouted stub path on a server older than the route", async () => {
+    const { mb, capture } = clientOver([routeMissingResponse(), probeResponse(SERVER_66)]);
+
+    const error = await thrownBy(() => mb.database.stub(1));
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "version-too-old",
+      detail:
+        "This operation requires Metabase v67+ (this server is v0.66.0). Upgrade Metabase to use it.",
+      feature: "databaseStubbing",
+      since: 67,
+      tokenFeature: null,
+      serverVersion: "v0.66.0",
+    });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/metabase/api/database/1/stub",
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
   });
 });
