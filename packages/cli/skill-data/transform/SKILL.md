@@ -1,6 +1,6 @@
 ---
 name: transform
-description: Author and run Metabase transforms via `mb` — body shape (native SQL or structured MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, transform tests (fixtures and expectations run against temp tables), plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "test a transform", "list transform runs", "cancel a running transform", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-job …` / `mb transform-tag …` / `mb transform-test …`.
+description: Author and run Metabase transforms via `mb` — body shape (native SQL or structured MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, transform tests (fixtures and expectations run against temp tables), the indexes on a transform's output table, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "test a transform", "list transform runs", "cancel a running transform", "manage transform tags", "run a transform job", "list a transform's indexes", or anything `mb transform …` / `mb transform-index …` / `mb transform-job …` / `mb transform-tag …` / `mb transform-test …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transforms]
 ---
@@ -260,6 +260,18 @@ Create and update bodies are closed at every level, checked before sending — s
 <!-- requires: transformTests, transformTestNow -->
 
 A test of a transform that reads the clock can pin `now`, the moment it reads as the current time (an ISO-8601 date-time with an offset; `null` reads the real clock), so it passes whatever day it runs. A transform whose query is native SQL, or built on a SQL question, is refused it with `transform-test.now-on-native-sql` (501): date its fixture rows from the day of the run instead.
+
+<!-- /requires -->
+
+<!-- requires: transformIndexes -->
+
+## Output table indexes
+
+```bash
+mb transform-index list --transform-id <id> --profile <name> --json
+```
+
+Lists the indexes the warehouse holds on the transform's output table, merged with the index requests Metabase manages for it. `metabase_managed` and `present_in_warehouse` tell which each entry is. A managed entry carries its `request`, whose `status` (`create-pending`, `update-pending`, `delete-pending`, `running`, `succeeded`, `failed`) says where the build stands; Metabase builds a requested index only when it next writes the output table, so a fresh request reads `present_in_warehouse: false` until the transform runs. When the warehouse cannot be read, the envelope's `warehouse_error` says why and `data` holds only the managed requests, each reported as absent.
 
 <!-- /requires -->
 
