@@ -97,6 +97,23 @@ Plan the questions from what the app shows and picks from — each chart, KPI, t
 
 Also:
 
+- A grouped question sorts only by its own breakouts or aggregations: pass the aggregation or breakout object itself to `orderBy`, never a table field. A field there fails with "orderBys for grouped queries must use query breakouts or aggregations included in the query".
+
+  ```ts
+  const revenue = aggregations.sum(orders.fields.total, { name: "revenue" });
+
+  export const bestMonths = defineQuery({
+    entityId: "Qm2xT8vLc4RbN6sWp1HzJ",
+    source: orders,
+    aggregations: [revenue],
+    breakouts: [breakout(orders.fields.createdAt, { unit: "month" })],
+    orderBys: [orderBy(revenue, "desc")],
+    limit: 6,
+  });
+  ```
+
+- A list shows what fits a screen: sort it by what matters, `limit` it (10 to 25 rows) or page it, and say how many the rest are. Never list every row of a table.
+- Rows show an entity's name (a store's name and city), never its raw id (`store_154`): join or look up the name.
 - A question filtered at runtime has no `limit` of its own: it would apply before the filters. Put the limit in the hook. A question nothing filters, such as "the 20 latest reviews", keeps its sort and limit.
 - To drop a question, delete its export.
 
