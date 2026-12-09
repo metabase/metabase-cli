@@ -1365,12 +1365,13 @@ mb http-service values 912P1K0v8o8pu4tx42FtX --json
 
 ### `mb http-service set-value <service>`
 
-Set a secret (`--secret <name>`) or a variable (`--variable <name>`) of a service to the value piped on stdin, without one line end at its end. The value is read from stdin only, so that it never lands in shell history or a process list: a terminal on stdin, a value given as an argument or with `--value`, and an empty value are refused. A secret is sent only to its allowed origins: those given with `--allowed-host`, else its own, else those its service's file lists for it; with none, the command fails. It prints what it set, never the value.
+Set a secret (`--secret <name>`) or a variable (`--variable <name>`) of a service to the value piped on stdin, without one line end at its end. The value is read from stdin only, so that it never lands in shell history or a process list: a terminal on stdin, a value given as an argument or with `--value`, and an empty value are refused. A secret is sent only to its allowed origins: those given with `--allowed-host`, else its own, else those its service's file lists for it; with none, the command fails. To change a secret's origins, set it again with `--allowed-host`: Metabase takes new origins only with the value. A stored secret or variable is updated, and any other name a placeholder can refer to (a letter, then letters, digits and underscores) is created, so a value can be set before the action that uses it is imported; a name that nothing in the service uses yet is set with a warning that lists the names it has. It prints what it set, never the value.
 
 ```sh
 mb http-service set-value Linear --secret linear_api_key < key.txt
 printf '%s' "$SLACK_BOT_TOKEN" | mb http-service set-value Slack --secret slack_bot_token
 echo https://crm.example.com | mb http-service set-value CRM --variable crm_base_url
+mb http-service set-value CRM --secret crm_api_token --allowed-host https://crm.example.com,https://eu.crm.example.com < token.txt
 ```
 
 | Flag                       | Description                                                                               |
@@ -1378,6 +1379,44 @@ echo https://crm.example.com | mb http-service set-value CRM --variable crm_base
 | `--secret <name>`          | The secret to set.                                                                        |
 | `--variable <name>`        | The variable to set.                                                                      |
 | `--allowed-host <origins>` | The origins the secret may be sent to, comma separated, such as `https://api.linear.app`. |
+
+### `mb http-service rename-value <service>`
+
+Rename a stored secret (`--secret <name>`) or variable (`--variable <name>`) of a service to the name given with `--to`, keeping its value, and a secret's allowed origins. What uses the old name sees it as not set, and while something does, `values` lists the old name as not set; one that isn't set under the new name gives way to it. A name that only uses have, with nothing stored, is refused: `set-value` sets it. It prints what it renamed, never the value.
+
+```sh
+mb http-service rename-value Linear --secret linear_key --to linear_api_key
+mb http-service rename-value CRM --variable crm_url --to crm_base_url --json
+```
+
+| Flag                | Description             |
+| ------------------- | ----------------------- |
+| `--secret <name>`   | The secret to rename.   |
+| `--variable <name>` | The variable to rename. |
+| `--to <name>`       | The new name.           |
+
+### `mb http-service unset-value <service>`
+
+Remove the value of a stored variable (`--variable <name>`) of a service. The variable keeps its name, and what uses it gets the default its service lists for it, or, without one, fails until it is set again. A secret has no unset: `delete-value` deletes it. It prints the variable, with its default.
+
+```sh
+mb http-service unset-value Linear --variable linear_api_url
+```
+
+### `mb http-service delete-value <service>`
+
+Delete a stored secret (`--secret <name>`) or variable (`--variable <name>`) of a service, with its value. What uses its name sees it as not set: a variable's default applies, and a call that needs a secret fails until it is set again. While something uses the name, `values` still lists it, not set. It asks for confirmation on a terminal; pass `--yes` to skip it, which a non-interactive run must.
+
+```sh
+mb http-service delete-value Linear --secret linear_key --yes
+mb http-service delete-value CRM --variable crm_base_url
+```
+
+| Flag                | Description             |
+| ------------------- | ----------------------- |
+| `--secret <name>`   | The secret to delete.   |
+| `--variable <name>` | The variable to delete. |
+| `--yes`             | Skip the confirmation.  |
 
 ## API keys
 

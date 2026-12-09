@@ -48,6 +48,17 @@ export function httpServiceResource(transport: Transport) {
     return { data, total: null };
   }
 
+  /** The secret with `secretId` of the service with `id`, without its value. Superusers only. */
+  async function getSecret(
+    id: number,
+    secretId: number,
+    options: RequestOptions = {},
+  ): Promise<HttpServiceSecret> {
+    return transport.requestParsed(HttpServiceSecret, `${SERVICES_PATH}/${id}/secret/${secretId}`, {
+      ...options,
+    });
+  }
+
   /**
    * Create a secret of the service with `id`, which HTTP requests send only to its allowed hosts and
    * which is never returned. A name that a secret of the service has without a value sets that
@@ -67,7 +78,9 @@ export function httpServiceResource(transport: Transport) {
 
   /**
    * Update the secret with `secretId` of the service with `id`. A blank or missing value keeps the
-   * stored one, unless the allowed hosts change: then the value is required. Superusers only.
+   * stored one, unless the allowed hosts change: then the value is required. A new name takes over
+   * that of a secret of the service that isn't set, deleting it, and the name given up keeps a
+   * secret that isn't set while something uses it. Superusers only.
    */
   async function updateSecret(
     id: number,
@@ -79,6 +92,22 @@ export function httpServiceResource(transport: Transport) {
       ...options,
       method: "PUT",
       body: params,
+    });
+  }
+
+  /**
+   * Delete the secret with `secretId` of the service with `id`. What uses its name sees it as not
+   * set, and the name keeps a secret that isn't set while something uses it. Superusers only.
+   */
+  async function deleteSecret(
+    id: number,
+    secretId: number,
+    options: RequestOptions = {},
+  ): Promise<void> {
+    await transport.requestRaw(`${SERVICES_PATH}/${id}/secret/${secretId}`, {
+      ...options,
+      method: "DELETE",
+      expectContentType: "binary",
     });
   }
 
@@ -96,6 +125,19 @@ export function httpServiceResource(transport: Transport) {
       { ...options },
     );
     return { data, total: null };
+  }
+
+  /** The variable with `variableId` of the service with `id`. Superusers only. */
+  async function getVariable(
+    id: number,
+    variableId: number,
+    options: RequestOptions = {},
+  ): Promise<HttpServiceVariable> {
+    return transport.requestParsed(
+      HttpServiceVariable,
+      `${SERVICES_PATH}/${id}/variable/${variableId}`,
+      { ...options },
+    );
   }
 
   /**
@@ -116,7 +158,9 @@ export function httpServiceResource(transport: Transport) {
 
   /**
    * Update the variable with `variableId` of the service with `id`. A null value unsets it, so that
-   * the default its service lists applies. Superusers only.
+   * the default its service lists applies. A new name takes over that of a variable of the service
+   * that isn't set, deleting it, and the name given up keeps a variable that isn't set while
+   * something uses it. Superusers only.
    */
   async function updateVariable(
     id: number,
@@ -131,13 +175,33 @@ export function httpServiceResource(transport: Transport) {
     );
   }
 
+  /**
+   * Delete the variable with `variableId` of the service with `id`. What uses its name sees it as
+   * not set, and the name keeps a variable that isn't set while something uses it. Superusers only.
+   */
+  async function deleteVariable(
+    id: number,
+    variableId: number,
+    options: RequestOptions = {},
+  ): Promise<void> {
+    await transport.requestRaw(`${SERVICES_PATH}/${id}/variable/${variableId}`, {
+      ...options,
+      method: "DELETE",
+      expectContentType: "binary",
+    });
+  }
+
   return {
     list: explain("list", list),
     listSecrets: explain("listSecrets", listSecrets),
+    getSecret: explain("getSecret", getSecret),
     createSecret: explain("createSecret", createSecret),
     updateSecret: explain("updateSecret", updateSecret),
+    deleteSecret: explain("deleteSecret", deleteSecret),
     listVariables: explain("listVariables", listVariables),
+    getVariable: explain("getVariable", getVariable),
     createVariable: explain("createVariable", createVariable),
     updateVariable: explain("updateVariable", updateVariable),
+    deleteVariable: explain("deleteVariable", deleteVariable),
   };
 }

@@ -342,6 +342,7 @@ export {
   HttpServiceSecretEntry,
   HttpServiceSecretUpdateInput,
   HttpServiceUnsetName,
+  HttpServiceValueName,
   HttpServiceVariable,
   HttpServiceVariableCreateInput,
   HttpServiceVariableEntry,

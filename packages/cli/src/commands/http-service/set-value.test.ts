@@ -420,17 +420,36 @@ describe("http-service set-value --secret", () => {
     expect(result.exitCode).toBe(0);
   });
 
-  it("refuses a name the service has no secret of, naming the ones it has", async () => {
-    const result = await run(["Linear", "--secret", "linear_key"], piped("lin_api_x\n"), [
-      jsonResponse([LINEAR]),
-      jsonResponse([UNSET_SECRET]),
-    ]);
+  it("creates a secret under a name nothing uses yet, saying so beside the names the service has", async () => {
+    const created = { ...SET_SECRET, id: 13, name: "linear_key" };
+
+    const result = await run(
+      ["Linear", "--secret", "linear_key", "--allowed-host", "https://api.linear.app"],
+      piped("lin_api_x\n"),
+      [jsonResponse([LINEAR]), jsonResponse([UNSET_SECRET]), jsonResponse(created)],
+    );
+
+    expect(result).toEqual({
+      stdout: "Set the secret linear_key of Linear, sent only to https://api.linear.app.\n",
+      stderr: `${NEWER_NOTICE}nothing in Linear uses the secret linear_key yet; its secrets: linear_api_key\n`,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/3/secret`,
+        `POST ${SERVICES_URL}/3/secret`,
+      ],
+      sent: [{ name: "linear_key", value: "lin_api_x", allowed_hosts: ["https://api.linear.app"] }],
+    });
+  });
+
+  it("refuses a name that a placeholder cannot refer to, before reading stdin", async () => {
+    const result = await run(["Linear", "--secret", "linear-api-key"], piped("lin_api_x\n"));
 
     expect(result).toEqual({
       stdout: "",
-      stderr: `${NEWER_NOTICE}Linear has no secret named linear_key; its secrets: linear_api_key\n`,
+      stderr: "--secret must start with a letter and hold only letters, digits and underscores\n",
       exitCode: 2,
-      requests: [`GET ${SERVICES_URL}`, `GET ${SERVICES_URL}/3/secret`],
+      requests: [],
       sent: [],
     });
   });
@@ -470,6 +489,26 @@ describe("http-service set-value --variable", () => {
       `POST ${SERVICES_URL}/3/variable`,
     ]);
     expect(result.sent).toEqual([{ name: "linear_team", value: "ENG" }]);
+  });
+
+  it("creates a variable under a name nothing uses yet, saying so", async () => {
+    const result = await run(["Linear", "--variable", "linear_org"], piped("acme\n"), [
+      jsonResponse([LINEAR]),
+      jsonResponse([UNSET_VARIABLE]),
+      jsonResponse({ ...SET_VARIABLE, id: 23, name: "linear_org", value: "acme" }),
+    ]);
+
+    expect(result).toEqual({
+      stdout: "Set the variable linear_org of Linear.\n",
+      stderr: `${NEWER_NOTICE}nothing in Linear uses the variable linear_org yet; its variables: linear_api_url\n`,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/3/variable`,
+        `POST ${SERVICES_URL}/3/variable`,
+      ],
+      sent: [{ name: "linear_org", value: "acme" }],
+    });
   });
 
   it("refuses --allowed-host, which only a secret has", async () => {

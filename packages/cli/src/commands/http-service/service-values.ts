@@ -1,6 +1,10 @@
 import {
   type HttpService,
+  type HttpServiceSecret,
   type HttpServiceSecretEntry,
+  type HttpServiceUnsetName,
+  HttpServiceValueName,
+  type HttpServiceVariable,
   type HttpServiceVariableEntry,
   isStoredHttpServiceEntry,
 } from "@metabase/client/domain/http-service";
@@ -8,6 +12,8 @@ import { ConfigError, FailedResultError } from "@metabase/client/errors";
 import { displayUrl } from "@metabase/client/url";
 
 import type { HttpServiceValue } from "../../output/views/http-service";
+import { givenValue } from "../../runtime/input";
+import { parseTextFlag } from "../parse-text";
 
 export const serviceArg = {
   service: {
@@ -18,6 +24,36 @@ export const serviceArg = {
 } as const;
 
 type ValueKind = HttpServiceValue["kind"];
+
+/** The secret or variable a command acts on, as `--secret <name>` or `--variable <name>` names it. */
+export interface ValueTarget {
+  kind: ValueKind;
+  name: string;
+}
+
+/** A name a placeholder can refer to, given with `flag`. */
+export function valueNameOf(name: string, flag: string): string {
+  return parseTextFlag(name, HttpServiceValueName, flag);
+}
+
+/** The one secret or variable that `--secret` or `--variable` names. */
+export function valueTargetOf(
+  secret: string | undefined,
+  variable: string | undefined,
+): ValueTarget {
+  const secretName = givenValue(secret);
+  const variableName = givenValue(variable);
+  if (secretName !== null && variableName !== null) {
+    throw new ConfigError("--secret cannot be combined with --variable");
+  }
+  if (secretName !== null) {
+    return { kind: "secret", name: valueNameOf(secretName, "--secret") };
+  }
+  if (variableName === null) {
+    throw new ConfigError("give --secret <name> or --variable <name>");
+  }
+  return { kind: "variable", name: valueNameOf(variableName, "--variable") };
+}
 
 const PAGE_SEGMENT: Readonly<Record<ValueKind, string>> = {
   secret: "secrets",
@@ -50,19 +86,32 @@ export function serviceNamed(services: readonly HttpService[], ref: string): Htt
   return match;
 }
 
-/** The secret or variable of `service` named `name`, exactly as the service lists it. */
-export function entryNamed<E extends HttpServiceSecretEntry | HttpServiceVariableEntry>(
+/** The names of a service's secrets or variables, as a message lists them. */
+export function namesOf(
+  entries: readonly (HttpServiceSecretEntry | HttpServiceVariableEntry)[],
+): string {
+  return entries.length === 0 ? "none" : entries.map((entry) => entry.name).join(", ");
+}
+
+/** The stored secret or variable of `service` that `target` names, exactly as the service lists it. */
+export function storedEntryNamed<T extends HttpServiceSecret | HttpServiceVariable>(
   service: HttpService,
-  kind: ValueKind,
-  entries: readonly E[],
-  name: string,
-): E {
+  target: ValueTarget,
+  entries: readonly (T | HttpServiceUnsetName)[],
+): T {
+  const { kind, name } = target;
   const entry = entries.find((candidate) => candidate.name === name);
-  if (entry !== undefined) {
-    return entry;
+  if (entry === undefined) {
+    throw new ConfigError(
+      `${service.name} has no ${kind} named ${name}; its ${kind}s: ${namesOf(entries)}`,
+    );
   }
-  const names = entries.length === 0 ? "none" : entries.map((known) => known.name).join(", ");
-  throw new ConfigError(`${service.name} has no ${kind} named ${name}; its ${kind}s: ${names}`);
+  if (!isStoredHttpServiceEntry(entry)) {
+    throw new ConfigError(
+      `nothing stores the ${kind} ${name} of ${service.name}: only uses name it, so it isn't set, and mb http-service set-value sets it`,
+    );
+  }
+  return entry;
 }
 
 // The origins a secret is sent to, or, while it allows none, those its service lists for it.

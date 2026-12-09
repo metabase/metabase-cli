@@ -50,6 +50,12 @@ const JSON_READ_HEADERS = {
   "x-api-key": "mb_wire_test_key",
 };
 
+const DELETE_HEADERS = {
+  accept: "*/*",
+  "user-agent": TEST_USER_AGENT,
+  "x-api-key": "mb_wire_test_key",
+};
+
 const SERVICES_URL = "https://mb.example.com/metabase/api/ee/http-service";
 
 const LINEAR = {
@@ -159,6 +165,17 @@ describe("HTTP service resource wire requests", () => {
     expect(error.userMessage).toContain("the response shape was unexpected:\n  [0]: Invalid input");
   });
 
+  it("gets a secret of a service by its id", async () => {
+    const { mb, capture } = clientOver([jsonResponse(SET_SECRET)]);
+
+    const secret = await mb.httpService.getSecret(3, 11);
+
+    expect(secret).toEqual(SET_SECRET);
+    expect(capture.calls).toEqual([
+      { url: `${SERVICES_URL}/3/secret/11`, method: "GET", headers: JSON_READ_HEADERS, body: null },
+    ]);
+  });
+
   it("creates a secret of a service with its value and allowed origins", async () => {
     const { mb, capture } = clientOver([jsonResponse(SET_SECRET)]);
     const body = {
@@ -197,6 +214,16 @@ describe("HTTP service resource wire requests", () => {
     ]);
   });
 
+  it("deletes a secret of a service by its id", async () => {
+    const { mb, capture } = clientOver([new Response(null, { status: 204 })]);
+
+    await mb.httpService.deleteSecret(3, 11);
+
+    expect(capture.calls).toEqual([
+      { url: `${SERVICES_URL}/3/secret/11`, method: "DELETE", headers: DELETE_HEADERS, body: null },
+    ]);
+  });
+
   it("lists a service's variables, with the names no stored row has", async () => {
     const { mb, capture } = clientOver([jsonResponse([STORED_VARIABLE, NOT_SET_NAME])]);
 
@@ -205,6 +232,22 @@ describe("HTTP service resource wire requests", () => {
     expect(variables).toEqual({ data: [STORED_VARIABLE, NOT_SET_NAME], total: null });
     expect(capture.calls).toEqual([
       { url: `${SERVICES_URL}/3/variable`, method: "GET", headers: JSON_READ_HEADERS, body: null },
+    ]);
+  });
+
+  it("gets a variable of a service by its id", async () => {
+    const { mb, capture } = clientOver([jsonResponse(SET_VARIABLE)]);
+
+    const variable = await mb.httpService.getVariable(3, 21);
+
+    expect(variable).toEqual(SET_VARIABLE);
+    expect(capture.calls).toEqual([
+      {
+        url: `${SERVICES_URL}/3/variable/21`,
+        method: "GET",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
     ]);
   });
 
@@ -237,6 +280,21 @@ describe("HTTP service resource wire requests", () => {
         method: "PUT",
         headers: JSON_REQUEST_HEADERS,
         body: JSON.stringify({ value: null }),
+      },
+    ]);
+  });
+
+  it("deletes a variable of a service by its id", async () => {
+    const { mb, capture } = clientOver([new Response(null, { status: 204 })]);
+
+    await mb.httpService.deleteVariable(3, 21);
+
+    expect(capture.calls).toEqual([
+      {
+        url: `${SERVICES_URL}/3/variable/21`,
+        method: "DELETE",
+        headers: DELETE_HEADERS,
+        body: null,
       },
     ]);
   });

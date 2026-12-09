@@ -937,6 +937,25 @@ describe("the http-action skill", () => {
     }
   });
 
+  it("points from the body to a reference that has the agent change, rename, unset and delete a value with the user", () => {
+    const { body, references } = content();
+    const values = references.find(({ path }) => path === "references/values.md")?.content;
+
+    expect(body).toContain(
+      "To change a value: `set-value` again, `rename-value`, `unset-value` or `delete-value`, as `references/values.md` says.",
+    );
+    for (const text of [
+      "ask the user before each change, and never print a value back",
+      "New origins for a secret go with `--allowed-host <origin>[,<origin>...]`, and Metabase takes them only with its value",
+      "`set-value` also creates a name that nothing uses yet",
+      "mb http-service rename-value <service> --secret <name> --to <new name>",
+      "mb http-service unset-value <service> --variable <name>",
+      "mb http-service delete-value <service> --secret <name> --yes",
+    ]) {
+      expect(values).toContain(text);
+    }
+  });
+
   it("has the user choose how each value not set is entered, and pipes a value typed in the chat on stdin", () => {
     const { body } = content();
 
@@ -960,6 +979,7 @@ describe("the http-action skill", () => {
     expect(references.map((file) => file.path)).toEqual([
       "references/import-errors.md",
       "references/paged-reads.md",
+      "references/values.md",
     ]);
     expect(references[0]?.content).toContain(message);
     expect(body).toContain("`references/import-errors.md`");

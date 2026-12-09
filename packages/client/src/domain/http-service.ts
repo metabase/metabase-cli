@@ -102,8 +102,8 @@ export function isStoredHttpServiceEntry<T extends HttpServiceSecret | HttpServi
   return "id" in entry;
 }
 
-// The name a placeholder refers to a secret or variable by, as `{{secrets.<name>}}`.
-const HttpServiceValueName = z
+/** The name a placeholder refers to a secret or variable by, as `{{secrets.<name>}}`. */
+export const HttpServiceValueName = z
   .string()
   .max(254)
   .regex(

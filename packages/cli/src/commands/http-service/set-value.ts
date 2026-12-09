@@ -2,11 +2,14 @@ import {
   type HttpService,
   type HttpServiceSecretEntry,
   HttpServiceOrigin,
+  type HttpServiceUnsetName,
+  type HttpServiceVariableEntry,
   isStoredHttpServiceEntry,
 } from "@metabase/client/domain/http-service";
 import { ConfigError } from "@metabase/client/errors";
 import { isBlank } from "@metabase/client/predicates";
 
+import { warn } from "../../output/notice";
 import { renderSummary } from "../../output/render";
 import { HttpServiceValue, httpServiceValueView } from "../../output/views/http-service";
 import { parseCsv } from "../../runtime/csv";
@@ -14,12 +17,13 @@ import { givenValue, readInput, STDIN_ARG } from "../../runtime/input";
 import { connectionFlags, listFlag, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import {
-  entryNamed,
+  namesOf,
   secretOrigins,
   secretValue,
   serviceArg,
   serviceNamed,
   servicePages,
+  valueTargetOf,
   variableValue,
 } from "./service-values";
 
@@ -62,21 +66,14 @@ function targetOf(
   variable: string | undefined,
   allowedHost: string | undefined,
 ): SecretTarget | VariableTarget {
-  const secretName = givenValue(secret);
-  const variableName = givenValue(variable);
-  if (secretName !== null && variableName !== null) {
-    throw new ConfigError("--secret cannot be combined with --variable");
-  }
-  if (secretName !== null) {
-    return { kind: "secret", name: secretName, origins: originsOf(allowedHost) };
-  }
-  if (variableName === null) {
-    throw new ConfigError("give --secret <name> or --variable <name>");
+  const { kind, name } = valueTargetOf(secret, variable);
+  if (kind === "secret") {
+    return { kind, name, origins: originsOf(allowedHost) };
   }
   if (givenValue(allowedHost) !== null) {
     throw new ConfigError("--allowed-host applies to a --secret only");
   }
-  return { kind: "variable", name: variableName };
+  return { kind, name };
 }
 
 async function valueFromStdin(): Promise<string> {
@@ -105,6 +102,24 @@ function allowedHostsOf(
   return origins;
 }
 
+// Metabase creates a secret or variable under any name a placeholder can refer to, so a mistyped
+// name would be set beside the one left unset: a name nothing uses yet is pointed out.
+function listedOrNew<E extends HttpServiceSecretEntry | HttpServiceVariableEntry>(
+  service: HttpService,
+  target: SecretTarget | VariableTarget,
+  entries: readonly E[],
+): E | HttpServiceUnsetName {
+  const listed = entries.find((entry) => entry.name === target.name);
+  if (listed !== undefined) {
+    return listed;
+  }
+  const { kind, name } = target;
+  warn(
+    `nothing in ${service.name} uses the ${kind} ${name} yet; its ${kind}s: ${namesOf(entries)}`,
+  );
+  return { name, set: false };
+}
+
 function summaryOf(service: HttpService, set: HttpServiceValue): string {
   const origins =
     set.allowed_hosts === null ? "" : `, sent only to ${set.allowed_hosts.join(", ")}`;
@@ -117,7 +132,7 @@ export default defineMetabaseCommand({
     description: "Set a secret or variable of a service to the value piped on stdin",
   },
   details:
-    "Sets the secret named by --secret, or the variable named by --variable, of the service, which is its id, its entity ID or its name, ignoring case, to the value piped on stdin, without one line end at its end. The value is read from stdin only, so that it never lands in shell history or a process list: a terminal on stdin, a value given as an argument or with --value, and a blank value are refused. A secret is sent only to its allowed origins: those given with --allowed-host, comma separated, else its own, else those its service lists for it; with none of them it is refused. The name must be one `mb http-service values` lists: a stored one is updated, and a name no stored one has is created. Prints what it set, never the value. Admins only.",
+    "Sets the secret named by --secret, or the variable named by --variable, of the service, which is its id, its entity ID or its name, ignoring case, to the value piped on stdin, without one line end at its end. The value is read from stdin only, so that it never lands in shell history or a process list: a terminal on stdin, a value given as an argument or with --value, and a blank value are refused. A secret is sent only to its allowed origins: those given with --allowed-host, comma separated, else its own, else those its service lists for it; with none of them it is refused. To change a secret's origins, set it again with --allowed-host: Metabase takes new origins only with the value. A stored secret or variable is updated, and any other name a placeholder can refer to, a letter then letters, digits and underscores, is created, so a value can be set before the action that uses it is imported; a name that nothing in the service uses yet is set with a warning that lists the names it has. `mb http-service rename-value`, `unset-value` and `delete-value` rename, unset and delete one. Prints what it set, never the value. Admins only.",
   skills: [{ skill: "http-action", purpose: "set each value with the user after an import" }],
   requires: [
     "httpService.list",
@@ -154,6 +169,7 @@ export default defineMetabaseCommand({
     "mb http-service set-value Linear --secret linear_api_key < key.txt",
     "printf '%s' \"$SLACK_BOT_TOKEN\" | mb http-service set-value Slack --secret slack_bot_token",
     "echo https://crm.example.com | mb http-service set-value CRM --variable crm_base_url",
+    "mb http-service set-value CRM --secret crm_api_token --allowed-host https://crm.example.com,https://eu.crm.example.com < token.txt",
   ],
   async run({ args, ctx, getClient, getResolvedConfig }) {
     if (args.value !== undefined || args.argument !== undefined) {
@@ -167,7 +183,7 @@ export default defineMetabaseCommand({
     const pages = servicePages((await getResolvedConfig()).url, service);
     if (target.kind === "secret") {
       const { data: entries } = await client.httpService.listSecrets(service.id);
-      const entry = entryNamed(service, "secret", entries, target.name);
+      const entry = listedOrNew(service, target, entries);
       const body = { value, allowed_hosts: allowedHostsOf(service, entry, target) };
       const secret = isStoredHttpServiceEntry(entry)
         ? await client.httpService.updateSecret(service.id, entry.id, body)
@@ -177,7 +193,7 @@ export default defineMetabaseCommand({
       return;
     }
     const { data: entries } = await client.httpService.listVariables(service.id);
-    const entry = entryNamed(service, "variable", entries, target.name);
+    const entry = listedOrNew(service, target, entries);
     const variable = isStoredHttpServiceEntry(entry)
       ? await client.httpService.updateVariable(service.id, entry.id, { value })
       : await client.httpService.createVariable(service.id, { name: target.name, value });

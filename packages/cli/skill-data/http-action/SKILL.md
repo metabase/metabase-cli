@@ -1,6 +1,6 @@
 ---
 name: http-action
-description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file under the synced repository's `collections/data_actions/`, in the folder the user chooses. Each action calls a service - built-in (Slack, Linear) or written under `services/` - and adds its call (parameters, a path, a GraphQL body, result fields, failure conditions, a cache). Covers paged reads, the rules that refuse a file, the import, `allowed_actions`, who can run it, and setting the service's secrets with the user. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "a GraphQL action", "add a service", "set an API key".
+description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file under the synced repository's `collections/data_actions/`, in the folder the user chooses. Each action calls a service - built-in (Slack, Linear) or written under `services/` - and adds its call (parameters, a path, a GraphQL body, result fields, failure conditions, a cache). Covers paged reads, the rules that refuse a file, the import, `allowed_actions`, who can run it, and setting and changing the service's values with the user. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "a GraphQL action", "add a service", "set an API key".
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataAppHttpActions]
 ---
@@ -249,4 +249,5 @@ Grants aren't in git. Once the actions are imported, tell the user which groups 
 
 - Edit the file, rerun `mb http-action generate`, and import; keep its `entity_id`. A new `name` renames the action's key in each app's generated schema, and new parameters or result fields change what apps send and read: tell whoever builds the apps. Each app sees the change only after an import of its own (use skill discovery).
 - To delete an action, delete its file, and its folder's file and directory if they hold nothing else, then import. The apps that list it keep opening, and no viewer can run it there: leave their `allowed_actions` as they are, but name them to the user (`grep -l <entity_id> data_apps/*/data_app.yaml`).
+- To change a value: `set-value` again, `rename-value`, `unset-value` or `delete-value`, as `references/values.md` says.
 - Never write a secret, token or password in a file: name it in the service and set its value with the user (step 8).
