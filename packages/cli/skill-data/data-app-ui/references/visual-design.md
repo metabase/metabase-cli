@@ -39,7 +39,7 @@ Write a short plan in your working notes, never as a file in the app, and check 
 
 1. The format: a long read in chapters, slides, or full-height story cards.
 2. Three to seven claims the data supports, each as a headline sentence with its number and the query behind it, in the order that builds the argument.
-3. One visual per claim, made to show that claim.
+3. One visual per claim that shows it, a Metabase question wherever one can draw it.
 4. The identity (section 5): a palette of 4 to 6 named hex values, the type, and one signature element, all taken from the subject.
 
 ## 3. Tokens: one source for the app and its charts
@@ -77,9 +77,9 @@ A calm working surface: the user should know where everything is at a glance, an
 - **Shell.** The app's name beside a small mark, then text tabs for 2 to 4 pages (`data-app-ui`, _Pages_), or a left nav with counts for more. A search field when the list is long.
 - **Header.** The page title, and under it one sentence written from the data: "Two stores need a reorder this week", "3 orders don't match their invoice. Biggest gap: Leo Brandt was never billed $46.90." Build it from query results, and leave it out while they load. One secondary action, such as "Export", on the right.
 - **Headline tiles.** Only the 3 to 5 numbers the job needs: a label, the number, and one line under it from the data, colored only when it is a status ("2 below target" in `negative`, "+4 pt vs last quarter" in `positive`).
-- **List and record.** Each row shows the name, one plain-words reason it is on the list, and its key number; the selected row is a white card on the grey well. A score or status is a `Pill` with its number. People and companies get an `Avatar`. The open record shows its header with a status pill, why it is on the list, one small visual made for it, and then the action.
+- **List and record.** Each row shows the name, one plain-words reason it is on the list, and its key number; the selected row is a white card on the grey well. A score or status is a `Pill` with its number. People and companies get an `Avatar`. The open record shows its header with a status pill, why it is on the list, a visual when one helps decide, and then the action.
 - **Action.** A panel titled with the action's name, its inputs, and one `primary` button whose label says what happens ("Save renewal proposal", "Mark approved"). A caption under it names what runs and what it saves. A second choice ("Mark denied", "Skip") is a `secondary` button.
-- **Visuals made for the record.** Prefer a visual that makes the one point the record needs over a general chart: ordered beside invoiced with the difference in `negative`, a receipt in monospace, a week of bars with today in the accent, a checklist of criteria met. A breakdown or a trend the user explores is a Metabase chart (`data-app-ui`, _A Metabase chart or your own_).
+- **Visuals in the record.** A chart is a Metabase question (`StaticQuestion`), bars and lines included; draw your own only what Metabase can't, such as a receipt in monospace or a timeline (`data-app-ui`, _A Metabase chart or your own_). A checklist of criteria met is a list, not a chart.
 
 **Density.** 14px body and table text; 12, 14, 17, 20 and 28px sizes. Titles bold, not big. Spacing on a 4px step: 16 to 24px inside a panel.
 
@@ -109,7 +109,7 @@ A story has an identity of its own, taken from its subject, and every number in 
 - Numbers inside sentences come from queries and are set off in the accent or with a dotted underline. A small source badge names the metric or table under each visual ("Metric · Net revenue").
 - One idea per section, slide or card. Body text stays under 70ch wide, with a little more line height for serif.
 
-**Visuals.** Each claim gets the visual that shows it best, drawn from `useMetabaseQuery` rows in SVG: a 24-hour clock for listening by hour, bars to scale, a ranked list with album art for top songs. Label marks directly rather than through a legend, keep scales honest, and caption the source. A big number with a small label is right on a story card or a slide.
+**Visuals.** Each claim gets the visual that shows it best: a Metabase question (`StaticQuestion`) wherever one can draw it, bars and lines included, and SVG from `useMetabaseQuery` rows only where it can't, such as a 24-hour clock or a figure to scale (`data-app-ui`, _A Metabase chart or your own_). In your own SVG, label marks directly and keep scales honest. Caption the source under every visual. A big number with a small label is right on a story card or a slide.
 
 ## 6. Shared rules
 
