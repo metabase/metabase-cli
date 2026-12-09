@@ -115,6 +115,20 @@ describe("buildHelpIndex", () => {
       commands: [{ command: "group leaf", description: "a leaf" }],
     });
   });
+
+  it("lists a group's details before its skills and commands", async () => {
+    const leaf = defineCommand({ meta: { name: "leaf", description: "a leaf" }, run() {} });
+    const group = defineCommandGroup({
+      name: "group",
+      description: "a group",
+      details: "how the group's ids read",
+      subCommands: { leaf: () => Promise.resolve(leaf) },
+    });
+
+    const index = await buildHelpIndex(group, ["group"]);
+
+    expect(Object.keys(index)).toEqual(["description", "details", "skills", "commands"]);
+  });
 });
 
 describe("buildHelpEntry", () => {

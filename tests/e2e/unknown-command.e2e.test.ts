@@ -73,6 +73,15 @@ describe("unknown command e2e", () => {
     });
   });
 
+  it("names mb test for transform-test asked for help after --json", async () => {
+    expect(await runIsolated(["--json", "transform-test", "--help"])).toEqual({
+      stdout: "",
+      stderr:
+        '{"ok":false,"error":{"category":"config","message":"unknown command: transform-test (use mb test, such as mb test list --type transform)","exitCode":2}}',
+      exitCode: 2,
+    });
+  });
+
   it("prints help when a command's own flag and its value precede the verb", async () => {
     const { stdout, stderr, exitCode } = await runIsolated([
       "test",
@@ -83,31 +92,21 @@ describe("unknown command e2e", () => {
     ]);
 
     expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
-    expect(stdout).toContain("USAGE mb test");
+    expect(stdout).toContain("USAGE mb test <command>");
   });
 
   it("prints help without echoing the value of a misspelled flag", async () => {
-    const { stdout, stderr, exitCode } = await runIsolated([
-      "card",
-      "--apikey",
-      "SECRET",
-      "--help",
-    ]);
+    const plain = await runIsolated(["card", "--help"]);
 
-    expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
-    expect(stdout).toContain("USAGE mb card <command>");
+    expect(plain.exitCode).toBe(0);
+    expect(await runIsolated(["card", "--apikey", "SECRET", "--help"])).toEqual(plain);
   });
 
   it("prints help without echoing the token after a global flag given an empty value", async () => {
-    const { stdout, stderr, exitCode } = await runIsolated([
-      "card",
-      "--api-key=",
-      "SECRET",
-      "--help",
-    ]);
+    const plain = await runIsolated(["card", "--help"]);
 
-    expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
-    expect(stdout).toContain("USAGE mb card <command>");
+    expect(plain.exitCode).toBe(0);
+    expect(await runIsolated(["card", "--api-key=", "SECRET", "--help"])).toEqual(plain);
   });
 
   it("describes the group, not a verb named like a global flag's value, when asked for help", async () => {

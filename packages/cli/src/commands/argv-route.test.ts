@@ -28,6 +28,7 @@ describe("routeArgv under help", () => {
       ["card"],
     ],
     ["a global flag with an empty = value", ["card", "--api-key=", "SECRET", "--help"], ["card"]],
+    ["a one-letter flag with an empty = value", ["card", "-p=", "SECRET", "--help"], ["card"]],
     ["a negated global flag", ["card", "--no-api-key", "SECRET", "--help"], ["card"]],
     ["a global flag whose value is --", ["card", "--api-key", "--", "SECRET", "--help"], ["card"]],
     ["a leading global flag with an empty = value", ["--api-key=", "SECRET", "card", "--help"], []],
@@ -70,6 +71,29 @@ describe("routeArgv under help", () => {
     expect(await routeArgv(main, ["transforms", "--help"])).toStrictEqual({
       kind: "unknown-command",
       error: new ConfigError("unknown command: transforms"),
+    });
+  });
+
+  it.each([
+    ["--json", ["--json", "transforms", "--help"], "transforms"],
+    ["--no-json", ["--no-json", "transforms", "--help"], "transforms"],
+    ["--format=json", ["--format=json", "transforms", "--help"], "transforms"],
+    ["--profile=prod", ["--profile=prod", "transforms", "--help"], "transforms"],
+    ["-pprod", ["-pprod", "transforms", "--help"], "transforms"],
+    ["--json below a group", ["card", "--json", "frob", "--help"], "frob"],
+  ])("refuses an unknown command after %s", async (_flag, argv, unknown) => {
+    expect(await routeArgv(main, argv)).toStrictEqual({
+      kind: "unknown-command",
+      error: new ConfigError(`unknown command: ${unknown}`),
+    });
+  });
+
+  it("names mb test for transform-test after a global flag that takes no value", async () => {
+    expect(await routeArgv(main, ["--json", "transform-test", "--help"])).toStrictEqual({
+      kind: "unknown-command",
+      error: new ConfigError(
+        "unknown command: transform-test (use mb test, such as mb test list --type transform)",
+      ),
     });
   });
 

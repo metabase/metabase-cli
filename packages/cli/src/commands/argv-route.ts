@@ -4,10 +4,10 @@ import type { CommandDef } from "citty";
 import { ConfigError } from "@metabase/client/errors";
 
 import { breadcrumbOf, HELP_FLAGS, walkCommandPath } from "../output/help";
-import { isFlagToken } from "../runtime/citty";
+import { isFlagToken, parseFlagToken } from "../runtime/citty";
 
 import { formatFlags } from "./flags";
-import { GLOBAL_FLAG_ARGS, hoistGlobalFlags } from "./global-flags";
+import { GLOBAL_FLAG_ARGS, GLOBAL_FLAG_SPELLINGS, hoistGlobalFlags } from "./global-flags";
 
 // Top-level commands that a released CLI had and this one lacks, each with the hint that names
 // its successor.
@@ -60,13 +60,22 @@ export async function routeArgv(root: CommandDef, argv: readonly string[]): Prom
   return { kind: "help", command, parent, breadcrumb: breadcrumbOf(segments) };
 }
 
-// Whether the token at `index` is a flag that may take the token after it as a value.
+// Whether the token at `index` is a flag that may take the token after it as a value. A flag that
+// already holds a value, such as `--format=json` or `-pprod`, or a global flag that takes none,
+// such as `--json`, may not. A token ending in `=`, such as `--api-key=` or `-p=`, or a negated
+// `--no-api-key` may: the next token can be the value meant for it.
 function isValueSlot(argv: readonly string[], index: number): boolean {
   const token = argv[index];
   if (token === undefined || !isFlagToken(token)) {
     return false;
   }
-  return !HELP_FLAGS.has(token) || isValueSlot(argv, index - 1);
+  if (HELP_FLAGS.has(token)) {
+    return isValueSlot(argv, index - 1);
+  }
+  const { flag, inlineValue } = parseFlagToken(token, GLOBAL_FLAG_SPELLINGS);
+  const holdsValue = inlineValue !== null && !token.endsWith("=");
+  const takesNone = flag !== null && flag.takes === "nothing";
+  return !holdsValue && !takesNone;
 }
 
 // Whether the output flags before any `--` ask for JSON, which help and the unknown-command error

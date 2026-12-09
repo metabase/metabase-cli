@@ -11,7 +11,7 @@ export const GLOBAL_FLAG_ARGS: ArgsDef = {
   ...connectionFlags,
 };
 
-const GLOBAL_FLAG_SPELLINGS = flagSpellings(GLOBAL_FLAG_ARGS);
+export const GLOBAL_FLAG_SPELLINGS = flagSpellings(GLOBAL_FLAG_ARGS);
 
 // `--profile`/`--url`/`--apiKey` (and the other common flags) are per-leaf citty args, not
 // true globals. Placed before the verb chain, citty consumes the flag VALUE as a subcommand
