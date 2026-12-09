@@ -45,17 +45,18 @@ export default defineMetabaseCommand({
   async run({ args, ctx, getClient }) {
     const transformId = parseId(args["transform-id"], "--transform-id");
     const client = await getClient();
-    const unsaidInOutput = ctx.format !== "json";
     const { data, warehouse_error } = await client.transformIndex.list({
       "transform-id": transformId,
     });
 
     renderListWithExtras(windowList(data, ctx.range), { warehouse_error }, transformIndexView, ctx);
 
-    if (warehouse_error !== null && unsaidInOutput) {
-      warn(
-        `Could not read the warehouse indexes (${warehouse_error}); only the Metabase-managed requests are listed.`,
-      );
+    if (ctx.format === "json" || warehouse_error === null) {
+      return;
     }
+
+    warn(
+      `Could not read the warehouse indexes (${warehouse_error}); only the Metabase-managed requests are listed.`,
+    );
   },
 });
