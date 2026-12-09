@@ -9,7 +9,7 @@ import { explainer } from "../version/refusal";
 const TransformIndexApiList = z
   .object({
     data: z.array(TransformIndex),
-    warehouse_error: z.string().nullable().optional(),
+    warehouse_error: z.string().optional(),
   })
   .loose();
 
