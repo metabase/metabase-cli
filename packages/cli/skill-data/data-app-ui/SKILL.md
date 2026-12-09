@@ -26,6 +26,15 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 - Every panel has a loading state, its error, and an empty state for no rows — never an empty slot or a stale value.
 - Label with names, not ids; currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists with a limit, pages or a scroll area.
 
+## Visual design
+
+A data app is an app people do a job in, or a story people read: not a dashboard. Before you write the UI, read this skill's `references/visual-design.md` and follow it:
+
+```bash
+mb skills get data-app-ui --full --max-bytes 0 --json \
+  | jq -r '.data[0].references[] | select(.path == "references/visual-design.md") | .content'
+```
+
 ## What the sandbox blocks
 
 | Blocked                                                                                                    | Use instead                                                                               |
@@ -93,7 +102,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - **Yes:** bar, line, area, combo, row, pie, scalar, smartscalar, gauge, progress, funnel, scatter, waterfall, boxplot, sankey, pivot, map, tables. Render it with `useMetabaseQueryObject` and `StaticQuestion` (`data-app-data`). It keeps the instance's formatting, tooltips, theming and drill-through.
 - **Still yes when only the look differs** from the design or the app it replaces: another chart style, legend or tooltip, a table without its inline bars, badges or row numbers. Put what Metabase doesn't draw beside the question (a caption, a note), or leave it out.
 - **Still yes when the app would compute the values** from a query's rows (a rate, a share, a net amount): a question draws only what it returns, so get them as a column or a metric in the Library (`data-app-data`) and draw that question.
-- **No:** Metabase can't draw it, or its version would change how a reader understands the data: scorecards, timelines, calendar grids, one visual no single question returns, values only the app can compute (they depend on the viewer's choices in a way no column carries), or a widget the user asked to have drawn without Metabase. A request that the app look like a design, a brand or another app is not that request. Draw it from `useMetabaseQuery` rows, with SVG or a chart library the app already has.
+- **No:** Metabase can't draw it, or its version would change how a reader understands the data: scorecards, timelines, calendar grids, one visual no single question returns, values only the app can compute (they depend on the viewer's choices in a way no column carries), a widget the user asked to have drawn without Metabase, or a visual made to show one point in an app's record or a story's claim, such as ordered beside invoiced, a receipt or a figure to scale (`references/visual-design.md`). A request that the app look like a design, a brand or another app is not that request. Draw it from `useMetabaseQuery` rows, with SVG or a chart library the app already has.
 - A table the user picks a row from, to drive another panel, is drawn from `useMetabaseQuery` rows with a button per row: an SDK question reports no row click.
 - A KPI is `scalar`, `smartscalar`, `gauge` or `progress` — on a question filtered at runtime to one bucket, `scalar` (a `smartscalar` loses its comparison); put what Metabase doesn't draw (a caption, stars) beside it.
 - `InteractiveQuestion`: pass `isSaveEnabled={false}`, and `title={false}` in a panel with its own heading. Children replace its layout: `<InteractiveQuestion card={card}><InteractiveQuestion.QuestionVisualization height={360} /></InteractiveQuestion>` is the chart alone.
