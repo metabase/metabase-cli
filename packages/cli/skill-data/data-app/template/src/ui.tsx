@@ -1,7 +1,9 @@
 // The app's building blocks, styled by ui.module.css through the `var(--app-*)` tokens.
 // Keep them for an app; restyle or drop them for a story or a requested look.
+import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ComponentPropsWithoutRef, FormEvent, ReactNode } from "react";
 
+import { errorMessage } from "./format";
 import { tokens } from "./tokens";
 import styles from "./ui.module.css";
 
@@ -91,7 +93,7 @@ interface PageHeaderProps {
 export function PageHeader({ title, summary, actions }: PageHeaderProps) {
   return (
     <div className={styles.pageHeader}>
-      <div>
+      <div className={styles.pageHeading}>
         <h1 className={styles.pageTitle}>{title}</h1>
         {summary && <p className={styles.pageSummary}>{summary}</p>}
       </div>
@@ -344,4 +346,126 @@ interface SkeletonProps {
 // Keep the content's height while it loads, so the page doesn't jump.
 export function Skeleton({ height, width = "100%" }: SkeletonProps) {
   return <span className={styles.skeleton} style={{ height, width }} aria-hidden="true" />;
+}
+
+interface PanelGridProps {
+  children: ReactNode;
+}
+
+// Panels side by side that stack on a narrow screen.
+export function PanelGrid({ children }: PanelGridProps) {
+  return <div className={styles.panelGrid}>{children}</div>;
+}
+
+interface PanelProps {
+  title: string;
+  meta?: ReactNode;
+  children: ReactNode;
+}
+
+export function Panel({ title, meta, children }: PanelProps) {
+  return (
+    <section className={styles.panel} aria-label={title}>
+      <div className={styles.panelHeader}>
+        <h2 className={styles.cardTitle}>{title}</h2>
+        {meta && <span className={styles.muted}>{meta}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+interface QueryPanelProps<T> {
+  // What the panel draws: a hook's `data?.rows`, or the `query` of `useMetabaseQueryObject`.
+  data: T | null | undefined;
+  isLoading: boolean;
+  error: unknown;
+  // The content's height, kept while it loads, fails or comes back empty.
+  height: number;
+  emptyTitle?: string;
+  emptyNote?: ReactNode;
+  children: ReactNode | ((data: T) => ReactNode);
+}
+
+// One query's states: a skeleton while it loads, its error, an empty state for no rows or a
+// query held back, and the content once there is data.
+export function QueryPanel<T>({
+  data,
+  isLoading,
+  error,
+  height,
+  emptyTitle = "Nothing to show",
+  emptyNote,
+  children,
+}: QueryPanelProps<T>) {
+  if (error !== null && error !== undefined) {
+    return (
+      <div className={styles.panelState} style={{ minHeight: height }} role="alert">
+        <div className={styles.empty}>
+          <p className={styles.emptyTitle}>This data couldn't load</p>
+          <p className={styles.errorDetail}>{errorMessage(error)}</p>
+        </div>
+      </div>
+    );
+  }
+  if (isLoading) {
+    return <Skeleton height={height} />;
+  }
+  if (data === null || data === undefined || (Array.isArray(data) && data.length === 0)) {
+    return (
+      <div className={styles.panelState} style={{ minHeight: height }}>
+        <EmptyState title={emptyTitle}>{emptyNote}</EmptyState>
+      </div>
+    );
+  }
+  return <>{typeof children === "function" ? children(data) : children}</>;
+}
+
+interface ChartFrameProps {
+  height: number;
+  children: (width: number) => ReactNode;
+}
+
+// SDK questions don't size to their parent: this measures its column and hands the width to the
+// chart, `{(width) => <StaticQuestion card={card} width={width} height={height} />}`.
+export function ChartFrame({ height, children }: ChartFrameProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) {
+      return;
+    }
+    const measure = () => setWidth(Math.floor(element.getBoundingClientRect().width));
+    measure();
+    // jsdom has no ResizeObserver: unit tests render the chart once, at the measured width.
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={ref} className={styles.chartFrame} style={{ minHeight: height }}>
+      {width !== null && children(width)}
+    </div>
+  );
+}
+
+interface ScrollAreaProps {
+  // The accessible name of the region, such as "Orders".
+  label: string;
+  children: ReactNode;
+}
+
+// A table wider than its column scrolls here, not the page.
+export function ScrollArea({ label, children }: ScrollAreaProps) {
+  return (
+    <div className={styles.scrollArea} role="region" aria-label={label} tabIndex={0}>
+      {children}
+    </div>
+  );
 }

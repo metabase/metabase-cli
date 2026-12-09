@@ -48,6 +48,15 @@ The file runs to thousands of lines. Every table, field, segment, measure and me
 
 2. Read each table or metric the question uses from its line to the next line in the list: a table's fields, each with its metadata line, or a metric's dimensions.
 
+## Know the data first
+
+- Before planning, profile the tables with one read-only `mb query` of native SQL (`"stages":[{"lib/type":"mbql.stage/native","native":"SELECT …"}]`; the app itself uses only `defineQuery`): each date column's `min` and `max`, and each name column's `count(distinct …)` against `count(*)`.
+- Anchor every window to the data's last date with `completeWindow` from `src/periods.ts`, never to today: the data may end months ago, and `time-interval` or "last 30 days" then returns nothing.
+- Trends start and end at complete periods: a partial first or last month plots as a cliff.
+- When names repeat (`count(distinct name) < count(*)`), break out and list by id, and show a second identifier beside the name (city, region).
+- A headline number and the breakdown under it come from the same question or the same filters, so they reconcile.
+- A KPI that comes back `null` is a query to fix, not a "–" to ship.
+
 ## Questions
 
 `src/metabase.queries.ts` holds one export per question:
@@ -109,28 +118,7 @@ const rows = data?.rows ?? []; // row.CREATED_AT, row.revenue, typed from jsType
 
 - Rows are objects keyed by column `name`. Never index them by position or cast them, and guard `null` values.
 - `data` is `null` until the first answer, and stays `null` while the query is held back with `enabled: false` — show the before-a-choice state then. Otherwise `isLoading` is true while a run is in flight (it stays false while held back), and `data.rows.length === 0` is empty.
-- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. Read it with one helper, which narrows without a cast, and render its message in the panel as it comes:
-
-```ts
-export function errorMessage(error: unknown): string {
-  if (typeof error === "object" && error !== null && "data" in error) {
-    const { data } = error;
-    if (typeof data === "string") {
-      return data;
-    }
-    if (
-      typeof data === "object" &&
-      data !== null &&
-      "message" in data &&
-      typeof data.message === "string"
-    ) {
-      return data.message;
-    }
-  }
-  return error instanceof Error ? error.message : String(error);
-}
-```
-
+- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. `errorMessage` in `src/format.ts` reads it, and `QueryPanel` in `src/ui.tsx` renders a panel's loading, error and empty states from the hook's result: `<QueryPanel data={data?.rows} isLoading={isLoading} error={error} height={240}>{(rows) => …}</QueryPanel>`. Format every value through `src/format.ts`.
 - Call each hook once, in the highest component that needs the data, and pass the result down. Never call a hook in a loop or a condition.
 
 ## Charts: `useMetabaseQueryObject`
@@ -142,13 +130,18 @@ import { StaticQuestion, type MetabaseCard } from "@metabase/embedding-sdk-react
 import { useMetabaseQueryObject } from "@metabase/embedding-sdk-react/data-app";
 import { useMemo } from "react";
 
+import { ChartFrame, QueryPanel } from "../ui";
+
 const { query, isLoading, error } = useMetabaseQueryObject(revenueByMonth);
 const card = useMemo(() => ({ query, visualization: "line" }) satisfies MetabaseCard, [query]);
 
-// PanelError and Spinner are the app's own components
-if (error) return <PanelError error={error} />;
-if (isLoading || !query) return <Spinner />;
-return <StaticQuestion card={card} height={360} />;
+return (
+  <QueryPanel data={query} isLoading={isLoading} error={error} height={360}>
+    <ChartFrame height={360}>
+      {(width) => <StaticQuestion card={card} width={width} height={360} />}
+    </ChartFrame>
+  </QueryPanel>
+);
 ```
 
 - Always pass `visualization`: without one Metabase picks a default, often a table. Which chart, its settings and its size: `data-app-ui`.

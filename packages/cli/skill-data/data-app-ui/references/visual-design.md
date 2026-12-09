@@ -70,6 +70,7 @@ A calm working surface: the user should know where everything is at a glance, an
 | Headline numbers | `StatStrip` (`variant="tiles"` or `"split"`), `Stat`                    |
 | List and record  | `Workspace`, `ListPane`, `ListRow`, `RecordPane`                        |
 | Action           | `ActionPanel`, `Field`, `Button`                                        |
+| Data panels      | `PanelGrid`, `Panel`, `QueryPanel`, `ChartFrame`, `ScrollArea`          |
 | Small pieces     | `Pill`, `Avatar`, `EmptyState`, `Skeleton`                              |
 
 **Structure.**
@@ -119,7 +120,7 @@ A story has an identity of its own, taken from its subject, and every number in 
 
 **Dark.** In a dark design, make `accentSubtle` and `accentSubtleLight` dark tints (`data-app-ui`'s light-tint rule is for a light page), set `colorScheme: "dark"` on the root element, and lighten the chart colors until each reaches 3:1 on the surface. Text `#E8EAED` or warmer, never `#fff`; ground never `#000`.
 
-**States.** Every panel has a loading state (a skeleton in the content's shape that keeps its height), an empty state (one line on what is missing, and "Reset filters" when a filter is on), an error (`errorComponent` for SDK questions, an inline message for a `useMetabaseQuery` panel), and its full state. A `null` measure shows "–"; `0` is a value.
+**States.** Every panel has a loading state (a skeleton that keeps the content's height), an empty state (one line on what is missing, and "Reset filters" when a filter is on), an error, and its full state: `QueryPanel` renders them. Format values through `src/format.ts`, which shows a missing one as "–"; `0` is a value.
 
 **Controls.** Every control has hover, `:focus-visible`, active, selected (`aria-selected` or `aria-current`) and disabled styles, and a target of at least 24 by 24px. Keyboard handlers go on the app's own elements. Motion only for a change of state, 120 to 200ms, never `transition: all`, and honor `prefers-reduced-motion`.
 
@@ -141,4 +142,4 @@ A named look replaces the values in `src/tokens.ts` and may change four things: 
 
 ## 9. Before handoff
 
-Search `src/` and fix what turns up: a hex color outside `src/tokens.ts` (`rg -n '#[0-9a-fA-F]{3,8}\b' src -g '!tokens.ts'`), `oklch(`, `transition: all`, `createPortal`, and an `@import` or `<link>` of a font. Then check in the preview, at 1280px and 375px wide: the first screen says what matters without scrolling, nothing overflows the page, and every chart's labels read clearly on their ground.
+Search `src/` and fix what turns up: a hex color outside `src/tokens.ts` (`rg -n '#[0-9a-fA-F]{3,8}\b' src -g '!tokens.ts'`), `oklch(`, `transition: all`, `createPortal`, and an `@import` or `<link>` of a font. Then check in the preview, at 1280px and 375px wide: the first screen says what matters without scrolling, nothing overflows the page, and every chart's labels read clearly on their ground. Check the data too: every panel shows data, never a spinner, error text or `null`; trends end at the last complete period; no name repeats in a list or breakdown.

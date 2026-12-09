@@ -26,7 +26,9 @@ export default function App() {
           summary="Build this app from the user's request, starting from the components in src/ui.tsx."
         />
         <EmptyState title="Nothing here yet">
-          Add the headline numbers, the list, the open record and its action.
+          Add the headline numbers, the list, the open record and its action: each query in a
+          QueryPanel, each chart in a ChartFrame, windows from src/periods.ts, values through
+          src/format.ts.
         </EmptyState>
       </AppShell>
     </div>
