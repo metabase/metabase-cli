@@ -135,7 +135,7 @@ const rows = data?.rows ?? []; // row.CREATED_AT, row.revenue, typed from jsType
 
 - Rows are objects keyed by column `name`. Never index them by position or cast them, and guard `null` values.
 - `data` is `null` until the first answer, and stays `null` while the query is held back with `enabled: false` — show the before-a-choice state then. Otherwise `isLoading` is true while a run is in flight (it stays false while held back), and `data.rows.length === 0` is empty.
-- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. `errorMessage` in `src/format.ts` reads it, and `QueryPanel` in `src/ui.tsx` renders a panel's loading, error and empty states from the hook's result: `<QueryPanel data={data?.rows} isLoading={isLoading} error={error} height={240}>{(rows) => …}</QueryPanel>`. Format every value through `src/format.ts`.
+- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. `errorMessage` in `src/format.ts` reads it, and `QueryPanel` in `src/ui.tsx` renders a panel's loading, error and empty states from the hook's result, showing a plain error with "Try again" and leaving the server's message to the diagnostics feed: `<QueryPanel data={data?.rows} isLoading={isLoading} error={error} onRetry={refetch} height={240} emptyTitle="No orders this month">{(rows) => …}</QueryPanel>`. Format every value through `src/format.ts`.
 - Call each hook once, in the highest component that needs the data, and pass the result down. Never call a hook in a loop or a condition.
 
 ## Charts: `useMetabaseQueryObject`
@@ -153,7 +153,13 @@ const { query, isLoading, error } = useMetabaseQueryObject(revenueByMonth);
 const card = useMemo(() => ({ query, visualization: "line" }) satisfies MetabaseCard, [query]);
 
 return (
-  <QueryPanel data={query} isLoading={isLoading} error={error} height={360}>
+  <QueryPanel
+    data={query}
+    isLoading={isLoading}
+    error={error}
+    height={360}
+    emptyTitle="No revenue yet"
+  >
     <ChartFrame height={360}>
       {(width) => <StaticQuestion card={card} width={width} height={360} />}
     </ChartFrame>

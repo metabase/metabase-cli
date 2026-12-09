@@ -1,13 +1,19 @@
 // The app's building blocks, styled by ui.module.css through the `var(--app-*)` tokens.
 // Keep them for an app; restyle or drop them for a story or a requested look.
-import { useLayoutEffect, useRef, useState } from "react";
+// The frame stays quiet and the content carries the color: `Pill` and `StatusDot` take a tone
+// (`toneFor` in src/tones.ts), `Delta` colors a change by direction, `Avatar` and `Swatch` give
+// each entity its hue, and `Sparkline` tints a trend.
+import { Children, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ComponentPropsWithoutRef, FormEvent, ReactNode } from "react";
 
-import { errorMessage } from "./format";
-import { tokens } from "./tokens";
+import { MISSING, formatNumber, formatSigned } from "./format";
+import { changeTone, identityColor } from "./tones";
+import type { Tone } from "./tones";
 import styles from "./ui.module.css";
 
-type Tone = "positive" | "negative" | "warning" | "accent" | "neutral";
+const DEFAULT_LIST_LIMIT = 25;
+const SPARKLINE_HEIGHT = 48;
+const SPARKLINE_PAD = 3;
 
 function cx(...names: (string | false | undefined)[]): string {
   return names.filter(Boolean).join(" ");
@@ -21,7 +27,8 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-// Text tabs across the top for 2 to 4 pages; a left sidebar with counts for more.
+// Text tabs across the top for 2 to 4 pages; a left sidebar with counts for more. The bar takes
+// `tokens.shell`, which may be a subject color.
 export function AppShell({ name, nav, search, layout = "topbar", children }: AppShellProps) {
   return (
     <div className={styles.shell} data-layout={layout}>
@@ -85,7 +92,8 @@ export function SearchField({ label, value, onChange }: SearchFieldProps) {
 
 interface PageHeaderProps {
   title: string;
-  // One sentence written from the data. Leave it out while the data loads.
+  // One sentence written from the data, from `summarySentence` in src/format.ts. Leave it out
+  // while the data loads.
   summary?: ReactNode;
   actions?: ReactNode;
 }
@@ -116,15 +124,31 @@ export function StatStrip({ variant = "tiles", children }: StatStripProps) {
   );
 }
 
+// "0", "$0.00", "0%" and "–": a value with no news, which a tile never shows.
+function isZeroOrMissing(value: ReactNode): boolean {
+  if (typeof value === "number") {
+    return value === 0 || !Number.isFinite(value);
+  }
+  if (typeof value === "string") {
+    return value.trim() === MISSING || /^[^1-9]*0[^1-9]*$/.test(value);
+  }
+  return value === null || value === undefined;
+}
+
 interface StatProps {
   label: string;
   value: ReactNode;
+  // A `<Delta>`, or a line from the data with a `tone` when it is a status ("2 below health 60").
   note?: ReactNode;
-  // Color the note only when it is a status or change the data defines.
-  tone?: "positive" | "negative" | "neutral";
+  tone?: Tone;
 }
 
+// A zero or missing value renders nothing: say it in the page's summary ("Nothing is out of
+// stock") instead of a tile.
 export function Stat({ label, value, note, tone = "neutral" }: StatProps) {
+  if (isZeroOrMissing(value)) {
+    return null;
+  }
   return (
     <div className={styles.stat}>
       <div className={styles.statLabel}>{label}</div>
@@ -157,10 +181,23 @@ interface ListPaneProps {
   meta?: ReactNode;
   // The accessible name of the list, such as "Accounts".
   label: string;
+  // Rows shown before "Show N more"; sort the rows so the first ones matter most.
+  limit?: number;
   children: ReactNode;
 }
 
-export function ListPane({ title, meta, label, children }: ListPaneProps) {
+export function ListPane({
+  title,
+  meta,
+  label,
+  limit = DEFAULT_LIST_LIMIT,
+  children,
+}: ListPaneProps) {
+  const [shown, setShown] = useState(limit);
+  const rows = Children.toArray(children);
+  const hidden = rows.length - shown;
+  const nextCount = Math.min(hidden, limit);
+
   return (
     <section className={styles.listPane}>
       <div className={styles.listHeader}>
@@ -168,8 +205,17 @@ export function ListPane({ title, meta, label, children }: ListPaneProps) {
         {meta && <span className={styles.muted}>{meta}</span>}
       </div>
       <div role="listbox" aria-label={label} className={styles.listRows}>
-        {children}
+        {rows.slice(0, shown)}
       </div>
+      {hidden > 0 && (
+        <button
+          type="button"
+          className={styles.showMore}
+          onClick={() => setShown(shown + nextCount)}
+        >
+          Show {formatNumber(nextCount)} more
+        </button>
+      )}
     </section>
   );
 }
@@ -178,13 +224,17 @@ interface ListRowProps {
   name: string;
   // One plain-words reason the row is on the list.
   reason?: ReactNode;
+  // An identity or status mark before the name: `<Avatar name={name} />` for a person or a
+  // company, `<Swatch name={name} />` for a store or a product, `<StatusDot>` for an order.
+  mark?: ReactNode;
+  // A `<Pill tone={toneFor(…)}>` with the row's score or status.
+  badge?: ReactNode;
   value?: ReactNode;
   selected: boolean;
-  avatar?: boolean;
   onSelect: () => void;
 }
 
-export function ListRow({ name, reason, value, selected, avatar = false, onSelect }: ListRowProps) {
+export function ListRow({ name, reason, mark, badge, value, selected, onSelect }: ListRowProps) {
   return (
     <button
       type="button"
@@ -193,26 +243,67 @@ export function ListRow({ name, reason, value, selected, avatar = false, onSelec
       className={styles.listRow}
       onClick={onSelect}
     >
-      {avatar && <Avatar name={name} />}
+      {mark}
       <span className={styles.rowText}>
         <span className={styles.rowName}>{name}</span>
         {reason && <span className={styles.rowReason}>{reason}</span>}
       </span>
+      {badge}
       {value !== undefined && <span className={styles.rowValue}>{value}</span>}
     </button>
+  );
+}
+
+interface Fact {
+  label: string;
+  value: ReactNode;
+}
+
+interface FactGridProps {
+  // 4 to 6 values that help decide, each formatted through src/format.ts.
+  facts: Fact[];
+}
+
+export function FactGrid({ facts }: FactGridProps) {
+  return (
+    <dl className={styles.factGrid}>
+      {facts.map((fact) => (
+        <div key={fact.label} className={styles.fact}>
+          <dt className={styles.factLabel}>{fact.label}</dt>
+          <dd className={styles.factValue}>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
 interface RecordPaneProps {
   title: string;
   meta?: ReactNode;
-  badge?: ReactNode;
+  // A `<Pill tone={toneFor(…)}>` with the record's score or status.
+  status?: ReactNode;
+  // Why the record is on the list, in plain words or as a list of `<StatusDot>` lines.
+  reason?: ReactNode;
+  facts?: Fact[];
+  // Its recent history: a small `StaticQuestion` in a `ChartFrame`, or a `<Sparkline>`.
+  trend?: ReactNode;
   // An <ActionPanel>, shown as its own card under the record.
   action?: ReactNode;
   children?: ReactNode;
 }
 
-export function RecordPane({ title, meta, badge, action, children }: RecordPaneProps) {
+// The open record, top to bottom: header and status, why it is on the list, its facts, its
+// trend, anything else, then the action.
+export function RecordPane({
+  title,
+  meta,
+  status,
+  reason,
+  facts,
+  trend,
+  action,
+  children,
+}: RecordPaneProps) {
   return (
     <section className={styles.recordPane} aria-label={title}>
       <div className={styles.card}>
@@ -221,8 +312,11 @@ export function RecordPane({ title, meta, badge, action, children }: RecordPaneP
             <h2 className={styles.cardTitle}>{title}</h2>
             {meta && <div className={styles.muted}>{meta}</div>}
           </div>
-          {badge}
+          {status}
         </div>
+        {reason && <div className={styles.reason}>{reason}</div>}
+        {facts && facts.length > 0 && <FactGrid facts={facts} />}
+        {trend && <div className={styles.trend}>{trend}</div>}
         {children}
       </div>
       {action}
@@ -288,6 +382,7 @@ export function Button({
 }
 
 interface PillProps {
+  // `toneFor(value, { ok, bad, higherIsBetter })` for a score; a fixed tone for a status.
   tone?: Tone;
   children: ReactNode;
 }
@@ -300,25 +395,129 @@ export function Pill({ tone = "neutral", children }: PillProps) {
   );
 }
 
-interface AvatarProps {
+interface DeltaProps {
+  // The signed change, such as this quarter minus the last.
+  value: number | null | undefined;
+  // Writes the size of the change: `formatMoney`, or `(v) => formatNumber(v) + " pt"`.
+  format?: (magnitude: number) => string;
+  // Churn, cost and days late improve downward.
+  higherIsBetter?: boolean;
+  // What the change is against, such as "vs last quarter".
+  children?: ReactNode;
+}
+
+export function Delta({ value, format, higherIsBetter = true, children }: DeltaProps) {
+  return (
+    <span className={styles.delta} data-tone={changeTone(value, higherIsBetter)}>
+      {formatSigned(value, format)}
+      {children && <> {children}</>}
+    </span>
+  );
+}
+
+interface StatusDotProps {
+  tone: Tone;
+  // The words the dot stands for: the color is never the only signal.
+  children: ReactNode;
+}
+
+export function StatusDot({ tone, children }: StatusDotProps) {
+  return (
+    <span className={styles.statusDot} data-tone={tone}>
+      <span className={styles.dot} aria-hidden="true" />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+interface IdentityProps {
   name: string;
 }
 
-export function Avatar({ name }: AvatarProps) {
-  const words = name.trim().split(/\s+/);
-  const initials = words
+type IdentityStyle = CSSProperties & Record<"--identity-color", string>;
+
+function identityStyle(name: string): IdentityStyle {
+  return { "--identity-color": identityColor(name) };
+}
+
+// A person or a company: initials on its own hue.
+export function Avatar({ name }: IdentityProps) {
+  const initials = name
+    .trim()
+    .split(/\s+/)
     .slice(0, 2)
     .map((word) => word.charAt(0).toUpperCase())
     .join("");
-  const hash = [...name].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 1000003, 0);
-  const style: CSSProperties & Record<"--avatar-color", string> = {
-    "--avatar-color": tokens.charts[hash % tokens.charts.length],
-  };
 
   return (
-    <span className={styles.avatar} style={style} aria-hidden="true">
+    <span className={styles.avatar} style={identityStyle(name)} aria-hidden="true">
       {initials}
     </span>
+  );
+}
+
+// A store, a product or a category: a square of its hue, beside its name.
+export function Swatch({ name }: IdentityProps) {
+  return <span className={styles.swatch} style={identityStyle(name)} aria-hidden="true" />;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+// The line's points in a `width` by `height` box: the highest value at the top, the lowest at the
+// bottom, a flat series across the middle.
+export function sparklinePoints(values: number[], width: number, height: number): Point[] {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min;
+  const step = values.length > 1 ? width / (values.length - 1) : 0;
+  const drawable = height - SPARKLINE_PAD * 2;
+  return values.map((value, index) => ({
+    x: index * step,
+    y: span === 0 ? height / 2 : SPARKLINE_PAD + ((max - value) / span) * drawable,
+  }));
+}
+
+interface SparklineProps {
+  // At least two values from a query, oldest first.
+  values: number[];
+  // What it shows, for screen readers: "Weekly active users, last 12 weeks".
+  label: string;
+  tone?: Tone;
+  height?: number;
+}
+
+// An inline trend with a tinted fill, for a row or a tile where a Metabase chart can't sit. The
+// open record's trend is a `StaticQuestion` whenever Metabase can draw it.
+export function Sparkline({
+  values,
+  label,
+  tone = "info",
+  height = SPARKLINE_HEIGHT,
+}: SparklineProps) {
+  if (values.length < 2) {
+    return null;
+  }
+  const width = (values.length - 1) * 10;
+  const points = sparklinePoints(values, width, height);
+  const line = points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`);
+  const area = [...line, `L${width},${height}`, `L0,${height}`, "Z"];
+
+  return (
+    <svg
+      className={styles.sparkline}
+      data-tone={tone}
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      height={height}
+      role="img"
+      aria-label={label}
+    >
+      <path d={area.join(" ")} className={styles.sparklineArea} />
+      <path d={line.join(" ")} className={styles.sparklineLine} vectorEffect="non-scaling-stroke" />
+    </svg>
   );
 }
 
@@ -380,31 +579,38 @@ interface QueryPanelProps<T> {
   data: T | null | undefined;
   isLoading: boolean;
   error: unknown;
+  // The hook's `refetch`, which `useMetabaseQuery` returns; it backs the "Try again" button.
+  onRetry?: () => void;
   // The content's height, kept while it loads, fails or comes back empty.
   height: number;
-  emptyTitle?: string;
+  // Which kind of empty: "No orders this week", "No stores match these filters", "Pick a store".
+  emptyTitle: string;
   emptyNote?: ReactNode;
   children: ReactNode | ((data: T) => ReactNode);
 }
 
-// One query's states: a skeleton while it loads, its error, an empty state for no rows or a
-// query held back, and the content once there is data.
+// One query's states: a skeleton while it loads, a plain error with "Try again", an empty state
+// for no rows or a query held back, and the content once there is data. The server's own message
+// stays off the page: the preview's diagnostics feed reports the failed request.
 export function QueryPanel<T>({
   data,
   isLoading,
   error,
+  onRetry,
   height,
-  emptyTitle = "Nothing to show",
+  emptyTitle,
   emptyNote,
   children,
 }: QueryPanelProps<T>) {
   if (error !== null && error !== undefined) {
     return (
       <div className={styles.panelState} style={{ minHeight: height }} role="alert">
-        <div className={styles.empty}>
-          <p className={styles.emptyTitle}>This data couldn't load</p>
-          <p className={styles.errorDetail}>{errorMessage(error)}</p>
-        </div>
+        <EmptyState
+          title="This data couldn't load"
+          action={onRetry && <Button onClick={onRetry}>Try again</Button>}
+        >
+          {onRetry ? "Try again in a moment." : "Reload the page to try again."}
+        </EmptyState>
       </div>
     );
   }

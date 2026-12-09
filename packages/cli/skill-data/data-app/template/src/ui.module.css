@@ -1,4 +1,5 @@
-/* Colors and fonts come only from the var(--app-*) tokens set on the root element (src/tokens.ts). */
+/* Colors and fonts come only from the var(--app-*) tokens set on the root element (src/tokens.ts).
+   The frame is two quiet layers, a white page and grey wells; tones and identity hues color the content. */
 
 .shell {
   --shadow-soft: 0 1px 2px color-mix(in srgb, var(--app-text) 8%, transparent);
@@ -23,6 +24,8 @@
   align-items: center;
   gap: 32px;
   padding: 12px 24px;
+  background: var(--app-shell);
+  color: var(--app-on-shell);
 }
 
 .brand {
@@ -39,8 +42,8 @@
   width: 28px;
   height: 28px;
   border-radius: var(--radius-control);
-  background: var(--app-primary);
-  color: var(--app-on-primary);
+  background: var(--app-accent);
+  color: var(--app-on-accent);
   font-size: 14px;
   font-weight: 700;
 }
@@ -73,16 +76,16 @@
   gap: 24px;
   min-width: 0;
   padding: 28px 32px 32px;
-  background: var(--app-surface);
+  background: var(--app-bg);
 }
 
 .shell[data-layout="topbar"] .bar {
   border-bottom: 1px solid var(--app-border);
-  background: var(--app-surface);
 }
 
 .shell[data-layout="sidebar"] {
   flex-direction: row;
+  background: var(--app-shell);
 }
 
 .shell[data-layout="sidebar"] .bar {
@@ -130,7 +133,7 @@
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--app-text-secondary);
+  color: var(--app-on-shell-muted);
   font: inherit;
   white-space: nowrap;
   text-align: left;
@@ -141,14 +144,18 @@
 }
 
 .navItem:hover {
-  background: var(--app-surface-subtle);
-  color: var(--app-text);
+  background: color-mix(in srgb, var(--app-on-shell) 6%, var(--app-shell));
+  color: var(--app-on-shell);
 }
 
 .navItem[aria-current="page"] {
-  background: var(--app-accent-subtle);
-  color: var(--app-text);
+  background: color-mix(in srgb, var(--app-on-shell) 10%, var(--app-shell));
+  color: var(--app-on-shell);
   font-weight: 600;
+}
+
+.shell[data-layout="topbar"] .navItem[aria-current="page"] {
+  box-shadow: inset 0 -2px 0 var(--app-accent);
 }
 
 .shell[data-layout="sidebar"] .navItem {
@@ -157,7 +164,7 @@
 
 .navCount {
   margin-left: auto;
-  color: var(--app-text-secondary);
+  color: var(--app-on-shell-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -167,20 +174,15 @@
   width: 100%;
   min-height: 36px;
   padding: 8px 14px;
-  border: 1px solid transparent;
+  border: 1px solid var(--app-border);
   border-radius: 999px;
-  background: var(--app-surface-subtle);
+  background: var(--app-surface);
   color: var(--app-text);
   font: inherit;
 }
 
 .searchInput::placeholder {
   color: var(--app-text-secondary);
-}
-
-.shell[data-layout="sidebar"] .searchInput {
-  background: var(--app-surface);
-  border-color: var(--app-border);
 }
 
 /* Page header */
@@ -267,17 +269,9 @@
 }
 
 .statNote {
-  color: var(--app-text-secondary);
+  color: var(--tone);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-}
-
-.statNote[data-tone="positive"] {
-  color: var(--app-positive);
-}
-
-.statNote[data-tone="negative"] {
-  color: var(--app-negative);
 }
 
 /* List and record, side by side */
@@ -312,6 +306,24 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.showMore {
+  align-self: flex-start;
+  min-height: 32px;
+  margin: 6px 4px 2px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--app-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.showMore:hover {
+  background: var(--app-surface-hover);
 }
 
 .listRow {
@@ -415,6 +427,39 @@
   margin: 0;
   color: var(--app-text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+.reason {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.factGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.fact {
+  min-width: 0;
+}
+
+.factLabel {
+  color: var(--app-text-secondary);
+  font-size: 12px;
+}
+
+.factValue {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend {
+  min-width: 0;
 }
 
 /* Action */
@@ -536,20 +581,46 @@
 .navItem:focus-visible,
 .listRow:focus-visible,
 .button:focus-visible,
+.showMore:focus-visible,
 .searchInput:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
 
-.pill {
-  --tone: var(--app-text-secondary);
+/* Tones: a state color and its tint, read by pills, deltas, status dots, stat notes and sparklines */
 
+:is(.pill, .delta, .statusDot, .statNote, .sparkline)[data-tone] {
+  --tone: var(--app-text-secondary);
+  --tone-subtle: var(--app-border);
+}
+
+:is(.pill, .delta, .statusDot, .statNote, .sparkline)[data-tone="positive"] {
+  --tone: var(--app-positive);
+  --tone-subtle: var(--app-positive-subtle);
+}
+
+:is(.pill, .delta, .statusDot, .statNote, .sparkline)[data-tone="warning"] {
+  --tone: var(--app-warning);
+  --tone-subtle: var(--app-warning-subtle);
+}
+
+:is(.pill, .delta, .statusDot, .statNote, .sparkline)[data-tone="negative"] {
+  --tone: var(--app-negative);
+  --tone-subtle: var(--app-negative-subtle);
+}
+
+:is(.pill, .delta, .statusDot, .statNote, .sparkline)[data-tone="info"] {
+  --tone: var(--app-accent);
+  --tone-subtle: var(--app-accent-subtle);
+}
+
+.pill {
   display: inline-flex;
   flex: none;
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--tone) 12%, var(--app-surface));
+  background: var(--tone-subtle);
   color: var(--tone);
   font-size: 12px;
   font-weight: 600;
@@ -557,20 +628,26 @@
   white-space: nowrap;
 }
 
-.pill[data-tone="positive"] {
-  --tone: var(--app-positive);
+.delta {
+  color: var(--tone);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.pill[data-tone="negative"] {
-  --tone: var(--app-negative);
+.statusDot {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.pill[data-tone="warning"] {
-  --tone: var(--app-warning);
-}
-
-.pill[data-tone="accent"] {
-  --tone: var(--app-accent-strong);
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  transform: translateY(-1px);
 }
 
 .avatar {
@@ -580,10 +657,39 @@
   width: 32px;
   height: 32px;
   border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--avatar-color) 80%, var(--app-text));
+  background: var(--identity-color);
   color: var(--app-on-primary);
   font-size: 12px;
   font-weight: 700;
+}
+
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--identity-color);
+}
+
+.sparkline {
+  display: block;
+  width: 100%;
+  color: var(--tone);
+  overflow: visible;
+}
+
+.sparklineArea {
+  fill: currentColor;
+  fill-opacity: 0.12;
+}
+
+.sparklineLine {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
 .empty {

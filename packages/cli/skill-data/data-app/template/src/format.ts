@@ -50,6 +50,23 @@ export function formatCompact(value: NumberValue): string {
   return isNumber(value) ? compactFormat.format(value) : MISSING;
 }
 
+const MINUS = "\u2212";
+
+// A change with its sign, "+4", "−$46.90" or "0", where `format` writes the size of the change.
+export function formatSigned(
+  value: NumberValue,
+  format: (magnitude: number) => string = formatNumber,
+): string {
+  if (!isNumber(value)) {
+    return MISSING;
+  }
+  const magnitude = format(Math.abs(value));
+  if (value === 0) {
+    return magnitude;
+  }
+  return `${value > 0 ? "+" : MINUS}${magnitude}`;
+}
+
 function formatDate(value: DateValue, format: Intl.DateTimeFormat): string {
   if (value === null || value === undefined) {
     return MISSING;
@@ -77,6 +94,37 @@ export function humanize(columnName: string): string {
     .map((word) => (word.toLowerCase() === "id" ? "ID" : word.toLowerCase()))
     .join(" ");
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+}
+
+interface EntityFallback {
+  // What the entity is, such as "Store", for a row whose name field is empty.
+  noun: string;
+  id: string | number | null | undefined;
+}
+
+// An entity's label: its name field from the query, and only when that is empty, the noun and id
+// ("Store 154"). Join the name in the query rather than showing an id.
+export function displayName(name: string | null | undefined, { noun, id }: EntityFallback): string {
+  const trimmed = name?.trim();
+  if (trimmed) {
+    return trimmed;
+  }
+  if (id === null || id === undefined || id === "") {
+    return `Unknown ${noun.toLowerCase()}`;
+  }
+  return `${noun} ${id}`;
+}
+
+// The sentence under a page title, from clauses written from the data. A clause is left out when
+// it is `false` or `null`, and a zero belongs here rather than in a tile:
+// `summarySentence([lateClause, outOfStock === 0 && "Nothing is out of stock"])`.
+export function summarySentence(clauses: (string | false | null | undefined)[]): string | null {
+  const sentences = clauses
+    .filter((clause): clause is string => typeof clause === "string" && clause.trim() !== "")
+    .map((clause) => clause.trim())
+    .map((clause) => clause.charAt(0).toUpperCase() + clause.slice(1))
+    .map((clause) => (/[.!?]$/.test(clause) ? clause : `${clause}.`));
+  return sentences.length > 0 ? sentences.join(" ") : null;
 }
 
 // A hook's `error`: a refused or failed query is the response, `{ status, data }`, whose `data` is
