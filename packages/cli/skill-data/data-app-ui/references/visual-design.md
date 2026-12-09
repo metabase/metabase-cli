@@ -59,7 +59,7 @@ To change the look, change the values in `src/tokens.ts`, keeping every key.
 
 ## 4. An app
 
-A calm working surface: the user should know where everything is at a glance, and the data's own news should be the first thing they read.
+Something people use at work, again and again: a monitoring dashboard, a desk with a list and a record, a board, or a tool built around a form. Whatever its shape, it has a shell, a header written from the data, the numbers that matter first, a layout made for the task, and actions where the user acts on what they see. The user should know where everything is at a glance, and the data's own news should be the first thing they read.
 
 **Start from the template's shell.** `src/ui.tsx` and `src/ui.module.css` ship the pieces below, styled from `src/tokens.ts`, whose values are checked for contrast. Keep them for an app and fill them with the request's data; change the accent in `src/tokens.ts` when the user names a brand color. For a story or a requested look, restyle them or drop them.
 
@@ -78,8 +78,9 @@ A calm working surface: the user should know where everything is at a glance, an
 - **Shell.** The app's name beside a small mark, then text tabs for 2 to 4 pages (`data-app-ui`, _Pages_), or a left nav with counts for more. A search field when the list is long.
 - **Header.** The page title, and under it one sentence written from the data: "Two stores need a reorder this week", "3 orders don't match their invoice. Biggest gap: Leo Brandt was never billed $46.90." Build it from query results, and leave it out while they load. One secondary action, such as "Export", on the right.
 - **Headline tiles.** Only the 3 to 5 numbers the job needs: a label, the number, and one line under it from the data, colored only when it is a status ("2 below target" in `negative`, "+4 pt vs last quarter" in `positive`).
+- **A layout shaped by the task.** Review work (approve, reconcile, follow up) gets a list beside the open record. Monitoring gets a dashboard grid made for its users: the panel that answers the main question first and largest, the rest sized by importance, and a drill from any panel into the rows behind it. A board groups items by status; a form-led tool puts the form first. Pick from the request, never by habit.
 - **List and record.** Each row shows the name, one plain-words reason it is on the list, and its key number; the selected row is a white card on the grey well. A score or status is a `Pill` with its number. People and companies get an `Avatar`. The open record shows its header with a status pill, why it is on the list, a visual when one helps decide, and then the action.
-- **Action.** A panel titled with the action's name, its inputs, and one `primary` button whose label says what happens ("Save renewal proposal", "Mark approved"). A caption under it names what runs and what it saves. A second choice ("Mark denied", "Skip") is a `secondary` button.
+- **Action.** Wherever the user acts on what they see: on the record, on a row, or on a dashboard panel. A panel titled with the action's name, its inputs, and one `primary` button whose label says what happens ("Save renewal proposal", "Mark approved"). A caption under it names what runs and what it saves. A second choice ("Mark denied", "Skip") is a `secondary` button.
 - **Visuals in the record.** A chart is a Metabase question (`StaticQuestion`), bars and lines included; draw your own only what Metabase can't, such as a receipt in monospace or a timeline (`data-app-ui`, _A Metabase chart or your own_). A checklist of criteria met is a list, not a chart.
 
 **Density.** 14px body and table text; 12, 14, 17, 20 and 28px sizes. Titles bold, not big. Spacing on a 4px step: 16 to 24px inside a panel.
