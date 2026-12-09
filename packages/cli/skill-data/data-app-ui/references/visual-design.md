@@ -44,66 +44,13 @@ Write a short plan in your working notes, never as a file in the app, and check 
 
 ## 3. Tokens: one source for the app and its charts
 
-`src/theme.ts` styles only the SDK's charts, and it never reaches your own elements (`data-app-ui`, _Theme_). So every color and font lives once, in `src/tokens.ts`, and both sides are built from it:
+`src/theme.ts` styles only the SDK's charts, and it never reaches your own elements (`data-app-ui`, _Theme_). So every color and font lives once, in `src/tokens.ts`, and the template builds both sides from it:
 
-- `src/tokens.ts` exports `tokens` (section 4 or 5 has the values) and `rootTokenStyle`, the same values as CSS custom properties.
+- `src/tokens.ts` exports `tokens`, the values of an app's look (section 4), and `rootTokenStyle`, the same values as CSS custom properties (`--app-bg`, `--app-accent`, `--font-sans`, …).
 - `src/theme.ts` builds `sdkTheme` from `tokens`.
-- The root element spreads `rootTokenStyle` into its `style`. Components read `var(--app-*)` in CSS modules (`*.module.css`). No hex literal appears anywhere else.
+- The root element in `src/App.tsx` spreads `rootTokenStyle` into its `style`. Components read `var(--app-*)` in CSS modules (`*.module.css`). No hex literal appears anywhere else.
 
-`src/tokens.ts` ends with:
-
-```ts
-export const rootTokenStyle = {
-  "--font-sans": tokens.fontSans,
-  "--font-display": tokens.fontDisplay,
-  "--font-mono": tokens.fontMono,
-  "--radius-control": tokens.radiusControl,
-  "--radius-panel": tokens.radiusPanel,
-  "--app-bg": tokens.bg,
-  "--app-surface": tokens.surface,
-  "--app-surface-subtle": tokens.surfaceSubtle,
-  "--app-surface-hover": tokens.surfaceHover,
-  "--app-border": tokens.border,
-  "--app-border-strong": tokens.borderStrong,
-  "--app-text": tokens.text,
-  "--app-text-secondary": tokens.textSecondary,
-  "--app-primary": tokens.primary,
-  "--app-on-primary": tokens.onPrimary,
-  "--app-accent": tokens.accent,
-  "--app-accent-strong": tokens.accentStrong,
-  "--app-accent-subtle": tokens.accentSubtle,
-  "--app-positive": tokens.positive,
-  "--app-negative": tokens.negative,
-  "--app-warning": tokens.warning,
-} as CSSProperties;
-```
-
-`src/theme.ts`, keeping the export name `src/index.tsx` imports:
-
-```ts
-import type { MetabaseTheme } from "@metabase/embedding-sdk-react";
-import { tokens } from "./tokens";
-
-export const sdkTheme: MetabaseTheme = {
-  fontFamily: tokens.fontSans,
-  colors: {
-    brand: tokens.accent,
-    "brand-hover": tokens.accentSubtle,
-    "brand-hover-light": tokens.accentSubtleLight,
-    "text-primary": tokens.text,
-    "text-secondary": tokens.textSecondary,
-    "text-tertiary": tokens.textSecondary,
-    "text-hover": tokens.text,
-    background: tokens.surface,
-    "background-secondary": tokens.surface,
-    border: tokens.border,
-    focus: tokens.accentStrong,
-    positive: tokens.positive,
-    negative: tokens.negative,
-    charts: [...tokens.charts],
-  },
-};
-```
+To change the look, change the values in `src/tokens.ts`, keeping every key.
 
 - Write colors in hex or `rgb()`, never `oklch()`: Metabase derives chart hover and tint colors with a library that can't parse it.
 - Load no webfont: a font from a CDN shows as a `csp-violation` in the diagnostics feed. Use a font stack (section 5 lists some).
@@ -114,51 +61,24 @@ export const sdkTheme: MetabaseTheme = {
 
 A calm working surface: the user should know where everything is at a glance, and the data's own news should be the first thing they read.
 
-**Look.** Start from these values, all checked for contrast. Change the accent when the user names a brand color.
+**Start from the template's shell.** `src/ui.tsx` and `src/ui.module.css` ship the pieces below, styled from `src/tokens.ts`, whose values are checked for contrast. Keep them for an app and fill them with the request's data; change the accent in `src/tokens.ts` when the user names a brand color. For a story or a requested look, restyle them or drop them.
 
-```ts
-import type { CSSProperties } from "react";
-
-export const tokens = {
-  fontSans:
-    'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-  fontDisplay: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  fontMono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
-  radiusControl: "8px",
-  radiusPanel: "16px",
-
-  bg: "#F4F3F1", // warm grey frame and wells
-  surface: "#FFFFFF", // panels, the selected list row
-  surfaceSubtle: "#EFEEEB", // headline tiles, list wells, inactive controls
-  surfaceHover: "#F8F7F5",
-  border: "#E6E4E0",
-  borderStrong: "#8A867F", // input outlines, 3.3:1
-
-  text: "#1C1B1A",
-  textSecondary: "#67645E",
-
-  primary: "#1C1B1A", // the one filled button per region
-  onPrimary: "#FFFFFF",
-  accent: "#2F6FDB", // the selected tab, focus, chart series 1
-  accentStrong: "#2560C2", // links and accent text, 5.1:1 or more on every surface
-  accentSubtle: "#E6EEFC", // selected tab and row tint, with `text` on it
-  accentSubtleLight: "#F3F6FD",
-
-  positive: "#2E7A3C",
-  negative: "#B8432F",
-  warning: "#8F6500",
-
-  charts: ["#2F6FDB", "#D46F26", "#17917F", "#D6455D", "#8661C9", "#B08712", "#2B8FC4", "#6F8A2E"],
-};
-```
+| Piece            | Components                                                              |
+| ---------------- | ----------------------------------------------------------------------- |
+| Shell            | `AppShell` (`layout="topbar"` or `"sidebar"`), `NavItem`, `SearchField` |
+| Header           | `PageHeader` with `title`, `summary` and `actions`                      |
+| Headline numbers | `StatStrip` (`variant="tiles"` or `"split"`), `Stat`                    |
+| List and record  | `Workspace`, `ListPane`, `ListRow`, `RecordPane`                        |
+| Action           | `ActionPanel`, `Field`, `Button`                                        |
+| Small pieces     | `Pill`, `Avatar`, `EmptyState`, `Skeleton`                              |
 
 **Structure.**
 
 - **Shell.** The app's name beside a small mark, then text tabs for 2 to 4 pages (`data-app-ui`, _Pages_), or a left nav with counts for more. A search field when the list is long.
 - **Header.** The page title, and under it one sentence written from the data: "Two stores need a reorder this week", "3 orders don't match their invoice. Biggest gap: Leo Brandt was never billed $46.90." Build it from query results, and leave it out while they load. One secondary action, such as "Export", on the right.
-- **Headline tiles.** Only the 3 to 5 numbers the job needs, on filled `surfaceSubtle` tiles with no border: a label, the number, and one line under it from the data, colored only when it is a status ("2 below target" in `negative`, "+4 pt vs last quarter" in `positive`).
-- **List and record.** The list sits on a `surfaceSubtle` well. Each row shows the name, one plain-words reason it is on the list, and its key number; the selected row is a white `surface` card. A score or status is a small tinted pill with its number. People and companies get an initials avatar colored from `charts`. The open record shows its header with a status pill, why it is on the list, one small visual made for it, and then the action.
-- **Action.** A panel titled with the action's name, its inputs, and one full-width `primary` button whose label says what happens ("Save renewal proposal", "Mark approved"). A caption under it names what runs and what it saves. A second choice ("Mark denied", "Skip") is a white button with a border.
+- **Headline tiles.** Only the 3 to 5 numbers the job needs: a label, the number, and one line under it from the data, colored only when it is a status ("2 below target" in `negative`, "+4 pt vs last quarter" in `positive`).
+- **List and record.** Each row shows the name, one plain-words reason it is on the list, and its key number; the selected row is a white card on the grey well. A score or status is a `Pill` with its number. People and companies get an `Avatar`. The open record shows its header with a status pill, why it is on the list, one small visual made for it, and then the action.
+- **Action.** A panel titled with the action's name, its inputs, and one `primary` button whose label says what happens ("Save renewal proposal", "Mark approved"). A caption under it names what runs and what it saves. A second choice ("Mark denied", "Skip") is a `secondary` button.
 - **Visuals made for the record.** Prefer a visual that makes the one point the record needs over a general chart: ordered beside invoiced with the difference in `negative`, a receipt in monospace, a week of bars with today in the accent, a checklist of criteria met. A breakdown or a trend the user explores is a Metabase chart (`data-app-ui`, _A Metabase chart or your own_).
 
 **Density.** 14px body and table text; 12, 14, 17, 20 and 28px sizes. Titles bold, not big. Spacing on a 4px step: 16 to 24px inside a panel.
@@ -173,7 +93,7 @@ A story has an identity of its own, taken from its subject, and every number in 
 - **Slides.** One headline number per slide, a slide counter, arrow keys on the deck's own element, and speaker notes beside or under each slide when the user asks for a deck.
 - **Story cards.** Full-height cards in a row, one at a time in focus, with segment progress at the top of each, as in a year-in-review.
 
-**Identity.** Work it out from the subject before writing code, then write it into `src/tokens.ts` with every key section 4's example has:
+**Identity.** Work it out from the subject before writing code, then write it into `src/tokens.ts`, keeping every key it has:
 
 - **Palette.** 4 to 6 named hex values from the subject's world: the night sky and a star's gold for the solar system, a tea shop's cream, brown sugar and matcha for boba. A dark ground when the subject calls for it, never by habit. Fill all 8 `charts` slots from it, distinct enough to tell apart.
 - **Type.** A display face and a body face, from stacks the reader's machine has:
@@ -207,7 +127,7 @@ A story has an identity of its own, taken from its subject, and every number in 
 
 ## 7. A requested look
 
-A named look replaces section 4's or section 5's values and may change four things: the type (a font stack, still with no webfont), the palette, the density, and one signature element, such as a pixel-art frame or a terminal-style number strip. Controls stay standard: tables stay tables, buttons look pressable, filters look like filters. The SDK theme comes from the same tokens, so its charts stay readable on the look's ground. Apply only what the request names: "our brand red" changes the accent, not the type.
+A named look replaces the values in `src/tokens.ts` and may change four things: the type (a font stack, still with no webfont), the palette, the density, and one signature element, such as a pixel-art frame or a terminal-style number strip. Controls stay standard: tables stay tables, buttons look pressable, filters look like filters. The SDK theme comes from the same tokens, so its charts stay readable on the look's ground. Apply only what the request names: "our brand red" changes the accent, not the type.
 
 ## 8. Leave out
 

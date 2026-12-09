@@ -1,9 +1,34 @@
-export default function App() {
-  return (
-    <div style={{ minHeight: "100vh", boxSizing: "border-box", padding: 24 }}>
-      <h1 style={{ margin: 0 }}>Hello, data app</h1>
+import { useState } from "react";
 
-      <p style={{ color: "#555" }}>Edit src/App.tsx to begin.</p>
+import { rootTokenStyle } from "./tokens";
+import { AppShell, EmptyState, NavItem, PageHeader } from "./ui";
+
+const PAGES = [{ id: "overview", label: "Overview" }];
+
+export default function App() {
+  const [pageId, setPageId] = useState(PAGES[0].id);
+
+  return (
+    <div style={{ minHeight: "100vh", ...rootTokenStyle }}>
+      <AppShell
+        name="Data app"
+        nav={PAGES.map((page) => (
+          <NavItem
+            key={page.id}
+            label={page.label}
+            current={page.id === pageId}
+            onSelect={() => setPageId(page.id)}
+          />
+        ))}
+      >
+        <PageHeader
+          title="Overview"
+          summary="Build this app from the user's request, starting from the components in src/ui.tsx."
+        />
+        <EmptyState title="Nothing here yet">
+          Add the headline numbers, the list, the open record and its action.
+        </EmptyState>
+      </AppShell>
     </div>
   );
 }

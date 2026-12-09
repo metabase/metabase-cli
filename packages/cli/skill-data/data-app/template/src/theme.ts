@@ -1,27 +1,23 @@
 import type { MetabaseTheme } from "@metabase/embedding-sdk-react";
 
+import { tokens } from "./tokens";
+
 export const sdkTheme: MetabaseTheme = {
+  fontFamily: tokens.fontSans,
   colors: {
-    brand: "#4D96FF",
-    "brand-hover": "#EAF4FF",
-    "brand-hover-light": "#F5FAFF",
-    positive: "#2BA672",
-    negative: "#E5484D",
-    charts: [
-      "#4D96FF",
-      "#E8743B",
-      "#2BA672",
-      "#9461D9",
-      "#E0475B",
-      "#1C9FB8",
-      "#C99A1E",
-      "#5468D4",
-    ],
-    background: "white",
-    "background-secondary": "white",
-    "text-primary": "#1f2937",
-    "text-secondary": "#4b5563",
-    "text-tertiary": "#6b7280",
+    brand: tokens.accent,
+    "brand-hover": tokens.accentSubtle,
+    "brand-hover-light": tokens.accentSubtleLight,
+    "text-primary": tokens.text,
+    "text-secondary": tokens.textSecondary,
+    "text-tertiary": tokens.textSecondary,
+    "text-hover": tokens.text,
+    background: tokens.surface,
+    "background-secondary": tokens.surface,
+    border: tokens.border,
+    focus: tokens.accentStrong,
+    positive: tokens.positive,
+    negative: tokens.negative,
+    charts: [...tokens.charts],
   },
-  fontFamily: "system-ui, -apple-system, Segoe UI, sans-serif",
 };
