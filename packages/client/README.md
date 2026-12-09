@@ -469,7 +469,7 @@ Every Metabase resource exports a full schema and a compact projection: `Card`/`
 `Collection`/`CollectionCompact`, `Dashboard`/`DashboardCompact`, `Database`/`DatabaseCompact`,
 `Document`, `Field`, `FieldValues`, `Glossary`, `Library`, `Measure`, `ModerationReview`, `Notification`,
 `ParameterValues`, `Pulse`, `SearchResult`, `Segment`, `Setting`, `Snippet`, `Table`, `Timeline`,
-`TimelineEvent`, `Transform`, `TransformRun`, `TransformRunSummary`, `TransformMemberRun`, `TransformJob`,
+`TimelineEvent`, `Transform`, `TransformRun`, `TransformRunSummary`, `TransformMemberRun`, `TransformIndex`, `TransformIndexRequest`, `TransformJob`,
 `TransformTag`, `TransformTest`, `ReplacementRun`, `Revision`, `TableForeignKey`, `MetricDimension`,
 `CurrentUser`, `User`, `PermissionGroup`, `SavedPermissionGroup` (a created or renamed group, without the listing's `member_count`), `TaskRun`, `Workspace`, `WorkspaceDatabase`, `WorkspaceInstance`, `Worktree`, `CardQueryResult` with its `ResultColumn`, `EidTranslateResult`, `SetupResult`, `Session`, `Health`, `SyncTask`, `SyncDirtyItem`,
 `DashboardTab`, the dependency graph's `DependencyEntity`, `DependencyNode`, `BreakingSource` and
@@ -491,7 +491,7 @@ dependency graph's `DependencyFindingError`, the entity relationship diagram's `
 `ErdField`, the transform inspector's `TransformInspection` and `TransformLens`, a DAG run's
 `TransformDagRunResult` and `TransformDagTransform`, the Python runner's `PythonLibrary` and
 `PythonTestRunResult`, git-sync's
-`SyncExportPreflight`, a metadata copy's `MetadataSyncRequest`, `MetadataSyncAnswer`, `MetadataSyncApplied` and `MetadataSyncCounts`, and a transform test's `TransformTestTable`, `TransformTestColumn`, `TransformTestRow`, `TransformTestInput`, `TransformTestExpectation`, `TransformTestRunResult`, `TransformTestExpectationResult` and `TransformTestResultColumn`.
+`SyncExportPreflight`, a metadata copy's `MetadataSyncRequest`, `MetadataSyncAnswer`, `MetadataSyncApplied` and `MetadataSyncCounts`, a transform index's `TransformIndexDefinition` and `TransformIndexColumn`, and a transform test's `TransformTestTable`, `TransformTestColumn`, `TransformTestRow`, `TransformTestInput`, `TransformTestExpectation`, `TransformTestRunResult`, `TransformTestExpectationResult` and `TransformTestResultColumn`.
 
 Request bodies (`<Resource>CreateInput`, `<Resource>UpdateInput`, and `MetricDefinition`, the expression
 over metric and measure leaves that `metric.query` and `metric.breakoutValues` run) and the domain vocabulary enums

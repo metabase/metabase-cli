@@ -109,6 +109,7 @@ export const FEATURE_RULES = {
   fieldNfcPathWrite: { since: 58, until: 63 },
   fieldRemappingAppendsDisplayColumns: { since: 58, until: 59 },
   transformDagRuns: { since: 64 },
+  transformIndexes: { since: 64 },
   unifiedTransformRuns: { since: 64 },
   transformTests: { since: 65, tokenFeature: "transforms-testing" },
   // A transform test may pin the moment its transform reads as the current time.

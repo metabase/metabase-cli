@@ -213,6 +213,7 @@ export const METHOD_REQUIREMENTS = {
   "transform.run": ["transforms"],
   "transformDagRun.transformRuns": ["transformDagRuns", "transforms"],
   "transformDagRun.cancel": ["transformDagRuns", "transforms"],
+  "transformIndex.list": ["transformIndexes", "transforms"],
   "transformInspector.discover": ["transformInspector"],
   "transformInspector.lens": ["transformInspector"],
   "transformInspector.query": ["transformInspector"],
