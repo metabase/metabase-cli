@@ -25,7 +25,7 @@ export default defineMetabaseCommand({
     ...connectionFlags,
     branch: {
       type: "string",
-      description: "Branch to import from (defaults to remote-sync-branch setting)",
+      description: "Branch to import from (defaults to the branch git-sync tracks)",
       alias: "b",
     },
     force: {

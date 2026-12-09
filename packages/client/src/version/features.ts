@@ -94,6 +94,9 @@ export const FEATURE_RULES = {
   // A read-only instance imports the tracked branch with force, over changes not yet exported;
   // before v66 the remote-sync settings refuse the switch to read-only while the instance is dirty.
   remoteSyncReadOnlyForcesImport: { since: 66, tokenFeature: "remote_sync" },
+  // The git-sync settings are named `git-sync-*`; a server without it names them `remote-sync-*`,
+  // and a 66 patch release may carry either name.
+  gitSyncSettingNames: { since: 67 },
   contentTranslation: { since: 58, tokenFeature: "content_translation" },
   contentVerification: { since: 58, tokenFeature: "content_verification" },
   transformTargetTableId: { since: 61 },

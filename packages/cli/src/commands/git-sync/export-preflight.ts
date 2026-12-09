@@ -22,7 +22,7 @@ export default defineMetabaseCommand({
     branch: {
       type: "string",
       description:
-        "Branch to preview against (defaults to the remote-sync-branch setting; must be that branch)",
+        "Branch to preview against (defaults to the branch git-sync tracks; must be that branch)",
       alias: "b",
     },
   },

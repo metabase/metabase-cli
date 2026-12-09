@@ -21,7 +21,7 @@ import {
   type SyncType,
   syncUnsyncedDependencySchema,
 } from "../domain/git-sync";
-import { SessionProperties } from "../domain/session-properties";
+import { SessionProperties, sessionPropertiesSchema } from "../domain/session-properties";
 import { Worktree } from "../domain/worktree";
 import { ConfigError, isNonInterruptFailure } from "../errors";
 import { errorBodyJson } from "../http/error-body";
@@ -39,7 +39,7 @@ import { checkSchedule, type PollOptions, pollUntil } from "../poll";
 import { combineAborts } from "../signal";
 import { CapabilityError } from "../version/capability-error";
 import type { Features } from "../version/features";
-import { profileFromProperties } from "../version/probe";
+import { profileFromProperties, readByProfile } from "../version/probe";
 import type { ServerProfile } from "../version/profile";
 import { explainer } from "../version/refusal";
 import { worktreeFailure } from "../version/requirement-check";
@@ -83,6 +83,8 @@ const SyncStashStarted = z.object({
   task_id: z.number().int().positive(),
 });
 
+// A setting read by its `remote-sync-*` name: a server with `gitSyncSettingNames` reads that name as
+// its `git-sync-*` setting, and one without knows no `git-sync-*` name.
 const RemoteSyncSetting = z.string().nullable();
 
 // The bodies of the refusals git-sync marks as its own. Each carries the server's stack trace beside
@@ -100,17 +102,21 @@ const BranchMismatchBody = z.object({
   current_branch: z.string().nullable(),
 });
 
-// `/api/setting/remote-sync-branch` answers nothing for a branch set by environment variable (read
-// from the environment on 60 and later), while
-// the session properties carry every setting's effective value, and carry a setting only when the
-// caller may read it: an absent key is "not readable", a null one "unset". They are read as a
-// probe, so the features a branch read, an import or an export judges by that same answer, and a
-// refusal's explanation that follows, need no request of their own.
-const RemoteSyncBranchProperty = SessionProperties.extend({
-  "remote-sync-branch": z.string().nullable().optional(),
+// The setting's own `/api/setting` read answers nothing for a branch set by environment variable
+// (read from the environment on 60 and later), while the session properties carry every setting's
+// effective value, and carry a setting only when the caller may read it: an absent key is "not
+// readable", a null one "unset". They are read as a probe, so the features a branch read, an
+// import or an export judges by that same answer, and a refusal's explanation that follows, need
+// no request of their own.
+const GitSyncBranchProperty = SessionProperties.extend({
+  "git-sync-branch": z.string().nullable().optional(),
 });
-type RemoteSyncBranchProperty = z.infer<typeof RemoteSyncBranchProperty>;
-type BranchSetting = RemoteSyncBranchProperty["remote-sync-branch"];
+type GitSyncBranchProperty = z.infer<typeof GitSyncBranchProperty>;
+type BranchSetting = GitSyncBranchProperty["git-sync-branch"];
+
+const GitSyncBranchRead = readByProfile((features) =>
+  sessionPropertiesSchema(GitSyncBranchProperty, features),
+);
 
 // The setting is the main app's in every worktree, and every worktree but the main app tracks its
 // branch on its own row. A server with `remoteSyncWorktrees` names the worktree the caller checked
@@ -129,25 +135,47 @@ function worktreeBranch(worktree: WorktreeBranch | null, mainApp: BranchSetting)
 }
 
 // Absent when the caller may not read the setting, null when no remote is configured.
-const RemoteSyncUrlProperty = SessionProperties.extend({
-  "remote-sync-url": z.string().nullable().optional(),
+const GitSyncUrlProperty = SessionProperties.extend({
+  "git-sync-url": z.string().nullable().optional(),
 });
 
-const BRANCH_UNREADABLE_MESSAGE =
-  "the remote-sync-branch setting is not readable: only admins see it, and a server without remote sync has none";
-const BRANCH_UNSET_MESSAGE = "git-sync tracks no branch: the remote-sync-branch setting is unset";
+const GitSyncUrlRead = readByProfile((features) =>
+  sessionPropertiesSchema(GitSyncUrlProperty, features),
+);
 
 // Every user may read whether a remote is configured, and the sync type; a server without the
 // remote-sync module carries neither key. From v66 a license without remote sync answers the first
 // as null.
-const RemoteSyncStateProperty = RemoteSyncBranchProperty.extend({
-  "remote-sync-enabled": z.boolean().nullable().optional(),
-  "remote-sync-type": RemoteSyncState.shape.sync_type.optional(),
+const GitSyncStateProperty = GitSyncBranchProperty.extend({
+  "git-sync-enabled": z.boolean().nullable().optional(),
+  "git-sync-type": RemoteSyncState.shape.sync_type.optional(),
 });
-type RemoteSyncStateProperty = z.infer<typeof RemoteSyncStateProperty>;
+type GitSyncStateProperty = z.infer<typeof GitSyncStateProperty>;
 
-const REMOTE_SYNC_STATE_ABSENT_MESSAGE =
-  "the remote-sync-enabled and remote-sync-type settings are absent: the server has no remote-sync module";
+const GitSyncStateRead = readByProfile((features) =>
+  sessionPropertiesSchema(GitSyncStateProperty, features),
+);
+
+type GitSyncSetting = "branch" | "enabled" | "type";
+
+// The name the server with `features` gives a git-sync setting, so a message names the one the
+// caller can look up there.
+function settingName(setting: GitSyncSetting, features: Features): string {
+  const prefix = features.gitSyncSettingNames ? "git-sync" : "remote-sync";
+  return `${prefix}-${setting}`;
+}
+
+function branchUnreadableMessage(features: Features): string {
+  return `the ${settingName("branch", features)} setting is not readable: only admins see it, and a server without remote sync has none`;
+}
+
+function branchUnsetMessage(features: Features): string {
+  return `git-sync tracks no branch: the ${settingName("branch", features)} setting is unset`;
+}
+
+function syncStateAbsentMessage(features: Features): string {
+  return `the ${settingName("enabled", features)} and ${settingName("type", features)} settings are absent: the server has no remote-sync module`;
+}
 
 // The remote-sync settings are admin-readable only, and unregistered on servers without the
 // remote-sync module; both answers mean "no usable remote", not a failure of the caller's request.
@@ -192,6 +220,8 @@ export interface SyncStashParams extends SyncWaitParams {
 }
 
 // A URL or token left out is the saved one, and so is the masked form of the token the server shows.
+// A server with `gitSyncSettingNames` reads each key as its `git-sync-*` setting, and one without
+// knows no `git-sync-*` name.
 export interface SyncTestConnectionParams {
   "remote-sync-url"?: string | null | undefined;
   "remote-sync-token"?: string | null | undefined;
@@ -202,7 +232,9 @@ export interface SyncCreateBranchParams {
 }
 
 // The token is sensitive, so the server shows it masked, and keeps the stored token when an
-// update carries that masked form back.
+// update carries that masked form back. A server with `gitSyncSettingNames` reads the
+// `remote-sync-*` key of each of its `git-sync-*` settings as that setting, and one without knows no
+// `git-sync-*` name.
 export interface SyncSettingsUpdateParams {
   "remote-sync-url"?: string | null | undefined;
   "remote-sync-token"?: string | null | undefined;
@@ -414,7 +446,7 @@ export function gitSyncResource(transport: Transport) {
   // The features are judged by the profile this same read describes, and the merge check that
   // follows finds this probe or a later one settled or in flight, so neither costs a request.
   async function readTrackedBranch(options: RequestOptions): Promise<TrackedBranchRead> {
-    const properties = await transport.probe(RemoteSyncBranchProperty, options);
+    const properties = await transport.probe(GitSyncBranchRead, options);
     const profile = profileFromProperties(properties);
     return { tracked: await branchIn(properties, profile, options), features: profile.features };
   }
@@ -424,11 +456,11 @@ export function gitSyncResource(transport: Transport) {
   // changes before the request is caught by the server's own check of the branch it is sent. A
   // caller who cannot read the setting is no admin, and only an admin works in a worktree.
   async function branchIn(
-    properties: RemoteSyncBranchProperty,
+    properties: GitSyncBranchProperty,
     profile: ServerProfile,
     options: RequestOptions,
   ): Promise<BranchSetting> {
-    const mainApp = properties["remote-sync-branch"];
+    const mainApp = properties["git-sync-branch"];
     const choice = transport.worktree;
     if (mainApp === undefined || choice === "main") {
       return mainApp;
@@ -634,8 +666,8 @@ export function gitSyncResource(transport: Transport) {
     if (features.remoteSyncCollectionsOnlyUpdate) {
       return { collections };
     }
-    const properties = await transport.probe(RemoteSyncUrlProperty, options);
-    const url = properties["remote-sync-url"];
+    const properties = await transport.probe(GitSyncUrlRead, options);
+    const url = properties["git-sync-url"];
     // Hidden from a caller who is not an admin, whose update the server refuses before reading it.
     if (url === undefined) {
       return { collections };
@@ -717,12 +749,13 @@ export function gitSyncResource(transport: Transport) {
    * (it is admin-only), rather than reading either as unset.
    */
   async function branch(
-    properties: RemoteSyncBranchProperty,
+    properties: GitSyncBranchProperty,
     options: RequestOptions,
   ): Promise<string | null> {
-    const tracked = await branchIn(properties, profileFromProperties(properties), options);
+    const profile = profileFromProperties(properties);
+    const tracked = await branchIn(properties, profile, options);
     if (tracked === undefined) {
-      throw new ConfigError(BRANCH_UNREADABLE_MESSAGE);
+      throw new ConfigError(branchUnreadableMessage(profile.features));
     }
     return tracked;
   }
@@ -735,14 +768,14 @@ export function gitSyncResource(transport: Transport) {
    * read the branch, and on a server without the remote-sync module.
    */
   async function remote(
-    properties: RemoteSyncStateProperty,
+    properties: GitSyncStateProperty,
     options: RequestOptions,
   ): Promise<RemoteSyncState> {
     const tracked = await branch(properties, options);
-    const configured = properties["remote-sync-enabled"];
-    const syncType = properties["remote-sync-type"];
+    const configured = properties["git-sync-enabled"];
+    const syncType = properties["git-sync-type"];
     if (configured === undefined || configured === null || syncType === undefined) {
-      throw new ConfigError(REMOTE_SYNC_STATE_ABSENT_MESSAGE);
+      throw new ConfigError(syncStateAbsentMessage(profileFromProperties(properties).features));
     }
     return { configured, sync_type: syncType, branch: tracked };
   }
@@ -752,12 +785,12 @@ export function gitSyncResource(transport: Transport) {
    * the caller may not read it.
    */
   async function trackedBranch(
-    properties: RemoteSyncBranchProperty,
+    properties: GitSyncBranchProperty,
     options: RequestOptions,
   ): Promise<string> {
     const tracked = await branch(properties, options);
     if (tracked === null) {
-      throw new ConfigError(BRANCH_UNSET_MESSAGE);
+      throw new ConfigError(branchUnsetMessage(profileFromProperties(properties).features));
     }
     return tracked;
   }
@@ -803,9 +836,9 @@ export function gitSyncResource(transport: Transport) {
     // An EE server without the remote_sync token still shows its admin the setting, which would
     // read as a branch git-sync tracks. The refusal judges the profile the setting's read settles,
     // so it costs no request of its own.
-    branch: refuseAfterReading("branch", RemoteSyncBranchProperty, branch),
-    remote: refuseAfterReading("remote", RemoteSyncStateProperty, remote),
-    trackedBranch: refuseAfterReading("trackedBranch", RemoteSyncBranchProperty, trackedBranch),
+    branch: refuseAfterReading("branch", GitSyncBranchRead, branch),
+    remote: refuseAfterReading("remote", GitSyncStateRead, remote),
+    trackedBranch: refuseAfterReading("trackedBranch", GitSyncBranchRead, trackedBranch),
     waitForTask: explain("waitForTask", waitForTask),
   };
 }
@@ -813,7 +846,7 @@ export function gitSyncResource(transport: Transport) {
 // The tracked branch as one read of the session properties found it, beside the features of the
 // server that answered.
 interface TrackedBranchRead {
-  tracked: RemoteSyncBranchProperty["remote-sync-branch"];
+  tracked: BranchSetting;
   features: Features;
 }
 
@@ -824,7 +857,7 @@ function importAssertion(read: TrackedBranchRead): string | undefined {
     return undefined;
   }
   if (read.features.remoteSyncImportRequiresBranchAssertion) {
-    return requiredBranch(read.tracked);
+    return requiredBranch(read);
   }
   return typeof read.tracked === "string" ? read.tracked : undefined;
 }
@@ -833,14 +866,17 @@ function exportBranch(read: TrackedBranchRead): string | undefined {
   if (!read.features.remoteSync || !read.features.remoteSyncBranchGuard) {
     return undefined;
   }
-  return requiredBranch(read.tracked);
+  return requiredBranch(read);
 }
 
 // A server guarding the branch requires it, so an unset setting, or one hidden from a caller who
 // is not an admin, is refused before the wire.
-function requiredBranch(tracked: RemoteSyncBranchProperty["remote-sync-branch"]): string {
-  if (typeof tracked === "string") {
-    return tracked;
+function requiredBranch(read: TrackedBranchRead): string {
+  if (typeof read.tracked === "string") {
+    return read.tracked;
   }
-  throw new ConfigError(tracked === null ? BRANCH_UNSET_MESSAGE : BRANCH_UNREADABLE_MESSAGE);
+  if (read.tracked === null) {
+    throw new ConfigError(branchUnsetMessage(read.features));
+  }
+  throw new ConfigError(branchUnreadableMessage(read.features));
 }

@@ -2,6 +2,12 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.9.0
+
+- `gitSyncSettingNames`, from Metabase 67, says a server names its git-sync settings `git-sync-*`. A server without it names them `remote-sync-*`, and a 66 patch release may carry either name. `SessionSettings` carries whether a remote is configured as `git-sync-enabled`, where it carried `remote-sync-enabled`. `session.settings`, `gitSync.branch`, `gitSync.trackedBranch`, `gitSync.remote`, and `gitSync.import` and `gitSync.export` given no branch read each setting under the name the server's answer carries, the `git-sync-*` one where both are present, and answer it under its `git-sync-*` name alone. A server with `gitSyncSettingNames` is read under the `git-sync-*` names only. `sessionPropertiesSchema(properties, features)` reads a schema of the session properties that way from a given server, and `readByProfile(schemaFor)` makes a reader for `transport.probe` that picks its schema by the features of the profile the answer describes.
+- The `ConfigError` for a tracked branch that is unset or not readable, and the one for a server without the remote-sync module, name the setting as the server names it: `git-sync-branch`, `git-sync-enabled` and `git-sync-type` on a server with `gitSyncSettingNames`, `remote-sync-branch`, `remote-sync-enabled` and `remote-sync-type` on any other.
+- `gitSync.updateSettings`, `gitSync.testConnection`, `gitSync.remoteUrl` and `gitSync.setCollectionSynced` send the `remote-sync-*` names, which every supported server takes: one with `gitSyncSettingNames` reads each as its `git-sync-*` setting.
+
 ## 0.8.0
 
 - `database.stub(id, options)` turns a database into a stub through `POST /api/database/:id/stub`, superusers only: its connection details and the secrets they hold are deleted and it is no longer synced, while its tables, fields and the content built on them stay. It answers the `Database` as `database.get` does, and a stub stays one. The server refuses the Sample Database, the audit database, an attached data warehouse and a database in database routing with 400, and a database a workspace holds in any status but `unprovisioned` with 409. It needs `databaseStubbing`, from Metabase 67; an older server's refusal is explained as a `CapabilityError`.
