@@ -166,16 +166,18 @@ describe("replaceHttpActionFile", () => {
   const ACTION_DIR = ["collections", "data_actions", "linear_projects"];
   const HAND_WRITTEN = `name: linearProjects
 entity_id: ${ENTITY_ID}
-type: http_action_provider
-http_action_provider: { template: linear/list_projects }   # a page of projects
+type: http_action
+http_action: { service: 912P1K0v8o8pu4tx42FtX, request: { path: "" } }   # the built-in Linear service
 `;
   const GENERATED = {
     path: "collections/data_actions/linear_projects/linearprojects.yaml",
     contents: `entity_id: ${ENTITY_ID}
-http_action_provider:
-  template: linear/list_projects
+http_action:
+  service: 912P1K0v8o8pu4tx42FtX
+  request:
+    path: ''
 name: linearProjects
-type: http_action_provider
+type: http_action
 serdes/meta:
 - model: Action
 `,

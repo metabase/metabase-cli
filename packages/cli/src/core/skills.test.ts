@@ -816,6 +816,13 @@ describe("the data-app-actions skill's HTTP actions section", () => {
       "`not-configured`, `host-not-allowed`, `not-allowed` and `no-access` are the instance's to fix",
     );
   });
+
+  it("caches a read only as its service does, which the action can only lower or turn off", () => {
+    expect(body()).toContain(
+      "A read keeps its result when its service caches (Linear's does, Slack's doesn't): the action takes the service's TTL, and can only lower it (`cache: { ttl_seconds: 60 }`) or keep none (`cache: false`)",
+    );
+    expect(body()).not.toContain("An action that only reads can declare `response.cache");
+  });
 });
 
 describe("the http-action skill", () => {
@@ -942,9 +949,12 @@ describe("the http-action skill", () => {
     const values = references.find(({ path }) => path === "references/values.md")?.content;
 
     expect(body).toContain(
-      "To change a value: `set-value` again, `rename-value`, `unset-value` or `delete-value`, as `references/values.md` says.",
+      "To change a value (`set-value` again, `rename-value`, `unset-value`, `delete-value`) or delete a service, follow `references/values.md`.",
     );
+    expect(body).not.toContain("a service can't be deleted while actions use it");
     for (const text of [
+      "first delete its actions or point them at another service, then delete its file and import",
+      "The import deletes the service even while actions use it, which then break, and each instance deletes its secrets and variables with their values",
       "ask the user before each change, and never print a value back",
       "New origins for a secret go with `--allowed-host <origin>[,<origin>...]`, and Metabase takes them only with its value",
       "`set-value` also creates a name that nothing uses yet",

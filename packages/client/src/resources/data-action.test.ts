@@ -75,7 +75,7 @@ const HTTP_ACTION = {
   id: 9,
   name: "postToSlack",
   description: "Post a message to the support channel",
-  type: "http_action_provider",
+  type: "http_action",
   model_id: null,
   collection_id: 31,
   database_id: null,
@@ -96,7 +96,15 @@ const HTTP_ACTION = {
   creator_id: null,
   created_at: "2026-12-03T03:04:05.678Z",
   updated_at: "2026-12-03T03:04:05.678Z",
-  http_action_provider: { template: "slack/post_message", config: { channel: "C0123456789" } },
+  http_action: {
+    service: "IV7OKnQHmFV6Q2_ugBPA_",
+    parameters: [{ slug: "text", type: "string", required: true }],
+    request: {
+      method: "POST",
+      path: "/chat.postMessage",
+      body: { type: "json", content: { channel: "C0123456789", text: "{{params.text}}" } },
+    },
+  },
   status: { status: "needs-setup", reasons: ["These secrets aren't set: slack_bot_token."] },
 };
 
