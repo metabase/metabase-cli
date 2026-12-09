@@ -276,6 +276,22 @@ mb transform runs --limit 10 --json
 
 Plus the shared output and window flags — see [Output](#output).
 
+## Transform indexes
+
+The indexes on a transform's output table, on `/api/index`. Requires Metabase v64 or newer.
+
+### `mb transform-index list --transform-id <id>`
+
+Lists the indexes the warehouse holds on the output table, merged with the index requests Metabase manages. `metabase_managed` and `present_in_warehouse` tell which each entry is; a managed entry carries its `request`, whose `status` says where the build stands, since Metabase builds a requested index when it next writes the output table. When the warehouse cannot be read, the managed requests are still listed and `warehouse_error` says why.
+
+```sh
+mb transform-index list --transform-id 1 --json
+```
+
+| Flag                  | Description                                               |
+| --------------------- | --------------------------------------------------------- |
+| `--transform-id <id>` | Transform whose output table's indexes to list. Required. |
+
 ## Transform jobs
 
 CRUD on `/api/transform-job`. Requires Metabase v59 or newer. Bodies for `create` / `update` follow the same `--body` / `--file` / stdin pattern as transforms.
@@ -348,22 +364,6 @@ Activate or deactivate every transform job at once (admin only; requires Metabas
 mb transform-job set-active false
 mb transform-job set-active true --json
 ```
-
-## Transform indexes
-
-The indexes on a transform's output table, on `/api/index`. Requires Metabase v64 or newer.
-
-### `mb transform-index list --transform-id <id>`
-
-Lists the indexes the warehouse holds on the output table, merged with the index requests Metabase manages. `metabase_managed` and `present_in_warehouse` tell which each entry is; a managed entry carries its `request`, whose `status` says where the build stands, since Metabase builds a requested index when it next writes the output table. When the warehouse cannot be read, the managed requests are still listed and `warehouse_error` says why.
-
-```sh
-mb transform-index list --transform-id 1 --json
-```
-
-| Flag                  | Description                                               |
-| --------------------- | --------------------------------------------------------- |
-| `--transform-id <id>` | Transform whose output table's indexes to list. Required. |
 
 ## Transform tags
 
