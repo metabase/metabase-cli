@@ -46,7 +46,7 @@ Profile names are arbitrary local labels (`prod`, `staging`).
 ❌ mb table --profile prod list  # → unknown command: prod
 ```
 
-**`--wait` for async operations.** `transform run` and similar verbs return immediately; pass `--wait` whenever the next step depends on completion — without it you race the operation and see "not ready" / transient connection refusals. `mb git import`, `mb git export`, and `mb git stash` are the exception: they wait by default, and `--no-wait` returns at once.
+**`--wait` for async operations.** `transform run` and similar verbs return immediately; pass `--wait` whenever the next step depends on completion — without it you race the operation and see "not ready" / transient connection refusals.
 
 **Some "lookup" verbs return JSON envelopes, not bare values.** `mb setting get <key>` returns `{"key": "...", "value": ...}`. Extract before reusing:
 
