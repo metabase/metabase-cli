@@ -23,10 +23,7 @@ export default defineMetabaseCommand({
     },
   },
   outputSchema: SyncRemoteChanges,
-  examples: [
-    "mb git-sync has-remote-changes",
-    "mb git-sync has-remote-changes --force-refresh --json",
-  ],
+  examples: ["mb git has-remote-changes", "mb git has-remote-changes --force-refresh --json"],
   async run({ args, ctx, getClient }) {
     const mb = await getClient();
     const result = await mb.gitSync.hasRemoteChanges({ "force-refresh": args.forceRefresh });

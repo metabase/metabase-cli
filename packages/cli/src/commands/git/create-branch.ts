@@ -12,7 +12,7 @@ export default defineMetabaseCommand({
     description: "Create a new branch on the git remote, without exporting to it",
   },
   details:
-    "Metabase 58 to 65 start the branch at the last synced commit (the tracked branch's tip when nothing has synced yet) and switch git-sync to it, so `create-branch` then `git-sync export` moves unpushed work onto a new branch there; `git-sync stash --new-branch` would start it at the tracked branch's tip, and its export is refused, or ends in `conflict`, once the remote has moved past the last sync. Metabase 66 and newer start it at the tip of the branch the main app tracks and keep tracking that branch; there `git-sync stash --new-branch` moves the work, starting the branch at the last synced commit. `tracked` in the result says whether git-sync switched.",
+    "Metabase 58 to 65 start the branch at the last synced commit (the tracked branch's tip when nothing has synced yet) and switch git-sync to it, so `mb git create-branch` then `mb git export` moves unpushed work onto a new branch there; `mb git stash --new-branch` would start it at the tracked branch's tip, and its export is refused, or ends in `conflict`, once the remote has moved past the last sync. Metabase 66 and newer start it at the tip of the branch the main app tracks and keep tracking that branch; there `mb git stash --new-branch` moves the work, starting the branch at the last synced commit. `tracked` in the result says whether git-sync switched.",
   requires: ["gitSync.createBranch"],
   args: {
     ...outputFlags,
@@ -21,10 +21,7 @@ export default defineMetabaseCommand({
     name: { type: "positional", description: "Branch name", required: true },
   },
   outputSchema: SyncBranchCreated,
-  examples: [
-    "mb git-sync create-branch feat/dashboards",
-    "mb git-sync create-branch feat/x --json",
-  ],
+  examples: ["mb git create-branch feat/dashboards", "mb git create-branch feat/x --json"],
   async run({ args, ctx, getClient }) {
     const name = args.name.trim();
     if (name === "") {

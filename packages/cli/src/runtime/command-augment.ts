@@ -63,6 +63,16 @@ export function setMetabaseAugment(cmd: object, augment: MetabaseAugment): void 
   augments.set(cmd, augment);
 }
 
+const deprecatedAliases = new WeakMap<object, string>();
+
+export function setDeprecatedAlias(cmd: object, alias: string): void {
+  deprecatedAliases.set(cmd, alias);
+}
+
+export function getDeprecatedAlias(cmd: object): string | null {
+  return deprecatedAliases.get(cmd) ?? null;
+}
+
 export function getMetabaseAugment(cmd: object): MetabaseAugment | null {
   return augments.get(cmd) ?? null;
 }

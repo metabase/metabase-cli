@@ -63,7 +63,7 @@ describe("throwIfFailedTask", () => {
 
   it("names the divergence and points a conflict at the remedies rather than a retry", () => {
     expect(() => throwIfFailedTask(task({ status: "conflict", conflicts: [] }), "export")).toThrow(
-      "git-sync export conflict: the remote branch changed since the last sync. Never retry it: the server may count the remote's commit as synced, so a retry, --merge included, may not see its changes. Keep the remote's side with import --force, Metabase's with export --force, or both through a reviewed PR from a new branch: see `mb skills get git-sync`, \"After a conflict task\".",
+      "git-sync export conflict: the remote branch changed since the last sync. Never retry it: the server may count the remote's commit as synced, so a retry, --merge included, may not see its changes. Keep the remote's side with `mb git import --force`, Metabase's with `mb git export --force`, or both through a reviewed PR from a new branch: see `mb skills get git-sync`, \"After a conflict task\".",
     );
   });
 

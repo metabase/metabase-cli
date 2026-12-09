@@ -21,6 +21,7 @@ import { resolveProfileName } from "../core/config";
 
 import { QuerySchemaBundle } from "../core/schema/validate";
 import main from "../main";
+import { warnDeprecatedAliases } from "../output/notice";
 import { writeJson } from "../output/render";
 import { resolveCitty } from "../runtime/citty";
 import {
@@ -191,23 +192,28 @@ export async function schemaJson(
 }
 
 async function resolveContract(path: readonly string[], side: Side): Promise<SchemaContract> {
-  const command = await resolveLeaf(path);
-  const contract = readContract(getMetabaseAugment(command), side);
+  const leaf = await resolveLeaf(path);
+  const contract = readContract(getMetabaseAugment(leaf.command), side);
   if (contract === null) {
-    throw missingSchema(path.join(" "), side);
+    throw missingSchema(leaf.name, side);
   }
   return contract;
 }
 
-async function resolveLeaf(path: readonly string[]): Promise<CommandDef> {
-  const command = await resolveCommandPath(main, path);
+interface ResolvedLeaf {
+  command: CommandDef;
+  name: string;
+}
+
+async function resolveLeaf(path: readonly string[]): Promise<ResolvedLeaf> {
+  const { command, name, deprecatedAliases } = await resolveCommandPath(main, path);
+  warnDeprecatedAliases(deprecatedAliases);
   const subCommands = await resolveCitty(command.subCommands);
   if (subCommands === undefined) {
-    return command;
+    return { command, name };
   }
-  const named = path.join(" ");
   const names = Object.keys(subCommands).join(", ");
-  throw new ConfigError(`${named} is a command group; name one of its commands: ${names}`);
+  throw new ConfigError(`${name} is a command group; name one of its commands: ${names}`);
 }
 
 function readContract(augment: MetabaseAugment | null, side: Side): SchemaContract | null {

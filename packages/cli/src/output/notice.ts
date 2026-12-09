@@ -1,5 +1,17 @@
+import type { DeprecatedAliasUse } from "../runtime/command-help";
+
 export function warn(message: string): void {
   process.stderr.write(message + "\n");
+}
+
+export function deprecatedAliasNotice({ typed, current }: DeprecatedAliasUse): string {
+  return `warning: ${typed} is deprecated; use ${current} instead`;
+}
+
+export function warnDeprecatedAliases(uses: readonly DeprecatedAliasUse[]): void {
+  for (const use of uses) {
+    warn(deprecatedAliasNotice(use));
+  }
 }
 
 // What sending a call the client's own checks would have refused risks, said both where the flag is

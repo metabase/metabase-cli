@@ -10,7 +10,14 @@ import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
 import { setMetabaseAugment } from "../runtime/command-augment";
 import { CommandHelpIndex } from "../runtime/command-help";
-import { findUnknownCommand, resolveBreadcrumb, showUsage, showUsageJson } from "./help";
+import {
+  canonicalizeArgv,
+  findUnknownCommand,
+  resolveBreadcrumb,
+  showUsage,
+  showUsageJson,
+} from "./help";
+import { deprecatedAliasNotice } from "./notice";
 
 describe("showUsage", () => {
   let chunks: string[];
@@ -625,6 +632,32 @@ describe("findUnknownCommand", () => {
 
   it("returns the unknown token nested under a group", async () => {
     expect(await findUnknownCommand(tree(), ["foo", "frob"])).toBe("frob");
+  });
+});
+
+describe("canonicalizeArgv", () => {
+  it("hands a deprecated alias to citty under its canonical name and warns of it", async () => {
+    const group = defineCommandGroup({
+      name: "foo",
+      deprecatedAlias: "old-foo",
+      description: "Foo",
+      subCommands: { bar: defineCommand({ meta: { name: "bar" } }) },
+    });
+    const root = defineCommand<ArgsDef>({
+      meta: { name: "mb" },
+      args: { profile: { type: "string" } },
+      subCommands: { foo: group },
+    });
+
+    const canonical = await canonicalizeArgv(root, ["--profile", "p", "old-foo", "bar", "old-foo"]);
+
+    expect(canonical).toEqual({
+      argv: ["--profile", "p", "foo", "bar", "old-foo"],
+      deprecatedAliases: [{ typed: "mb old-foo", current: "mb foo" }],
+    });
+    expect(canonical.deprecatedAliases.map(deprecatedAliasNotice)).toEqual([
+      "warning: mb old-foo is deprecated; use mb foo instead",
+    ]);
   });
 });
 

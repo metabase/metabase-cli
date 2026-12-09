@@ -47,7 +47,7 @@ describe("--help --json e2e", () => {
     expect(result.exitCode, result.stderr).toBe(0);
 
     const index = parseJson(result.stdout, CommandHelpIndex, { source: "--help --json" });
-    const card = await resolveCommandPath(main, ["card"]);
+    const { command: card } = await resolveCommandPath(main, ["card"]);
     expect(index).toEqual(await buildHelpIndex(card, ["card"]));
   });
 
@@ -111,7 +111,7 @@ describe("--help --json e2e", () => {
     expect(result.exitCode, result.stderr).toBe(0);
 
     const entry = parseJson(result.stdout, z.unknown(), { source: "--help --json" });
-    const cardQuery = await resolveCommandPath(main, ["card", "query"]);
+    const { command: cardQuery } = await resolveCommandPath(main, ["card", "query"]);
     expect(entry).toEqual(await buildHelpEntry(cardQuery, ["card", "query"]));
   });
 });

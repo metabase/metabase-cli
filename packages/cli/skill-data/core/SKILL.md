@@ -13,7 +13,7 @@ Top-level command groups (run `mb <group> --help` to discover verbs):
 ```
 auth | db | table | field | upload | content-translation | query | card | dashboard | snippet | segment | measure | collection | library
 document | glossary | group | timeline | timeline-event | transform | transform-index | transform-job | transform-tag | transform-test | alert | subscription | setting
-search | dependency | git-sync | workspace | worktree | data-action | data-app | api-key | nano-id | setup | eid | uuid | upgrade | skills | schema
+search | dependency | git | workspace | worktree | data-action | data-app | api-key | nano-id | setup | eid | uuid | upgrade | skills | schema
 ```
 
 The conventions below — auth, flags, output, body input — hold across **every** group. A few flows have their own skills (see "Specialized skills"). When a card needs a query, prefer MBQL over native SQL (portable, pre-flight-validated — load `mbql`); fall back to SQL when MBQL can't express it.
@@ -46,7 +46,7 @@ Profile names are arbitrary local labels (`prod`, `staging`).
 ❌ mb table --profile prod list  # → unknown command: prod
 ```
 
-**`--wait` for async operations.** `transform run`, `git-sync import`, and similar verbs return immediately; pass `--wait` whenever the next step depends on completion — without it you race the operation and see "not ready" / transient connection refusals.
+**`--wait` for async operations.** `transform run` and similar verbs return immediately; pass `--wait` whenever the next step depends on completion — without it you race the operation and see "not ready" / transient connection refusals. `mb git import`, `mb git export`, and `mb git stash` are the exception: they wait by default, and `--no-wait` returns at once.
 
 **Some "lookup" verbs return JSON envelopes, not bare values.** `mb setting get <key>` returns `{"key": "...", "value": ...}`. Extract before reusing:
 
@@ -160,7 +160,7 @@ What `--help` doesn't say: footguns and non-obvious behaviors.
 <!-- /requires -->
 - **query / uuid.** `mb query` runs MBQL (`--dry-run` → run; `mbql`). `mb uuid --count <n>` mints an aggregation's `lib/uuid` (`mbql`) and document node `_id`s (`document`).
 <!-- requires: library, remoteSyncFlagsAnyCollection -->
-- **library in git-sync.** `mb git-sync add-collection <library-id>` (the root) makes exports carry published tables' metadata (see `git-sync`).
+- **library in git-sync.** `mb git add-collection <library-id>` (the root) makes exports carry published tables' metadata (see `git-sync`).
 <!-- /requires -->
 - **lint.** `mb lint --help`.
 <!-- requires: library, tableListPublishedFilter -->

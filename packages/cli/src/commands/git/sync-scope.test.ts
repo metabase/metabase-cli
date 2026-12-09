@@ -15,8 +15,8 @@ describe("syncScopeHint", () => {
     const hint = syncScopeHint(collection({ is_remote_synced: false }), REMOTE_URL);
     expect(hint).toBe(
       'Note: collection 51 "Data" is not marked for git-sync, ' +
-        `so \`mb git-sync export\` will not carry it (or its published tables' metadata) to ${REMOTE_URL}. ` +
-        "Add it with: mb git-sync add-collection 51",
+        `so \`mb git export\` will not carry it (or its published tables' metadata) to ${REMOTE_URL}. ` +
+        "Add it with: mb git add-collection 51",
     );
   });
 

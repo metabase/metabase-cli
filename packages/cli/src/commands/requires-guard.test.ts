@@ -21,7 +21,7 @@ const CLIENT_HELPERS: Readonly<Record<string, string>> = {
   clientPort: "commands/ci/unit-stage.ts",
   lintPort: "commands/ci/lint-stage.ts",
   preflightDashcardCardReferences: "commands/dashboard/preflight.ts",
-  warnIfOutsideSyncScope: "commands/git-sync/sync-scope.ts",
+  warnIfOutsideSyncScope: "commands/git/sync-scope.ts",
   verifyAndProbe: "core/auth/verify.ts",
 };
 
@@ -341,7 +341,7 @@ describe("every command declares exactly the client methods it reaches", () => {
         "transformTest.run",
       ],
       "commands/dashboard/preflight.ts": ["dashboard.checkCardReferences"],
-      "commands/git-sync/sync-scope.ts": ["gitSync.remoteUrl"],
+      "commands/git/sync-scope.ts": ["gitSync.remoteUrl"],
       "core/auth/verify.ts": ["user.current"],
     });
   });

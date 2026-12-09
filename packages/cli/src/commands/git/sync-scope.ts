@@ -17,8 +17,8 @@ export function syncScopeHint(
   }
   return (
     `Note: collection ${collection.id} "${collection.name}" is not marked for git-sync, ` +
-    `so \`mb git-sync export\` will not carry it (or its published tables' metadata) to ${remoteSyncUrl}. ` +
-    `Add it with: mb git-sync add-collection ${collection.id}`
+    `so \`mb git export\` will not carry it (or its published tables' metadata) to ${remoteSyncUrl}. ` +
+    `Add it with: mb git add-collection ${collection.id}`
   );
 }
 

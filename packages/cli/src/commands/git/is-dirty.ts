@@ -23,7 +23,7 @@ export default defineMetabaseCommand({
   requires: ["gitSync.isDirty"],
   args: { ...outputFlags, ...profileFlag, ...connectionFlags },
   outputSchema: IsDirtyResult,
-  examples: ["mb git-sync is-dirty", "mb git-sync is-dirty --json"],
+  examples: ["mb git is-dirty", "mb git is-dirty --json"],
   async run({ ctx, getClient }) {
     const mb = await getClient();
     const result: IsDirtyResult = { is_dirty: await mb.gitSync.isDirty() };

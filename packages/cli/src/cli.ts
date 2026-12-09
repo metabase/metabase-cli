@@ -12,12 +12,15 @@ import { trustSystemCa } from "./core/system-ca";
 import main from "./main";
 import { reportError } from "./output/error";
 import {
+  type CanonicalArgv,
+  canonicalizeArgv,
   findUnknownCommand,
   resolveBreadcrumb,
   resolveLeafArgv,
   showUsage,
   showUsageJson,
 } from "./output/help";
+import { warnDeprecatedAliases } from "./output/notice";
 import { installInterruptHandler } from "./runtime/interrupt";
 
 const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
@@ -27,7 +30,8 @@ const OUTPUT_FORMAT_FLAGS = ["json", "format"] as const;
 async function run(): Promise<void> {
   installInterruptHandler((code) => process.exit(code));
   trustSystemCa();
-  const rawArgs = await normalizeArgv(process.argv.slice(2));
+  const { argv: rawArgs, deprecatedAliases } = await normalizeArgv(process.argv.slice(2));
+  warnDeprecatedAliases(deprecatedAliases);
   const wantsJsonHelp = rawArgs.includes(JSON_HELP_FLAG);
 
   const showUsageWithBreadcrumb = async <T extends ArgsDef = ArgsDef>(
@@ -94,14 +98,14 @@ function reportFormat(leafArgs: readonly string[], argsDef: ArgsDef): Format | u
   }
 }
 
-async function normalizeArgv(argv: readonly string[]): Promise<string[]> {
-  const hoisted = hoistGlobalFlags(argv);
-  const leaf = await resolveLeafArgv(main, hoisted);
+async function normalizeArgv(argv: readonly string[]): Promise<CanonicalArgv> {
+  const canonical = await canonicalizeArgv(main, hoistGlobalFlags(argv));
+  const leaf = await resolveLeafArgv(main, canonical.argv);
   if (leaf === null) {
-    return hoisted;
+    return canonical;
   }
-  const leafArgs = separatePositionals(hoisted.slice(leaf.argsStart), leaf.argsDef);
-  return [...hoisted.slice(0, leaf.argsStart), ...leafArgs];
+  const leafArgs = separatePositionals(canonical.argv.slice(leaf.argsStart), leaf.argsDef);
+  return { ...canonical, argv: [...canonical.argv.slice(0, leaf.argsStart), ...leafArgs] };
 }
 
 void run().catch((error: unknown) => {

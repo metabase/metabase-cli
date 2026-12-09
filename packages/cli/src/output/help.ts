@@ -3,7 +3,14 @@ import type { ArgsDef, CommandDef } from "citty";
 
 import { flagSpellings, readArgv, resolveCitty } from "../runtime/citty";
 import { getMetabaseAugment, type SkillPointer } from "../runtime/command-augment";
-import { buildHelpEntry, buildHelpIndex, CLI_NAME, findSubCommand } from "../runtime/command-help";
+import {
+  buildHelpEntry,
+  buildHelpIndex,
+  CLI_NAME,
+  type DeprecatedAliasUse,
+  deprecatedAliasUse,
+  findSubCommand,
+} from "../runtime/command-help";
 import { jsonLine } from "./render";
 
 export const ANSI_ESC = String.fromCharCode(27);
@@ -248,8 +255,15 @@ function renderExamples(examples: readonly string[]): string {
   return ["EXAMPLES", "", ...examples.map((example) => `${LINE_PREFIX}${example}`)].join("\n");
 }
 
+interface DeprecatedAliasToken {
+  index: number;
+  key: string;
+  use: DeprecatedAliasUse;
+}
+
 interface CommandPath {
   segments: string[];
+  deprecatedAliases: DeprecatedAliasToken[];
   unknownToken: string | null;
   command: CommandDef;
   // Where the reached command's own tokens begin: what citty hands it as `rawArgs`.
@@ -263,6 +277,7 @@ interface CommandPath {
 async function walkCommandPath(root: CommandDef, rawArgs: readonly string[]): Promise<CommandPath> {
   const rootMeta = await resolveCitty(root.meta);
   const segments: string[] = rootMeta?.name === undefined ? [] : [rootMeta.name];
+  const deprecatedAliases: DeprecatedAliasToken[] = [];
   let current: CommandDef = root;
   let index = 0;
   while (index < rawArgs.length) {
@@ -278,13 +293,42 @@ async function walkCommandPath(root: CommandDef, rawArgs: readonly string[]): Pr
     }
     const match = await findSubCommand(subCommands, token);
     if (match === null) {
-      return { segments, unknownToken: token, command: current, argsStart: index };
+      return {
+        segments,
+        deprecatedAliases,
+        unknownToken: token,
+        command: current,
+        argsStart: index,
+      };
+    }
+    const use = deprecatedAliasUse(segments, token, match);
+    if (use !== null) {
+      deprecatedAliases.push({ index, key: match.key, use });
     }
     segments.push(match.name);
     current = match.command;
     index += 1;
   }
-  return { segments, unknownToken: null, command: current, argsStart: index };
+  return { segments, deprecatedAliases, unknownToken: null, command: current, argsStart: index };
+}
+
+export interface CanonicalArgv {
+  argv: string[];
+  deprecatedAliases: DeprecatedAliasUse[];
+}
+
+// Citty resolves only a command's key and `meta.alias`, so each deprecated alias on the path is
+// handed to it under the key it stands for.
+export async function canonicalizeArgv(
+  root: CommandDef,
+  rawArgs: readonly string[],
+): Promise<CanonicalArgv> {
+  const { deprecatedAliases } = await walkCommandPath(root, rawArgs);
+  const argv = [...rawArgs];
+  for (const { index, key } of deprecatedAliases) {
+    argv[index] = key;
+  }
+  return { argv, deprecatedAliases: deprecatedAliases.map(({ use }) => use) };
 }
 
 interface LeafArgv {

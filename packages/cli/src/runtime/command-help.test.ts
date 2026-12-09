@@ -408,21 +408,21 @@ const ALL_COMMANDS = [
   "setting get",
   "setting set",
   "search",
-  "git-sync status",
-  "git-sync is-dirty",
-  "git-sync has-remote-changes",
-  "git-sync dirty",
-  "git-sync current-task",
-  "git-sync cancel-task",
-  "git-sync wait",
-  "git-sync import",
-  "git-sync export",
-  "git-sync export-preflight",
-  "git-sync stash",
-  "git-sync branches",
-  "git-sync create-branch",
-  "git-sync add-collection",
-  "git-sync remove-collection",
+  "git status",
+  "git is-dirty",
+  "git has-remote-changes",
+  "git dirty",
+  "git current-task",
+  "git cancel-task",
+  "git wait",
+  "git import",
+  "git export",
+  "git export-preflight",
+  "git stash",
+  "git branches",
+  "git create-branch",
+  "git add-collection",
+  "git remove-collection",
   "workspace list",
   "workspace get",
   "workspace delete",
@@ -534,7 +534,7 @@ function allEntries(): Promise<CommandHelpEntry[]> {
   cachedEntries ??= Promise.all(
     ALL_COMMANDS.map(async (command) => {
       const segments = command.split(" ");
-      return buildHelpEntry(await resolveCommandPath(main, segments), segments);
+      return buildHelpEntry((await resolveCommandPath(main, segments)).command, segments);
     }),
   );
   return cachedEntries;
@@ -562,7 +562,8 @@ describe("command tree contract", () => {
       .map((entry) => entry.command);
     const outputSchemas = await Promise.all(
       ALL_COMMANDS.map(async (command) => {
-        const augment = getMetabaseAugment(await resolveCommandPath(main, command.split(" ")));
+        const { command: leaf } = await resolveCommandPath(main, command.split(" "));
+        const augment = getMetabaseAugment(leaf);
         return { command, declared: augment !== null && augment.outputSchema !== null };
       }),
     );
@@ -581,7 +582,8 @@ describe("command tree contract", () => {
     const acceptingBody = entries.filter((entry) => entry.args.some((arg) => arg.name === "body"));
     const declared = await Promise.all(
       acceptingBody.map(async ({ command }) => {
-        const augment = getMetabaseAugment(await resolveCommandPath(main, command.split(" ")));
+        const { command: leaf } = await resolveCommandPath(main, command.split(" "));
+        const augment = getMetabaseAugment(leaf);
         return { command, declared: augment !== null && augment.input !== null };
       }),
     );

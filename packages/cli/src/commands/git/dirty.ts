@@ -14,7 +14,7 @@ export default defineMetabaseCommand({
   requires: ["gitSync.dirty"],
   args: { ...outputFlags, ...listFlags, ...profileFlag, ...connectionFlags },
   outputSchema: SyncDirtyListEnvelope,
-  examples: ["mb git-sync dirty", "mb git-sync dirty --json"],
+  examples: ["mb git dirty", "mb git dirty --json"],
   async run({ ctx, getClient }) {
     const mb = await getClient();
     const { data } = await mb.gitSync.dirty();

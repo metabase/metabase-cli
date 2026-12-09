@@ -8,6 +8,7 @@ import { METHOD_KEYS } from "@metabase/client/version/requirements";
 import { resolveCitty, toAliasArray } from "./citty";
 import {
   type CommandRequirements,
+  getDeprecatedAlias,
   getMetabaseAugment,
   type MetabaseAugment,
 } from "./command-augment";
@@ -103,10 +104,18 @@ export async function buildHelpIndex<T extends ArgsDef = ArgsDef>(
   };
 }
 
+interface ResolvedCommandPath {
+  command: CommandDef;
+  name: string;
+  deprecatedAliases: DeprecatedAliasUse[];
+}
+
 export async function resolveCommandPath(
   root: CommandDef,
   segments: readonly string[],
-): Promise<CommandDef> {
+): Promise<ResolvedCommandPath> {
+  const names: string[] = [];
+  const deprecatedAliases: DeprecatedAliasUse[] = [];
   let current: CommandDef = root;
   for (const [index, segment] of segments.entries()) {
     const subCommands = await resolveCitty(current.subCommands);
@@ -114,14 +123,21 @@ export async function resolveCommandPath(
     if (match === null) {
       throw new ConfigError(`unknown command: ${segments.slice(0, index + 1).join(" ")}`);
     }
+    const use = deprecatedAliasUse([CLI_NAME, ...names], segment, match);
+    if (use !== null) {
+      deprecatedAliases.push(use);
+    }
+    names.push(match.name);
     current = match.command;
   }
-  return current;
+  return { command: current, name: names.join(" "), deprecatedAliases };
 }
 
 interface SubCommandMatch {
+  key: string;
   name: string;
   command: CommandDef;
+  deprecated: boolean;
 }
 
 export async function findSubCommand(
@@ -135,7 +151,7 @@ export async function findSubCommand(
       return null;
     }
     const meta = await resolveCitty(command.meta);
-    return { name: meta?.name ?? token, command };
+    return { key: token, name: meta?.name ?? token, command, deprecated: false };
   }
   for (const [key, loader] of Object.entries(subCommands)) {
     const command = await resolveCitty(loader);
@@ -143,11 +159,29 @@ export async function findSubCommand(
       continue;
     }
     const meta = await resolveCitty(command.meta);
-    if (toAliasArray(meta?.alias).includes(token)) {
-      return { name: meta?.name ?? key, command };
+    // A deprecated alias stays out of citty's `meta.alias`, which help prints beside the name.
+    const deprecated = getDeprecatedAlias(command) === token;
+    if (deprecated || toAliasArray(meta?.alias).includes(token)) {
+      return { key, name: meta?.name ?? key, command, deprecated };
     }
   }
   return null;
+}
+
+export interface DeprecatedAliasUse {
+  typed: string;
+  current: string;
+}
+
+export function deprecatedAliasUse(
+  parents: readonly string[],
+  token: string,
+  match: SubCommandMatch,
+): DeprecatedAliasUse | null {
+  if (!match.deprecated) {
+    return null;
+  }
+  return { typed: [...parents, token].join(" "), current: [...parents, match.name].join(" ") };
 }
 
 async function walk<T extends ArgsDef>(

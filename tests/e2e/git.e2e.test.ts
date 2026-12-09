@@ -2,11 +2,11 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { parseJson } from "@metabase/client/json";
 
-import { CurrentTaskResult } from "../../packages/cli/src/commands/git-sync/current-task";
-import { SyncDirtyListEnvelope } from "../../packages/cli/src/commands/git-sync/dirty";
-import { IsDirtyResult } from "../../packages/cli/src/commands/git-sync/is-dirty";
-import { SyncStatus } from "../../packages/cli/src/commands/git-sync/status";
-import { WaitResult } from "../../packages/cli/src/commands/git-sync/wait";
+import { CurrentTaskResult } from "../../packages/cli/src/commands/git/current-task";
+import { SyncDirtyListEnvelope } from "../../packages/cli/src/commands/git/dirty";
+import { IsDirtyResult } from "../../packages/cli/src/commands/git/is-dirty";
+import { SyncStatus } from "../../packages/cli/src/commands/git/status";
+import { WaitResult } from "../../packages/cli/src/commands/git/wait";
 import { CommandHelpEntry } from "../../packages/cli/src/runtime/command-help";
 import { readBootstrap, type E2EBootstrap, type ServerIdentity } from "./bootstrap-data";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
@@ -26,33 +26,33 @@ const SYNCED_LIBRARY = [
   { id: expect.any(Number), name: "Metrics" },
 ];
 
-const skipReason = requireServer("git-sync › git-sync e2e against EE git-sync endpoints", [
+const skipReason = requireServer("git › git-sync e2e against EE git-sync endpoints", [
   "remoteSync",
 ]);
 const remoteChangesSkipReason = requireServer(
-  "git-sync › has-remote-changes against a licensed server with the remote-changes route",
+  "git › has-remote-changes against a licensed server with the remote-changes route",
   ["remoteSyncRemoteChanges"],
 );
 const preflightSkipReason = requireServer(
-  "git-sync › export-preflight against a licensed server with the preflight route",
+  "git › export-preflight against a licensed server with the preflight route",
   ["remoteSyncExportPreflight"],
 );
 const branchGuardSkipReason = requireServer(
-  "git-sync › export refuses an unset branch on a server guarding it",
+  "git › export refuses an unset branch on a server guarding it",
   ["remoteSyncBranchGuard"],
 );
 const importAssertionSkipReason = requireServer(
-  "git-sync › import refuses an unset branch on a server requiring the assertion",
+  "git › import refuses an unset branch on a server requiring the assertion",
   ["remoteSyncImportRequiresBranchAssertion"],
 );
 const preflightGap = requirementFailure(["remoteSyncExportPreflight"]);
 const remoteSyncGap = requirementFailure(["remoteSync"]);
 const withoutRemoteSyncSkipReason = requireServerWithout(
-  "git-sync › import and export against a server without remote sync",
+  "git › import and export against a server without remote sync",
   ["remoteSync"],
 );
 const withoutPreflightSkipReason = requireServerWithout(
-  "git-sync › export-preflight against a server without the preflight route",
+  "git › export-preflight against a server without the preflight route",
   ["remoteSyncExportPreflight"],
 );
 
@@ -93,7 +93,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
   it("wait with non-integer --timeout fails fast with ConfigError before any network call", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "wait", "--timeout", "abc", "--json"],
+      args: ["git", "wait", "--timeout", "abc", "--json"],
       configHome,
     });
     expect(result.exitCode).toBe(2);
@@ -104,7 +104,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
   it("wait with non-integer --interval fails fast with ConfigError before any network call", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "wait", "--interval", "xyz", "--json"],
+      args: ["git", "wait", "--interval", "xyz", "--json"],
       configHome,
     });
     expect(result.exitCode).toBe(2);
@@ -115,7 +115,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
   it("stash with whitespace-only --new-branch fails with ConfigError", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "stash", "--new-branch", "   ", "--json"],
+      args: ["git", "stash", "--new-branch", "   ", "--json"],
       configHome,
     });
     expect(result.exitCode).toBe(2);
@@ -126,7 +126,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
   it("stash with whitespace-only --message fails with ConfigError", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "stash", "--new-branch", "wip", "--message", "   ", "--json"],
+      args: ["git", "stash", "--new-branch", "wip", "--message", "   ", "--json"],
       configHome,
     });
     expect(result.exitCode).toBe(2);
@@ -137,7 +137,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
   it("create-branch with whitespace-only positional fails with ConfigError", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "create-branch", "   ", "--json"],
+      args: ["git", "create-branch", "   ", "--json"],
       configHome,
     });
     expect(result.exitCode).toBe(2);
@@ -148,7 +148,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
   it("add-collection with non-integer positional fails with ConfigError", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "add-collection", "abc", "--json"],
+      args: ["git", "add-collection", "abc", "--json"],
       configHome,
     });
     expect(result.exitCode).toBe(2);
@@ -159,7 +159,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
   it("add-collection with zero positional fails with ConfigError", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "add-collection", "0", "--json"],
+      args: ["git", "add-collection", "0", "--json"],
       configHome,
     });
     expect(result.exitCode).toBe(2);
@@ -170,7 +170,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
   it("remove-collection with negative positional fails with ConfigError", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "remove-collection", "--json", "--", "-3"],
+      args: ["git", "remove-collection", "--json", "--", "-3"],
       configHome,
     });
     expect(result.exitCode).toBe(2);
@@ -182,7 +182,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
     const configHome = await makeIsolatedConfigHome();
     await seedProbedProfile(configHome, 64);
 
-    const result = await runCli({ args: ["git-sync", "export-preflight", "--json"], configHome });
+    const result = await runCli({ args: ["git", "export-preflight", "--json"], configHome });
 
     expect(result.exitCode).toBe(1);
     expect(cliErrorCategory(result.stderr)).toBe("network");
@@ -194,7 +194,7 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
     const configHome = await makeIsolatedConfigHome();
     await seedProbedProfile(configHome, 62);
 
-    const result = await runCli({ args: ["git-sync", "export-preflight", "--json"], configHome });
+    const result = await runCli({ args: ["git", "export-preflight", "--json"], configHome });
 
     expect(result.exitCode).toBe(1);
     expect(cliErrorCategory(result.stderr)).toBe("network");
@@ -202,9 +202,21 @@ describe("git-sync arg validation e2e (no Metabase contact required)", () => {
     expect(result.stdout).toBe("");
   });
 
+  it("git-sync runs the git command and warns on stderr that the name is deprecated", async () => {
+    const result = await runCli({
+      args: ["git-sync", "wait", "--help", "--json"],
+      configHome: await makeIsolatedConfigHome(),
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(result.stderr).toBe("warning: mb git-sync is deprecated; use mb git instead\n");
+    const entry = parseJson(result.stdout, CommandHelpEntry, { source: "--help --json" });
+    expect(entry.command).toBe("git wait");
+  });
+
   it("help --json reports the preflight feature and the branch read behind export-preflight", async () => {
     const result = await runCli({
-      args: ["git-sync", "export-preflight", "--help", "--json"],
+      args: ["git", "export-preflight", "--help", "--json"],
       configHome: await makeIsolatedConfigHome(),
     });
 
@@ -252,7 +264,7 @@ describe.skipIf(withoutRemoteSyncSkipReason !== null)(
       "%s is sent and the server's refusal names the missing feature (exit 2)",
       async (verb) => {
         const result = await runCli({
-          args: ["git-sync", verb, "--no-wait", "--json"],
+          args: ["git", verb, "--no-wait", "--json"],
           configHome: await makeIsolatedConfigHome(),
           env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
         });
@@ -288,7 +300,7 @@ describe.skipIf(withoutPreflightSkipReason !== null)(
 
     it("export-preflight refuses with CapabilityError (exit 2) after a live probe", async () => {
       const result = await runCli({
-        args: ["git-sync", "export-preflight", "--branch", "main", "--json"],
+        args: ["git", "export-preflight", "--branch", "main", "--json"],
         configHome: await makeIsolatedConfigHome(),
         env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
       });
@@ -302,7 +314,7 @@ describe.skipIf(withoutPreflightSkipReason !== null)(
 );
 
 describe.skipIf(preflightSkipReason !== null)(
-  "git-sync › export-preflight against a licensed server with the preflight route",
+  "git › export-preflight against a licensed server with the preflight route",
   () => {
     let bootstrap: E2EBootstrap;
     const tempDirs: string[] = [];
@@ -323,7 +335,7 @@ describe.skipIf(preflightSkipReason !== null)(
 
     async function runPreflight(...args: string[]) {
       return runCli({
-        args: ["git-sync", "export-preflight", ...args, "--json"],
+        args: ["git", "export-preflight", ...args, "--json"],
         configHome: await makeIsolatedConfigHome(),
         env: { MB_URL: bootstrap.baseUrl, MB_API_KEY: bootstrap.adminApiKey },
       });
@@ -376,7 +388,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
   it("current-task returns the idle marker when no sync has ever run", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "current-task", "--json"],
+      args: ["git", "current-task", "--json"],
       configHome,
       env: authEnv(),
     });
@@ -387,7 +399,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
   it("is-dirty reports false when no synced collections exist", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "is-dirty", "--json"],
+      args: ["git", "is-dirty", "--json"],
       configHome,
       env: authEnv(),
     });
@@ -398,7 +410,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
   it("dirty returns an empty list envelope when nothing is dirty", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "dirty", "--json"],
+      args: ["git", "dirty", "--json"],
       configHome,
       env: authEnv(),
     });
@@ -416,7 +428,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
   it("status rolls up remote_configured (false), sync_type (read-only), branch (null), is_dirty (false), and current_task (null)", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "status", "--json"],
+      args: ["git", "status", "--json"],
       configHome,
       env: authEnv(),
     });
@@ -434,7 +446,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
   it("wait exits successfully with the idle marker when no task is running", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "wait", "--json"],
+      args: ["git", "wait", "--json"],
       configHome,
       env: authEnv(),
     });
@@ -447,7 +459,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
     async () => {
       const configHome = await makeIsolatedConfigHome();
       const result = await runCli({
-        args: ["git-sync", "import", "--no-wait", "--json"],
+        args: ["git", "import", "--no-wait", "--json"],
         configHome,
         env: authEnv(),
       });
@@ -464,7 +476,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
     async () => {
       const configHome = await makeIsolatedConfigHome();
       const result = await runCli({
-        args: ["git-sync", "export", "--no-wait", "--json"],
+        args: ["git", "export", "--no-wait", "--json"],
         configHome,
         env: authEnv(),
       });
@@ -481,7 +493,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
     async () => {
       const configHome = await makeIsolatedConfigHome();
       const result = await runCli({
-        args: ["git-sync", "has-remote-changes", "--json"],
+        args: ["git", "has-remote-changes", "--json"],
         configHome,
         env: authEnv(),
       });
@@ -493,7 +505,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
   it("cancel-task surfaces the server's 400 message when there is no running task", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "cancel-task", "--json"],
+      args: ["git", "cancel-task", "--json"],
       configHome,
       env: authEnv(),
     });
@@ -504,7 +516,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
   it("stash surfaces the server's 400 message when the sync type is not read-write", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "stash", "--new-branch", "wip", "--message", "x", "--no-wait", "--json"],
+      args: ["git", "stash", "--new-branch", "wip", "--message", "x", "--no-wait", "--json"],
       configHome,
       env: authEnv(),
     });
@@ -515,7 +527,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
   it("branches surfaces an HttpError when no source URL is configured", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "branches", "--json"],
+      args: ["git", "branches", "--json"],
       configHome,
       env: authEnv(),
     });
@@ -526,7 +538,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
   it("add-collection surfaces the server's read-only 400 message in the default config", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
-      args: ["git-sync", "add-collection", "1", "--json"],
+      args: ["git", "add-collection", "1", "--json"],
       configHome,
       env: authEnv(),
     });

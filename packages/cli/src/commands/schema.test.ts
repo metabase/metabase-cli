@@ -244,7 +244,7 @@ describe("checked documents", () => {
     const checking: string[] = [];
     const skippable: string[] = [];
     for (const command of LEAVES) {
-      const leaf = await resolveCommandPath(main, command.split(" "));
+      const { command: leaf } = await resolveCommandPath(main, command.split(" "));
       const input = getMetabaseAugment(leaf)?.input ?? null;
       if (input !== null && (input.kind === "documents" || input.embedded.length > 0)) {
         checking.push(command);

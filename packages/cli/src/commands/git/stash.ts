@@ -38,8 +38,8 @@ export default defineMetabaseCommand({
   },
   outputSchema: SyncStashResult,
   examples: [
-    "mb git-sync stash --new-branch wip",
-    'mb git-sync stash --new-branch wip -m "work in progress" --json',
+    "mb git stash --new-branch wip",
+    'mb git stash --new-branch wip -m "work in progress" --json',
   ],
   async run({ args, ctx, getClient }) {
     const newBranch = args.newBranch.trim();

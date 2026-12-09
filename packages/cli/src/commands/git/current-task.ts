@@ -15,7 +15,7 @@ export default defineMetabaseCommand({
   requires: ["gitSync.currentTask"],
   args: { ...outputFlags, ...profileFlag, ...connectionFlags },
   outputSchema: CurrentTaskResult,
-  examples: ["mb git-sync current-task", "mb git-sync current-task --json"],
+  examples: ["mb git current-task", "mb git current-task --json"],
   async run({ ctx, getClient }) {
     const mb = await getClient();
     const task = await mb.gitSync.currentTask();

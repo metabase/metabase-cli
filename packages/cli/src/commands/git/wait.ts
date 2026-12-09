@@ -39,7 +39,7 @@ export default defineMetabaseCommand({
     },
   },
   outputSchema: WaitResult,
-  examples: ["mb git-sync wait", "mb git-sync wait --timeout 300000 --json"],
+  examples: ["mb git wait", "mb git wait --timeout 300000 --json"],
   async run({ args, ctx, getClient }) {
     const schedule = parseWaitSchedule(args);
     const mb = await getClient();

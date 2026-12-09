@@ -42,10 +42,10 @@ export default defineMetabaseCommand({
   },
   outputSchema: SyncImportResult,
   examples: [
-    "mb git-sync import",
-    "mb git-sync import --branch main --json",
-    "mb git-sync import --force --no-wait",
-    "mb git-sync import --merge",
+    "mb git import",
+    "mb git import --branch main --json",
+    "mb git import --force --no-wait",
+    "mb git import --merge",
   ],
   async run({ args, ctx, getClient }) {
     const wait = parseWaitFlags(args);

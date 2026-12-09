@@ -48,7 +48,7 @@ export default defineMetabaseCommand({
   ],
   args: { ...outputFlags, ...profileFlag, ...connectionFlags },
   outputSchema: SyncStatus,
-  examples: ["mb git-sync status", "mb git-sync status --json"],
+  examples: ["mb git status", "mb git status --json"],
   async run({ ctx, getClient }) {
     const mb = await getClient();
     // The remote read starts its probe first, so the check the synced collections make before

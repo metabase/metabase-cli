@@ -11,7 +11,7 @@ Every command declares the client methods it calls, and each method names the se
 - the server is older than the command's minimum version, or
 - the command needs a premium feature (e.g. `remote_sync`, `content_translation`, `library`) that isn't enabled.
 
-A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `git-sync status`, `git-sync import`, `git-sync export` and `git-sync export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `transform-test create` and `update` refuse a non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. A command run in a worktree (`--worktree <id>`, or a profile's stored worktree id) is refused before every request on a server without worktrees (before Metabase 66, or without the `remote_sync` token), which would ignore the choice and answer from the main app; `--worktree main` is sent to every server, since the main app is all such a server has. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
+A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `mb git status`, `mb git import`, `mb git export` and `mb git export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `transform-test create` and `update` refuse a non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. A command run in a worktree (`--worktree <id>`, or a profile's stored worktree id) is refused before every request on a server without worktrees (before Metabase 66, or without the `remote_sync` token), which would ignore the choice and answer from the main app; `--worktree main` is sent to every server, since the main app is all such a server has. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
 
 These refusals are the CLI's own judgement, read from its table of which release and which premium feature brings each feature, so a feature backported to an older release, or a rule the table gets wrong, is refused although the server would serve it. `--skip-preflight`, taken by every command that takes `--url` and `--api-key` (all but `auth list`, `auth status`, `auth logout`, `skills`, `uuid` and `upgrade`, none of which makes these checks), or `MB_CLI_SKIP_PREFLIGHT=1` in the environment, skips them, sends the request anyway and lets the server answer; a refusal of a feature the server lacks names the flag. Each check it lets through prints one stderr warning naming what was skipped, because a server that truly lacks the feature may ignore or rewrite what it does not support and answer without saying so; when the server cannot be checked at all, the request goes out unchecked with one warning per run. It skips nothing else: input the CLI rejects, a refusal read from the server's own settings (pivoted exports turned off, an unset or unreadable tracked branch), and a refusal the server answers itself stand as they are.
 
@@ -2021,7 +2021,7 @@ mb library create --json
 
 ### `mb library publish`
 
-Publish tables (and their upstream dependencies) into the Library's Data collection (`POST /api/ee/data-studio/table/publish-tables`). The target Data collection is resolved automatically and the Library is created if it doesn't exist yet — there's no collection id to pass. On Metabase v59 to v65 publishing does not add the Library to the git-sync scope; on an instance with remote sync configured, the command warns on stderr with the `mb git-sync add-collection <id>` invocation, naming the Library root, that makes exports carry the published tables' metadata. Metabase v66 and newer always sync the Library.
+Publish tables (and their upstream dependencies) into the Library's Data collection (`POST /api/ee/data-studio/table/publish-tables`). The target Data collection is resolved automatically and the Library is created if it doesn't exist yet — there's no collection id to pass. On Metabase v59 to v65 publishing does not add the Library to the git-sync scope; on an instance with remote sync configured, the command warns on stderr with the `mb git add-collection <id>` invocation, naming the Library root, that makes exports carry the published tables' metadata. Metabase v66 and newer always sync the Library.
 
 ```sh
 mb library publish --table-ids 1,2,3
@@ -2292,69 +2292,71 @@ mb search revenue --search-native-query --include-metadata --full --json
 
 Drive Metabase Enterprise Remote Sync (`/api/ee/remote-sync`) — import / export Metabase content against a configured git remote, inspect dirty state, and manage branches. All git-sync commands require the `remote_sync` premium feature on an active EE token and superuser credentials.
 
-### `mb git-sync status`
+`git-sync` is a deprecated alias of `git`: it runs the same commands and prints a warning on stderr.
+
+### `mb git status`
 
 Roll up the current sync state in one call: whether a remote is configured, the sync type (`read-only` or `read-write`), configured branch, dirty flag, the most recent sync task (or `null` if none has ever run), and the collections marked for sync. On a server without the `remote_sync` feature the command refuses with exit 2 rather than misreading what the server answers: the collection read behind the sync scope is refused before it is sent, judged against a probe of the server taken in the same run, because such a server lists its collections without the sync flag, which would read as an empty scope; and the branch is refused on the same probe that reads the branch setting, because an Enterprise server without the token still shows an admin that setting, which would read as a branch git-sync tracks.
 
 ```sh
-mb git-sync status
-mb git-sync status --json
+mb git status
+mb git status --json
 ```
 
-### `mb git-sync is-dirty`
+### `mb git is-dirty`
 
 Boolean check for whether any synced collection has unsynced local changes.
 
 ```sh
-mb git-sync is-dirty --json
+mb git is-dirty --json
 ```
 
-### `mb git-sync has-remote-changes`
+### `mb git has-remote-changes`
 
 Compare the latest version on the remote branch against the version Metabase last imported. Requires Metabase v59 or newer. Metabase v59 to v65 cache the comparison for a short TTL, and `--force-refresh` bypasses the cache; v66 and newer read the remote on every call and ignore the flag.
 
 ```sh
-mb git-sync has-remote-changes
-mb git-sync has-remote-changes --force-refresh --json
+mb git has-remote-changes
+mb git has-remote-changes --force-refresh --json
 ```
 
 | Flag              | Description                                                                   |
 | ----------------- | ----------------------------------------------------------------------------- |
 | `--force-refresh` | On Metabase v65 and older, bypass the server's cache and re-check the remote. |
 
-### `mb git-sync dirty`
+### `mb git dirty`
 
 List every object that has unsynced local changes (compact list envelope; `--full` for the per-row payload).
 
 ```sh
-mb git-sync dirty
-mb git-sync dirty --json
+mb git dirty
+mb git dirty --json
 ```
 
-### `mb git-sync current-task`
+### `mb git current-task`
 
 Fetch the most recent sync task. Renders `{ status: "idle" }` when no task has ever run, otherwise the full task with its hydrated `status`.
 
 ```sh
-mb git-sync current-task
-mb git-sync current-task --json
+mb git current-task
+mb git current-task --json
 ```
 
-### `mb git-sync cancel-task`
+### `mb git cancel-task`
 
 Cancel the currently running sync task. Fails with HTTP 400 if no task is running.
 
 ```sh
-mb git-sync cancel-task --json
+mb git cancel-task --json
 ```
 
-### `mb git-sync wait`
+### `mb git wait`
 
 Poll `/current-task` until it reaches a terminal status (`successful`, `errored`, `cancelled`, `timed-out`, `conflict`). Exits 0 on `successful` or `cancelled`; exits 1 on `errored` / `timed-out` / `conflict`. Returns immediately with `{ status: "idle" }` if no task is running.
 
 ```sh
-mb git-sync wait
-mb git-sync wait --timeout 300000 --json
+mb git wait
+mb git wait --timeout 300000 --json
 ```
 
 | Flag              | Description                             |
@@ -2362,15 +2364,15 @@ mb git-sync wait --timeout 300000 --json
 | `--timeout <ms>`  | Polling timeout in ms (default 600000). |
 | `--interval <ms>` | Polling interval in ms (default 2000).  |
 
-### `mb git-sync import`
+### `mb git import`
 
 Import content from the configured git remote into Metabase (repo → Metabase). Auto-polls until the resulting task reaches a terminal status; pass `--no-wait` to return immediately after kickoff.
 
 ```sh
-mb git-sync import
-mb git-sync import --branch main --json
-mb git-sync import --force --no-wait
-mb git-sync import --merge
+mb git import
+mb git import --branch main --json
+mb git import --force --no-wait
+mb git import --merge
 ```
 
 | Flag                    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -2384,15 +2386,15 @@ mb git-sync import --merge
 
 The import also asserts which branch git-sync tracks, read from the session properties just before the request (one set by environment variable included), and on Metabase v63 and newer the server rejects an import whose assertion disagrees. Metabase v63 also rejects an import without one, so there, when no branch is tracked, or the caller is not an admin, so the setting is not readable, the command refuses with exit 2 rather than reading the setting as unset. Every other server gets the assertion when the setting is readable and set, and none otherwise. On a server without remote sync the server's refusal names the missing feature. A task that ends in `conflict` lists the conflicting entities in its text output and error. The server may then count the remote commit that task saw as synced, so a retry, `--merge` included, may no longer see the remote's changes. Never answer a conflict with a retry: keep one side with `--force`, or both through a reviewed PR from a new branch (git-sync skill, "After a conflict task").
 
-### `mb git-sync export`
+### `mb git export`
 
-Export Metabase changes back to the configured git remote (Metabase → repo). Auto-polls by default. The export targets the branch git-sync tracks. To push to a new branch that starts at the last synced commit and track it, run `create-branch <name>` then `export` on Metabase v58 to v65, and `stash --new-branch <name>` on v66 and newer. The result names the target `branch` (`null` only where no `--branch` was given and the server, older than v63, exports to the one it tracks), and the text output ends with it. A `--branch` other than the tracked one is looked up in `git-sync branches` first, and one missing from the remote is refused with exit 2, naming both ways to create it. When the remote has moved past the last sync, a plain export ends in a `conflict` task on Metabase v63 and newer, and is refused with a 400 on older servers. Such a task names the divergence in its text output and error, and may leave the remote's commit counted as synced, as an import conflict may: never answer it with a retry.
+Export Metabase changes back to the configured git remote (Metabase → repo). Auto-polls by default. The export targets the branch git-sync tracks. To push to a new branch that starts at the last synced commit and track it, run `create-branch <name>` then `export` on Metabase v58 to v65, and `stash --new-branch <name>` on v66 and newer. The result names the target `branch` (`null` only where no `--branch` was given and the server, older than v63, exports to the one it tracks), and the text output ends with it. A `--branch` other than the tracked one is looked up in `mb git branches` first, and one missing from the remote is refused with exit 2, naming both ways to create it. When the remote has moved past the last sync, a plain export ends in a `conflict` task on Metabase v63 and newer, and is refused with a 400 on older servers. Such a task names the divergence in its text output and error, and may leave the remote's commit counted as synced, as an import conflict may: never answer it with a retry.
 
 ```sh
-mb git-sync export -m "update dashboards"
-mb git-sync export --merge -m "update dashboards"
-mb git-sync export --branch main --json
-mb git-sync export --no-wait
+mb git export -m "update dashboards"
+mb git export --merge -m "update dashboards"
+mb git export --branch main --json
+mb git export --no-wait
 ```
 
 | Flag                    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -2405,13 +2407,13 @@ mb git-sync export --no-wait
 | `--timeout <ms>`        | Polling timeout in ms (default 600000). Used with `--wait`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `--interval <ms>`       | Polling interval in ms (default 2000). Used with `--wait`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
-### `mb git-sync export-preflight`
+### `mb git export-preflight`
 
 Preview what an export would do against the live remote branch, without writing anything: whether the remote has moved past the last sync, whether a three-way merge would apply cleanly, which entities would conflict, what a merge would fold in, and what a force push would discard. Requires Metabase v63 or newer.
 
 ```sh
-mb git-sync export-preflight
-mb git-sync export-preflight --branch main --json
+mb git export-preflight
+mb git export-preflight --branch main --json
 ```
 
 | Flag                    | Description                                                                                                                                                                   |
@@ -2420,13 +2422,13 @@ mb git-sync export-preflight --branch main --json
 
 The result is the server's `{ has_changes, clean, conflicts, summary: { added, updated, removed }, force_push_casualties: { deleted, overwritten }, reason }`. `reason` is `"history-rewritten"` when the remote was force-pushed or rebased so no merge base exists, otherwise `null`; there Metabase v63 to v65 can only force-push, while v66 merges against an empty base, which brings back what either side deleted. When `clean` is true, `export --merge` applies the merge; when it is false, Metabase's state goes to a new branch that starts at the last sync, for a PR into the old one: `create-branch <name>` then `export` on Metabase v58 to v65, `stash --new-branch <name>` on a newer server. On servers that count a task that ended in `conflict` as synced, `has_changes` is also false after one. On an instance that has never synced, Metabase v63 to v65 answer `has_changes` false and an empty `force_push_casualties`, although a forced export then replaces the remote's managed directories wholesale; v66 compares against an empty base, so everything the remote holds counts as its change. Text output is one headline for the branch, then the conflicts, the merge summary and the casualties, each only when there is something to list. When no `--branch` is passed and no branch is tracked, or the setting is not readable (the caller is not an admin), the command refuses with exit 2 before contacting the remote. The tracked branch is read from the session properties, so one set by environment variable counts. On a server without the `remote_sync` feature that read is refused with exit 2 on the same probe that reads the setting, because an Enterprise server without the token still shows an admin the setting, which would read as a branch git-sync tracks.
 
-### `mb git-sync stash`
+### `mb git stash`
 
 Export the current Metabase state to a NEW branch on the remote and switch sync to it once the export succeeds. Requires the sync type to be `read-write`. Metabase v66 and newer start the branch at the last synced commit. Metabase v58 to v65 start it at the tracked branch's tip, so once the remote has moved past the last sync the export is refused, or ends in `conflict`, and leaves the branch behind; there `create-branch <name>` then `export` moves the work instead.
 
 ```sh
-mb git-sync stash --new-branch wip
-mb git-sync stash --new-branch wip -m "work in progress" --json
+mb git stash --new-branch wip
+mb git stash --new-branch wip -m "work in progress" --json
 ```
 
 | Flag                    | Description                                                    |
@@ -2437,41 +2439,41 @@ mb git-sync stash --new-branch wip -m "work in progress" --json
 | `--timeout <ms>`        | Polling timeout in ms. Used with `--wait`.                     |
 | `--interval <ms>`       | Polling interval in ms. Used with `--wait`.                    |
 
-### `mb git-sync branches`
+### `mb git branches`
 
 List branches available on the configured git remote.
 
 ```sh
-mb git-sync branches --json
+mb git branches --json
 ```
 
-### `mb git-sync create-branch <name>`
+### `mb git create-branch <name>`
 
 Create a new branch on the git remote, without exporting to it. Metabase v58 to v65 start the branch at the last synced commit, or at the tracked branch's tip when nothing has synced yet, and switch sync to it, so `create-branch <name>` then `export` moves unpushed work onto a new branch there. Metabase v66 and newer start it at the tip of the branch the main app tracks and keep tracking that branch; there `stash --new-branch <name>` moves the work. The result is `{ branch, message, tracked }`, where `tracked` says whether git-sync tracks the new branch from then on, and the text output says the same.
 
 ```sh
-mb git-sync create-branch feat/dashboards
-mb git-sync create-branch feat/x --json
+mb git create-branch feat/dashboards
+mb git create-branch feat/x --json
 ```
 
-### `mb git-sync add-collection <id>`
+### `mb git add-collection <id>`
 
 Mark a collection as git-synced. The toggle cascades to every descendant by `location` prefix, so flagging a parent flags the whole subtree. Metabase v58 exports only flagged top-level collections, each with its subtree, so a flagged collection under an unflagged one stays out of the repo. Metabase v66 and newer take only a top-level collection that isn't personal, and refuse any other with a 400. Returns `{ success, task_id? }`; `task_id` only appears when the toggle triggers a follow-up task (e.g. a finalization import after switching to read-only mode).
 
 ```sh
-mb git-sync add-collection 12
-mb git-sync add-collection 12 --json --profile prod
+mb git add-collection 12
+mb git add-collection 12 --json --profile prod
 ```
 
 The server rejects toggles while the sync type is `read-only` (the install default). Switch first with `mb setting set remote-sync-type '"read-write"'`.
 
-### `mb git-sync remove-collection <id>`
+### `mb git remove-collection <id>`
 
 Unmark a collection as git-synced. Same cascade, same top-level rule on Metabase v66 and newer, and same `read-only` precondition as `add-collection`. Metabase v66 and newer always sync the Library and refuse to unmark it with a 400.
 
 ```sh
-mb git-sync remove-collection 12
-mb git-sync remove-collection 12 --json --profile prod
+mb git remove-collection 12
+mb git remove-collection 12 --json --profile prod
 ```
 
 ## Workspaces
@@ -2523,7 +2525,7 @@ mb workspace current --json
 
 Remote-sync worktrees, from `/api/ee/remote-sync/worktree` and `/api/ee/remote-sync/checkout`. A worktree is a copy of the synced content an admin works on against its own branch, beside the main app. Every verb needs the `remoteSyncWorktrees` feature, which holds from Metabase 66 with the `remote_sync` token, and is admin only.
 
-Which worktree a command works in is chosen by `--worktree <id|main>`, then `MB_WORKTREE_ID`, then the worktree `mb auth login --worktree` stored on the profile, which applies only while the profile supplies the URL or the API key and the command connects to the profile's own URL. The choice is sent on every request as `X-Metabase-Worktree-Id`, so cards, dashboards, queries and git-sync all work there; `main` pins the main app. With none, no header is sent and Metabase decides: an admin who checked out a worktree works in it, as in the browser, and everyone else in the main app. A worktree id is refused before the request on a server without worktrees, which would answer from the main app; a non-admin choosing any worktree, or an id the server lacks, gets the server's own refusal. git-sync reads the branch of the worktree the command works in, so `git-sync status` reports it and `import`, `export` and `export-preflight` assert it.
+Which worktree a command works in is chosen by `--worktree <id|main>`, then `MB_WORKTREE_ID`, then the worktree `mb auth login --worktree` stored on the profile, which applies only while the profile supplies the URL or the API key and the command connects to the profile's own URL. The choice is sent on every request as `X-Metabase-Worktree-Id`, so cards, dashboards, queries and git-sync all work there; `main` pins the main app. With none, no header is sent and Metabase decides: an admin who checked out a worktree works in it, as in the browser, and everyone else in the main app. A worktree id is refused before the request on a server without worktrees, which would answer from the main app; a non-admin choosing any worktree, or an id the server lacks, gets the server's own refusal. git-sync reads the branch of the worktree the command works in, so `mb git status` reports it and `mb git import`, `mb git export` and `mb git export-preflight` assert it.
 
 ### `mb worktree list`
 
@@ -2545,7 +2547,7 @@ mb worktree get 2 --json
 
 ### `mb worktree create --branch <name>`
 
-Create a worktree that tracks a branch the repository already has (`mb git-sync create-branch` makes one); a branch the repository lacks, or a server whose remote is not set up, is a 400. The worktree starts empty: `mb git-sync import --worktree <id>` pulls the branch's content into it.
+Create a worktree that tracks a branch the repository already has (`mb git create-branch` makes one); a branch the repository lacks, or a server whose remote is not set up, is a 400. The worktree starts empty: `mb git import --worktree <id>` pulls the branch's content into it.
 
 ```sh
 mb worktree create --branch feat/dashboards

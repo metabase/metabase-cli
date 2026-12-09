@@ -74,7 +74,7 @@ describe("server-decided gating e2e", () => {
     const configHome = await makeIsolatedConfigHome();
     await seedProbedProfile(configHome, 60);
 
-    const result = await runCli({ args: ["git-sync", "status"], configHome });
+    const result = await runCli({ args: ["git", "status"], configHome });
 
     expect(result.exitCode).toBe(1);
     expect(cliErrorCategory(result.stderr)).toBe("network");

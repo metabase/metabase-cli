@@ -19,7 +19,7 @@ export default defineMetabaseCommand({
     description: "Export Metabase changes back to the configured git remote",
   },
   details:
-    "The export targets the branch git-sync tracks. On Metabase 63+ `--branch` defaults to it and must name it (the server answers 409 for any other branch); older servers export to the branch `--branch` names and switch git-sync to it, refusing with 400 when that branch's tip is not the last synced commit unless --force is given. To push to a new branch that starts at the last synced commit and track it, run `git-sync create-branch` then `export` on Metabase 58 to 65, and `git-sync stash --new-branch` instead on 66 and newer; a `--branch` missing from the remote is refused before the export with a pointer to both. When the remote has moved past the last sync, a plain export ends in a `conflict` task on 63+ and is refused with 400 on older servers. --merge (63+) folds the remote's changes in by a three-way merge (entities changed on both sides still end in `conflict`), --force overwrites them. `git-sync export-preflight` previews which applies. A task that ends in `conflict` may make the server count the remote commit it saw as synced, so a retry, --merge included, may no longer see the remote's changes. Never answer a conflict with a retry: keep the remote's side with `import --force`, Metabase's with `export --force`, or both through a reviewed PR from a new branch (`mb skills get git-sync`, \"After a conflict task\").",
+    "The export targets the branch git-sync tracks. On Metabase 63+ `--branch` defaults to it and must name it (the server answers 409 for any other branch); older servers export to the branch `--branch` names and switch git-sync to it, refusing with 400 when that branch's tip is not the last synced commit unless --force is given. To push to a new branch that starts at the last synced commit and track it, run `mb git create-branch` then `mb git export` on Metabase 58 to 65, and `mb git stash --new-branch` instead on 66 and newer; a `--branch` missing from the remote is refused before the export with a pointer to both. When the remote has moved past the last sync, a plain export ends in a `conflict` task on 63+ and is refused with 400 on older servers. --merge (63+) folds the remote's changes in by a three-way merge (entities changed on both sides still end in `conflict`), --force overwrites them. `mb git export-preflight` previews which applies. A task that ends in `conflict` may make the server count the remote commit it saw as synced, so a retry, --merge included, may no longer see the remote's changes. Never answer a conflict with a retry: keep the remote's side with `mb git import --force`, Metabase's with `mb git export --force`, or both through a reviewed PR from a new branch (`mb skills get git-sync`, \"After a conflict task\").",
   requires: ["gitSync.branch", "gitSync.branches", "gitSync.export"],
   args: {
     ...outputFlags,
@@ -51,10 +51,10 @@ export default defineMetabaseCommand({
   },
   outputSchema: SyncExportResult,
   examples: [
-    'mb git-sync export -m "update dashboards"',
-    'mb git-sync export --merge -m "update dashboards"',
-    "mb git-sync export --branch main --json",
-    "mb git-sync export --no-wait",
+    'mb git export -m "update dashboards"',
+    'mb git export --merge -m "update dashboards"',
+    "mb git export --branch main --json",
+    "mb git export --no-wait",
   ],
   async run({ args, ctx, getClient }) {
     const wait = parseWaitFlags(args);
@@ -111,7 +111,7 @@ export default defineMetabaseCommand({
 
 function missingBranchError(branch: string): ConfigError {
   return new ConfigError(
-    `branch "${branch}" does not exist on the remote; to create it at the last synced commit, export to it and switch git-sync to it, run \`mb git-sync create-branch ${branch}\` then \`mb git-sync export\` on Metabase 58 to 65, or \`mb git-sync stash --new-branch ${branch}\` on Metabase 66 and newer`,
+    `branch "${branch}" does not exist on the remote; to create it at the last synced commit, export to it and switch git-sync to it, run \`mb git create-branch ${branch}\` then \`mb git export\` on Metabase 58 to 65, or \`mb git stash --new-branch ${branch}\` on Metabase 66 and newer`,
   );
 }
 

@@ -9,7 +9,7 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a remote-sync worktree for a branch" },
   details:
-    "Creates a worktree that tracks a branch the repository already has; `mb git-sync create-branch` makes one. The worktree starts empty: run `mb git-sync import --worktree <id>` to pull the branch's content into it. Admins only, on a server whose remote is set up. Metabase 66 and newer with the `remote_sync` token.",
+    "Creates a worktree that tracks a branch the repository already has; `mb git create-branch` makes one. The worktree starts empty: run `mb git import --worktree <id>` to pull the branch's content into it. Admins only, on a server whose remote is set up. Metabase 66 and newer with the `remote_sync` token.",
   requires: ["worktree.create"],
   args: {
     ...outputFlags,
@@ -34,7 +34,7 @@ export default defineMetabaseCommand({
     renderSummary(
       worktree,
       worktreeView,
-      `Created worktree ${worktree.id} for branch "${worktree.branch}". Run \`mb git-sync import --worktree ${worktree.id}\` to pull its content.`,
+      `Created worktree ${worktree.id} for branch "${worktree.branch}". Run \`mb git import --worktree ${worktree.id}\` to pull its content.`,
       ctx,
     );
   },

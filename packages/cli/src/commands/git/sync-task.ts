@@ -27,7 +27,7 @@ export function taskPollOptions(schedule: WaitSchedule): PollOptions {
 // Some servers record the remote commit a conflicted task saw as the last sync, and no feature rule
 // tells them apart, so after a conflict neither a retry nor a merge may detect the remote's changes.
 const CONFLICT_REMEDY =
-  "Never retry it: the server may count the remote's commit as synced, so a retry, --merge included, may not see its changes. Keep the remote's side with import --force, Metabase's with export --force, or both through a reviewed PR from a new branch: see `mb skills get git-sync`, \"After a conflict task\".";
+  "Never retry it: the server may count the remote's commit as synced, so a retry, --merge included, may not see its changes. Keep the remote's side with `mb git import --force`, Metabase's with `mb git export --force`, or both through a reviewed PR from a new branch: see `mb skills get git-sync`, \"After a conflict task\".";
 
 // A plain export that finds the remote moved on ends in conflict with no entity to name: the
 // divergence itself is the conflict.

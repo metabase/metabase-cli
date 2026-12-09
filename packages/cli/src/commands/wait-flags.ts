@@ -25,7 +25,7 @@ export const waitFlags = {
   ...waitScheduleFlags,
 } as const;
 
-// git-sync import/export/stash block by default — these are interactive content-sync
+// mb git import/export/stash block by default — these are interactive content-sync
 // operations where the terminal result is what the caller wants. The blocking default is
 // the deliberate, documented exception to the fire-and-forget `waitFlags` default; both
 // share `waitScheduleFlags` so timeout/interval can never drift between the two.

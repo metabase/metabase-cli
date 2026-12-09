@@ -10,7 +10,7 @@ export default defineMetabaseCommand({
   requires: ["gitSync.cancelTask"],
   args: { ...outputFlags, ...profileFlag, ...connectionFlags },
   outputSchema: SyncTask,
-  examples: ["mb git-sync cancel-task", "mb git-sync cancel-task --json"],
+  examples: ["mb git cancel-task", "mb git cancel-task --json"],
   async run({ ctx, getClient }) {
     const mb = await getClient();
     const task = await mb.gitSync.cancelTask();

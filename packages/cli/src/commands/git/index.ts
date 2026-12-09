@@ -1,7 +1,8 @@
 import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
-  name: "git-sync",
+  name: "git",
+  deprecatedAlias: "git-sync",
   description: "Sync Metabase content with a git remote",
   skills: [{ skill: "git-sync", purpose: "import/export round-trip and dirty checks" }],
   subCommands: {

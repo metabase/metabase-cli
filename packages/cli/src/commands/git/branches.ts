@@ -22,7 +22,7 @@ export default defineMetabaseCommand({
   requires: ["gitSync.branches"],
   args: { ...outputFlags, ...listFlags, ...profileFlag, ...connectionFlags },
   outputSchema: SyncBranchListEnvelope,
-  examples: ["mb git-sync branches", "mb git-sync branches --json"],
+  examples: ["mb git branches", "mb git branches --json"],
   async run({ ctx, getClient }) {
     const mb = await getClient();
     const { data } = await mb.gitSync.branches();

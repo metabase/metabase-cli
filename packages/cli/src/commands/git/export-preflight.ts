@@ -27,7 +27,7 @@ export default defineMetabaseCommand({
     },
   },
   outputSchema: SyncExportPreflight,
-  examples: ["mb git-sync export-preflight", "mb git-sync export-preflight --branch main --json"],
+  examples: ["mb git export-preflight", "mb git export-preflight --branch main --json"],
   async run({ args, ctx, getClient }) {
     const given = branchFlag(args.branch);
     const mb = await getClient();

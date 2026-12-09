@@ -268,8 +268,8 @@ describe("library e2e", () => {
         expect(publish.exitCode).toBe(0);
         expect(publish.stderr).toContain(
           `Note: collection ${id} "${name}" is not marked for git-sync, ` +
-            `so \`mb git-sync export\` will not carry it (or its published tables' metadata) to ${remoteUrl}. ` +
-            `Add it with: mb git-sync add-collection ${id}`,
+            `so \`mb git export\` will not carry it (or its published tables' metadata) to ${remoteUrl}. ` +
+            `Add it with: mb git add-collection ${id}`,
         );
       });
     },
