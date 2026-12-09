@@ -28,7 +28,7 @@ export default defineMetabaseCommand({
     branch: {
       type: "string",
       description:
-        "Branch to export to (defaults to the remote-sync-branch setting; on 63+ it must be that branch)",
+        "Branch to export to (defaults to the branch git-sync tracks; on 63+ it must be that branch)",
       alias: "b",
     },
     message: {
