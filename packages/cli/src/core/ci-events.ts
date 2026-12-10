@@ -5,7 +5,7 @@ import { InternalError } from "@metabase/client/errors";
 
 import { TEST_KINDS } from "./data-test";
 
-export const CI_EVENT_VERSION = 2;
+export const CI_EVENT_VERSION = 3;
 
 const StageName = z.enum(["lint", "unit"]);
 type StageName = z.infer<typeof StageName>;

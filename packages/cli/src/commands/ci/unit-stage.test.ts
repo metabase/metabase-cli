@@ -129,6 +129,15 @@ const UNLICENSED_FOR_CARD_TESTS = new CapabilityError({
   serverVersion: "v1.66.0",
 });
 
+const UNLICENSED_FOR_TRANSFORM_TESTS = new CapabilityError({
+  reason: "missing-token-feature",
+  detail: "no transforms-testing",
+  feature: "transformTests",
+  since: 65,
+  tokenFeature: "transforms-testing",
+  serverVersion: "v1.66.0",
+});
+
 const TOO_OLD_FOR_DATA_TESTS = new CapabilityError({
   reason: "version-too-old",
   detail: "no data tests",
@@ -325,6 +334,7 @@ describe("unitStage", () => {
     ["the server is too old for", TOO_OLD_FOR_CARD_TESTS],
     ["the server has no route for yet", ROUTE_MISSING],
     ["the server's build has no route for, though its version should", UNROUTED_CARD_TESTS],
+    ["the server's license does not grant", UNLICENSED_FOR_CARD_TESTS],
   ])("reports nothing for an entity whose type %s", async (_case, error) => {
     const result = await runStage(
       port({
@@ -346,35 +356,41 @@ describe("unitStage", () => {
     });
   });
 
-  it("refuses an entity the branch tests whose type the server cannot test, and runs the others", async () => {
-    const result = await runStage(
-      port({
-        listTests: async (type) => {
-          if (type === "card") {
-            throw TOO_OLD_FOR_CARD_TESTS;
-          }
-          return TESTS[type];
-        },
-      }),
-      changed([ORDERS_TRANSFORM, REVENUE_CARD], [`card:${REVENUE_CARD.entity_id}`]),
-    );
-
-    expect(result).toEqual({
-      checks: [
-        testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
-        testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
-        testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", {
-          error_code: "ci.test-type-unsupported",
-          message:
-            "the branch has a test for this entity, but the Metabase instance cannot run tests of its type, so no test ran",
+  it.each([
+    ["is too old for", TOO_OLD_FOR_CARD_TESTS],
+    ["is not licensed for", UNLICENSED_FOR_CARD_TESTS],
+  ])(
+    "refuses an entity the branch tests whose type the server %s, and runs the others",
+    async (_case, error) => {
+      const result = await runStage(
+        port({
+          listTests: async (type) => {
+            if (type === "card") {
+              throw error;
+            }
+            return TESTS[type];
+          },
         }),
-      ],
-      stopped: null,
-    });
-  });
+        changed([ORDERS_TRANSFORM, REVENUE_CARD], [`card:${REVENUE_CARD.entity_id}`]),
+      );
+
+      expect(result).toEqual({
+        checks: [
+          testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
+          testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
+          testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", {
+            error_code: "ci.test-type-unsupported",
+            message:
+              "the branch has a test for this entity, but the Metabase instance cannot run tests of its type, so no test ran",
+          }),
+        ],
+        stopped: null,
+      });
+    },
+  );
 
   it.each([
-    ["is unlicensed", REVENUE_CARD, UNLICENSED_FOR_CARD_TESTS],
+    ["is not licensed for transform tests", ORDERS_TRANSFORM, UNLICENSED_FOR_TRANSFORM_TESTS],
     ["has no data tests", ORDERS_TRANSFORM, TOO_OLD_FOR_DATA_TESTS],
   ])("stops when the server %s", async (_case, entity, error) => {
     const result = await runStage(
