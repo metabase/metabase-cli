@@ -2,6 +2,14 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.10.0
+
+- Breaking: `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` speak format version 2 of the metadata copy, and the `metadataSync` feature holds from Metabase 67. Metabase 66 has the routes in version 1, which the client does not read: `metadataSync.request` refuses it before the request, with a `CapabilityError`.
+- `MetadataSyncRequestInput` is `database_id` alone, without `after`. `MetadataSyncRequest` carries `receiver_database_id`, `format_versions` and, in place of `after`, `known`, which describes what the receiver has. `MetadataSyncAnswer` carries `receiver_database_id` and, in place of `next`, `more`. `MetadataSyncApplied` carries `more` and `progress` in place of `next`.
+- A caller repeats `request`, `changes` and `apply` while `apply` answers `more`, and gives up when `more` comes without `progress`, since the next answer would be the same. A loop on `next` stops after the first answer.
+- The receiving Database may have Tables: `metadataSync.apply` makes the Tables an answer covers the sender's, updating those it has in place and retiring those the sender does not have.
+- `MetadataSyncCounts` has `tables_updated`, `tables_unchanged`, `tables_retired`, `fields_updated`, `fields_retired`, `link_tables_updated`, `link_tables_cleared`, `fks_changed`, `stats_tables_updated`, `stats_tables_cleared` and `field_values_updated`, and has neither `tables_existing`, `fks_set` nor `row_counts_set`.
+
 ## 0.9.0
 
 - `gitSyncSettingNames`, from Metabase 67, says a server names its git-sync settings `git-sync-*`. A server without it names them `remote-sync-*`, and a 66 patch release may carry either name. `SessionSettings` carries whether a remote is configured as `git-sync-enabled`, where it carried `remote-sync-enabled`. `session.settings`, `gitSync.branch`, `gitSync.trackedBranch`, `gitSync.remote`, and `gitSync.import` and `gitSync.export` given no branch read each setting under the name the server's answer carries, the `git-sync-*` one where both are present, and answer it under its `git-sync-*` name alone. A server with `gitSyncSettingNames` is read under the `git-sync-*` names only. `sessionPropertiesSchema(properties, features)` reads a schema of the session properties that way from a given server, and `readByProfile(schemaFor)` makes a reader for `transport.probe` that picks its schema by the features of the profile the answer describes.

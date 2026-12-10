@@ -9,12 +9,12 @@ import type { RequestOptions, Transport } from "../http/transport";
 import { explainer } from "../version/refusal";
 
 export function metadataSyncResource(transport: Transport) {
-  const { explain } = explainer(transport, "metadataSync");
+  const { explain, refuse } = explainer(transport, "metadataSync");
 
   /**
-   * The request that asks the sender for the next page of the metadata of one of this server's
-   * Databases, from the cursor `after`. The caller keeps the Database from syncing until the seed
-   * ends, for example with `disable-auto-sync`. Superusers only.
+   * The request that asks the sender for what one of this server's Databases lacks of the sender's
+   * metadata, built from what the Database has. The caller keeps the Database from syncing until
+   * the copy ends, for example with `disable-auto-sync`. Superusers only.
    */
   async function request(
     params: MetadataSyncRequestInput,
@@ -28,8 +28,9 @@ export function metadataSyncResource(transport: Transport) {
   }
 
   /**
-   * The next page of the warehouse metadata of the Database a request names, as the sender holds
-   * it, with the cursor of the page after it in `next`. Superusers only.
+   * What differs between the warehouse metadata of the Database a request names, as the sender
+   * holds it, and what the request says the receiver has, or the next part of it when there is
+   * much. Superusers only.
    */
   async function changes(
     params: MetadataSyncRequest,
@@ -43,9 +44,12 @@ export function metadataSyncResource(transport: Transport) {
   }
 
   /**
-   * Apply the sender's answer to a Database of this server that has no Tables, in one transaction,
-   * so a refused answer writes nothing and can be sent again. `next` is the cursor of the next
-   * request, absent after the last answer. Superusers only.
+   * Apply the sender's answer to a Database of this server, in one transaction, so a refused answer
+   * writes nothing and can be sent again. The Tables the answer covers become the sender's: a Table
+   * the sender does not have is retired. While `more`, the caller goes on with a new `request`, and
+   * gives up when `more` comes without `progress`, since the next answer would be the same. After a
+   * lost response it sends a new `request` too: an answer applied again makes no `progress`.
+   * Superusers only.
    */
   async function apply(
     params: MetadataSyncApplyInput,
@@ -59,7 +63,9 @@ export function metadataSyncResource(transport: Transport) {
   }
 
   return {
-    request: explain("request", request),
+    // A server without the feature can have the same routes in an older format. It answers this one
+    // with a request of that format, and refuses the other two calls itself.
+    request: refuse("request", request),
     changes: explain("changes", changes),
     apply: explain("apply", apply),
   };
