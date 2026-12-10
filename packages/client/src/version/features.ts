@@ -172,6 +172,9 @@ export const FEATURE_RULES = {
   tableVisibilityType: { since: 58, until: 65 },
   // From v66 every table sits in a layer, so `data_layer: null` is a 400.
   tableDataLayerWithdrawal: { since: 58, until: 65 },
+  // The web app serves a table's page at a path naming only its id; an older one needs the
+  // table's database id too.
+  tablePageById: { since: 62 },
   bulkTableEdit: { since: 59 },
   // The scheduled analysis leaves an edited `entity_type` alone; an older server sets it again to
   // the type it derives from the table name.
