@@ -162,7 +162,7 @@ serdes/meta:
 
 - `{{params.<slug>}}`: a parameter's value, its default applied.
 - `{{user.id}}`, `{{user.email}}`, `{{user.first_name}}`, `{{user.last_name}}`, `{{user.groups}}`: the viewer.
-- `{{variables.<name>}}`, `{{secrets.<name>}}`: the values of the service's variables and secrets on this instance.
+- `{{variables.<name>}}`, `{{secrets.<name>}}`: the values of the service's variables and secrets on this instance. An action sends a secret only in a header.
 - `{{request.id}}`: an idempotency key, one per submission, the same when the app resends it.
 - `{{app.slug}}`, `{{app.entity_id}}`: the calling app. `{{action.entity_id}}`: the action.
 

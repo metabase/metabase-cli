@@ -849,6 +849,12 @@ describe("the http-action skill", () => {
     expect(content().body).toContain("An ID can start with `-`: put `--` before it");
   });
 
+  it("has an action send a secret only in a header, as Metabase refuses it in a path, query or body", () => {
+    expect(content().body).toContain(
+      "the values of the service's variables and secrets on this instance. An action sends a secret only in a header.",
+    );
+  });
+
   it("has the agent rewrite each file it writes as Metabase writes it, once its folder is imported", () => {
     const { body } = content();
 
