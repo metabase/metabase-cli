@@ -47,7 +47,10 @@ export function isUnsupportedTestType(type: DataTestType, error: unknown): boole
   }
   if (error instanceof CapabilityError) {
     const { feature, reason } = error.developerDetail;
-    return feature !== DATA_TESTING_FEATURE && reason === "version-too-old";
+    return (
+      feature !== DATA_TESTING_FEATURE &&
+      (reason === "version-too-old" || reason === "route-missing")
+    );
   }
   return error instanceof HttpError && error.kind === "route-missing";
 }

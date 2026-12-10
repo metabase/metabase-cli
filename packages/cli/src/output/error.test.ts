@@ -8,6 +8,7 @@ import {
   AbortError,
   ConfigError,
   type ErrorCategory,
+  NetworkError,
   ResponseShapeError,
   UnknownError,
   ValidationError,
@@ -16,7 +17,7 @@ import { HttpError } from "@metabase/client/http/errors";
 import { parseJson } from "@metabase/client/json";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 import { createServerProfile } from "@metabase/client/version/profile";
-import { checkFeatures } from "@metabase/client/version/requirement-check";
+import { checkFeatures, unroutedFeature } from "@metabase/client/version/requirement-check";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { exitCodeFor, reportError } from "./error";
 
@@ -296,31 +297,99 @@ describe("reportError", () => {
     });
   }
 
-  it("names the command that shows the server version when an endpoint is missing from it", () => {
+  it("leaves a missing endpoint no call explained without a remedy line", () => {
     reportError(routeMissingError());
     expect(streams.stderr).toBe(
       "This endpoint is not available on Metabase v0.58.7: GET /api/transform. " +
         "It may require a newer Metabase major version.\n" +
-        "Run `mb auth list` to see this server's version.\n" +
         "(rerun with MB_VERBOSE=1 for details)\n",
     );
     expect(process.exitCode).toBe(1);
   });
 
-  it("carries the route-missing remedy into the JSON envelope", () => {
-    reportError(routeMissingError(), "json");
+  it("points a server without the run history at the command that still reads a test's result", () => {
+    const beta = createServerProfile({
+      edition: "ee",
+      version: { kind: "release", tag: "v1.66.0.4-beta", major: 66, patch: 0 },
+      date: null,
+      hash: null,
+      tokenFeatures: { "transforms-testing": true },
+    });
+    reportError(new CapabilityError(unroutedFeature("dataTestRuns", beta), routeMissingError()));
     expect(streams.stderr).toBe(
-      JSON.stringify({
-        ok: false,
-        error: {
-          category: "http",
-          message:
-            "This endpoint is not available on Metabase v0.58.7: GET /api/transform. " +
-            "It may require a newer Metabase major version.\n" +
-            "Run `mb auth list` to see this server's version.",
-          exitCode: 1,
-        },
-      }) + "\n",
+      "This operation needs 'dataTestRuns', which this server (v1.66.0.4-beta) should serve by its version, but it has no route for the request. A pre-release build can lack what its release serves; if this is one, a later build may serve it.\n" +
+        "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+    expect(process.exitCode).toBe(2);
+  });
+
+  function licensedRelease(tag: string, major: number) {
+    return createServerProfile({
+      edition: "ee",
+      version: { kind: "release", tag, major, patch: 0 },
+      date: null,
+      hash: null,
+      tokenFeatures: { "transforms-testing": true },
+    });
+  }
+
+  function unroutedAnswer(method: string, url: string, serverTag: string): HttpError {
+    return new HttpError({
+      status: 404,
+      statusText: "Not Found",
+      method,
+      url,
+      responseHeaders: { "content-type": "text/plain" },
+      rawBody: "API endpoint does not exist.",
+      serverTag,
+    });
+  }
+
+  function runHistoryRefusalOn(tag: string, major: number): CapabilityError {
+    const failure = checkFeatures(["dataTestRuns"], licensedRelease(tag, major));
+    assert(failure !== null);
+    const answer = unroutedAnswer("GET", "https://m.example.com/api/ee/data-test-run", tag);
+    return new CapabilityError(failure, answer);
+  }
+
+  it("points a server too old for the run history, though not for test runs, at a test run", () => {
+    reportError(runHistoryRefusalOn("v1.65.0", 65));
+    expect(streams.stderr).toBe(
+      "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.\n" +
+        "Or install an `@metabase/cli` release that targets this server.\n" +
+        "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+    expect(process.exitCode).toBe(2);
+  });
+
+  it("points no server too old for test runs at a test run, which it refuses too", () => {
+    reportError(runHistoryRefusalOn("v1.64.0", 64));
+    expect(streams.stderr).toBe(
+      "This operation requires Metabase v66+ (this server is v1.64.0). Upgrade Metabase to use it.\n" +
+        "Or install an `@metabase/cli` release that targets this server.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+    expect(process.exitCode).toBe(2);
+  });
+
+  it("points no unlicensed server at a test run, which the license refuses too", () => {
+    const failure = checkFeatures(
+      ["dataTestRuns"],
+      createServerProfile({
+        edition: "ee",
+        version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+        date: null,
+        hash: null,
+        tokenFeatures: {},
+      }),
+    );
+    assert(failure !== null);
+    reportError(new CapabilityError(failure, routeMissingError()));
+    expect(streams.stderr).toBe(
+      "This operation requires the 'transforms-testing' premium feature (not enabled on this server).\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
     );
   });
 
@@ -507,5 +576,46 @@ describe("reportError", () => {
         },
       }) + "\n";
     expect(streams.stderr).toBe(expected);
+  });
+});
+
+describe("reportError and the password a URL carries", () => {
+  it("never prints the password a request URL carries, in the message or the JSON detail", () => {
+    process.env["MB_VERBOSE"] = "1";
+    const url = "http://reader:pa%2Fss@other.example.com/api/user/current";
+
+    reportError(
+      new NetworkError(
+        `Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: ${url}`,
+        { method: "GET", url, cause: "TypeError" },
+      ),
+      "json",
+    );
+
+    expect(streams.stderr).toBe(
+      JSON.stringify({
+        ok: false,
+        error: {
+          category: "network",
+          message:
+            "Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: http://***@other.example.com/api/user/current",
+          exitCode: 1,
+          detail: {
+            method: "GET",
+            url: "http://***@other.example.com/api/user/current",
+            cause: "TypeError",
+          },
+        },
+      }) + "\n",
+    );
+  });
+
+  it("masks nothing across the fields of the JSON detail", () => {
+    process.env["MB_VERBOSE"] = "1";
+    const detail = { originalMessage: "boom at http://mb.internal", stack: "ops@example.com" };
+
+    reportError(new UnknownError(detail));
+
+    expect(streams.stderr).toBe(`boom at http://mb.internal\n${JSON.stringify(detail)}\n`);
   });
 });

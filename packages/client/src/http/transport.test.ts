@@ -1387,6 +1387,30 @@ describe("createTransport sanitization", () => {
     expect(error.developerDetail.body).toBe('{"message":"forbidden","echo":"[REDACTED]"}');
   });
 
+  it("redacts an apiKey the server echoes JSON-escaped, which parsing would give back whole", async () => {
+    const apiKey = "configured_api_key_value";
+    const escaped = "\\u0063onfigured_api_key_value";
+    const fakeFetch = captureFetch([
+      new Response(`{"message":"invalid key ${escaped}"}`, {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      }),
+    ]);
+    const client = createTransport(
+      { url: "https://m.example.com", credential: { kind: "apiKey", apiKey } },
+      { userAgent: TEST_USER_AGENT, fetchImpl: fakeFetch.fetch },
+    );
+
+    const error = await client
+      .requestParsed(PingResponse, "/api/user/current", { retries: 0 })
+      .catch((caught: unknown) => caught);
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toBe("invalid key [REDACTED]");
+    expect(error.serverMessage).toBe("invalid key [REDACTED]");
+    expect(error.developerDetail.body).toBe('{"message":"invalid key [REDACTED]"}');
+  });
+
   it("redacts secret response headers in HttpError detail", async () => {
     const fakeFetch = captureFetch([
       new Response('{"message":"forbidden"}', {

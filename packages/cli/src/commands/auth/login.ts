@@ -20,7 +20,12 @@ import {
   writeProfileWorktree,
 } from "../../core/auth/storage";
 import { verifyAndProbe, type VerifyFailure, type VerifyWhich } from "../../core/auth/verify";
-import { chosenWorktree, explicitProfileName, readEnvCredentials } from "../../core/config";
+import {
+  chosenWorktree,
+  explicitProfileName,
+  maskUserinfo,
+  readEnvCredentials,
+} from "../../core/config";
 import { ProbedUser } from "../../core/auth/profile-record";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
 import { OAUTH_CLIENT_NAME, USER_AGENT } from "../../core/user-agent";
@@ -183,7 +188,7 @@ async function probeOAuthSupport(url: string): Promise<OAuthServerMetadata | nul
     return await tryDiscoverMetadata(url, USER_AGENT);
   } catch (error) {
     if (error instanceof NetworkError || error instanceof TimeoutError) {
-      throw new ConfigError(`could not reach ${url}: ${errorMessage(error)}`);
+      throw new ConfigError(`could not reach ${maskUserinfo(url)}: ${errorMessage(error)}`);
     }
     throw error;
   }

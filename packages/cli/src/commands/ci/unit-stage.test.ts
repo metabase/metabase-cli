@@ -84,6 +84,42 @@ const TOO_OLD_FOR_CARD_TESTS = new CapabilityError({
   serverVersion: "v1.65.0",
 });
 
+const UNROUTED_CARD_TESTS = new CapabilityError(
+  {
+    reason: "route-missing",
+    detail: "no card-test route",
+    feature: "cardTests",
+    since: 66,
+    tokenFeature: "transforms-testing",
+    serverVersion: "v1.66.0-beta",
+  },
+  ROUTE_MISSING,
+);
+
+const UNROUTED_TRANSFORM_TESTS = new CapabilityError(
+  {
+    reason: "route-missing",
+    detail: "no transform-test route",
+    feature: "transformTests",
+    since: 65,
+    tokenFeature: "transforms-testing",
+    serverVersion: "v1.66.0-beta",
+  },
+  ROUTE_MISSING,
+);
+
+const UNROUTED_TRANSFORM_READ = new CapabilityError(
+  {
+    reason: "route-missing",
+    detail: "no transform route",
+    feature: "transforms",
+    since: 59,
+    tokenFeature: null,
+    serverVersion: "v1.66.0-beta",
+  },
+  ROUTE_MISSING,
+);
+
 const UNLICENSED_FOR_CARD_TESTS = new CapabilityError({
   reason: "missing-token-feature",
   detail: "no transforms-testing",
@@ -288,6 +324,7 @@ describe("unitStage", () => {
   it.each([
     ["the server is too old for", TOO_OLD_FOR_CARD_TESTS],
     ["the server has no route for yet", ROUTE_MISSING],
+    ["the server's build has no route for, though its version should", UNROUTED_CARD_TESTS],
   ])("reports nothing for an entity whose type %s", async (_case, error) => {
     const result = await runStage(
       port({
@@ -300,10 +337,13 @@ describe("unitStage", () => {
       }),
     );
 
-    expect(result.checks).toEqual([
-      testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
-      testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
-    ]);
+    expect(result).toEqual({
+      checks: [
+        testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
+        testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
   });
 
   it("refuses an entity the branch tests whose type the server cannot test, and runs the others", async () => {
@@ -377,6 +417,56 @@ describe("unitStage", () => {
     });
   });
 
+  it("errors an entity the server's build has no route to read, and checks the next entity", async () => {
+    const result = await runStage(
+      port({
+        readEntity: async (type) => {
+          if (type === "transform") {
+            throw UNROUTED_TRANSFORM_READ;
+          }
+          return { archived: false };
+        },
+      }),
+    );
+
+    expect(result).toEqual({
+      checks: [
+        testCheck("transform-test", ORDERS_TRANSFORM.entity_id, "orders", "error", {
+          error_code: "ci.http-error",
+          status: 404,
+          message: "no transform route",
+        }),
+        testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
+  });
+
+  it("errors a transform whose test list the server's build has no route for, and checks the next entity", async () => {
+    const result = await runStage(
+      port({
+        listTests: async (type) => {
+          if (type === "transform") {
+            throw UNROUTED_TRANSFORM_TESTS;
+          }
+          return TESTS[type];
+        },
+      }),
+    );
+
+    expect(result).toEqual({
+      checks: [
+        testCheck("transform-test", ORDERS_TRANSFORM.entity_id, "orders", "error", {
+          error_code: "ci.http-error",
+          status: 404,
+          message: "no transform-test route",
+        }),
+        testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
+  });
+
   it("stops when the entity-id lookup gets a rejected credential", async () => {
     const result = await runStage(
       port({
@@ -443,6 +533,30 @@ describe("unitStage", () => {
       testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
       testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
     ]);
+  });
+
+  it("reports a run the server's build has no route for as an error check, and runs the next test", async () => {
+    const stagePort = port({
+      runTest: async (type) => {
+        if (type === "card") {
+          throw UNROUTED_CARD_TESTS;
+        }
+        return PASSED_RUN;
+      },
+    });
+
+    expect(await runStage(stagePort, changed([REVENUE_CARD, ORDERS_TRANSFORM]))).toEqual({
+      checks: [
+        testCheck("card-test", "34", "revenue: revenue ignores refunds", "error", {
+          error_code: "ci.http-error",
+          status: 404,
+          message: "no card-test route",
+        }),
+        testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
+        testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
   });
 
   it("reports an entity whose test list failed with a 500 as an error check, and checks the next one", async () => {

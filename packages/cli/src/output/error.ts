@@ -4,10 +4,12 @@ import {
   CapabilityError,
   type RequirementFailure,
 } from "@metabase/client/version/capability-error";
+import { FEATURE_RULES, type FeatureName, ruleGap } from "@metabase/client/version/features";
+import { parseTag } from "@metabase/client/version/tag";
 
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
-import { PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
+import { maskUrlUserinfo, PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
 import { isPromptCancel } from "./prompt";
 import { terminalJson } from "./render";
 import { printable } from "./table";
@@ -18,11 +20,13 @@ const VERBOSE_BREADCRUMB = "(rerun with MB_VERBOSE=1 for details)";
 // The client states the version floor; naming a release that clears it is the CLI's own business.
 const DOWNGRADE_REMEDY = "Or install an `@metabase/cli` release that targets this server.";
 
-// The client reports which server the endpoint is missing from but may not name a command to inspect
-// it with, so the CLI supplies the one that prints the version it just quoted.
-const ROUTE_MISSING_REMEDY = "Run `mb auth list` to see this server's version.";
+// A server without the run history still runs a test and answers with its result.
+export const RUN_HISTORY_REMEDY =
+  "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.";
 
-const ROUTE_MISSING_KIND = "route-missing";
+// A server too old for the run history runs a test only if its version holds this, which every
+// test type needs.
+const TEST_RUN_FEATURE: FeatureName = "transformTests";
 
 const MESSAGE_TEXT = /[^\n\t]+/g;
 
@@ -92,10 +96,26 @@ function isVersionTooOld(detail: unknown): detail is RequirementFailure {
   );
 }
 
-// `kind` belongs to `HttpError` alone, which `src/output/` may not import; no other error in the
-// taxonomy carries the property, so reading it off the value is unambiguous.
-function isRouteMissing(handled: MetabaseError): boolean {
-  return "kind" in handled && handled.kind === ROUTE_MISSING_KIND;
+// A license without data testing runs no test either, so only a build without the history's route,
+// or a server too old for the history but not for test runs, is pointed at a run. A refusal carries
+// no license, so a server old enough for test runs but without one is pointed at a run too; it
+// holds no test to run.
+function lacksRunHistory(handled: MetabaseError): boolean {
+  if (!(handled instanceof CapabilityError) || handled.developerDetail.feature !== "dataTestRuns") {
+    return false;
+  }
+  const { reason, serverVersion } = handled.developerDetail;
+  if (reason === "route-missing") {
+    return true;
+  }
+  return reason === "version-too-old" && runsTests(serverVersion);
+}
+
+// A development build is past every floor.
+function runsTests(serverVersion: string): boolean {
+  const version = parseTag(serverVersion);
+  const major = version.kind === "release" ? version.major : "development";
+  return ruleGap(FEATURE_RULES[TEST_RUN_FEATURE], major, null)?.kind !== "version";
 }
 
 // A refusal the client made before the wire carries no server answer as its cause. One the server
@@ -111,16 +131,15 @@ function remediesFor(handled: MetabaseError): readonly string[] {
   if (handled instanceof ProfileRefreshedError) {
     return [];
   }
-  if (isRouteMissing(handled)) {
-    return [ROUTE_MISSING_REMEDY];
-  }
   const downgrade = isVersionTooOld(handled.developerDetail) ? [DOWNGRADE_REMEDY] : [];
+  const runHistory = lacksRunHistory(handled) ? [RUN_HISTORY_REMEDY] : [];
   const skip = isRefusedBeforeSending(handled) ? [PREFLIGHT_SKIP_REMEDY] : [];
-  return [...downgrade, ...skip];
+  return [...downgrade, ...runHistory, ...skip];
 }
 
 function writeTextError(handled: MetabaseError, verbose: boolean): void {
-  process.stderr.write(handled.userMessage.replace(MESSAGE_TEXT, printable) + "\n");
+  const message = maskUrlUserinfo(handled.userMessage);
+  process.stderr.write(message.replace(MESSAGE_TEXT, printable) + "\n");
   for (const remedy of remediesFor(handled)) {
     process.stderr.write(remedy + "\n");
   }
@@ -128,7 +147,8 @@ function writeTextError(handled: MetabaseError, verbose: boolean): void {
     return;
   }
   if (verbose) {
-    process.stderr.write(terminalJson(handled.developerDetail, stderrPretty()) + "\n");
+    const detail = terminalJson(handled.developerDetail, stderrPretty());
+    process.stderr.write(maskUrlUserinfo(detail) + "\n");
   } else {
     process.stderr.write(VERBOSE_BREADCRUMB + "\n");
   }
@@ -141,12 +161,12 @@ function stderrPretty(): boolean {
 function writeJsonError(handled: MetabaseError, exitCode: number, verbose: boolean): void {
   const payload: JsonErrorPayload = {
     category: handled.category,
-    message: [handled.userMessage, ...remediesFor(handled)].join("\n"),
+    message: maskUrlUserinfo([handled.userMessage, ...remediesFor(handled)].join("\n")),
     exitCode,
   };
   if (verbose && handled.developerDetail !== null) {
     payload.detail = handled.developerDetail;
   }
   const envelope: JsonErrorEnvelope = { ok: false, error: payload };
-  process.stderr.write(terminalJson(envelope, stderrPretty()) + "\n");
+  process.stderr.write(maskUrlUserinfo(terminalJson(envelope, stderrPretty())) + "\n");
 }
