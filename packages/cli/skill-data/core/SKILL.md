@@ -13,7 +13,7 @@ Top-level command groups (run `mb <group> --help` to discover verbs):
 ```
 auth | db | table | field | upload | content-translation | query | card | dashboard | snippet | segment | measure | collection | library
 document | glossary | group | timeline | timeline-event | transform | transform-index | transform-job | transform-tag | test | test-suite | alert | subscription | setting
-search | dependency | git-sync | workspace | worktree | data-action | data-app | api-key | nano-id | setup | eid | uuid | upgrade | skills | schema
+search | open | dependency | git-sync | workspace | worktree | data-action | data-app | api-key | nano-id | setup | eid | uuid | upgrade | skills | schema
 ```
 
 The conventions below — auth, flags, output, body input — hold across **every** group. A few flows have their own skills (see "Specialized skills"). When a card needs a query, prefer MBQL over native SQL (portable, pre-flight-validated — load `mbql`); fall back to SQL when MBQL can't express it.
@@ -159,6 +159,7 @@ What `--help` doesn't say: footguns and non-obvious behaviors.
 - **library.** The Library is a curated subtree (`library-data` "Data" + `library-metrics` "Metrics" under a `library` root): tables in **Data** lead data pickers and rank up in search; metrics in **Metrics** lead nav, search, and the query builder. `library get` shows its Data/Metrics collection ids; `library create` provisions it (idempotent). `library publish --table-ids/--db-ids/--schemas` publishes tables into Data, **resolving the Data collection and creating the Library if absent**; each `--schemas` entry is `<db-id>:<schema>` (`1:public`), not a bare name. `publish` cascades to upstream FK dependencies, `unpublish` to downstream dependents; both need **admin or data-analyst** (Curate alone won't publish) and exit **403** without write **and** query permission on every affected table.
 <!-- /requires -->
 - **query / uuid.** `mb query` runs MBQL (`--dry-run` → run; `mbql`). `mb uuid --count <n>` mints an aggregation's `lib/uuid` (`mbql`) and document node `_id`s (`document`).
+- **open.** `mb open <type> <id>` prints a link to hand the user (no browser off a terminal).
 <!-- requires: library, remoteSyncFlagsAnyCollection -->
 - **library in git-sync.** `mb git-sync add-collection <library-id>` (the root) makes exports carry published tables' metadata (see `git-sync`).
 <!-- /requires -->

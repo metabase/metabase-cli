@@ -2329,6 +2329,47 @@ mb search revenue --search-native-query --include-metadata --full --json
 | `--include-metadata`            | Attach the `result_metadata` of each card, model and metric row. Only `--json` with `--full`, or `--fields` naming `result_metadata`, prints it, so the flag needs one of them.                                                                                                                                                                                         |
 | `--include-dashboard-questions` | Also match questions saved into a dashboard, which search leaves out by default.                                                                                                                                                                                                                                                                                        |
 
+## Open in the browser
+
+### `mb open [type] [id]`
+
+Open a piece of Metabase content in the browser, or print its URL. With no type it opens the instance's home page.
+
+```sh
+mb open                              # the home page
+mb open dashboard 12                 # a dashboard
+mb open collection root              # the root collection
+mb open table 7 --no-browser         # print the URL, launch nothing
+URL=$(mb open card 3 --format text)  # capture the bare URL in a shell variable
+```
+
+| Type             | Page                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `card`           | `/question/<id>`, for a question, a model or a metric: the app loads the card and moves to its type's own path.                       |
+| `dashboard`      | `/dashboard/<id>`                                                                                                                     |
+| `collection`     | `/collection/<id>`; `root` opens the root collection (`/collection/root`) and `trash` the trash (`/trash`). Entity ids are not taken. |
+| `document`       | `/document/<id>`                                                                                                                      |
+| `db`, `database` | `/browse/databases/<id>`                                                                                                              |
+| `table`          | `/table/<id>` on a server with `tablePageById` (Metabase 62 and later); `/question#?db=<db-id>&table=<id>` on any other.              |
+| `transform`      | `/data-studio/transforms/<id>`                                                                                                        |
+| `transform-job`  | `/data-studio/transforms/jobs/<id>`                                                                                                   |
+
+The path is joined to the instance URL as configured, so an instance hosted under a subpath keeps it (`https://my.org/metabase/dashboard/12`). The URL comes from `--url`, `MB_URL` or the profile's stored URL, by the same precedence as every other command. A link needs no API key, and `open` sends no request, except for a table: unless the profile's cached probe shows the server has `tablePageById`, `open` reads the table's database id from the server (`GET /api/table/:id`, after a probe of the server when no probe of it is cached), with the credential any other command needs. That is the case on an older server, for a profile never probed, and when `MB_URL` or `--url` names a server other than the profile's.
+
+A browser launches when stdout is a terminal; in a pipe, a script or an agent, `open` prints the URL and launches nothing. `--browser` launches one anyway, and `--no-browser` never does. When no browser can be launched (the platform's `open`, `xdg-open` or `start` is missing), `open` warns on stderr and still exits `0`.
+
+Output: the URL on stdout. Text mode prints it bare on one line; JSON mode prints `{"url": "…", "opened": false}`, where `opened` says whether a browser was launched.
+
+| Arg / Flag                   | Description                                                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `[type]`                     | `card`, `dashboard`, `collection`, `document`, `db`, `database`, `table`, `transform` or `transform-job`.           |
+| `[id]`                       | The item's id, required with a type; a collection also takes `root` or `trash`.                                     |
+| `--browser` / `--no-browser` | Launch the browser even when stdout is not a terminal, or never launch one. Absent, it launches on a terminal only. |
+| `--profile`                  | The profile whose stored URL, and cached probe, `open` reads.                                                       |
+| `--url`                      | The Metabase URL to link to.                                                                                        |
+
+Exit codes: `0` success, including when no browser could be launched; `1` when the request for a table's database fails; `2` an unknown type, a type without an id, an id that is not a positive integer, or no URL to link to.
+
 ## Git Sync
 
 Drive Metabase Enterprise Remote Sync (`/api/ee/remote-sync`) — import / export Metabase content against a configured git remote, inspect dirty state, and manage branches. All git-sync commands require the `remote_sync` premium feature on an active EE token and superuser credentials.
