@@ -14,8 +14,8 @@ export default defineMetabaseCommand({
     description: "Mark a collection as git-synced; cascades to descendants by location prefix",
   },
   details:
-    "Metabase 66 and newer take only a top-level collection that isn't personal, and refuse any other with 400. Every server refuses a toggle while `remote-sync-type` is `read-only`.",
-  docs: "`read-only` is the default for `remote-sync-type`: switch first with `mb setting set remote-sync-type '\"read-write\"'`. Returns `{ success, task_id? }`, with `task_id` only when the change starts a follow-up task on the server.",
+    "Metabase 66 and newer take only a top-level collection that isn't personal, and refuse any other with 400. Every server refuses a toggle while the sync type is `read-only`.",
+  docs: "`read-only` is the default sync type: switch first with `mb setting set remote-sync-type '\"read-write\"'`. Returns `{ success, task_id? }`, with `task_id` only when the change starts a follow-up task on the server.",
   requires: ["gitSync.setCollectionSynced"],
   args: {
     ...outputFlags,

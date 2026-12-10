@@ -385,6 +385,7 @@ const ALL_COMMANDS = [
   "transform cancel",
   "transform get-run",
   "transform runs",
+  "transform-index list",
   "transform-job list",
   "transform-job get",
   "transform-job create",
@@ -680,6 +681,18 @@ describe("command tree contract", () => {
       "transform-job run": requiresOf("transformJob.run"),
       "transform-job transforms": requiresOf("transformJob.transforms"),
       "transform-job set-active": requiresOf("transformJob.setActive"),
+    });
+  });
+
+  it("declares the transform-index command's single client method", async () => {
+    const entries = await allEntries();
+    const requires = Object.fromEntries(
+      entries
+        .filter((entry) => entry.command.startsWith("transform-index "))
+        .map((entry) => [entry.command, entry.requires]),
+    );
+    expect(requires).toEqual({
+      "transform-index list": requiresOf("transformIndex.list"),
     });
   });
 

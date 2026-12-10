@@ -1,6 +1,9 @@
+import { z } from "zod";
+
 import { SessionProperties, type TokenFeatures } from "../domain/session-properties";
 import type { Transport } from "../http/transport";
 
+import type { Features } from "./features";
 import { createServerProfile, type ServerProfile } from "./profile";
 import { type Edition, editionFromTag, parseTag, type ServerVersion } from "./tag";
 
@@ -61,4 +64,25 @@ export function serverInfoFromProperties(properties: SessionProperties): ServerI
 // rather than by whichever probe is newest by the time it asks.
 export function profileFromProperties(properties: SessionProperties): ServerProfile {
   return createServerProfile(serverInfoFromProperties(properties));
+}
+
+/**
+ * A reader of the session properties that parses them with the schema `schemaFor` picks by the
+ * features of the profile the answer describes. A probe's reader is chosen before any profile
+ * exists, so it cannot be picked by one.
+ */
+export function readByProfile<T extends SessionProperties>(
+  schemaFor: (features: Features) => z.ZodType<T>,
+): z.ZodType<T> {
+  return SessionProperties.transform((properties, ctx): T => {
+    const { features } = profileFromProperties(properties);
+    const parsed = schemaFor(features).safeParse(properties);
+    if (parsed.success) {
+      return parsed.data;
+    }
+    for (const issue of parsed.error.issues) {
+      ctx.addIssue({ ...issue });
+    }
+    return z.NEVER;
+  });
 }

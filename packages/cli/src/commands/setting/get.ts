@@ -17,7 +17,7 @@ export default defineMetabaseCommand({
     key: { type: "positional", description: "Setting key", required: true },
   },
   outputSchema: SettingValue,
-  examples: ["mb setting get remote-sync-branch", "mb setting get site-name --json"],
+  examples: ["mb setting get site-name", "mb setting get anon-tracking-enabled --json"],
   async run({ args, ctx, getClient }) {
     const key = parseSettingKey(args.key);
     const client = await getClient();

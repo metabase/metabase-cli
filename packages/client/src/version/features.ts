@@ -94,6 +94,9 @@ export const FEATURE_RULES = {
   // A read-only instance imports the tracked branch with force, over changes not yet exported;
   // before v66 the remote-sync settings refuse the switch to read-only while the instance is dirty.
   remoteSyncReadOnlyForcesImport: { since: 66, tokenFeature: "remote_sync" },
+  // The git-sync settings are named `git-sync-*`; a server without it names them `remote-sync-*`,
+  // and a 66 patch release may carry either name.
+  gitSyncSettingNames: { since: 67 },
   contentTranslation: { since: 58, tokenFeature: "content_translation" },
   contentVerification: { since: 58, tokenFeature: "content_verification" },
   transformTargetTableId: { since: 61 },
@@ -109,6 +112,7 @@ export const FEATURE_RULES = {
   fieldNfcPathWrite: { since: 58, until: 63 },
   fieldRemappingAppendsDisplayColumns: { since: 58, until: 59 },
   transformDagRuns: { since: 64 },
+  transformIndexes: { since: 64 },
   unifiedTransformRuns: { since: 64 },
   transformTests: { since: 65, tokenFeature: "transforms-testing" },
   // A transform test may pin the moment its transform reads as the current time.
@@ -145,6 +149,9 @@ export const FEATURE_RULES = {
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
   // From v66 no database stands in for the saved questions.
   savedQuestionsDatabase: { since: 58, until: 65 },
+  // A database can be made a stub, which keeps its tables and the content on them and loses its
+  // connection details.
+  databaseStubbing: { since: 67 },
   tableListAccessFilters: { since: 59 },
   tableListTransformTargets: { since: 60 },
   tableListPublishedFilter: { since: 63 },
@@ -169,6 +176,8 @@ export const FEATURE_RULES = {
   // A timeline or timeline event takes the icons mail_at, info, note and event.
   timelineExtendedIcons: { since: 64 },
   workspaces: { since: 66, tokenFeature: "workspaces" },
+  // A workspace takes one more database, or gives one up, after its create.
+  workspaceDatabaseChanges: { since: 67 },
   taskRuns: { since: 59 },
   // A 60 server reports both switches from 60.1 on, and a 61 one always does.
   aiFeatureSwitches: { since: 61 },

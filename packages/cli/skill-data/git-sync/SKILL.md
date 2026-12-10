@@ -7,7 +7,7 @@ requires: [remoteSync]
 
 # git-sync (representations ↔ instance)
 
-Metabase content (cards, dashboards, transforms, snippets, collections, …) can live in a git repo as YAML and round-trip with a Metabase instance via the `git-sync` verbs. The instance is configured with a `remote-sync-*` settings block (URL, branch, token, type read-only/read-write). Only flagged collections serialize, plus, unflagged: each data app's collection (with its app, `data_apps/<slug>/`, authored in the repository: `data-app`), and snippets, data actions and glossary once the Library is synced. The rest is local-only. Table and field metadata round-trips too, for Library-published tables in a flagged collection ("Published table metadata").
+Metabase content (cards, dashboards, transforms, snippets, collections, …) can live in a git repo as YAML and round-trip with a Metabase instance via the `git-sync` verbs. The instance is configured by its git-sync settings (URL, branch, token, type read-only/read-write). Only flagged collections serialize, plus, unflagged: each data app's collection (with its app, `data_apps/<slug>/`, authored in the repository: `data-app`), and snippets, data actions and glossary once the Library is synced. The rest is local-only. Table and field metadata round-trips too, for Library-published tables in a flagged collection ("Published table metadata").
 
 <!-- requires: remoteSyncTransformsSetting -->
 
@@ -71,7 +71,7 @@ Pulls the configured branch and applies it to the instance. Polls until the task
 
 | Flag              | Purpose                                                                              |
 | ----------------- | ------------------------------------------------------------------------------------ |
-| `--branch <name>` | Defaults to the `remote-sync-branch` setting; override per-call.                     |
+| `--branch <name>` | Defaults to the branch git-sync tracks; override per-call.                           |
 | `--no-wait`       | Return as soon as the task is queued; combine with `mb git-sync wait` later.         |
 | `--force`         | **Discards local Metabase-side dirty changes** (lossy). Confirm with the user first. |
 
@@ -120,12 +120,12 @@ mb git-sync export -m "commit message" --branch <branch> --profile <n>
 
 Pushes Metabase-side changes to the remote; without `-m` the server picks the commit message. Defaults to `--wait`.
 
-| Flag                | Purpose                                                                         |
-| ------------------- | ------------------------------------------------------------------------------- |
-| `--branch <name>`   | Defaults to the tracked `remote-sync-branch`. For a new branch, see "Branches". |
-| `-m, --message <s>` | Commit message.                                                                 |
-| `--force`           | Force-push / overwrite remote. Confirm with the user.                           |
-| `--no-wait`         | Don't poll.                                                                     |
+| Flag                | Purpose                                                                   |
+| ------------------- | ------------------------------------------------------------------------- |
+| `--branch <name>`   | Defaults to the branch git-sync tracks. For a new branch, see "Branches". |
+| `-m, --message <s>` | Commit message.                                                           |
+| `--force`           | Force-push / overwrite remote. Confirm with the user.                     |
+| `--no-wait`         | Don't poll.                                                               |
 
 Workflow:
 
@@ -211,7 +211,7 @@ Never answer a conflict with a retry. A task that ends in `conflict` may make th
 
 ### Branch guard: don't export to main/master without confirmation
 
-Exporting to `main` or `master` commits team-shared content directly. Before `git-sync export`, read the tracked branch (`mb git-sync status --profile <n> --json | jq -r '.branch'`). If it is `main`/`master`, ask the user with your agent's question tool whether to export to a feature branch instead (suggest a name such as `agent/<task>` and follow "Branches") or to proceed on it. Skip the question only when the user already named the branch; never silently default to whatever `remote-sync-branch` points at.
+Exporting to `main` or `master` commits team-shared content directly. Before `git-sync export`, read the tracked branch (`mb git-sync status --profile <n> --json | jq -r '.branch'`). If it is `main`/`master`, ask the user with your agent's question tool whether to export to a feature branch instead (suggest a name such as `agent/<task>` and follow "Branches") or to proceed on it. Skip the question only when the user already named the branch; never silently default to whatever branch git-sync tracks.
 
 ## Branches
 
@@ -289,7 +289,7 @@ Only a top-level collection that isn't personal can be toggled (400 `Only top-le
 
 <!-- /requires -->
 
-**Mode prerequisite.** The server rejects toggles while `remote-sync-type` is `read-only` (the install default; `mb git-sync status --json` reports it as `sync_type`). If `mb git-sync add-collection 12` answers 400 naming read-only, switch first with:
+**Mode prerequisite.** The server rejects toggles while the sync type is `read-only` (the install default; `mb git-sync status --json` reports it as `sync_type`). If `mb git-sync add-collection 12` answers 400 naming read-only, switch first with:
 
 ```bash
 mb setting set remote-sync-type '"read-write"' --profile <n>

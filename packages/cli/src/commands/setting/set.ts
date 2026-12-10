@@ -27,11 +27,11 @@ export default defineMetabaseCommand({
   inputSchema: SettingValueInput,
   outputSchema: SettingValue,
   examples: [
-    `mb setting set remote-sync-branch '"main"'`,
+    `mb setting set site-name '"Acme Analytics"'`,
     `mb setting set anon-tracking-enabled true`,
-    `echo '"main"' | mb setting set remote-sync-branch`,
-    `mb setting set remote-sync-branch --file value.json`,
-    `mb setting set remote-sync-branch null`,
+    `echo '"Acme Analytics"' | mb setting set site-name`,
+    `mb setting set site-name --file value.json`,
+    `mb setting set site-name null`,
   ],
   async run({ args, ctx, getClient, readBody }) {
     const key = parseSettingKey(args.key);

@@ -106,6 +106,29 @@ const UNLICENSED_SERVER = createServerProfile({
   tokenFeatures: { remote_sync: false },
 });
 
+const SERVER_WITH_WORKTREES = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { remote_sync: true },
+});
+
+// A build of Metabase's master, ahead of every release, which names the git-sync settings
+// `git-sync-*`.
+const SERVER_WITH_SETTING_NAMES = createServerProfile({
+  edition: null,
+  version: { kind: "development", tag: "vUNKNOWN" },
+  date: null,
+  hash: null,
+  tokenFeatures: { remote_sync: true },
+});
+
+// The main app's own worktree row, whose `branch` is empty whatever the setting says.
+const MAIN_APP_WORKTREE = { id: 1, branch: "", is_default: true };
+
+const CURRENT_USER_URL = "https://mb.example.com/metabase/api/user/current";
+
 function clientOver(responses: Array<Response>, server: ServerProfile = SERVER) {
   const capture = captureFetch(responses);
   const mb = createClient(CREDENTIALS, {
@@ -138,6 +161,19 @@ function trackedBranchResponse(
     },
     profile,
   );
+}
+
+// The session properties an admin reads on a server with worktrees whose setting is `branch`.
+function worktreeServerProperties(branch: string | null): Response {
+  return sessionProperties(
+    { "remote-sync-branch": branch, "token-features": { remote_sync: true } },
+    SERVER_WITH_WORKTREES,
+  );
+}
+
+// What `/api/user/current` answers an admin whose requests work in `worktree`.
+function adminIn(worktree: object): Response {
+  return jsonResponse({ is_superuser: true, worktree });
 }
 
 function noContent(): Response {
@@ -922,6 +958,57 @@ describe("git-sync resource wire requests", () => {
     expect(error.message).toBe("boom");
   });
 
+  it("answers no branch for the main app's own worktree row while the setting is unset", async () => {
+    const { mb } = clientOver(
+      [worktreeServerProperties(null), adminIn(MAIN_APP_WORKTREE)],
+      SERVER_WITH_WORKTREES,
+    );
+
+    expect(await mb.gitSync.branch()).toBeNull();
+  });
+
+  it("answers the setting for the main app's own worktree row, whose branch is empty", async () => {
+    const { mb } = clientOver(
+      [worktreeServerProperties("main"), adminIn(MAIN_APP_WORKTREE)],
+      SERVER_WITH_WORKTREES,
+    );
+
+    expect(await mb.gitSync.branch()).toBe("main");
+  });
+
+  it("answers the branch of the worktree an admin checked out", async () => {
+    const { mb } = clientOver(
+      [worktreeServerProperties("main"), adminIn({ id: 2, branch: "feature", is_default: false })],
+      SERVER_WITH_WORKTREES,
+    );
+
+    expect(await mb.gitSync.branch()).toBe("feature");
+  });
+
+  it("answers the setting for a chosen worktree id whose row is the main app's own", async () => {
+    const { mb } = clientOver(
+      [worktreeServerProperties("main"), jsonResponse(MAIN_APP_WORKTREE)],
+      SERVER_WITH_WORKTREES,
+    );
+
+    expect(await mb.with({ worktree: 1 }).gitSync.branch()).toBe("main");
+  });
+
+  it("refuses an export before the wire in the main app's own worktree row while the setting is unset", async () => {
+    const { mb, capture } = clientOver(
+      [worktreeServerProperties(null), adminIn(MAIN_APP_WORKTREE)],
+      SERVER_WITH_WORKTREES,
+    );
+
+    const error = await thrownBy(() => mb.gitSync.export({}));
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      "git-sync tracks no branch: the remote-sync-branch setting is unset",
+    );
+    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL, CURRENT_USER_URL]);
+  });
+
   it("answers the task in the status that ended the wait", async () => {
     const { mb } = clientOver([jsonResponse(RUNNING_TASK), jsonResponse(SETTLED_TASK)]);
 
@@ -953,5 +1040,213 @@ describe("git-sync resource wire requests", () => {
     const { mb } = clientOver([noContent()]);
 
     expect(await mb.gitSync.waitForTask(IMMEDIATE_POLL)).toBeNull();
+  });
+});
+
+describe("git-sync settings under the name the server gives them", () => {
+  it("reads the tracked branch off git-sync-branch on a server with gitSyncSettingNames", async () => {
+    const { mb } = clientOver(
+      [
+        sessionProperties(
+          { "git-sync-branch": "main", "token-features": { remote_sync: true } },
+          SERVER_WITH_SETTING_NAMES,
+        ),
+        adminIn(MAIN_APP_WORKTREE),
+      ],
+      SERVER_WITH_SETTING_NAMES,
+    );
+
+    expect(await mb.gitSync.branch()).toBe("main");
+  });
+
+  it("names git-sync-branch when a server with gitSyncSettingNames hides it from the caller", async () => {
+    const { mb } = clientOver(
+      [sessionProperties({ "token-features": { remote_sync: true } }, SERVER_WITH_SETTING_NAMES)],
+      SERVER_WITH_SETTING_NAMES,
+    );
+
+    const error = await thrownBy(() => mb.gitSync.branch());
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      "the git-sync-branch setting is not readable: only admins see it, and a server without remote sync has none",
+    );
+  });
+
+  it("reads no remote-sync-branch on a server with gitSyncSettingNames", async () => {
+    const { mb } = clientOver(
+      [
+        sessionProperties(
+          { "remote-sync-branch": "main", "token-features": { remote_sync: true } },
+          SERVER_WITH_SETTING_NAMES,
+        ),
+      ],
+      SERVER_WITH_SETTING_NAMES,
+    );
+
+    const error = await thrownBy(() => mb.gitSync.branch());
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      "the git-sync-branch setting is not readable: only admins see it, and a server without remote sync has none",
+    );
+  });
+
+  it("names git-sync-branch when trackedBranch finds it unset on a server with gitSyncSettingNames", async () => {
+    const { mb } = clientOver(
+      [
+        sessionProperties(
+          { "git-sync-branch": null, "token-features": { remote_sync: true } },
+          SERVER_WITH_SETTING_NAMES,
+        ),
+        adminIn(MAIN_APP_WORKTREE),
+      ],
+      SERVER_WITH_SETTING_NAMES,
+    );
+
+    const error = await thrownBy(() => mb.gitSync.trackedBranch());
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("git-sync tracks no branch: the git-sync-branch setting is unset");
+  });
+
+  it("refuses an export before the wire naming git-sync-branch when a server with gitSyncSettingNames tracks none", async () => {
+    const { mb, capture } = clientOver(
+      [
+        sessionProperties(
+          { "git-sync-branch": null, "token-features": { remote_sync: true } },
+          SERVER_WITH_SETTING_NAMES,
+        ),
+        adminIn(MAIN_APP_WORKTREE),
+      ],
+      SERVER_WITH_SETTING_NAMES,
+    );
+
+    const error = await thrownBy(() => mb.gitSync.export());
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("git-sync tracks no branch: the git-sync-branch setting is unset");
+    expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL, CURRENT_USER_URL]);
+  });
+
+  it("reads the git-sync-branch a 66 patch release may answer in place of remote-sync-branch", async () => {
+    const { mb } = clientOver(
+      [
+        sessionProperties(
+          { "git-sync-branch": "main", "token-features": { remote_sync: true } },
+          SERVER_WITH_WORKTREES,
+        ),
+        adminIn(MAIN_APP_WORKTREE),
+      ],
+      SERVER_WITH_WORKTREES,
+    );
+
+    expect(await mb.gitSync.branch()).toBe("main");
+  });
+
+  it("prefers git-sync-branch when a server without gitSyncSettingNames answers both names", async () => {
+    const { mb } = clientOver([
+      sessionProperties({
+        "git-sync-branch": "release",
+        "remote-sync-branch": "main",
+        "token-features": { remote_sync: true },
+      }),
+    ]);
+
+    expect(await mb.gitSync.branch()).toBe("release");
+  });
+
+  it("reads the branch from a server without gitSyncSettingNames past a sync type it does not check", async () => {
+    const { mb } = clientOver([
+      sessionProperties({
+        "remote-sync-branch": "main",
+        "remote-sync-type": null,
+        "token-features": { remote_sync: true },
+      }),
+    ]);
+
+    expect(await mb.gitSync.branch()).toBe("main");
+  });
+
+  it("reads a null git-sync-branch from a server without gitSyncSettingNames as no branch", async () => {
+    const { mb } = clientOver([
+      sessionProperties({ "git-sync-branch": null, "token-features": { remote_sync: true } }),
+    ]);
+
+    expect(await mb.gitSync.branch()).toBeNull();
+  });
+
+  it("reads the remote state off the git-sync settings on a server with gitSyncSettingNames", async () => {
+    const { mb } = clientOver(
+      [
+        sessionProperties(
+          {
+            "git-sync-branch": "main",
+            "git-sync-enabled": true,
+            "git-sync-type": "read-write",
+            "token-features": { remote_sync: true },
+          },
+          SERVER_WITH_SETTING_NAMES,
+        ),
+        adminIn(MAIN_APP_WORKTREE),
+      ],
+      SERVER_WITH_SETTING_NAMES,
+    );
+
+    expect(await mb.gitSync.remote()).toEqual({
+      configured: true,
+      sync_type: "read-write",
+      branch: "main",
+    });
+  });
+
+  it("names git-sync-enabled and git-sync-type when a server with gitSyncSettingNames carries neither", async () => {
+    const { mb } = clientOver(
+      [
+        sessionProperties(
+          { "git-sync-branch": "main", "token-features": { remote_sync: true } },
+          SERVER_WITH_SETTING_NAMES,
+        ),
+        adminIn(MAIN_APP_WORKTREE),
+      ],
+      SERVER_WITH_SETTING_NAMES,
+    );
+
+    const error = await thrownBy(() => mb.gitSync.remote());
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      "the git-sync-enabled and git-sync-type settings are absent: the server has no remote-sync module",
+    );
+  });
+
+  it("reads the remote state off the remote-sync settings on a server without gitSyncSettingNames", async () => {
+    const { mb } = clientOver([
+      sessionProperties({
+        "remote-sync-branch": "main",
+        "remote-sync-enabled": false,
+        "remote-sync-type": "read-only",
+        "token-features": { remote_sync: true },
+      }),
+    ]);
+
+    expect(await mb.gitSync.remote()).toEqual({
+      configured: false,
+      sync_type: "read-only",
+      branch: "main",
+    });
+  });
+
+  it("names remote-sync-enabled and remote-sync-type when a server without gitSyncSettingNames carries neither", async () => {
+    const { mb } = clientOver([
+      sessionProperties({ "remote-sync-branch": "main", "token-features": { remote_sync: true } }),
+    ]);
+
+    const error = await thrownBy(() => mb.gitSync.remote());
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      "the remote-sync-enabled and remote-sync-type settings are absent: the server has no remote-sync module",
+    );
   });
 });

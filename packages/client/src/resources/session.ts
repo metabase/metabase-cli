@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import { Session, type SessionCreateInput } from "../domain/session";
 import {
   SessionProperties,
@@ -7,21 +5,9 @@ import {
   sessionSettingsSchema,
 } from "../domain/session-properties";
 import type { ProbeReadOptions, RequestOptions, Transport } from "../http/transport";
-import { profileFromProperties } from "../version/probe";
+import { readByProfile } from "../version/probe";
 
-// A probe's reader is chosen before any profile exists, so this one picks the shape by the profile
-// the answer it reads describes.
-const SessionSettingsRead = SessionProperties.transform((properties, ctx): SessionSettings => {
-  const { features } = profileFromProperties(properties);
-  const parsed = sessionSettingsSchema(features).safeParse(properties);
-  if (parsed.success) {
-    return parsed.data;
-  }
-  for (const issue of parsed.error.issues) {
-    ctx.addIssue({ ...issue });
-  }
-  return z.NEVER;
-});
+const SessionSettingsRead = readByProfile(sessionSettingsSchema);
 
 export function sessionResource(transport: Transport) {
   /**

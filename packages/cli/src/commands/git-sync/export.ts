@@ -33,7 +33,7 @@ export default defineMetabaseCommand({
     ...connectionFlags,
     branch: {
       type: "string",
-      description: `Branch to export to. Defaults to the tracked branch (the \`remote-sync-branch\` setting), which it must be on ${GUARDED_SERVERS} servers; can't be blank`,
+      description: `Branch to export to. Defaults to the branch git-sync tracks, which it must be on ${GUARDED_SERVERS} servers; can't be blank`,
       alias: "b",
     },
     message: {

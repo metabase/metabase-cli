@@ -27,7 +27,7 @@ export default defineMetabaseCommand({
     branch: {
       type: "string",
       description:
-        "Branch to preview against. Defaults to the tracked branch (the `remote-sync-branch` setting), which it must be (409 otherwise); can't be blank",
+        "Branch to preview against. Defaults to the branch git-sync tracks, which it must be (409 otherwise); can't be blank",
       alias: "b",
     },
   },
