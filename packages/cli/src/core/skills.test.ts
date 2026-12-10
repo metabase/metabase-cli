@@ -806,7 +806,7 @@ describe("the data-app-actions skill's HTTP actions section", () => {
 
   it("keeps a cached result per viewer when the request names the viewer, as the server does", () => {
     expect(body()).toContain(
-      "unless the action's request names the viewer (`{{user.*}}`) or signs their identity",
+      "unless the action's request names the viewer (`{{user.*}}`) or its service signs their identity",
     );
     expect(body()).not.toContain("Otherwise viewers share one entry");
   });
@@ -843,6 +843,21 @@ describe("the http-action skill", () => {
       expect(body).toContain(text);
     }
     expect(body).not.toContain("No `mb` command runs one");
+  });
+
+  it("has only the service send the viewer's identity, which an action can't change", () => {
+    const { body } = content();
+
+    expect(body).toContain(
+      "`sign_identity: true` sends `X-Metabase-Identity` with every call of its actions, which can't turn it off or on",
+    );
+    expect(body).not.toContain("`timeout_ms` and `sign_identity` (_The action_) apply");
+    const actionRequest = body.slice(
+      body.indexOf("**`request`:**"),
+      body.indexOf("### Placeholders"),
+    );
+    expect(actionRequest).toContain("`timeout_ms` (1 to 30000) replaces the service's.");
+    expect(actionRequest).not.toContain("sign_identity");
   });
 
   it("has the agent put -- before an entity ID that starts with -, which a command reads as a flag", () => {
