@@ -33,9 +33,53 @@ export const SessionSettings = SessionProperties.extend({
   "mcp-enabled?": z.boolean().nullable(),
   "ai-features-enabled?": z.boolean().nullable(),
   // Absent on OSS and for an anonymous caller; `null` from v66 when the license lacks remote sync.
-  "remote-sync-enabled": z.boolean().nullable().optional(),
+  "git-sync-enabled": z.boolean().nullable().optional(),
 });
 export type SessionSettings = z.infer<typeof SessionSettings>;
+
+// A server without `gitSyncSettingNames` names the git-sync settings `remote-sync-*`, and a 66 patch
+// release may carry the `git-sync-*` names instead. The values are left to the schema the answer is
+// read into, which checks each under its `git-sync-*` name, so a read checks only the settings it
+// declares.
+const GitSyncSettingsWireV66 = SessionProperties.extend({
+  "remote-sync-branch": z.unknown().optional(),
+  "remote-sync-url": z.unknown().optional(),
+  "remote-sync-enabled": z.unknown().optional(),
+  "remote-sync-type": z.unknown().optional(),
+});
+
+// The `git-sync-*` keys the answer carries are spread last, so they win over the `remote-sync-*`
+// ones.
+function fromWireV66({
+  "remote-sync-branch": branch,
+  "remote-sync-url": url,
+  "remote-sync-enabled": enabled,
+  "remote-sync-type": syncType,
+  ...properties
+}: z.infer<typeof GitSyncSettingsWireV66>): SessionProperties {
+  return {
+    "git-sync-branch": branch,
+    "git-sync-url": url,
+    "git-sync-enabled": enabled,
+    "git-sync-type": syncType,
+    ...properties,
+  };
+}
+
+/**
+ * Reads `properties`, a schema of the session properties, from a server with `features`, as a
+ * server with `gitSyncSettingNames` answers them: the git-sync settings under their `git-sync-*`
+ * names, and under no `remote-sync-*` name.
+ */
+export function sessionPropertiesSchema<T extends SessionProperties>(
+  properties: z.ZodType<T, SessionProperties>,
+  features: Features,
+): z.ZodType<T> {
+  if (features.gitSyncSettingNames) {
+    return properties;
+  }
+  return GitSyncSettingsWireV66.transform(fromWireV66).pipe(properties);
+}
 
 // A 60 server reports the AI switches from 60.1 on, so through 60 either may be absent, which reads
 // as `null`: the server cannot say.
@@ -54,7 +98,8 @@ function fromWireV60(wire: z.infer<typeof SessionSettingsWireV60>): SessionSetti
 
 /** The shape `GET /api/session/properties` answers on a server with `features`, read as `SessionSettings`. */
 export function sessionSettingsSchema(features: Features): z.ZodType<SessionSettings> {
-  return features.aiFeatureSwitches
+  const settings = features.aiFeatureSwitches
     ? SessionSettings
     : SessionSettingsWireV60.transform(fromWireV60);
+  return sessionPropertiesSchema(settings, features);
 }

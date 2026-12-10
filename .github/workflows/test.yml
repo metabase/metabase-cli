@@ -11,7 +11,7 @@ jobs:
   # cannot vary with Node, so it stays in lint.yml where the skillsaw action already runs it; the
   # four steps here are the ones that load a Node binary.
   toolchain:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
     strategy:
       fail-fast: false
       matrix:

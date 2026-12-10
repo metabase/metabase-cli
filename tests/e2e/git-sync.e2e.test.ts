@@ -61,6 +61,13 @@ const withoutPreflightSkipReason = requireServerWithout(
   ["remoteSyncExportPreflight"],
 );
 
+// The refusal of an unset tracked branch names the setting by the name the server gives it.
+function branchUnsetMessage(): string {
+  return serverHas("gitSyncSettingNames")
+    ? "git-sync tracks no branch: the git-sync-branch setting is unset"
+    : "git-sync tracks no branch: the remote-sync-branch setting is unset";
+}
+
 function olderServerRefusal(serverTag: string): string {
   return `This operation requires Metabase v63+ (this server is ${serverTag}). Upgrade Metabase to use it.\n${DOWNGRADE_REMEDY}`;
 }
@@ -332,9 +339,7 @@ describe.skipIf(preflightSkipReason !== null)(
 
       expect(result.exitCode).toBe(2);
       expect(cliErrorCategory(result.stderr)).toBe("config");
-      expect(cliErrorMessage(result.stderr)).toBe(
-        "git-sync tracks no branch: the remote-sync-branch setting is unset",
-      );
+      expect(cliErrorMessage(result.stderr)).toBe(branchUnsetMessage());
       expect(result.stdout).toBe("");
     });
 
@@ -454,9 +459,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
 
       expect(result.exitCode).toBe(2);
       expect(cliErrorCategory(result.stderr)).toBe("config");
-      expect(cliErrorMessage(result.stderr)).toBe(
-        "git-sync tracks no branch: the remote-sync-branch setting is unset",
-      );
+      expect(cliErrorMessage(result.stderr)).toBe(branchUnsetMessage());
       expect(result.stdout).toBe("");
     },
   );
@@ -473,9 +476,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
 
       expect(result.exitCode).toBe(2);
       expect(cliErrorCategory(result.stderr)).toBe("config");
-      expect(cliErrorMessage(result.stderr)).toBe(
-        "git-sync tracks no branch: the remote-sync-branch setting is unset",
-      );
+      expect(cliErrorMessage(result.stderr)).toBe(branchUnsetMessage());
       expect(result.stdout).toBe("");
     },
   );
@@ -505,7 +506,7 @@ describe.skipIf(skipReason !== null)("git-sync e2e against EE git-sync endpoints
     expect(cliErrorCategory(result.stderr)).toBe("http");
   });
 
-  it("stash surfaces the server's 400 message when remote-sync-type is not read-write", async () => {
+  it("stash surfaces the server's 400 message when the sync type is not read-write", async () => {
     const configHome = await makeIsolatedConfigHome();
     const result = await runCli({
       args: ["git-sync", "stash", "--new-branch", "wip", "--message", "x", "--no-wait", "--json"],

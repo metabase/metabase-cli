@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
 import type { ClientCredentials } from "../http/transport";
-import { captureFetch, probeResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
+import {
+  captureFetch,
+  jsonResponse,
+  probeResponse,
+  TEST_USER_AGENT,
+} from "../testing/fetch-capture";
 import { PROBE_PATH } from "../version/probe";
 import { createServerProfile } from "../version/profile";
 
@@ -54,6 +59,51 @@ describe("session resource wire contract", () => {
           body: null,
         },
       ],
+    });
+  });
+});
+
+describe("session settings by the shape of the server that answers", () => {
+  function clientAnswering(properties: object) {
+    const capture = captureFetch([jsonResponse(properties)]);
+    return createClient(CREDENTIALS, { userAgent: TEST_USER_AGENT, fetchImpl: capture.fetch });
+  }
+
+  it("reads remote-sync-enabled from a server without gitSyncSettingNames as git-sync-enabled", async () => {
+    const mb = clientAnswering({
+      version: { tag: "v1.66.0" },
+      "has-user-setup": true,
+      "setup-token": null,
+      "mcp-enabled?": false,
+      "ai-features-enabled?": true,
+      "remote-sync-enabled": true,
+    });
+
+    expect(await mb.session.settings()).toEqual({
+      version: { tag: "v1.66.0" },
+      "has-user-setup": true,
+      "setup-token": null,
+      "mcp-enabled?": false,
+      "ai-features-enabled?": true,
+      "git-sync-enabled": true,
+    });
+  });
+
+  it("reads a server before 60.1 by both its AI-switch shape and its git-sync setting names", async () => {
+    const mb = clientAnswering({
+      version: { tag: "v1.60.0" },
+      "has-user-setup": true,
+      "setup-token": null,
+      "remote-sync-enabled": null,
+    });
+
+    expect(await mb.session.settings()).toEqual({
+      version: { tag: "v1.60.0" },
+      "has-user-setup": true,
+      "setup-token": null,
+      "mcp-enabled?": null,
+      "ai-features-enabled?": null,
+      "git-sync-enabled": null,
     });
   });
 });

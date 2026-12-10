@@ -128,6 +128,14 @@ function Page() {
 
 Metabase mirrors each route to `/apps/<slug>/<path>`, and a reload there opens that page. A middle-click opens a new tab only in the preview; in Metabase that tab shows "This data app can't be opened directly." Check in the preview: reload on a sub-path, then on `/` — the first tab shows, marked selected.
 
+<!-- requires: dataAppPdfExport -->
+
+## Saving as PDF
+
+Needs Metabase 66 or later, with the SDK on `0.66` or later. `window.print()` and PDF libraries don't work in the sandbox. Call `exportToPdf(element, { fileName })` from `@metabase/embedding-sdk-react/data-app` in a button's `onClick`: it throws outside a click. It saves the element as it looks on screen, Metabase charts included, with pages breaking between the element's children, so make each panel a direct child.
+
+<!-- /requires -->
+
 ## Before handoff
 
 `npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).

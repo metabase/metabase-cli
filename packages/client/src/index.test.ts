@@ -73,6 +73,7 @@ import {
   DataTestInput,
   TransformUpdateInput,
   UserCreateInput,
+  WorkspaceAddDatabaseInput,
   WorkspaceCreateInput,
   TestSuiteCreateInput,
   TestSuiteUpdateInput,
@@ -175,6 +176,7 @@ const writePath = {
   DataTestInput: pin<DataTestInput>(DataTestInput),
   TransformUpdateInput: pin<TransformUpdateInput>(TransformUpdateInput),
   UserCreateInput: pin<UserCreateInput>(UserCreateInput),
+  WorkspaceAddDatabaseInput: pin<WorkspaceAddDatabaseInput>(WorkspaceAddDatabaseInput),
   WorkspaceCreateInput: pin<WorkspaceCreateInput>(WorkspaceCreateInput),
   TestSuiteCreateInput: pin<TestSuiteCreateInput>(TestSuiteCreateInput),
   TestSuiteUpdateInput: pin<TestSuiteUpdateInput>(TestSuiteUpdateInput),
@@ -221,6 +223,9 @@ function decodedResponseShapeDetailOf(
 
 function describeKind(kind: HttpErrorKind): string {
   switch (kind) {
+    case "redirect": {
+      return "the server sent the request to another address";
+    }
     case "route-missing": {
       return "the route is not served by this Metabase";
     }

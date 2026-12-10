@@ -60,3 +60,8 @@ export const WorkspaceCreateInput = z
   })
   .strict();
 export type WorkspaceCreateInput = z.infer<typeof WorkspaceCreateInput>;
+
+export const WorkspaceAddDatabaseInput = z
+  .object({ database_id: z.number().int().positive() })
+  .strict();
+export type WorkspaceAddDatabaseInput = z.infer<typeof WorkspaceAddDatabaseInput>;

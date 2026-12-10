@@ -536,6 +536,18 @@ export {
 } from "./domain/transform";
 export { TransformMemberRun, TransformMemberRunCompact } from "./domain/transform-dag-run";
 export {
+  TransformIndex,
+  TransformIndexColumn,
+  TransformIndexCompact,
+  TransformIndexDefinition,
+  TransformIndexMethod,
+  TransformIndexMethodField,
+  TransformIndexRequest,
+  TransformIndexRequestCompact,
+  TransformIndexRequestStatus,
+  TransformRequestableIndexes,
+} from "./domain/transform-index";
+export {
   InspectorField,
   InspectorTable,
   LensAlertTrigger,
@@ -623,6 +635,7 @@ export {
 } from "./domain/user";
 export {
   Workspace,
+  WorkspaceAddDatabaseInput,
   WorkspaceCompact,
   WorkspaceCreateInput,
   WorkspaceDatabase,

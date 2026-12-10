@@ -333,7 +333,7 @@ await mb.gitSync.import({ wait: { intervalMs: 2000, timeoutMs: 600_000 } });
 const main = mb.with({ worktree: "main" });
 ```
 
-A server without `remoteSyncWorktrees` (before 66, or without the `remote_sync` token) ignores the header and answers from the main app, so a client naming a worktree id refuses every request there before it is sent, with the `CapabilityError` for `remoteSyncWorktrees`, through `onPreflightSkipped` like any other such refusal; `"main"` is sent to every server. A non-admin naming any worktree, or an id the server lacks, gets the server's own 403 or 400. The session properties carry the main app's `remote-sync-branch` in every worktree, so git-sync reads the branch of the worktree the client works in from that worktree (`GET /api/ee/remote-sync/worktree/:id`) or, naming none, from the worktree the caller checked out (`GET /api/user/current`): `mb.gitSync.branch()`, `trackedBranch()` and `remote()` report it, and import, export and the export preflight assert it. `mb.worktree` lists, gets, creates and deletes worktrees and checks one out for the calling admin (`checkout({ worktree_id })`, `null` for the main app).
+A server without `remoteSyncWorktrees` (before 66, or without the `remote_sync` token) ignores the header and answers from the main app, so a client naming a worktree id refuses every request there before it is sent, with the `CapabilityError` for `remoteSyncWorktrees`, through `onPreflightSkipped` like any other such refusal; `"main"` is sent to every server. A non-admin naming any worktree, or an id the server lacks, gets the server's own 403 or 400. The session properties carry the main app's `git-sync-branch` in every worktree (`remote-sync-branch` on a server without `gitSyncSettingNames`, though a 66 patch release may carry either name), so git-sync reads the branch of the worktree the client works in from that worktree (`GET /api/ee/remote-sync/worktree/:id`) or, naming none, from the worktree the caller checked out (`GET /api/user/current`), and from the setting where either is the main app's own row (`is_default`), whose `branch` is empty whatever the setting says: `mb.gitSync.branch()`, `trackedBranch()` and `remote()` report it, and import, export and the export preflight assert it. `mb.worktree` lists, gets, creates and deletes worktrees and checks one out for the calling admin (`checkout({ worktree_id })`, `null` for the main app).
 
 ### Endpoints the client does not model
 
@@ -469,7 +469,7 @@ Every Metabase resource exports a full schema and a compact projection: `Card`/`
 `Collection`/`CollectionCompact`, `Dashboard`/`DashboardCompact`, `Database`/`DatabaseCompact`,
 `Document`, `Field`, `FieldValues`, `Glossary`, `Library`, `Measure`, `ModerationReview`, `Notification`,
 `ParameterValues`, `Pulse`, `SearchResult`, `Segment`, `Setting`, `Snippet`, `Table`, `Timeline`,
-`TimelineEvent`, `Transform`, `TransformRun`, `TransformRunSummary`, `TransformMemberRun`, `TransformJob`,
+`TimelineEvent`, `Transform`, `TransformRun`, `TransformRunSummary`, `TransformMemberRun`, `TransformIndex`, `TransformIndexRequest`, `TransformJob`,
 `TransformTag`, a data test's `DATA_TEST_SCHEMAS` (one per type) with `DataTestCompact`, `DataTestRun`, a test suite's `TestSuite` and `TestSuiteRunRecord`,
 `ReplacementRun`, `Revision`, `TableForeignKey`, `MetricDimension`,
 `CurrentUser`, `User`, `PermissionGroup`, `SavedPermissionGroup` (a created or renamed group, without the listing's `member_count`), `TaskRun`, `Workspace`, `WorkspaceDatabase`, `WorkspaceInstance`, `Worktree`, `CardQueryResult` with its `ResultColumn`, `EidTranslateResult`, `SetupResult`, `Session`, `Health`, `SyncTask`, `SyncDirtyItem`,
@@ -492,7 +492,7 @@ dependency graph's `DependencyFindingError`, the entity relationship diagram's `
 `ErdField`, the transform inspector's `TransformInspection` and `TransformLens`, a DAG run's
 `TransformDagRunResult` and `TransformDagTransform`, the Python runner's `PythonLibrary` and
 `PythonTestRunResult`, git-sync's
-`SyncExportPreflight`, a metadata copy's `MetadataSyncRequest`, `MetadataSyncAnswer`, `MetadataSyncApplied` and `MetadataSyncCounts`, and a data test's `DataTestTable`, `DataTestColumn`, `DataTestRow`, `DataTestInput`, `DataTestExpectation`, `DataTestRunResult`, `DataTestRunRefusal` (the refusal a run's stored `result` holds when it was refused after it started), `DataTestExpectationResult` and `DataTestResultColumn`.
+`SyncExportPreflight`, a metadata copy's `MetadataSyncRequest`, `MetadataSyncAnswer`, `MetadataSyncApplied` and `MetadataSyncCounts`, a transform index's `TransformIndexDefinition` and `TransformIndexColumn`, a transform's `TransformRequestableIndexes`, `TransformIndexMethod` and `TransformIndexMethodField`, and a data test's `DataTestTable`, `DataTestColumn`, `DataTestRow`, `DataTestInput`, `DataTestExpectation`, `DataTestRunResult`, `DataTestRunRefusal` (the refusal a run's stored `result` holds when it was refused after it started), `DataTestExpectationResult` and `DataTestResultColumn`.
 
 Request bodies (`<Resource>CreateInput`, `<Resource>UpdateInput`, and `MetricDefinition`, the expression
 over metric and measure leaves that `metric.query` and `metric.breakoutValues` run) and the domain vocabulary enums

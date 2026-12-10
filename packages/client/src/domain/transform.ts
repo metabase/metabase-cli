@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Features } from "../version/features";
+import { TransformRequestableIndexes } from "./transform-index";
 
 const TransformSourceType = z.enum(["native", "mbql", "python"]);
 
@@ -377,6 +378,9 @@ const TransformBase = z
     run_trigger: TransformRunTrigger.nullable().optional(),
     last_run: TransformLastRun.nullable().optional(),
     tag_ids: z.array(z.number().int()).optional(),
+    // Only the detail of a server managing indexes reports it, so its absence means the answer
+    // cannot say; `null` means the server offers no kind of index for the target.
+    requestable_indexes: TransformRequestableIndexes.nullable().optional(),
   })
   .loose();
 

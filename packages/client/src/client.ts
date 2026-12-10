@@ -50,6 +50,7 @@ import { taskResource } from "./resources/task";
 import { timelineEventResource } from "./resources/timeline-event";
 import { timelineResource } from "./resources/timeline";
 import { transformDagRunResource } from "./resources/transform-dag-run";
+import { transformIndexResource } from "./resources/transform-index";
 import { transformInspectorResource } from "./resources/transform-inspector";
 import { transformJobResource } from "./resources/transform-job";
 import { transformPythonResource } from "./resources/transform-python";
@@ -108,6 +109,7 @@ function surfaceOn(transport: Transport) {
     timelineEvent: timelineEventResource(transport),
     transform: transformResource(transport),
     transformDagRun: transformDagRunResource(transport),
+    transformIndex: transformIndexResource(transport),
     transformInspector: transformInspectorResource(transport),
     transformJob: transformJobResource(transport),
     transformPython: transformPythonResource(transport),

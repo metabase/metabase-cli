@@ -10,6 +10,7 @@ import {
   type FetchCapture,
   type FetchScript,
 } from "../testing/fetch-capture";
+import { redirectingServer } from "../testing/redirecting-server";
 import {
   discoverMetadata,
   exchangeCode,
@@ -116,6 +117,23 @@ describe("oauth HTTP boundary", () => {
   it("treats a 404 at the discovery path as no OAuth support", async () => {
     installFetch([new Response("Not found.", { status: 404 })]);
     expect(await tryDiscoverMetadata("https://mb.example.com", TEST_USER_AGENT)).toBeNull();
+  });
+
+  it("reports a redirect at the discovery path as an HTTP failure, not as no OAuth support", async () => {
+    installFetch([
+      new Response(null, {
+        status: 308,
+        headers: { location: "https://new.example.com/.well-known/oauth-authorization-server" },
+      }),
+    ]);
+    const error = await tryDiscoverMetadata("https://mb.example.com", TEST_USER_AGENT).catch(
+      (caught: unknown) => caught,
+    );
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.kind).toBe("redirect");
+    expect(error.message).toBe(
+      "Metabase answered GET /.well-known/oauth-authorization-server with a redirect (308) to https://new.example.com, which this client does not follow. If Metabase moved, use its new address.",
+    );
   });
 
   it("discoverMetadata names the required Metabase version when OAuth is unsupported", async () => {
@@ -308,5 +326,32 @@ describe("oauth HTTP boundary", () => {
     expect(stub.calls[0]?.body).toBe(
       new URLSearchParams({ token: "ref1", client_id: "client-1" }).toString(),
     );
+  });
+});
+
+describe("oauth redirects", () => {
+  it("follows no redirect from the token endpoint, and reports it as an HTTP failure", async () => {
+    const servers = await redirectingServer();
+    try {
+      const refresh = refreshTokens({
+        tokenEndpoint: `${servers.url}/oauth/token`,
+        userAgent: TEST_USER_AGENT,
+        refreshToken: "refresh-token",
+        clientId: "client",
+      });
+
+      const error = await refresh.then(
+        () => null,
+        (reason: unknown) => reason,
+      );
+      assert(error instanceof HttpError);
+      expect(error.kind).toBe("redirect");
+      expect(error.message).toBe(
+        `Metabase answered POST /oauth/token with a redirect (307) to ${servers.target}, which this client does not follow. If Metabase moved, use its new address.`,
+      );
+      expect(servers.targetRequests()).toBe(0);
+    } finally {
+      await servers.close();
+    }
   });
 });

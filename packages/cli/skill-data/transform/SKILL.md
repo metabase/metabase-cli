@@ -1,6 +1,6 @@
 ---
 name: transform
-description: Author and run Metabase transforms via `mb`; where `mb skills list` offers the `data-test-plan` and `data-test` skills, make sure a transform is right ("verify my transform", "is it right") with a data test from them rather than by rerunning its SQL. Covers body shape (native SQL or structured MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "list transform runs", "cancel a running transform", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-job …` / `mb transform-tag …`.
+description: Author and run Metabase transforms via `mb`; where `mb skills list` offers the `data-test-plan` and `data-test` skills, make sure a transform is right ("verify my transform", "is it right") with a data test from them rather than by rerunning its SQL. Covers body shape (SQL or MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, output-table indexes, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "list transform runs", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-index …` / `mb transform-job …` / `mb transform-tag …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transforms]
 ---
@@ -182,6 +182,18 @@ If you really must `create + delete` instead, do the `delete` **before** the fir
 <!-- requires: lintReport -->
 
 After a batch of transform changes, run `mb lint --profile <n> --json` (admin). It checks the instance's cards, transforms and segments and returns a report: `status` (`passed` or `failed`) and one entry of `results` per violation, each with its `ruleId`, the entity's `entity_id` (a key of `entities`) and a message. Fix each one and re-run until `status` is `passed`. A refused key, a timeout or a server error also exits 1 with no report, so read `status` rather than the exit code. It can take minutes after a large import, and gives up after 30 minutes.
+
+<!-- /requires -->
+
+<!-- requires: transformIndexes -->
+
+## Output table indexes
+
+```bash
+mb transform-index list --transform-id <id> --profile <name> --json
+```
+
+Lists the indexes the warehouse holds on the transform's output table, merged with the index requests Metabase manages for it. `metabase_managed` and `present_in_warehouse` tell which each entry is. A managed entry carries its `request`, whose `status` (`create-pending`, `update-pending`, `delete-pending`, `running`, `succeeded`, `failed`) says where the build stands; Metabase builds a requested index only when it next writes the output table, so a fresh request reads `present_in_warehouse: false` until the transform runs. When the warehouse cannot be read, the envelope's `warehouse_error` says why and `data` holds only the managed requests, each reported as absent.
 
 <!-- /requires -->
 

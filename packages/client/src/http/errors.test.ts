@@ -639,3 +639,39 @@ describe("chainRequestFailure", () => {
     expect(chained.fieldErrors).toEqual({ name: "value must be a non-blank string." });
   });
 });
+
+describe("HttpError for a redirect", () => {
+  it("names the origin a redirect to another server goes to", () => {
+    const error = buildHttpError({
+      status: 301,
+      method: "GET",
+      url: "https://old.example.com/api/user/current",
+      responseHeaders: new Headers({ location: "https://new.example.com/api/user/current?x=1" }),
+    });
+    expect(error.kind).toBe("redirect");
+    expect(error.message).toBe(
+      "Metabase answered GET /api/user/current with a redirect (301) to https://new.example.com, which this client does not follow. If Metabase moved, use its new address.",
+    );
+  });
+
+  it("says a redirect within the same server stays on it, rather than naming the address in use", () => {
+    const error = buildHttpError({
+      status: 302,
+      method: "GET",
+      url: "https://mb.example.com/api/user/current",
+      responseHeaders: new Headers({ location: "/auth/login?next=%2Fapi%2Fuser%2Fcurrent" }),
+    });
+    expect(error.kind).toBe("redirect");
+    expect(error.message).toBe(
+      "Metabase answered GET /api/user/current with a redirect (302) to another path on the same server, which this client does not follow. If Metabase moved, use its new address.",
+    );
+  });
+
+  it("does not read a 304, which fetch never follows, as a redirect", () => {
+    expect(buildHttpError({ status: 304 }).kind).toBe("generic");
+  });
+
+  it("does not read a 300, which fetch never follows, as a redirect", () => {
+    expect(buildHttpError({ status: 300 }).kind).toBe("generic");
+  });
+});
