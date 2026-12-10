@@ -707,10 +707,10 @@
   background: color-mix(in srgb, var(--app-primary) 85%, var(--app-surface));
 }
 
-/* A decision's own tone on a quiet button: Approve reads positive, Reject negative, before the label. */
+/* A decision's own tone on a quiet button, in its label only: Approve reads positive, Reject
+   negative, and a column of them stays quiet. */
 .button[data-tone]:not([data-variant="primary"]) {
   color: var(--tone);
-  border-color: color-mix(in srgb, var(--tone) 45%, var(--app-border));
 }
 
 .button:active {
@@ -939,6 +939,7 @@
 @media (min-width: 960px) {
   .panelGridLead {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-rows: repeat(var(--beside), auto) 1fr;
     align-items: start;
   }
 

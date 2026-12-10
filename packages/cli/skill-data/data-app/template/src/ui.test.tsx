@@ -293,7 +293,7 @@ describe("PanelGrid", () => {
         <Panel title="In and decided">chart</Panel>
       </PanelGrid>,
     );
-    expect(container.firstElementChild).toHaveStyle({ "--lead-rows": "span 2" });
+    expect(container.firstElementChild).toHaveStyle({ "--lead-rows": "span 3", "--beside": "2" });
   });
 });
 

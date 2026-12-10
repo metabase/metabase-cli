@@ -785,7 +785,7 @@ function ChartMark() {
   );
 }
 
-type LeadStyle = CSSProperties & Record<"--lead-rows", string>;
+type LeadStyle = CSSProperties & Record<"--lead-rows" | "--beside", string>;
 
 interface PanelGridProps {
   // The first panel leads: it takes two thirds of the width, and the others stack beside it, such
@@ -800,7 +800,9 @@ export function PanelGrid({ lead = false, children }: PanelGridProps) {
     return <div className={styles.panelGrid}>{children}</div>;
   }
   const beside = Math.max(Children.count(children) - 1, 1);
-  const style: LeadStyle = { "--lead-rows": `span ${beside}` };
+  // One more row than the panels beside it, which takes what the lead's height leaves, so they sit
+  // at their own heights rather than spread down its side.
+  const style: LeadStyle = { "--lead-rows": `span ${beside + 1}`, "--beside": String(beside) };
   return (
     <div className={cx(styles.panelGrid, styles.panelGridLead)} style={style}>
       {children}
