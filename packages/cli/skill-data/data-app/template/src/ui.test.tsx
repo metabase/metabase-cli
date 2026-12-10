@@ -123,6 +123,19 @@ describe("Stat", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it("marks a tile that switches a chart, and not one that filters a list", () => {
+    render(
+      <StatStrip label="Pick the requests the queue shows">
+        <Stat label="Net revenue" value="$167,393" selected onSelect={() => undefined} />
+        <Stat label="Pending" value={72} drives="filter" onSelect={() => undefined} />
+      </StatStrip>,
+    );
+    const marks = ["Net revenue $167,393", "Pending 72"].map(
+      (name) => screen.getByRole("button", { name }).querySelectorAll("svg").length,
+    );
+    expect(marks).toEqual([1, 0]);
+  });
+
   it("keeps a switch tile with no figure in its place, saying so", () => {
     render(
       <Stat
@@ -350,6 +363,29 @@ describe("Drawer", () => {
       screen.getByRole("dialog", { name: "Downtown" }).textContent,
       onClose.mock.calls.length,
     ]).toEqual([null, "DowntownCloseDetail", 1]);
+  });
+
+  it("keeps Tab inside while open, and gives focus back to its opener on close", async () => {
+    function Opener() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open Downtown
+          </button>
+          <Drawer title="Downtown" open={open} onClose={() => setOpen(false)}>
+            <button type="button">Approve</button>
+          </Drawer>
+        </>
+      );
+    }
+    render(<Opener />);
+    await userEvent.click(screen.getByRole("button", { name: "Open Downtown" }));
+    await userEvent.tab();
+    await userEvent.tab();
+    const cycled = document.activeElement?.textContent;
+    await userEvent.keyboard("{Escape}");
+    expect([cycled, document.activeElement?.textContent]).toEqual(["Close", "Open Downtown"]);
   });
 });
 

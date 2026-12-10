@@ -16,6 +16,7 @@ import {
   cloneElement,
   createContext,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -27,6 +28,7 @@ import type {
   CSSProperties,
   ComponentPropsWithoutRef,
   FormEvent,
+  KeyboardEvent,
   ReactElement,
   ReactNode,
 } from "react";
@@ -210,6 +212,9 @@ interface StatProps {
   // `StatStrip` a `label` naming what the pick drives, and the chart's `ChartFrame` `shows`.
   onSelect?: () => void;
   selected?: boolean;
+  // What the pick drives: a chart's measure, marked with a small line, or a list's filter, such as
+  // a queue's status, unmarked.
+  drives?: "chart" | "filter";
   // What a switch tile says when its query returns no figure, such as "No orders in April 2026":
   // the tile keeps its place, since the row is a control.
   missing?: string;
@@ -224,6 +229,7 @@ export function Stat({
   tone = "neutral",
   onSelect,
   selected = false,
+  drives = "chart",
   missing = "No data",
 }: StatProps) {
   if (onSelect !== undefined) {
@@ -236,7 +242,7 @@ export function Stat({
       >
         <span className={styles.statLabel}>
           {label}
-          <ChartMark />
+          {drives === "chart" && <ChartMark />}
         </span>{" "}
         {/* The space keeps the label and the value apart in the button's name; a flex column
             drops it on screen. */}
@@ -1228,8 +1234,40 @@ interface DrawerProps {
 
 // A row's detail, over the page's right edge, opened from a table row and closed with its button or
 // Escape. It renders inside the app's root, never a portal.
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// Tab and Shift+Tab cycle inside the drawer instead of reaching the page behind its scrim.
+function keepFocusIn(container: HTMLElement, event: KeyboardEvent<HTMLElement>) {
+  const focusable = [...container.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (first === undefined || last === undefined) {
+    return;
+  }
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 export function Drawer({ title, open, onClose, children }: DrawerProps) {
   const titleId = useId();
+  // Focus goes back to what opened the drawer, such as a row's Open button, when it closes.
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus();
+      }
+    };
+  }, [open]);
   if (!open) {
     return null;
   }
@@ -1244,6 +1282,8 @@ export function Drawer({ title, open, onClose, children }: DrawerProps) {
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             onClose();
+          } else if (event.key === "Tab") {
+            keepFocusIn(event.currentTarget, event);
           }
         }}
       >

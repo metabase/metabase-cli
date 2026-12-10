@@ -32,6 +32,14 @@ describe("writeRoute", () => {
     expect(writeRoute(ROUTE, route)).toBe("/2026-03/orders/highest");
     expect(readRoute(ROUTE, writeRoute(ROUTE, route))).toEqual(route);
   });
+
+  it("leaves out trailing segments at their fallback, keeping one a later segment needs", () => {
+    expect([
+      writeRoute(ROUTE, { month: "latest", measure: "net-revenue", end: "lowest" }),
+      writeRoute(ROUTE, { month: "2026-03", measure: "net-revenue", end: "lowest" }),
+      writeRoute(ROUTE, { month: "latest", measure: "net-revenue", end: "highest" }),
+    ]).toEqual(["/", "/2026-03", "/latest/net-revenue/highest"]);
+  });
 });
 
 describe("oneOf", () => {

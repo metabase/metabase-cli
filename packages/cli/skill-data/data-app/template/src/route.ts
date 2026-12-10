@@ -56,11 +56,22 @@ export function readRoute<S extends RouteSpec>(spec: S, pathname: string): Route
   return route;
 }
 
+// Trailing segments at their fallback are left out, as `readRoute` fills them back in: the first
+// page reads `/`, not `/all/queue`.
 export function writeRoute<S extends RouteSpec>(spec: S, route: RouteOf<S>): string {
   const values: Record<string, string> = route;
-  return `/${Object.keys(spec)
-    .map((name) => values[name])
-    .join("/")}`;
+  const segments = Object.entries(spec).map(([name, segment]) => ({
+    value: values[name],
+    fallback: segment.fallback,
+  }));
+  for (
+    let last = segments[segments.length - 1];
+    last !== undefined && last.value === last.fallback;
+  ) {
+    segments.pop();
+    last = segments[segments.length - 1];
+  }
+  return `/${segments.map(({ value }) => value).join("/")}`;
 }
 
 function isRoute<S extends RouteSpec>(spec: S, value: Record<string, string>): value is RouteOf<S> {

@@ -53,6 +53,7 @@ A table whose rows carry their own decisions, under a KPI strip and two charts. 
 
 - The first rows are the ones that matter most, and each shows why it is in the queue.
 - A decision runs an action and the row leaves the queue or changes status; nothing changes only in local state.
+- After a decision, a status line (`role="status"`) says what was decided, in words ("Approved 40 kg of tapioca pearls for Downtown"), with an Undo that runs the action back, the row's earlier status for an update; and the rows decided this session stay one click away (a `Segmented` "Pending / Decided"), so a wrong click is put right in the app.
 - The table shows 10 rows a page with its count; rows that share a name say what tells them apart.
 - The facts that decide a row are in the row: a request to reorder shows how short the store is, not only what it asked for.
 - At 390px each row of the `ActionTable` stacks, with its decisions full width under it, and nothing overflows the page.
