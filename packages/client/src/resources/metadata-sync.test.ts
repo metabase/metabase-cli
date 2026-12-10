@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { inspect } from "node:util";
+
+import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
+import { ConfigError, ResponseShapeError } from "../errors";
 import type { ClientCredentials } from "../http/transport";
 import { PROBE_PATH } from "../version/probe";
 import {
@@ -8,6 +11,7 @@ import {
   jsonResponse,
   probeResponse,
   TEST_USER_AGENT,
+  thrownBy,
 } from "../testing/fetch-capture";
 import { createServerProfile } from "../version/profile";
 
@@ -76,6 +80,12 @@ const ANSWER = {
   more: true,
 };
 
+// Field values past 2^53, which no JavaScript number holds, and a key a newer sender added.
+const ANSWER_TEXT =
+  '{"format_version":2,"database":"warehouse","engine":"postgres","receiver_database_id":3,"newer_key":1,' +
+  '"batches":[{"type":"stats","tables":[{"name":"customers","field_values":[[9007199254740993],[1E400]]}]}],' +
+  '"more":false}';
+
 const COUNTS = {
   values_dropped: 0,
   tables_skipped: 0,
@@ -104,6 +114,10 @@ function clientOver(responses: Array<Response>) {
     fetchImpl: capture.fetch,
   });
   return { mb, capture };
+}
+
+function jsonTextResponse(text: string): Response {
+  return new Response(text, { headers: { "content-type": "application/json" } });
 }
 
 describe("metadata-sync resource wire requests", () => {
@@ -142,8 +156,19 @@ describe("metadata-sync resource wire requests", () => {
     expect(capture.calls).toEqual([PROBE_CALL]);
   });
 
+  it("keeps the keys of the receiver's request that the schema does not name", async () => {
+    const built = {
+      ...REQUEST,
+      receiver_instance_id: "8f0d3c52-5f0e-4f43-9c57-0a5f6a1c2b11",
+      schema_filters: { type: "inclusion", patterns: "public" },
+    };
+    const { mb } = clientOver([probeResponse(SERVER), jsonResponse(built)]);
+
+    expect(await mb.metadataSync.request({ database_id: 3 })).toEqual(built);
+  });
+
   it("sends a request on to changes with the keys a newer receiver added", async () => {
-    const { mb, capture } = clientOver([jsonResponse(ANSWER)]);
+    const { mb, capture } = clientOver([jsonTextResponse(ANSWER_TEXT)]);
     const request = { ...REQUEST, schema_filters: { type: "inclusion", patterns: "public" } };
 
     const answer = await mb.metadataSync.changes(request);
@@ -156,23 +181,67 @@ describe("metadata-sync resource wire requests", () => {
         body: JSON.stringify(request),
       },
     ]);
-    expect(answer).toEqual(ANSWER);
+    expect(answer).toEqual({ text: ANSWER_TEXT });
+  });
+
+  it("rejects an answer without more", async () => {
+    const { more: _more, ...answer } = ANSWER;
+    const { mb } = clientOver([jsonResponse(answer), probeResponse(SERVER)]);
+
+    const error = await thrownBy(() => mb.metadataSync.changes(REQUEST));
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.message).toContain(
+      "\n  more: Invalid input: expected boolean, received undefined",
+    );
+  });
+
+  it("keeps the values of an answer that is not valid JSON out of the error", async () => {
+    const text = '{"batches":[["SSN 123-45-6789",oops]]}';
+    const { mb } = clientOver([jsonTextResponse(text)]);
+
+    const error = await thrownBy(() => mb.metadataSync.changes(REQUEST));
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      `https://mb.example.com/metabase/api/warehouse/metadata/changes: invalid JSON in a response of ${text.length} characters`,
+    );
+    expect(inspect(error)).not.toContain("45-6789");
   });
 
   it("posts the answer to apply as it came and reads whether to ask again", async () => {
     const applied = { more: true, progress: false, counts: COUNTS };
     const { mb, capture } = clientOver([jsonResponse(applied)]);
 
-    const result = await mb.metadataSync.apply({ database_id: 3, response: ANSWER });
+    const result = await mb.metadataSync.apply({
+      database_id: 3,
+      response: { text: ANSWER_TEXT },
+    });
 
     expect(capture.calls).toEqual([
       {
         url: "https://mb.example.com/metabase/api/warehouse/metadata/apply",
         method: "POST",
         headers: JSON_REQUEST_HEADERS,
-        body: JSON.stringify({ database_id: 3, response: ANSWER }),
+        body: `{"database_id":3,"response":${ANSWER_TEXT}}`,
       },
     ]);
     expect(result).toEqual(applied);
+  });
+
+  it.each([
+    { missing: "more", body: { progress: true, counts: COUNTS } },
+    { missing: "progress", body: { more: true, counts: COUNTS } },
+  ])("rejects an apply result without $missing", async ({ missing, body }) => {
+    const { mb } = clientOver([jsonResponse(body), probeResponse(SERVER)]);
+
+    const error = await thrownBy(() =>
+      mb.metadataSync.apply({ database_id: 3, response: { text: ANSWER_TEXT } }),
+    );
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.message).toContain(
+      `\n  ${missing}: Invalid input: expected boolean, received undefined`,
+    );
   });
 });

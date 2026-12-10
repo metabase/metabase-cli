@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-// What the receiver asks the sender for. `known` describes the metadata the receiver has, in hashes
-// only the two servers read. Open, so a newer receiver's keys reach the sender.
+// What the receiver asks the sender for. `known` describes the metadata the receiver has, as hashes
+// and the names of some Tables, in a form only the two servers read. Open, so a newer receiver's
+// keys reach the sender.
 export const MetadataSyncRequest = z
   .object({
     database: z.string(),
@@ -20,9 +21,9 @@ export const MetadataSyncRequestInput = z
   .strict();
 export type MetadataSyncRequestInput = z.infer<typeof MetadataSyncRequestInput>;
 
-// What differs between the two, or the next part of it while `more`. Open all the way down, since the receiver reads each entry itself and a
-// newer sender's keys must reach it unchanged.
-export const MetadataSyncAnswer = z
+// What the sender's answer holds: the next part of what it has and the receiver lacks or has
+// differently. Open all the way down, since the receiver reads each entry itself.
+export const MetadataSyncAnswerBody = z
   .object({
     format_version: z.number().int(),
     database: z.string(),
@@ -32,6 +33,15 @@ export const MetadataSyncAnswer = z
     more: z.boolean(),
   })
   .loose();
+export type MetadataSyncAnswerBody = z.infer<typeof MetadataSyncAnswerBody>;
+
+// The sender's answer as the JSON text it arrived in. It holds field values, and parsing would round
+// an integer above 2^53.
+export const MetadataSyncAnswer = z
+  .object({
+    text: z.string(),
+  })
+  .strict();
 export type MetadataSyncAnswer = z.infer<typeof MetadataSyncAnswer>;
 
 export const MetadataSyncApplyInput = z
@@ -67,8 +77,8 @@ export const MetadataSyncCounts = z
   .loose();
 export type MetadataSyncCounts = z.infer<typeof MetadataSyncCounts>;
 
-// `progress` says whether the answer changed what the next request is built from, so `more` without
-// it means the next answer would be the same one.
+// `progress` says whether this apply changed what the next request is built from. `more` without it
+// means the next answer would be the same one, unless this answer had been applied before.
 export const MetadataSyncApplied = z
   .object({
     more: z.boolean(),

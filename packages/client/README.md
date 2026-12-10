@@ -260,7 +260,7 @@ The client registers no signal handler and reads no process state, so cancellati
 `AbortSignal` the host owns. Three places take one and they compose: `ClientOptions.signal` cancels
 every request a client makes, `RequestOptions.signal` cancels a single request, and
 `PollOptions.signal` stops a wait loop. `OAuthLoginInput.signal` cancels a login, which runs before there is a client (see Auth). Each is folded together with the request timeout, so whichever
-fires first ends the work. A method's first call may also wait on the client's one shared server probe; the method's `signal` ends that caller's wait, while the probe itself belongs to the client and is cancelled only by `ClientOptions.signal`, so a later call still finds it settled.
+fires first ends the work. A method's first call may also wait on the client's one shared server probe; the method's `signal` ends that caller's wait, while the probe itself belongs to the client and is cancelled only by `ClientOptions.signal`, so a later call still finds it settled. The probe has a limit of 10 seconds of its own, which the method's `timeoutMs` does not change, and `ClientOptions.trustedServer` avoids it where a method checks the server before it sends its request.
 
 ```ts
 import { createClient, isTransformRunTerminal, pollUntil } from "@metabase/client";
@@ -289,7 +289,7 @@ cancellation is never reported back as a polling `TimeoutError`.
 
 ### Servers of different versions
 
-The client supports a window of Metabase majors, `KNOWN_RANGE`, and resolves a `ServerProfile` for the server it talks to — from `/api/session/properties` on the first call that needs it, or from a profile the host cached earlier and passes as `ClientOptions.server`. Every resource method declares the features it needs. The server decides whether a request is allowed; when it refuses one for lacking a feature, the client reads a profile it probed itself and throws a `CapabilityError` naming the feature, so a profile cached before an upgrade or a license change never refuses what the server would serve.
+The client supports a window of Metabase majors, `KNOWN_RANGE`, and resolves a `ServerProfile` for the server it talks to — from `/api/session/properties` on the first call that needs it, or from a profile the host cached earlier and passes as `ClientOptions.server`. Every resource method declares the features it needs. The server decides whether a request is allowed; when it refuses one for lacking a feature, the client reads a profile it probed itself and throws a `CapabilityError` naming the feature, so a profile cached before an upgrade or a license change never refuses what the server would serve. One refusal stays an `HttpError`: `metadataSync.apply` on Metabase 66, which answers 422 with the `errorCode` `metadata-sync-format-version-differs`.
 
 ```ts
 import { CapabilityError, createClient } from "@metabase/client";
@@ -383,11 +383,12 @@ interface, so it tracks the factory instead of freezing it.
 
 `createTransport(credentials, options)` returns the `Transport` underneath, with the same three
 methods: `requestParsed(schema, path, opts)` (the only typed-JSON path), `requestRaw`, and
-`requestStream`. The caller supplies its own `userAgent`; the client never invents a wire identity.
+`requestStream`, and a fourth, `requestJsonText(schema, path, opts)`, which answers the body as the text it
+arrived in once the schema accepts it. The caller supplies its own `userAgent`; the client never invents a wire identity.
 Retries are idempotency-aware — GET/HEAD/OPTIONS retry on retryable status codes, other methods only
 on network and timeout failures, and `RequestOptions.idempotent` overrides either default.
 
-`TransportRequestOptions` is the whole wire request the three methods accept. `RequestOptions` is the
+`TransportRequestOptions` is the whole wire request these methods accept. `RequestOptions` is the
 `{ signal, timeoutMs, retries, idempotent }` subset a caller hands to a higher-level method, leaving
 `method`, `query`, `body` and `expectContentType` to that method. `ClientOptions.getServerTag` (a
 `ServerTagResolver`) lets the host name the Metabase version a `ResponseShapeError` reports; the error's `serverSkew` is the profile's `skew`, and a `newer-than-known` server is named as newer than the client supports in the message's lead line.
