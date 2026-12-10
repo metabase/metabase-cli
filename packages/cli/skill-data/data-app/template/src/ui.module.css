@@ -12,6 +12,8 @@
   --focus-ring: 0 0 0 2px var(--app-surface), 0 0 0 4px var(--app-accent);
   /* The page's left and right margin, the top bar's included, so the brand lines up with the cards. */
   --page-gutter: 40px;
+  /* Between one section and the next: about three times the gap between panels inside one. */
+  --section-gap: 48px;
 
   display: flex;
   flex-direction: column;
@@ -282,6 +284,144 @@
   color: var(--tone);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+
+/* Switch tiles: a row of tiles that picks what a panel draws. A mark like a radio's says it's a
+   choice on every device; the picked tile takes a tint and an inset accent ring, kept apart from
+   the focus ring. */
+
+.statGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.statCaption {
+  margin: 0;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.statSwitch {
+  width: 100%;
+  border: none;
+  color: var(--app-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.statSwitch .statLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.statMark {
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--app-border-strong);
+  border-radius: 50%;
+  background: var(--app-surface);
+}
+
+.statSwitch:hover {
+  background: var(--app-surface-hover);
+}
+
+.statSwitch[aria-pressed="true"] {
+  background: var(--app-accent-subtle);
+  box-shadow:
+    inset 0 0 0 1.5px var(--app-accent),
+    var(--shadow-card);
+}
+
+.statSwitch[aria-pressed="true"] .statMark {
+  border-color: var(--app-accent);
+  background: radial-gradient(circle, var(--app-accent) 0 3.5px, var(--app-surface) 4px);
+}
+
+.statSwitch:focus-visible {
+  outline: 2px solid var(--app-text);
+  outline-offset: 2px;
+}
+
+.statMissing {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  color: var(--app-text-secondary);
+}
+
+/* A period picked one at a time, and the window it steps through */
+
+.periodStepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.periodControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.periodStep,
+.periodSelect {
+  box-sizing: border-box;
+  min-height: 36px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.periodStep {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.periodSelect {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.periodStep:hover:not(:disabled),
+.periodSelect:hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-hover);
+}
+
+.periodStep:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.periodStep:focus-visible,
+.periodSelect:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 /* A list, and the record it opens */
@@ -798,6 +938,56 @@
   box-shadow: var(--shadow-card);
 }
 
+/* Sections: panels about one subject under its heading, three times as far from the next section
+   as the panels inside one are from each other. */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  /* The page's own gap between regions, topped up to the section gap. */
+  margin-top: calc(var(--section-gap) - 24px);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* A failure every panel shares, said once under the page header */
+
+.pageNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-panel);
+  background: var(--app-surface-subtle);
+  color: var(--app-text);
+}
+
+.questionError {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
 .panelHeader {
   display: flex;
   flex-wrap: wrap;
@@ -1130,7 +1320,10 @@
   .navItem,
   .listRow,
   .leadRow,
-  .button {
+  .button,
+  .statSwitch,
+  .periodStep,
+  .periodSelect {
     transition: none;
   }
 }
@@ -1455,6 +1648,7 @@ button.leadRow:hover {
 @media (max-width: 720px) {
   .shell[data-layout] {
     --page-gutter: 20px;
+    --section-gap: 36px;
     flex-direction: column;
   }
 

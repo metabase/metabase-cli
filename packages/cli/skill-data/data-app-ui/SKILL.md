@@ -117,16 +117,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 | `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                          |
 | `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus.          |
 
-**Error state.** A question that can't load shows Metabase's neutral error. To match the app, add an `errorComponent` to `providerProps` — it replaces the error of every SDK component, so keep the wording generic, render its `message` (a `ReactNode`) as it is, and use no data hooks in it:
-
-```tsx
-import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
-
-export function AppError({ message }: SdkErrorComponentProps) {
-  return <div style={{ padding: 16, color: "var(--app-text-secondary)" }}>{message}</div>;
-}
-// src/index.tsx: providerProps: { theme, errorComponent: AppError }
-```
+**Error state.** A question that can't load shows `AppError` from `src/ui.tsx`, which the template's `src/index.tsx` passes as `providerProps.errorComponent`: it stands in for every SDK component's error, "Question not found" included, so its wording stays generic, it renders its `message` as it is, and it uses no data hooks.
 
 ## SDK components
 
@@ -146,6 +137,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - **Still yes when the app would compute the values** from a query's rows (a rate, a share, a net amount): a question draws only what it returns, so get them as a column or a metric in the Library (`data-app-data`) and draw that question.
 - **No:** Metabase can't draw it, or its version would change how a reader understands the data: scorecards, timelines, calendar grids, one visual no single question returns, values only the app can compute (they depend on the viewer's choices in a way no column carries), or a widget the user asked to have drawn without Metabase. A request that the app look like a design, a brand or another app is not that request. Draw it from `useMetabaseQuery` rows, with SVG or a chart library the app already has.
 - A table must be a `StaticQuestion` with `visualization: "table"` when there is no row button and no cell Metabase's table can't draw. Only rows that carry buttons, or cells that draw a part of your own, make it an `ActionTable` from `useMetabaseQuery` rows.
+  - `"table.columns": tableColumns(shown, hidden)` (`src/charts.ts`) shows some of a question's columns; on a phone (`useNarrow()`) move one it can do without to `hidden` rather than scroll. A ranked list of entities starts from the entity's own table, so one with no rows can appear.
   - Metabase's table draws a plain bar per row (`column_settings: { '["name","waiting"]': { show_mini_bar: true } }`) and tints a cell by a rule (`table.column_formatting`). Its names come from a join in the query, never an id the app maps in React.
   - An `ActionTable` earns its place with row decisions (`actions`, `bulkActions`, a `Drawer` through `onOpen`) or a cell part: an `InlineBar` with a `marker`, a `Sparkline`, a toned `Pill` or `StatusDot`, a `Delta`, an `Avatar` or `Swatch`. `npm run check:design` fails one with neither.
 - A table the user picks a row from, to drive another panel, is drawn from `useMetabaseQuery` rows with a button per row: an SDK question reports no row click.

@@ -10,7 +10,18 @@
 // The frame stays quiet and the content carries the color: `Pill` and `StatusDot` take a tone
 // (`toneFor` in src/tones.ts), `Delta` colors a change by direction, `Avatar` and `Swatch` give
 // each entity its hue, and `Sparkline` tints a trend.
-import { Children, cloneElement, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  Children,
+  cloneElement,
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
 import type {
   CSSProperties,
   ComponentPropsWithoutRef,
@@ -19,7 +30,8 @@ import type {
   ReactNode,
 } from "react";
 
-import { MISSING, formatNumber, formatSigned } from "./format";
+import { MISSING, formatBucket, formatNumber, formatSigned, formatSpan } from "./format";
+import type { PeriodUnit } from "./periods";
 import { changeTone, identityColor } from "./tones";
 import type { Tone } from "./tones";
 import styles from "./ui.module.css";
@@ -30,6 +42,8 @@ const DEFAULT_LEAD_LIMIT = 8;
 const DEFAULT_LANE_LIMIT = 12;
 const SPARKLINE_HEIGHT = 48;
 const SPARKLINE_PAD = 3;
+// The stylesheet's phone breakpoint, where panels stack.
+const NARROW_QUERY = "(max-width: 720px)";
 
 function cx(...names: (string | false | undefined)[]): string {
   return names.filter(Boolean).join(" ");
@@ -129,13 +143,28 @@ export function PageHeader({ title, summary, actions }: PageHeaderProps) {
 interface StatStripProps {
   // "tiles": filled tiles; "split": one panel split by hairlines.
   variant?: "tiles" | "split";
+  // For a row of switch tiles, what the pick drives, shown above them and naming the group:
+  // "Pick the measure the chart below draws".
+  label?: string;
   children: ReactNode;
 }
 
-export function StatStrip({ variant = "tiles", children }: StatStripProps) {
-  return (
+export function StatStrip({ variant = "tiles", label, children }: StatStripProps) {
+  const labelId = useId();
+  const strip = (
     <div className={styles.statStrip} data-variant={variant}>
       {children}
+    </div>
+  );
+  if (label === undefined) {
+    return strip;
+  }
+  return (
+    <div className={styles.statGroup} role="group" aria-labelledby={labelId}>
+      <p id={labelId} className={styles.statCaption}>
+        {label}
+      </p>
+      {strip}
     </div>
   );
 }
@@ -151,17 +180,72 @@ function isZeroOrMissing(value: ReactNode): boolean {
   return value === null || value === undefined;
 }
 
+// A value a query didn't return, as opposed to a 0 it did.
+function isMissing(value: ReactNode): boolean {
+  if (typeof value === "number") {
+    return !Number.isFinite(value);
+  }
+  if (typeof value === "string") {
+    return value.trim() === MISSING;
+  }
+  return value === null || value === undefined;
+}
+
 interface StatProps {
   label: string;
+  // The figure, or a `<Skeleton height={34} width={96} />` while it loads.
   value: ReactNode;
   // A `<Delta>`, or a line from the data with a `tone` when it is a status ("2 below health 60").
   note?: ReactNode;
   tone?: Tone;
+  // A switch tile: it picks what another panel draws, such as the measure of the trend under the
+  // row, and renders as a pressed or unpressed button. Give every tile in the row `onSelect`, and
+  // the `StatStrip` a `label` naming what the pick drives.
+  onSelect?: () => void;
+  selected?: boolean;
+  // What a switch tile says when its query returns no figure, such as "No orders in April 2026":
+  // the tile keeps its place, since the row is a control.
+  missing?: string;
 }
 
-// A zero or missing value renders nothing: say it in the page's summary ("Nothing is out of
-// stock") instead of a tile.
-export function Stat({ label, value, note, tone = "neutral" }: StatProps) {
+// A status tile with a zero or missing value renders nothing: say it in the page's summary
+// ("Nothing is out of stock") instead of a tile. A switch tile always renders.
+export function Stat({
+  label,
+  value,
+  note,
+  tone = "neutral",
+  onSelect,
+  selected = false,
+  missing = "No data",
+}: StatProps) {
+  if (onSelect !== undefined) {
+    return (
+      <button
+        type="button"
+        className={cx(styles.stat, styles.statSwitch)}
+        aria-pressed={selected}
+        onClick={onSelect}
+      >
+        <span className={styles.statLabel}>
+          {label}
+          <span className={styles.statMark} aria-hidden="true" />
+        </span>{" "}
+        {/* The space keeps the label and the value apart in the button's name; a flex column
+            drops it on screen. */}
+        {isMissing(value) ? (
+          <span className={styles.statMissing}>{missing}</span>
+        ) : (
+          <span className={styles.statValue}>{value}</span>
+        )}
+        {note && (
+          <span className={styles.statNote} data-tone={tone}>
+            {note}
+          </span>
+        )}
+      </button>
+    );
+  }
   if (isZeroOrMissing(value)) {
     return null;
   }
@@ -633,21 +717,185 @@ export function PanelGrid({ children }: PanelGridProps) {
   return <div className={styles.panelGrid}>{children}</div>;
 }
 
-interface PanelProps {
+// A panel's heading level: an h2 on the page, an h3 inside a `Section`.
+const SectionDepth = createContext(false);
+
+interface SectionProps {
+  // The subject the panels share ("Stores", "What sold"), never a chart type ("Charts").
   title: string;
   meta?: ReactNode;
   children: ReactNode;
 }
 
-export function Panel({ title, meta, children }: PanelProps) {
+// Panels about one subject under its heading. Sections sit three times as far apart as the panels
+// inside one, so the gaps group the page before the headings name it.
+export function Section({ title, meta, children }: SectionProps) {
+  const titleId = useId();
   return (
-    <section className={styles.panel} aria-label={title}>
-      <div className={styles.panelHeader}>
-        <h2 className={styles.cardTitle}>{title}</h2>
+    <section className={styles.section} aria-labelledby={titleId}>
+      <div className={styles.sectionHeader}>
+        <h2 id={titleId} className={styles.sectionTitle}>
+          {title}
+        </h2>
         {meta && <span className={styles.muted}>{meta}</span>}
       </div>
+      <SectionDepth.Provider value={true}>{children}</SectionDepth.Provider>
+    </section>
+  );
+}
+
+interface PanelProps {
+  title: string;
+  // Where the reader is: the picked value ("April 2026: $167,393"), how to read the chart ("One
+  // dot per store"), or that it ignores the page's period ("All months"). Never a definition.
+  meta?: ReactNode;
+  // The chart's values in words, for a screen reader: "Net revenue by month: March 2026, $177,307;
+  // April 2026, $167,393." Build it from rows the page already reads, such as the KPI question's;
+  // a `useMetabaseQuery` of its own sends the chart's request a second time.
+  description?: string;
+  children: ReactNode;
+}
+
+export function Panel({ title, meta, description, children }: PanelProps) {
+  const inSection = useContext(SectionDepth);
+  const descriptionId = useId();
+  const Heading = inSection ? "h3" : "h2";
+  return (
+    <section
+      className={styles.panel}
+      aria-label={title}
+      aria-describedby={description === undefined ? undefined : descriptionId}
+    >
+      <div className={styles.panelHeader}>
+        <Heading className={styles.cardTitle}>{title}</Heading>
+        {meta && <span className={styles.muted}>{meta}</span>}
+      </div>
+      {description !== undefined && (
+        <p id={descriptionId} className={styles.visuallyHidden}>
+          {description}
+        </p>
+      )}
       {children}
     </section>
+  );
+}
+
+// What a Metabase question shows in place of Metabase's own error, "Question not found" among
+// them, in the app's type and colors: `providerProps.errorComponent` in src/index.tsx. It stands
+// in for every question, so it keeps to the message it is given.
+export function AppError({ message }: SdkErrorComponentProps) {
+  return (
+    <div className={styles.questionError} role="alert">
+      <p className={styles.emptyTitle}>This chart couldn't load</p>
+      <p className={styles.muted}>{message}</p>
+    </div>
+  );
+}
+
+interface PageNoticeProps {
+  // What failed or is missing, said once: "The monthly figures didn't load."
+  children: ReactNode;
+  // The failed query's `refetch`, behind "Try again". Leave it out for data that isn't there yet.
+  onRetry?: () => void;
+}
+
+// One query every panel depends on, such as the period list, failed or came back empty: say it
+// once under the page header and draw none of the panels, never a skeleton in each.
+export function PageNotice({ children, onRetry }: PageNoticeProps) {
+  return (
+    <div className={styles.pageNotice} role={onRetry ? "alert" : "status"}>
+      <span>{children}</span>
+      {onRetry && <Button onClick={onRetry}>Try again</Button>}
+    </div>
+  );
+}
+
+function subscribeNarrow(onChange: () => void): () => void {
+  const query = window.matchMedia(NARROW_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+// True at a phone's width, where panels stack: drop a column a phone doesn't need from a
+// Metabase table (`tableColumns` in src/charts.ts) rather than scroll it.
+export function useNarrow(): boolean {
+  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches);
+}
+
+interface ChevronProps {
+  points: string;
+}
+
+function Chevron({ points }: ChevronProps) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.75" />
+    </svg>
+  );
+}
+
+interface PeriodStepperProps {
+  unit: PeriodUnit;
+  // Every whole bucket the data covers, oldest first: `bucketsIn(completeWindow({ firstDate,
+  // lastDate, unit, count: "all" }), unit)`, its dates from a min and max question.
+  buckets: readonly string[];
+  // The picked bucket, the last one by default.
+  value: string;
+  onChange: (bucket: string) => void;
+}
+
+// One period at a time: a step back, a list of every whole period, a step on, and the window the
+// data covers under them, so a partial last period never reads as a collapse.
+export function PeriodStepper({ unit, buckets, value, onChange }: PeriodStepperProps) {
+  const index = buckets.indexOf(value);
+  const previous = index > 0 ? buckets[index - 1] : undefined;
+  const next = index >= 0 && index < buckets.length - 1 ? buckets[index + 1] : undefined;
+  const first = buckets[0];
+  const last = buckets[buckets.length - 1];
+  return (
+    <div className={styles.periodStepper}>
+      <div className={styles.periodControls} role="group" aria-label={`Pick a ${unit}`}>
+        <button
+          type="button"
+          className={styles.periodStep}
+          disabled={previous === undefined}
+          aria-label={
+            previous === undefined
+              ? `No earlier ${unit}`
+              : `Previous ${unit}, ${formatBucket(previous, unit)}`
+          }
+          onClick={() => previous !== undefined && onChange(previous)}
+        >
+          <Chevron points="10 4 6 8 10 12" />
+        </button>
+        <select
+          className={styles.periodSelect}
+          aria-label={unit}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          {buckets.map((bucket) => (
+            <option key={bucket} value={bucket}>
+              {formatBucket(bucket, unit)}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className={styles.periodStep}
+          disabled={next === undefined}
+          aria-label={
+            next === undefined ? `No later ${unit}` : `Next ${unit}, ${formatBucket(next, unit)}`
+          }
+          onClick={() => next !== undefined && onChange(next)}
+        >
+          <Chevron points="6 4 10 8 6 12" />
+        </button>
+      </div>
+      {first !== undefined && last !== undefined && (
+        <span className={styles.muted}>{formatSpan(first, last, unit)}</span>
+      )}
+    </div>
   );
 }
 

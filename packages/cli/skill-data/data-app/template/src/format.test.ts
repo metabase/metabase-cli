@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   displayName,
   errorMessage,
+  formatBucket,
   formatCompact,
   formatDay,
   formatHour,
@@ -11,6 +12,7 @@ import {
   formatNumber,
   formatPercent,
   formatSigned,
+  formatSpan,
   formatWindow,
   humanize,
   summarySentence,
@@ -135,5 +137,24 @@ describe("summarySentence", () => {
 
   it("is null when no clause holds", () => {
     expect(summarySentence([false, null, " "])).toBeNull();
+  });
+});
+
+describe("formatBucket", () => {
+  it("names one bucket by its start", () => {
+    expect([
+      formatBucket("2026-04-05", "day"),
+      formatBucket("2026-04-05", "week"),
+      formatBucket("2026-04-01", "month"),
+      formatBucket("2026-04-01", "quarter"),
+    ]).toEqual(["Apr 5, 2026", "Week of Apr 5, 2026", "Apr 2026", "Q2 2026"]);
+  });
+});
+
+describe("formatSpan", () => {
+  it("states the whole periods a picker steps through", () => {
+    expect(formatSpan("2024-12-01", "2026-04-01", "month")).toBe(
+      "Whole months, Dec 2024 to Apr 2026",
+    );
   });
 });

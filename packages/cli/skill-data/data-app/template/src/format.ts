@@ -1,10 +1,11 @@
 // Every formatter shows a missing or non-finite value as "–": `0` is a value, `null` is not.
 import { calendarDay } from "./periods";
-import type { CompleteWindow } from "./periods";
+import type { CompleteWindow, PeriodUnit } from "./periods";
 
 export const MISSING = "–";
 
 const LOCALE = "en-US";
+const MONTHS_PER_QUARTER = 3;
 
 type NumberValue = number | null | undefined;
 type DateValue = string | Date | null | undefined;
@@ -104,6 +105,33 @@ export function formatWindow(window: CompleteWindow | null | undefined): string 
   const sameYear = first.getUTCFullYear() === last.getUTCFullYear();
   const start = sameYear ? monthDayFormat.format(first) : dayFormat.format(first);
   return `${start} – ${dayFormat.format(last)}`;
+}
+
+// One bucket, by its start: "Apr 2026", "Q2 2026", "Week of Apr 5, 2026", "Apr 5, 2026".
+export function formatBucket(bucket: string, unit: PeriodUnit): string {
+  const day = calendarDay(bucket);
+  if (!day) {
+    return MISSING;
+  }
+  switch (unit) {
+    case "day": {
+      return dayFormat.format(day);
+    }
+    case "week": {
+      return `Week of ${dayFormat.format(day)}`;
+    }
+    case "month": {
+      return monthFormat.format(day);
+    }
+    case "quarter": {
+      return `Q${Math.floor(day.getUTCMonth() / MONTHS_PER_QUARTER) + 1} ${day.getUTCFullYear()}`;
+    }
+  }
+}
+
+// The window a period picker covers, said on the page: "Whole months, Dec 2024 to Apr 2026".
+export function formatSpan(first: string, last: string, unit: PeriodUnit): string {
+  return `Whole ${unit}s, ${formatBucket(first, unit)} to ${formatBucket(last, unit)}`;
 }
 
 export const HOURS_PER_DAY = 24;

@@ -7,8 +7,9 @@ export interface CompleteWindowOptions {
   // The data's last date: the `max` of the date column.
   lastDate: DateValue | null | undefined;
   unit: PeriodUnit;
-  // How many complete buckets, counting back from the last one.
-  count: number;
+  // How many complete buckets, counting back from the last one, or "all" of them back to
+  // `firstDate`, for a picker of one period at a time.
+  count: number | "all";
   // The data's first date (`min`), so a long window drops a partial first bucket.
   firstDate?: DateValue | null;
 }
@@ -117,7 +118,10 @@ export function completeWindow({
   count,
   firstDate,
 }: CompleteWindowOptions): CompleteWindow | null {
-  if (!Number.isInteger(count) || count < 1) {
+  if (count === "all" && (firstDate === null || firstDate === undefined)) {
+    throw new RangeError('count "all" needs firstDate, the data\'s first date');
+  }
+  if (count !== "all" && (!Number.isInteger(count) || count < 1)) {
     throw new RangeError(`count must be a whole number of buckets, 1 or more: ${count}`);
   }
   if (lastDate === null || lastDate === undefined) {
@@ -131,14 +135,14 @@ export function completeWindow({
     addBuckets(containing, unit, 1).getTime() === addDays(lastCompleteDay, 1).getTime();
   const lastBucket = containingIsComplete ? containing : addBuckets(containing, unit, -1);
 
-  let firstBucket = addBuckets(lastBucket, unit, -(count - 1));
+  let firstBucket = count === "all" ? lastBucket : addBuckets(lastBucket, unit, -(count - 1));
   if (firstDate !== null && firstDate !== undefined) {
     const firstDataDay = requireDay(firstDate);
     const firstCompleteDay = hasTimeOfDay(firstDate) ? addDays(firstDataDay, 1) : firstDataDay;
     const starting = bucketStart(firstCompleteDay, unit);
     const firstCompleteBucket =
       starting.getTime() < firstCompleteDay.getTime() ? addBuckets(starting, unit, 1) : starting;
-    if (firstCompleteBucket.getTime() > firstBucket.getTime()) {
+    if (count === "all" || firstCompleteBucket.getTime() > firstBucket.getTime()) {
       firstBucket = firstCompleteBucket;
     }
   }
@@ -151,4 +155,24 @@ export function completeWindow({
     lastBucket: isoDay(lastBucket),
     lastDay: isoDay(addDays(addBuckets(lastBucket, unit, 1), -1)),
   };
+}
+
+// The start of every bucket in a window, oldest first, for a picker of one period at a time.
+export function bucketsIn(window: CompleteWindow | null, unit: PeriodUnit): string[] {
+  if (window === null) {
+    return [];
+  }
+  const last = requireDay(window.lastBucket).getTime();
+  const buckets: string[] = [];
+  for (let start = requireDay(window.firstBucket); start.getTime() <= last; ) {
+    buckets.push(isoDay(start));
+    start = addBuckets(start, unit, 1);
+  }
+  return buckets;
+}
+
+// A bucket's last day: `filter(column, "between", [bucket, bucketEnd(bucket, unit)])` picks one
+// period on a rows question.
+export function bucketEnd(bucket: string, unit: PeriodUnit): string {
+  return isoDay(addDays(addBuckets(requireDay(bucket), unit, 1), -1));
 }

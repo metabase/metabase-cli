@@ -13,6 +13,11 @@ import {
   LaneCard,
   LeadPanel,
   ListPane,
+  PageNotice,
+  Panel,
+  PeriodStepper,
+  Section,
+  StatStrip,
   ListRow,
   QueryPanel,
   Stat,
@@ -94,6 +99,102 @@ describe("Stat", () => {
   it("renders a value with news", () => {
     render(<Stat label="At risk" value="$405K" />);
     expect(screen.getByText("$405K")).toBeInTheDocument();
+  });
+
+  it("makes a row of switch tiles a named group of pressed and unpressed buttons", async () => {
+    const onSelect = vi.fn();
+    render(
+      <StatStrip label="Pick the measure the chart below draws">
+        <Stat label="Net revenue" value="$167,393" selected onSelect={() => undefined} />
+        <Stat label="Orders" value={0} onSelect={onSelect} />
+      </StatStrip>,
+    );
+    const group = screen.getByRole("group", { name: "Pick the measure the chart below draws" });
+    expect(group).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Net revenue $167,393" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Orders 0" }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a switch tile with no figure in its place, saying so", () => {
+    render(
+      <Stat
+        label="Margin"
+        value={null}
+        missing="No data for April 2026"
+        onSelect={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Margin No data for April 2026" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+});
+
+describe("Section", () => {
+  it("titles its panels one level under its own heading", () => {
+    render(
+      <>
+        <Panel title="Net revenue by month">chart</Panel>
+        <Section title="Stores">
+          <Panel title="Orders and average order">chart</Panel>
+        </Section>
+      </>,
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Net revenue by month" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Stores" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Orders and average order" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Panel", () => {
+  it("describes its chart to a screen reader by its values", () => {
+    render(
+      <Panel title="Net revenue by month" description="March 2026, $177,307; April 2026, $167,393.">
+        chart
+      </Panel>,
+    );
+    expect(
+      screen.getByRole("region", { name: "Net revenue by month" }),
+    ).toHaveAccessibleDescription("March 2026, $177,307; April 2026, $167,393.");
+  });
+});
+
+describe("PageNotice", () => {
+  it("says a shared failure once, with Try again", async () => {
+    const onRetry = vi.fn();
+    render(<PageNotice onRetry={onRetry}>The monthly figures didn't load.</PageNotice>);
+    expect(screen.getByRole("alert")).toHaveTextContent("The monthly figures didn't load.");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("PeriodStepper", () => {
+  const months = ["2026-02-01", "2026-03-01", "2026-04-01"];
+
+  it("steps to the previous period, names it, and states the window", async () => {
+    const onChange = vi.fn();
+    render(<PeriodStepper unit="month" buckets={months} value="2026-04-01" onChange={onChange} />);
+    expect(screen.getByText("Whole months, Feb 2026 to Apr 2026")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No later month" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Previous month, Mar 2026" }));
+    expect(onChange).toHaveBeenCalledWith("2026-03-01");
+  });
+
+  it("jumps to any whole period from its list", async () => {
+    const onChange = vi.fn();
+    render(<PeriodStepper unit="month" buckets={months} value="2026-04-01" onChange={onChange} />);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "month" }), "Feb 2026");
+    expect(onChange).toHaveBeenCalledWith("2026-02-01");
   });
 });
 

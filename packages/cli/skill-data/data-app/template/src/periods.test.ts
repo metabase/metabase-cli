@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { completeWindow } from "./periods";
+import { bucketEnd, bucketsIn, completeWindow } from "./periods";
 
 describe("completeWindow", () => {
   it("drops the month the data stops partway through", () => {
@@ -83,5 +83,49 @@ describe("completeWindow", () => {
     expect(() => completeWindow({ lastDate: "May 2026", unit: "month", count: 1 })).toThrow(
       new RangeError("Not a date: May 2026"),
     );
+  });
+});
+
+describe("completeWindow with every bucket", () => {
+  it("reaches back to the first whole bucket the data covers", () => {
+    expect(
+      completeWindow({
+        firstDate: "2024-11-06T09:00:00Z",
+        lastDate: "2026-05-01T10:15:00Z",
+        unit: "month",
+        count: "all",
+      }),
+    ).toEqual({ firstBucket: "2024-12-01", lastBucket: "2026-04-01", lastDay: "2026-04-30" });
+  });
+
+  it("refuses every bucket without the data's first date", () => {
+    expect(() => completeWindow({ lastDate: "2026-05-01", unit: "month", count: "all" })).toThrow(
+      'count "all" needs firstDate',
+    );
+  });
+});
+
+describe("bucketsIn", () => {
+  it("lists every bucket's start, oldest first", () => {
+    expect(
+      bucketsIn(
+        { firstBucket: "2025-11-01", lastBucket: "2026-02-01", lastDay: "2026-02-28" },
+        "month",
+      ),
+    ).toEqual(["2025-11-01", "2025-12-01", "2026-01-01", "2026-02-01"]);
+  });
+
+  it("lists nothing while the window is still to be found", () => {
+    expect(bucketsIn(null, "month")).toEqual([]);
+  });
+});
+
+describe("bucketEnd", () => {
+  it("gives a bucket's last day", () => {
+    expect([
+      bucketEnd("2024-02-01", "month"),
+      bucketEnd("2026-04-01", "quarter"),
+      bucketEnd("2026-04-05", "week"),
+    ]).toEqual(["2024-02-29", "2026-06-30", "2026-04-11"]);
   });
 });
