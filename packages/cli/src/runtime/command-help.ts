@@ -84,6 +84,7 @@ const EMPTY_AUGMENT: MetabaseAugment = {
   details: null,
   docs: null,
   skills: [],
+  commandGroups: [],
   input: null,
   outputSchema: null,
   requires: null,
