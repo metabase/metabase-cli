@@ -76,7 +76,7 @@ describe("runJob", () => {
         ...envelope,
         seq: 0,
         type: "job.start",
-        v: 2,
+        v: 3,
         snapshot: { base, head },
         checked: [{ type: "transform", entity_id: TRANSFORM_ID, name: "Daily" }],
         warnings: [

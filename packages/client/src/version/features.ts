@@ -23,7 +23,7 @@ export const FEATURE_RULES = {
   // An enterprise build takes `data-app` as a search model without the data-apps token.
   dataAppSearch: { since: 65 },
   dataAppPdfExport: { since: 66 },
-  metadataSync: { since: 66 },
+  metadataSync: { since: 67 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },
   // A run of a job without tags, or asked for from a remote-sync worktree other than the default, is

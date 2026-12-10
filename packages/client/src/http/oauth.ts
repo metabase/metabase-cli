@@ -145,6 +145,10 @@ async function readJson<T>(
     raw = await response.json();
   } catch (error) {
     throwIfAborted(signal);
+    // The runtime's message for invalid JSON quotes the text around the fault, which can be a token.
+    if (error instanceof SyntaxError) {
+      throw new ConfigError(`${source}: invalid JSON response`);
+    }
     throw new ConfigError(`${source}: invalid JSON response (${errorMessage(error)})`);
   }
   const parsed = schema.safeParse(raw);

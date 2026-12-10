@@ -1,13 +1,13 @@
+import { maskUserinfo } from "../core/config";
 import { escapeRunnerCommands } from "./table";
 
-// A URL's userinfo is a password. Wherever a request's URL is quoted, the URL parser has
-// percent-encoded every character that could end the userinfo, so it runs from `//` to an `@` with
-// no `/`, `?`, `#`, space or quote before it; the quote keeps a match inside one JSON string.
-const SERIALIZED_USERINFO = /\/\/[^/?#\s"]*@/g;
-const MASKED_USERINFO = "//***@";
+// A URL quoted in a message runs from `//` to the next space or quote; the quote keeps a match inside
+// one JSON string.
+const QUOTED_URL = /\/\/[^\s"]*/g;
 
+// The message with the userinfo, a password, of every URL it quotes masked.
 export function maskUrlUserinfo(text: string): string {
-  return text.replace(SERIALIZED_USERINFO, MASKED_USERINFO);
+  return text.replace(QUOTED_URL, (url) => maskUserinfo(url));
 }
 
 export function warn(message: string): void {

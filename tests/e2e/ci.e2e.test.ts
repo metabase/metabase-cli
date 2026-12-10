@@ -39,7 +39,7 @@ import {
   ONLY_POSITIVE_IDS_TEST,
   POSITIVE_ID_SEGMENT,
 } from "./segment-test-fixtures";
-import { requirementFailure, requireServer } from "./server-gate";
+import { requirementFailure, requireServer, requireServerWithout } from "./server-gate";
 
 const TRANSFORM_ID = "7JwIkkAG-06-nsl4jzsaq";
 const ANY_ENVELOPE = { job: expect.any(String), at: expect.any(String) };
@@ -152,7 +152,7 @@ describe("ci e2e", () => {
         ...ANY_ENVELOPE,
         seq: 0,
         type: "job.start",
-        v: 2,
+        v: 3,
         snapshot: { base, head: base },
         checked: [],
         warnings: [
@@ -328,7 +328,7 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
       const bodies = [
         {
           type: "job.start",
-          v: 2,
+          v: 3,
           snapshot: { base, head },
           checked: [{ type: "transform", entity_id: entityId, name: "Order totals" }],
           warnings: [],
@@ -506,7 +506,7 @@ function coversSyncedEntity(entity: SyncedEntity, passedExpectation: object): vo
         [
           {
             type: "job.start",
-            v: 2,
+            v: 3,
             snapshot: { base, head },
             checked: [{ type, entity_id: entityId, name: body.name }],
             warnings: [],
@@ -621,6 +621,52 @@ describe.skipIf(cardUnitSkipReason !== null)("ci e2e › unit stage › card tes
           },
         ],
         UNIT_FIRST_SEQ,
+      ),
+    );
+  });
+});
+
+const unlicensedUnitSkipReason = requireServerWithout("ci › unit stage › unlicensed", [
+  "cardTests",
+]);
+
+describe.skipIf(unlicensedUnitSkipReason !== null)("ci e2e › unit stage › unlicensed", () => {
+  it("passes a changed card the branch does not test, on a server that cannot test cards", async () => {
+    const read = await mb(["card", "get", String(SEEDED.ordersCardId), "--json", "--full"]);
+    expect(read.exitCode, read.stderr).toBe(0);
+    const { entity_id: entityId, name } = parseJson(read.stdout, Card);
+    assert(entityId !== null, "expected the seeded card to carry an entity_id");
+    const base = await repo.git("rev-parse", "HEAD");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(
+      "collections/main/cards/orders.yaml",
+      `name: ${JSON.stringify(name)}\nentity_id: ${entityId}\nserdes/meta:\n- model: Card\n`,
+    );
+    const head = await repo.commitAll("change a card");
+
+    const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(eventsOf(result.stdout)).toEqual(
+      sequenced(
+        [
+          {
+            type: "job.start",
+            v: 3,
+            snapshot: { base, head },
+            checked: [{ type: "card", entity_id: entityId, name }],
+            warnings: [],
+          },
+          ...lintStage(),
+          { type: "stage.start", stage: "unit" },
+          { type: "stage.end", stage: "unit", status: "passed", stopped: null, skipped: null },
+          {
+            type: "job.end",
+            state: "passed",
+            counts: { checks: LINT_CHECKS, warnings: 0 },
+          },
+        ],
+        0,
       ),
     );
   });

@@ -6,7 +6,7 @@ import {
   type DataTestType,
 } from "@metabase/client/domain/data-test";
 import { HttpError } from "@metabase/client/http/errors";
-import { CapabilityError } from "@metabase/client/version/capability-error";
+import { CapabilityError, type RequirementReason } from "@metabase/client/version/capability-error";
 import type { FeatureName } from "@metabase/client/version/features";
 
 export const TEST_SUFFIX = "-test";
@@ -36,21 +36,27 @@ const { transform, card, segment, measure, action } = DATA_TEST_SCHEMAS;
 export const AnyTest = z.union([transform, card, segment, measure, action]);
 export type AnyTest = z.infer<typeof AnyTest>;
 
-// Every test type needs the data testing transform tests introduced, so a server refusing that, or
-// lacking the license for any of them, cannot test anything and says so as an error.
+// Every test type needs the data testing transform tests introduced, so a server refusing that
+// cannot test anything and says so as an error.
 const DATA_TESTING_FEATURE: FeatureName = "transformTests";
 
-// A server too old for a test type, or without its route yet, holds no test of it.
+// Why a server holds no test of a type other than transform: it is too old for the type, its build
+// has no route for it yet, or its license (OSS 66, or EE without `transforms-testing`) does not grant
+// it. A server lacking that license for transform tests too says so when transforms are listed.
+const UNSUPPORTED_TYPE_REASONS: ReadonlySet<RequirementReason> = new Set([
+  "version-too-old",
+  "route-missing",
+  "missing-token-feature",
+]);
+
+// Whether `error`, from listing the tests of `type`, says the server holds no test of that type.
 export function isUnsupportedTestType(type: DataTestType, error: unknown): boolean {
   if (type === "transform") {
     return false;
   }
   if (error instanceof CapabilityError) {
     const { feature, reason } = error.developerDetail;
-    return (
-      feature !== DATA_TESTING_FEATURE &&
-      (reason === "version-too-old" || reason === "route-missing")
-    );
+    return feature !== DATA_TESTING_FEATURE && UNSUPPORTED_TYPE_REASONS.has(reason);
   }
   return error instanceof HttpError && error.kind === "route-missing";
 }
