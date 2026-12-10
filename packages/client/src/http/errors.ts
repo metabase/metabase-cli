@@ -317,9 +317,11 @@ function partsOf(error: HttpError, restatedAs: string | undefined): HttpErrorPar
 // All of it is read off the sanitized body rather than the raw one, so a secret quoted back inside a
 // field message is already redacted by the time it reaches a typed surface.
 function readParts(input: HttpErrorInput): HttpErrorParts {
-  const sanitizedBody = sanitizeBody(input.rawBody, input.redactionContext);
+  const { text: sanitizedBody, json: bodyJson } = redactedBody(
+    input.rawBody,
+    input.redactionContext,
+  );
   const redactedHeaders = redactHeaders(input.responseHeaders);
-  const bodyJson = parseBodyJson(sanitizedBody);
   const envelope = parseOrNull(ErrorEnvelope, bodyJson);
   const answer: SanitizedAnswer = { body: sanitizedBody, headers: redactedHeaders, envelope };
   const kind = classifyKind(input.status, answer);
@@ -351,6 +353,25 @@ function readParts(input: HttpErrorInput): HttpErrorParts {
     },
     bodyJson,
   };
+}
+
+interface RedactedBody {
+  text: string | null;
+  json: unknown;
+}
+
+// JSON may escape any character of a secret (`\/`, `\u006d`), which hides it from the redaction of
+// the raw text and gives it back whole once parsed, so the parsed body is redacted again as JSON
+// re-serializes it, and where that finds a secret the body is kept in that redacted form.
+function redactedBody(rawBody: string | null, ctx: RedactionContext | undefined): RedactedBody {
+  const text = sanitizeBody(rawBody, ctx);
+  const json = parseBodyJson(text);
+  if (json === null || ctx === undefined) {
+    return { text, json };
+  }
+  const decoded = JSON.stringify(json);
+  const redacted = redactBody(decoded, ctx);
+  return redacted === decoded ? { text, json } : { text: redacted, json: parseBodyJson(redacted) };
 }
 
 function parseBodyJson(sanitizedBody: string | null): unknown {
@@ -385,6 +406,16 @@ export class SyncRefusedError extends HttpError {
     this.name = "SyncRefusedError";
     this.refusal = refusal;
   }
+}
+
+// Whether Metabase answered that no route serves the path, in its own words, which it always sends
+// as a 404. The `route-missing` kind also takes a bare text 404 a route can send for a missing row,
+// so a caller blaming the server's build for the 404 reads this instead.
+export function isUnroutedAnswer(error: HttpError): boolean {
+  return (
+    error.status === NOT_FOUND_STATUS &&
+    error.developerDetail.body?.includes(ROUTE_MISSING_LITERAL) === true
+  );
 }
 
 // Answers the status alone. `HttpError.kind` splits the same 404 into `route-missing` (this

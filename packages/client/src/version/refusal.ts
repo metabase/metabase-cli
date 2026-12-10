@@ -5,6 +5,7 @@ import { InternalError, isNonInterruptFailure } from "../errors";
 import {
   BAD_REQUEST_STATUS,
   HttpError,
+  isUnroutedAnswer,
   NOT_FOUND_STATUS,
   PAYMENT_REQUIRED_STATUS,
   topLevelField,
@@ -16,7 +17,7 @@ import { CapabilityError, type RequirementFailure } from "./capability-error";
 import type { FeatureName } from "./features";
 import { profileFromProperties } from "./probe";
 import type { ServerProfile } from "./profile";
-import { checkFeatures, featureFailures } from "./requirement-check";
+import { checkFeatures, featureFailures, unroutedFeature } from "./requirement-check";
 import { isMethodKey, type MethodKey, methodRequirements } from "./requirements";
 
 // What a server answers for what it does not serve: unrouted, a verb the route lacks included
@@ -188,8 +189,26 @@ export async function explainRefusal(
     }
     throw probeError;
   }
-  const failure = explainedFailure(call, profile, error);
+  const failure = explainedFailure(call, profile, error) ?? unroutedFailure(call, profile, error);
   return failure === null ? error : new CapabilityError(failure, error);
+}
+
+// A server whose version holds every feature the call needs can still have no route for it, which
+// only Metabase's own unrouted answer says. The feature named is the one the route carries: a
+// parameter's that travels in the path, which names no field, else the method's own. A development
+// build or a release past the known range is placed past every gate, so its missing route is more
+// likely a change this client predates, which the skew notice covers, than a build behind its major.
+function unroutedFailure(
+  call: CallRequirement,
+  profile: ServerProfile,
+  refusal: HttpError,
+): RequirementFailure | null {
+  if (profile.skew !== "supported" || !isUnroutedAnswer(refusal)) {
+    return null;
+  }
+  const inPath = call.parameters.filter((parameter) => parameter.fields.length === 0);
+  const [feature] = [...inPath.map((parameter) => parameter.feature), ...call.method];
+  return feature === undefined ? null : unroutedFeature(feature, profile);
 }
 
 /** Every feature `call` needs, parameters first, since a parameter's floor sits above its method's. */

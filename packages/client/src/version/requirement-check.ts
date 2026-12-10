@@ -2,6 +2,7 @@ import { FEATURE_RULES, type FeatureGap, type FeatureName, type FeatureRule } fr
 import {
   missingTokenFeatureMessage,
   type RequirementFailure,
+  routeMissingMessage,
   versionTooNewMessage,
   versionTooOldMessage,
 } from "./capability-error";
@@ -38,6 +39,22 @@ export function supersedingFeature(
   return {
     reason: "superseded-by-feature",
     detail,
+    feature,
+    since: rule.since,
+    tokenFeature: rule.tokenFeature ?? null,
+    serverVersion: profile.version.tag,
+  };
+}
+
+/**
+ * The verdict that the server has no route for `feature`, which the profile holds: a build cut
+ * before its major's release lacks what that release serves.
+ */
+export function unroutedFeature(feature: FeatureName, profile: ServerProfile): RequirementFailure {
+  const rule: FeatureRule = FEATURE_RULES[feature];
+  return {
+    reason: "route-missing",
+    detail: routeMissingMessage(feature, describeVersion(profile.version)),
     feature,
     since: rule.since,
     tokenFeature: rule.tokenFeature ?? null,

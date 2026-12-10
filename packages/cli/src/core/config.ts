@@ -171,10 +171,19 @@ function assertOAuthUrlMatchesIssuer(
   if (issuer === requestUrl) {
     return;
   }
+  const shown = maskUserinfo(requestUrl);
   throw new ConfigError(
-    `profile "${profile}" is a browser-login (OAuth) profile bound to ${issuer}, but the request URL is ${requestUrl}. ` +
-      `Drop --url/${ENV_URL} to use the profile's own URL, or run \`mb auth login --url ${requestUrl}\` to authenticate there.`,
+    `profile "${profile}" is a browser-login (OAuth) profile bound to ${issuer}, but the request URL is ${shown}. ` +
+      `Drop --url/${ENV_URL} to use the profile's own URL, or run \`mb auth login --url ${shown}\` to authenticate there.`,
   );
+}
+
+// A URL as typed, for a message: its userinfo is a password, which may hold a `/`, `?`, `#` or
+// space that leaves no URL to parse, so all between the scheme and the last `@` is masked.
+export function maskUserinfo(url: string): string {
+  const start = url.indexOf("//");
+  const end = url.lastIndexOf("@");
+  return start === -1 || end <= start ? url : `${url.slice(0, start + 2)}***${url.slice(end)}`;
 }
 
 // Proactively refresh a stored OAuth credential that has reached its expiry, persisting the rotated
