@@ -464,6 +464,40 @@ describe("checkCss", () => {
   });
 });
 
+function briefWithIdeas(ideas: string[]): string {
+  return [
+    "Request: Make me a data app from this database.",
+    ...ideas,
+    "Playbook: desk",
+    "Job: approve reorders.",
+    "Compositions:",
+    "  1. The queue.",
+    "  2. The queue by store.",
+    "Pick: 1, because it is quickest.",
+    "Mirror test: the pending reorders.",
+    "Signature: the queue.",
+    "Look: Ink, because it is calm.",
+    "Waivers: none",
+    "Tell the user: Built a Desk.",
+  ].join("\n");
+}
+
+describe("checkBrief ideas", () => {
+  it("asks for three ideas unless the request names its job", () => {
+    const two = briefWithIdeas([
+      "Ideas: A, because the data has an action.",
+      "  A. A desk.",
+      "  B. A story.",
+    ]);
+    expect(checkBrief(briefWithIdeas(["Ideas: none, the request names its job."]), "Ink")).toEqual(
+      [],
+    );
+    expect(checkBrief(two, "Ink").map(formatFinding)).toEqual([
+      'FAIL brief BRIEF.md:2 2 of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job. Fix: run `npm run look` to deal looks and start BRIEF.md, `npm run look -- --use <look>` to pick one, then fill in every line of BRIEF.md.',
+    ]);
+  });
+});
+
 describe("checkBrief", () => {
   const LOOK = "Ink";
   const FIX =
@@ -472,6 +506,7 @@ describe("checkBrief", () => {
     "# Brief",
     "",
     "Request: A live ops panel for area managers, with a flag for follow-up.",
+    "Ideas: none, the request names its job.",
     "Playbook: monitor",
     "Job: managers check the stores for trouble each morning and flag one.",
     "Compositions:",
@@ -514,6 +549,7 @@ describe("checkBrief", () => {
       "Look: Ember, because it is warm.",
     ].join("\n");
     expect(checkBrief(brief, LOOK).map(formatFinding)).toEqual([
+      `FAIL brief BRIEF.md:1 No "Ideas:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Job:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Mirror test:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Signature:" line. ${FIX}`,

@@ -914,6 +914,7 @@ const STARTER_LOOK = "starter";
 // The picks block's lines, each starting its own line. The eval reads `Playbook: <name>`.
 const BRIEF_LABELS = [
   "Request",
+  "Ideas",
   "Playbook",
   "Job",
   "Compositions",
@@ -974,6 +975,14 @@ export function checkBrief(text: string | null, lookName: string): Finding[] {
   const playbookAt = labelLine("Playbook");
   if (playbookAt > 0 && !isPlaybookName(valueOf("Playbook"))) {
     brief(playbookAt, `The Playbook line isn't exactly one of ${PLAYBOOK_NAMES.join(", ")}.`);
+  }
+  const ideasAt = labelLine("Ideas");
+  const ideas = lines.filter((line) => /^\s+[A-C]\.\s+\S/.test(line)).length;
+  if (ideasAt > 0 && !/^none\b/i.test(valueOf("Ideas")) && ideas < 3) {
+    brief(
+      ideasAt,
+      `${ideas} of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job.`,
+    );
   }
   const compositions = lines.filter((line) => /^\s+\d\.\s+\S/.test(line)).length;
   if (compositions < 2) {

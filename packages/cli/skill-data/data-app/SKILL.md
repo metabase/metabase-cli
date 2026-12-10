@@ -13,7 +13,7 @@ The work, in order:
 
 1. Scaffold the app in the synced repository and install the SDK.
 2. Give it data: fetch `src/metabase.schema.ts`, then define questions over the Library's published tables and metrics (`data-app-data`); writes are `data-app-actions`.
-3. Pick the playbook and the look, and write the brief: `npm run look`, then `BRIEF.md` (`data-app-ui`, _Visual design_). The floor in `data-app-ui`'s _Floor_ binds every app.
+3. A request that names no job ("make me a data app from this database") first gets three ideas of different kinds, from the data, and the user picks one (`data-app-ui`, _Visual design_, section 0). Then pick the playbook and the look, and write the brief: `npm run look`, then `BRIEF.md` (`data-app-ui`, _Visual design_). The floor in `data-app-ui`'s _Floor_ binds every app.
 4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`), and pass `npm run check:design`.
 5. Pass the tests, then generate the collection, build, push and import (_Release_).
 

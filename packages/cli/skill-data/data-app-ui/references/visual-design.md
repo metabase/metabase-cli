@@ -11,7 +11,16 @@ A data app is a custom interface for data, not a dashboard. It is one of two thi
 
 **Your harness's design skills.** If your harness has a dataviz or frontend design skill, use it for direction. Metabase charts come first, and this guide's data rules and floor win.
 
-The work, in order: pick a playbook and its composition (section 1), pick the look (section 2), write the brief (section 3), build (section 4) on the floor (section 5 and `data-app-ui`'s _Floor_), then run `npm run check:design` and fix every FAIL (section 6).
+The work, in order: for a request that names no job, three ideas and a pick (section 0), then pick a playbook and its composition (section 1), pick the look (section 2), write the brief (section 3), build (section 4) on the floor (section 5 and `data-app-ui`'s _Floor_), then run `npm run check:design` and fix every FAIL (section 6).
+
+## 0. A request with no job: three ideas
+
+A request that names no job, reader or form ("Make me a data app from this database", "build a data app", even with a look such as "in dark theme") gets ideas before a playbook, never a generic dashboard. A request that names any of them (approvals, store managers, a deck, a year in review) skips this section.
+
+1. Profile the data (`data-app-data`): what each table's rows are, the dates and the span they cover, the categories that recur, the measures that move, and the actions the instance has.
+2. Write three ideas of different kinds: a tool people act in (a Desk or Form-led tool, around an action or a decision the data invites), something people read (Story cards, a Long read or a Deck), and a Monitor of what can go wrong. Each is one line: its kind and playbook, a pitch that names this data ("Reorder desk: the 72 pending requests, store by store, approved in one place"), who it's for, and what makes it striking, the one thing a generic dashboard of this data would never show.
+3. Ask the user to pick one with the question tool (`AskUserQuestion`): one question, the three ideas as its options, the one you'd build first marked as recommended. When you're told not to ask, or no one can answer, don't stop: pick the most distinctive idea this data carries well, the one whose data is richest and whose job is clearest, and build it.
+4. Record the three as `BRIEF.md`'s `Ideas:` lines with the pick and its reason (section 3), then pick the picked idea's playbook below. The final message names the three and the one built.
 
 ## 1. Pick a playbook
 
@@ -27,7 +36,7 @@ A playbook gives the job, the questions the page answers, a reference layout tha
 | Deck          | says deck, slides, present, a board meeting or speaker notes                                     | `references/playbook-deck.md`        |
 | Long read     | says report, long read, explain, analysis, write-up or chapters                                  | `references/playbook-long-read.md`   |
 
-A monitoring request ("a live operations dashboard") is a Monitor, never a Desk with a list and a record. Every app page shows at least two Metabase charts, whichever playbook it is; lists and records sit under them or open in a drawer. When the request fits two, pick the one whose job the user does most often. When it names no job ("make an app from this data"), build a Monitor of what can go wrong in the data, or Story cards when it asks for a story, and say which in your final message.
+A monitoring request ("a live operations dashboard") is a Monitor, never a Desk with a list and a record. Every app page shows at least two Metabase charts, whichever playbook it is; lists and records sit under them or open in a drawer. When the request fits two, pick the one whose job the user does most often. When it names no job ("make an app from this data"), build the idea picked in section 0.
 
 Then sketch the reference layout adapted to this request, and a variation that keeps the playbook's signature, and pick the one that fits the job best. Run the mirror test on it: would a neighbouring request get exactly this? If so, name what in this request, rather than habit, decided it, or pick again. Read the playbook you picked:
 
@@ -53,6 +62,7 @@ In the app, `npm run look -- --name "<app name>" --playbook <name> --request "<t
 `npm run look` starts `BRIEF.md` at the app's root: the picks block, one recital of every decision. Fill in every `<…>` before writing UI code, and build from it; later changes read it and don't re-pick. Keep each label at the start of its line:
 
 - `Request:` the user's request in one line.
+- `Ideas:` `none` when the request names its job, reader or form; otherwise the letter of the idea built and why, over the three ideas as lines `A.`, `B.` and `C.` (section 0).
 - `Playbook:` its name alone, such as `Playbook: monitor`. Runners read this line.
 - `Job:` the job in the request the playbook serves.
 - `Compositions:` the playbook's reference layout adapted to this request, and one or two variations that keep its signature, one numbered line each: which charts lead, what sits under them, what the user opens.

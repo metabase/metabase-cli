@@ -133,7 +133,7 @@ describe("briefTemplate", () => {
   it("starts the picks block with the playbook and the dealt looks to pick from", () => {
     const hand = deal("Refund desk", "Approve refunds and reconcile payouts");
     const lines = briefTemplate(hand, "desk").split("\n");
-    expect([lines[3], lines[12]]).toEqual([
+    expect([lines[7], lines[16]]).toEqual([
       "Playbook: desk",
       `Look: <one of: ${names(hand).join(", ")}>, because <why its ground and accent carry this request>`,
     ]);
