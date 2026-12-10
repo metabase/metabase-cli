@@ -74,6 +74,19 @@ const MALLI_ENVELOPE = {
   "specific-errors": { name: ["should be at least 1 character"] },
 };
 
+const FIXTURE_INPUT = {
+  table: { schema: "public", name: "orders" },
+  format: "fixture",
+  fixture_id: "Xk3bJ0p9aLrTex8Gq1V2n",
+} as const;
+
+// What a server without fixtures answers an input that names one: its input dispatch knows no such
+// format.
+const UNKNOWN_FORMAT_ENVELOPE = {
+  errors: { inputs: "Invalid dispatch value" },
+  "specific-errors": { inputs: ["Invalid dispatch value"] },
+};
+
 const UNPROCESSABLE_STATUS = 422;
 const BAD_REQUEST_STATUS = 400;
 
@@ -311,6 +324,39 @@ describe("data-test resource wire requests for a transform test", () => {
     expect(error.fieldErrors).toEqual({ name: "value must be a non-blank string." });
     expect(error.specificFieldErrors).toEqual({ name: "should be at least 1 character" });
   });
+
+  it.each([
+    [
+      "a create",
+      (mb: MetabaseClient) =>
+        mb.dataTest.create("transform", 7, { ...DEFINITION, inputs: [FIXTURE_INPUT] }),
+    ],
+    [
+      "an update",
+      (mb: MetabaseClient) => mb.dataTest.update("transform", 12, { inputs: [FIXTURE_INPUT] }),
+    ],
+  ] as const)(
+    "explains the rejection of %s with a fixture input by a server without fixtures",
+    async (_, write) => {
+      const { mb } = clientOver([
+        jsonResponse(UNKNOWN_FORMAT_ENVELOPE, BAD_REQUEST_STATUS),
+        probeResponse(SERVER),
+      ]);
+
+      const error = await thrownBy(() => write(mb));
+
+      assert(error instanceof CapabilityError, "expected CapabilityError");
+      expect(error.developerDetail).toEqual({
+        reason: "version-too-old",
+        detail:
+          "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
+        feature: "dataTestFixtures",
+        since: 66,
+        tokenFeature: "transforms-testing",
+        serverVersion: "v1.65.0",
+      });
+    },
+  );
 
   it("explains an unrouted call on a server older than the route, whatever its token grants", async () => {
     const { mb, capture } = clientOver(

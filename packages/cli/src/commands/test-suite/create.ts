@@ -1,6 +1,6 @@
 import { TestSuite, TestSuiteCreateInput } from "@metabase/client/domain/test-suite";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { testSuiteView } from "../../output/views/test-suite";
 import { interruptSignal } from "../../runtime/interrupt";
 import { bodyInputFlags } from "../body-flags";
@@ -29,7 +29,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.testSuite.create(body, { signal: interruptSignal });
-    renderSummary(
+    renderSaved(
       created,
       testSuiteView,
       `Created test suite ${created.id} "${printable(created.name)}".`,

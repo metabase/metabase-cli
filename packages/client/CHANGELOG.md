@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- `DataTestInput` reads an input that names a saved test fixture, `{ table, format: "fixture", fixture_id }`, where `fixture_id` is the fixture's entity id, and `DataTestDefinition` takes one. `dataTestFixtures`, from Metabase 66 with the `transforms-testing` token, says a server takes them: `dataTest.create` and `dataTest.update` explain an older server's 400 for such an input as a `CapabilityError` naming it.
+
 ## 0.11.0
 
 - `dataTest` replaces `transformTest`, which is gone. `dataTest.list`, `get`, `create`, `update`, `delete` and `run` take the test's type first (`transform`, `card`, `segment`, `measure` or `action`) and reach that type's own routes, so `transformTest.get(id)` is `dataTest.get("transform", id)`. `create` takes the id of the entity tested and a `DataTestDefinition`, which names no `<type>_id`; an action test's definition also carries `parameters`. A type the server lacks is explained by its feature: `cardTests`, `segmentTests`, `measureTests` or `actionTests`, each from Metabase 66.

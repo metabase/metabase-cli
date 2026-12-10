@@ -44,7 +44,7 @@ An action test instead checks the tables its SQL modifies (Actions, below).
 ```bash
 mb test list --id <type>:<id> --profile <n> --json                   # --type <type> for every entity's; --include-archived adds archived entities'
 mb test get --id <type>-test:<id> --full --profile <n> --json        # --full for inputs/expectations
-mb test create --id <type>:<id> --file ./.scratch/test.json --profile <n> --json
+mb test create --id <type>:<id> --file ./.scratch/test.json --profile <n> --json  # exit 2 if another test of the entity has the name
 mb test update --id <type>-test:<id> --file ./.scratch/patch.json --profile <n> --json  # patches only the fields the body carries
 mb test delete --id <type>-test:<id> --yes --profile <n>
 mb test run --id <type>-test:<id> --profile <n> --json               # result on stdout; exits 1 unless it passes, with an error envelope on stderr. Over --max-bytes stdout is empty and stderr names the cap: raise it or narrow with --fields
@@ -83,6 +83,12 @@ mb test run --id <type>-test:<id> --profile <n> --json               # result on
 
 - **`inputs`** — one per table the entity's query reads, each naming a `table` plus either `format: "rows"` with `columns` (each a `name` and a `cast_type`) and `rows`, or `format: "sql"` with `sql`. A `rows` input declares every column the query reads from its table, spelled as the table spells it, and every row carries exactly its declared columns. A `sql` input runs verbatim against the entity's database, so it may read real tables.
 - **`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per database: MySQL casts to `SIGNED` and reports `BIGINT`, and takes `DOUBLE` where the example's `DOUBLE PRECISION` suits Postgres; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is database-specific: never copy a run result's `database_type` into a `cast_type`, and don't expect one body to run everywhere.
+<!-- requires: dataTestFixtures -->
+
+- An input may instead name a saved test fixture: `format: "fixture"` and the fixture's entity id as `fixture_id`, beside its `table`.
+
+<!-- /requires -->
+
 - **`expectations`** — `type: "empty"` with the `sql` that must return no rows, or `type: "equals"` with `format: "rows"` and the `columns` and `rows` the output must hold. `equals` compares the rows as a multiset over the declared columns only, so an output column it does not declare is never checked. An `equals` without a `format` is refused. Expectation names are unique within a test.
 
 <!-- requires: transformTestEqualsSql -->
@@ -108,6 +114,7 @@ mb test run --id <type>-test:<id> --profile <n> --json               # result on
 - Create and update bodies are closed at every level, and name no entity: `--id` does.
 - **An update body may be partial.** It patches only the fields it carries and keeps the rest. `inputs` and `expectations` are each replaced whole, so to change one expectation, send every expectation the test keeps. `mb test update --id transform-test:34 --body '{"name":"one row per order, by id"}'` renames a test and keeps its fixtures.
 - To send a `get --full` body back, keep only `name`, `description`, `now`, `inputs`, `expectations` and an action test's `parameters`: `update` refuses the rest.
+- A write over `--max-bytes` is still saved and exits 0; `truncated.omitted` names the fields left out. Never resend it.
 
 Derive the expected rows by hand from the fixtures, never from the entity's output.
 
@@ -167,7 +174,7 @@ mb test-suite run --id <id> --profile <n> --json                          # exit
 mb test-suite runs --id <id> --profile <n> --json                         # past runs, newest first
 ```
 
-- **`members` replaces every member**, in the order given: an update that sends one member leaves a suite of one. Every other field is patched only when the body carries it.
+- **`members` replaces every member**, in the order given: an update that sends one member leaves a suite of one. Every other field is patched only when the body carries it. `members: []` removes every member and needs `--yes` off a terminal.
 - To add a member, send the current members with the new one in its place. To put a new test at the front, so it runs first:
 
   ```bash

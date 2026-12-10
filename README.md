@@ -481,6 +481,8 @@ mb test get --id transform-test:34 --full --json
 
 ### `mb test create --id <ref>`
 
+A `name` that another test of the entity already has is refused with exit 2, naming that test. A create, update or suite write whose answer is over `--max-bytes` is still saved and exits 0: the JSON keeps the fields that fit and names the rest under `truncated.omitted`.
+
 ```sh
 mb test create --id transform:12 --file test.json
 mb test create --id card:41 --file card-test.json
@@ -551,7 +553,7 @@ mb test get-run 31 --json
 
 ### `mb test-suite`
 
-A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `update` patches only the fields its body carries, and `members` replaces every member, in the order given. To add a test, send every current member and the new one: a member you can read as `{ "test_type", "test_id" }`, and an unreadable or missing member as `{ "test_type", "test_entity_id" }`. The second `update` example below sends two members this way. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs. Deleting a suite keeps its tests.
+A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `update` patches only the fields its body carries, and `members` replaces every member, in the order given; `members: []` removes every member and needs `--yes` off a terminal. To add a test, send every current member and the new one: a member you can read as `{ "test_type", "test_id" }`, and an unreadable or missing member as `{ "test_type", "test_entity_id" }`. The second `update` example below sends two members this way. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs. Deleting a suite keeps its tests.
 
 ```sh
 mb test-suite list

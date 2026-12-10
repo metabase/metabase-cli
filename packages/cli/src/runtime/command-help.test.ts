@@ -726,7 +726,7 @@ describe("command tree contract", () => {
     });
   });
 
-  it("declares each test command's single client method", async () => {
+  it("declares the client methods each test command reaches", async () => {
     const entries = await allEntries();
     const requires = Object.fromEntries(
       entries
@@ -736,7 +736,10 @@ describe("command tree contract", () => {
     expect(requires).toEqual({
       "test list": requiresOf("dataTest.list"),
       "test get": requiresOf("dataTest.get"),
-      "test create": requiresOf("dataTest.create"),
+      "test create": {
+        methods: ["dataTest.list", "dataTest.create"],
+        features: ["transformTests"],
+      },
       "test update": requiresOf("dataTest.update"),
       "test delete": requiresOf("dataTest.delete"),
       "test run": requiresOf("dataTest.run"),
