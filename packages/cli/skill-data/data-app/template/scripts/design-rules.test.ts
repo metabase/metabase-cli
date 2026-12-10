@@ -293,6 +293,38 @@ describe("read-only-table", () => {
   });
 });
 
+describe("hand-computed", () => {
+  it("flags a reduce that works a total or a best row out of rows, not one that groups rows, sizes a scale or measures the page", () => {
+    const code = [
+      "const total = rows.reduce((sum, row) => sum + row.revenue, 0);",
+      "const best = rows.reduce((top, row) => (row.revenue > top.revenue ? row : top));",
+      "const byCity = rows.reduce((groups, row) => ({ ...groups, [row.city]: row }), {});",
+      "const seen = rows.reduce((names, row) => names.add(row.name), new Set());",
+      "const max = rows.reduce((most, row) => Math.max(most, row.waiting), 0);",
+      'const shown = [...document.querySelectorAll("p")].reduce((count, p) => count + 1, 0);',
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 1,
+        rule: "hand-computed",
+        message: "Works a figure out of rows in the app: rows.reduce(…).",
+      },
+      {
+        file: APP,
+        line: 2,
+        rule: "hand-computed",
+        message: "Works a figure out of rows in the app: rows.reduce(…).",
+      },
+    ]);
+  });
+
+  it("leaves the template's own parts alone", () => {
+    const code = "const widest = columns.reduce((sum, column) => sum + column.width, 0);";
+    expect(checkSource("src/ui.tsx", code)).toEqual([]);
+  });
+});
+
 describe("row-primary", () => {
   it("flags a filled button in an ActionTable's row actions, not a quiet one or a bulk action", () => {
     const code = [

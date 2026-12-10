@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chartSettings } from "./charts";
+import { boxplotSettings, chartSettings, scatterSettings } from "./charts";
 import { tokens } from "./tokens";
 
 describe("chartSettings", () => {
@@ -37,6 +37,42 @@ describe("chartSettings", () => {
       approved: { color: tokens.positive },
       pending: { color: tokens.warning },
       rejected: { color: tokens.negative },
+    });
+  });
+});
+
+describe("scatterSettings", () => {
+  it("puts one measure on each axis, titles both, and gives the dots the look's accent", () => {
+    expect(
+      scatterSettings({ x: "orders", y: "avg_order", xTitle: "Orders", yTitle: "Average order" }),
+    ).toEqual({
+      "graph.x_axis.title_text": "Orders",
+      "graph.y_axis.title_text": "Average order",
+      "graph.dimensions": ["orders"],
+      "graph.metrics": ["avg_order"],
+      series_settings: { avg_order: { color: tokens.accent, color_name: "accent0" } },
+    });
+  });
+
+  it("sizes each dot by a third measure", () => {
+    const settings = scatterSettings({
+      x: "orders",
+      y: "avg_order",
+      xTitle: "Orders",
+      yTitle: "Average order",
+      size: "revenue",
+    });
+    expect(settings["scatter.bubble"]).toBe("revenue");
+  });
+});
+
+describe("boxplotSettings", () => {
+  it("titles the axes, gives the boxes the look's accent and draws only the outliers as dots", () => {
+    expect(boxplotSettings({ measure: "revenue", xTitle: "", yTitle: "Store revenue" })).toEqual({
+      "graph.x_axis.title_text": "",
+      "graph.y_axis.title_text": "Store revenue",
+      series_settings: { revenue: { color: tokens.accent, color_name: "accent0" } },
+      "boxplot.points_mode": "outliers",
     });
   });
 });

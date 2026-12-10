@@ -473,7 +473,8 @@ export function Pill({ tone = "neutral", children }: PillProps) {
 }
 
 interface DeltaProps {
-  // The signed change, such as this quarter minus the last.
+  // The signed change as a query returns it, such as a metric of the change in a row. Never two
+  // figures subtracted in the app: a KPI's change from the last period is a `smartscalar`.
   value: number | null | undefined;
   // Writes the size of the change: `formatMoney`, or `(v) => formatNumber(v) + " pt"`.
   format?: (magnitude: number) => string;
