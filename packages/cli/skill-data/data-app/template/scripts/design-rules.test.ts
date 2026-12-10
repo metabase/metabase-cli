@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   briefPlaybook,
+  checkActions,
   checkApp,
   checkBrief,
   checkCss,
@@ -332,6 +333,51 @@ function chart(name: string, visualization: string): string {
 }
 
 const sources = (entries: Record<string, string>) => new Map(Object.entries(entries));
+
+describe("checkActions", () => {
+  const ACTIONS = [
+    'import { defineAction } from "@metabase/embedding-sdk-react/data-app";',
+    'export const approveRequest = defineAction({ entityId: "a", kind: "row/update", table: requests });',
+    'export const flagStore = defineAction({ entityId: "b", kind: "row/create", table: flags });',
+  ].join("\n");
+
+  it("passes actions run from the page, by whatever name their execute takes", () => {
+    const page = [
+      "const { execute, isExecuting } = useAction(approveRequest);",
+      "const flag = useAction(flagStore);",
+      'async function onApprove() { await execute({ id, status: "approved" }); }',
+      "const onFlag = () => flag.execute({ store_id });",
+    ].join("\n");
+    expect(checkActions(ACTIONS, new Map([["src/App.tsx", page]]))).toEqual([]);
+  });
+
+  it("fails an action no page reaches and a hook whose execute is never called", () => {
+    const page = [
+      "",
+      "const { execute: approve, error } = useAction(approveRequest);",
+      "return <p>{String(error)}</p>;",
+    ].join("\n");
+    expect(checkActions(ACTIONS, new Map([["src/App.tsx", page]]))).toEqual([
+      {
+        file: "src/App.tsx",
+        line: 2,
+        rule: "action-wiring",
+        message: "`approveRequest` is taken with useAction but never run.",
+      },
+      {
+        file: "src/metabase.actions.ts",
+        line: 3,
+        rule: "action-wiring",
+        message: "`flagStore` is defined but no page runs it.",
+      },
+    ]);
+  });
+
+  it("passes an app with no actions file, and the template's empty one", () => {
+    const empty = 'import { defineAction } from "@metabase/embedding-sdk-react/data-app";\n';
+    expect([checkActions(null, new Map()), checkActions(empty, new Map())]).toEqual([[], []]);
+  });
+});
 
 describe("checkApp", () => {
   it("passes an app page with two Metabase charts, and asks a story for none", () => {

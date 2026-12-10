@@ -31,6 +31,8 @@ export const FIX = {
     "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); an `ActionTable` is for rows that carry `actions`, `bulkActions` or a `Drawer` through `onOpen`, or cells that draw a part Metabase's table can't, such as an `InlineBar` with a `marker`",
   "row-primary":
     "keep a row's actions quiet with the secondary `Button`; the one filled button goes in `bulkActions` or in the row's `Drawer`",
+  "action-wiring":
+    "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
   brief:
     "run `npm run look` to deal looks and start BRIEF.md, `npm run look -- --use <look>` to pick one, then fill in every line of BRIEF.md",
 } as const;
@@ -994,4 +996,77 @@ export function checkBrief(text: string | null, lookName: string): Finding[] {
     brief(lookAt, `The Look line doesn't name "${lookName}", the look in src/look.ts.`);
   }
   return byLine(findings);
+}
+
+const ACTION_DEFINITION = /export const (\w+) = defineAction\(/g;
+const ACTION_HOOK = /const\s+(?:\{([^}]*)\}|(\w+))\s*=\s*useAction\(\s*(\w+)/g;
+const EXECUTE_BINDING = /\bexecute\b(?:\s*:\s*(\w+))?/;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export const ACTIONS_FILE = "src/metabase.actions.ts";
+
+function lineAt(text: string, index: number): number {
+  return text.slice(0, index).split("\n").length;
+}
+
+// A call of a `useAction` hook's `execute`, by the name the source gives it, or null when the
+// source never takes it.
+function executeCall(
+  destructured: string | undefined,
+  variable: string | undefined,
+): RegExp | null {
+  if (variable !== undefined) {
+    return new RegExp(`\\b${escapeRegExp(variable)}\\.execute\\(`);
+  }
+  if (destructured === undefined) {
+    return null;
+  }
+  const binding = EXECUTE_BINDING.exec(destructured);
+  if (binding === null) {
+    return null;
+  }
+  return new RegExp(`\\b${escapeRegExp(binding[1] ?? "execute")}\\(`);
+}
+
+// An action the app defines must run from the page: one no `useAction` reaches, or whose `execute`
+// is never called, is a button that does nothing or a form that saves nothing.
+export function checkActions(actions: string | null, sources: Map<string, string>): Finding[] {
+  if (actions === null) {
+    return [];
+  }
+  const findings: Finding[] = [];
+  const used = new Set<string>();
+  for (const [file, text] of sources) {
+    for (const hook of text.matchAll(ACTION_HOOK)) {
+      const [, destructured, variable, action] = hook;
+      if (action === undefined) {
+        continue;
+      }
+      used.add(action);
+      const call = executeCall(destructured, variable);
+      if (call === null || !call.test(text.slice(hook.index + hook[0].length))) {
+        findings.push({
+          file,
+          line: lineAt(text, hook.index),
+          rule: "action-wiring",
+          message: `\`${action}\` is taken with useAction but never run.`,
+        });
+      }
+    }
+  }
+  for (const definition of actions.matchAll(ACTION_DEFINITION)) {
+    const name = definition[1];
+    if (name !== undefined && !used.has(name)) {
+      findings.push({
+        file: ACTIONS_FILE,
+        line: lineAt(actions, definition.index),
+        rule: "action-wiring",
+        message: `\`${name}\` is defined but no page runs it.`,
+      });
+    }
+  }
+  return findings;
 }

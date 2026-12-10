@@ -6,7 +6,9 @@ import { join } from "node:path";
 
 import { look } from "../src/look";
 import {
+  ACTIONS_FILE,
   briefPlaybook,
+  checkActions,
   checkApp,
   checkBrief,
   checkCss,
@@ -37,9 +39,11 @@ function check([file, text]: [string, string]): Finding[] {
 }
 
 const code = new Map([...texts].filter(([file]) => !file.endsWith(".css")));
+const actions = existsSync(ACTIONS_FILE) ? readFileSync(ACTIONS_FILE, "utf8") : null;
 const findings = [
   ...checkBrief(brief, look.name),
   ...checkApp(code, playbook),
+  ...checkActions(actions, code),
   ...[...texts].flatMap(check),
 ];
 
