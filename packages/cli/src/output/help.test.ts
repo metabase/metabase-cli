@@ -8,7 +8,7 @@ import { parseJson } from "@metabase/client/json";
 import { connectionFlags, outputFlags, profileFlag } from "../commands/flags";
 import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
-import { setMetabaseAugment } from "../runtime/command-augment";
+import { type CommandGroup, setMetabaseAugment } from "../runtime/command-augment";
 import { CommandHelpIndex } from "../runtime/command-help";
 import { resolveBreadcrumb, showUsage, showUsageJson, walkCommandPath } from "./help";
 
@@ -526,6 +526,7 @@ describe("showUsage", () => {
       details: null,
       docs: null,
       skills: [{ skill: "core", purpose: "auth and conventions" }],
+      commandGroups: [],
       input: null,
       outputSchema: null,
       requires: null,
@@ -579,6 +580,123 @@ describe("showUsage", () => {
 
     expect(rootOut).toContain("First time? Run `mb auth login` to connect to a Metabase instance.");
     expect(leafOut).not.toContain("First time?");
+  });
+
+  function groupedRoot(commandGroups: readonly CommandGroup[]): CommandDef {
+    const root = defineCommand({
+      meta: { name: "mb", description: "root cmd" },
+      subCommands: {
+        alpha: defineCommand({ meta: { name: "alpha", description: "Alpha things" }, run() {} }),
+        beta: defineCommand({
+          meta: { name: "beta", alias: "b", description: "Beta things" },
+          run() {},
+        }),
+        gamma: defineCommand({ meta: { name: "gamma", description: "Gamma things" }, run() {} }),
+        secret: defineCommand({
+          meta: { name: "secret", description: "Secret things", hidden: true },
+          run() {},
+        }),
+      },
+    });
+    setMetabaseAugment(root, {
+      examples: [],
+      details: null,
+      docs: null,
+      skills: [],
+      commandGroups,
+      input: null,
+      outputSchema: null,
+      requires: null,
+    });
+    return root;
+  }
+
+  it("lists commands under their group headings, groups and rows in declared order", async () => {
+    const root = groupedRoot([
+      { title: "First", commands: ["gamma", "alpha"] },
+      { title: "Second", commands: ["beta"] },
+    ]);
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  First",
+      "    gamma    Gamma things",
+      "    alpha    Alpha things",
+      "",
+      "  Second",
+      "  beta, b    Beta things",
+      "",
+    ]);
+  });
+
+  it("places an aliased row by its command's name", async () => {
+    const root = groupedRoot([
+      { title: "First", commands: ["beta"] },
+      { title: "Second", commands: ["alpha", "gamma"] },
+    ]);
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  First",
+      "  beta, b    Beta things",
+      "",
+      "  Second",
+      "    alpha    Alpha things",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("keeps a row no group names after the last group, under no heading", async () => {
+    const root = groupedRoot([{ title: "First", commands: ["gamma"] }]);
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  First",
+      "    gamma    Gamma things",
+      "",
+      "    alpha    Alpha things",
+      "  beta, b    Beta things",
+      "",
+    ]);
+  });
+
+  it("leaves out the heading of a group none of whose commands is listed", async () => {
+    const root = groupedRoot([
+      { title: "Hidden", commands: ["secret"] },
+      { title: "Listed", commands: ["alpha", "beta", "gamma"] },
+    ]);
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Listed",
+      "    alpha    Alpha things",
+      "  beta, b    Beta things",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("lists commands without headings when no groups are declared", async () => {
+    const root = groupedRoot([]);
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "    alpha    Alpha things",
+      "  beta, b    Beta things",
+      "    gamma    Gamma things",
+      "",
+    ]);
   });
 });
 
@@ -775,4 +893,12 @@ function setColumns(columns: number | undefined): void {
 
 function setIsTty(isTty: boolean | undefined): void {
   Object.defineProperty(process.stdout, "isTTY", { value: isTty, configurable: true });
+}
+
+// From the COMMANDS heading up to the pointer at per-command help that closes the section.
+function commandsSection(page: string): string[] {
+  const lines = page.split("\n");
+  const start = lines.indexOf("COMMANDS");
+  const end = lines.findIndex((line) => line.startsWith("Use mb <command> --help"));
+  return lines.slice(start, end);
 }

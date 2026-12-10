@@ -2,7 +2,11 @@ import { renderUsage } from "citty";
 import type { ArgsDef, CommandDef } from "citty";
 
 import { flagSpellings, readArgv, resolveCitty } from "../runtime/citty";
-import { getMetabaseAugment, type SkillPointer } from "../runtime/command-augment";
+import {
+  type CommandGroup,
+  getMetabaseAugment,
+  type SkillPointer,
+} from "../runtime/command-augment";
 import {
   buildHelpEntry,
   buildHelpIndex,
@@ -32,6 +36,8 @@ const ALIAS_PAIR = /-([a-z0-9]+(?:-[a-z0-9]+)+), --[A-Za-z0-9]+/g;
 
 const USAGE_PREFIX = "USAGE ";
 const OPTIONS_HEADER = "OPTIONS";
+const COMMANDS_HEADER = "COMMANDS";
+const ROW_NAME_END = /[,\s]/;
 const LINE_PREFIX = "  ";
 const COLUMN_GAP = "  ";
 const COMMAND_PLACEHOLDER = "<command> [options]";
@@ -71,12 +77,14 @@ export async function showUsage<T extends ArgsDef = ArgsDef>(
   const details = augment?.details ?? null;
   const examples = augment?.examples ?? [];
   const skills = augment?.skills ?? [];
+  const commandGroups = augment?.commandGroups ?? [];
 
-  const transformed = transformBody(lines, {
+  const rewritten = transformBody(lines, {
     cittyName,
     breadcrumb: breadcrumb ?? cittyName,
     hasSubCommands,
   });
+  const transformed = groupCommandRows(rewritten, commandGroups);
   const body = withDetails(transformed, details).join("\n").trimEnd();
 
   const sections = [body];
@@ -192,15 +200,11 @@ function fixAliasRow(line: string): string {
 }
 
 function injectHelpOption(lines: string[]): string[] {
-  const headerIndex = lines.indexOf(OPTIONS_HEADER);
-  if (headerIndex < 0) {
+  const block = rowBlock(lines, OPTIONS_HEADER);
+  if (block === null) {
     return lines;
   }
-  let firstRowIndex = headerIndex + 1;
-  while (firstRowIndex < lines.length && lines[firstRowIndex] === "") {
-    firstRowIndex += 1;
-  }
-  const sample = lines[firstRowIndex];
+  const sample = lines[block.start];
   if (sample === undefined) {
     return lines;
   }
@@ -208,13 +212,71 @@ function injectHelpOption(lines: string[]): string[] {
   if (layout === null) {
     return lines;
   }
-  let endIndex = firstRowIndex;
-  while (endIndex < lines.length && lines[endIndex] !== "") {
-    endIndex += 1;
-  }
   const helpRow =
     HELP_FLAG_SPEC.padStart(layout.flagEnd).padEnd(layout.descStart) + HELP_FLAG_DESCRIPTION;
-  return [...lines.slice(0, endIndex), helpRow, ...lines.slice(endIndex)];
+  return [...lines.slice(0, block.end), helpRow, ...lines.slice(block.end)];
+}
+
+interface RowBlock {
+  start: number;
+  end: number;
+}
+
+// The rows under `header`: from the first line after its blank lines up to the next blank line.
+function rowBlock(lines: readonly string[], header: string): RowBlock | null {
+  const headerIndex = lines.indexOf(header);
+  if (headerIndex < 0) {
+    return null;
+  }
+  let start = headerIndex + 1;
+  while (start < lines.length && lines[start] === "") {
+    start += 1;
+  }
+  let end = start;
+  while (end < lines.length && lines[end] !== "") {
+    end += 1;
+  }
+  return { start, end };
+}
+
+// A row no group names stays on the page, after the last group and under no heading.
+function groupCommandRows(lines: string[], groups: readonly CommandGroup[]): string[] {
+  const block = groups.length === 0 ? null : rowBlock(lines, COMMANDS_HEADER);
+  if (block === null) {
+    return lines;
+  }
+  const rows = lines.slice(block.start, block.end);
+  const rowByCommand = new Map(rows.map((row) => [rowCommand(row), row]));
+  const sections: string[][] = [];
+  for (const group of groups) {
+    const groupRows = group.commands.flatMap((command) => {
+      const row = rowByCommand.get(command);
+      return row === undefined ? [] : [row];
+    });
+    if (groupRows.length > 0) {
+      sections.push([`${LINE_PREFIX}${group.title}`, ...groupRows]);
+    }
+  }
+  const grouped = new Set(groups.flatMap((group) => group.commands));
+  const ungrouped = rows.filter((row) => !grouped.has(rowCommand(row)));
+  if (ungrouped.length > 0) {
+    sections.push(ungrouped);
+  }
+  const regrouped: string[] = [];
+  for (const section of sections) {
+    if (regrouped.length > 0) {
+      regrouped.push("");
+    }
+    regrouped.push(...section);
+  }
+  return [...lines.slice(0, block.start), ...regrouped, ...lines.slice(block.end)];
+}
+
+// A command row reads `<name>[, <alias>…]  <description>`, its names right-aligned in their column.
+function rowCommand(row: string): string {
+  const names = row.trimStart();
+  const end = names.search(ROW_NAME_END);
+  return end < 0 ? names : names.slice(0, end);
 }
 
 interface OptionLayout {
