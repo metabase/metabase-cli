@@ -2,12 +2,6 @@
 
 Notable changes to `@metabase/client`.
 
-## Unreleased
-
-- `RequirementReason` adds `route-missing`. A gated call that a server inside `KNOWN_RANGE` answers with Metabase's own unrouted 404 while its version holds every feature the call needs, as a build cut before its major's release does, throws a `CapabilityError` naming the feature its route carries, where the `HttpError` stood; a development build or a release past the range keeps the `HttpError`. A consumer that switches on `reason` exhaustively handles the new value. `isUnroutedAnswer(error)` says whether an `HttpError` is that answer, a 404 whose body is Metabase's unrouted text.
-- An `HttpError` redacts a credential the server echoed JSON-escaped (`\u0063…`, `\/`), which parsing the body would otherwise give back whole in `message`, `serverMessage` and the field errors; such a body is kept as its redacted re-serialization.
-- `transformTestTransformFailedCode`, on Metabase 65 with the `transforms-testing` token, says a transform test whose transform does not run is refused with `transform-failed`; later servers say `query-failed`.
-
 ## 0.11.0
 
 - `dataTest` replaces `transformTest`, which is gone. `dataTest.list`, `get`, `create`, `update`, `delete` and `run` take the test's type first (`transform`, `card`, `segment`, `measure` or `action`) and reach that type's own routes, so `transformTest.get(id)` is `dataTest.get("transform", id)`. `create` takes the id of the entity tested and a `DataTestDefinition`, which names no `<type>_id`; an action test's definition also carries `parameters`. A type the server lacks is explained by its feature: `cardTests`, `segmentTests`, `measureTests` or `actionTests`, each from Metabase 66.
@@ -19,6 +13,9 @@ Notable changes to `@metabase/client`.
 - `SyncDirtyItem` places a changed measure test in the collection of its measure's table, and a changed action test in that of its action. A changed action is in its model's collection, or in its own when it has no model.
 - `DataTestDefinition` is closed at every level, as `TransformTestCreateInput` was, and takes `now` as an ISO-8601 date-time with an offset. `dataTestFixedClock` replaces `transformTestNow` and needs the `transforms-testing` token: `dataTest.create` and `dataTest.update` refuse a transform test's non-null `now` before the request on a server without it. `TRANSFORM_TEST_NOW_GATE` is gone.
 - `testSuite.list`, `get`, `create`, `update`, `delete`, `run` and `runPages` keep and run test suites: transform, card, segment, measure and action tests that run together, in order. They need the `testSuites` feature, which holds from Metabase 66.
+- `RequirementReason` adds `route-missing`. A gated call that a server inside `KNOWN_RANGE` answers with Metabase's own unrouted 404 while its version holds every feature the call needs, as a build cut before its major's release does, throws a `CapabilityError` naming the feature its route carries, where the `HttpError` stood; a development build or a release past the range keeps the `HttpError`. A consumer that switches on `reason` exhaustively handles the new value. `isUnroutedAnswer(error)` says whether an `HttpError` is that answer, a 404 whose body is Metabase's unrouted text.
+- An `HttpError` redacts a credential the server echoed JSON-escaped (`\u0063…`, `\/`), which parsing the body would otherwise give back whole in `message`, `serverMessage` and the field errors; such a body is kept as its redacted re-serialization.
+- `transformTestTransformFailedCode`, on Metabase 65 with the `transforms-testing` token, says a transform test whose transform does not run is refused with `transform-failed`; later servers say `query-failed`.
 
 ## 0.10.0
 

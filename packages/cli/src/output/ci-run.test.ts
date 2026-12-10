@@ -39,7 +39,7 @@ function render(bodies: readonly CiEventBody[], maxRows: number): string[] {
 function jobStart(checked: number): CiEventBody {
   return {
     type: "job.start",
-    v: 2,
+    v: 3,
     snapshot: { base: BASE, head: HEAD },
     checked: Array.from({ length: checked }, (_, index) => ({
       type: "transform" as const,
