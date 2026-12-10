@@ -53,4 +53,5 @@ A KPI row over three or more Metabase charts, with the exceptions table under th
 - The KPI row's numbers, the trend and every section cover the same period, named on the page, ending at the last complete period. A section on another span (all time, the last stock count) says so in its `meta`.
 - Exceptions people act on (a store to flag, a request to approve) come right after the KPI row, before the trend, so the working surface is on the first screen.
 - Every threshold in the exceptions comes from the request or the data's meaning, never invented.
+- Exceptions ranked by an average (slowest prep, lowest rating) aren't led by rows of one or two orders: rank by the volume behind it, or show each row's count beside its average (_Chart defaults_ in `visual-design.md`).
 - The exceptions table shows 10 rows a page with its count; rows that share a name say what tells them apart.
