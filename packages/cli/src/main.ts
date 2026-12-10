@@ -63,7 +63,8 @@ const main: CommandDef = defineCommand({
 
 setMetabaseAugment(main, {
   examples: [],
-  details: null,
+  details:
+    "When its output is not a terminal, `mb skills get` prints JSON, with each skill's markdown in an escaped string. To read a skill as markdown, add --format text: `mb skills get core --format text`.",
   skills: [
     { skill: "core", purpose: "auth, conventions, and per-resource footguns" },
     {

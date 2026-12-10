@@ -10,7 +10,7 @@ import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
 import { setMetabaseAugment } from "../runtime/command-augment";
 import { CommandHelpIndex } from "../runtime/command-help";
-import { findUnknownCommand, resolveBreadcrumb, showUsage, showUsageJson } from "./help";
+import { resolveBreadcrumb, showUsage, showUsageJson, walkCommandPath } from "./help";
 
 describe("showUsage", () => {
   let chunks: string[];
@@ -590,41 +590,64 @@ describe("resolveBreadcrumb", () => {
   });
 });
 
-describe("findUnknownCommand", () => {
-  function tree(): CommandDef {
-    const leaf = defineCommand({
-      meta: { name: "bar" },
-      args: { id: { type: "positional", required: false } },
-    });
-    const group = defineCommand({
-      meta: { name: "foo", alias: "f" },
-      subCommands: { bar: leaf },
-    });
-    return defineCommand<ArgsDef>({
-      meta: { name: "mb" },
-      args: { profile: { type: "string" } },
-      subCommands: { foo: group },
-    });
+describe("walkCommandPath", () => {
+  const leaf = defineCommand({
+    meta: { name: "bar" },
+    args: { id: { type: "positional", required: false } },
+  });
+  const group = defineCommand({
+    meta: { name: "foo", alias: "f" },
+    subCommands: { bar: leaf },
+  });
+  const root = defineCommand<ArgsDef>({
+    meta: { name: "mb" },
+    args: { profile: { type: "string" } },
+    subCommands: { foo: group },
+  });
+
+  async function unknownOf(rawArgs: string[]): Promise<string | null> {
+    return (await walkCommandPath(root, rawArgs, {})).unknownToken;
   }
 
-  it("returns null for a valid subcommand path with a trailing positional", async () => {
-    expect(await findUnknownCommand(tree(), ["foo", "bar", "123"])).toBeNull();
+  it("reaches a leaf through a valid subcommand path with a trailing positional", async () => {
+    expect(await walkCommandPath(root, ["foo", "bar", "123"], {})).toEqual({
+      segments: ["mb", "foo", "bar"],
+      unknownToken: null,
+      command: leaf,
+      parent: group,
+      argsStart: 2,
+    });
   });
 
-  it("returns null when a command alias is used", async () => {
-    expect(await findUnknownCommand(tree(), ["f", "bar"])).toBeNull();
+  it("finds no unknown token when a command alias is used", async () => {
+    expect(await unknownOf(["f", "bar"])).toBeNull();
   });
 
-  it("returns null when only flags are present (a missing command, not an unknown one)", async () => {
-    expect(await findUnknownCommand(tree(), ["--profile", "staging"])).toBeNull();
+  it("finds no unknown token when only flags are present (a missing command, not an unknown one)", async () => {
+    expect(await unknownOf(["--profile", "staging"])).toBeNull();
   });
 
   it("returns the unknown token at the root", async () => {
-    expect(await findUnknownCommand(tree(), ["nope"])).toBe("nope");
+    expect(await unknownOf(["nope"])).toBe("nope");
   });
 
   it("returns the unknown token nested under a group", async () => {
-    expect(await findUnknownCommand(tree(), ["foo", "frob"])).toBe("frob");
+    expect(await unknownOf(["foo", "frob"])).toBe("frob");
+  });
+
+  it("reads the value of a flag the group does not declare as a command", async () => {
+    expect(await unknownOf(["foo", "--format", "json"])).toBe("json");
+  });
+
+  it("skips a shared flag and its value between commands", async () => {
+    const shared: ArgsDef = { format: { type: "string" } };
+    expect(await walkCommandPath(root, ["foo", "--format", "json", "bar"], shared)).toEqual({
+      segments: ["mb", "foo", "bar"],
+      unknownToken: null,
+      command: leaf,
+      parent: group,
+      argsStart: 4,
+    });
   });
 });
 

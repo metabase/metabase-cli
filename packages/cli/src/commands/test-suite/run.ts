@@ -10,7 +10,7 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "run", description: "Run every test in a test suite" },
   details:
-    "Runs the suite's members in order, each as its own test run would run it, in one synchronous request that the server records as a run, so --timeout bounds the whole of it. Each member reports `passed`, `failed`, `refused` (its own run would have been refused), `error`, `forbidden` (you may not run it) or `missing` (the test, or what it tests, is gone). The suite passes only when every member passed; a suite that failed, or that the server timed out, exits 1, also when its report is over --max-bytes and is not printed. --json reports each member's outcome, with its test's result when it passed or failed.",
+    "Runs the suite's members in order, each as its own test run would run it, in one synchronous request that the server records as a run, so --timeout bounds the whole of it. Each member reports `passed`, `failed`, `refused` (its own run would have been refused), `error`, `forbidden` (you may not run it) or `missing` (the test, or what it tests, is gone). The suite passes only when every member passed; a suite that failed, or that the server timed out, exits 1, also when its report is over --max-bytes and is not printed. The report goes to stdout; a suite that does not pass also writes an error to stderr, a `{\"ok\":false,...}` envelope in JSON output. --json reports each member's outcome, with its test's result when it passed or failed.",
   requires: ["testSuite.run"],
   args: {
     ...outputFlags,
