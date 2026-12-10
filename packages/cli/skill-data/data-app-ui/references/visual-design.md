@@ -69,8 +69,8 @@ The template ships parts, not pages: `src/ui.tsx` for an app, `src/story.tsx` fo
 | For            | Parts                                                                                                                                                                     |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Every app      | `StaticQuestion` in a `ChartFrame` inside a `Panel`, `PanelGrid`, `StatStrip` of `Stat`, `AppShell` (a top bar), `NavItem`, `SearchField`, `PageHeader`                   |
-| Monitor        | `ActionTable` of exceptions, `Drawer`, `Delta`, `ScrollArea`                                                                                                              |
-| Desk           | `ActionTable` with `actions`, `Drawer` with `RecordPane` and `FactGrid`, `ActionPanel`, `Field`, `Button`                                                                 |
+| Monitor        | `ActionTable` of exceptions with `InlineBar`, `Drawer`, `Delta`, `ScrollArea`                                                                                             |
+| Desk           | `ActionTable` with `actions` and `bulkActions`, `InlineBar`, `Drawer` with `RecordPane` and `FactGrid`, `ActionPanel`, `Field`, `Button`                                  |
 | Board          | `groupIntoLanes`, `Board`, `Lane`, `LaneCard`, `Drawer`                                                                                                                   |
 | Form-led tool  | `ToolForm`, `FormSection`, `FieldRow`, `SubmitBar`                                                                                                                        |
 | Data and color | `QueryPanel`, `ChartFrame`, `ScrollArea`, `Pill` with `toneFor`, `Delta`, `StatusDot`, `Avatar`, `Swatch`, `Sparkline`, `EmptyState`, `Skeleton`                          |

@@ -16,7 +16,7 @@ The page answers these, top to bottom:
 
 1. **How big is the queue?** How many wait, how old the oldest is, how much they add up to.
 2. **What is the queue made of, and is it growing?** Two charts: what waits by store, product or reason, and how the queue has moved over time.
-3. **Which one next, and what do I decide?** The rows, most urgent first, each with the facts that decide it and its decisions in the row.
+3. **Which one next, and what do I decide?** The rows, most urgent first, each with the facts that decide it (how short the store is, how long the request has waited) and its decisions in the row.
 4. **What else should I know about this one?** Only when a row needs more than its columns: its record and history, in a drawer.
 
 ## Reference layout
@@ -25,17 +25,19 @@ The page answers these, top to bottom:
 Header       title · "18 requests wait; the oldest is 6 days old"        [Store]
 KPI strip    [ waiting ] [ oldest ] [ total value ] [ decided this week ]
 Charts       [ what waits, by store or reason ]   [ the queue over time    ]
-Action table [ row · facts · status · [Approve] [Reject] · Details →       ]
+Action table [ 3 selected                       [Approve selected] Clear ]
+             [ ☐ row · facts · ▬▬▬ urgency · Approve  Reject · Details →  ]
+             1–10 of 48  ‹ ›
              a drawer opens on Details, only when a row needs more
 ```
 
-| Region       | Build it from                                                                                                                                                                                                                                      | States                                                                                                                                   |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Header       | `PageHeader` with `summarySentence`, and one filter (`data-app-filters`).                                                                                                                                                                          | Left out while loading. A zero is a clause: "Nothing waits for approval".                                                                |
-| KPI strip    | A `StatStrip` of 3 or 4 `Stat`s about the queue.                                                                                                                                                                                                   | A skeleton at its height.                                                                                                                |
-| Charts       | Two `Panel`s in a `PanelGrid`, each a `StaticQuestion`: a sorted `bar` or `row` of what waits, and a `line` or stacked `bar` of requests in and decided over time.                                                                                 | A skeleton at the chart's height; an error.                                                                                              |
-| Action table | The PRIMARY region: an `ActionTable` from `useMetabaseQuery` rows, most urgent first, the facts that decide each row as columns, a toned `Pill` for its status, and `actions` with one `Button` per decision. `onOpen` only when a row needs more. | "No requests waiting" as good news; "None match these filters" with a reset; each decision's result in words, the row leaving the queue. |
-| Drawer       | A `Drawer` with a `RecordPane`: the row's facts, its history as a small chart, the same decisions.                                                                                                                                                 | Closed until a row's Details is clicked: it takes no space.                                                                              |
+| Region       | Build it from                                                                                                                                                                                                                                                                                                                                        | States                                                                                                                                   |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Header       | `PageHeader` with `summarySentence`, and one filter (`data-app-filters`).                                                                                                                                                                                                                                                                            | Left out while loading. A zero is a clause: "Nothing waits for approval".                                                                |
+| KPI strip    | A `StatStrip` of 3 or 4 `Stat`s about the queue.                                                                                                                                                                                                                                                                                                     | A skeleton at its height.                                                                                                                |
+| Charts       | Two `Panel`s in a `PanelGrid`, each a `StaticQuestion`: a sorted `bar` or `row` of what waits, and a `line` or stacked `bar` of requests in and decided over time.                                                                                                                                                                                   | A skeleton at the chart's height; an error.                                                                                              |
+| Action table | The PRIMARY region: an `ActionTable` from `useMetabaseQuery` rows, most urgent first, the facts that decide each row as columns (the urgency as an `InlineBar`), `actions` with one quiet `Button` per decision, and `bulkActions` for the decision most rows get. A status column only when rows differ in it. `onOpen` only when a row needs more. | "No requests waiting" as good news; "None match these filters" with a reset; each decision's result in words, the row leaving the queue. |
+| Drawer       | A `Drawer` with a `RecordPane`: the row's facts, its history as a small chart, the same decisions.                                                                                                                                                                                                                                                   | Closed until a row's Details is clicked: it takes no space.                                                                              |
 
 **Variations that keep the signature**, for `BRIEF.md`: when there are only a handful at a time, lay the rows out as decision cards under the charts, each with its own buttons; when each decision needs a note or a quantity, put a small `Field` in the row before its button; when the trend explains the queue best, let the queue-over-time chart span the width and drop the second chart under it.
 
@@ -43,7 +45,7 @@ Action table [ row · facts · status · [Approve] [Reject] · Details →      
 
 ## Aesthetic direction
 
-A work surface: the table is the largest card and reads like a ledger, 14px rows with tabular numbers right-aligned, a hairline between rows and none between columns. The primary decision (Approve) is the accent's filled button, the other (Reject) a quiet one beside it, both the same size in every row. The charts above stay short, about 240px, so the table starts on the first screen. Status chips carry the color; the rest of the row stays ink on white.
+A work surface: the table is the largest card and reads like a ledger, 14px rows with tabular numbers right-aligned, a hairline between rows and none between columns. A row's decisions are quiet buttons of one size; the accent fills only the bulk bar's button and the drawer's, so ten filled buttons never stack down the page. The charts above stay short, about 240px, so the table starts on the first screen. The urgency bar and the chips on the rows that differ carry the color; the rest of the row stays ink on white.
 
 ## Signature
 
@@ -51,5 +53,6 @@ A table whose rows carry their own decisions, under a KPI strip and two charts. 
 
 - The first rows are the ones that matter most, and each shows why it is in the queue.
 - A decision runs an action and the row leaves the queue or changes status; nothing changes only in local state.
-- The table shows at most 25 rows, then "Show N more"; rows that share a name say what tells them apart.
+- The table shows 10 rows a page with its count; rows that share a name say what tells them apart.
+- The facts that decide a row are in the row: a request to reorder shows how short the store is, not only what it asked for.
 - At 390px the table scrolls inside its card, and nothing overflows the page.

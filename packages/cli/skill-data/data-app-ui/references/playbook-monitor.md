@@ -29,21 +29,21 @@ Breakdowns  [ breakdown chart ]                [ breakdown chart ]
 Exceptions  [ table: worst first, 10 rows, a row opens its detail in a drawer ]
 ```
 
-| Region     | Build it from                                                                                                                                                                              | States                                                                     |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| Header     | `PageHeader`: the title, one sentence from the data (`summarySentence`), and the filters on the right: the period and one dimension (`data-app-filters`). Name the period the data covers. | The sentence is left out while loading.                                    |
-| KPI row    | A `StatStrip` of 3 or 4 `Stat`s, each with a `Delta` against the previous period; or `smartscalar` questions at about 120px.                                                               | A skeleton at its height; a 0 is a clause in the header sentence, no tile. |
-| Trend      | A `StaticQuestion` in a `ChartFrame` in a `Panel`: `line` or `area` by day, week or month, ending at the last complete period. A target or the previous period as a second series.         | A skeleton at the chart's height; "No orders in this period"; an error.    |
-| Breakdowns | Two `Panel`s side by side in a `PanelGrid`, each a `StaticQuestion`: a sorted `bar` or `row` for one dimension, a stacked `bar` for parts of a whole over time.                            | As the trend.                                                              |
-| Exceptions | An `ActionTable` of the rows behind the bad news, worst first, with a toned `Pill` per status, `limit={10}`, and `onOpen` opening a `Drawer` with the row's detail and its action.         | "Every store is on target" as good news; "None match these filters".       |
+| Region     | Build it from                                                                                                                                                                                                             | States                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Header     | `PageHeader`: the title, one sentence from the data (`summarySentence`), and the filters on the right: the period and one dimension (`data-app-filters`). Name the period the data covers.                                | The sentence is left out while loading.                                    |
+| KPI row    | A `StatStrip` of 3 or 4 `Stat`s, each with a `Delta` against the previous period; or `smartscalar` questions at about 120px.                                                                                              | A skeleton at its height; a 0 is a clause in the header sentence, no tile. |
+| Trend      | A `StaticQuestion` in a `ChartFrame` in a `Panel`: `line` or `area` by day, week or month, ending at the last complete period. A target or the previous period as a second series.                                        | A skeleton at the chart's height; "No orders in this period"; an error.    |
+| Breakdowns | Two `Panel`s side by side in a `PanelGrid`, each a `StaticQuestion`: a sorted `bar` or `row` for one dimension, a stacked `bar` for parts of a whole over time.                                                           | As the trend.                                                              |
+| Exceptions | An `ActionTable` of the rows behind the bad news, worst first, the measure that put each row there as an `InlineBar` with a `marker` at the target, and `onOpen` opening a `Drawer` with the row's detail and its action. | "Every store is on target" as good news; "None match these filters".       |
 
 **Variations that keep the signature**, for `BRIEF.md`: put the trend and one breakdown side by side at 2fr and 1fr when the trend is short; make the trend a `combo` of the measure and its target when the request names a target; swap a breakdown for small multiples (a few small charts on one scale) when stores' shapes over time differ.
 
-**Start from:** `StaticQuestion` in a `ChartFrame` inside a `Panel`; `PanelGrid`; `StatStrip` of `Stat` with `Delta`; `PageHeader`; `ActionTable` with `limit={10}` and `onOpen`; `Drawer`; `Pill` with `toneFor`, `StatusDot`; `QueryPanel` around each query.
+**Start from:** `StaticQuestion` in a `ChartFrame` inside a `Panel`; `PanelGrid`; `StatStrip` of `Stat` with `Delta`; `PageHeader`; `ActionTable` with `InlineBar` and `onOpen`; `Drawer`; `Pill` with `toneFor`, `StatusDot`; `QueryPanel` around each query.
 
 ## Aesthetic direction
 
-Calm and numerical: white cards on the near-neutral page, one gap (16 or 24px) between every card, cards in a row at one height. The accent is the trend's series, the selected filter and the primary action; the second hue is the second series. KPI values at 28px in tabular numerals, the change under each in its tone. Status color lives in the exceptions table's chips, nowhere else. Charts read without a legend where one series makes it obvious.
+Calm and numerical: white cards on the near-neutral page, one gap (16 or 24px) between every card, cards in a row at one height. The accent is the trend's series, the selected filter and the primary action; the second hue is the second series. KPI values at 28px in tabular numerals, the change under each in its tone. Status color lives in the exceptions table's bars, nowhere else. Charts read without a legend where one series makes it obvious.
 
 ## Signature
 
@@ -51,4 +51,4 @@ A KPI row over three or more Metabase charts, with the exceptions table under th
 
 - The KPI row's numbers and the trend cover the same period, named on the page, ending at the last complete period.
 - Every threshold in the exceptions comes from the request or the data's meaning, never invented.
-- The exceptions table shows 10 rows, then "Show N more"; rows that share a name say what tells them apart.
+- The exceptions table shows 10 rows a page with its count; rows that share a name say what tells them apart.

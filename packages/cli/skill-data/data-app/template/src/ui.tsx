@@ -24,7 +24,8 @@ import { changeTone, identityColor } from "./tones";
 import type { Tone } from "./tones";
 import styles from "./ui.module.css";
 
-const DEFAULT_LIST_LIMIT = 25;
+// Rows on one page of a list or a table: what a reader can weigh at once.
+const PAGE_SIZE = 10;
 const DEFAULT_LEAD_LIMIT = 8;
 const DEFAULT_LANE_LIMIT = 12;
 const SPARKLINE_HEIGHT = 48;
@@ -182,19 +183,13 @@ interface ListPaneProps {
   meta?: ReactNode;
   // The accessible name of the list, such as "Accounts".
   label: string;
-  // Rows shown before "Show N more"; sort the rows so the first ones matter most.
-  limit?: number;
+  // Rows on a page; sort the rows so the first ones matter most.
+  pageSize?: number;
   children: ReactNode;
 }
 
-export function ListPane({
-  title,
-  meta,
-  label,
-  limit = DEFAULT_LIST_LIMIT,
-  children,
-}: ListPaneProps) {
-  const { visible, more } = useShowMore(Children.toArray(children), limit);
+export function ListPane({ title, meta, label, pageSize = PAGE_SIZE, children }: ListPaneProps) {
+  const { visible, pager } = usePages(Children.toArray(children), pageSize, label);
 
   return (
     <section className={styles.listPane}>
@@ -205,7 +200,7 @@ export function ListPane({
       <div role="listbox" aria-label={label} className={styles.listRows}>
         {visible}
       </div>
-      {more}
+      {pager}
     </section>
   );
 }
@@ -216,9 +211,9 @@ interface Limited<T> {
   more: ReactNode;
 }
 
-// The first `limit` items, and a button that shows `limit` more at a time: page a hand-built table
-// with it.
-export function useShowMore<T>(items: T[], limit: number): Limited<T> {
+// The first `limit` items, and a button that shows `limit` more at a time: for a short ranked list
+// or a lane of cards, where the next ones belong under the first. A table pages with `usePages`.
+function useShowMore<T>(items: T[], limit: number): Limited<T> {
   const [shown, setShown] = useState(limit);
   const nextCount = Math.min(items.length - shown, limit);
   const more = nextCount > 0 && (
@@ -227,6 +222,79 @@ export function useShowMore<T>(items: T[], limit: number): Limited<T> {
     </button>
   );
   return { visible: items.slice(0, shown), more };
+}
+
+interface Paged<T> {
+  visible: T[];
+  // "11–20 of 48" with previous and next, while the items fill more than one page.
+  pager: ReactNode;
+}
+
+// One page of `items` at a time, and the pager that moves between pages: page a hand-built table
+// with it. `label` names the list, such as "Reorder requests".
+export function usePages<T>(items: T[], pageSize: number, label: string): Paged<T> {
+  const [page, setPage] = useState(0);
+  const lastPage = Math.max(0, Math.ceil(items.length / pageSize) - 1);
+  // A filter can shrink the list under the page the reader was on.
+  const current = Math.min(page, lastPage);
+  const start = current * pageSize;
+  const visible = items.slice(start, start + pageSize);
+  const pager = lastPage > 0 && (
+    <nav className={styles.pager} aria-label={`${label} pages`}>
+      <span className={styles.pagerRange}>
+        {formatNumber(start + 1)}–{formatNumber(start + visible.length)} of{" "}
+        {formatNumber(items.length)}
+      </span>
+      <button
+        type="button"
+        className={styles.pagerButton}
+        aria-label="Previous page"
+        disabled={current === 0}
+        onClick={() => setPage(current - 1)}
+      >
+        ‹
+      </button>
+      <button
+        type="button"
+        className={styles.pagerButton}
+        aria-label="Next page"
+        disabled={current === lastPage}
+        onClick={() => setPage(current + 1)}
+      >
+        ›
+      </button>
+    </nav>
+  );
+  return { visible, pager };
+}
+
+interface InlineBarProps {
+  value: number;
+  // The full length of the track, such as the largest value on the list.
+  max: number;
+  // A tick at a reference the reader compares against, such as the network median or the reorder
+  // level.
+  marker?: number;
+  tone?: Tone;
+  // The formatted value with its unit, such as "10.2 kg".
+  children: ReactNode;
+}
+
+// A number in a table cell with a bar of its size, so the reader compares rows at a glance: put it
+// in the column the table is sorted by.
+export function InlineBar({ value, max, marker, tone = "neutral", children }: InlineBarProps) {
+  const share = (n: number) => `${Math.min(100, Math.max(0, (n / max) * 100))}%`;
+  return (
+    <span className={styles.inlineBar}>
+      <span className={styles.inlineBarValue}>{children}</span>
+      <span className={styles.inlineBarTrack} aria-hidden="true">
+        <span className={styles.inlineBarFill} data-tone={tone} style={{ width: share(value) }} />
+        {marker !== undefined && (
+          <span className={styles.inlineBarMarker} style={{ left: share(marker) }} />
+        )}
+      </span>
+    </span>
+  );
 }
 
 interface ListRowProps {
@@ -700,60 +768,114 @@ interface ActionTableProps<T> {
   // Sorted so the first rows matter most.
   rows: T[];
   rowKey: (row: T) => string | number;
-  // The decisions on one row, such as Approve and Reject: `Button`s that run an action.
+  // The decisions on one row, such as Approve and Reject: quiet `Button`s (the secondary variant)
+  // that run an action, since a filled button on every row points nowhere.
   actions?: (row: T) => ReactNode;
+  // The decisions on the selected rows, such as "Approve selected": turns on a checkbox in each
+  // row. `clear` empties the selection once the action has run.
+  bulkActions?: (rows: T[], clear: () => void) => ReactNode;
   // Opens the row's detail in a `Drawer`, only when a row needs more than its columns show.
   onOpen?: (row: T) => void;
   openLabel?: string;
-  // Rows shown before "Show N more".
-  limit?: number;
+  // Rows on a page.
+  pageSize?: number;
 }
 
+type RowKey = string | number;
+
 // A table of rows from `useMetabaseQuery` with the decisions in each row: the body of a desk, the
-// exceptions under a monitor's charts. It scrolls inside itself on a phone.
+// exceptions under a monitor's charts. It pages its rows and scrolls inside itself on a phone.
 export function ActionTable<T>({
   label,
   columns,
   rows,
   rowKey,
   actions,
+  bulkActions,
   onOpen,
   openLabel = "Details",
-  limit = DEFAULT_LIST_LIMIT,
+  pageSize = PAGE_SIZE,
 }: ActionTableProps<T>) {
-  const { visible, more } = useShowMore(rows, limit);
+  const { visible, pager } = usePages(rows, pageSize, label);
+  const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<RowKey>>(new Set());
   const hasRowControls = actions !== undefined || onOpen !== undefined;
+  const selectable = bulkActions !== undefined;
+  // Rows that left the list since they were picked drop out of the selection.
+  const selected = rows.filter((row) => selectedKeys.has(rowKey(row)));
+  const pageKeys = visible.map(rowKey);
+  const pageSelected = pageKeys.length > 0 && pageKeys.every((key) => selectedKeys.has(key));
+  const clear = () => setSelectedKeys(new Set());
+  const toggle = (keys: RowKey[], on: boolean) => {
+    const next = new Set(selectedKeys);
+    for (const key of keys) {
+      if (on) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+    }
+    setSelectedKeys(next);
+  };
 
   return (
     <div className={styles.actionTable}>
+      {selectable && selected.length > 0 && (
+        <div className={styles.bulkBar} role="toolbar" aria-label={`Selected ${label}`}>
+          <span className={styles.bulkCount}>{formatNumber(selected.length)} selected</span>
+          {bulkActions(selected, clear)}
+          <Button onClick={clear}>Clear</Button>
+        </div>
+      )}
       <ScrollArea label={label}>
         <table className={styles.table}>
           <thead>
             <tr>
+              {selectable && (
+                <th scope="col" className={styles.selectCell}>
+                  <input
+                    type="checkbox"
+                    aria-label="Select this page"
+                    checked={pageSelected}
+                    onChange={(event) => toggle(pageKeys, event.target.checked)}
+                  />
+                </th>
+              )}
               {columns.map((column) => (
                 <th key={column.header} scope="col" data-numeric={column.numeric === true}>
                   {column.header}
                 </th>
               ))}
               {hasRowControls && (
-                <th scope="col" className={styles.visuallyHidden}>
-                  Actions
+                <th scope="col">
+                  <span className={styles.visuallyHidden}>Actions</span>
                 </th>
               )}
             </tr>
           </thead>
           <tbody>
             {visible.map((row) => (
-              <tr key={rowKey(row)}>
+              <tr key={rowKey(row)} data-selected={selectedKeys.has(rowKey(row))}>
+                {selectable && (
+                  <td className={styles.selectCell}>
+                    <input
+                      type="checkbox"
+                      aria-label="Select row"
+                      checked={selectedKeys.has(rowKey(row))}
+                      onChange={(event) => toggle([rowKey(row)], event.target.checked)}
+                    />
+                  </td>
+                )}
                 {columns.map((column) => (
                   <td key={column.header} data-numeric={column.numeric === true}>
                     {column.cell(row)}
                   </td>
                 ))}
                 {hasRowControls && (
-                  <td className={styles.rowActions}>
-                    {actions?.(row)}
-                    {onOpen && <Button onClick={() => onOpen(row)}>{openLabel}</Button>}
+                  <td>
+                    <div className={styles.rowActions}>
+                      {actions?.(row)}
+                      {onOpen && <Button onClick={() => onOpen(row)}>{openLabel}</Button>}
+                    </div>
                   </td>
                 )}
               </tr>
@@ -761,7 +883,7 @@ export function ActionTable<T>({
           </tbody>
         </table>
       </ScrollArea>
-      {more}
+      {pager}
     </div>
   );
 }

@@ -115,20 +115,40 @@ describe("Delta", () => {
 describe("ListPane", () => {
   const names = Array.from({ length: 7 }, (_, index) => `Store ${index + 1}`);
 
-  it("shows `limit` rows, then the rest a page at a time", async () => {
+  it("shows a page of rows and moves between pages", async () => {
     render(
-      <ListPane title="Stores" label="Stores" limit={3}>
+      <ListPane title="Stores" label="Stores" pageSize={3}>
         {names.map((name) => (
           <ListRow key={name} name={name} selected={false} onSelect={() => {}} />
         ))}
       </ListPane>,
     );
-    expect(screen.getAllByRole("option")).toHaveLength(3);
-    await userEvent.click(screen.getByRole("button", { name: "Show 3 more" }));
-    expect(screen.getAllByRole("option")).toHaveLength(6);
-    await userEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
-    expect(screen.getAllByRole("option")).toHaveLength(7);
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    const pager = screen.getByRole("navigation", { name: "Stores pages" });
+    const first = [pager.textContent, screen.getAllByRole("option").map((row) => row.textContent)];
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect([
+      first,
+      pager.textContent,
+      screen.getAllByRole("option").map((row) => row.textContent),
+      screen.getByRole("button", { name: "Next page" }),
+    ]).toEqual([
+      ["1–3 of 7‹›", ["Store 1", "Store 2", "Store 3"]],
+      "7–7 of 7‹›",
+      ["Store 7"],
+      expect.objectContaining({ disabled: true }),
+    ]);
+  });
+
+  it("shows no pager when the rows fit one page", () => {
+    render(
+      <ListPane title="Stores" label="Stores" pageSize={10}>
+        {names.map((name) => (
+          <ListRow key={name} name={name} selected={false} onSelect={() => {}} />
+        ))}
+      </ListPane>,
+    );
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 });
 
@@ -144,7 +164,7 @@ const QUEUE: Request[] = [
 ];
 
 describe("ActionTable", () => {
-  it("shows `limit` rows with their decisions and opens a row's detail", async () => {
+  it("shows a page of rows with their decisions and opens a row's detail", async () => {
     const onApprove = vi.fn();
     const onOpen = vi.fn();
     render(
@@ -155,7 +175,7 @@ describe("ActionTable", () => {
         rowKey={(row) => row.id}
         actions={(row) => <Button onClick={() => onApprove(row.id)}>Approve</Button>}
         onOpen={onOpen}
-        limit={2}
+        pageSize={2}
       />,
     );
     await userEvent.click(screen.getAllByRole("button", { name: "Approve" })[1]);
@@ -164,8 +184,42 @@ describe("ActionTable", () => {
       screen.getAllByRole("row").length,
       onApprove.mock.calls,
       onOpen.mock.calls,
-      screen.getByRole("button", { name: "Show 1 more" }).textContent,
-    ]).toEqual([3, [[2]], [[QUEUE[0]]], "Show 1 more"]);
+      screen.getByRole("navigation", { name: "Requests pages" }).textContent,
+    ]).toEqual([3, [[2]], [[QUEUE[0]]], "1–2 of 3‹›"]);
+  });
+
+  it("runs a bulk action on the rows picked across pages, then clears them", async () => {
+    const onApprove = vi.fn();
+    render(
+      <ActionTable
+        label="Requests"
+        columns={[{ header: "Store", cell: (row: Request) => row.store }]}
+        rows={QUEUE}
+        rowKey={(row) => row.id}
+        bulkActions={(rows, clear) => (
+          <Button
+            variant="primary"
+            onClick={() => {
+              onApprove(rows.map((row) => row.id));
+              clear();
+            }}
+          >
+            Approve selected
+          </Button>
+        )}
+        pageSize={2}
+      />,
+    );
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select this page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+    const count = screen.getByText("3 selected").textContent;
+    await userEvent.click(screen.getByRole("button", { name: "Approve selected" }));
+    expect([count, onApprove.mock.calls, screen.queryByRole("toolbar")]).toEqual([
+      "3 selected",
+      [[[1, 2, 3]]],
+      null,
+    ]);
   });
 });
 

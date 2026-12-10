@@ -594,7 +594,17 @@
 
 /* Tones: a state color and its tint, read by pills, deltas, status dots, stat notes and sparklines */
 
-:is(.pill, .delta, .statusDot, .statNote, .sparkline, .dot, .leadVerdict, .leadCount)[data-tone] {
+:is(
+  .pill,
+  .delta,
+  .statusDot,
+  .statNote,
+  .sparkline,
+  .dot,
+  .leadVerdict,
+  .leadCount,
+  .inlineBarFill
+)[data-tone] {
   --tone: var(--app-text-secondary);
   --tone-subtle: var(--app-border);
 }
@@ -607,7 +617,8 @@
   .sparkline,
   .dot,
   .leadVerdict,
-  .leadCount
+  .leadCount,
+  .inlineBarFill
 )[data-tone="positive"] {
   --tone: var(--app-positive);
   --tone-subtle: var(--app-positive-subtle);
@@ -621,7 +632,8 @@
   .sparkline,
   .dot,
   .leadVerdict,
-  .leadCount
+  .leadCount,
+  .inlineBarFill
 )[data-tone="warning"] {
   --tone: var(--app-warning);
   --tone-subtle: var(--app-warning-subtle);
@@ -635,7 +647,8 @@
   .sparkline,
   .dot,
   .leadVerdict,
-  .leadCount
+  .leadCount,
+  .inlineBarFill
 )[data-tone="negative"] {
   --tone: var(--app-negative);
   --tone-subtle: var(--app-negative-subtle);
@@ -649,7 +662,8 @@
   .sparkline,
   .dot,
   .leadVerdict,
-  .leadCount
+  .leadCount,
+  .inlineBarFill
 )[data-tone="info"] {
   --tone: var(--app-accent-ink);
   --tone-subtle: var(--app-accent-subtle);
@@ -861,11 +875,118 @@
   text-align: right;
 }
 
+.table tbody tr[data-selected="true"] {
+  background: var(--app-accent-subtle);
+}
+
 .rowActions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   white-space: nowrap;
+}
+
+.table .selectCell {
+  width: 1%;
+  padding-right: 0;
+}
+
+.selectCell input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--app-accent);
+}
+
+.bulkBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--app-accent-subtle);
+}
+
+.bulkCount {
+  margin-right: auto;
+  font-weight: 600;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 2px 4px;
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagerRange {
+  margin-right: 8px;
+}
+
+.pagerButton {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-control);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.pagerButton:hover:not(:disabled) {
+  background: var(--app-surface-hover);
+}
+
+.pagerButton:disabled {
+  color: var(--app-text-secondary);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.inlineBar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+
+.inlineBarTrack {
+  position: relative;
+  flex: 0 0 72px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--app-surface-subtle);
+}
+
+.inlineBarFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--tone);
+}
+
+.inlineBarFill[data-tone="neutral"] {
+  background: var(--app-accent);
+}
+
+.inlineBarMarker {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--app-text);
 }
 
 .visuallyHidden {

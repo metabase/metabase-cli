@@ -7,7 +7,6 @@ import {
   checkCss,
   checkSource,
   formatFinding,
-  listLimitFor,
 } from "./design-rules";
 
 const APP = "src/App.tsx";
@@ -179,14 +178,15 @@ describe("checkSource", () => {
 });
 
 describe("long-list", () => {
-  it("flags a limit over the cap, through a literal or a constant", () => {
+  it("flags a page over 10 rows and a lane over 12 cards, through a literal or a constant", () => {
     const code = [
-      "const REGION_ROWS = 40;",
+      "const LANE_CARDS = 40;",
       "export const A = () => (",
       "  <>",
-      '    <ListPane title="Regions" label="Regions" limit={50}>x</ListPane>',
-      '    <Lane title="Open" limit={REGION_ROWS}>x</Lane>',
-      '    <ListPane title="Stores" label="Stores" limit={20}>x</ListPane>',
+      '    <ListPane title="Regions" label="Regions" pageSize={25}>x</ListPane>',
+      '    <Lane title="Open" limit={LANE_CARDS}>x</Lane>',
+      '    <ActionTable label="Requests" columns={columns} rows={rows} rowKey={key} pageSize={10} />',
+      '    <Lane title="Done" limit={12}>x</Lane>',
       "  </>",
       ");",
     ].join("\n");
@@ -195,56 +195,74 @@ describe("long-list", () => {
         file: APP,
         line: 4,
         rule: "long-list",
-        message: 'A <ListPane> shows 50 rows before "Show more", over 25.',
+        message: "A <ListPane>'s `pageSize` shows 25 rows at once, over 10.",
       },
       {
         file: APP,
         line: 5,
         rule: "long-list",
-        message: 'A <Lane> shows 40 rows before "Show more", over 25.',
+        message: "A <Lane>'s `limit` shows 40 rows at once, over 12.",
       },
     ]);
   });
 
-  it("holds a monitor to 10 rows, ListPane's default and a hand-paged table included", () => {
+  it("holds a hand-paged table to 10 rows", () => {
     const code = [
       "const TABLE_PAGE = 25;",
       "export function A() {",
       "  const [shown, setShown] = useState(TABLE_PAGE);",
-      "  const { visible } = useShowMore(rows, 12);",
-      '  return <ListPane title="Stores" label="Stores">x</ListPane>;',
+      '  const { visible } = usePages(rows, 12, "Stores");',
+      "  return null;",
       "}",
     ].join("\n");
-    const monitor = listLimitFor("monitor");
-    expect([checkSource(APP, code, monitor), checkSource(APP, code)]).toEqual([
-      [
-        {
-          file: APP,
-          line: 3,
-          rule: "long-list",
-          message: 'A list paged by `shown` shows 25 rows before "Show more", over 10.',
-        },
-        {
-          file: APP,
-          line: 4,
-          rule: "long-list",
-          message: 'useShowMore shows 12 rows before "Show more", over 10.',
-        },
-        {
-          file: APP,
-          line: 5,
-          rule: "long-list",
-          message: 'A <ListPane> without a limit shows 25 rows before "Show more", over 10.',
-        },
-      ],
-      [],
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 3,
+        rule: "long-list",
+        message: "A list paged by `shown` shows 25 rows at once, over 10.",
+      },
+      {
+        file: APP,
+        line: 4,
+        rule: "long-list",
+        message: "usePages shows 12 rows at once, over 10.",
+      },
     ]);
   });
 
   it("leaves the parts file's own defaults alone", () => {
     const code =
-      "const DEFAULT_LIST_LIMIT = 25;\nexport const useRows = () => useShowMore(rows, DEFAULT_LIST_LIMIT);";
-    expect(checkSource("src/ui.tsx", code, listLimitFor("monitor"))).toEqual([]);
+      "const PAGE_SIZE = 25;\nexport const useRows = () => usePages(rows, PAGE_SIZE, label);";
+    expect(checkSource("src/ui.tsx", code)).toEqual([]);
+  });
+});
+
+describe("row-primary", () => {
+  it("flags a filled button in an ActionTable's row actions, not a quiet one or a bulk action", () => {
+    const code = [
+      "export const A = () => (",
+      "  <>",
+      "    <ActionTable",
+      '      label="Requests"',
+      '      actions={(row) => <Button variant="primary" onClick={() => approve(row)}>Approve</Button>}',
+      "    />",
+      "    <ActionTable",
+      '      label="Flags"',
+      "      actions={(row) => <Button onClick={() => resolve(row)}>Resolve</Button>}",
+      '      bulkActions={(rows) => <Button variant="primary">Resolve selected</Button>}',
+      "    />",
+      "  </>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 5,
+        rule: "row-primary",
+        message: "A filled button on every row of an <ActionTable>.",
+      },
+    ]);
   });
 });
 

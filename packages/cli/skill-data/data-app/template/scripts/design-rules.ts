@@ -24,7 +24,9 @@ export const FIX = {
   signature:
     "build the playbook's reference layout around its signature (references/playbook-<name>.md in data-app-ui), or pick the playbook the page you built fits",
   "long-list":
-    'show at most the cap, then "Show N more": `ListPane`\'s `limit`, or `useShowMore(rows, limit)` from src/ui.tsx for a table',
+    "page a list or a table at 10 rows: `ListPane`'s or `ActionTable`'s `pageSize` (10 by default), or `usePages(rows, pageSize, label)` from src/ui.tsx for a hand-built table",
+  "row-primary":
+    "keep a row's actions quiet with the secondary `Button`; the one filled button goes in `bulkActions` or in the row's `Drawer`",
   brief:
     "run `npm run look` to deal looks and start BRIEF.md, `npm run look -- --use <look>` to pick one, then fill in every line of BRIEF.md",
 } as const;
@@ -68,20 +70,16 @@ const WORD_LIMITS: Record<string, number> = {
   Chapter: 220,
 };
 
-// Rows a list or table shows before "Show N more": a screen's worth, fewer where the list sits
-// under the lead, as on a monitor.
-const LIST_LIMIT = 25;
-const LIST_LIMITS: Partial<Record<PlaybookName, number>> = { monitor: 10 };
-// ListPane's own default, which a monitor's list has to bring down.
-const LIST_PANE_DEFAULT = 25;
+// Rows on one page of a list or a table: what a reader can weigh at once.
+const PAGE_LIMIT = 10;
+// Cards a lane, or leads a lead panel, shows before "Show N more".
+const SHOW_MORE_LIMIT = 12;
 // The parts file holds the parts' defaults, which are caps for every playbook at once.
 const PARTS_FILE = "src/ui.tsx";
 // State holding how many rows show, as in `const [shown, setShown] = useState(PAGE)`.
-const SHOWN_STATE = /^(?:shown|visible|showing|limit|rowsShown|visibleCount|shownCount)$/i;
-
-export function listLimitFor(playbook: PlaybookName | null): number {
-  return (playbook === null ? undefined : LIST_LIMITS[playbook]) ?? LIST_LIMIT;
-}
+const SHOWN_STATE = /^(?:shown|visible|showing|limit|pageSize|rowsShown|visibleCount|shownCount)$/i;
+// A part's prop holding how many rows show, and the cap on it.
+const ROW_PROPS: Record<string, number> = { pageSize: PAGE_LIMIT, limit: SHOW_MORE_LIMIT };
 
 // What Metabase draws as a chart. A table, a pivot, a number or an object display isn't one.
 const CHART_VISUALIZATIONS = new Set([
@@ -317,6 +315,17 @@ function stylePixels(value: ts.Expression): number | null {
   return match ? Number(match[1]) : null;
 }
 
+// Whether a JSX value renders a `<Button variant="primary">` anywhere inside it.
+function hasPrimaryButton(node: ts.Node): boolean {
+  if (isJsxNode(node) && tagNameOf(node) === "Button") {
+    const variant = attribute(node, "variant")?.initializer;
+    if (variant !== undefined && ts.isStringLiteral(variant) && variant.text === "primary") {
+      return true;
+    }
+  }
+  return ts.forEachChild(node, hasPrimaryButton) ?? false;
+}
+
 // Every `const NAME = <number>` in the file, so a cap held in a constant is read as its number.
 function numericConstants(source: ts.SourceFile): Map<string, number> {
   const constants = new Map<string, number>();
@@ -348,7 +357,7 @@ interface Region {
   words: number;
 }
 
-export function checkSource(file: string, text: string, listLimit = LIST_LIMIT): Finding[] {
+export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const isTokenFile = TOKEN_FILES.includes(file);
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -358,9 +367,9 @@ export function checkSource(file: string, text: string, listLimit = LIST_LIMIT):
   const constants = numericConstants(source);
   const rowCount = (expression: ts.Expression | undefined): number | null =>
     expression === undefined ? null : numberOf(expression, constants);
-  const checkRows = (node: ts.Node, rows: number | null, what: string) => {
-    if (file !== PARTS_FILE && rows !== null && rows > listLimit) {
-      add(node, "long-list", `${what} shows ${rows} rows before "Show more", over ${listLimit}.`);
+  const checkRows = (node: ts.Node, rows: number | null, cap: number, what: string) => {
+    if (file !== PARTS_FILE && rows !== null && rows > cap) {
+      add(node, "long-list", `${what} shows ${rows} rows at once, over ${cap}.`);
     }
   };
 
@@ -400,12 +409,16 @@ export function checkSource(file: string, text: string, listLimit = LIST_LIMIT):
 
   function visitJsx(node: JsxNode, cardDepthOwner: string | null) {
     const tag = tagNameOf(node);
-    const limit = attribute(node, "limit");
-    const limitValue = limit?.initializer;
-    if (limit !== null && limitValue !== undefined && ts.isJsxExpression(limitValue)) {
-      checkRows(limit, rowCount(limitValue.expression), `A <${tag}>`);
-    } else if (tag === "ListPane" && limit === null) {
-      checkRows(node, LIST_PANE_DEFAULT, "A <ListPane> without a limit");
+    for (const [prop, cap] of Object.entries(ROW_PROPS)) {
+      const rows = attribute(node, prop);
+      const rowsValue = rows?.initializer;
+      if (rows !== null && rowsValue !== undefined && ts.isJsxExpression(rowsValue)) {
+        checkRows(rows, rowCount(rowsValue.expression), cap, `A <${tag}>'s \`${prop}\``);
+      }
+    }
+    const actions = attribute(node, "actions");
+    if (tag === "ActionTable" && actions !== null && hasPrimaryButton(actions)) {
+      add(actions, "row-primary", "A filled button on every row of an <ActionTable>.");
     }
     const cardLike = isCardLike(node);
     if (cardLike && cardDepthOwner !== null) {
@@ -475,8 +488,8 @@ export function checkSource(file: string, text: string, listLimit = LIST_LIMIT):
         add(node, "portal", "A portal into the document, outside the app's tokens.");
       }
     }
-    if (ts.isCallExpression(node) && node.expression.getText() === "useShowMore") {
-      checkRows(node, rowCount(node.arguments[1]), "useShowMore");
+    if (ts.isCallExpression(node) && node.expression.getText() === "usePages") {
+      checkRows(node, rowCount(node.arguments[1]), PAGE_LIMIT, "usePages");
     }
     if (
       ts.isVariableDeclaration(node) &&
@@ -487,7 +500,12 @@ export function checkSource(file: string, text: string, listLimit = LIST_LIMIT):
     ) {
       const state = node.name.elements[0]?.getText() ?? "";
       if (SHOWN_STATE.test(state)) {
-        checkRows(node, rowCount(node.initializer.arguments[0]), `A list paged by \`${state}\``);
+        checkRows(
+          node,
+          rowCount(node.initializer.arguments[0]),
+          PAGE_LIMIT,
+          `A list paged by \`${state}\``,
+        );
       }
     }
     const name = accessName(node);

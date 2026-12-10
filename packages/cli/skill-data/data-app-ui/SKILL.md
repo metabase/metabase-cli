@@ -20,14 +20,15 @@ These bind every app and story, even when nothing else in this skill is read.
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
 2. Every color and font goes through the look's tokens (`var(--app-*)`, `var(--font-*)`, `tokens`); no color literal outside `src/looks.ts`, `src/look.ts` and `src/tokens.ts`, and no webfont.
 3. No card inside a card, no emoji or glyph as an icon, no `transition: all`.
-4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code), or are grouped under it.
+4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code), or are grouped under it; rows that repeat one another merge into one with a count. Every quantity carries its unit.
 5. Every region that loads data has its loading, empty, error and full states (`QueryPanel`).
 6. Widths from `fr`, `%`, `minmax(0, …)` and `max-width`: at 390px wide nothing overflows the page.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
 8. Every app page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, area, bar, combo, row, pie, scatter, funnel, waterfall, map, …), not a table, a scalar or an object. Stories are exempt.
-9. A list or table shows at most 25 rows before "Show N more" (`ListPane`'s `limit`, `useShowMore` for a table), 10 on a monitor, sorted so the first rows matter.
-10. A playbook, a look from `npm run look` or the request, and a filled `BRIEF.md` before any UI code.
-11. Run `npm run check:design` before you're done, and fix every FAIL.
+9. A list or table shows 10 rows a page with its count and a pager (`ListPane`'s and `ActionTable`'s `pageSize`, `usePages` for a hand-built table), sorted by the measure the reader decides on, which its title or meta names ("Most short first").
+10. A row's actions are quiet: the secondary `Button` in `ActionTable`'s `actions`. The one filled button sits in `bulkActions`, for the rows the reader picks, or in the row's `Drawer`.
+11. A playbook, a look from `npm run look` or the request, and a filled `BRIEF.md` before any UI code.
+12. Run `npm run check:design` before you're done, and fix every FAIL.
 
 **Reflex**, a model's default, waived only with a reason on the brief's `Waivers:` line:
 
@@ -37,6 +38,8 @@ These bind every app and story, even when nothing else in this skill is read.
 - The accent on anything but the primary action, the selection and state.
 - A grid of identical bordered cards as the page's structure.
 - A composition picked by habit: one a neighbouring request would get unchanged.
+- A column that says the same on every row, such as a status the title already names: say it once, in the title.
+- A toned chip on every row: a chip marks the rows that differ. The measure a table is sorted by is an `InlineBar` in its cell, with a `marker` at what it's compared against (the reorder level, the network median).
 
 **Finish**, answered and never blocking: tabular numerals on compared numbers, sentence case, a chart form that fits its data, spacing on a 4px step, a story's headlines written as claims.
 

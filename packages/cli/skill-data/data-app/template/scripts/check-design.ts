@@ -12,7 +12,6 @@ import {
   checkCss,
   checkSource,
   formatFinding,
-  listLimitFor,
 } from "./design-rules";
 import type { Finding } from "./design-rules";
 
@@ -29,13 +28,12 @@ function sourceFiles(): string[] {
 
 const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
 const playbook = briefPlaybook(brief);
-const listLimit = listLimitFor(playbook);
 
 const files = sourceFiles();
 const texts = new Map(files.map((file): [string, string] => [file, readFileSync(file, "utf8")]));
 
 function check([file, text]: [string, string]): Finding[] {
-  return file.endsWith(".css") ? checkCss(file, text) : checkSource(file, text, listLimit);
+  return file.endsWith(".css") ? checkCss(file, text) : checkSource(file, text);
 }
 
 const code = new Map([...texts].filter(([file]) => !file.endsWith(".css")));
