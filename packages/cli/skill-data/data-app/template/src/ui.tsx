@@ -577,7 +577,7 @@ interface DeltaProps {
 export function Delta({ value, format, higherIsBetter = true, children }: DeltaProps) {
   return (
     <span className={styles.delta} data-tone={changeTone(value, higherIsBetter)}>
-      {formatSigned(value, format)}
+      <span className={styles.deltaValue}>{formatSigned(value, format)}</span>
       {children && <> {children}</>}
     </span>
   );

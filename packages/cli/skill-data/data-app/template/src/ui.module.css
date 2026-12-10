@@ -823,6 +823,11 @@
   color: var(--tone);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+
+/* The signed figure stays whole; what it is against wraps under it in a narrow tile. */
+.deltaValue {
   white-space: nowrap;
 }
 

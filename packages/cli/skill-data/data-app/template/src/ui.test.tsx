@@ -212,8 +212,10 @@ describe("Delta", () => {
         <Delta value={-2} higherIsBetter={false} />
       </>,
     );
-    expect(screen.getByText("−$46.90 vs last week")).toHaveAttribute("data-tone", "negative");
-    expect(screen.getByText("−2")).toHaveAttribute("data-tone", "positive");
+    const week = screen.getByText("−$46.90").closest("[data-tone]");
+    expect(week).toHaveAttribute("data-tone", "negative");
+    expect(week).toHaveTextContent("−$46.90 vs last week");
+    expect(screen.getByText("−2").closest("[data-tone]")).toHaveAttribute("data-tone", "positive");
   });
 });
 
