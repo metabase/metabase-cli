@@ -1,9 +1,14 @@
 /* Colors and fonts come only from the var(--app-*) and var(--font-*) tokens the root element sets
-   (src/tokens.ts, derived from the look in src/look.ts). The frame is two layers, the page and its
-   wells, under a shell that may carry the accent; tones and identity hues color the content. */
+   (src/tokens.ts, derived from the look in src/look.ts). The frame is a near-neutral page with white
+   cards lifted on a soft shadow, under a shell that may carry the accent; the accent, the tones,
+   the identity hues and the charts color the content. */
 
 .shell {
-  --shadow-soft: 0 1px 2px color-mix(in srgb, var(--app-text) 8%, transparent);
+  --shadow-soft: 0 1px 2px color-mix(in srgb, var(--app-shadow-ink) 8%, transparent);
+  /* Cards: a tight contact shadow under a wide soft one, never with a border. */
+  --shadow-card:
+    0 1px 2px color-mix(in srgb, var(--app-shadow-ink) 6%, transparent),
+    0 8px 24px -12px color-mix(in srgb, var(--app-shadow-ink) 18%, transparent);
   --focus-ring: 0 0 0 2px var(--app-surface), 0 0 0 4px var(--app-accent);
 
   display: flex;
@@ -26,6 +31,7 @@
   gap: 32px;
   padding: 12px 24px;
   background: var(--app-shell);
+  box-shadow: 0 1px 0 var(--app-border);
   color: var(--app-on-shell);
 }
 
@@ -239,7 +245,8 @@
   min-width: 0;
   padding: 16px 20px;
   border-radius: var(--radius-panel);
-  background: var(--app-surface-subtle);
+  background: var(--app-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .statStrip[data-variant="split"] {
@@ -281,7 +288,8 @@
   box-sizing: border-box;
   padding: 8px;
   border-radius: var(--radius-panel);
-  background: var(--app-surface-subtle);
+  background: var(--app-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .listHeader {
@@ -310,7 +318,7 @@
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--app-accent);
+  color: var(--app-accent-ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -384,7 +392,8 @@
   gap: 8px;
   padding: 8px;
   border-radius: var(--radius-panel);
-  background: var(--app-surface-subtle);
+  background: var(--app-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .card {
@@ -642,7 +651,7 @@
   .leadVerdict,
   .leadCount
 )[data-tone="info"] {
-  --tone: var(--app-accent);
+  --tone: var(--app-accent-ink);
   --tone-subtle: var(--app-accent-subtle);
 }
 
@@ -768,9 +777,9 @@
   gap: 12px;
   min-width: 0;
   padding: 20px;
-  border: 1px solid var(--app-border);
   border-radius: var(--radius-panel);
   background: var(--app-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .panelHeader {
@@ -815,6 +824,88 @@
   overscroll-behavior-x: contain;
 }
 
+.actionTable {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--app-border);
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--app-border);
+  vertical-align: middle;
+}
+
+.table tbody tr:hover {
+  background: var(--app-surface-hover);
+}
+
+.table [data-numeric="true"] {
+  text-align: right;
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.drawerScrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  background: color-mix(in srgb, var(--app-shadow-ink) 24%, transparent);
+}
+
+.drawer {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 480px);
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px;
+  background: var(--app-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.drawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .scrollArea:focus-visible {
   outline: 2px solid var(--app-accent);
   outline-offset: 2px;
@@ -848,9 +939,9 @@
   gap: 8px;
   min-width: 0;
   padding: 8px;
-  border: 1px solid var(--app-border);
   border-radius: var(--radius-panel);
   background: var(--app-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .leadVerdict {
@@ -958,8 +1049,9 @@ button.leadRow:hover {
   gap: 6px;
   min-width: 0;
   padding: 8px;
+  border: 1px solid var(--app-border);
   border-radius: var(--radius-panel);
-  background: var(--app-surface-sunken);
+  background: transparent;
 }
 
 .laneHeader {
@@ -1058,9 +1150,9 @@ button.leadRow:hover {
   min-width: 0;
   margin: 0;
   padding: 20px;
-  border: 1px solid var(--app-border);
   border-radius: var(--radius-panel);
   background: var(--app-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .formLegend {

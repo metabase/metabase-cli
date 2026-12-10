@@ -24,15 +24,15 @@ These bind every app and story, even when nothing else in this skill is read.
 5. Every region that loads data has its loading, empty, error and full states (`QueryPanel`).
 6. Widths from `fr`, `%`, `minmax(0, …)` and `max-width`: at 390px wide nothing overflows the page.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
-8. No pane waits for a pick: a record, drill or detail opens on the first or worst item when the page loads, or takes no space until something is picked.
+8. Every app page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, area, bar, combo, row, pie, scatter, funnel, waterfall, map, …), not a table, a scalar or an object. Stories are exempt.
 9. A list or table shows at most 25 rows before "Show N more" (`ListPane`'s `limit`, `useShowMore` for a table), 10 on a monitor, sorted so the first rows matter.
 10. A playbook, a look from `npm run look` or the request, and a filled `BRIEF.md` before any UI code.
 11. Run `npm run check:design` before you're done, and fix every FAIL.
 
 **Reflex**, a model's default, waived only with a reason on the brief's `Waivers:` line:
 
-- A row of headline tiles leading the page, or a wall of tiles, gauges or sparklines.
-- A list beside a record for a request that isn't a queue of decisions.
+- Gauges or sparklines standing in for a chart Metabase can draw.
+- A list beside a record pane as the page's body: lists and records sit under the charts, or open in a drawer.
 - A sidebar shell with seven pages or fewer.
 - The accent on anything but the primary action, the selection and state.
 - A grid of identical bordered cards as the page's structure.
@@ -61,8 +61,8 @@ A data app is an app people do a job in, or a story people read: not a dashboard
 
 1. Pick the playbook the request's job fits, without stopping to ask: desk, monitor, board, form-tool, story-cards, deck or long-read. Read its `references/playbook-<name>.md`.
 2. In the app, `npm run look -- --name "<app name>" --playbook <name> --request "<the user's request>"` deals three looks and starts `BRIEF.md`. Pick the one that carries the request: `npm run look -- --use <look>`.
-3. Fill in `BRIEF.md`: two or three compositions for this request, the one that fits the job best and why, the mirror test, the signature object, and the look and why.
-4. Build that composition from the parts in `src/ui.tsx`, or `src/story.tsx` for a story.
+3. Fill in `BRIEF.md`: the playbook's reference layout adapted to this request and a variation that keeps its signature, the one that fits the job best and why, the mirror test, the signature, and the look and why.
+4. Build it from the parts in `src/ui.tsx`, Metabase charts first, or `src/story.tsx` for a story.
 5. Run `npm run check:design` and fix every FAIL.
 6. End your final message with the brief's "Tell the user" line: the playbook you built and why.
 

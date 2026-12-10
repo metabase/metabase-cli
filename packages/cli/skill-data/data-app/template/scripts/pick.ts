@@ -1,6 +1,6 @@
 // How `npm run look` deals looks: code deals a varied hand of three, the agent picks one. Each look
 // in src/looks.ts scores by the request's words its keywords match, a rare keyword counting more;
-// the hand spreads across ground bands and hues; and a hash of the app's name breaks ties, so the
+// the hand spreads across ground bands and accent hues; and a hash of the app's name breaks ties, so the
 // same request always gets the same hand.
 import { LOOKS } from "../src/looks";
 import type { Band, CatalogueLook, LookSeeds } from "../src/looks";
@@ -19,7 +19,7 @@ const RARE_WEIGHT = 3;
 const BAND_SLACK = 2;
 // Two looks whose hues sit closer than this read as one color.
 const MIN_HAND_HUE_GAP = 60;
-// A neutral look (black on grey) has no hue, so it sits apart from every tinted one.
+// A neutral accent (black, grey) has no hue, so it sits apart from every colored one.
 const NEUTRAL_CHROMA = 0.02;
 const NEUTRAL_GAP = 180;
 
@@ -119,10 +119,7 @@ function eligible({ look, fit }: DealtLook, bands: BandChoice): boolean {
 
 function hueOf(look: LookSeeds): number | null {
   const accent = toOklch(look.accent);
-  if (look.groundHue === null && accent.c < NEUTRAL_CHROMA) {
-    return null;
-  }
-  return look.groundHue ?? accent.h;
+  return accent.c < NEUTRAL_CHROMA ? null : accent.h;
 }
 
 export function lookHueGap(first: LookSeeds, second: LookSeeds): number {
@@ -192,12 +189,12 @@ export function findLook(name: string): CatalogueLook | null {
 }
 
 // A catalogue look's seeds, without the fields only the deal reads.
-export function seedsOf({ name, band, accent, groundHue, shell, type }: LookSeeds): LookSeeds {
-  return { name, band, accent, groundHue, shell, type };
+export function seedsOf({ name, band, ground, accent, second, shell, type }: LookSeeds): LookSeeds {
+  return { name, band, ground, accent, second, shell, type };
 }
 
 export function describeLook(look: CatalogueLook): string {
-  return `${look.name}: ${look.material} (${look.band}, accent ${look.accent}, ${look.shell} shell, ${look.type} type)`;
+  return `${look.name}: ${look.material} (${look.band} ${look.ground} ground, accent ${look.accent}, second ${look.second}, ${look.shell} shell, ${look.type} type)`;
 }
 
 export function lookModule(seeds: LookSeeds): string {
@@ -222,8 +219,8 @@ export function briefTemplate(hand: DealtLook[], playbook: PlaybookName | null):
     `Playbook: ${playbookName}`,
     "Job: <the job in the request this playbook serves>",
     "Compositions:",
-    "  1. <the playbook's regions arranged for this request, in one line>",
-    "  2. <a different arrangement of the same job, in one line>",
+    "  1. <the playbook's reference layout, adapted to this request, in one line>",
+    "  2. <a variation that keeps the playbook's signature, in one line>",
     "  3. <a third, or delete this line>",
     "Pick: <1, 2 or 3>, because <why it wins for this job and this data>",
     "Mirror test: <what in this request, not habit, decided the pick>",

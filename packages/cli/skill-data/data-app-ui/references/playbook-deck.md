@@ -1,12 +1,14 @@
 # Playbook: Deck
 
+## The job
+
 Slides presented to a room from live data: a board deck, a quarterly review, a monthly business review.
 
-**Fits when** the request says deck, slides, present, a board or team meeting, or speaker notes. Not when people read it alone at their own pace (Long read) or tap through it on a phone (Story cards).
+**Pick it when** the request says deck, slides, present, a board or team meeting, or speaker notes. Not when people read it alone at their own pace (Long read) or tap through it on a phone (Story cards).
 
 **The job:** one claim per slide, shown, not written: a chart on most slides, the presenter's words in the notes. The playbook fixes the job, the regions and the floor; how each slide is composed is yours.
 
-## Regions and their states
+## Information design
 
 | Region          | Job                                                                                                                      | States                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
@@ -15,7 +17,7 @@ Slides presented to a room from live data: a board deck, a quarterly review, a m
 | Deck bar        | The deck's name, "Slide 3 of 12", the notes toggle and the arrows.                                                       | Always visible.                                                           |
 | Title slide     | The deck's subject and period, on a story ground.                                                                        | Waits for the period's query.                                             |
 
-## Compositions
+## Reference layout
 
 Sketch two or three for this request in `BRIEF.md`, adapting these, then pick the one that fits the job best and run the mirror test on it. For example:
 
@@ -23,11 +25,15 @@ Sketch two or three for this request in `BRIEF.md`, adapting these, then pick th
 - **Number, then why.** A big-number slide, then a chart slide that explains it, in pairs. Wins for a short deck of 3 or 4 headline results.
 - **Section openers.** A title slide on a story ground for each area (sales, stores, products), then two or three chart slides under it. Wins for a long deck that covers several areas.
 
-## Start from
+**Start from:** `Slides` of `Slide` (`headline`, `figure`, `notes`, `ground`); `Figure` with a `StoryChart` inside (a `StaticQuestion` in it), or with `value` for a number slide; `Ranking`; `Num`; `formatWindow(completeWindow(…))`. A story drops `AppShell`.
 
-`Slides` of `Slide` (`headline`, `figure`, `notes`, `ground`); `Figure` with a `StoryChart` inside (a `StaticQuestion` in it), or with `value` for a number slide; `Ranking`; `Num`; `formatWindow(completeWindow(…))`. A story drops `AppShell`.
+## Aesthetic direction
 
-## Checklist
+Built for the back of a room: a white slide on the near-neutral page, the headline at 28px or more, one chart filling the rest with few series and direct labels, nothing under 14px. Title and section slides take a story ground from the accent or the second hue.
+
+## Signature
+
+One claim per slide, shown by a chart. `npm run check:design` holds a story to no chart floor, and flags a slide over 45 words. Also check:
 
 - A chart on at least two of every three slides; a slide of only words belongs in the notes.
 - At most one supporting line on a slide: `npm run check:design` flags a slide over 45 words.

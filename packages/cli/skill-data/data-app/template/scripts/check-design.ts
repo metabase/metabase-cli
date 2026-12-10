@@ -1,11 +1,13 @@
-// `npm run check:design`: the floor (scripts/design-rules.ts) over src/ and BRIEF.md. Prints one
-// `FAIL` line per finding with its fix, and exits 1 when there is any.
+// `npm run check:design`: the floor (scripts/design-rules.ts) over src/ and BRIEF.md, and the chart
+// floor and the playbook's signature over the app's pages. Prints one `FAIL` line per finding with
+// its fix, and exits 1 when there is any.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { look } from "../src/look";
 import {
   briefPlaybook,
+  checkApp,
   checkBrief,
   checkCss,
   checkSource,
@@ -26,15 +28,22 @@ function sourceFiles(): string[] {
 }
 
 const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
-const listLimit = listLimitFor(briefPlaybook(brief));
+const playbook = briefPlaybook(brief);
+const listLimit = listLimitFor(playbook);
 
-function check(file: string): Finding[] {
-  const text = readFileSync(file, "utf8");
+const files = sourceFiles();
+const texts = new Map(files.map((file): [string, string] => [file, readFileSync(file, "utf8")]));
+
+function check([file, text]: [string, string]): Finding[] {
   return file.endsWith(".css") ? checkCss(file, text) : checkSource(file, text, listLimit);
 }
 
-const files = sourceFiles();
-const findings = [...checkBrief(brief, look.name), ...files.flatMap(check)];
+const code = new Map([...texts].filter(([file]) => !file.endsWith(".css")));
+const findings = [
+  ...checkBrief(brief, look.name),
+  ...checkApp(code, playbook),
+  ...[...texts].flatMap(check),
+];
 
 if (findings.length === 0) {
   process.stdout.write(`check:design: no findings in ${files.length} files and ${BRIEF_FILE}.\n`);

@@ -1,37 +1,55 @@
 # Playbook: Desk
 
-A list of things that each need a decision, beside the record the user opens to make it: refunds to approve, renewals to prepare, orders to reconcile, stores to follow up.
+## The job
 
-**Fits when** the request names a queue, a review, approve, triage, reconcile, follow up, or a decision per item. Not when items are checked at a glance and acted on elsewhere (Monitor), or when they move through stages (Board).
+A queue of things that each need a decision: refunds to approve, reorder requests to approve or reject, renewals to prepare, stores to follow up. The user clears it a row at a time, with the numbers behind each decision in view.
 
-**The job:** clear the list one record at a time, with what's needed to decide in view. The playbook fixes the job, the regions and the floor; how the regions sit is yours to compose for this request.
+**Pick it when** the request names a queue, a review, approve, reject, triage, reconcile, follow up, or a decision per item. Not when items are checked at a glance and acted on elsewhere (Monitor), or when they move through stages (Board). For example:
 
-## Regions and their states
+- "An app to approve or reject pending reorder requests."
+- "Review refund requests and decide each one."
+- "Follow up with the stores that missed their checks."
 
-| Region         | Job                                                                                                                                    | States                                                                                                     |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Header         | The title and one sentence from the data: "7 refunds wait for approval; the oldest is 4 days old".                                     | Left out while loading. A zero is a clause: "Nothing waits for approval".                                  |
-| List (PRIMARY) | Items sorted by what matters most, each with its mark, its name, why it is on the list, a toned status and its key number.             | Skeleton rows; "No refunds waiting" as good news; "No refunds match these filters" with a reset; an error. |
-| Record         | The open item: its status, why it is on the list, 4 to 6 facts that decide it, and its recent history as a small chart or a sparkline. | Opens on the first item in the list when the page loads; never a "Pick a refund" pane.                     |
-| Action         | The decision: its inputs and one primary button that says what happens.                                                                | Disabled while it runs, the result in words, a plain error; the list updates after it.                     |
+## Information design
 
-## Compositions
+The page answers these, top to bottom:
 
-Sketch two or three for this request in `BRIEF.md`, adapting these, then pick the one that fits the job best and run the mirror test on it. For example:
+1. **How big is the queue?** How many wait, how old the oldest is, how much they add up to.
+2. **What is the queue made of, and is it growing?** Two charts: what waits by store, product or reason, and how the queue has moved over time.
+3. **Which one next, and what do I decide?** The rows, most urgent first, each with the facts that decide it and its decisions in the row.
+4. **What else should I know about this one?** Only when a row needs more than its columns: its record and history, in a drawer.
 
-- **List, receipt, checklist.** Three panes left to right: the list of refunds, the picked order drawn as a receipt, and a checklist of what to confirm with the decision under it; they stack under 900px. Wins when each decision checks the same few things against one document.
-- **Chart over decision cards.** A chart of the measure behind the decisions (pause requests by week), then the few items waiting as cards side by side, each with its facts and its own Approve and Decline. Wins when there are a handful at a time and the trend explains them.
-- **Table and record.** A full-width table of every item, sortable by its numbers (rows from `useMetabaseQuery`, a button per row), and the record opening under it. Wins when the user compares items on several numbers before opening one.
+## Reference layout
 
-## Start from
+```
+Header       title · "18 requests wait; the oldest is 6 days old"        [Store]
+KPI strip    [ waiting ] [ oldest ] [ total value ] [ decided this week ]
+Charts       [ what waits, by store or reason ]   [ the queue over time    ]
+Action table [ row · facts · status · [Approve] [Reject] · Details →       ]
+             a drawer opens on Details, only when a row needs more
+```
 
-`PageHeader` with `summarySentence`; `ListPane` of `ListRow` (`mark`, `reason`, `badge`, `value`); `RecordPane` (`status`, `reason`, `facts`, `trend`, `action`); `ActionPanel` with `Field` and `Button`; `Pill` with `toneFor`, `Avatar`, `Swatch`, `Delta`, `Sparkline`; `QueryPanel` around each query; `ScrollArea` around a table. Arrange them in your own grid with `minmax(0, …)` columns.
+| Region       | Build it from                                                                                                                                                                                                                                      | States                                                                                                                                   |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Header       | `PageHeader` with `summarySentence`, and one filter (`data-app-filters`).                                                                                                                                                                          | Left out while loading. A zero is a clause: "Nothing waits for approval".                                                                |
+| KPI strip    | A `StatStrip` of 3 or 4 `Stat`s about the queue.                                                                                                                                                                                                   | A skeleton at its height.                                                                                                                |
+| Charts       | Two `Panel`s in a `PanelGrid`, each a `StaticQuestion`: a sorted `bar` or `row` of what waits, and a `line` or stacked `bar` of requests in and decided over time.                                                                                 | A skeleton at the chart's height; an error.                                                                                              |
+| Action table | The PRIMARY region: an `ActionTable` from `useMetabaseQuery` rows, most urgent first, the facts that decide each row as columns, a toned `Pill` for its status, and `actions` with one `Button` per decision. `onOpen` only when a row needs more. | "No requests waiting" as good news; "None match these filters" with a reset; each decision's result in words, the row leaving the queue. |
+| Drawer       | A `Drawer` with a `RecordPane`: the row's facts, its history as a small chart, the same decisions.                                                                                                                                                 | Closed until a row's Details is clicked: it takes no space.                                                                              |
 
-## Checklist
+**Variations that keep the signature**, for `BRIEF.md`: when there are only a handful at a time, lay the rows out as decision cards under the charts, each with its own buttons; when each decision needs a note or a quantity, put a small `Field` in the row before its button; when the trend explains the queue best, let the queue-over-time chart span the width and drop the second chart under it.
 
-- The first rows are the ones that matter most, and each says why it is on the list.
-- Names, never ids; each status a toned pill with its words.
-- The record opens on the first item and shows what decides it without scrolling at 1280px wide.
-- The list shows at most 25 rows, then "Show N more"; rows that share a name say what tells them apart, or are grouped.
-- The action names what it runs and saves, and the list reflects the decision.
-- At 390px the list and the record stack, and nothing overflows the page.
+**Start from:** `StaticQuestion` in a `ChartFrame` inside a `Panel`; `PanelGrid`; `StatStrip` of `Stat`; `PageHeader` with `summarySentence`; `ActionTable` with `actions` (each a `Button` running an action from `data-app-actions`) and `onOpen`; `Drawer` with `RecordPane` and `FactGrid`; `Pill` with `toneFor`, `Avatar`, `Swatch`, `Delta`; `QueryPanel` around each query.
+
+## Aesthetic direction
+
+A work surface: the table is the largest card and reads like a ledger, 14px rows with tabular numbers right-aligned, a hairline between rows and none between columns. The primary decision (Approve) is the accent's filled button, the other (Reject) a quiet one beside it, both the same size in every row. The charts above stay short, about 240px, so the table starts on the first screen. Status chips carry the color; the rest of the row stays ink on white.
+
+## Signature
+
+A table whose rows carry their own decisions, under a KPI strip and two charts. `npm run check:design` fails a desk without an action table (`ActionTable` with `actions`, or a table with a button in each row) and any app page with fewer than 2 Metabase charts. Also check:
+
+- The first rows are the ones that matter most, and each shows why it is in the queue.
+- A decision runs an action and the row leaves the queue or changes status; nothing changes only in local state.
+- The table shows at most 25 rows, then "Show N more"; rows that share a name say what tells them apart.
+- At 390px the table scrolls inside its card, and nothing overflows the page.

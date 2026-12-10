@@ -19,8 +19,10 @@ export const FIX = {
   "transition-all": "name the properties that change: transition: background-color 150ms ease",
   portal: "render the popover inside the app's root element, never into document.body",
   webfont: "use the look's system font stack: a webfont is blocked by the sandbox's CSP",
-  "empty-pane":
-    "open the first or worst item when the page loads (`picked ?? rows[0]`), or leave the pane out until something is picked",
+  "chart-floor":
+    'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
+  signature:
+    "build the playbook's reference layout around its signature (references/playbook-<name>.md in data-app-ui), or pick the playbook the page you built fits",
   "long-list":
     'show at most the cap, then "Show N more": `ListPane`\'s `limit`, or `useShowMore(rows, limit)` from src/ui.tsx for a table',
   brief:
@@ -81,9 +83,35 @@ export function listLimitFor(playbook: PlaybookName | null): number {
   return (playbook === null ? undefined : LIST_LIMITS[playbook]) ?? LIST_LIMIT;
 }
 
-// An empty state that asks for a pick: "Pick a store to see its days", "No store selected".
-const PICK_PROMPT =
-  /^\s*(?:pick|select|choose|click|tap|open)\s|\bno\s+[a-z]+(?:\s[a-z]+)?\s+selected\b/i;
+// What Metabase draws as a chart. A table, a pivot, a number or an object display isn't one.
+const CHART_VISUALIZATIONS = new Set([
+  "line",
+  "area",
+  "bar",
+  "combo",
+  "row",
+  "pie",
+  "scatter",
+  "waterfall",
+  "funnel",
+  "sankey",
+  "map",
+  "boxplot",
+]);
+// A headline number: a KPI tile drawn by Metabase.
+const KPI_VISUALIZATIONS = new Set(["scalar", "smartscalar", "gauge", "progress"]);
+const QUESTION_TAGS = new Set(["StaticQuestion", "InteractiveQuestion"]);
+// A story reads as figures and claims, so it holds no chart floor.
+const STORY_PLAYBOOKS = new Set<PlaybookName>(["story-cards", "deck", "long-read"]);
+// Charts every app page shows, and the more a monitor's page needs.
+const MIN_CHARTS = 2;
+const MONITOR_MIN_CHARTS = 3;
+// Tiles in a monitor's KPI row.
+const MIN_KPIS = 3;
+// The template's parts: what they could render counts for no page until a page renders them.
+const PART_FILES = new Set(["src/ui.tsx", "src/story.tsx"]);
+const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
+const APP_FILE = "src/App.tsx";
 
 // Parts drawn as a framed box: one inside another is a card in a card.
 const CARD_PARTS = new Set([
@@ -289,25 +317,6 @@ function stylePixels(value: ts.Expression): number | null {
   return match ? Number(match[1]) : null;
 }
 
-// A prop's text when it is a plain string: `title="Pick a store"` or `title={"Pick a store"}`.
-function attributeText(prop: ts.JsxAttribute): string | null {
-  const value = prop.initializer;
-  if (value === undefined) {
-    return null;
-  }
-  if (ts.isStringLiteral(value)) {
-    return value.text;
-  }
-  const expression = ts.isJsxExpression(value) ? value.expression : undefined;
-  if (
-    expression !== undefined &&
-    (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression))
-  ) {
-    return expression.text;
-  }
-  return null;
-}
-
 // Every `const NAME = <number>` in the file, so a cap held in a constant is read as its number.
 function numericConstants(source: ts.SourceFile): Map<string, number> {
   const constants = new Map<string, number>();
@@ -389,19 +398,8 @@ export function checkSource(file: string, text: string, listLimit = LIST_LIMIT):
     }
   }
 
-  function checkPickPrompt(prop: ts.JsxAttribute | null) {
-    const prompt = prop === null ? null : attributeText(prop);
-    if (prop !== null && prompt !== null && PICK_PROMPT.test(prompt)) {
-      add(prop, "empty-pane", `A pane waiting for a pick: "${prompt}".`);
-    }
-  }
-
   function visitJsx(node: JsxNode, cardDepthOwner: string | null) {
     const tag = tagNameOf(node);
-    checkPickPrompt(attribute(node, "emptyTitle"));
-    if (tag === "EmptyState") {
-      checkPickPrompt(attribute(node, "title"));
-    }
     const limit = attribute(node, "limit");
     const limitValue = limit?.initializer;
     if (limit !== null && limitValue !== undefined && ts.isJsxExpression(limitValue)) {
@@ -514,6 +512,237 @@ export function checkSource(file: string, text: string, listLimit = LIST_LIMIT):
     }
   }
   return byLine(findings);
+}
+
+// What one source file draws that the chart floor and the playbook signatures count.
+interface PageFacts {
+  charts: number;
+  kpis: number;
+  questions: number;
+  kpiRow: boolean;
+  actionTable: boolean;
+  board: boolean;
+  form: boolean;
+}
+
+interface SourceFacts extends PageFacts {
+  imports: string[];
+}
+
+const NO_FACTS: PageFacts = {
+  charts: 0,
+  kpis: 0,
+  questions: 0,
+  kpiRow: false,
+  actionTable: false,
+  board: false,
+  form: false,
+};
+
+function addFacts(first: PageFacts, second: PageFacts): PageFacts {
+  return {
+    charts: first.charts + second.charts,
+    kpis: first.kpis + second.kpis,
+    questions: first.questions + second.questions,
+    kpiRow: first.kpiRow || second.kpiRow,
+    actionTable: first.actionTable || second.actionTable,
+    board: first.board || second.board,
+    form: first.form || second.form,
+  };
+}
+
+// The string literals an expression can take: `"line"`, or each branch of `wide ? "bar" : "row"`.
+function literalValues(node: ts.Node): string[] {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return [node.text];
+  }
+  const values: string[] = [];
+  ts.forEachChild(node, (child) => {
+    values.push(...literalValues(child));
+  });
+  return values;
+}
+
+function isInsideMap(node: ts.Node): boolean {
+  for (let current = node.parent; current !== undefined; current = current.parent) {
+    if (
+      ts.isCallExpression(current) &&
+      ts.isPropertyAccessExpression(current.expression) &&
+      current.expression.name.text === "map"
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasButtonInside(node: ts.Node): boolean {
+  if (isJsxNode(node) && ["button", "Button"].includes(tagNameOf(node))) {
+    return true;
+  }
+  return node.getChildren().some(hasButtonInside);
+}
+
+// Every `visualization` a card or a chart component is given, the KPI tiles, the questions drawn,
+// and the parts that make each playbook's signature.
+function sourceFacts(file: string, text: string): SourceFacts {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const facts: PageFacts = { ...NO_FACTS };
+  const imports: string[] = [];
+  const count = (values: string[]) => {
+    facts.charts += values.filter((value) => CHART_VISUALIZATIONS.has(value)).length;
+    facts.kpis += values.filter((value) => KPI_VISUALIZATIONS.has(value)).length;
+  };
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.moduleSpecifier.text.startsWith(".") &&
+      node.importClause?.isTypeOnly !== true
+    ) {
+      imports.push(node.moduleSpecifier.text);
+    }
+    if (
+      ts.isPropertyAssignment(node) &&
+      node.name.getText().replace(/["']/g, "") === "visualization"
+    ) {
+      count(literalValues(node.initializer));
+    }
+    if (ts.isJsxAttribute(node) && node.name.getText() === "visualization" && node.initializer) {
+      count(literalValues(node.initializer));
+    }
+    if (isJsxNode(node)) {
+      const tag = tagNameOf(node);
+      if (QUESTION_TAGS.has(tag.split(".")[0])) {
+        facts.questions += 1;
+      }
+      if (tag === "Stat") {
+        facts.kpis += 1;
+        facts.kpiRow ||= isInsideMap(node);
+      }
+      facts.kpiRow ||= tag === "StatStrip";
+      const rowActions = tag === "ActionTable" && attribute(node, "actions") !== null;
+      facts.actionTable ||= rowActions || (tag === "td" && hasButtonInside(node));
+      facts.board ||= tag === "Board" || tag === "Lane";
+      facts.form ||= tag === "ToolForm" || tag === "form";
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return { ...facts, kpiRow: facts.kpiRow || facts.kpis >= MIN_KPIS, imports };
+}
+
+// `./Orders` from `src/pages/Desk.tsx`, as the source file it names.
+function resolveImport(from: string, specifier: string, files: Set<string>): string | null {
+  const parts = from.split("/").slice(0, -1);
+  for (const segment of specifier.split("/")) {
+    if (segment === "..") {
+      parts.pop();
+    } else if (segment !== ".") {
+      parts.push(segment);
+    }
+  }
+  const base = parts.join("/");
+  const candidates = [base, `${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`];
+  return candidates.find((candidate) => files.has(candidate)) ?? null;
+}
+
+// What a page draws: its own file and every app file it imports, the parts left out.
+function pageFacts(entry: string, facts: Map<string, SourceFacts>): PageFacts {
+  const files = new Set(facts.keys());
+  const seen = new Set<string>();
+  const queue = [entry];
+  let total = NO_FACTS;
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    const own = facts.get(file);
+    if (seen.has(file) || own === undefined || PART_FILES.has(file)) {
+      continue;
+    }
+    seen.add(file);
+    total = addFacts(total, own);
+    for (const specifier of own.imports) {
+      const target = resolveImport(file, specifier, files);
+      if (target !== null) {
+        queue.push(target);
+      }
+    }
+  }
+  return total;
+}
+
+// The pages a reader opens: each file in src/pages/, else src/App.tsx, else the whole app.
+function pageEntries(files: string[]): string[] {
+  const pages = files.filter((file) => PAGE_DIR.test(file));
+  if (pages.length > 0) {
+    return pages;
+  }
+  return files.includes(APP_FILE) ? [APP_FILE] : [];
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+// What each app playbook's page is known by, missing from the app.
+function signatureGaps(playbook: PlaybookName, app: PageFacts): string[] {
+  const gaps: Partial<Record<PlaybookName, string[]>> = {
+    monitor: [
+      ...(app.kpiRow ? [] : [`no KPI row: ${MIN_KPIS} or more \`Stat\`s or KPI questions`]),
+      ...(app.charts >= MONITOR_MIN_CHARTS
+        ? []
+        : [`${plural(app.charts, "chart")}, under the ${MONITOR_MIN_CHARTS} a monitor shows`]),
+    ],
+    desk: app.actionTable
+      ? []
+      : ["no action table: an `ActionTable` with `actions`, or a table with a button in each row"],
+    board: app.board ? [] : ["no lanes: a `Board` of `Lane`s"],
+    "form-tool": app.form ? [] : ["no form: a `ToolForm` or a `<form>`"],
+  };
+  return gaps[playbook] ?? [];
+}
+
+// The floor and the signature, read across the app's files: every app page draws two Metabase
+// charts or more, and the app holds its playbook's signature. A story holds neither.
+export function checkApp(sources: Map<string, string>, playbook: PlaybookName | null): Finding[] {
+  if (playbook !== null && STORY_PLAYBOOKS.has(playbook)) {
+    return [];
+  }
+  const facts = new Map(
+    [...sources].map(([file, text]): [string, SourceFacts] => [file, sourceFacts(file, text)]),
+  );
+  const app = [...facts]
+    .filter(([file]) => !PART_FILES.has(file))
+    .reduce((total, [, own]) => addFacts(total, own), NO_FACTS);
+  const entries = pageEntries([...facts.keys()]);
+  const pages: [string, PageFacts][] =
+    entries.length > 0
+      ? entries.map((entry) => [entry, pageFacts(entry, facts)])
+      : [[APP_FILE, app]];
+  const findings: Finding[] = [];
+  for (const [entry, page] of pages) {
+    const charts = page.questions > 0 ? page.charts : 0;
+    if (charts < MIN_CHARTS) {
+      findings.push({
+        file: entry,
+        line: 1,
+        rule: "chart-floor",
+        message: `This page draws ${plural(charts, "Metabase chart")}, under ${MIN_CHARTS}.`,
+      });
+    }
+  }
+  if (playbook === null) {
+    return findings;
+  }
+  const gaps = signatureGaps(playbook, app);
+  if (gaps.length > 0) {
+    findings.push({
+      file: "BRIEF.md",
+      line: 1,
+      rule: "signature",
+      message: `A ${playbook} without its signature: ${gaps.join("; ")}.`,
+    });
+  }
+  return findings;
 }
 
 // Comments blanked out, keeping every line where it was.

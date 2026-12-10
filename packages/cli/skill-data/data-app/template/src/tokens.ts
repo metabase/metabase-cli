@@ -16,7 +16,7 @@ import {
   WHITE,
   modeOf,
 } from "./looks";
-import type { Band, LookSeeds, Shell, TypeName } from "./looks";
+import type { Band, GroundTone, LookSeeds, Shell, TypeName } from "./looks";
 
 export const TEXT_CONTRAST = 4.5;
 export const NON_TEXT_CONTRAST = 3;
@@ -29,26 +29,25 @@ const CHART_COUNT = 8;
 const MIN_HUE_GAP = 28;
 const STORY_GROUND_COUNT = 5;
 
-// The page, its wells and the deeper wells (board columns), as OKLCH lightness and chroma, all on
-// one hue. Each step is far enough from the next to read as a layer. A dark look's wells sit below
-// its page, never at black.
+// The page and the fill inside cards (hover, skeleton, empty), as OKLCH lightness, and the white
+// cards on them. Every ground stays near-neutral, so the color is in the content: the darkest light
+// ground sits at L 0.94, as on Metabase's own data app demos. A dark look's cards are a lifted step.
 interface GroundSteps {
   page: number;
-  wells: number;
-  sunken: number;
-  chroma: number;
-  // Cards: near-white on a light or mid page, a lifted step on a dark one.
+  fill: number;
   card: number;
-  cardChroma: number;
 }
 
 const GROUND_STEPS: Record<Band, GroundSteps> = {
-  light: { page: 0.96, wells: 0.925, sunken: 0.89, chroma: 0.012, card: 0.995, cardChroma: 0.002 },
-  mid: { page: 0.905, wells: 0.87, sunken: 0.835, chroma: 0.016, card: 0.99, cardChroma: 0.003 },
-  dark: { page: 0.262, wells: 0.232, sunken: 0.205, chroma: 0.014, card: 0.31, cardChroma: 0.014 },
+  light: { page: 0.97, fill: 0.95, card: 1 },
+  mid: { page: 0.945, fill: 0.955, card: 1 },
+  dark: { page: 0.262, fill: 0.28, card: 0.31 },
 };
-// Below this OKLCH chroma an accent has no hue to lend (black, grey), and its page stays neutral.
-const NEUTRAL_CHROMA = 0.02;
+// A near-neutral ground's OKLCH chroma, and the hue it leans toward.
+export const GROUND_CHROMA = 0.006;
+const GROUND_HUES: Record<GroundTone, number | null> = { warm: 75, cool: 255, neutral: null };
+// How much of the accent tints a "tint" top bar.
+const TINT_SHELL = { light: 0.1, dark: 0.2 };
 
 const SANS =
   'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -213,24 +212,20 @@ export function fromOklch({ l, c, h }: Oklch): string {
 
 export interface Grounds {
   page: string;
-  wells: string;
-  sunken: string;
+  fill: string;
   card: string;
 }
 
-// The look's three ground steps and its cards, from one hue: the look's own, or the accent's.
+// The look's page, the fill inside its cards, and the cards, leaning warm or cool at one low chroma.
 export function deriveGrounds(seeds: LookSeeds): Grounds {
   const steps = GROUND_STEPS[seeds.band];
-  const accent = toOklch(seeds.accent);
-  const neutral = seeds.groundHue === null && accent.c < NEUTRAL_CHROMA;
-  const h = seeds.groundHue ?? accent.h;
-  const c = neutral ? 0 : steps.chroma;
-  const at = (l: number, chroma: number) => fromOklch({ l, c: chroma, h });
+  const h = GROUND_HUES[seeds.ground];
+  const at = (l: number) => fromOklch(h === null ? { l, c: 0, h: 0 } : { l, c: GROUND_CHROMA, h });
+  const light = modeOf(seeds.band) === "light";
   return {
-    page: at(steps.page, c),
-    wells: at(steps.wells, c * 1.1),
-    sunken: at(steps.sunken, c * 1.2),
-    card: at(steps.card, neutral ? 0 : steps.cardChroma),
+    page: at(steps.page),
+    fill: at(steps.fill),
+    card: light ? WHITE : at(steps.card),
   };
 }
 
@@ -281,47 +276,51 @@ export function deriveTokens(seeds: LookSeeds) {
   const contrastEnd = light ? NEAR_BLACK : WHITE;
   const ink = light ? mix(NEAR_BLACK, seeds.accent, 0.1) : mix(NEAR_WHITE, seeds.accent, 0.06);
 
-  // Three layers of one tint and the cards on them: the page, the wells under lists, tiles and
-  // the top bar, and the deeper wells of board columns.
-  const {
-    page: ground,
-    wells: surfaceSubtle,
-    sunken: surfaceSunken,
-    card: surface,
-  } = deriveGrounds(seeds);
+  // A near-neutral page, white cards lifted on a soft shadow, and the fill inside a card.
+  const { page: ground, fill: surfaceSubtle, card: surface } = deriveGrounds(seeds);
   const surfaceHover = mix(surfaceSubtle, surface, 0.5);
-  const border = mix(surface, ink, light ? 0.12 : 0.16);
+  const border = mix(surface, ink, light ? 0.1 : 0.16);
   const borderStrong = reach(border, ink, [surface, surfaceSubtle], NON_TEXT_TARGET);
-  const grounds = [ground, surface, surfaceSubtle, surfaceSunken];
+  const grounds = [ground, surface, surfaceSubtle];
   const textSecondary = reach(surfaceSubtle, ink, [...grounds, border], TEXT_TARGET);
+  const shadowInk = light ? NEAR_BLACK : BLACK;
 
-  // The accent reads as text on the page, the cards, the wells and its own tint.
-  const accentOnGrounds = reach(seeds.accent, contrastEnd, grounds, TEXT_TARGET);
-  const accentSubtle = mix(surface, accentOnGrounds, light ? 0.12 : 0.2);
-  const accent = reach(accentOnGrounds, contrastEnd, [...grounds, accentSubtle], TEXT_TARGET);
-  const onAccent = readableOn(accent, [surface, ink, WHITE, BLACK]);
+  // The accent keeps its seed's saturation for fills, buttons, the selection and the first chart
+  // series, moved only as far as a mark needs to show on the grounds and a tinted bar. Accent text
+  // takes the darker accent ink.
+  const tintShell = (color: string) =>
+    mix(surface, color, light ? TINT_SHELL.light : TINT_SHELL.dark);
+  const accent = reach(
+    seeds.accent,
+    contrastEnd,
+    [...grounds, tintShell(seeds.accent)],
+    NON_TEXT_TARGET,
+  );
+  const accentSubtle = mix(surface, accent, light ? 0.12 : 0.2);
+  const accentInk = reach(accent, contrastEnd, [...grounds, accentSubtle], TEXT_TARGET);
+  const onAccent = readableOn(accent, [WHITE, surface, ink, BLACK]);
 
   const shellByStyle: Record<Shell, string> = {
-    quiet: surfaceSubtle,
-    tint: mix(surface, accent, light ? 0.16 : 0.24),
+    quiet: surface,
+    tint: tintShell(accent),
     accent,
-    deep: light ? mix(accent, NEAR_BLACK, 0.6) : mix(accent, ground, 0.78),
+    deep: light ? mix(accent, NEAR_BLACK, 0.7) : mix(accent, ground, 0.78),
   };
   const shell = shellByStyle[seeds.shell];
   const onShell = readableOn(shell, [ink, surface, WHITE, BLACK]);
   const onShellMuted = reach(shell, onShell, [shell], TEXT_TARGET);
-  // The app's mark and the current tab's underline: the accent on a quiet bar, the bar's own text
-  // on a colored one.
+  // The app's mark and the current tab's underline: the accent on a white or tinted bar, the bar's
+  // own text on a colored one.
   const shellIsColored = seeds.shell === "accent" || (seeds.shell === "deep" && light);
   const mark = shellIsColored ? onShell : accent;
-  const onMark = shellIsColored ? shell : readableOn(mark, [surface, ink, WHITE, BLACK]);
+  const onMark = shellIsColored ? shell : onAccent;
 
+  // A status is dark ink on a pale chip of its own hue.
   const toneSeeds = TONE_SEEDS[mode];
-  const toneTint = light ? 0.14 : 0.16;
+  const chipTint = light ? 0.16 : 0.22;
   function tone(seed: string) {
-    const base = reach(seed, contrastEnd, grounds, TEXT_TARGET);
-    const subtle = mix(surface, base, toneTint);
-    return { base: reach(base, contrastEnd, [...grounds, subtle], TEXT_TARGET), subtle };
+    const subtle = mix(surface, seed, chipTint);
+    return { base: reach(seed, contrastEnd, [...grounds, subtle], TEXT_TARGET), subtle };
   }
   const positive = tone(toneSeeds.positive);
   const warning = tone(toneSeeds.warning);
@@ -332,14 +331,16 @@ export function deriveTokens(seeds: LookSeeds) {
     reach(hueSeed, light ? BLACK : WHITE, [onIdentity], TEXT_TARGET),
   );
 
-  const others = CHART_SEEDS[mode].filter((seed) => hueGap(seed, accent) >= MIN_HUE_GAP);
-  const charts = [accent, ...others.slice(0, CHART_COUNT - 1)].map((color) =>
+  const others = CHART_SEEDS[mode].filter(
+    (seed) => hueGap(seed, accent) >= MIN_HUE_GAP && hueGap(seed, seeds.second) >= MIN_HUE_GAP,
+  );
+  const charts = [accent, seeds.second, ...others.slice(0, CHART_COUNT - 2)].map((color) =>
     reach(color, contrastEnd, [surface], NON_TEXT_TARGET),
   );
 
   // A story fills its cards and title slides whole: the accent, a pale and a deep chart color,
   // another pale one, and the ink's own ground.
-  const inks = [ink, surface, WHITE, NEAR_BLACK];
+  const inks = [ink, surface, WHITE, NEAR_BLACK, BLACK];
   const storyGrounds: StoryGround[] = [
     storyGround("accent", accent, inks),
     storyGround("pale", mix(charts[1], WHITE, light ? 0.55 : 0.35), inks),
@@ -366,10 +367,10 @@ export function deriveTokens(seeds: LookSeeds) {
     bg: ground,
     surface,
     surfaceSubtle,
-    surfaceSunken,
     surfaceHover,
     border,
     borderStrong,
+    shadowInk,
 
     shell,
     onShell,
@@ -386,6 +387,7 @@ export function deriveTokens(seeds: LookSeeds) {
     onPrimary: onAccent,
     accent,
     accentSubtle,
+    accentInk,
     onAccent,
 
     positive: positive.base,
@@ -424,10 +426,10 @@ export function rootStyle(tokens: Tokens): TokenStyle {
     "--app-bg": tokens.bg,
     "--app-surface": tokens.surface,
     "--app-surface-subtle": tokens.surfaceSubtle,
-    "--app-surface-sunken": tokens.surfaceSunken,
     "--app-surface-hover": tokens.surfaceHover,
     "--app-border": tokens.border,
     "--app-border-strong": tokens.borderStrong,
+    "--app-shadow-ink": tokens.shadowInk,
     "--app-shell": tokens.shell,
     "--app-on-shell": tokens.onShell,
     "--app-on-shell-muted": tokens.onShellMuted,
@@ -439,6 +441,7 @@ export function rootStyle(tokens: Tokens): TokenStyle {
     "--app-on-primary": tokens.onPrimary,
     "--app-accent": tokens.accent,
     "--app-accent-subtle": tokens.accentSubtle,
+    "--app-accent-ink": tokens.accentInk,
     "--app-on-accent": tokens.onAccent,
     "--app-positive": tokens.positive,
     "--app-positive-subtle": tokens.positiveSubtle,

@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { formatMoney } from "./format";
 import {
+  ActionTable,
+  Button,
   Delta,
+  Drawer,
   FieldRow,
   Lane,
   LaneCard,
@@ -126,6 +129,66 @@ describe("ListPane", () => {
     await userEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
     expect(screen.getAllByRole("option")).toHaveLength(7);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+interface Request {
+  id: number;
+  store: string;
+}
+
+const QUEUE: Request[] = [
+  { id: 1, store: "Downtown" },
+  { id: 2, store: "Harbor" },
+  { id: 3, store: "Riverside" },
+];
+
+describe("ActionTable", () => {
+  it("shows `limit` rows with their decisions and opens a row's detail", async () => {
+    const onApprove = vi.fn();
+    const onOpen = vi.fn();
+    render(
+      <ActionTable
+        label="Requests"
+        columns={[{ header: "Store", cell: (row: Request) => row.store }]}
+        rows={QUEUE}
+        rowKey={(row) => row.id}
+        actions={(row) => <Button onClick={() => onApprove(row.id)}>Approve</Button>}
+        onOpen={onOpen}
+        limit={2}
+      />,
+    );
+    await userEvent.click(screen.getAllByRole("button", { name: "Approve" })[1]);
+    await userEvent.click(screen.getAllByRole("button", { name: "Details" })[0]);
+    expect([
+      screen.getAllByRole("row").length,
+      onApprove.mock.calls,
+      onOpen.mock.calls,
+      screen.getByRole("button", { name: "Show 1 more" }).textContent,
+    ]).toEqual([3, [[2]], [[QUEUE[0]]], "Show 1 more"]);
+  });
+});
+
+describe("Drawer", () => {
+  it("takes no space while closed, and closes on Escape", async () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <Drawer title="Downtown" open={false} onClose={onClose}>
+        <p>Detail</p>
+      </Drawer>,
+    );
+    const closed = screen.queryByRole("dialog");
+    rerender(
+      <Drawer title="Downtown" open onClose={onClose}>
+        <p>Detail</p>
+      </Drawer>,
+    );
+    await userEvent.keyboard("{Escape}");
+    expect([
+      closed,
+      screen.getByRole("dialog", { name: "Downtown" }).textContent,
+      onClose.mock.calls.length,
+    ]).toEqual([null, "DowntownCloseDetail", 1]);
   });
 });
 

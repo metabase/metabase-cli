@@ -15,7 +15,7 @@ The work, in order: pick a playbook and its composition (section 1), pick the lo
 
 ## 1. Pick a playbook
 
-A playbook fixes the job, the regions and the floor, never the arrangement: within it, compose the page this request needs. Pick it from the request without stopping to ask, and in your final message tell the user in one line which playbook you built and why ("Built a Monitor: area managers need to spot the stores in trouble today and flag one").
+A playbook gives the job, the questions the page answers, a reference layout that leads with Metabase charts, an aesthetic direction, and the signature `npm run check:design` verifies. Start from its reference layout and adapt it to this request. Pick it from the request without stopping to ask, and in your final message tell the user in one line which playbook you built and why ("Built a Monitor: area managers need to spot the stores in trouble today and flag one").
 
 | Playbook      | The request …                                                                                    | Reference                            |
 | ------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------ |
@@ -27,9 +27,9 @@ A playbook fixes the job, the regions and the floor, never the arrangement: with
 | Deck          | says deck, slides, present, a board meeting or speaker notes                                     | `references/playbook-deck.md`        |
 | Long read     | says report, long read, explain, analysis, write-up or chapters                                  | `references/playbook-long-read.md`   |
 
-A monitoring request ("a live operations dashboard") is a Monitor, never a Desk with a list and a record. When the request fits two, pick the one whose job the user does most often. When it names no job ("make an app from this data"), build a Monitor of what can go wrong in the data, or Story cards when it asks for a story, and say which in your final message.
+A monitoring request ("a live operations dashboard") is a Monitor, never a Desk with a list and a record. Every app page shows at least two Metabase charts, whichever playbook it is; lists and records sit under them or open in a drawer. When the request fits two, pick the one whose job the user does most often. When it names no job ("make an app from this data"), build a Monitor of what can go wrong in the data, or Story cards when it asks for a story, and say which in your final message.
 
-Then pick the composition that fits the job best, from the playbook's two or three or one you adapt from them, never one that only differs from other apps. Run the mirror test on it: would a neighbouring request get exactly this? If so, name what in this request, rather than habit, decided it, or pick again. Read the playbook you picked:
+Then sketch the reference layout adapted to this request, and a variation that keeps the playbook's signature, and pick the one that fits the job best. Run the mirror test on it: would a neighbouring request get exactly this? If so, name what in this request, rather than habit, decided it, or pick again. Read the playbook you picked:
 
 ```bash
 mb skills get data-app-ui --full --max-bytes 0 --json \
@@ -40,9 +40,9 @@ mb skills get data-app-ui --full --max-bytes 0 --json \
 
 In the app, `npm run look -- --name "<app name>" --playbook <name> --request "<the user's request>"` deals three looks from the catalogue in `src/looks.ts`. It scores each by the request's words its keywords match, a rare keyword counting more, and spreads the hand across ground bands (light, mid, dark) and hues. Pick the one whose ground and accent carry this request, then `npm run look -- --use <look>` writes its seeds to `src/look.ts`.
 
-- A look is a material, never a layout: it lends the palette, the fonts, the radius and the surfaces. Every ground is tinted in OKLCH from one hue, the accent's unless the look names its own: the page, the wells under lists and the top bar, and the deeper wells of board columns, with white cards on a light page. No two looks share one grey.
+- A look is a material, never a layout: a near-neutral ground leaning warm or cool, a vivid accent, a second hue, a typeface and a top-bar style. The page stays near-neutral (OKLCH chroma 0.006) and white cards sit above it on a soft shadow, so the color is in the content: the accent fills buttons, the selection and the first chart series at its own saturation, the second hue is the second series, and statuses are dark ink on a pale chip.
 - A dark look is dealt only where the request's words suit it, such as a live operations monitor. A request that asks for dark or light wins: `--dark` or `--light`.
-- `src/tokens.ts` derives everything from the seeds: the grounds, the shell and its text, every text level, the state tones and their tints, the identity hues, all 8 chart colors, the story grounds, the fonts, and `src/theme.ts` the SDK's theme. Each text color is nudged until it reads on its ground, and `npm run test:unit` checks every pair of every look.
+- `src/tokens.ts` derives everything from the seeds: the grounds, the shell and its text, every text level, the accent ink for accent text, the state tones and their chips, the identity hues, all 8 chart colors, the story grounds, the fonts, and `src/theme.ts` the SDK's theme. Each text color is nudged until it reads on its ground, and `npm run test:unit` checks every pair of every look.
 - A look the request names, such as a brand color: write its seeds into `src/look.ts` yourself, as `#RRGGBB` (Metabase can't parse `oklch()`), keeping every field and naming it after the brand; then name it on the Look line of `BRIEF.md` and say why. Apply only what the request names: "our brand red" changes the accent, not the type.
 - Never set a color anywhere else. Components read `var(--app-*)`, `var(--font-*)` and `var(--story-*)` in CSS modules (`*.module.css`), or `tokens` in code; the root element spreads `rootTokenStyle`.
 - Load no webfont (a CDN font is a `csp-violation` in the diagnostics feed), write no global selector (`body`, `h1`, `button`: the SDK's components share the page), and keep popovers inside the root element, never `createPortal(…, document.body)`, where they lose the tokens.
@@ -54,34 +54,34 @@ In the app, `npm run look -- --name "<app name>" --playbook <name> --request "<t
 - `Request:` the user's request in one line.
 - `Playbook:` its name alone, such as `Playbook: monitor`. Runners read this line.
 - `Job:` the job in the request the playbook serves.
-- `Compositions:` two or three arrangements of the playbook's regions for this request and its data, one numbered line each: what leads, what sits beside or under it, what the user opens.
+- `Compositions:` the playbook's reference layout adapted to this request, and one or two variations that keep its signature, one numbered line each: which charts lead, what sits under them, what the user opens.
 - `Pick:` the composition you build, and why it fits this job and this data best.
 - `Mirror test:` what in this request, not habit, decided the pick.
-- `Signature:` the one object the app is known by: the queue, the ledger, the board by day, the trouble list.
+- `Signature:` the one object the app is known by, from the playbook: the KPI row over the charts, the action table, the board by stage.
 - `Look:` the dealt look you picked and why, or the requested look.
 - `Waivers:` each Reflex you waive and why (`data-app-ui`, _Floor_), or `none`.
 - `Tell the user:` the line your final message ends with: the playbook you built and why it fits.
 
 ## 4. Build from parts
 
-The template ships parts, not pages: `src/ui.tsx` for an app, `src/story.tsx` for a story. Each playbook names its parts; arrange them in your own grid or flex layout, regions sized by their rank, the PRIMARY one first and largest.
+The template ships parts, not pages: `src/ui.tsx` for an app, `src/story.tsx` for a story. Each playbook names its parts, Metabase charts first; arrange them in your own grid or flex layout, regions sized by their rank.
 
 | For            | Parts                                                                                                                                                                     |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every app      | `AppShell` (a top bar; `layout="sidebar"` only past about seven pages), `NavItem`, `SearchField`, `PageHeader`                                                            |
-| Desk           | `ListPane`, `ListRow`, `RecordPane`, `FactGrid`, `ActionPanel`, `Field`, `Button`                                                                                         |
-| Monitor        | `LeadPanel`, `Stat`, `Panel`, `ChartFrame`, `ScrollArea`                                                                                                                  |
-| Board          | `groupIntoLanes`, `Board`, `Lane`, `LaneCard`                                                                                                                             |
+| Every app      | `StaticQuestion` in a `ChartFrame` inside a `Panel`, `PanelGrid`, `StatStrip` of `Stat`, `AppShell` (a top bar), `NavItem`, `SearchField`, `PageHeader`                   |
+| Monitor        | `ActionTable` of exceptions, `Drawer`, `Delta`, `ScrollArea`                                                                                                              |
+| Desk           | `ActionTable` with `actions`, `Drawer` with `RecordPane` and `FactGrid`, `ActionPanel`, `Field`, `Button`                                                                 |
+| Board          | `groupIntoLanes`, `Board`, `Lane`, `LaneCard`, `Drawer`                                                                                                                   |
 | Form-led tool  | `ToolForm`, `FormSection`, `FieldRow`, `SubmitBar`                                                                                                                        |
 | Data and color | `QueryPanel`, `ChartFrame`, `ScrollArea`, `Pill` with `toneFor`, `Delta`, `StatusDot`, `Avatar`, `Swatch`, `Sparkline`, `EmptyState`, `Skeleton`                          |
 | A story        | `StoryCards` and `Card`, `Slides` and `Slide`, `LongRead` and `Chapter`, `Figure`, `StoryChart`, `Ranking`, `HourClock`, `Num`; no `AppShell`, `StatStrip` or `PanelGrid` |
 
 - **Shell.** The app's name beside its mark, then text tabs in a top bar (`data-app-ui`, _Pages_); a left nav with counts only past about seven pages. A search field when the list is long.
-- **Signature.** One object the app is known by, the one `BRIEF.md` names: the queue, the ledger, the board by day. It is the PRIMARY region, never a greeting above four stat tiles.
+- **Signature.** The object the playbook names and `BRIEF.md` repeats: a monitor's KPI row over its charts, a desk's action table, a board's lanes under the stage counts, a form beside its charts.
 - **Header.** The page title, and under it one sentence written from the data: "Two stores need a reorder this week". Build it with `summarySentence` (`src/format.ts`), and leave it out while the queries load. One secondary action, such as "Export", on the right.
-- **Numbers.** Fewer, truer figures: only the ones the job needs, never a wall of tiles, each with one line from the data under it: a `Delta` ("+4 pt vs last quarter"), or a status with its tone ("2 below health 60"). A number that is 0 or empty is no tile (`Stat` renders nothing): it is a clause in the header sentence ("Nothing is out of stock").
+- **Numbers.** A KPI row of 3 or 4 `Stat`s, the ones the job needs, each with one line from the data under it: a `Delta` ("+4 pt vs last month"), or a status with its tone ("2 below health 60"). A number that is 0 or empty is no tile (`Stat` renders nothing): it is a clause in the header sentence ("Nothing is out of stock").
 - **Actions** sit where the user acts on what they see: on the record, on a row, in a monitor's drill, or as the whole page in a form-led tool. One `primary` button per region, labelled with what happens ("Save follow-up flag"), and a caption naming what runs and what it saves. The accent marks the primary action, the selection and state, nothing else.
-- **Visuals.** A Metabase question (`StaticQuestion` in a `ChartFrame`) for every chart, KPI and table it can draw, bars and lines included; your own SVG from `useMetabaseQuery` rows only for what it can't, such as a 24-hour clock or a receipt (`data-app-ui`, _A Metabase chart or your own_). A `Sparkline` only in a row or a tile, where a chart can't sit. Pick the form from the data: one value is a `Stat`, never a one-bar chart; a series over time is a line; parts of a whole are a stacked bar, never a pie; more than about seven categories is a table or a sorted bar.
+- **Visuals.** At least two Metabase charts on every app page. A Metabase question (`StaticQuestion` in a `ChartFrame`) for every chart, KPI and table it can draw, bars and lines included; your own SVG from `useMetabaseQuery` rows only for what it can't, such as a 24-hour clock or a receipt (`data-app-ui`, _A Metabase chart or your own_). A `Sparkline` only in a row or a tile, where a chart can't sit. Pick the form from the data: one value is a `Stat`, never a one-bar chart; a series over time is a line; parts of a whole are a stacked bar, never a pie; more than about seven categories is a table or a sorted bar.
 - **A story** is written in claims: each headline a sentence with its number ("Matcha outsold taro in every store after March"), never a topic label. Every number is a `Figure` with its label, period, note and source, or a `Num` in a sentence; one idea per card, slide or chapter.
 
 ## 5. The floor
@@ -92,12 +92,12 @@ Whatever the playbook and the look, every app and story holds these, with the ti
 
 **Type and numbers.** `font-variant-numeric: tabular-nums` on every number, date and count that compares; numbers right-aligned in tables. Labels and headers in sentence case in the body face. Monospace only for codes, ids and receipts. A reading column stays under 70 characters.
 
-**Color.** A grey screen with one accent is the category default, not restraint. The frame is the look's page, wells and shell; everything else that is colored is content:
+**Color.** The frame is a near-neutral page, white cards on a soft shadow, and the look's top bar; everything else that is colored is content, so a page of grey lists with one accent button is unfinished:
 
 - **State**: a score or status in a `Pill` toned by `toneFor(value, { ok, bad, higherIsBetter })`, with thresholds the request or the data gives, and a `StatusDot` beside its words.
 - **Change**: a `Delta`, green when the measure improves and red when it worsens, so a drop in churn is green.
 - **Identity**: an `Avatar` or `Swatch` whose hue comes from the entity's name, the same on every page.
-- **Data**: the chart series, a `Sparkline`'s fill, and a story's grounds, which may carry whole cards.
+- **Data**: the chart series, the accent first and the second hue next, a `Sparkline`'s fill, and a story's grounds, which may carry whole cards.
 
 Color is never the only signal: a tone has its number or its words. Elevation once: a border or a soft shadow, never both.
 
@@ -112,7 +112,7 @@ Color is never the only signal: a tone has its number or its words. Elevation on
 **Leave out:**
 
 - A card inside a card, and a grid of identical bordered cards as the page's structure.
-- In an app: a hero banner, welcome text, a row of headline tiles leading a page the playbook gives another lead, a tile reading 0, a page and wells of one tint.
+- In an app: a hero banner, welcome text, a tile reading 0, wells darker than the page under cards, lists or the top bar.
 - A small all-caps label above every heading, gradient text, glass and blur, glows, a colored stripe down one side of a box, hard offset shadows.
 - Emoji or Unicode glyphs as icons: draw icons as inline SVG.
 - Paragraphs of fixed text in an app's region or on a slide: show it as a chart, a list or a figure.
@@ -120,6 +120,6 @@ Color is never the only signal: a tone has its number or its words. Elevation on
 
 ## 6. Before handoff
 
-Run `npm run check:design` in the app and fix every FAIL until it passes. It reads the source and `BRIEF.md`, and prints `FAIL <rule> <file>:<line>` and the fix for a color outside the look's files, a card inside a card, emoji, a raw id or `snake_case` label on the page, a fixed width wider than a phone, too much fixed text in one region, `transition: all`, a portal into the document, a webfont, and a brief with a line missing or unfilled.
+Run `npm run check:design` in the app and fix every FAIL until it passes. It reads the source and `BRIEF.md`, and prints `FAIL <rule> <file>:<line>` and the fix for an app page with fewer than two Metabase charts, an app missing its playbook's signature, a color outside the look's files, a card inside a card, emoji, a raw id or `snake_case` label on the page, a fixed width wider than a phone, too much fixed text in one region, `transition: all`, a portal into the document, a webfont, and a brief with a line missing or unfilled.
 
 Then check what it can't read. In the preview, when you can see it, at 1280px and 390px wide: the first screen answers the playbook's question without scrolling, nothing overflows the page (`document.documentElement.scrollWidth <= innerWidth`), and every chart's labels read on their ground. In the data: every region shows data, never a spinner, error text or `null`; trends end at the last complete period; no name repeats in a list or a breakdown. Last, end your final message with the brief's "Tell the user" line.

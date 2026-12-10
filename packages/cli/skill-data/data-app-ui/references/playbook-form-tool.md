@@ -1,35 +1,51 @@
 # Playbook: Form-led tool
 
-A tool built around one form that runs one action: log waste, request a reorder, flag a store for follow-up, quote a price. The data shapes the form: its choices, its defaults and limits, and what the user sees beside each choice.
+## The job
 
-**Fits when** the request names an entry, a request, a log, submit, record, quote, a calculator, "a form to …", or one action the whole app exists to run. Not when the action is one step in reviewing a list (Desk).
+A tool built around one form that runs one action: request a reorder, log waste, flag a store for follow-up, quote a price. The data shapes the form, and the charts beside it show what the change affects before the user commits.
 
-**The job:** fill the form in right the first time, with the data each choice depends on in view, and see what was saved. The playbook fixes the job, the regions and the floor; how the regions sit is yours to compose for this request.
+**Pick it when** the request names an entry, a request, a log, submit, record, quote, a calculator, "a form to …", or one action the whole app exists to run. Not when the action is one step in reviewing a queue (Desk). For example:
 
-## Regions and their states
+- "A form for store managers to request a reorder."
+- "Log waste at the end of each shift."
+- "Flag a store for follow-up, with a reason."
 
-| Region         | Job                                                                                                          | States                                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Form (PRIMARY) | Sections of labelled fields, then a submit area whose button says what happens and names the action it runs. | Choices loading; "No stores to flag"; each field's error says how to fix it; pending, done, failed.                                       |
-| Context        | The data the current choice depends on: the picked store's stock, its last flags, the price history.         | The store the form starts on, picked by default, or left out until one is picked, never a "Pick a store" pane; a skeleton; a plain error. |
-| Result         | What the action saved, or the recent entries the new one joins.                                              | "No flags yet" before the first; the new entry marked once saved.                                                                         |
+## Information design
 
-## Compositions
+The page answers these, left to right:
 
-Sketch two or three for this request in `BRIEF.md`, adapting these, then pick the one that fits the job best and run the mirror test on it. For example:
+1. **What am I entering?** The form: its choices from the data, its defaults and limits.
+2. **What does it affect?** For the choice in the form (the store, the product), the measure the action changes, over time and against its peers.
+3. **Did it work, and what came before?** The result in words, and the recent entries the new one joins.
 
-- **Form and context.** The form at about 3fr, the context at 2fr beside it, following the form's choices. Wins when one choice (a store, a product) decides what matters.
-- **Projection and action bar.** A chart of the measure the action changes (stock by day), with a "what if we order" line that follows the quantity typed, above a one-line action bar: product, quantity, supplier and Reorder. Wins when the user needs to see the effect before committing.
-- **Form over the log.** A compact form across the top, the recent entries below in a list or table the new entry joins. Wins when people enter many in a row.
+## Reference layout
 
-## Start from
+```
+Header   title · one sentence from the data
+Body     [ Form                     ]   [ chart: the picked item over time    ]
+         [ sections, fields, submit ]   [ chart: the picked item against peers ]
+Log      [ recent entries, the new one marked, 10 rows                         ]
+```
 
-`ToolForm`, `FormSection` (`title`, `description`), `FieldRow` (`label`, `hint`, `error`), `SubmitBar` (`label`, `pendingLabel`, `status`, `caption`); `Field` for a compact inline form; `Panel`, `ListPane`, `QueryPanel`, `Pill`, `StatusDot`. Choices from queries through `data-app-filters`; the action from `data-app-actions`.
+| Region | Build it from                                                                                                                                                                                             | States                                                                                            |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Header | `PageHeader` with `summarySentence`.                                                                                                                                                                      | Left out while loading.                                                                           |
+| Form   | The PRIMARY region, at about 5fr: a `ToolForm` of `FormSection`s with `FieldRow`s, choices from queries (`data-app-filters`), ending in a `SubmitBar` that names the action it runs (`data-app-actions`). | Choices loading; each field's error says how to fix it; pending, done, failed.                    |
+| Charts | Two `Panel`s stacked at about 4fr beside the form, each a `StaticQuestion` filtered to the form's current choice: a `line` of the measure over time, a sorted `bar` of it against its peers.              | Filtered to the form's default choice from the start; a skeleton at the chart's height; an error. |
+| Log    | An `ActionTable` of the recent entries, newest first, `limit={10}`.                                                                                                                                       | "No reorders yet" before the first; the new entry marked once saved.                              |
 
-## Checklist
+**Variations that keep the signature**, for `BRIEF.md`: a projection chart over a one-line action bar (product, quantity, supplier, Reorder) when the user needs to see the effect of the quantity before committing; a compact form across the top with the two charts and the log under it when people enter many in a row.
 
-- The form is the first thing on the page; no headline tiles above it.
-- Choices come from queries, never a hard-coded list.
-- Every field has a label, a hint where the format isn't obvious, and an error that says how to fix it.
+**Start from:** `StaticQuestion` in a `ChartFrame` inside a `Panel`; `ToolForm`, `FormSection`, `FieldRow`, `SubmitBar`; `PageHeader`; `ActionTable` for the log; `Pill`, `StatusDot`; `QueryPanel`. Lay the form and the charts out in your own grid with `minmax(0, 5fr) minmax(0, 4fr)`, stacking under 900px.
+
+## Aesthetic direction
+
+Focused and roomy: the form is one white card with generous spacing (24px between sections), labels above fields, the submit bar's primary button in the accent. The charts beside it are quieter, shorter cards that update as the choice changes, the picked item in the accent and its peers in a neutral. The log under them is a plain table.
+
+## Signature
+
+A form beside two charts of what it changes. `npm run check:design` fails a form-led tool without a `ToolForm` or `<form>`, and any app page with fewer than 2 Metabase charts. Also check:
+
+- Choices come from queries, never a hard-coded list; every field has a label and an error that says how to fix it.
 - The button says what happens, and the caption names the action it runs and what it saves.
-- After a submit: the result in words, the form ready for the next entry, and the saved entry in view.
+- After a submit: the result in words, the form ready for the next entry, and the saved entry in the log.

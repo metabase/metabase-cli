@@ -9,7 +9,7 @@
   --ground: var(--story-paper);
   --ink: var(--story-ink);
   --ink-muted: var(--story-ink-muted);
-  --emphasis: var(--app-accent);
+  --emphasis: var(--app-accent-ink);
   --story-display: var(--font-story);
   --rule: color-mix(in srgb, var(--story-ink) 14%, transparent);
   --focus-ring: 0 0 0 2px var(--story-paper), 0 0 0 4px var(--app-accent);
@@ -249,7 +249,7 @@
   --ground: var(--story-paper);
   --ink: var(--story-ink);
   --ink-muted: var(--story-ink-muted);
-  --emphasis: var(--app-accent);
+  --emphasis: var(--app-accent-ink);
 
   box-sizing: border-box;
   display: flex;

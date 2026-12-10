@@ -1,10 +1,12 @@
 // An app's parts, styled by ui.module.css through the `var(--app-*)` tokens: parts, not pages.
 // The playbook in BRIEF.md decides which ones a page uses and how they sit; a story uses
-// src/story.tsx instead. Each playbook starts from a few of them:
-// - Desk: `ListPane` of `ListRow`s beside a `RecordPane` with its `ActionPanel`.
-// - Monitor: a `LeadPanel` answering "is anything wrong?", then `Panel`s with charts.
-// - Board: a `Board` of `Lane`s by status, each holding `LaneCard`s.
-// - Form-led tool: a `ToolForm` of `FormSection`s with `FieldRow`s, ending in a `SubmitBar`.
+// src/story.tsx instead. Every app page leads with Metabase charts (`StaticQuestion` in a
+// `ChartFrame` inside a `Panel`), and each playbook adds its own body:
+// - Monitor: a `StatStrip` of `Stat`s, then chart `Panel`s, then an `ActionTable` of exceptions.
+// - Desk: a `StatStrip` and two chart `Panel`s over an `ActionTable` with each row's decisions; a
+//   `Drawer` with a `RecordPane` only when a row needs more.
+// - Board: a `StatStrip` of stage counts and a progress chart over a `Board` of `Lane`s.
+// - Form-led tool: a `ToolForm` of `FormSection`s beside two chart `Panel`s of what it changes.
 // The frame stays quiet and the content carries the color: `Pill` and `StatusDot` take a tone
 // (`toneFor` in src/tones.ts), `Delta` colors a change by direction, `Avatar` and `Swatch` give
 // each entity its hue, and `Sparkline` tints a trend.
@@ -679,6 +681,130 @@ export function ScrollArea({ label, children }: ScrollAreaProps) {
   return (
     <div className={styles.scrollArea} role="region" aria-label={label} tabIndex={0}>
       {children}
+    </div>
+  );
+}
+
+export interface TableColumn<T> {
+  // A humanized header: "Net revenue", never `net_revenue`.
+  header: string;
+  cell: (row: T) => ReactNode;
+  // Right-aligned with tabular numerals.
+  numeric?: boolean;
+}
+
+interface ActionTableProps<T> {
+  // The accessible name of the table, such as "Reorder requests".
+  label: string;
+  columns: TableColumn<T>[];
+  // Sorted so the first rows matter most.
+  rows: T[];
+  rowKey: (row: T) => string | number;
+  // The decisions on one row, such as Approve and Reject: `Button`s that run an action.
+  actions?: (row: T) => ReactNode;
+  // Opens the row's detail in a `Drawer`, only when a row needs more than its columns show.
+  onOpen?: (row: T) => void;
+  openLabel?: string;
+  // Rows shown before "Show N more".
+  limit?: number;
+}
+
+// A table of rows from `useMetabaseQuery` with the decisions in each row: the body of a desk, the
+// exceptions under a monitor's charts. It scrolls inside itself on a phone.
+export function ActionTable<T>({
+  label,
+  columns,
+  rows,
+  rowKey,
+  actions,
+  onOpen,
+  openLabel = "Details",
+  limit = DEFAULT_LIST_LIMIT,
+}: ActionTableProps<T>) {
+  const { visible, more } = useShowMore(rows, limit);
+  const hasRowControls = actions !== undefined || onOpen !== undefined;
+
+  return (
+    <div className={styles.actionTable}>
+      <ScrollArea label={label}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column.header} scope="col" data-numeric={column.numeric === true}>
+                  {column.header}
+                </th>
+              ))}
+              {hasRowControls && (
+                <th scope="col" className={styles.visuallyHidden}>
+                  Actions
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((row) => (
+              <tr key={rowKey(row)}>
+                {columns.map((column) => (
+                  <td key={column.header} data-numeric={column.numeric === true}>
+                    {column.cell(row)}
+                  </td>
+                ))}
+                {hasRowControls && (
+                  <td className={styles.rowActions}>
+                    {actions?.(row)}
+                    {onOpen && <Button onClick={() => onOpen(row)}>{openLabel}</Button>}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollArea>
+      {more}
+    </div>
+  );
+}
+
+interface DrawerProps {
+  title: ReactNode;
+  // False while nothing is open: the drawer takes no space.
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+// A row's detail, over the page's right edge, opened from a table row and closed with its button or
+// Escape. It renders inside the app's root, never a portal.
+export function Drawer({ title, open, onClose, children }: DrawerProps) {
+  const titleId = useId();
+  if (!open) {
+    return null;
+  }
+  return (
+    <div className={styles.drawerScrim} onClick={onClose}>
+      <aside
+        className={styles.drawer}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            onClose();
+          }
+        }}
+      >
+        <div className={styles.drawerHeader}>
+          <h2 id={titleId} className={styles.cardTitle}>
+            {title}
+          </h2>
+          <Button onClick={onClose} autoFocus>
+            Close
+          </Button>
+        </div>
+        {children}
+      </aside>
     </div>
   );
 }

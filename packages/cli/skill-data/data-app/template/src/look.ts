@@ -5,8 +5,9 @@ import type { LookSeeds } from "./looks";
 export const look: LookSeeds = {
   name: "starter",
   band: "light",
-  accent: "#2563C9",
-  groundHue: null,
+  ground: "cool",
+  accent: "#1C7ED6",
+  second: "#F59F00",
   shell: "quiet",
   type: "sans",
 };

@@ -12,7 +12,7 @@ export function modeOf(band: Band): Mode {
   return band === "dark" ? "dark" : "light";
 }
 
-// The top bar: the page's wells, a tint of the accent, the accent itself, or a deep band.
+// The top bar: white over the page, a tint of the accent, the accent itself, or a deep band.
 export const SHELLS = ["quiet", "tint", "accent", "deep"] as const;
 export type Shell = (typeof SHELLS)[number];
 
@@ -21,16 +21,21 @@ export type Shell = (typeof SHELLS)[number];
 export const TYPES = ["sans", "grotesk", "humanist", "editorial", "serif", "rounded"] as const;
 export type TypeName = (typeof TYPES)[number];
 
+// The page under the cards: near-neutral, leaning warm or cool, or plain grey.
+export const GROUNDS = ["warm", "cool", "neutral"] as const;
+export type GroundTone = (typeof GROUNDS)[number];
+
 // What src/look.ts holds: the seeds of one look.
 export interface LookSeeds {
   // The catalogue's name, or the brand's for a requested look.
   name: string;
   band: Band;
-  // Text-strength on the look's own ground; tokens.ts nudges it until it reads.
+  ground: GroundTone;
+  // Vivid, at its own saturation: buttons, fills, the selection and the first chart series.
+  // tokens.ts derives a darker accent ink for accent text.
   accent: string;
-  // The ground's OKLCH hue, at very low chroma. `null` takes the accent's hue, so each look's page
-  // is its own tint; a neutral accent (black, grey) leaves the page neutral.
-  groundHue: number | null;
+  // A second hue, apart from the accent's: the second chart series and the story grounds.
+  second: string;
   shell: Shell;
   type: TypeName;
 }
@@ -43,218 +48,240 @@ export interface CatalogueLook extends LookSeeds {
   material: string;
 }
 
-// Light hues are spread round the wheel on purpose, not bunched in warm cream. A dark look is
-// dealt only when its keywords match the request, or when the request asks for dark.
+// The accents are spread round the wheel on purpose; every ground stays near-neutral, so the color
+// is in the content. A dark look is dealt only when its keywords match the request, or when the
+// request asks for dark.
 export const LOOKS: readonly CatalogueLook[] = [
   {
     name: "Ember",
     band: "light",
-    accent: "#B4501A",
-    groundHue: 80,
+    ground: "warm",
+    accent: "#E8590C",
+    second: "#1C7ED6",
     shell: "tint",
     type: "editorial",
     keywords: ["onboarding", "hire", "hiring", "welcome", "starter", "roster", "schedule"],
-    material: "cream page, burnt orange, serif headlines",
+    material: "warm white, vivid orange and blue, serif headlines",
   },
   {
     name: "Lavender",
     band: "light",
-    accent: "#7A3BC2",
-    groundHue: null,
+    ground: "cool",
+    accent: "#7048E8",
+    second: "#F08C00",
     shell: "tint",
     type: "rounded",
     keywords: ["pause", "subscription", "membership", "member", "cancel", "churn", "leave"],
-    material: "lavender page, violet, rounded type",
+    material: "cool white, violet and amber, rounded type",
   },
   {
     name: "Graphite",
     band: "light",
-    accent: "#18181B",
-    groundHue: null,
+    ground: "neutral",
+    accent: "#0CA678",
+    second: "#4263EB",
     shell: "deep",
     type: "grotesk",
     keywords: ["refund", "payout", "ledger", "invoice", "billing", "reconcile", "reconciliation"],
-    material: "neutral grey page, black, a tight grotesk",
+    material: "grey white, a near-black bar, emerald and blue, a tight grotesk",
   },
   {
     name: "Rosewood",
     band: "light",
-    accent: "#A3264F",
-    groundHue: null,
+    ground: "warm",
+    accent: "#D6336C",
+    second: "#0C8599",
     shell: "quiet",
     type: "editorial",
     keywords: ["feedback", "rating", "complaint", "wishlist", "fashion", "beauty", "loyalty"],
-    material: "blush page, rose, serif headlines",
+    material: "warm white, rose and teal, serif headlines",
   },
   {
     name: "Saffron",
     band: "light",
-    accent: "#8A5A00",
-    groundHue: 45,
+    ground: "warm",
+    accent: "#E67700",
+    second: "#5F3DC4",
     shell: "accent",
     type: "grotesk",
     keywords: ["target", "quota", "commission", "pipeline", "deal", "forecast", "territory"],
-    material: "apricot page, dark saffron, a saffron top bar",
+    material: "warm white, a saffron top bar, saffron and violet",
   },
   {
     name: "Olive",
     band: "light",
-    accent: "#56631A",
-    groundHue: null,
+    ground: "warm",
+    accent: "#5C940D",
+    second: "#E8590C",
     shell: "quiet",
     type: "humanist",
     keywords: ["kitchen", "prep", "recipe", "ingredient", "waste", "spoilage", "batch"],
-    material: "pistachio page, olive, a humanist sans",
+    material: "warm white, lime green and orange, a humanist sans",
   },
   {
     name: "Moss",
     band: "light",
-    accent: "#2F6B2A",
-    groundHue: null,
+    ground: "neutral",
+    accent: "#2F9E44",
+    second: "#AE3EC9",
     shell: "deep",
     type: "sans",
     keywords: ["sustainability", "energy", "garden", "farm", "harvest", "carbon", "plant"],
-    material: "sage page, forest green, a deep green bar",
+    material: "grey white, a deep green bar, green and magenta",
   },
   {
     name: "Jade",
     band: "light",
-    accent: "#0A7A6A",
-    groundHue: null,
+    ground: "cool",
+    accent: "#099268",
+    second: "#F76707",
     shell: "tint",
     type: "sans",
     keywords: ["health", "clinic", "patient", "care", "wellness", "appointment", "visit"],
-    material: "mint page, jade, a clean sans",
+    material: "cool white, jade and orange, a clean sans",
   },
   {
     name: "Glacier",
     band: "light",
-    accent: "#0B6A80",
-    groundHue: null,
+    ground: "cool",
+    accent: "#1098AD",
+    second: "#E64980",
     shell: "quiet",
     type: "grotesk",
     keywords: ["support", "ticket", "helpdesk", "sla", "escalation", "triage", "queue"],
-    material: "ice-blue page, glacier cyan, a tight grotesk",
+    material: "cool white, cyan and pink, a tight grotesk",
   },
   {
     name: "Harbor",
     band: "light",
-    accent: "#0B5FA5",
-    groundHue: null,
+    ground: "cool",
+    accent: "#1C7ED6",
+    second: "#F59F00",
     shell: "accent",
     type: "sans",
     keywords: ["shipping", "logistics", "delivery", "fleet", "route", "dispatch", "freight"],
-    material: "mist page, harbor blue, a blue top bar",
+    material: "cool white, a blue top bar, blue and amber",
   },
   {
     name: "Cobalt",
     band: "light",
-    accent: "#4338CA",
-    groundHue: null,
+    ground: "neutral",
+    accent: "#4263EB",
+    second: "#12B886",
     shell: "quiet",
     type: "grotesk",
     keywords: ["usage", "feature", "adoption", "signup", "funnel", "experiment", "retention"],
-    material: "periwinkle page, cobalt, a tight grotesk",
+    material: "grey white, cobalt and mint, a tight grotesk",
   },
   {
     name: "Orchid",
     band: "light",
-    accent: "#8E2C7A",
-    groundHue: null,
+    ground: "warm",
+    accent: "#AE3EC9",
+    second: "#0CA678",
     shell: "deep",
     type: "editorial",
     keywords: ["event", "booking", "reservation", "venue", "guest", "class", "workshop"],
-    material: "orchid page, plum, serif headlines",
+    material: "warm white, a deep plum bar, orchid and emerald, serif headlines",
   },
   {
     name: "Clay",
     band: "mid",
-    accent: "#963A1E",
-    groundHue: null,
+    ground: "warm",
+    accent: "#C92A2A",
+    second: "#1971C2",
     shell: "quiet",
     type: "humanist",
     keywords: ["craft", "studio", "maker", "production", "batch", "quality", "defect"],
-    material: "terracotta page a step deeper, brick red, white cards",
+    material: "warm stone a step deeper, brick red and blue, white cards",
   },
   {
     name: "Lagoon",
     band: "mid",
-    accent: "#0E7369",
-    groundHue: 60,
+    ground: "warm",
+    accent: "#0C9488",
+    second: "#E8590C",
     shell: "quiet",
     type: "humanist",
     keywords: ["reorder", "stock", "stockout", "inventory", "supply", "supplier", "warehouse"],
-    material: "warm stone page a step deeper, deep teal, a humanist sans",
+    material: "warm stone a step deeper, teal and orange, a humanist sans",
   },
   {
     name: "Signal",
     band: "mid",
-    accent: "#A31F38",
-    groundHue: 285,
+    ground: "cool",
+    accent: "#E03131",
+    second: "#1098AD",
     shell: "deep",
     type: "grotesk",
     keywords: ["alert", "incident", "risk", "fraud", "security", "outage", "flag"],
-    material: "cool grey page a step deeper, crimson, a deep red bar",
+    material: "cool grey a step deeper, a deep red bar, red and cyan",
   },
   {
     name: "Fjord",
     band: "mid",
-    accent: "#1F4E8C",
-    groundHue: 220,
+    ground: "cool",
+    accent: "#1971C2",
+    second: "#F08C00",
     shell: "tint",
     type: "editorial",
     keywords: ["compliance", "audit", "policy", "contract", "legal", "renewal", "approval"],
-    material: "steel page a step deeper, navy, serif headlines",
+    material: "steel grey a step deeper, blue and amber, serif headlines",
   },
   {
     name: "Lichen",
     band: "mid",
-    accent: "#2F5E45",
-    groundHue: null,
+    ground: "neutral",
+    accent: "#2B8A3E",
+    second: "#C2255C",
     shell: "quiet",
     type: "sans",
     keywords: ["field", "survey", "inspection", "site", "maintenance", "asset", "repair"],
-    material: "green-grey page a step deeper, pine, white cards",
+    material: "grey a step deeper, pine green and raspberry, white cards",
   },
   {
     name: "Ink",
     band: "dark",
-    accent: "#6CB6FF",
-    groundHue: 268,
+    ground: "cool",
+    accent: "#4DABF7",
+    second: "#FFA94D",
     shell: "quiet",
     type: "grotesk",
     keywords: ["live", "ops", "operations", "realtime", "uptime", "latency", "oncall"],
-    material: "blue-black ink, sky blue, a tight grotesk",
+    material: "blue-black, sky blue and orange, a tight grotesk",
   },
   {
     name: "Espresso",
     band: "dark",
-    accent: "#E8A33D",
-    groundHue: null,
+    ground: "warm",
+    accent: "#FCC419",
+    second: "#74C0FC",
     shell: "tint",
     type: "humanist",
     keywords: ["night", "overnight", "evening", "shift", "late", "bar", "rush"],
-    material: "espresso brown-black, amber, a humanist sans",
+    material: "brown-black, amber and sky, a humanist sans",
   },
   {
     name: "Slate",
     band: "dark",
-    accent: "#4FD1A5",
-    groundHue: 210,
+    ground: "cool",
+    accent: "#38D9A9",
+    second: "#B197FC",
     shell: "quiet",
     type: "sans",
     keywords: ["trading", "market", "price", "pricing", "anomaly", "monitoring", "control"],
-    material: "slate blue-grey, mint, a clean sans",
+    material: "slate black, mint and lilac, a clean sans",
   },
   {
     name: "Aubergine",
     band: "dark",
-    accent: "#F07FB0",
-    groundHue: null,
+    ground: "warm",
+    accent: "#F783AC",
+    second: "#63E6BE",
     shell: "deep",
     type: "rounded",
     keywords: ["campaign", "launch", "stream", "media", "music", "party", "social"],
-    material: "aubergine, pink, rounded type",
+    material: "plum black, pink and mint, rounded type",
   },
 ];
 
@@ -284,6 +311,10 @@ export const CHART_SEEDS: Record<Mode, readonly string[]> = {
     "#C2410C",
     "#4F5BD5",
     "#B4245D",
+    "#1C7ED6",
+    "#2F9E44",
+    "#E64980",
+    "#7048E8",
   ],
   dark: [
     "#F2A541",
@@ -296,12 +327,16 @@ export const CHART_SEEDS: Record<Mode, readonly string[]> = {
     "#F29F7A",
     "#9AA5F5",
     "#F28DB4",
+    "#74C0FC",
+    "#8CE99A",
+    "#FFA8A8",
+    "#E599F7",
   ],
 };
 
 export const WHITE = "#FFFFFF";
 export const BLACK = "#000000";
-// Text on a light look, and the one filled button; tinted toward the accent by tokens.ts.
+// Text on a light look, tinted toward the accent by tokens.ts, and the ink of its shadows.
 export const NEAR_BLACK = "#1C1B1A";
 // Text on a dark look: warmer than white, never pure white.
 export const NEAR_WHITE = "#ECEAE4";

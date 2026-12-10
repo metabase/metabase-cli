@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   briefPlaybook,
+  checkApp,
   checkBrief,
   checkCss,
   checkSource,
@@ -177,34 +178,6 @@ describe("checkSource", () => {
   });
 });
 
-describe("empty-pane", () => {
-  it("flags an empty state that waits for a pick, and allows one that says why it is empty", () => {
-    const code = [
-      "export const A = () => (",
-      "  <>",
-      '    <EmptyState title="Pick a store to see its days" />',
-      '    <QueryPanel data={null} emptyTitle="No store selected">x</QueryPanel>',
-      '    <EmptyState title="No stores match these filters" />',
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "empty-pane",
-        message: 'A pane waiting for a pick: "Pick a store to see its days".',
-      },
-      {
-        file: APP,
-        line: 4,
-        rule: "empty-pane",
-        message: 'A pane waiting for a pick: "No store selected".',
-      },
-    ]);
-  });
-});
-
 describe("long-list", () => {
   it("flags a limit over the cap, through a literal or a constant", () => {
     const code = [
@@ -272,6 +245,110 @@ describe("long-list", () => {
     const code =
       "const DEFAULT_LIST_LIMIT = 25;\nexport const useRows = () => useShowMore(rows, DEFAULT_LIST_LIMIT);";
     expect(checkSource("src/ui.tsx", code, listLimitFor("monitor"))).toEqual([]);
+  });
+});
+
+// A chart question on a card, as data-app-data builds one.
+function chart(name: string, visualization: string): string {
+  return [
+    `export function ${name}() {`,
+    `  const card = useMemo(() => ({ query, visualization: "${visualization}" }), [query]);`,
+    "  return <StaticQuestion card={card} height={320} />;",
+    "}",
+  ].join("\n");
+}
+
+const sources = (entries: Record<string, string>) => new Map(Object.entries(entries));
+
+describe("checkApp", () => {
+  it("passes an app page with two Metabase charts, and asks a story for none", () => {
+    const app = sources({ [APP]: `${chart("Trend", "line")}\n${chart("Mix", "bar")}` });
+    const story = sources({ [APP]: chart("Trend", "table") });
+    expect([checkApp(app, null), checkApp(story, "story-cards")]).toEqual([[], []]);
+  });
+
+  it("counts tables, scalars and lists as no chart", () => {
+    const app = sources({
+      [APP]: [chart("Orders", "table"), chart("Total", "scalar"), chart("Trend", "line")].join(
+        "\n",
+      ),
+    });
+    expect(checkApp(app, null)).toEqual([
+      {
+        file: APP,
+        line: 1,
+        rule: "chart-floor",
+        message: "This page draws 1 Metabase chart, under 2.",
+      },
+    ]);
+  });
+
+  it("counts the charts a page imports, page by page, and a chart prop's every branch", () => {
+    const app = sources({
+      "src/components/Trend.tsx": chart("Trend", "line"),
+      "src/components/Chart.tsx":
+        "export const Chart = ({ card }) => <StaticQuestion card={card} height={240} />;",
+      "src/pages/Sales.tsx": [
+        'import { Trend } from "../components/Trend";',
+        'import { Chart } from "../components/Chart";',
+        'export const Sales = () => <Chart visualization={wide ? "bar" : "row"} />;',
+      ].join("\n"),
+      "src/pages/Orders.tsx": [
+        'import { Trend } from "../components/Trend";',
+        "export const Orders = () => <Trend />;",
+      ].join("\n"),
+    });
+    expect(checkApp(app, null)).toEqual([
+      {
+        file: "src/pages/Orders.tsx",
+        line: 1,
+        rule: "chart-floor",
+        message: "This page draws 1 Metabase chart, under 2.",
+      },
+    ]);
+  });
+
+  it("holds a monitor to a KPI row and three charts", () => {
+    const charts = [chart("Trend", "line"), chart("Mix", "bar")].join("\n");
+    const tiles =
+      "const Tiles = () => <StatStrip>{kpis.map((kpi) => <Stat {...kpi} />)}</StatStrip>;";
+    expect([
+      checkApp(sources({ [APP]: charts }), "monitor"),
+      checkApp(sources({ [APP]: `${charts}\n${chart("Share", "row")}\n${tiles}` }), "monitor"),
+    ]).toEqual([
+      [
+        {
+          file: "BRIEF.md",
+          line: 1,
+          rule: "signature",
+          message:
+            "A monitor without its signature: no KPI row: 3 or more `Stat`s or KPI questions; 2 charts, under the 3 a monitor shows.",
+        },
+      ],
+      [],
+    ]);
+  });
+
+  it("holds a desk to a table with its decisions in each row", () => {
+    const charts = [chart("Trend", "line"), chart("Mix", "bar")].join("\n");
+    const list = 'const Queue = () => <ListPane label="Queue">{rows}</ListPane>;';
+    const table =
+      'const Queue = () => <ActionTable label="Queue" rows={rows} actions={(row) => <Button>Approve</Button>} />;';
+    expect([
+      checkApp(sources({ [APP]: `${charts}\n${list}` }), "desk"),
+      checkApp(sources({ [APP]: `${charts}\n${table}` }), "desk"),
+    ]).toEqual([
+      [
+        {
+          file: "BRIEF.md",
+          line: 1,
+          rule: "signature",
+          message:
+            "A desk without its signature: no action table: an `ActionTable` with `actions`, or a table with a button in each row.",
+        },
+      ],
+      [],
+    ]);
   });
 });
 

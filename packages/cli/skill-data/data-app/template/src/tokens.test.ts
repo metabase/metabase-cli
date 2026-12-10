@@ -4,6 +4,7 @@ import { look } from "./look";
 import { LOOKS, SHELLS } from "./looks";
 import type { Band, LookSeeds } from "./looks";
 import {
+  GROUND_CHROMA,
   NON_TEXT_CONTRAST,
   TEXT_CONTRAST,
   contrast,
@@ -13,19 +14,22 @@ import {
 } from "./tokens";
 import type { Tokens } from "./tokens";
 
-// CIE L* points between two neighbouring layers: below this they read as one tint.
+// CIE L* points between a card and what it sits on: below this they read as one layer.
 const MIN_LAYER_GAP = 3;
 const CHART_COUNT = 8;
 // A dark page stays a muted color, never black.
 const DARK_PAGE_LIGHTNESS = { min: 10, max: 25 };
-// Light pages spread round the wheel: no 60-degree arc holds more than this share of them.
+// No light ground darker than Metabase's own data app demos.
+const LIGHT_GROUND_MIN_L = 0.94;
+// A ground leans warm or cool, never takes the accent's color: OKLCH chroma, with rounding slack.
+const MAX_GROUND_CHROMA = 0.007;
+// The accent keeps its seed's saturation: the demos' accents sit at OKLCH chroma 0.12 to 0.18, and
+// a cyan or teal that still reads on white peaks near 0.11.
+const MIN_ACCENT_CHROMA = 0.1;
+// Light accents spread round the wheel: no 60-degree arc holds more than this share of them.
 const HUE_ARC = 60;
 const MAX_ARC_SHARE = 1 / 3;
-// A neutral page has no hue to spread.
-const TINTED_CHROMA = 0.004;
 const MIN_LOOKS_PER_BAND = 4;
-// OKLab distance between two pages of one band: below this they read as one tint.
-const MIN_PAGE_DISTANCE = 0.005;
 
 type ColorName = {
   [K in keyof Tokens]: Tokens[K] extends string ? K : never;
@@ -36,22 +40,19 @@ const TEXT_PAIRS: [ColorName, ColorName][] = [
   ["text", "bg"],
   ["text", "surface"],
   ["text", "surfaceSubtle"],
-  ["text", "surfaceSunken"],
   ["textSecondary", "bg"],
   ["textSecondary", "surface"],
   ["textSecondary", "surfaceSubtle"],
-  ["textSecondary", "surfaceSunken"],
   ["textSecondary", "border"],
   ["onShell", "shell"],
   ["onShellMuted", "shell"],
   ["onMark", "mark"],
   ["onPrimary", "primary"],
   ["onAccent", "accent"],
-  ["accent", "bg"],
-  ["accent", "surface"],
-  ["accent", "surfaceSubtle"],
-  ["accent", "surfaceSunken"],
-  ["accent", "accentSubtle"],
+  ["accentInk", "bg"],
+  ["accentInk", "surface"],
+  ["accentInk", "surfaceSubtle"],
+  ["accentInk", "accentSubtle"],
   ["positive", "positiveSubtle"],
   ["positive", "surface"],
   ["positive", "surfaceSubtle"],
@@ -68,6 +69,8 @@ const TEXT_PAIRS: [ColorName, ColorName][] = [
 // Marks and outlines that aren't text: 3:1 against what they sit on.
 const NON_TEXT_PAIRS: [ColorName, ColorName][] = [
   ["mark", "shell"],
+  ["accent", "bg"],
+  ["accent", "surface"],
   ["borderStrong", "surface"],
   ["borderStrong", "surfaceSubtle"],
 ];
@@ -96,8 +99,7 @@ function problems(tokens: Tokens): string[] {
     .map((color) => `chart ${color} on surface`);
   const layerPairs: [ColorName, ColorName][] = [
     ["surface", "bg"],
-    ["bg", "surfaceSubtle"],
-    ["surfaceSubtle", "surfaceSunken"],
+    ["surface", "surfaceSubtle"],
   ];
   const layers = layerPairs
     .filter(
@@ -121,8 +123,8 @@ function problems(tokens: Tokens): string[] {
 }
 
 // Every look with every shell, since a requested look may change the shell alone.
-const CATALOGUE: LookSeeds[] = LOOKS.flatMap(({ name, band, accent, groundHue, type }) =>
-  SHELLS.map((shell) => ({ name: `${name}, ${shell}`, band, accent, groundHue, shell, type })),
+const CATALOGUE: LookSeeds[] = LOOKS.flatMap(({ name, band, ground, accent, second, type }) =>
+  SHELLS.map((shell) => ({ name: `${name}, ${shell}`, band, ground, accent, second, shell, type })),
 );
 
 const pageOf = (seeds: LookSeeds) => deriveTokens(seeds).bg;
@@ -157,22 +159,34 @@ describe("the catalogue", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it("tints no two pages of one band alike", () => {
-    const lab = (seeds: LookSeeds) => {
-      const { l, c, h } = toOklch(pageOf(seeds));
-      const radians = (h * Math.PI) / 180;
-      return [l, c * Math.cos(radians), c * Math.sin(radians)];
-    };
-    const alike = LOOKS.flatMap((first, index) =>
-      LOOKS.slice(index + 1)
-        .filter((second) => second.band === first.band)
-        .filter((second) => {
-          const [a, b] = [lab(first), lab(second)];
-          return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < MIN_PAGE_DISTANCE;
-        })
-        .map((second) => `${first.name} and ${second.name}`),
-    );
-    expect(alike).toEqual([]);
+  it("keeps every ground near-neutral, leaning warm or cool", () => {
+    const tinted = LOOKS.flatMap((seeds) => {
+      const tokens = deriveTokens(seeds);
+      return [tokens.bg, tokens.surfaceSubtle, tokens.surface]
+        .filter((ground) => toOklch(ground).c > MAX_GROUND_CHROMA)
+        .map((ground) => `${seeds.name} ${ground}`);
+    });
+    expect([GROUND_CHROMA <= MAX_GROUND_CHROMA, tinted]).toEqual([true, []]);
+  });
+
+  it("puts white cards on light grounds no darker than the demos'", () => {
+    const off = LOOKS.filter((seeds) => seeds.band !== "dark").flatMap((seeds) => {
+      const tokens = deriveTokens(seeds);
+      const dark = [tokens.bg, tokens.surfaceSubtle].filter(
+        (ground) => toOklch(ground).l < LIGHT_GROUND_MIN_L,
+      );
+      const card = tokens.surface === "#FFFFFF" ? [] : [`card ${tokens.surface}`];
+      return [...dark, ...card].map((problem) => `${seeds.name} ${problem}`);
+    });
+    expect(off).toEqual([]);
+  });
+
+  it("keeps each light accent vivid, at its seed's saturation", () => {
+    const dull = looksIn("light")
+      .concat(looksIn("mid"))
+      .filter((seeds) => toOklch(deriveTokens(seeds).accent).c < MIN_ACCENT_CHROMA)
+      .map(({ name }) => name);
+    expect(dull).toEqual([]);
   });
 
   it("deals from light, mid and dark bands", () => {
@@ -190,11 +204,8 @@ describe("the catalogue", () => {
     expect(outside).toEqual([]);
   });
 
-  it("spreads the light pages round the wheel rather than bunching them in one tint", () => {
-    const hues = looksIn("light")
-      .map((seeds) => toOklch(pageOf(seeds)))
-      .filter(({ c }) => c >= TINTED_CHROMA)
-      .map(({ h }) => h);
+  it("spreads the light accents round the wheel rather than bunching them in one hue", () => {
+    const hues = looksIn("light").map((seeds) => toOklch(seeds.accent).h);
     const crowded = Array.from({ length: 360 / 5 }, (_, step) => step * 5)
       .map((start) => ({
         start,
