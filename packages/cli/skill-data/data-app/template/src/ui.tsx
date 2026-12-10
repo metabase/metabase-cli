@@ -1600,6 +1600,9 @@ interface LaneCardProps {
   selected?: boolean;
   // Opens the item, or its action.
   onSelect?: () => void;
+  // The quiet `Button` that moves the item on, such as "Mark next step": on the card, so the board
+  // shows what moves work along without a click, and a `Drawer` holds anything more.
+  action?: ReactNode;
   children?: ReactNode;
 }
 
@@ -1611,6 +1614,7 @@ export function LaneCard({
   value,
   selected = false,
   onSelect,
+  action,
   children,
 }: LaneCardProps) {
   const body = (
@@ -1640,6 +1644,7 @@ export function LaneCard({
       ) : (
         body
       )}
+      {action && <div className={styles.laneCardAction}>{action}</div>}
       {children}
     </article>
   );

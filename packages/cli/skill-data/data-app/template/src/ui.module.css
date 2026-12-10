@@ -1605,6 +1605,12 @@ button.leadRow:hover {
   cursor: pointer;
 }
 
+.laneCardAction {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .laneCardTop {
   display: flex;
   align-items: center;

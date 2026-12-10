@@ -572,6 +572,26 @@ describe("Lane", () => {
   });
 });
 
+describe("LaneCard", () => {
+  it("keeps its move on the card, apart from the button that opens it", async () => {
+    const onSelect = vi.fn();
+    const onMove = vi.fn();
+    render(
+      <LaneCard
+        title="Leeds"
+        onSelect={onSelect}
+        action={
+          <Button aria-label="Mark next step: Leeds" onClick={onMove}>
+            Mark next step
+          </Button>
+        }
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Mark next step: Leeds" }));
+    expect([onMove.mock.calls.length, onSelect.mock.calls.length]).toEqual([1, 0]);
+  });
+});
+
 describe("FieldRow", () => {
   it("labels its control and describes it with its hint and error", () => {
     render(

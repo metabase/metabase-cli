@@ -28,13 +28,13 @@ Lanes      | Pending      | Approved     | Shipped      | Delivered    |
            | card · age   | card · age   | card         | card         |
 ```
 
-| Region    | Build it from                                                                                                                                                                       | States                                                                                    |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Header    | `PageHeader` with `summarySentence` and a filter (`data-app-filters`).                                                                                                              | Left out while loading.                                                                   |
-| Stage row | A `StatStrip` of one `Stat` per stage with its total count, toned where items are stuck; or a `funnel` or stacked `row` question of the counts by stage.                            | A skeleton at its height.                                                                 |
-| Charts    | Two `Panel`s in a `PanelGrid`, each a `StaticQuestion`: a stacked `bar` or `area` of items by stage over time, and a `bar` or `row` of days spent in each stage or items per owner. | A skeleton at the chart's height; an error.                                               |
-| Lanes     | The PRIMARY region: a `Board` of `Lane`s (`groupIntoLanes`), each with its total and `LaneCard`s showing name, context, age and a toned badge.                                      | Every stage shows, an empty one too: "Nothing shipped yet". A lane shows its first cards. |
-| Drawer    | A `Drawer` with the picked card's `RecordPane` and the `ActionPanel` that moves it on.                                                                                              | Closed until a card is picked: it takes no space.                                         |
+| Region    | Build it from                                                                                                                                                                                      | States                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Header    | `PageHeader` with `summarySentence` and a filter (`data-app-filters`).                                                                                                                             | Left out while loading.                                                                   |
+| Stage row | A `StatStrip` of one `Stat` per stage with its total count, toned where items are stuck; or a `funnel` or stacked `row` question of the counts by stage.                                           | A skeleton at its height.                                                                 |
+| Charts    | Two `Panel`s in a `PanelGrid`, each a `StaticQuestion`: a stacked `bar` or `area` of items by stage over time, and a `bar` or `row` of days spent in each stage or items per owner.                | A skeleton at the chart's height; an error.                                               |
+| Lanes     | The PRIMARY region: a `Board` of `Lane`s (`groupIntoLanes`), each with its total and `LaneCard`s showing name, context, age, a toned badge, and the move to the next stage as the card's `action`. | Every stage shows, an empty one too: "Nothing shipped yet". A lane shows its first cards. |
+| Drawer    | A `Drawer` with the picked card's `RecordPane` (a checklist, its history) and an `ActionPanel` for anything more than the one move.                                                                | Closed until a card is picked: it takes no space.                                         |
 
 **Variations that keep the signature**, for `BRIEF.md`: lanes by day (start dates, due dates) when work is planned by date; swimlanes, the lanes repeated per owner or store, when the question is who is stuck; the two charts side by side with the stage row folded into the first one's title when space is tight.
 
@@ -50,4 +50,5 @@ Lanes in the order work moves, under the stage counts and a chart of the flow. `
 
 - Lanes in the order work moves, every stage shown; a lane's count is its total, even when it shows fewer cards.
 - Moving an item runs an action (`data-app-actions`); nothing changes only in local state.
+- Each card that can move carries its move as its `action`, a quiet `Button` named for the card ("Mark next step: Leeds"). A board whose only action sits in a closed `Drawer` shows none on the page.
 - At 390px the lanes scroll sideways inside the board, never the page.
