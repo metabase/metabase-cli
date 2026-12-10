@@ -87,6 +87,50 @@ export const TransformIndexDefinition = z.discriminatedUnion("kind", [
 ]);
 export type TransformIndexDefinition = z.infer<typeof TransformIndexDefinition>;
 
+const TransformIndexMethodFieldOption = z
+  .object({
+    name: z.string(),
+    value: z.string(),
+  })
+  .loose();
+
+/**
+ * One form field a driver describes for requesting an index of a kind: `name` is the key it fills
+ * in the request's definition, `options` the values a `select` field takes, and `directions` whether
+ * a `columns` field offers asc/desc per column.
+ */
+export const TransformIndexMethodField = z
+  .object({
+    name: z.string(),
+    "display-name": z.string(),
+    description: z.string().optional(),
+    type: z.enum(["string", "boolean", "select", "integer", "columns"]),
+    required: z.boolean().optional(),
+    directions: z.boolean().optional(),
+    options: z.array(TransformIndexMethodFieldOption).optional(),
+  })
+  .loose();
+export type TransformIndexMethodField = z.infer<typeof TransformIndexMethodField>;
+
+/**
+ * One kind of index a transform's output table can have, as its driver describes it. A
+ * `standalone` index is built by its own statement after the table is written; an `inline` one is
+ * declared in the statement that creates the table.
+ */
+export const TransformIndexMethod = z
+  .object({
+    "display-name": z.string(),
+    description: z.string().optional(),
+    lifecycle: z.enum(["standalone", "inline"]),
+    fields: z.array(TransformIndexMethodField),
+  })
+  .loose();
+export type TransformIndexMethod = z.infer<typeof TransformIndexMethod>;
+
+/** The kinds of index a transform's output table can have, keyed by the definition's `kind`. */
+export const TransformRequestableIndexes = z.record(z.string(), TransformIndexMethod);
+export type TransformRequestableIndexes = z.infer<typeof TransformRequestableIndexes>;
+
 export const TransformIndexRequestStatus = z.enum([
   "create-pending",
   "update-pending",

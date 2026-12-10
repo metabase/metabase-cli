@@ -2,7 +2,7 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.10.0
+## 0.11.0
 
 - Breaking: `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` speak format version 2 of the metadata copy, and the `metadataSync` feature holds from Metabase 67. Metabase 66 has the routes in version 1, which the client does not read: `metadataSync.request` refuses it before the request, with a `CapabilityError`. `metadataSync.apply` sends the answer, and Metabase 66 refuses it with a 422, which arrives as an `HttpError`.
 - `MetadataSyncRequestInput` is `database_id` alone, without `after`. `MetadataSyncRequest` carries `receiver_database_id`, `format_versions` and, in place of `after`, `known`, which describes what the receiver has. `MetadataSyncAnswer` is `text` alone, the JSON text of the sender's answer, which `metadataSync.apply` sends on as it came, so an integer above 2^53 in a field value is not rounded. A caller passes what `metadataSync.changes` answers to `metadataSync.apply` as before. `MetadataSyncApplied` carries `more` and `progress` in place of `next`.
@@ -10,6 +10,10 @@ Notable changes to `@metabase/client`.
 - The receiving Database may have Tables, and a copy owns all of them. `metadataSync.apply` updates in place each Table that the sender sends, and retires each Table that the sender does not send, also one that no sender ever had. On a published Table, the columns a user can set keep the receiver's settings. A Field that was hidden as `sensitive` on the receiver stays hidden.
 - `MetadataSyncCounts` has `tables_updated`, `tables_unchanged`, `tables_retired`, `fields_updated`, `fields_retired`, `link_tables_updated`, `link_tables_cleared`, `fks_changed`, `stats_tables_updated`, `stats_tables_cleared` and `field_values_updated`, and has neither `tables_existing`, `fks_set` nor `row_counts_set`.
 - The `ConfigError` for a response that is not valid JSON gives the length of the response, and quotes none of it. The one for an OAuth response quotes none of it either.
+
+## 0.10.0
+
+- `Transform` carries `requestable_indexes`, a `TransformRequestableIndexes`: the kinds of index its output table can have, keyed by kind, each a `TransformIndexMethod` with its `lifecycle` and the `TransformIndexMethodField`s a request fills in. Only `transform.get` on a server with `transformIndexes` reports it, so it is absent from every other answer; `null` means the server offers no kind of index for the target: its driver builds none, the target database is gone, or the driver failed to say.
 
 ## 0.9.0
 
