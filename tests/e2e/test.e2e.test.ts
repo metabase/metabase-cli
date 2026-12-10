@@ -377,7 +377,15 @@ describe.skipIf(cardTestsSkipReason !== null)("test e2e on a server with card te
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseJson(result.stdout, FullCardTestListEnvelope)).toEqual({
-      data: [{ test_type: "card", target_id: SEEDED.ordersCardId, ...test, last_run: null }],
+      data: [
+        {
+          test_type: "card",
+          target_id: SEEDED.ordersCardId,
+          ...test,
+          last_run: null,
+          can_run: true,
+        },
+      ],
       returned: 1,
       offset: 0,
       total: 1,
@@ -570,7 +578,11 @@ describe.skipIf(testSuitesSkipReason !== null)(
       );
       const kept = await mb(["test", "get", "--id", `card-test:${test.id}`, "--json", "--full"]);
       expect(kept.exitCode, kept.stderr).toBe(0);
-      expect(parseJson(kept.stdout, DATA_TEST_SCHEMAS.card)).toEqual({ ...test, last_run: null });
+      expect(parseJson(kept.stdout, DATA_TEST_SCHEMAS.card)).toEqual({
+        ...test,
+        last_run: null,
+        can_run: true,
+      });
     });
   },
 );
