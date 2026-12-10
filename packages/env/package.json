@@ -1,0 +1,35 @@
+{
+  "name": "@metabase/env",
+  "version": "0.1.0",
+  "description": "A throwaway Metabase for one check",
+  "license": "AGPL-3.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metabase/metabase-cli.git",
+    "directory": "packages/env"
+  },
+  "bin": {
+    "mb-env": "./dist/mb-env.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepublishOnly": "tsdown && publint && ! grep -rE \"(from|import|require)[[:space:]]*\\(?['\\\"]@metabase\" dist/"
+  },
+  "dependencies": {
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@metabase/client": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20.6"
+  }
+}

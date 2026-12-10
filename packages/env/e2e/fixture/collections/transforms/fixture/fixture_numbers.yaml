@@ -1,0 +1,23 @@
+collection_id: mbEnvFixtureColl00001
+created_at: "2026-12-10T00:00:00Z"
+description: One row per number from one to three.
+entity_id: mbEnvFixtureXform0001
+indexes: []
+name: fixture_numbers
+source:
+  query:
+    database: Fixture Warehouse
+    stages:
+      - native: SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3
+        lib/type: mbql.stage/native
+    lib/type: mbql/query
+  type: query
+source_database_id: Fixture Warehouse
+tags: []
+target:
+  database: Fixture Warehouse
+  name: fixture_numbers
+  schema: public
+  type: table
+serdes/meta:
+  - model: Transform

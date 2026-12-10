@@ -1,0 +1,8 @@
+name: Fixture
+description: Transforms of the mb-env test fixture.
+entity_id: mbEnvFixtureColl00001
+slug: fixture
+created_at: "2026-12-10T00:00:00Z"
+namespace: transforms
+serdes/meta:
+  - model: Collection
