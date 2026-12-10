@@ -18,7 +18,7 @@ These bind every app and story, even when nothing else in this skill is read.
 **Floor**, never waived:
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
-2. Every color and font goes through the look's tokens (`var(--app-*)`, `var(--font-*)`, `tokens`); no color literal outside `src/looks.ts`, `src/look.ts` and `src/tokens.ts`, and no webfont.
+2. Every color and font goes through the look's tokens (`var(--app-*)`, `var(--font-*)`, `tokens`); no color literal outside `src/looks.ts`, `src/look.ts` and `src/tokens.ts`, and no font from another site.
 3. No card inside a card, no emoji or glyph as an icon, no `transition: all`.
 4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code), or are grouped under it; rows that repeat one another merge into one with a count. Every quantity carries its unit.
 5. Every region that loads data has its loading, empty, error and full states (`QueryPanel`).
@@ -78,15 +78,15 @@ mb skills get data-app-ui --full --max-bytes 0 --json \
 
 ## What the sandbox blocks
 
-| Blocked                                                                                                    | Use instead                                                                               |
-| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `fetch` to Metabase or to any origin outside the app's `allowed_hosts`; `XMLHttpRequest`; `WebSocket`      | The data hooks for Metabase; _External APIs_ for anything else.                           |
-| `alert`, `confirm`, `prompt`                                                                               | A modal in your own tree.                                                                 |
-| `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie`                                           | Nothing persists across reloads; persist through an action (`data-app-actions`).          |
-| `window.open`, `history.pushState`, `history.replaceState`                                                 | `useDataAppLocation().navigate`; `<a target="_blank" rel="noopener">` for external links. |
-| `navigator.clipboard`, `execCommand("copy")`                                                               | `await copy(text)` in a user event — write-only, there's no paste.                        |
-| `navigator.geolocation` and other device APIs                                                              | Nothing.                                                                                  |
-| Key, input, composition and clipboard listeners (`keydown`, `paste`, `input`, …) on `window` or `document` | A React handler (`onKeyDown`, `onPaste`, …) on your own element.                          |
+| Blocked                                                                                                                                    | Use instead                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `fetch` to Metabase or to any origin outside the app's `allowed_hosts`; `XMLHttpRequest`; `WebSocket`                                      | The data hooks for Metabase; _External APIs_ for anything else.                           |
+| `alert`, `confirm`, `prompt`                                                                                                               | A modal in your own tree.                                                                 |
+| `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie`                                                                           | Nothing persists across reloads; persist through an action (`data-app-actions`).          |
+| `window.open`, `history.pushState`, `history.replaceState`                                                                                 | `useDataAppLocation().navigate`; `<a target="_blank" rel="noopener">` for external links. |
+| `navigator.clipboard`, `execCommand("copy")`                                                                                               | `await copy(text)` in a user event — write-only, there's no paste.                        |
+| `navigator.geolocation` and other device APIs                                                                                              | Nothing.                                                                                  |
+| Key, input, composition and clipboard listeners (`keydown`, `paste`, `input`, …) on `window` or `document`: it throws and unmounts the app | A React handler (`onKeyDown`, `onPaste`, …) on your own element.                          |
 
 **External APIs.** A raw `fetch` reaches only the origins in the app's `allowed_hosts`, exact or with a `*.` subdomain wildcard, listed in `data_app.yaml` beside `package.json`:
 
@@ -153,9 +153,9 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
 - A chart by hour of day breaks out by the `hour-of-day` extraction, never the `hour` bucket, and adds `"graph.x_axis.scale": "ordinal"` and `column_settings: { '["name","<column>"]': { time_style: "h A" } }`: one labelled bar per hour, "10 AM". An `hour` bucket draws a time axis that labels a bar or two with a full timestamp.
 - A money measure takes `currency: "USD"`.
-- `dimensions` names the columns it's drawn by, as the result names them (`["month", "status"]`): a released app doesn't guess them as the preview does.
+- `dimensions` names the result columns it's drawn by (`["month", "status"]`): a released app doesn't guess them.
 
-**Other visualization settings.** Add other keys only for a change the user asked for, to undo a default Metabase gets wrong (`visual-design.md`, _Chart defaults_), or `scalar.field` on a KPI whose first column isn't the number. Their keys are a question's `visualization_settings` keys (the `visualization` skill lists them), and the installed types decide what's legal: `rg -n "<key>|declare type .*VisualizationSettings" node_modules/@metabase/embedding-sdk-react/dist/index.d.ts`, never the whole file, never from memory. Keep them few: keys such as `graph.dimensions`, `pie.metric` and `column_settings` name result columns and break when the question changes.
+**Other visualization settings.** Add other keys only for a change the user asked for, to undo a default Metabase gets wrong (`visual-design.md`, _Chart defaults_), or `scalar.field` on a KPI whose first column isn't the number. The installed types decide what's legal: `rg -n "<key>|declare type .*VisualizationSettings" node_modules/@metabase/embedding-sdk-react/dist/index.d.ts`, never from memory.
 
 - A `table` with two breakouts and one aggregation renders as a pivot when a breakout has at most 16 values; `{ "table.pivot": false }` keeps one row per group.
 - A scalar shows the first column: with a key or breakout column first (a date on a month question), point it at the number with `{ "scalar.field": "avg_rating" }`.

@@ -16,7 +16,8 @@ export function modeOf(band: Band): Mode {
 export const SHELLS = ["quiet", "tint", "accent", "deep"] as const;
 export type Shell = (typeof SHELLS)[number];
 
-// System stacks only, since a webfont is a CSP violation. "editorial" sets serif headlines over a
+// System stacks, so a look ships no font file. A font from another site is a CSP violation; a woff2
+// bundled with the app loads under `font-src 'self'`. "editorial" sets serif headlines over a
 // sans body; "serif" sets both in the serif.
 export const TYPES = ["sans", "grotesk", "humanist", "editorial", "serif", "rounded"] as const;
 export type TypeName = (typeof TYPES)[number];

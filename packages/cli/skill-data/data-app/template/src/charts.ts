@@ -210,6 +210,7 @@ interface BoxplotLook {
 interface BoxplotLookKeys {
   "graph.x_axis.title_text": string;
   "graph.y_axis.title_text": string;
+  "graph.y_axis.unpin_from_zero": boolean;
   series_settings: Record<string, { color: string; color_name: string }>;
 }
 
@@ -220,6 +221,8 @@ export function boxplotSettings({ measure, xTitle, yTitle }: BoxplotLook): Boxpl
   const look: BoxplotLookKeys = {
     "graph.x_axis.title_text": xTitle,
     "graph.y_axis.title_text": yTitle,
+    // Its axis fits the spread: from 0, stores a few percent apart draw as flat lines.
+    "graph.y_axis.unpin_from_zero": true,
     series_settings: { [measure]: { color: tokens.accent, color_name: ACCENT_SERIES } },
   };
   return { ...look, "boxplot.points_mode": "outliers" };

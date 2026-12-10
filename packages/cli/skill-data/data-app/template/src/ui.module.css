@@ -1091,9 +1091,11 @@
   -webkit-line-clamp: 3;
 }
 
+/* Metabase's charts stack their layers in the hundreds: kept in here, under a sticky head. */
 .chartFrame {
   width: 100%;
   min-width: 0;
+  isolation: isolate;
 }
 
 .scrollArea {

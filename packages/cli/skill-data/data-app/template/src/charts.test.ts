@@ -73,10 +73,11 @@ describe("scatterSettings", () => {
 });
 
 describe("boxplotSettings", () => {
-  it("titles the axes, gives the boxes the look's accent and draws only the outliers as dots", () => {
+  it("titles the axes, fits the spread, gives the boxes the look's accent and draws only the outliers", () => {
     expect(boxplotSettings({ measure: "revenue", xTitle: "", yTitle: "Store revenue" })).toEqual({
       "graph.x_axis.title_text": "",
       "graph.y_axis.title_text": "Store revenue",
+      "graph.y_axis.unpin_from_zero": true,
       series_settings: { revenue: { color: tokens.accent, color_name: "accent0" } },
       "boxplot.points_mode": "outliers",
     });

@@ -19,7 +19,8 @@ export const FIX = {
     "keep a region to its title and one sentence from the data; show the rest as a chart, a list or a figure",
   "transition-all": "name the properties that change: transition: background-color 150ms ease",
   portal: "render the popover inside the app's root element, never into document.body",
-  webfont: "use the look's system font stack: a webfont is blocked by the sandbox's CSP",
+  webfont:
+    "use the look's system font stack, or bundle the font file with the app: the sandbox's CSP blocks a font from another site",
   "chart-floor":
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   signature:
