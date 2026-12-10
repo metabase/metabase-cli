@@ -180,21 +180,6 @@ export async function readDataAppCollectionEntityId(slug: string): Promise<strin
   return collection;
 }
 
-const DataAppAllowedHttpActions = z
-  .object({ allowed_http_actions: z.array(z.string()).optional() })
-  .loose();
-
-export function parseDataAppAllowedHttpActions(text: string, source: string): string[] {
-  const manifest = parseYaml(text, DataAppAllowedHttpActions, { source });
-  return manifest.allowed_http_actions === undefined ? [] : manifest.allowed_http_actions;
-}
-
-/** The entity IDs of the HTTP actions the app's `data_app.yaml` allows, sorted as the file lists them. */
-export async function readDataAppAllowedHttpActions(slug: string): Promise<string[]> {
-  const path = join(dataAppDir(slug), "data_app.yaml");
-  return parseDataAppAllowedHttpActions(await readFile(path, "utf8"), path);
-}
-
 /** The model of the content a generated collection file holds. */
 export type DataAppContentModel = "Card" | "Action";
 

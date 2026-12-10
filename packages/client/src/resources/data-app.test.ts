@@ -2,7 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
 import type { DataAppGenerateQueriesInput } from "../domain/data-app";
-import { ResponseShapeError } from "../errors";
+import { AbortError, ResponseShapeError } from "../errors";
 import type { ClientCredentials } from "../http/transport";
 import {
   captureFetch,
@@ -49,22 +49,6 @@ const SUMMARY = {
 const SERVER = createServerProfile({
   edition: "ee",
   version: { kind: "release", tag: "v1.65.0", major: 65, patch: 0 },
-  date: null,
-  hash: null,
-  tokenFeatures: { "data-apps": true },
-});
-
-const HTTP_ACTIONS_SERVER = createServerProfile({
-  edition: "ee",
-  version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
-  date: null,
-  hash: null,
-  tokenFeatures: { "data-apps": true },
-});
-
-const SERVER_BEFORE_HTTP_ACTIONS = createServerProfile({
-  edition: "ee",
-  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
   date: null,
   hash: null,
   tokenFeatures: { "data-apps": true },
@@ -205,56 +189,41 @@ describe("data app resource wire requests", () => {
     ]);
   });
 
-  it("asks for the schema of the whole Library when no actions are named", async () => {
+  it("asks for the schema of the Library", async () => {
     const files = [{ path: "metabase.schema.ts", contents: "export {};\n" }];
     const { mb, capture } = clientOver([jsonResponse(files)]);
 
     const result = await mb.dataApp.generateSchema();
 
     expect(result).toEqual(files);
-    expect(capture.calls.map((call) => call.url)).toEqual([
-      "https://mb.example.com/metabase/api/ee/apps/generate/schema",
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/ee/apps/generate/schema",
+        method: "GET",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
     ]);
   });
 
-  it("sends the allowed actions' entity IDs as repeated action-ids", async () => {
-    const { mb, capture } = clientOver(
-      [probeResponse(HTTP_ACTIONS_SERVER), jsonResponse([])],
-      HTTP_ACTIONS_SERVER,
-    );
-
-    await mb.dataApp.generateSchema({
-      "action-ids": ["AAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBBB"],
+  it("takes the request options as its only argument", async () => {
+    const mb = createClient(CREDENTIALS, {
+      userAgent: TEST_USER_AGENT,
+      server: SERVER,
+      fetchImpl: async (_input, init) => {
+        if (init?.signal?.aborted === true) {
+          throw new DOMException("Aborted", "AbortError");
+        }
+        return jsonResponse([]);
+      },
     });
+    const controller = new AbortController();
+    controller.abort(new AbortError("interrupted"));
 
-    expect(capture.calls.map((call) => call.url)).toEqual([
-      `https://mb.example.com/metabase${PROBE_PATH}`,
-      "https://mb.example.com/metabase/api/ee/apps/generate/schema?action-ids=AAAAAAAAAAAAAAAAAAAAA&action-ids=BBBBBBBBBBBBBBBBBBBBB",
-    ]);
-  });
+    const error = await thrownBy(() => mb.dataApp.generateSchema({ signal: controller.signal }));
 
-  it("sends an empty action-ids as none, also to a server without HTTP actions", async () => {
-    const { mb, capture } = clientOver([jsonResponse([])]);
-
-    await mb.dataApp.generateSchema({ "action-ids": [] });
-
-    expect(capture.calls.map((call) => call.url)).toEqual([
-      "https://mb.example.com/metabase/api/ee/apps/generate/schema",
-    ]);
-  });
-
-  it("refuses naming actions on a server without HTTP actions, before the schema request", async () => {
-    const { mb, capture } = clientOver([probeResponse(SERVER_BEFORE_HTTP_ACTIONS)]);
-
-    const error = await thrownBy(() =>
-      mb.dataApp.generateSchema({ "action-ids": ["AAAAAAAAAAAAAAAAAAAAA"] }),
-    );
-
-    assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail.feature).toBe("dataAppHttpActions");
-    expect(capture.calls.map((call) => call.url)).toEqual([
-      `https://mb.example.com/metabase${PROBE_PATH}`,
-    ]);
+    assert(error instanceof AbortError, "expected AbortError");
+    expect(error.message).toBe("interrupted");
   });
 
   it("explains a premium refusal as the missing data-apps token", async () => {

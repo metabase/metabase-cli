@@ -9,7 +9,6 @@ import { ConfigError } from "@metabase/client/errors";
 import { findSkillByName, loadAllSkills } from "../core/skills";
 import {
   ignoreLocalEnv,
-  parseDataAppAllowedHttpActions,
   replaceHttpActionFile,
   scaffoldDataAppProject,
   writeProjectFile,
@@ -126,38 +125,6 @@ describe("data app project files", () => {
     await writeProjectFile(path, "export const queries = {};\n");
 
     expect(readFileSync(path, "utf8")).toBe("export const queries = {};\n");
-  });
-});
-
-describe("parseDataAppAllowedHttpActions", () => {
-  it("reads the entity IDs the manifest lists, in its order", () => {
-    const text = [
-      "allowed_http_actions:",
-      "- AAAAAAAAAAAAAAAAAAAAA",
-      "- BBBBBBBBBBBBBBBBBBBBB",
-      "collection: CCCCCCCCCCCCCCCCCCCCC",
-      "",
-    ].join("\n");
-
-    expect(parseDataAppAllowedHttpActions(text, "data_apps/a/data_app.yaml")).toEqual([
-      "AAAAAAAAAAAAAAAAAAAAA",
-      "BBBBBBBBBBBBBBBBBBBBB",
-    ]);
-  });
-
-  it("reads none from a manifest without the key", () => {
-    expect(
-      parseDataAppAllowedHttpActions(
-        "collection: CCCCCCCCCCCCCCCCCCCCC\n",
-        "data_apps/a/data_app.yaml",
-      ),
-    ).toEqual([]);
-  });
-
-  it("refuses an allowed_http_actions that is not a list of IDs", () => {
-    expect(() =>
-      parseDataAppAllowedHttpActions("allowed_http_actions: nope\n", "data_apps/a/data_app.yaml"),
-    ).toThrow("data_apps/a/data_app.yaml");
   });
 });
 
