@@ -1,11 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { formatMoney } from "./format";
 import {
   ActionTable,
   Button,
+  ChartFrame,
   Delta,
   Drawer,
   FieldRow,
@@ -497,6 +499,33 @@ describe("submitView", () => {
         tone: "negative",
       },
     ]);
+  });
+});
+
+interface FirstMeasureProps {
+  measure: string;
+}
+
+// Keeps the measure it mounted with, as a kept question keeps its last rows.
+function FirstMeasure({ measure }: FirstMeasureProps) {
+  const [first] = useState(measure);
+  return <p>{first}</p>;
+}
+
+describe("ChartFrame", () => {
+  it("remounts its chart when what it shows changes, keeping its height", () => {
+    const { container, rerender } = render(
+      <ChartFrame height={260} shows="revenue">
+        {() => <FirstMeasure measure="revenue" />}
+      </ChartFrame>,
+    );
+    rerender(
+      <ChartFrame height={260} shows="orders">
+        {() => <FirstMeasure measure="orders" />}
+      </ChartFrame>,
+    );
+    expect(screen.getByText("orders")).toBeInTheDocument();
+    expect(container.firstElementChild).toHaveStyle({ minHeight: "260px" });
   });
 });
 

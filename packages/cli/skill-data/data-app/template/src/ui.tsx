@@ -12,6 +12,7 @@
 // each entity its hue, and `Sparkline` tints a trend.
 import {
   Children,
+  Fragment,
   cloneElement,
   createContext,
   useContext,
@@ -199,8 +200,8 @@ interface StatProps {
   note?: ReactNode;
   tone?: Tone;
   // A switch tile: it picks what another panel draws, such as the measure of the trend under the
-  // row, and renders as a pressed or unpressed button. Give every tile in the row `onSelect`, and
-  // the `StatStrip` a `label` naming what the pick drives.
+  // row, and renders as a pressed or unpressed button. Give every tile in the row `onSelect`, the
+  // `StatStrip` a `label` naming what the pick drives, and the chart's `ChartFrame` `shows`.
   onSelect?: () => void;
   selected?: boolean;
   // What a switch tile says when its query returns no figure, such as "No orders in April 2026":
@@ -954,12 +955,17 @@ export function QueryPanel<T>({
 
 interface ChartFrameProps {
   height: number;
+  // What the chart shows when a click can change it, such as the picked measure or tab. The chart
+  // remounts when it changes: a kept question draws the new card's settings over the old rows for
+  // a frame, and series keyed to a column those rows lack flash in a fallback color.
+  shows?: string;
   children: (width: number) => ReactNode;
 }
 
 // SDK questions don't size to their parent: this measures its column and hands the width to the
-// chart, `{(width) => <StaticQuestion card={card} width={width} height={height} />}`.
-export function ChartFrame({ height, children }: ChartFrameProps) {
+// chart, `{(width) => <StaticQuestion card={card} width={width} height={height} />}`. The frame
+// keeps `height` while a remounted question loads, which draws nothing until its rows arrive.
+export function ChartFrame({ height, shows, children }: ChartFrameProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
 
@@ -981,7 +987,7 @@ export function ChartFrame({ height, children }: ChartFrameProps) {
 
   return (
     <div ref={ref} className={styles.chartFrame} style={{ minHeight: height }}>
-      {width !== null && children(width)}
+      {width !== null && <Fragment key={shows}>{children(width)}</Fragment>}
     </div>
   );
 }

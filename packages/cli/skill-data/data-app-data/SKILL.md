@@ -182,7 +182,7 @@ return (
 ```
 
 - Always pass `visualization`: without one Metabase picks a default, often a table. A chart also takes `chartSettings` from `src/charts.ts`. Which chart, its settings and its size: `data-app-ui`.
-- Build `card` with `useMemo` keyed on `query`: a new object re-runs the question.
+- Build `card` with `useMemo` keyed on `query`: a new object re-runs the question. When a click picks which question or chart shows, give `ChartFrame` `shows` too (`data-app-ui`, _Layout_).
 - Render `error` wherever this hook is used: reading only `query` makes a failed question look like endless loading.
 
 ## Runtime clauses
