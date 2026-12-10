@@ -122,6 +122,9 @@ export const FEATURE_RULES = {
   dataTestFixedClock: { since: 66, tokenFeature: "transforms-testing" },
   dataTestRuns: { since: 66, tokenFeature: "transforms-testing" },
   testSuites: { since: 66, tokenFeature: "transforms-testing" },
+  // A test whose transform does not run is refused with `transform-failed`; later servers say
+  // `query-failed`.
+  transformTestTransformFailedCode: { since: 65, until: 65, tokenFeature: "transforms-testing" },
   // An `equals` expectation in `format: "sql"` is saved and reports `error` on every run.
   transformTestEqualsRowsOnly: { since: 58, until: 65 },
   // An `equals` expectation may give its rows as a query, `format: "sql"`.

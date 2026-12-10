@@ -132,8 +132,17 @@ interface RequestFailure {
   message: string;
 }
 
-// Null for anything else, such as a bug or an interrupt, which the caller rethrows.
+// Null for anything else, such as a bug or an interrupt, which the caller rethrows. A build without
+// one route still serves the others, so its refusal is the 404 the server answered, under the
+// refusal's message, which names the feature.
 function requestFailure(error: unknown): RequestFailure | null {
+  if (
+    error instanceof CapabilityError &&
+    isRouteMissing(error) &&
+    error.cause instanceof HttpError
+  ) {
+    return { error_code: "ci.http-error", status: error.cause.status, message: error.message };
+  }
   if (error instanceof HttpError) {
     return { error_code: "ci.http-error", status: error.status, message: error.message };
   }
@@ -149,10 +158,14 @@ function requestFailure(error: unknown): RequestFailure | null {
   return null;
 }
 
+function isRouteMissing(refusal: CapabilityError): boolean {
+  return refusal.developerDetail.reason === "route-missing";
+}
+
 // Failures every later request would repeat: a credential Metabase rejects, or a server without
-// the feature the request needs.
+// the feature the request needs. A missing route is not one: it is the route's alone.
 function sessionStop(error: unknown): StageStop | null {
-  if (error instanceof CapabilityError) {
+  if (error instanceof CapabilityError && !isRouteMissing(error)) {
     return { code: "ci.unsupported-server", message: error.message };
   }
   if (error instanceof HttpError && error.kind === "auth") {

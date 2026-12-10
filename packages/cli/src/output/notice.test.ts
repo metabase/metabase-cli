@@ -21,6 +21,15 @@ describe("warn", () => {
     warn("storage unavailable; falling back to file");
     expect(stderr).toBe("storage unavailable; falling back to file\n");
   });
+
+  it("never prints the password a quoted request URL carries", () => {
+    warn(
+      "could not check the server (Request cannot be constructed: http://reader:pa%2Fss@mb.example.com/api/session/properties)",
+    );
+    expect(stderr).toBe(
+      "could not check the server (Request cannot be constructed: http://***@mb.example.com/api/session/properties)\n",
+    );
+  });
 });
 
 describe("listTruncationNotice", () => {
