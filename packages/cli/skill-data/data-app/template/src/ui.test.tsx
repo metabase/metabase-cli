@@ -70,6 +70,23 @@ describe("QueryPanel", () => {
     expect(screen.queryByText("Chart")).not.toBeInTheDocument();
   });
 
+  it("keeps the last rows on the page, marked busy, while a refetch loads", () => {
+    const { rerender } = render(
+      <QueryPanel data={["Taipei"]} isLoading={false} error={null} height={120} emptyTitle="None">
+        {(rows) => <button type="button">{rows.join(", ")}</button>}
+      </QueryPanel>,
+    );
+    const button = screen.getByRole("button", { name: "Taipei" });
+    button.focus();
+    rerender(
+      <QueryPanel<string[]> data={undefined} isLoading error={null} height={120} emptyTitle="None">
+        {(rows) => <button type="button">{rows.join(", ")}</button>}
+      </QueryPanel>,
+    );
+    expect(screen.getByRole("button", { name: "Taipei" })).toHaveFocus();
+    expect(button.parentElement).toHaveAttribute("aria-busy", "true");
+  });
+
   it("shows the empty state for no rows", () => {
     render(
       <QueryPanel data={[]} isLoading={false} error={null} height={120} emptyTitle="No stores">

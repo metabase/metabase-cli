@@ -1015,9 +1015,11 @@ interface QueryPanelProps<T> {
   children: ReactNode | ((data: T) => ReactNode);
 }
 
-// One query's states: a skeleton while it loads, a plain error with "Try again", an empty state
-// for no rows or a query held back, and the content once there is data. The server's own message
-// stays off the page: the preview's diagnostics feed reports the failed request.
+// One query's states: a skeleton while it first loads, a plain error with "Try again", an empty
+// state for no rows or a query held back, and the content once there is data. A refetch, such as
+// the refresh after an action, keeps the last rows on the page, marked busy, so a queue doesn't
+// blink to a skeleton and drop its focus after every decision. The server's own message stays off
+// the page: the preview's diagnostics feed reports the failed request.
 export function QueryPanel<T>({
   data,
   isLoading,
@@ -1028,6 +1030,10 @@ export function QueryPanel<T>({
   emptyNote,
   children,
 }: QueryPanelProps<T>) {
+  const last = useRef<T | null>(null);
+  if (data !== null && data !== undefined) {
+    last.current = data;
+  }
   if (error !== null && error !== undefined) {
     return (
       <div className={styles.panelState} style={{ minHeight: height }} role="alert">
@@ -1040,17 +1046,22 @@ export function QueryPanel<T>({
       </div>
     );
   }
-  if (isLoading) {
+  const shown = isLoading ? last.current : data;
+  if (isLoading && shown === null) {
     return <Skeleton height={height} />;
   }
-  if (data === null || data === undefined || (Array.isArray(data) && data.length === 0)) {
+  if (shown === null || shown === undefined || (Array.isArray(shown) && shown.length === 0)) {
     return (
       <div className={styles.panelState} style={{ minHeight: height }}>
         <EmptyState title={emptyTitle}>{emptyNote}</EmptyState>
       </div>
     );
   }
-  return <>{typeof children === "function" ? children(data) : children}</>;
+  return (
+    <div className={styles.queryContent} aria-busy={isLoading}>
+      {typeof children === "function" ? children(shown) : children}
+    </div>
+  );
 }
 
 interface ChartFrameProps {

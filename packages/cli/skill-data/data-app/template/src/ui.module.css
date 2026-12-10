@@ -1065,6 +1065,10 @@
   }
 }
 
+.queryContent {
+  display: contents;
+}
+
 .panelState {
   display: flex;
   flex-direction: column;
