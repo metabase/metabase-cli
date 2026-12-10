@@ -27,7 +27,7 @@ export async function fetchSchemaFiles(
       throw error;
     }
     warn(
-      `This Metabase predates HTTP actions, so the schema leaves out the app's allowed_actions (${pluralize(actionIds.length, "action", "actions")}). Upgrade Metabase to type them.`,
+      `This Metabase predates HTTP actions, so the schema leaves out the app's allowed_http_actions (${pluralize(actionIds.length, "action", "actions")}). Upgrade Metabase to type them.`,
     );
     return mb.dataApp.generateSchema();
   }

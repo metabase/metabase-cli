@@ -75,7 +75,7 @@ describe("fetchSchemaFiles", () => {
     expect(urls).toEqual([SCHEMA_URL]);
     expect(stderr).toHaveBeenCalledTimes(1);
     expect(stderr).toHaveBeenCalledWith(
-      "This Metabase predates HTTP actions, so the schema leaves out the app's allowed_actions (2 actions). Upgrade Metabase to type them.\n",
+      "This Metabase predates HTTP actions, so the schema leaves out the app's allowed_http_actions (2 actions). Upgrade Metabase to type them.\n",
     );
   });
 
@@ -86,7 +86,7 @@ describe("fetchSchemaFiles", () => {
     await fetchSchemaFiles(mb, ACTION_IDS.slice(0, 1));
 
     expect(stderr).toHaveBeenCalledWith(
-      "This Metabase predates HTTP actions, so the schema leaves out the app's allowed_actions (1 action). Upgrade Metabase to type them.\n",
+      "This Metabase predates HTTP actions, so the schema leaves out the app's allowed_http_actions (1 action). Upgrade Metabase to type them.\n",
     );
   });
 

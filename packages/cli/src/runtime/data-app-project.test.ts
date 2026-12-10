@@ -9,7 +9,7 @@ import { ConfigError } from "@metabase/client/errors";
 import { findSkillByName, loadAllSkills } from "../core/skills";
 import {
   ignoreLocalEnv,
-  parseDataAppAllowedActions,
+  parseDataAppAllowedHttpActions,
   replaceHttpActionFile,
   scaffoldDataAppProject,
   writeProjectFile,
@@ -129,17 +129,17 @@ describe("data app project files", () => {
   });
 });
 
-describe("parseDataAppAllowedActions", () => {
+describe("parseDataAppAllowedHttpActions", () => {
   it("reads the entity IDs the manifest lists, in its order", () => {
     const text = [
-      "allowed_actions:",
+      "allowed_http_actions:",
       "- AAAAAAAAAAAAAAAAAAAAA",
       "- BBBBBBBBBBBBBBBBBBBBB",
       "collection: CCCCCCCCCCCCCCCCCCCCC",
       "",
     ].join("\n");
 
-    expect(parseDataAppAllowedActions(text, "data_apps/a/data_app.yaml")).toEqual([
+    expect(parseDataAppAllowedHttpActions(text, "data_apps/a/data_app.yaml")).toEqual([
       "AAAAAAAAAAAAAAAAAAAAA",
       "BBBBBBBBBBBBBBBBBBBBB",
     ]);
@@ -147,16 +147,16 @@ describe("parseDataAppAllowedActions", () => {
 
   it("reads none from a manifest without the key", () => {
     expect(
-      parseDataAppAllowedActions(
+      parseDataAppAllowedHttpActions(
         "collection: CCCCCCCCCCCCCCCCCCCCC\n",
         "data_apps/a/data_app.yaml",
       ),
     ).toEqual([]);
   });
 
-  it("refuses an allowed_actions that is not a list of IDs", () => {
+  it("refuses an allowed_http_actions that is not a list of IDs", () => {
     expect(() =>
-      parseDataAppAllowedActions("allowed_actions: nope\n", "data_apps/a/data_app.yaml"),
+      parseDataAppAllowedHttpActions("allowed_http_actions: nope\n", "data_apps/a/data_app.yaml"),
     ).toThrow("data_apps/a/data_app.yaml");
   });
 });

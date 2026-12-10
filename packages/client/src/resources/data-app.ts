@@ -19,7 +19,7 @@ function appPath(slug: string): string {
 }
 
 export interface DataAppGenerateSchemaParams {
-  /** Entity IDs of the HTTP actions to type, an app's `allowed_actions`; the schema holds none when absent. */
+  /** Entity IDs of the HTTP actions to type, an app's `allowed_http_actions`; the schema holds none when absent. */
   "action-ids"?: readonly string[] | undefined;
 }
 
