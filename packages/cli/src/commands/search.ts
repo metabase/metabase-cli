@@ -9,6 +9,7 @@ import { LIST_SEPARATOR, parseEnumCsv } from "../runtime/csv";
 import type { CommonContext } from "./context";
 import {
   connectionFlags,
+  hiddenFlag,
   listFlag,
   listFlagsWithDefaultLimit,
   outputFlags,
@@ -61,11 +62,15 @@ export default defineMetabaseCommand({
       type: "string",
       description: "Restrict to items on a given database id",
     },
-    verified: {
+    curated: {
       type: "boolean",
       description:
-        "Only verified content. Needs the content_verification premium feature, and is refused without it: a server with official_collections alone takes the filter without applying it",
+        "Only curated content: verified items, official collections and qualifying Library content",
     },
+    verified: hiddenFlag({
+      type: "boolean",
+      description: "Legacy search filter",
+    }),
     collection: {
       type: "string",
       description:
@@ -100,6 +105,9 @@ export default defineMetabaseCommand({
     "mb search revenue --search-native-query --include-metadata --full --json",
   ],
   async run({ args, ctx, getClient }) {
+    if (args.curated !== undefined && args.verified !== undefined) {
+      throw new ConfigError("Supply either --curated or --verified, not both.");
+    }
     const tableDbIdRaw = args["db-id"];
     const tableDbId = tableDbIdRaw === undefined ? undefined : parseId(tableDbIdRaw, "--db-id");
     const models = parseEnumCsv(args.models, SearchModel, "--models");
@@ -124,6 +132,7 @@ export default defineMetabaseCommand({
       limit: ctx.range.limit,
       offset: ctx.range.offset,
       table_db_id: tableDbId,
+      curated: args.curated ? true : undefined,
       verified: args.verified ? true : undefined,
       collection,
       created_by: createdBy,

@@ -1,4 +1,4 @@
-import type { StringArgDef } from "citty";
+import type { ArgDef, StringArgDef } from "citty";
 
 import { DEFAULT_MAX_BYTES } from "../output/types";
 import type { ListMarker } from "../runtime/citty";
@@ -12,6 +12,10 @@ interface ListFlagDef extends StringArgDef {
 // the one place the marker is written.
 export function listFlag<const T extends ListFlagDef>(def: T): T & ListMarker {
   return { ...def, list: true };
+}
+
+export function hiddenFlag<const T extends ArgDef>(def: T): T & { hidden: true } {
+  return { ...def, hidden: true };
 }
 
 // A command whose output is always the server's JSON as-is has nothing to project or cap, so it

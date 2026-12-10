@@ -536,14 +536,14 @@ describe("defineMetabaseCommand", () => {
   });
 
   describe("write-back of the probes the client runs", () => {
-    function verifiedSearchCommand() {
+    function curatedSearchCommand() {
       return defineMetabaseCommand({
-        meta: { name: "searches-verified", description: "searches verified content" },
+        meta: { name: "searches-curated", description: "searches curated content" },
         args: {},
         requires: ["search.query"],
         async run({ getClient }) {
           const client = await getClient();
-          await client.search.query({ q: "orders", verified: true });
+          await client.search.query({ q: "orders", curated: true });
         },
       });
     }
@@ -560,30 +560,30 @@ describe("defineMetabaseCommand", () => {
       });
     }
 
-    it("writes back a probe that finds a license activated since the cache was written", async () => {
-      await seedProbedProfile("default", probeAt(63, {}));
+    it("writes back a probe that finds a server upgraded since the cache was written", async () => {
+      await seedProbedProfile("default", probeAt(67, {}));
       vi.setSystemTime(new Date(REPROBED_AT));
       const capture = captureFetch([
         jsonResponse({
-          version: { tag: "v0.63.0" },
+          version: { tag: "v0.67.0" },
           "token-features": { content_verification: true },
         }),
         jsonResponse({ data: [], total: 0 }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
 
-      await runCommand(verifiedSearchCommand(), { rawArgs: [] });
+      await runCommand(curatedSearchCommand(), { rawArgs: [] });
 
       expect(process.exitCode).toBe(0);
       expect(capture.calls.map((call) => call.url)).toEqual([
         "https://m.example.com/api/session/properties",
-        "https://m.example.com/api/search?q=orders&verified=true",
+        "https://m.example.com/api/search?q=orders&curated=true",
       ]);
       expect(await readProfileRecord("default")).toEqual(
         reprobedRecord({
           at: REPROBED_AT,
           edition: "oss",
-          version: { kind: "release", tag: "v0.63.0", major: 63, patch: 0 },
+          version: { kind: "release", tag: "v0.67.0", major: 67, patch: 0 },
           date: null,
           hash: null,
           tokenFeatures: { content_verification: true },
@@ -619,12 +619,12 @@ describe("defineMetabaseCommand", () => {
     });
 
     it("warns rather than failing the command when the new probe cannot be saved", async () => {
-      await seedProbedProfile("default", probeAt(63, {}));
+      await seedProbedProfile("default", probeAt(67, {}));
       const configDir = dirname(profilesFilePath());
       await chmod(configDir, READ_ONLY_DIR_MODE);
       const capture = captureFetch([
         jsonResponse({
-          version: { tag: "v0.63.0" },
+          version: { tag: "v0.67.0" },
           "token-features": { content_verification: true },
         }),
         jsonResponse({ data: [], total: 0 }),
@@ -633,7 +633,7 @@ describe("defineMetabaseCommand", () => {
       const stderr = captureStderr();
 
       try {
-        await runCommand(verifiedSearchCommand(), { rawArgs: [] });
+        await runCommand(curatedSearchCommand(), { rawArgs: [] });
       } finally {
         await chmod(configDir, WRITABLE_DIR_MODE);
       }
@@ -657,26 +657,26 @@ describe("defineMetabaseCommand", () => {
       vi.stubGlobal("fetch", capture.fetch);
       const stderr = captureStderr();
 
-      await runCommand(verifiedSearchCommand(), { rawArgs: [] });
+      await runCommand(curatedSearchCommand(), { rawArgs: [] });
 
       expect(process.exitCode).toBe(0);
       expect(stderr).toEqual([NEWER_NOTICE]);
     });
 
     it("leaves the record alone when the probe agrees with it", async () => {
-      await seedProbedProfile("default", probeAt(63, { content_verification: true }));
+      await seedProbedProfile("default", probeAt(67, { content_verification: true }));
       const seeded = await readProfileRecord("default");
       vi.setSystemTime(new Date(REPROBED_AT));
       const capture = captureFetch([
         jsonResponse({
-          version: { tag: "v0.63.0" },
+          version: { tag: "v0.67.0" },
           "token-features": { content_verification: true },
         }),
         jsonResponse({ data: [], total: 0 }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
 
-      await runCommand(verifiedSearchCommand(), { rawArgs: [] });
+      await runCommand(curatedSearchCommand(), { rawArgs: [] });
 
       expect(process.exitCode).toBe(0);
       expect(await readProfileRecord("default")).toEqual(seeded);

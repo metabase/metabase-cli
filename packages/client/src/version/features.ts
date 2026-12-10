@@ -98,6 +98,7 @@ export const FEATURE_RULES = {
   // and a 66 patch release may carry either name.
   gitSyncSettingNames: { since: 67 },
   contentTranslation: { since: 58, tokenFeature: "content_translation" },
+  curatedSearch: { since: 67 },
   contentVerification: { since: 58, tokenFeature: "content_verification" },
   transformTargetTableId: { since: 61 },
   transformSourceTablesAsList: { since: 60 },

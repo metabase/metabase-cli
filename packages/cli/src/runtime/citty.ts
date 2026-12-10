@@ -21,6 +21,12 @@ export function toAliasArray(alias: string | string[] | undefined): string[] {
   return Array.isArray(alias) ? alias : [alias];
 }
 
+export function visibleArgs(args: ArgsDef): ArgsDef {
+  return Object.fromEntries(
+    Object.entries(args).filter(([, def]) => !("hidden" in def && def.hidden === true)),
+  );
+}
+
 export const ARGUMENT_SEPARATOR = "--";
 export const NEGATION_PREFIX = "--no-";
 const INLINE_VALUE = "=";
