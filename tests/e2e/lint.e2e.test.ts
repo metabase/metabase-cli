@@ -183,7 +183,7 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
       rules: { "missing-column": MISSING_COLUMN_RULE },
       results: [
         {
-          ruleId: "missing-column",
+          rule_id: "missing-column",
           entity_id: dependent.entity_id,
           message: `Column ${ORDERS_ONLY_COLUMN} is not on card "${SOURCE_NAME}"`,
           detail: ORDERS_ONLY_COLUMN,
@@ -215,7 +215,7 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
       rules: { "missing-table-alias": MISSING_TABLE_ALIAS_RULE },
       results: [
         {
-          ruleId: "missing-table-alias",
+          rule_id: "missing-table-alias",
           entity_id: native.entity_id,
           message: `Native SQL reads ${UNKNOWN_TABLE}, which no known table matches`,
           detail: UNKNOWN_TABLE,
