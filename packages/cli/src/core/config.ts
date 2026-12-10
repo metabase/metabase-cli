@@ -54,6 +54,11 @@ interface CredentialResolution {
   source: "flag" | "env" | "stored";
 }
 
+interface UrlFlags {
+  profile: string | undefined;
+  url: string | undefined;
+}
+
 export function resolveProfileName(profileFlag: string | undefined): string {
   return explicitProfileName(profileFlag) ?? DEFAULT_PROFILE;
 }
@@ -153,6 +158,21 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
     source: url.source === credential.source ? url.source : "mixed",
     worktree,
   };
+}
+
+// The URL alone, by the same precedence as `resolveConfig`, for a command that only names the
+// server, as a link does: it reads no credential, so it never refreshes one over the network.
+export async function resolveServerUrl(flags: UrlFlags): Promise<string> {
+  const profile = resolveProfileName(flags.profile);
+  const env = readEnvCredentials();
+  const record = flags.url || env.url ? null : await readProfileRecord(profile);
+  const url = resolveUrl(flags.url, env.url, record?.url);
+  if (url === null) {
+    throw new NotAuthenticatedError(
+      `No Metabase URL for profile "${profile}". Run \`mb auth login\`, set ${ENV_URL}, or pass --url.`,
+    );
+  }
+  return normalizeUrl(url.value);
 }
 
 // A stored OAuth credential's bearer/refresh tokens are bound to the issuer that minted them.

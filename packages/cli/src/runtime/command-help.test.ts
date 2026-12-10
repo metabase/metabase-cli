@@ -455,6 +455,7 @@ const ALL_COMMANDS = [
   "setting get",
   "setting set",
   "search",
+  "open",
   "git-sync status",
   "git-sync is-dirty",
   "git-sync has-remote-changes",

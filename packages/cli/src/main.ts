@@ -41,6 +41,7 @@ const main: CommandDef = defineCommand({
     lint: () => import("./commands/lint").then((mod) => mod.default),
     setting: () => import("./commands/setting").then((mod) => mod.default),
     search: () => import("./commands/search").then((mod) => mod.default),
+    open: () => import("./commands/open").then((mod) => mod.default),
     "git-sync": () => import("./commands/git-sync").then((mod) => mod.default),
     workspace: () => import("./commands/workspace").then((mod) => mod.default),
     worktree: () => import("./commands/worktree").then((mod) => mod.default),
