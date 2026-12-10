@@ -8,7 +8,8 @@ import type { PlaybookName } from "./pick";
 export const FIX = {
   "color-literal":
     "use a var(--app-*) token in CSS or `tokens` in code; a new color is a seed in src/look.ts",
-  "nested-card": "drop the inner frame: a heading and spacing, or the two regions side by side",
+  "nested-card":
+    "drop the inner frame: a heading and spacing, or the two regions side by side. A class ending in card, panel or tile reads as a frame, so a plain wrapper is named for what it holds (`visitBody`, not `visitPanel`)",
   emoji: "use words, a StatusDot, or an inline SVG icon",
   "raw-id": "join the entity's name in the query and show it through displayName",
   "snake-case": 'write it in sentence case ("Net revenue"), or pass the column through humanize()',
