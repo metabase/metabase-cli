@@ -8,6 +8,7 @@ import type { CSSProperties } from "react";
 import { look } from "./look";
 import {
   BLACK,
+  CATEGORY_SEEDS,
   CHART_SEEDS,
   IDENTITY_SEEDS,
   NEAR_BLACK,
@@ -337,6 +338,12 @@ export function deriveTokens(seeds: LookSeeds) {
   const charts = [accent, seeds.second, ...others.slice(0, CHART_COUNT - 2)].map((color) =>
     reach(color, contrastEnd, [surface], NON_TEXT_TARGET),
   );
+  const hues = Object.fromEntries(
+    Object.entries(CATEGORY_SEEDS).map(([name, seed]) => [
+      name,
+      reach(seed, contrastEnd, [surface], NON_TEXT_TARGET),
+    ]),
+  );
 
   // A story fills its cards and title slides whole: the accent, a pale and a deep chart color,
   // another pale one, and the ink's own ground.
@@ -400,6 +407,7 @@ export function deriveTokens(seeds: LookSeeds) {
     identity,
     onIdentity,
     charts,
+    hues,
 
     storyPaper: ground,
     storyInk: ink,

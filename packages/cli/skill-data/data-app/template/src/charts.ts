@@ -1,5 +1,6 @@
 import type { MetabaseCard } from "@metabase/embedding-sdk-react";
 
+import type { HueName } from "./looks";
 import type { Tone } from "./tones";
 import { tokens } from "./tokens";
 
@@ -12,6 +13,10 @@ type ScatterCard = Extract<MetabaseCard, { visualization: "scatter" }>;
 type ScatterSettings = NonNullable<ScatterCard["visualizationSettings"]>;
 type BoxplotCard = Extract<MetabaseCard, { visualization: "boxplot" }>;
 type BoxplotSettings = NonNullable<BoxplotCard["visualizationSettings"]>;
+type TableCard = Extract<MetabaseCard, { visualization: "table" | "pivot" | "object" | "list" }>;
+type TableColumnSettings = NonNullable<
+  NonNullable<TableCard["visualizationSettings"]>["table.columns"]
+>;
 
 // The theme's first chart color by its palette name, which Metabase reads over `color`, so the
 // series follows the look's accent.
@@ -25,6 +30,33 @@ const TONE_COLORS: Record<Tone, string> = {
   neutral: tokens.textSecondary,
 };
 
+// What a category's value means (a tone) or the hue its own name implies (`"green"` for matcha).
+type SeriesColor = Tone | HueName;
+
+function isTone(color: SeriesColor): color is Tone {
+  return color in TONE_COLORS;
+}
+
+// Each value's color, for a breakout's `series_settings` or a pie's `"pie.colors"`:
+// `{ ...pieLook, "pie.colors": seriesColors({ "fruit tea": "red", matcha: "green" }) }`.
+export function seriesColors(
+  series: Readonly<Record<string, SeriesColor>>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(series).map(([value, color]) => [
+      value,
+      isTone(color) ? TONE_COLORS[color] : tokens.hues[color],
+    ]),
+  );
+}
+
+// Keys Metabase applies that the SDK's settings types leave out. They travel in a spread, which
+// the type doesn't check for extra keys.
+interface UntypedAxisKeys {
+  "graph.y_axis.axis_enabled"?: boolean;
+  "graph.y_axis.unpin_from_zero"?: boolean;
+}
+
 interface ChartLook {
   // The result column the chart draws: the aggregation's `name` when the query gives one, else
   // Metabase's own ("count", "sum"). Metabase otherwise colors it by a hash of that name, a
@@ -37,9 +69,20 @@ interface ChartLook {
   // An x axis of dates: shortens month and day names, so more ticks fit.
   dates?: boolean;
   // A chart broken out by a category draws one series per value, named by the value itself
-  // ("approved", "pending"), which `measure` doesn't reach. Give each value the tone it means:
-  // `{ approved: "positive", pending: "warning", rejected: "negative" }`.
-  series?: Readonly<Record<string, Tone>>;
+  // ("approved", "pending"), which `measure` doesn't reach. Give each value the tone it means,
+  // `{ approved: "positive", pending: "warning", rejected: "negative" }`, or the hue its name
+  // implies, `{ matcha: "green", taro: "purple" }`.
+  series?: Readonly<Record<string, SeriesColor>>;
+  // A measure on a fixed scale draws the whole scale: `[1, 5]` for stars, `[0, 100]` for a score.
+  // A tenth of a star then reads as the small wobble it is.
+  scale?: readonly [number, number];
+  // A line of a measure with no fixed scale, such as revenue by month: its axis fits the data
+  // instead of starting at 0, where a 6% change reads flat. Metabase unpins only a line; bars
+  // always start at 0, so a trend of such a measure is a line.
+  fitted?: boolean;
+  // 3 to 7 ordered categories, such as reviews by star rating: each bar carries its value, so the
+  // y axis, which would only repeat them, goes.
+  labelled?: boolean;
 }
 
 // The settings every bar, line, area, combo or row chart takes, so it reads as the app's chart and
@@ -51,17 +94,35 @@ export function chartSettings({
   yTitle,
   dates = false,
   series = {},
+  scale,
+  fitted = false,
+  labelled = false,
 }: ChartLook): CartesianSettings {
-  const toned = Object.fromEntries(
-    Object.entries(series).map(([value, tone]) => [value, { color: TONE_COLORS[tone] }]),
+  const colored = Object.fromEntries(
+    Object.entries(seriesColors(series)).map(([value, color]) => [value, { color }]),
   );
+  const range =
+    scale === undefined
+      ? {}
+      : {
+          "graph.y_axis.auto_range": false,
+          "graph.y_axis.min": scale[0],
+          "graph.y_axis.max": scale[1],
+        };
+  const untyped: UntypedAxisKeys = {
+    ...(fitted && { "graph.y_axis.unpin_from_zero": true }),
+    ...(labelled && { "graph.y_axis.axis_enabled": false }),
+  };
   return {
+    ...untyped,
+    ...range,
+    ...(labelled && { "graph.show_values": true }),
     "graph.x_axis.title_text": xTitle,
     "graph.y_axis.title_text": yTitle,
     "graph.x_axis.axis_enabled": dates ? "compact" : true,
     series_settings: {
       [measure]: { color: tokens.accent, color_name: ACCENT_SERIES },
-      ...toned,
+      ...colored,
     },
   };
 }
@@ -130,4 +191,18 @@ export function boxplotSettings({ measure, xTitle, yTitle }: BoxplotLook): Boxpl
     series_settings: { [measure]: { color: tokens.accent, color_name: ACCENT_SERIES } },
   };
   return { ...look, "boxplot.points_mode": "outliers" };
+}
+
+// `"table.columns"` for a Metabase table whose question returns more than it shows: the `shown`
+// columns in that order, and the rest of the question's columns, named in `hidden`, turned off.
+// On a phone, move a column a phone can do without to `hidden` (`useNarrow` in src/ui.tsx) rather
+// than scroll the table.
+export function tableColumns(
+  shown: readonly string[],
+  hidden: readonly string[],
+): TableColumnSettings {
+  return [
+    ...shown.map((name) => ({ name, enabled: true })),
+    ...hidden.map((name) => ({ name, enabled: false })),
+  ];
 }

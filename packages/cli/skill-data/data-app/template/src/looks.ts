@@ -299,6 +299,26 @@ export const IDENTITY_SEEDS: Record<Mode, readonly string[]> = {
 };
 
 // Chart series after the accent, in order; a hue too close to the accent's is skipped.
+// Hues a category's own name implies (a matcha drink green, a fruit tea red), muted under the
+// accent so a category chart never outshouts the measure. Most categories have none and keep the
+// look's chart colors.
+export const CATEGORY_SEEDS = {
+  red: "#C2504A",
+  orange: "#D07A3A",
+  amber: "#C99A2E",
+  yellow: "#C7B23A",
+  green: "#5E9A55",
+  teal: "#3E9A93",
+  blue: "#4A7FBF",
+  purple: "#8466B5",
+  pink: "#C2608F",
+  brown: "#8A5A3B",
+  tan: "#C4A27A",
+  grey: "#8A8F98",
+} as const;
+
+export type HueName = keyof typeof CATEGORY_SEEDS;
+
 export const CHART_SEEDS: Record<Mode, readonly string[]> = {
   light: [
     "#D46F26",

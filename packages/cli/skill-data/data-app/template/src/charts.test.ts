@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { boxplotSettings, chartSettings, scatterSettings } from "./charts";
+import {
+  boxplotSettings,
+  chartSettings,
+  scatterSettings,
+  seriesColors,
+  tableColumns,
+} from "./charts";
 import { tokens } from "./tokens";
 
 describe("chartSettings", () => {
@@ -74,5 +80,63 @@ describe("boxplotSettings", () => {
       series_settings: { revenue: { color: tokens.accent, color_name: "accent0" } },
       "boxplot.points_mode": "outliers",
     });
+  });
+});
+
+describe("chartSettings for Metabase's wrong defaults", () => {
+  it("draws a fixed scale whole", () => {
+    const settings = chartSettings({
+      measure: "rating",
+      xTitle: "",
+      yTitle: "Stars",
+      scale: [1, 5],
+    });
+    expect([
+      settings["graph.y_axis.auto_range"],
+      settings["graph.y_axis.min"],
+      settings["graph.y_axis.max"],
+    ]).toEqual([false, 1, 5]);
+  });
+
+  it("fits a line's axis to its data and labels each bar in place of a y axis", () => {
+    expect([
+      chartSettings({ measure: "sum", xTitle: "", yTitle: "", fitted: true }),
+      chartSettings({ measure: "count", xTitle: "Stars", yTitle: "", labelled: true }),
+    ]).toEqual([
+      {
+        "graph.y_axis.unpin_from_zero": true,
+        "graph.x_axis.title_text": "",
+        "graph.y_axis.title_text": "",
+        "graph.x_axis.axis_enabled": true,
+        series_settings: { sum: { color: tokens.accent, color_name: "accent0" } },
+      },
+      {
+        "graph.y_axis.axis_enabled": false,
+        "graph.show_values": true,
+        "graph.x_axis.title_text": "Stars",
+        "graph.y_axis.title_text": "",
+        "graph.x_axis.axis_enabled": true,
+        series_settings: { count: { color: tokens.accent, color_name: "accent0" } },
+      },
+    ]);
+  });
+});
+
+describe("seriesColors", () => {
+  it("colors a value by its tone, or by the hue its name implies", () => {
+    expect(seriesColors({ rejected: "negative", matcha: "green" })).toEqual({
+      rejected: tokens.negative,
+      matcha: tokens.hues.green,
+    });
+  });
+});
+
+describe("tableColumns", () => {
+  it("shows the named columns in order and turns the rest off", () => {
+    expect(tableColumns(["name", "revenue"], ["city"])).toEqual([
+      { name: "name", enabled: true },
+      { name: "revenue", enabled: true },
+      { name: "city", enabled: false },
+    ]);
   });
 });
