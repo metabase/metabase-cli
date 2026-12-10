@@ -50,8 +50,10 @@ import { setupTempConfigHome, type TempConfigHome } from "./auth/temp-config-hom
 import {
   createCredentialRefresher,
   explicitProfileName,
+  NotAuthenticatedError,
   resolveConfig,
   resolveProfileName,
+  resolveServerUrl,
 } from "./config";
 
 const STORED_OAUTH: OAuthCredential = {
@@ -284,6 +286,63 @@ describe("resolveConfig", () => {
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe(
       'Not authenticated for profile "recovers". Run `mb auth login`, set MB_URL/MB_API_KEY, or pass --url/--api-key.',
+    );
+  });
+});
+
+describe("resolveServerUrl", () => {
+  let home: TempConfigHome;
+
+  beforeEach(() => {
+    hoisted.store.clear();
+    home = setupTempConfigHome();
+    clearConfigEnv();
+  });
+
+  afterEach(() => {
+    home.cleanup();
+  });
+
+  it("prefers --url over MB_URL and the stored URL", async () => {
+    await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" });
+    process.env["MB_URL"] = "https://env.example.com";
+    const url = await resolveServerUrl({ profile: undefined, url: "https://flag.example.com" });
+    expect(url).toBe("https://flag.example.com");
+  });
+
+  it("prefers MB_URL over the stored URL", async () => {
+    await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" });
+    process.env["MB_URL"] = "https://env.example.com";
+    const url = await resolveServerUrl({ profile: undefined, url: undefined });
+    expect(url).toBe("https://env.example.com");
+  });
+
+  it("falls back to the named profile's stored URL", async () => {
+    await writeProfile({ url: "https://default.example.com", apiKey: "default-key" });
+    await writeProfile({ url: "https://staging.example.com", apiKey: "staging-key" }, "staging");
+    const url = await resolveServerUrl({ profile: "staging", url: undefined });
+    expect(url).toBe("https://staging.example.com");
+  });
+
+  it("reads the stored URL of a profile whose credential is gone", async () => {
+    await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" }, "lost");
+    hoisted.store.delete("metabase-cli:profile:lost:apiKey");
+    const url = await resolveServerUrl({ profile: "lost", url: undefined });
+    expect(url).toBe("https://saved.example.com");
+  });
+
+  it("keeps a subpath and trims the trailing slash", async () => {
+    const url = await resolveServerUrl({ profile: undefined, url: "https://my.org/metabase/" });
+    expect(url).toBe("https://my.org/metabase");
+  });
+
+  it("throws NotAuthenticatedError naming only the URL when none resolves", async () => {
+    const error = await resolveServerUrl({ profile: undefined, url: undefined }).catch(
+      (thrown: unknown) => thrown,
+    );
+    assert(error instanceof NotAuthenticatedError, "expected NotAuthenticatedError");
+    expect(error.message).toBe(
+      'No Metabase URL for profile "default". Run `mb auth login`, set MB_URL, or pass --url.',
     );
   });
 });
