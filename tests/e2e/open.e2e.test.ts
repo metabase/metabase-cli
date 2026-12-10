@@ -84,7 +84,7 @@ describe("open e2e", () => {
     });
 
     expect(result.exitCode, result.stderr).toBe(0);
-    expect(result.stdout).toBe(`${appUrl(`/question/${SEEDED.ordersCardId}`)}\n`);
+    expect(result.stdout).toBe(appUrl(`/question/${SEEDED.ordersCardId}`));
   });
 
   it("reads a table's database from the server when no probe of it is cached", async () => {
