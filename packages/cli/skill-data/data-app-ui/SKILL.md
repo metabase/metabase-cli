@@ -152,11 +152,12 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - A KPI is `scalar`, `smartscalar`, `gauge` or `progress` — on a question filtered at runtime to one bucket, `scalar` (a `smartscalar` loses its comparison); put what Metabase doesn't draw (a caption, stars) beside it.
 - `InteractiveQuestion`: pass `isSaveEnabled={false}`, and `title={false}` in a panel with its own heading. Children replace its layout: `<InteractiveQuestion card={card}><InteractiveQuestion.QuestionVisualization height={360} /></InteractiveQuestion>` is the chart alone.
 
-**Chart settings.** Every `bar`, `line`, `area`, `combo` and `row` card takes `visualizationSettings: chartSettings({ measure, xTitle, yTitle, dates })` from `src/charts.ts`, and `npm run check:design` fails one without it:
+**Chart settings.** Every `bar`, `line`, `area`, `combo` and `row` card takes `visualizationSettings: chartSettings({ measure, xTitle, yTitle, dates, series })` from `src/charts.ts`, and `npm run check:design` fails one without it:
 
 - `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; a name that matches no column changes nothing, so check the color in the preview. Metabase otherwise colors a series by a hash of its column's name, so each chart on a page gets a different hue.
 - `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it. Metabase's own read "Ordered At: Day" and "Sum of Net Revenue".
 - `dates: true` on a time axis shortens month and day names, so more ticks fit.
+- A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. When the values mean good, bad or waiting, give each its tone: `series: { approved: "positive", pending: "warning", rejected: "negative" }`, the same tones its `Pill`s use. Values with no such meaning (channels, regions) keep the look's chart colors.
 - Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
 - A chart by hour of day breaks out by the `hour-of-day` extraction, never the `hour` bucket, and adds `"graph.x_axis.scale": "ordinal"` and `column_settings: { '["name","<column>"]': { time_style: "h A" } }`: one labelled bar per hour, "10 AM". An `hour` bucket draws a time axis that labels a bar or two with a full timestamp.
 - A money measure on the y axis: `column_settings: { '["name","sum"]': { number_style: "currency", currency: "USD" } }`.

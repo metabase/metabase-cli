@@ -23,4 +23,20 @@ describe("chartSettings", () => {
       series_settings: { count: { color: tokens.accent, color_name: "accent0" } },
     });
   });
+
+  it("colors a breakout's series by the tone each value means", () => {
+    const settings = chartSettings({
+      measure: "requests",
+      xTitle: "",
+      yTitle: "Requests",
+      dates: true,
+      series: { approved: "positive", pending: "warning", rejected: "negative" },
+    });
+    expect(settings.series_settings).toEqual({
+      requests: { color: tokens.accent, color_name: "accent0" },
+      approved: { color: tokens.positive },
+      pending: { color: tokens.warning },
+      rejected: { color: tokens.negative },
+    });
+  });
 });
