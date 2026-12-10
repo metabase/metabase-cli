@@ -98,6 +98,12 @@ describe("completeWindow with every bucket", () => {
     ).toEqual({ firstBucket: "2024-12-01", lastBucket: "2026-04-01", lastDay: "2026-04-30" });
   });
 
+  it("has no window of every bucket while the data's first date loads", () => {
+    expect(
+      completeWindow({ firstDate: null, lastDate: null, unit: "month", count: "all" }),
+    ).toBeNull();
+  });
+
   it("refuses every bucket without the data's first date", () => {
     expect(() => completeWindow({ lastDate: "2026-05-01", unit: "month", count: "all" })).toThrow(
       'count "all" needs firstDate',

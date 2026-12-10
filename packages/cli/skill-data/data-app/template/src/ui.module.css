@@ -326,12 +326,7 @@
 
 .statMark {
   flex: none;
-  box-sizing: border-box;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid var(--app-border-strong);
-  border-radius: 50%;
-  background: var(--app-surface);
+  color: var(--app-text-secondary);
 }
 
 .statSwitch:hover {
@@ -346,8 +341,7 @@
 }
 
 .statSwitch[aria-pressed="true"] .statMark {
-  border-color: var(--app-accent);
-  background: radial-gradient(circle, var(--app-accent) 0 3.5px, var(--app-surface) 4px);
+  color: var(--app-accent);
 }
 
 .statSwitch:focus-visible {
@@ -996,6 +990,53 @@
   gap: 4px 12px;
 }
 
+.panelAside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--app-bg);
+}
+
+.segment {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.segment[aria-pressed="true"] {
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow: var(--shadow-card);
+}
+
+.segment:focus-visible {
+  outline: 2px solid var(--app-text);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .segment:not([aria-pressed="true"]):hover {
+    color: var(--app-text);
+  }
+}
+
 .panelState {
   display: flex;
   flex-direction: column;
@@ -1322,6 +1363,7 @@
   .leadRow,
   .button,
   .statSwitch,
+  .segment,
   .periodStep,
   .periodSelect {
     transition: none;
@@ -1698,6 +1740,11 @@ button.leadRow:hover {
 
   .pageSummary {
     font-size: 14px;
+  }
+
+  .segment {
+    height: 36px;
+    padding: 0 12px;
   }
 
   .statStrip {

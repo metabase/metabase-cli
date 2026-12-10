@@ -17,8 +17,10 @@ import {
   ListPane,
   PageNotice,
   Panel,
+  PageHeader,
   PeriodStepper,
   Section,
+  Segmented,
   StatStrip,
   ListRow,
   QueryPanel,
@@ -511,6 +513,39 @@ function FirstMeasure({ measure }: FirstMeasureProps) {
   const [first] = useState(measure);
   return <p>{first}</p>;
 }
+
+describe("Segmented", () => {
+  it("marks the picked option pressed and hands a new pick to onChange", async () => {
+    const onChange = vi.fn();
+    render(
+      <Segmented
+        label="Which stores"
+        options={[
+          { value: "lowest", label: "Lowest" },
+          { value: "highest", label: "Highest" },
+        ]}
+        value="lowest"
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Which stores" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lowest" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Highest" }));
+    expect(onChange).toHaveBeenCalledWith("highest");
+  });
+});
+
+describe("PageHeader", () => {
+  it("keeps the sentence's live region through loading, so the next sentence is announced", () => {
+    const { container, rerender } = render(<PageHeader title="Overview" summary={null} />);
+    const region = container.querySelector("[aria-live]");
+    rerender(
+      <PageHeader title="Overview" summary="Figures for April 2026, from completed orders." />,
+    );
+    expect(container.querySelector("[aria-live]")).toBe(region);
+    expect(region).toHaveTextContent("Figures for April 2026, from completed orders.");
+  });
+});
 
 describe("ChartFrame", () => {
   it("remounts its chart when what it shows changes, keeping its height", () => {

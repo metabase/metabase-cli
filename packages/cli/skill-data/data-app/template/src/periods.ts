@@ -10,7 +10,8 @@ export interface CompleteWindowOptions {
   // How many complete buckets, counting back from the last one, or "all" of them back to
   // `firstDate`, for a picker of one period at a time.
   count: number | "all";
-  // The data's first date (`min`), so a long window drops a partial first bucket.
+  // The data's first date (`min`), so a long window drops a partial first bucket; `null` while it
+  // loads.
   firstDate?: DateValue | null;
 }
 
@@ -118,13 +119,14 @@ export function completeWindow({
   count,
   firstDate,
 }: CompleteWindowOptions): CompleteWindow | null {
-  if (count === "all" && (firstDate === null || firstDate === undefined)) {
+  if (count === "all" && firstDate === undefined) {
     throw new RangeError('count "all" needs firstDate, the data\'s first date');
   }
   if (count !== "all" && (!Number.isInteger(count) || count < 1)) {
     throw new RangeError(`count must be a whole number of buckets, 1 or more: ${count}`);
   }
-  if (lastDate === null || lastDate === undefined) {
+  // Null while the min and max question loads, or when the data has no rows.
+  if (lastDate === null || lastDate === undefined || (count === "all" && firstDate === null)) {
     return null;
   }
 

@@ -123,18 +123,24 @@ export function SearchField({ label, value, onChange }: SearchFieldProps) {
 
 interface PageHeaderProps {
   title: string;
-  // One sentence written from the data, from `summarySentence` in src/format.ts. Leave it out
-  // while the data loads.
-  summary?: ReactNode;
+  // One sentence written from the data, from `summarySentence` in src/format.ts, or what the
+  // figures cover when that sentence would only repeat the KPIs. `null` while the data loads holds
+  // its line with a skeleton; a page with no sentence leaves it out.
+  summary?: ReactNode | null;
   actions?: ReactNode;
 }
 
+// The sentence is announced when a picker changes it, so the region stays mounted through loading.
 export function PageHeader({ title, summary, actions }: PageHeaderProps) {
   return (
     <div className={styles.pageHeader}>
       <div className={styles.pageHeading}>
         <h1 className={styles.pageTitle}>{title}</h1>
-        {summary && <p className={styles.pageSummary}>{summary}</p>}
+        {summary !== undefined && (
+          <p className={styles.pageSummary} aria-live="polite">
+            {summary ?? <Skeleton height={18} width="min(520px, 100%)" />}
+          </p>
+        )}
       </div>
       {actions && <div className={styles.actions}>{actions}</div>}
     </div>
@@ -230,7 +236,7 @@ export function Stat({
       >
         <span className={styles.statLabel}>
           {label}
-          <span className={styles.statMark} aria-hidden="true" />
+          <ChartMark />
         </span>{" "}
         {/* The space keeps the label and the value apart in the button's name; a flex column
             drops it on screen. */}
@@ -709,6 +715,61 @@ export function Skeleton({ height, width = "100%" }: SkeletonProps) {
   return <span className={styles.skeleton} style={{ height, width }} aria-hidden="true" />;
 }
 
+interface SegmentOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+interface SegmentedProps<T extends string> {
+  // What the choice changes, for a screen reader: "Which stores".
+  label: string;
+  options: readonly SegmentOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+}
+
+// Two to four exclusive views of one thing, such as "Lowest / Highest" on a ranked list: it sits in
+// a `Panel`'s `control`, or in the header when it drives the page. More options are a select.
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: SegmentedProps<T>) {
+  return (
+    <div className={styles.segmented} role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          className={styles.segment}
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// On every switch tile, so the row reads as charting something on a touch screen too, where there
+// is no hover; the selected tile's mark takes the accent.
+function ChartMark() {
+  return (
+    <svg className={styles.statMark} width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M2 11.5 6 7.5l2.5 2.5L14 4.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 interface PanelGridProps {
   children: ReactNode;
 }
@@ -722,7 +783,8 @@ export function PanelGrid({ children }: PanelGridProps) {
 const SectionDepth = createContext(false);
 
 interface SectionProps {
-  // The subject the panels share ("Stores", "What sold"), never a chart type ("Charts").
+  // The subject the panels share, named after what they hold ("Stores", "Reviews"), never a chart
+  // type ("Charts").
   title: string;
   meta?: ReactNode;
   children: ReactNode;
@@ -754,10 +816,12 @@ interface PanelProps {
   // April 2026, $167,393." Build it from rows the page already reads, such as the KPI question's;
   // a `useMetabaseQuery` of its own sends the chart's request a second time.
   description?: string;
+  // A control that changes what this panel alone shows, such as a `Segmented` "Lowest / Highest".
+  control?: ReactNode;
   children: ReactNode;
 }
 
-export function Panel({ title, meta, description, children }: PanelProps) {
+export function Panel({ title, meta, description, control, children }: PanelProps) {
   const inSection = useContext(SectionDepth);
   const descriptionId = useId();
   const Heading = inSection ? "h3" : "h2";
@@ -769,7 +833,12 @@ export function Panel({ title, meta, description, children }: PanelProps) {
     >
       <div className={styles.panelHeader}>
         <Heading className={styles.cardTitle}>{title}</Heading>
-        {meta && <span className={styles.muted}>{meta}</span>}
+        {(meta || control) && (
+          <div className={styles.panelAside}>
+            {meta && <span className={styles.muted}>{meta}</span>}
+            {control}
+          </div>
+        )}
       </div>
       {description !== undefined && (
         <p id={descriptionId} className={styles.visuallyHidden}>

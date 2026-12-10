@@ -117,7 +117,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 | `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                          |
 | `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus.          |
 
-**Error state.** A question that can't load shows `AppError` from `src/ui.tsx`, which the template's `src/index.tsx` passes as `providerProps.errorComponent`: it stands in for every SDK component's error, "Question not found" included, so its wording stays generic, it renders its `message` as it is, and it uses no data hooks.
+**Error state.** A question that can't load shows `AppError` from `src/ui.tsx`, which the template's `src/index.tsx` passes as `providerProps.errorComponent`: it replaces every SDK error, "Question not found" included: keep it generic, render its `message` as it is, and use no data hooks.
 
 ## SDK components
 
@@ -162,7 +162,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 
 ## Pages
 
-No router library — it calls `history.pushState`, which the sandbox blocks. Wrap the app once in `<DataAppRouter>`, link with `<DataAppLink to="/customers/42">` (an `<a href>` that takes the usual anchor props), and read `{ pathname, navigate }` from `useDataAppLocation()`. There's no `useParams`: match `pathname` yourself.
+No router library — it calls `history.pushState`, which the sandbox blocks. Wrap the app once in `<DataAppRouter>`, link with `<DataAppLink to="/customers/42">` (an `<a href>` that takes the usual anchor props), and read `{ pathname, navigate }` from `useDataAppLocation()`. There's no `useParams`: match `pathname` yourself. A page's own choices go in its path too, through `src/route.ts`.
 
 ```tsx
 const TABS = [
