@@ -112,12 +112,26 @@ describe("chartSettings for Metabase's wrong defaults", () => {
       },
       {
         "graph.y_axis.axis_enabled": false,
+        "graph.label_value_frequency": "all",
         "graph.show_values": true,
         "graph.x_axis.title_text": "Stars",
         "graph.y_axis.title_text": "",
         "graph.x_axis.axis_enabled": true,
         series_settings: { count: { color: tokens.accent, color_name: "accent0" } },
       },
+    ]);
+  });
+
+  it("pins the columns a released app draws by, with the measure as its one metric", () => {
+    const settings = chartSettings({
+      measure: "requests",
+      xTitle: "",
+      yTitle: "Requests",
+      dimensions: ["week", "status"],
+    });
+    expect([settings["graph.dimensions"], settings["graph.metrics"]]).toEqual([
+      ["week", "status"],
+      ["requests"],
     ]);
   });
 

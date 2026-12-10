@@ -432,6 +432,20 @@ export function readProgress(top: number, height: number, viewport: number): num
   return Math.min(Math.max(-top / scrollable, 0), 1);
 }
 
+// The story's own words: a figure's chart draws its labels and styles as text, which no one reads
+// through, so a long read of charts would otherwise count hundreds of minutes.
+export function proseText(root: Element): string {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const words: string[] = [];
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const outsideFigures = node.parentElement?.closest("figure, style, script") === null;
+    if (outsideFigures && node.textContent !== null) {
+      words.push(node.textContent);
+    }
+  }
+  return words.join(" ");
+}
+
 export function readingMinutes(text: string): number {
   const words = text.split(/\s+/).filter((word) => word.length > 0).length;
   return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
@@ -479,10 +493,7 @@ function useStorySections(rootRef: RefObject<HTMLElement | null>): StorySections
         .map((element) => element.dataset.storySection)
         .filter((label): label is string => label !== undefined);
       setLabels((previous) => (sameLabels(previous, found) ? previous : found));
-      const text = root.textContent;
-      if (text !== null) {
-        setMinutes(readingMinutes(text));
-      }
+      setMinutes(readingMinutes(proseText(root)));
     };
     collect();
     const observer = new MutationObserver(collect);

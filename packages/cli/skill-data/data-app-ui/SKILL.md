@@ -146,13 +146,14 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 
 **Chart settings.** Every `bar`, `line`, `area`, `combo` and `row` card takes `visualizationSettings: chartSettings({ measure, xTitle, yTitle, dates, series })` from `src/charts.ts`, and `npm run check:design` fails a chart card without settings:
 
-- `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; a name that matches no column changes nothing, so check the color in the preview. Metabase otherwise colors a series by a hash of its column's name, so each chart on a page gets a different hue.
+- `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; Metabase otherwise colors a series by a hash of its column's name, a different hue on each chart.
 - `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it. Metabase's own read "Ordered At: Day" and "Sum of Net Revenue".
 - `dates: true` on a time axis shortens month and day names, so more ticks fit.
 - A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. When the values mean good, bad or waiting, give each its tone: `series: { approved: "positive", pending: "warning", rejected: "negative" }`, the same tones its `Pill`s use. Values with no such meaning (channels, regions) keep the look's chart colors.
 - Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
 - A chart by hour of day breaks out by the `hour-of-day` extraction, never the `hour` bucket, and adds `"graph.x_axis.scale": "ordinal"` and `column_settings: { '["name","<column>"]': { time_style: "h A" } }`: one labelled bar per hour, "10 AM". An `hour` bucket draws a time axis that labels a bar or two with a full timestamp.
-- A money measure on the y axis: `column_settings: { '["name","sum"]': { number_style: "currency", currency: "USD" } }`.
+- A money measure takes `currency: "USD"`.
+- `dimensions` names the columns it's drawn by, as the result names them (`["month", "status"]`): a released app doesn't guess them as the preview does.
 
 **Other visualization settings.** Add other keys only for a change the user asked for, to undo a default Metabase gets wrong (`visual-design.md`, _Chart defaults_), or `scalar.field` on a KPI whose first column isn't the number. Their keys are a question's `visualization_settings` keys (the `visualization` skill lists them), and the installed types decide what's legal: `rg -n "<key>|declare type .*VisualizationSettings" node_modules/@metabase/embedding-sdk-react/dist/index.d.ts`, never the whole file, never from memory. Keep them few: keys such as `graph.dimensions`, `pie.metric` and `column_settings` name result columns and break when the question changes.
 

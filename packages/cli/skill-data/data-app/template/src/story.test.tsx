@@ -15,6 +15,7 @@ import {
   keyAction,
   pointerAction,
   readProgress,
+  proseText,
   readingMinutes,
   stepDeck,
 } from "./story";
@@ -181,6 +182,15 @@ describe("readProgress", () => {
       readProgress(-2500, 3000, 1000),
       readProgress(0, 800, 1000),
     ]).toEqual([0, 0.5, 1, 1]);
+  });
+});
+
+describe("proseText", () => {
+  it("reads the story's words and leaves out what its figures draw", () => {
+    const root = document.createElement("article");
+    root.innerHTML =
+      "<p>Taro leads.</p><figure><style>.axis{}</style><svg><text>Orders</text></svg><figcaption>By month</figcaption></figure><p>Then mango.</p>";
+    expect(proseText(root)).toBe("Taro leads. Then mango.");
   });
 });
 

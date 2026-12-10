@@ -55,6 +55,7 @@ export function seriesColors(
 interface UntypedAxisKeys {
   "graph.y_axis.axis_enabled"?: boolean;
   "graph.y_axis.unpin_from_zero"?: boolean;
+  "graph.label_value_frequency"?: "all";
 }
 
 interface ChartLook {
@@ -86,6 +87,11 @@ interface ChartLook {
   // A measure of money, by its ISO code ("USD"): its axis and values read "$170,000", not
   // "170,000".
   currency?: string;
+  // The result columns the chart is drawn by, as the result names them: the x axis's, then a
+  // breakdown's, `["month"]` or `["month", "status"]`. The preview guesses them, but a released
+  // app doesn't: a chart broken out by a number or a year asks "Which fields do you want to use?"
+  // instead. They pin `measure` as the chart's one measure.
+  dimensions?: readonly string[];
 }
 
 // Metabase's key for a result column's formatting.
@@ -106,6 +112,7 @@ export function chartSettings({
   fitted = false,
   labelled = false,
   currency,
+  dimensions,
 }: ChartLook): CartesianSettings {
   const colored = Object.fromEntries(
     Object.entries(seriesColors(series)).map(([value, color]) => [value, { color }]),
@@ -121,11 +128,17 @@ export function chartSettings({
   const untyped: UntypedAxisKeys = {
     ...(fitted && { "graph.y_axis.unpin_from_zero": true }),
     ...(labelled && { "graph.y_axis.axis_enabled": false }),
+    // Metabase drops a value that would crowd its neighbour, which leaves that bar with no number.
+    ...(labelled && { "graph.label_value_frequency": "all" }),
   };
   return {
     ...untyped,
     ...range,
     ...(labelled && { "graph.show_values": true }),
+    ...(dimensions !== undefined && {
+      "graph.dimensions": [...dimensions],
+      "graph.metrics": [measure],
+    }),
     ...(currency !== undefined && {
       column_settings: {
         [columnKey(measure)]: {

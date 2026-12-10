@@ -52,7 +52,8 @@ const FIX: Record<RenderRule, string> = {
     "a series the look doesn't color usually means `chartSettings`' `measure` (or `series`) names no result column: use the aggregation's `name`, or give the chart its settings",
   "axis-title":
     "pass `xTitle` and `yTitle` in words to `chartSettings`, `scatterSettings` or `boxplotSettings`",
-  "chart-error": "fix the question the panel runs: its name, its columns, its runtime clauses",
+  "chart-error":
+    "fix the question the panel runs (its name, its columns, its runtime clauses) and the `dimensions` its chart settings name",
   stuck: "render the hook's `error`, and check its `enabled` is ever true",
   pager: "page the list at 10 to 25 rows with its count, or `limit` the question",
 };
@@ -83,6 +84,9 @@ const ERROR_TEXTS = [
   "Something's gone wrong",
   "couldn't load",
   "didn't load",
+  // Metabase's prompt for a chart it can't place: `chartSettings`' `dimensions` name no column.
+  "Which fields do you want to use",
+  "Which columns do you want to use",
 ];
 
 interface Rgb {
