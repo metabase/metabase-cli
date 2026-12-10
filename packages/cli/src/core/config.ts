@@ -178,12 +178,33 @@ function assertOAuthUrlMatchesIssuer(
   );
 }
 
-// A URL as typed, for a message: its userinfo is a password, which may hold a `/`, `?`, `#` or
-// space that leaves no URL to parse, so all between the scheme and the last `@` is masked.
+// The URL parser ends a URL's authority at the first `/`, `?` or `#`.
+const AUTHORITY_END = /[/?#]/;
+
+// A URL for a message, with its userinfo, a password, masked: from `//` to the authority's last `@`,
+// so an `@` in the path or query stays. A userinfo holding an unencoded `/`, `?` or `#` ends the
+// authority early, and a password follows a `:`, so with a `:` before the URL's last `@` all up to
+// that `@` is masked instead: no part of a password shows, at the cost of masking past a port. The
+// rest is masked the same way, for a URL its path or query carries, or another run on after it.
 export function maskUserinfo(url: string): string {
   const start = url.indexOf("//");
-  const end = url.lastIndexOf("@");
-  return start === -1 || end <= start ? url : `${url.slice(0, start + 2)}***${url.slice(end)}`;
+  if (start === -1) {
+    return url;
+  }
+  const authorityStart = start + 2;
+  const head = url.slice(0, authorityStart);
+  const rest = url.slice(authorityStart);
+  const lastAt = rest.lastIndexOf("@");
+  if (lastAt !== -1 && rest.slice(0, lastAt).includes(":")) {
+    return `${head}***${rest.slice(lastAt)}`;
+  }
+  const authorityLength = rest.search(AUTHORITY_END);
+  const authority = authorityLength === -1 ? rest : rest.slice(0, authorityLength);
+  const userinfoEnd = authority.lastIndexOf("@");
+  if (userinfoEnd === -1) {
+    return `${head}${maskUserinfo(rest)}`;
+  }
+  return `${head}***@${maskUserinfo(rest.slice(userinfoEnd + 1))}`;
 }
 
 // Proactively refresh a stored OAuth credential that has reached its expiry, persisting the rotated

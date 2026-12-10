@@ -30,6 +30,27 @@ describe("warn", () => {
       "could not check the server (Request cannot be constructed: http://***@mb.example.com/api/session/properties)\n",
     );
   });
+
+  it.each([
+    [
+      "after another URL",
+      "tried http://a.example.com/api,https://reader:hunter2@mb.example.com/api",
+      "tried http://***@mb.example.com/api\n",
+    ],
+    [
+      "in another URL's query",
+      '{"url":"http://proxy.example.com/r?to=https://reader:hunter2@mb.example.com/"}',
+      '{"url":"http://***@mb.example.com/"}\n',
+    ],
+  ])("never prints the password of a URL quoted %s", (_case, message, printed) => {
+    warn(message);
+    expect(stderr).toBe(printed);
+  });
+
+  it("keeps whole a quoted URL with no password, whose query holds an `@`", () => {
+    warn('could not read "http://mb.example.com/api/user?email=a@b.com"');
+    expect(stderr).toBe('could not read "http://mb.example.com/api/user?email=a@b.com"\n');
+  });
 });
 
 describe("listTruncationNotice", () => {
