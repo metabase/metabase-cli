@@ -1,23 +1,53 @@
 ---
 name: data-test
-description: Author, run and debug Metabase data tests via `mb test` — fixtures that stand in for the tables an entity reads, and expectations checked against what it outputs. Covers the body shape, every refusal and how to fix it, run results and history, how `mb ci run` treats a changed entity, and what differs for a card (a question, model or metric), a segment, a measure, a data action and a transform. Load when the user wants to test a card, question, model, metric, segment, measure, data action or transform, or debug such a test — "test this question", "add a test to my model", "test this segment", "test this action", "test a transform", "fix a failing transform test", "why does my card test fail", "card-test refused", or anything `mb test …` with an `--id` such as `card:…` or `card-test:…`.
+description: Write, run and fix data tests via `mb test` of transforms and, where the server tests them, of cards (questions, models, metrics), segments, measures and data actions; where the server has suites, run tests together via `mb test-suite`. Covers the body, partial updates, every refusal and its fix, run results, how `mb ci run` treats a changed entity, what differs per type, and, where the server has them, run history and suites. Load to test any of these, or to debug such a test — "test a transform", "fix a failing transform test", "test this question", "add a test to my model", "why does my card test fail", "add this test to the nightly suite", or anything `mb test …` or `mb test-suite …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
 
 # Data tests
 
-A data test pins what an entity outputs or, for an action, what it does to the tables it modifies. Every table the entity's query reads or modifies is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output or the modified tables. This skill holds the rules every test type shares; the sections at the end hold what differs for each type. What to test is the `data-test-plan` skill's (`mb skills get data-test-plan`).
+A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares; the sections at the end hold what differs for each type. What to test is the `data-test-plan` skill's (`mb skills get data-test-plan --format text`).
 
-Flag conventions, body-input precedence and the `./.scratch` convention live in `core` (`mb skills get core`). `--id` names the entity under test as `<type>:<id>` (`card:12`, `transform:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`card-test:34`) for every other verb. Only an entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested.
+Flag conventions, body-input precedence and the `./.scratch` convention live in `core` (`mb skills get core --format text`). `--id` names the entity under test as `<type>:<id>` (`transform:12`, `card:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`transform-test:34`) for every other verb. An entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested; one on a database the server cannot test is refused (`unsupported-driver`).
+
+The server tests these types, and refuses any other with exit 2:
+
+- `transform`: a query transform, native SQL or MBQL
+
+<!-- requires: cardTests -->
+
+- `card`: a question, model or metric
+
+<!-- /requires -->
+
+<!-- requires: segmentTests -->
+
+- `segment`
+
+<!-- /requires -->
+
+<!-- requires: measureTests -->
+
+- `measure`
+
+<!-- /requires -->
+
+<!-- requires: actionTests -->
+
+- `action`: a query action
+
+An action test instead checks the tables its SQL modifies (Actions, below).
+
+<!-- /requires -->
 
 ```bash
 mb test list --id <type>:<id> --profile <n> --json                   # --type <type> for every entity's; --include-archived adds archived entities'
 mb test get --id <type>-test:<id> --full --profile <n> --json        # --full for inputs/expectations
 mb test create --id <type>:<id> --file ./.scratch/test.json --profile <n> --json
-mb test update --id <type>-test:<id> --file ./.scratch/patch.json --profile <n> --json
+mb test update --id <type>-test:<id> --file ./.scratch/patch.json --profile <n> --json  # patches only the fields the body carries
 mb test delete --id <type>-test:<id> --yes --profile <n>
-mb test run --id <type>-test:<id> --profile <n> --json               # exits 1 unless it passes
+mb test run --id <type>-test:<id> --profile <n> --json               # result on stdout; exits 1 unless it passes, with an error envelope on stderr. Over --max-bytes stdout is empty and stderr names the cap: raise it or narrow with --fields
 ```
 
 ## Body
@@ -69,37 +99,37 @@ mb test run --id <type>-test:<id> --profile <n> --json               # exits 1 u
 
 - **Expectation SQL may only name the entity's output and its declared input tables.** Those are rewritten to the run's temp tables; how SQL names the output differs by type (below). Any other table is refused, and so is a column qualified by its table name (`people.id`), in expectation SQL and in the entity's own SQL alike: qualify by an alias (`FROM people p … p.id`) or leave the column bare.
 
-<!-- requires: cardTests -->
+<!-- requires: dataTestFixedClock -->
 
-- **`now`** fixes the time the entity reads as the current time, for an entity built with the query builder. One whose query is written in SQL, or built on one, cannot take it.
+- **`now`** fixes the time the entity reads as the current time when a run compiles it, so a relative date filter such as "last 30 days" selects the same fixture rows on every run. It is an ISO-8601 date-time with an offset (`"now": "2026-10-13T00:00:00Z"`) from `1970-01-01T00:00:01Z` to `2038-01-19T03:14:07Z`; `null` clears it. It reaches the entity's own query only: input and expectation SQL read the database's clock. An entity whose query is written in SQL, or built on one, cannot take it (`now-on-native-sql`): drop `now`, or test an entity built with the query builder.
 
 <!-- /requires -->
 
-- Create and update bodies are closed at every level, and name no entity: `--id` does. To send a `get --full` body back, strip `id`, `entity_id`, `creator_id`, `created_at`, `updated_at`, `last_run` and the entity's id (`<type>_id`, such as `card_id`).
+- Create and update bodies are closed at every level, and name no entity: `--id` does.
+- **An update body may be partial.** It patches only the fields it carries and keeps the rest. `inputs` and `expectations` are each replaced whole, so to change one expectation, send every expectation the test keeps. `mb test update --id transform-test:34 --body '{"name":"one row per order, by id"}'` renames a test and keeps its fixtures.
+- To send a `get --full` body back, keep only `name`, `description`, `now`, `inputs`, `expectations` and an action test's `parameters`: `update` refuses the rest.
 
 Derive the expected rows by hand from the fixtures, never from the entity's output.
 
 ## Refusals
 
-A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=1` the JSON error's `detail` also carries `errorCode` and, where the refusal names them, `tables`, `tableColumns`, `columns` or `placeholders`. Every code is prefixed by the test's type: `card-test.missing-inputs`, `transform-test.missing-inputs`.
+A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=1` the JSON error's `detail` also carries `errorCode` and, where the refusal names them, `tables`, `tableColumns`, `columns` or `placeholders`. Every code is prefixed by the test's type, such as `transform-test.missing-inputs`.
 
-| Code                       | Meaning                                                                                                                        | Fix                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `missing-inputs`           | The query reads a table with no input (`tables`).                                                                              | Add an input for each table named.                              |
-| `unused-inputs`            | An input stands in for a table the query never reads (`tables`).                                                               | Remove it.                                                      |
-| `duplicate-input-table`    | Two inputs stand in for one table (`tables`).                                                                                  | Merge them.                                                     |
-| `missing-input-columns`    | A `rows` input lacks a column the query reads (`tableColumns`, keyed by table).                                                | Declare each column named, spelled as the table spells it.      |
-| `unremapped-reference`     | SQL names a table that is not an input or the output, or qualifies a column by table name.                                     | Name only inputs and the output; qualify columns by an alias.   |
-| `no-expectations`          | The test checks nothing.                                                                                                       | Add an expectation.                                             |
-| `unparseable-source`       | The entity's SQL, or an expectation's SQL, could not be parsed.                                                                | Read the message; rewrite that SQL in a form the parser reads.  |
-| `uncompilable-subject`     | The entity's query would not compile: for a card, often a parameter that needs a value and has no default, or no query at all. | Read the message; give such a parameter a default.              |
-| `duplicate-output-columns` | The output has two columns of one name (`columns`); case aside on some databases.                                              | Alias the columns apart in the entity's query.                  |
-| `now-on-native-sql`        | `now` on an entity written in SQL, or built on one.                                                                            | Drop `now`, or test an entity built with the query builder.     |
-| `archived-subject`         | The entity is archived.                                                                                                        | Unarchive it, or delete the test.                               |
-| `unsupported-transform`    | The transform is not a query transform (Python, say).                                                                          | Test only native SQL or MBQL transforms.                        |
-| `unsupported-driver`       | The entity's database cannot run tests.                                                                                        | Test an entity on one of the databases listed above.            |
-| `query-failed`             | The entity's query would not run against the fixtures.                                                                         | Read the message: usually a `cast_type` the column cannot hold. |
-| `setup-failed`             | An input could not be loaded.                                                                                                  | Fix the input's `cast_type` or rows.                            |
+| Code                                 | Meaning                                                                                                                        | Fix                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `missing-inputs`                     | The query reads a table with no input (`tables`).                                                                              | Add an input for each table named.                              |
+| `unused-inputs`                      | An input stands in for a table the query never reads (`tables`).                                                               | Remove it.                                                      |
+| `duplicate-input-table`              | Two inputs stand in for one table (`tables`).                                                                                  | Merge them.                                                     |
+| `missing-input-columns`              | A `rows` input lacks a column the query reads (`tableColumns`, keyed by table).                                                | Declare each column named, spelled as the table spells it.      |
+| `unremapped-reference`               | SQL names a table that is not an input or the output, or qualifies a column by table name.                                     | Name only inputs and the output; qualify columns by an alias.   |
+| `no-expectations`                    | The test checks nothing.                                                                                                       | Add an expectation.                                             |
+| `unparseable-source`                 | The entity's SQL, or an expectation's SQL, could not be parsed.                                                                | Read the message; rewrite that SQL in a form the parser reads.  |
+| `uncompilable-subject`               | The entity's query would not compile: for a card, often a parameter that needs a value and has no default, or no query at all. | Read the message; give such a parameter a default.              |
+| `duplicate-output-columns`           | The output has two columns of one name (`columns`); case aside on some databases.                                              | Alias the columns apart in the entity's query.                  |
+| `unsupported-transform`              | The transform is not a query transform (Python, say).                                                                          | Test only native SQL or MBQL transforms.                        |
+| `unsupported-driver`                 | The entity's database cannot run tests.                                                                                        | Test an entity on one of the databases listed above.            |
+| `query-failed` or `transform-failed` | The entity's query would not run against the fixtures.                                                                         | Read the message: usually a `cast_type` the column cannot hold. |
+| `setup-failed`                       | An input could not be loaded.                                                                                                  | Fix the input's `cast_type` or rows.                            |
 
 A code missing here: read the message, which names what to fix.
 
@@ -107,7 +137,7 @@ A 403 is a permission, not a refusal: the identity lacks access to the entity, i
 
 ## Results
 
-`run` answers `status` `passed` or `failed`, each expectation's own `status`, and `tables`, which maps each temp table to what it stood in for: each input's table and, except for an action, the output. A failed `empty` expectation carries a `sample` of the rows it found; a failed `equals` carries `missing-rows`, `extra-rows` and `cell-mismatches`. An expectation that could not be checked reports `error` with the server's message, and the others still report: its own SQL failed, or an `equals` names a column the output lacks (`unknown-column`), holds twice (`ambiguous-column`), or declares one column twice (`colliding-columns`).
+`run` answers `status` `passed` or `failed`, each expectation's own `status`, and `tables`, which maps each temp table to what it stood in for: each input's table and the output. A failed `empty` expectation carries a `sample` of the rows it found; a failed `equals` carries `missing-rows`, `extra-rows` and `cell-mismatches`. An expectation that could not be checked reports `error` with the server's message, and the others still report: its own SQL failed, or an `equals` names a column the output lacks (`unknown-column`), holds twice (`ambiguous-column`), or declares one column twice (`colliding-columns`).
 
 <!-- requires: dataTestRuns -->
 
@@ -121,17 +151,66 @@ mb test get-run <run-id> --profile <n> --json                        # one past 
 
 <!-- /requires -->
 
+<!-- requires: testSuites -->
+
+## Test suites
+
+A test suite runs tests of any type, in order, as one run. A member names a test by its `test_type` and exactly one of `test_id` or `test_entity_id`, such as `{ "test_type": "transform", "test_id": 34 }`, and a test is in a suite at most once. Every verb but `list` and `create` takes the suite's numeric `--id`.
+
+```bash
+mb test-suite list --profile <n> --json
+mb test-suite get --id <id> --profile <n> --json                         # its members, in run order
+mb test-suite create --file ./.scratch/suite.json --profile <n> --json   # a name and its members
+mb test-suite update --id <id> --file ./.scratch/suite-patch.json --profile <n> --json
+mb test-suite delete --id <id> --yes --profile <n>                        # keeps the tests
+mb test-suite run --id <id> --profile <n> --json                          # exits 1 unless every member passes
+mb test-suite runs --id <id> --profile <n> --json                         # past runs, newest first
+```
+
+- **`members` replaces every member**, in the order given: an update that sends one member leaves a suite of one. Every other field is patched only when the body carries it.
+- To add a member, send the current members with the new one in its place. To put a new test at the front, so it runs first:
+
+  ```bash
+  mb test-suite get --id <id> --profile <n> --json \
+    | jq '{members: ([{test_type: "transform", test_id: 34}] + [.members[] | {test_type, test_entity_id}])}' \
+    > ./.scratch/suite-patch.json
+  mb test-suite update --id <id> --file ./.scratch/suite-patch.json --profile <n> --json
+  ```
+
+  Name the current members by `test_entity_id`, as here: a member you cannot read, or whose test is missing, is kept only when named that way.
+
+- `get` gives each member a `status`: `readable`, `unreadable` (you cannot read its test) or `missing`. Only a readable member has `test_id` and `name`.
+- `run` reports each member as `passed`, `failed`, `refused` (its own run would have been refused), `error`, `forbidden` (you may not run it) or `missing` (the test, or what it tests, is gone).
+- Where remote sync keeps synced content read-only, every suite write is refused with a plain 400 that carries no error code.
+
+<!-- /requires -->
+
 ## CI
 
 `mb ci run` runs the tests of every entity the branch changed, and of every entity whose test it changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests, since the change is at fault; so does a test whose SQL cannot be parsed, since Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Every other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in the same branch.
 
+## Transforms
+
+A transform test runs the transform into a temp table and checks that output. Only query transforms (native SQL or MBQL) can be tested (`unsupported-transform`). Expectation SQL names the output by the transform's target table, as the transform names it; a transform has no `{{output}}`.
+
+```json
+{
+  "type": "empty",
+  "name": "no null ids",
+  "sql": "SELECT * FROM public.adults WHERE id IS NULL"
+}
+```
+
+- To fix a column qualified by its table name in the transform's own SQL, edit the transform.
+- The `transform` skill (`mb skills get transform --format text`) covers the transform itself.
+
 <!-- requires: cardTests -->
 
-## Cards, segments, measures and actions
+## Every type but transforms
 
-- In a card, segment or measure test, expectation SQL names the output `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name. An action has no output, so its expectation SQL takes no `{{...}}` (`unparseable-source`).
-- Listing their tests needs Data Studio access.
-- Running or editing an archived entity's test is refused (`archived-subject`), and `mb test list` leaves it out unless `--include-archived`.
+- Where the entity has an output, expectation SQL names it `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name.
+- Listing tests of any type but transforms needs Data Studio access.
+- Running or editing the test of an archived entity is refused (`archived-subject`): unarchive the entity, or delete the test. `mb test list` leaves such a test out unless `--include-archived`.
 - A git-synced test is saved in a folder beside its entity's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`), so it travels with the entity.
 
 ## Cards
@@ -147,7 +226,9 @@ A card test covers a question, model or metric, built with the query builder or 
 ```
 
 - **`inputs`** cover the tables of a question or model the card is built on, too.
-- A card's result columns are named as the query names them: an MBQL count is `count`, a SQL alias is the alias. Run the card once (`mb card query <id> --json`) to read them before writing an `equals` expectation.
+- An input of a table read through a foreign key must have every column of that table: creation refuses a `rows` input that lacks one (`missing-input-columns`), and saves a `sql` input that lacks one, whose every run then fails (`query-failed`).
+- A card's result columns are named as the query names them: an MBQL count is `count`, a SQL alias is the alias. To read the names before writing an `equals` expectation, run the card once (`mb card query <id> --json`), and take only the names: it reads the real tables, not the fixtures.
+- When an `equals` expectation fails, its `missing-rows` and `extra-rows` show how the output over the fixtures differs from the expected rows: read them, not `mb card query`, to find the fault.
 - Running a card test needs read access to the card and permission to run its query, which for a card written in SQL includes native query access.
 
 <!-- /requires -->
@@ -254,24 +335,9 @@ An action test runs a query action's SQL on the fixtures and checks the tables i
 - **`parameters`** holds the action's values, by parameter id or slug. One left out takes its default; if it has none and the SQL needs a value, the test is refused (`uncompilable-subject`): give the value here. A value for a hidden or unknown parameter is refused (`invalid-parameters`).
 - An action test takes no `now`: its SQL reads the real clock.
 - **`inputs`** cover every table the SQL reads or modifies, and declare the columns it writes as well as those it reads.
-- **`expectations`** are `empty` only, since there is no output to compare (`no-output`). Their SQL reads the modified tables, each under the schema and name its input gives.
+- **`expectations`** are `empty` only, since there is no output to compare (`no-output`). Their SQL reads the modified tables, each under the schema and name its input gives, and takes no `{{...}}` (`unparseable-source`). A run's `tables` maps the inputs only.
 - The temp tables have no keys, constraints, defaults or triggers: a Postgres `ON CONFLICT (…)` fails to run, a generated id is NULL on Postgres and can be 0 on MySQL, and a write that breaks a constraint passes.
 - Only a query action can be tested (`unsupported-action`), on a Postgres or MySQL database with data actions on (`actions-disabled`) and a writable connection (`shared-write-login`). An admin adds the connection in the database's settings, on a server with the `writable_connection` premium feature; a workspace instance needs none.
 - Saving an action test needs an admin. Running one needs read access to the action and to any card its SQL includes, and unrestricted access to the data of every table in the action's database, whether or not the test reads it.
 
 <!-- /requires -->
-
-## Transforms
-
-A transform test runs the transform into a temp table and checks that output. Only query transforms (native SQL or MBQL) can be tested (`unsupported-transform`). Expectation SQL names the output by the transform's target table, as the transform names it; a transform has no `{{output}}`.
-
-```json
-{
-  "type": "empty",
-  "name": "no null ids",
-  "sql": "SELECT * FROM public.adults WHERE id IS NULL"
-}
-```
-
-- To fix a column qualified by its table name in the transform's own SQL, edit the transform.
-- The `transform` skill (`mb skills get transform`) covers the transform itself.

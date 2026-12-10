@@ -20,25 +20,25 @@ Throughout, `<target>` stands for the entity's output as expectation SQL names i
 
 **G2 — Grain-key uniqueness.** The grain key stays a key; doubles as the fan-out guard for every enriching join.
 
-- Applies: always — one-big-table, rollups, and stars all have a grain.
+- Applies: every output that can hold more than one row — one-big-table, rollups, and stars all have a grain.
 - Assert (`empty`): `SELECT <grain cols>, COUNT(*) FROM <target> GROUP BY <grain cols> HAVING COUNT(*) > 1`. NULL grain values form their own bucket.
 - Fixtures: a parent with ≥2 children on every join (I4) is what makes this check able to fail.
 
 ## Additivity & reconciliation
 
-**A1 — Measure additivity classification.** Additive / semi-additive (balances) / non-additive (ratios, rates, unit prices) decides which aggregations are valid tests.
+**A1 — Measure-column additivity classification.** Additive / semi-additive (balances) / non-additive (ratios, rates, unit prices) decides which aggregations are valid tests.
 
-- Applies: every numeric measure; per-column declaration.
-- Assert: routes the measure — additive → A2; semi-additive → sum across non-time slices only (a test summing a balance over time is a bug in the plan); non-additive → A3 recomputation, never reconciled by summing.
-- Fixtures: none directly; one coverage-matrix axis (measure × valid aggregation set).
+- Applies: every measure column; per-column declaration.
+- Assert: routes the column — additive → A2; semi-additive → sum across non-time slices only (a test summing a balance over time is a bug in the plan); non-additive → A3 recomputation, never reconciled by summing.
+- Fixtures: none directly; one coverage-matrix axis (measure column × valid aggregation set).
 
-**A2 — Conservation reconciliation.** Row counts and additive-measure sums tie from input to output; catches dropped rows and join double-counting at once.
+**A2 — Conservation reconciliation.** Row counts and the sums of additive measure columns tie from input to output; catches dropped rows and join double-counting at once.
 
 - Applies: per declared tie (which input, which declared exclusions).
 - Assert (`empty`): independent scalar subqueries compared with `IS DISTINCT FROM`, returning the mismatched pair: `SELECT (SELECT SUM(t.m) FROM <target> t) AS output_sum, (SELECT SUM(s.m) FROM <input> s) AS input_sum WHERE (…) IS DISTINCT FROM (…)`. Never reconcile via a fact-to-fact join — cardinality is uncontrollable and wrong results are silent.
-- Fixtures: amounts chosen so partial survival is visible (distinct values, odd cents).
+- Fixtures: amounts chosen so partial survival is visible (distinct values across groups, odd cents), and inside one group two equal values, so a stray `DISTINCT` shows.
 
-**A3 — Derived-measure recomputation.** Averages, lags, ratios, rounded presentations recompute from their components per row.
+**A3 — Derived-column recomputation.** Averages, lags, ratios, rounded presentations recompute from their components per row.
 
 - Applies: every derived column, with its declared rule (rounding, business-day adjustment, NULL handling).
 - Assert (`empty`): `SELECT <key> FROM <target> t WHERE t.<derived> IS DISTINCT FROM <recomputation from inputs or sibling columns>`.
@@ -53,7 +53,7 @@ Throughout, `<target>` stands for the entity's output as expectation SQL names i
 **A5 — Rollup consistency.** A layered rollup always agrees with its base.
 
 - Applies: any entity reading a transform's output. The base is a declared input like any other, faked with rows taken from the base transform's own expected output.
-- Assert (`empty`): every rollup measure equals the corresponding aggregation over the base (A2 shape); group-set equality both directions — `SELECT <group> FROM <target> EXCEPT SELECT DISTINCT <group col> FROM <base>` and the reverse, filtered by the declared zero-group policy.
+- Assert (`empty`): every rollup measure column equals the corresponding aggregation over the base (A2 shape); group-set equality both directions — `SELECT <group> FROM <target> EXCEPT SELECT DISTINCT <group col> FROM <base>` and the reverse, filtered by the declared zero-group policy.
 - Fixtures: a group with no contributing rows pins the zero-group policy.
 
 ## Fact-table type
@@ -115,13 +115,13 @@ Throughout, `<target>` stands for the entity's output as expectation SQL names i
 
 ## Screens & severity
 
-**Q1 — Range / sign screens.** Each measure's declared bounds hold.
+**Q1 — Range / sign screens.** Each measure column's declared bounds hold.
 
-- Applies: per bounded measure; bounds from business meaning plus profiling (derived bounds are free: a sum of non-negatives is non-negative).
+- Applies: per bounded measure column; bounds from business meaning plus profiling (derived bounds are free: a sum of non-negatives is non-negative).
 - Assert (`empty`): `SELECT <key>, <col> FROM <target> WHERE <col> < <lo> OR <col> > <hi>` (one-sided where only one bound exists).
 - Fixtures: boundary values where the bound is business-set.
 
-**Q2 — Null policy, three ways.** Measures, descriptive attributes, and FKs carry independent null policies; never presume one from another.
+**Q2 — Null policy, three ways.** Measure columns, descriptive attributes, and FKs carry independent null policies; never presume one from another.
 
 - Applies: per column, asked separately — "count of nothing": 0 or NULL? empty date: NULL or sentinel? FK: see C3.
 - Assert: declared non-null columns get `WHERE <col> IS NULL` (`empty`). Otherwise the policy is enforced by the expected-row cell of a zero-case fixture row — NULL vs 0 vs empty is invisible until a fixture forces the choice into a cell.
