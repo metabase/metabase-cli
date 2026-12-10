@@ -93,6 +93,13 @@ describe("checkRender", () => {
     ]);
   });
 
+  it("fails a chart that shows Metabase's empty native editor", () => {
+    const page = view({ bodyText: "Steps by status To run your code, click on the Run button" });
+    expect(checkRender([page], TOKENS).map((finding) => finding.message)).toEqual([
+      'The page shows "To run your code".',
+    ]);
+  });
+
   it("says a finding both views share once, except overflow", () => {
     const shared = { bodyText: "Question not found", overflowing: ["Revenue"] };
     const findings = checkRender(

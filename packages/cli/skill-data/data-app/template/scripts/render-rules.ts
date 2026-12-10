@@ -87,6 +87,8 @@ const ERROR_TEXTS = [
   // Metabase's prompt for a chart it can't place: `chartSettings`' `dimensions` name no column.
   "Which fields do you want to use",
   "Which columns do you want to use",
+  // Metabase's empty native editor: the card has no query it can run.
+  "To run your code",
 ];
 
 interface Rgb {
