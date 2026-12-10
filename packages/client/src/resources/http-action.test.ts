@@ -80,6 +80,7 @@ type: http_action
 serdes/meta:
 - model: Action
 `,
+  status: { status: "needs-setup", reasons: ["These secrets aren't set: linear_api_key."] },
 };
 
 const DRAFT = {
@@ -236,7 +237,7 @@ describe("HTTP action resource wire requests", () => {
     });
   });
 
-  it("generates an action file from its text and reads the path and text Metabase writes", async () => {
+  it("generates an action file from its text and reads the path and text Metabase writes, and its status", async () => {
     const { mb, capture } = clientOver([jsonResponse(GENERATED_FILE)]);
 
     const file = await mb.httpAction.generate({ contents: HAND_WRITTEN_FILE });

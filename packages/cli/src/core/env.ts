@@ -44,3 +44,8 @@ export function consumeLegacyEnvWarnings(): string[] {
 function legacyEnvWarning(canonical: string): string {
   return `warning: ${legacyNameFor(canonical)} is deprecated; set ${canonical} instead`;
 }
+
+/** A variable the user names on the command line, read as the environment holds it. */
+export function readNamedEnv(name: string): string | undefined {
+  return process.env[name];
+}

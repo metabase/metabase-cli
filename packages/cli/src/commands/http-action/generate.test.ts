@@ -65,6 +65,7 @@ type: http_action
 serdes/meta:
 - model: Action
 `,
+  status: { status: "ok", reasons: [] },
 };
 
 interface CliRun {
@@ -156,7 +157,7 @@ describe("http-action generate", () => {
 
     expect(result).toEqual({
       stdout:
-        "Wrote collections/data_actions/linear_projects/linearprojects.yaml in place of collections/data_actions/linear_projects/linear_projects.yaml.\n",
+        "Wrote collections/data_actions/linear_projects/linearprojects.yaml in place of collections/data_actions/linear_projects/linear_projects.yaml.\nIt can run on this instance.\n",
       stderr: NEWER_NOTICE,
       exitCode: 0,
       sent: [{ contents: HAND_WRITTEN }],
@@ -171,9 +172,49 @@ describe("http-action generate", () => {
     const result = await run([source], [jsonResponse(GENERATED)]);
 
     expect(result.stdout).toBe(
-      "Wrote collections/data_actions/linear_projects/linearprojects.yaml.\n",
+      "Wrote collections/data_actions/linear_projects/linearprojects.yaml.\nIt can run on this instance.\n",
     );
     expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
+  });
+
+  it("names the values the action uses that have no value on the instance, and still writes the file", async () => {
+    const source = actionFile("linearprojects.yaml", HAND_WRITTEN);
+    const needsSetup = {
+      ...GENERATED,
+      status: {
+        status: "needs-setup",
+        reasons: [
+          "These secrets aren't set: linear_api_key.",
+          "These variables aren't set: linear_api_url.",
+        ],
+      },
+    };
+
+    const result = await run([source], [jsonResponse(needsSetup)]);
+
+    expect(result).toEqual({
+      stdout:
+        "Wrote collections/data_actions/linear_projects/linearprojects.yaml.\nIt needs setup to run on this instance. These secrets aren't set: linear_api_key. These variables aren't set: linear_api_url.\n",
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      sent: [{ contents: HAND_WRITTEN }],
+      urls: [GENERATE_URL],
+    });
+    expect(actionFiles()).toEqual({ "linearprojects.yaml": GENERATED.contents });
+  });
+
+  it("says why an action can't run on the instance", async () => {
+    const source = actionFile("linearprojects.yaml", HAND_WRITTEN);
+    const broken = {
+      ...GENERATED,
+      status: { status: "broken", reasons: ["The service of this HTTP action is missing."] },
+    };
+
+    const result = await run([source], [jsonResponse(broken)]);
+
+    expect(result.stdout).toBe(
+      "Wrote collections/data_actions/linear_projects/linearprojects.yaml.\nIt can't run on this instance. The service of this HTTP action is missing.\n",
+    );
   });
 
   it("reports a file Metabase refuses with its message, and changes nothing", async () => {

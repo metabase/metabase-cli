@@ -36,7 +36,8 @@ export function httpActionResource(transport: Transport) {
    * The file of the HTTP action whose file text is `contents`, as Metabase writes it: its `path` in
    * the synced repository and its `contents`, those an export writes once a pull reads `contents`,
    * so remote sync finds it unchanged. It is checked as a save checks it, and a key a pull would drop
-   * is refused. Nothing is saved. Superusers only.
+   * is refused. Its `status` says whether it could run on this instance once imported: `needs-setup`
+   * names the secrets and variables it uses that have no value here. Nothing is saved. Superusers only.
    */
   async function generate(
     params: HttpActionGenerateInput,

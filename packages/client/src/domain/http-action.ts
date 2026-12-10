@@ -51,9 +51,26 @@ export type HttpActionGenerateInput = z.infer<typeof HttpActionGenerateInput>;
 // directory, so a path anywhere else, or one that climbs out with a dot segment, isn't one a caller should write.
 const ACTION_FILE_PATH = /^collections\/data_actions\/(?:(?!\.\.?\/)[^/\\]+\/)*[^/\\]+\.yaml$/;
 
-/** An HTTP action file as Metabase writes it: its path in the synced repository and its text. */
+/**
+ * Whether an HTTP action can run on the instance: `needs-setup` while a secret or variable it uses
+ * has no value there, or its identity can't be signed; `broken` while its service is missing or its
+ * definition fails the checks. `reasons` says what, a sentence each.
+ */
+export const HttpActionStatus = z
+  .object({ status: z.enum(["ok", "needs-setup", "broken"]), reasons: z.array(z.string()) })
+  .strict();
+export type HttpActionStatus = z.infer<typeof HttpActionStatus>;
+
+/**
+ * An HTTP action file as Metabase writes it: its path in the synced repository and its text, and
+ * whether the action could run on the instance once imported.
+ */
 export const HttpActionFile = z
-  .object({ path: z.string().regex(ACTION_FILE_PATH), contents: z.string() })
+  .object({
+    path: z.string().regex(ACTION_FILE_PATH),
+    contents: z.string(),
+    status: HttpActionStatus,
+  })
   .strict();
 export type HttpActionFile = z.infer<typeof HttpActionFile>;
 

@@ -1320,7 +1320,7 @@ An HTTP action calls an outside service for a data app, through a service: a bui
 
 ### `mb http-action generate <file>`
 
-Rewrite an action file as Metabase writes it, from the root of the synced repository. Metabase reads the file as a pull would, checks it as a save does, and answers the text an export writes for it and its path, in the directory of its Data actions folder. The folder must be on the instance, so a new folder's file is imported first. The file is rewritten with that text at that path, and the given file is removed when Metabase names it differently; a file already at that path that holds another action is left alone, and the command fails. Metabase's key order and layout replace the file's own, and its comments go. A file written this way reads as unchanged once the repository is imported, so the next push leaves it alone and a later edit to it in git isn't a conflict. A key Metabase doesn't know, a file without an `entity_id`, and anything a save refuses fail with the server's message, and the file stays as it is. Nothing changes in Metabase until the repository is imported. Admins only.
+Rewrite an action file as Metabase writes it, from the root of the synced repository. Metabase reads the file as a pull would, checks it as a save does, and answers the text an export writes for it and its path, in the directory of its Data actions folder. The folder must be on the instance, so a new folder's file is imported first. The file is rewritten with that text at that path, and the given file is removed when Metabase names it differently; a file already at that path that holds another action is left alone, and the command fails. Metabase's key order and layout replace the file's own, and its comments go. A file written this way reads as unchanged once the repository is imported, so the next push leaves it alone and a later edit to it in git isn't a conflict. A key Metabase doesn't know, a file without an `entity_id`, and anything a save refuses fail with the server's message, and the file stays as it is. A file written is followed by whether the action could run on the instance once imported: it needs setup while a secret or variable it uses has no value there, each named. Nothing changes in Metabase until the repository is imported. Admins only.
 
 ```sh
 mb http-action generate collections/data_actions/discounts/request_discount.yaml
@@ -1365,13 +1365,15 @@ mb http-service values 912P1K0v8o8pu4tx42FtX --json
 
 ### `mb http-service set-value <service>`
 
-Set a secret (`--secret <name>`) or a variable (`--variable <name>`) of a service to the value piped on stdin, without one line end at its end. The value is read from stdin only, so that it never lands in shell history or a process list: a terminal on stdin, a value given as an argument or with `--value`, and an empty value are refused. A secret is sent only to its allowed origins: those given with `--allowed-host`, else its own, else those its service's file lists for it; with none, the command fails. To change a secret's origins, set it again with `--allowed-host`: Metabase takes new origins only with the value. A stored secret or variable is updated, and any other name a placeholder can refer to (a letter, then letters, digits and underscores) is created, so a value can be set before the action that uses it is imported; a name that nothing in the service uses yet is set with a warning that lists the names it has. It prints what it set, never the value.
+Set a secret (`--secret <name>`) or a variable (`--variable <name>`) of a service to the value piped on stdin, without one line end at its end, or, with `--from-env <NAME>`, to the value of the environment variable `NAME`, as is, such as one `node --env-file=.env.local` loads from a file. The value is read from stdin or the environment only, so that it never lands in shell history or a process list: a terminal on stdin, a value given as an argument or with `--value`, a variable that isn't set, an empty value, and a `DATA_APP_PUBLIC_` variable, which a data app's build puts in the code every viewer downloads, are refused. A secret or variable that already has a value is replaced only with `--overwrite`. A secret is sent only to its allowed origins: those given with `--allowed-host`, else its own, else those its service's file lists for it; with none, the command fails. To change a secret's origins, set it again with `--allowed-host` and `--overwrite`: Metabase takes new origins only with the value. A stored secret or variable is updated, and any other name a placeholder can refer to (a letter, then letters, digits and underscores) is created, so a value can be set before the action that uses it is imported; a name that nothing in the service uses yet is set with a warning that lists the names it has. It prints what it set, never the value.
 
 ```sh
 mb http-service set-value Linear --secret linear_api_key < key.txt
 printf '%s' "$SLACK_BOT_TOKEN" | mb http-service set-value Slack --secret slack_bot_token
 echo https://crm.example.com | mb http-service set-value CRM --variable crm_base_url
 mb http-service set-value CRM --secret crm_api_token --allowed-host https://crm.example.com,https://eu.crm.example.com < token.txt
+node --env-file=.env.local "$(command -v mb)" http-service set-value GitHub --secret token --from-env GITHUB_SERVICE_TOKEN
+mb http-service set-value Linear --secret linear_api_key --overwrite < new-key.txt
 ```
 
 | Flag                       | Description                                                                               |
@@ -1379,6 +1381,8 @@ mb http-service set-value CRM --secret crm_api_token --allowed-host https://crm.
 | `--secret <name>`          | The secret to set.                                                                        |
 | `--variable <name>`        | The variable to set.                                                                      |
 | `--allowed-host <origins>` | The origins the secret may be sent to, comma separated, such as `https://api.linear.app`. |
+| `--from-env <NAME>`        | The environment variable that holds the value, read in place of stdin.                    |
+| `--overwrite`              | Replace a value the secret or variable already has.                                       |
 
 ### `mb http-service rename-value <service>`
 

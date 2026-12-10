@@ -955,13 +955,14 @@ describe("the http-action skill", () => {
     const values = references.find(({ path }) => path === "references/values.md")?.content;
 
     expect(body).toContain(
-      "To change a value (`set-value` again, `rename-value`, `unset-value`, `delete-value`) or delete a service, follow `references/values.md`.",
+      "To change a value (`set-value --overwrite`, `rename-value`, `unset-value`, `delete-value`) or delete a service, follow `references/values.md` (_Change a value_).",
     );
     expect(body).not.toContain("a service can't be deleted while actions use it");
     for (const text of [
       "first delete its actions or point them at another service, then delete its file and import",
       "The import deletes the service even while actions use it, which then break, and each instance deletes its secrets and variables with their values",
       "ask the user before each change, and never print a value back",
+      "run `set-value` again with `--overwrite`",
       "New origins for a secret go with `--allowed-host <origin>[,<origin>...]`, and Metabase takes them only with its value",
       "`set-value` also creates a name that nothing uses yet",
       "mb http-service rename-value <service> --secret <name> --to <new name>",
@@ -972,20 +973,43 @@ describe("the http-action skill", () => {
     }
   });
 
-  it("has the user choose how each value not set is entered, and pipes a value typed in the chat on stdin", () => {
-    const { body } = content();
+  it("has the user choose how each value not set is entered: in .env.local, in Data Studio or in the chat", () => {
+    const { body, references } = content();
+    const values = references.find(({ path }) => path === "references/values.md")?.content;
 
+    expect(body).toContain(
+      "as `references/values.md` says (_Enter a value_, _Check before going on_)",
+    );
     for (const text of [
       "mb http-service values <service> --profile <name>",
       "ask the user how they want to enter it",
+      "git check-ignore -q .env.local",
+      "use exactly the name the user gives",
+      "never one that starts with `DATA_APP_PUBLIC_`",
+      "never open, read, print or source it",
+      'node --env-file=.env.local "$(command -v mb)" http-service set-value <service> --secret <name> --from-env <NAME> --profile <name>',
+      "Open its `url` in the browser",
       "first say plainly that this isn't secure: the value stays in this conversation and its logs",
       "printf '%s' '<value>' | mb http-service set-value <service> --secret <name> --allowed-host <origin> --profile <name>",
-      "Open its `url` in the browser",
       "Never invent a value, never set one the user didn't give for it",
     ]) {
-      expect(body).toContain(text);
+      expect(values).toContain(text);
     }
-    expect(body).not.toContain("never ask for a secret in the chat");
+    expect(`${body}\n${values}`).not.toContain("never ask for a secret in the chat");
+  });
+
+  it("has every value checked as set before the work goes on, from what generate prints and never from a value", () => {
+    const { body, references } = content();
+    const values = references.find(({ path }) => path === "references/values.md")?.content;
+
+    expect(body).toContain("It ends by saying whether the action could run on the instance");
+    for (const text of [
+      "Whichever way the values were entered, and however many services the work uses, check that every one is set before going on",
+      "ends with `It can run on this instance.`",
+      "a new service that no action calls yet",
+    ]) {
+      expect(values).toContain(text);
+    }
   });
 
   it("keeps the import messages in a reference that the body points to", () => {

@@ -39,7 +39,7 @@ const SERVER_MAJOR = Math.max(KNOWN_RANGE.max + 1, 67);
 const NEWER_NOTICE = `Metabase v0.${SERVER_MAJOR}.0 is newer than this CLI supports (up to v${KNOWN_RANGE.max}); commands run as if it were v${KNOWN_RANGE.max + 1}. Run \`mb upgrade\` for a newer CLI.\n`;
 
 const VALUE_ON_STDIN =
-  "the value is read from stdin only, so that it never lands in shell history or a process list: pipe it in";
+  "the value is read from stdin or from the environment variable --from-env names, so that it never lands in shell history or a process list: pipe it in, or give --from-env <NAME>";
 
 const LINEAR_ID = "912P1K0v8o8pu4tx42FtX";
 
@@ -175,6 +175,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   setStdin(originalStdin);
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   home.cleanup();
@@ -318,11 +319,11 @@ describe("http-service set-value --secret", () => {
   it("keeps a secret's own origins over those its service lists", async () => {
     const stored = { ...SET_SECRET, allowed_hosts: ["https://linear.internal.example.com"] };
 
-    const result = await run(["Linear", "--secret", "linear_api_key"], piped("lin_api_y"), [
-      jsonResponse([LINEAR]),
-      jsonResponse([stored]),
-      jsonResponse(stored),
-    ]);
+    const result = await run(
+      ["Linear", "--secret", "linear_api_key", "--overwrite"],
+      piped("lin_api_y"),
+      [jsonResponse([LINEAR]), jsonResponse([stored]), jsonResponse(stored)],
+    );
 
     expect(result.sent).toEqual([
       { value: "lin_api_y", allowed_hosts: ["https://linear.internal.example.com"] },
@@ -333,7 +334,7 @@ describe("http-service set-value --secret", () => {
     const given = ["https://a.example.com", "https://b.example.com:8443"];
 
     const result = await run(
-      ["Linear", "--secret", "linear_api_key", "--allowed-host", given.join(",")],
+      ["Linear", "--secret", "linear_api_key", "--allowed-host", given.join(","), "--overwrite"],
       piped("lin_api_x\n"),
       [
         jsonResponse([LINEAR]),
@@ -560,5 +561,112 @@ describe("http-service set-value, what it sets", () => {
     );
     expect(result.exitCode).toBe(2);
     expect(result.requests).toEqual([`GET ${SERVICES_URL}`]);
+  });
+});
+
+describe("http-service set-value --from-env", () => {
+  it("sets the value of the environment variable it names, without reading stdin", async () => {
+    vi.stubEnv("LINEAR_SERVICE_TOKEN", "lin_api_env");
+
+    const result = await run(
+      ["Linear", "--secret", "linear_api_key", "--from-env", "LINEAR_SERVICE_TOKEN"],
+      terminal(),
+      [jsonResponse([LINEAR]), jsonResponse([UNSET_SECRET]), jsonResponse(SET_SECRET)],
+    );
+
+    expect(result).toEqual({
+      stdout: "Set the secret linear_api_key of Linear, sent only to https://api.linear.app.\n",
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      requests: [
+        `GET ${SERVICES_URL}`,
+        `GET ${SERVICES_URL}/3/secret`,
+        `PUT ${SERVICES_URL}/3/secret/11`,
+      ],
+      sent: [{ value: "lin_api_env", allowed_hosts: ["https://api.linear.app"] }],
+    });
+  });
+
+  it.each([
+    [undefined, "the environment variable LINEAR_SERVICE_TOKEN isn't set"],
+    [" \n", "the environment variable LINEAR_SERVICE_TOKEN is blank"],
+  ])(
+    "refuses a variable whose value is %j, naming it, without calling Metabase",
+    async (value, message) => {
+      vi.stubEnv("LINEAR_SERVICE_TOKEN", value);
+
+      const result = await run(
+        ["Linear", "--secret", "linear_api_key", "--from-env", "LINEAR_SERVICE_TOKEN"],
+        piped("lin_api_x\n"),
+      );
+
+      expect(result).toEqual({
+        stdout: "",
+        stderr: `${message}\n`,
+        exitCode: 2,
+        requests: [],
+        sent: [],
+      });
+    },
+  );
+
+  it("refuses a DATA_APP_PUBLIC_ variable, whose value a data app's build hands to every viewer", async () => {
+    vi.stubEnv("DATA_APP_PUBLIC_LINEAR_TOKEN", "lin_api_env");
+
+    const result = await run(
+      ["Linear", "--secret", "linear_api_key", "--from-env", "DATA_APP_PUBLIC_LINEAR_TOKEN"],
+      terminal(),
+    );
+
+    expect(result).toEqual({
+      stdout: "",
+      stderr:
+        "--from-env DATA_APP_PUBLIC_LINEAR_TOKEN: a data app's build puts each DATA_APP_PUBLIC_ variable in the code every viewer downloads, so keep the value in a variable without that prefix\n",
+      exitCode: 2,
+      requests: [],
+      sent: [],
+    });
+  });
+});
+
+describe("http-service set-value, a value already set", () => {
+  it.each([
+    ["secret", "linear_api_key", "secret", SET_SECRET],
+    ["variable", "linear_api_url", "variable", SET_VARIABLE],
+  ])(
+    "refuses to replace the %s's value without --overwrite, and sends nothing",
+    async (kind, name, segment, stored) => {
+      const result = await run(["Linear", `--${kind}`, name], piped("new_value\n"), [
+        jsonResponse([LINEAR]),
+        jsonResponse([stored]),
+      ]);
+
+      expect(result).toEqual({
+        stdout: "",
+        stderr: `${NEWER_NOTICE}the ${kind} ${name} of Linear already has a value: give --overwrite to replace it\n`,
+        exitCode: 2,
+        requests: [`GET ${SERVICES_URL}`, `GET ${SERVICES_URL}/3/${segment}`],
+        sent: [],
+      });
+    },
+  );
+
+  it("replaces a variable's value with --overwrite", async () => {
+    const result = await run(
+      ["Linear", "--variable", "linear_api_url", "--overwrite"],
+      piped("https://linear.example.org\n"),
+      [
+        jsonResponse([LINEAR]),
+        jsonResponse([SET_VARIABLE]),
+        jsonResponse({ ...SET_VARIABLE, value: "https://linear.example.org" }),
+      ],
+    );
+
+    expect(result.requests).toEqual([
+      `GET ${SERVICES_URL}`,
+      `GET ${SERVICES_URL}/3/variable`,
+      `PUT ${SERVICES_URL}/3/variable/21`,
+    ]);
+    expect(result.sent).toEqual([{ value: "https://linear.example.org" }]);
   });
 });

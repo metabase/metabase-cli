@@ -326,6 +326,7 @@ export {
   HttpActionFile,
   HttpActionGenerateInput,
   HttpActionParameterValues,
+  HttpActionStatus,
   HttpActionTestError,
   HttpActionTestInput,
   HttpActionTestRequest,

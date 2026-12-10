@@ -272,7 +272,7 @@ export function loadDataAppActions(
 interface HttpActionFileReplacement {
   root: string;
   source: string;
-  file: HttpActionFile;
+  file: Pick<HttpActionFile, "path" | "contents">;
 }
 
 const ActionFileEntityId = z.object({ entity_id: z.string() }).loose();
