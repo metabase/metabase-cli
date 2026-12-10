@@ -55,4 +55,4 @@ A table whose rows carry their own decisions, under a KPI strip and two charts. 
 - A decision runs an action and the row leaves the queue or changes status; nothing changes only in local state.
 - The table shows 10 rows a page with its count; rows that share a name say what tells them apart.
 - The facts that decide a row are in the row: a request to reorder shows how short the store is, not only what it asked for.
-- At 390px the table scrolls inside its card, and nothing overflows the page.
+- At 390px each row of the `ActionTable` stacks, with its decisions full width under it, and nothing overflows the page.

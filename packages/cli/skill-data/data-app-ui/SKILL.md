@@ -101,7 +101,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 - The root element gets `minHeight: "100vh"` (plus `boxSizing: "border-box"` with padding) and the page background; never `height`. Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
 - SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Take `width` from `ChartFrame` in `src/ui.tsx`, which measures its column, never a fixed pixel width: `<ChartFrame height={320}>{(width) => <StaticQuestion card={card} width={width} height={320} />}</ChartFrame>`. A KPI needs little height: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`.
-- Lay panels side by side in `PanelGrid`, which stacks them on a phone. Any grid or flex row of your own gives its children `min-width: 0`, and a table drawn from rows goes in `ScrollArea`, so wide content scrolls inside its panel, never the page.
+- Lay panels side by side in `PanelGrid`, which stacks them on a phone. Any grid or flex row of your own gives its children `min-width: 0`, and a table of rows is an `ActionTable`, whose rows stack on a phone with their decisions in reach. A table of your own goes in `ScrollArea`, so wide content scrolls inside its panel, never the page.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
 ## Theme

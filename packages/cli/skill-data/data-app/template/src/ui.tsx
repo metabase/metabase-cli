@@ -784,7 +784,9 @@ interface ActionTableProps<T> {
 type RowKey = string | number;
 
 // A table of rows from `useMetabaseQuery` with the decisions in each row: the body of a desk, the
-// exceptions under a monitor's charts. It pages its rows and scrolls inside itself on a phone.
+// exceptions under a monitor's charts. It pages its rows, and where it's narrower than its columns
+// (a phone, a side panel) each row stacks: the first column as its title, the others as labelled
+// lines, its decisions full width.
 export function ActionTable<T>({
   label,
   columns,
@@ -865,13 +867,18 @@ export function ActionTable<T>({
                     />
                   </td>
                 )}
-                {columns.map((column) => (
-                  <td key={column.header} data-numeric={column.numeric === true}>
+                {columns.map((column, index) => (
+                  <td
+                    key={column.header}
+                    data-numeric={column.numeric === true}
+                    data-label={column.header}
+                    data-primary={index === 0}
+                  >
                     {column.cell(row)}
                   </td>
                 ))}
                 {hasRowControls && (
-                  <td>
+                  <td className={styles.actionsCell}>
                     <div className={styles.rowActions}>
                       {actions?.(row)}
                       {onOpen && <Button onClick={() => onOpen(row)}>{openLabel}</Button>}

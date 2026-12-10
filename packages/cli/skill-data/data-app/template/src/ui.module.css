@@ -843,6 +843,7 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  container: action-table / inline-size;
 }
 
 .table {
@@ -953,12 +954,93 @@
   opacity: 0.5;
 }
 
+/* Narrower than its columns, a row stacks: its first column as the title, the other columns two to
+   a line with their labels above them, its decisions full width under them. */
+@container action-table (max-width: 560px) {
+  .table thead {
+    display: none;
+  }
+
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px 12px;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--app-border);
+  }
+
+  .table td {
+    display: flex;
+    flex: 1 1 calc(50% - 12px);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .table td[data-numeric="true"] {
+    text-align: left;
+  }
+
+  .table td::before {
+    content: attr(data-label);
+    color: var(--app-text-secondary);
+    font-size: 12px;
+  }
+
+  /* The whole line beside the checkbox, so the next column starts a line of its own. */
+  .table td[data-primary="true"] {
+    display: block;
+    flex: 1 1 calc(100% - 48px);
+    font-weight: 600;
+  }
+
+  .table .selectCell {
+    flex: none;
+    width: auto;
+  }
+
+  .table :is(td[data-primary="true"], .selectCell, .actionsCell)::before {
+    content: none;
+  }
+
+  .table .actionsCell {
+    flex-basis: 100%;
+    flex-direction: row;
+    padding-top: 6px;
+  }
+
+  .table td .inlineBar {
+    justify-content: flex-start;
+  }
+
+  .actionsCell .rowActions {
+    flex: 1;
+  }
+
+  .actionsCell .rowActions > * {
+    flex: 1;
+  }
+}
+
 .inlineBar {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
   width: 100%;
+}
+
+.inlineBarValue {
+  white-space: nowrap;
 }
 
 .inlineBarTrack {
