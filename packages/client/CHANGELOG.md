@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.10.0
+
+- `Transform` carries `requestable_indexes`, a `TransformRequestableIndexes`: the kinds of index its output table can have, keyed by kind, each a `TransformIndexMethod` with its `lifecycle` and the `TransformIndexMethodField`s a request fills in. Only `transform.get` on a server with `transformIndexes` reports it, so it is absent from every other answer; `null` means the server offers no kind of index for the target: its driver builds none, the target database is gone, or the driver failed to say.
+
 ## 0.9.0
 
 - `gitSyncSettingNames`, from Metabase 67, says a server names its git-sync settings `git-sync-*`. A server without it names them `remote-sync-*`, and a 66 patch release may carry either name. `SessionSettings` carries whether a remote is configured as `git-sync-enabled`, where it carried `remote-sync-enabled`. `session.settings`, `gitSync.branch`, `gitSync.trackedBranch`, `gitSync.remote`, and `gitSync.import` and `gitSync.export` given no branch read each setting under the name the server's answer carries, the `git-sync-*` one where both are present, and answer it under its `git-sync-*` name alone. A server with `gitSyncSettingNames` is read under the `git-sync-*` names only. `sessionPropertiesSchema(properties, features)` reads a schema of the session properties that way from a given server, and `readByProfile(schemaFor)` makes a reader for `transport.probe` that picks its schema by the features of the profile the answer describes.

@@ -540,9 +540,12 @@ export {
   TransformIndexColumn,
   TransformIndexCompact,
   TransformIndexDefinition,
+  TransformIndexMethod,
+  TransformIndexMethodField,
   TransformIndexRequest,
   TransformIndexRequestCompact,
   TransformIndexRequestStatus,
+  TransformRequestableIndexes,
 } from "./domain/transform-index";
 export {
   InspectorField,

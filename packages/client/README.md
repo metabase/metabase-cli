@@ -491,7 +491,7 @@ dependency graph's `DependencyFindingError`, the entity relationship diagram's `
 `ErdField`, the transform inspector's `TransformInspection` and `TransformLens`, a DAG run's
 `TransformDagRunResult` and `TransformDagTransform`, the Python runner's `PythonLibrary` and
 `PythonTestRunResult`, git-sync's
-`SyncExportPreflight`, a metadata copy's `MetadataSyncRequest`, `MetadataSyncAnswer`, `MetadataSyncApplied` and `MetadataSyncCounts`, a transform index's `TransformIndexDefinition` and `TransformIndexColumn`, and a transform test's `TransformTestTable`, `TransformTestColumn`, `TransformTestRow`, `TransformTestInput`, `TransformTestExpectation`, `TransformTestRunResult`, `TransformTestExpectationResult` and `TransformTestResultColumn`.
+`SyncExportPreflight`, a metadata copy's `MetadataSyncRequest`, `MetadataSyncAnswer`, `MetadataSyncApplied` and `MetadataSyncCounts`, a transform index's `TransformIndexDefinition` and `TransformIndexColumn`, a transform's `TransformRequestableIndexes`, `TransformIndexMethod` and `TransformIndexMethodField`, and a transform test's `TransformTestTable`, `TransformTestColumn`, `TransformTestRow`, `TransformTestInput`, `TransformTestExpectation`, `TransformTestRunResult`, `TransformTestExpectationResult` and `TransformTestResultColumn`.
 
 Request bodies (`<Resource>CreateInput`, `<Resource>UpdateInput`, and `MetricDefinition`, the expression
 over metric and measure leaves that `metric.query` and `metric.breakoutValues` run) and the domain vocabulary enums
