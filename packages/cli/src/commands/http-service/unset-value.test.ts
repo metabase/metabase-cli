@@ -51,6 +51,7 @@ const LINEAR = {
   request: { url: "{{variables.linear_api_url}}/graphql" },
   action_count: 2,
   status: "ok",
+  status_reasons: [],
   can_write: false,
 };
 
@@ -63,7 +64,6 @@ const CRM = {
   builtin: null,
   variables: null,
   request: { url: "{{variables.crm_base_url}}/api" },
-  can_write: true,
 };
 
 const SET_VARIABLE = {

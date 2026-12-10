@@ -63,6 +63,7 @@ const LINEAR = {
   response: { cache: { ttl_seconds: 300 } },
   action_count: 2,
   status: "needs-setup",
+  status_reasons: ["These secrets aren't set: linear_api_key."],
   can_write: false,
 };
 
@@ -79,7 +80,6 @@ const CRM = {
   request: { url: "https://crm.example.com" },
   response: null,
   action_count: 1,
-  can_write: true,
 };
 
 const UNSET_SECRET = {

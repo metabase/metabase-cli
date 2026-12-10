@@ -58,6 +58,10 @@ const LINEAR = {
   response: { cache: { ttl_seconds: 300 } },
   action_count: 2,
   status: "needs-setup",
+  status_reasons: [
+    "These secrets aren't set: linear_api_key.",
+    "Sending the user's identity requires the JWT SSO secret, which isn't set.",
+  ],
   can_write: false,
 };
 
@@ -70,6 +74,7 @@ const SLACK = {
   secrets: null,
   variables: null,
   status: "ok",
+  status_reasons: [],
 };
 
 const STORED = {
@@ -214,7 +219,7 @@ async function run(
 }
 
 describe("http-service values", () => {
-  it("lists each secret and variable of the service, with its Data Studio page", async () => {
+  it("lists each secret and variable of the service, with its Data Studio page, and why the service needs setup", async () => {
     const result = await run(["Linear"], answers());
 
     expect(parseJson(result.stdout, HttpServiceValueListEnvelope, { source: "stdout" })).toEqual({
@@ -224,6 +229,11 @@ describe("http-service values", () => {
       total: 5,
       has_more: false,
       next_offset: null,
+      status: "needs-setup",
+      status_reasons: [
+        "These secrets aren't set: linear_api_key.",
+        "Sending the user's identity requires the JWT SSO secret, which isn't set.",
+      ],
     });
     expect(result.stderr).toBe(NEWER_NOTICE);
     expect(result.exitCode).toBe(0);
@@ -244,7 +254,7 @@ describe("http-service values", () => {
     expect(result.requests).toEqual(LINEAR_REQUESTS);
   });
 
-  it("prints a table of the values in the text format", async () => {
+  it("prints a table of the values, then why the service needs setup, in the text format", async () => {
     const result = await run(["3"], answers(), "text");
 
     expect(result.stdout).toBe(
@@ -262,10 +272,27 @@ describe("http-service values", () => {
         "├──────────┼──────────────────┼───────┼──────────────────────────┼────────────────────────┼──────────────────────────────────────────────────────────────────────────────┤",
         "│ variable │ linear_team      │ false │                          │                        │ http://mb.example.com/data-studio/services/3/variables/new?name=linear_team  │",
         "└──────────┴──────────────────┴───────┴──────────────────────────┴────────────────────────┴──────────────────────────────────────────────────────────────────────────────┘",
+        "Linear needs setup on this instance. These secrets aren't set: linear_api_key. Sending the user's identity requires the JWT SSO secret, which isn't set.",
         "",
       ].join("\n"),
     );
     expect(result.exitCode).toBe(0);
+  });
+
+  it("says a service that needs nothing more is set up, in the text format", async () => {
+    const result = await run(
+      ["Slack"],
+      [jsonResponse([LINEAR, SLACK]), jsonResponse([]), jsonResponse([])],
+      "text",
+    );
+
+    expect(result.stdout).toBe("(no results)\nSlack is set up on this instance.\n");
+    expect(result.exitCode).toBe(0);
+    expect(result.requests).toEqual([
+      `GET ${SERVICES_URL}`,
+      `GET ${SERVICES_URL}/5/secret`,
+      `GET ${SERVICES_URL}/5/variable`,
+    ]);
   });
 
   it("refuses a service no id, entity ID or name matches", async () => {

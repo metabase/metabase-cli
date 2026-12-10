@@ -119,12 +119,12 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 
 <!-- requires: dataAppHttpActions -->
 
-An **HTTP action** (Metabase 67 and later) calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions are defined in the instance, by an admin in Data Studio or as YAML files under `collections/data_actions/` in the synced repository, never in the app: there is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. An action runs only when the app lists it, and only for a viewer one of whose groups can read the action's folder in Data actions.
+An **HTTP action** (Metabase 67 and later) calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions and their custom services are defined only as files in the synced repository, which an import brings to the instance: actions as YAML files under `collections/data_actions/`, never in the app. There is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. A service's definition can't change on the instance, but its secrets and variables are set on the instance, in Data Studio. An action runs only when the app lists it, and only for a viewer one of whose groups can read the action's folder in Data actions.
 
 **Use one.**
 
 1. The action must exist on the dev instance first: its types come from the instance, never from a local YAML file. A missing action is data-engineering work, found through skill discovery. The app builder doesn't write action files.
-2. List its entity ID (the `entity_id` of its file under `collections/data_actions/` in the synced repository; if the user created it in Data Studio, ask them for it or export the repository) under `allowed_http_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
+2. List its entity ID (the `entity_id` of its file under `collections/data_actions/` in the synced repository) under `allowed_http_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
 
    ```yaml
    allowed_http_actions:
@@ -161,7 +161,7 @@ await execute({ text: "Order 42 shipped" }); // the action fixes the channel; th
 
 **When the action changes.** A change to an action's parameters or result takes two imports. First the action's file is committed and imported, so the instance has the new definition. Then run `mb data-app generate-schema <slug> --profile <name>` again, fix what the new types break, rebuild, and commit and import the app again. The app's bundle is built from the schema, so it sees the change only after that second import.
 
-**Read with a cache.** A read keeps its result when its service caches (Linear's does, Slack's doesn't): the action takes the service's TTL, and can only lower it (`cache: { ttl_seconds: 60 }`) or keep none (`cache: false`), in its YAML or in Data Studio. Its schema entry then has `cache: { ttlSeconds }`, and the app reads it with `useActionQuery` or `useActionInfiniteQuery`, imported from `/data-app` like `useAction`, so the read runs on render and keeps its result for the TTL. The types refuse an entry without `cache`, so a write can't run on render: a cache is refused on PUT, PATCH, DELETE, a GraphQL mutation, and a request that uses `{{request.id}}`.
+**Read with a cache.** A read keeps its result when its service caches (Linear's does, Slack's doesn't): the action takes the service's TTL, and can only lower it (`cache: { ttl_seconds: 60 }`) or keep none (`cache: false`), in its YAML. Its schema entry then has `cache: { ttlSeconds }`, and the app reads it with `useActionQuery` or `useActionInfiniteQuery`, imported from `/data-app` like `useAction`, so the read runs on render and keeps its result for the TTL. The types refuse an entry without `cache`, so a write can't run on render: a cache is refused on PUT, PATCH, DELETE, a GraphQL mutation, and a request that uses `{{request.id}}`.
 
 ```tsx
 import { useActionInfiniteQuery, useActionQuery } from "@metabase/embedding-sdk-react/data-app";

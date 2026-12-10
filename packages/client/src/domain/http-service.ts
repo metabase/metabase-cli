@@ -26,8 +26,9 @@ const HttpServiceRequest = z.object({ url: z.string() }).loose();
 /**
  * A service that HTTP actions call: the setup they share, and the details of some of the secrets and
  * variables it and its actions use. `builtin` is the key of a service Metabase ships, `null` for a
- * custom one. `status` is `needs-setup` while a secret or variable that it or its actions use has no
- * value and no default.
+ * custom one, which only an import of the synced repository writes. `status` is `needs-setup` while
+ * a secret or variable that it or its actions use has no value and no default, or while it sends the
+ * user's identity and the instance can't sign it; `status_reasons` says why, in that order.
  */
 export const HttpService = z
   .object({
@@ -41,6 +42,7 @@ export const HttpService = z
     request: HttpServiceRequest,
     action_count: z.number().int(),
     status: z.enum(["ok", "needs-setup"]),
+    status_reasons: z.array(z.string()),
     can_write: z.boolean(),
   })
   .loose();
@@ -53,6 +55,7 @@ export const HttpServiceCompact = HttpService.pick({
   description: true,
   builtin: true,
   status: true,
+  status_reasons: true,
   action_count: true,
 }).strip();
 export type HttpServiceCompact = z.infer<typeof HttpServiceCompact>;

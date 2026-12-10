@@ -57,6 +57,7 @@ const LINEAR = {
   request: { url: "{{variables.linear_api_url}}/graphql" },
   action_count: 2,
   status: "needs-setup",
+  status_reasons: ["These secrets aren't set: linear_api_key."],
   can_write: false,
 };
 

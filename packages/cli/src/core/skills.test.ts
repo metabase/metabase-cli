@@ -817,6 +817,20 @@ describe("the data-app-actions skill's HTTP actions section", () => {
     );
   });
 
+  it("has HTTP actions come only from files in the synced repository, Data Studio setting their values", () => {
+    expect(body()).toContain(
+      "HTTP actions and their custom services are defined only as files in the synced repository, which an import brings to the instance",
+    );
+    expect(body()).toContain("its secrets and variables are set on the instance, in Data Studio");
+    for (const text of [
+      "in Data Studio or as YAML",
+      "if the user created it in Data Studio",
+      "in its YAML or in Data Studio",
+    ]) {
+      expect(body()).not.toContain(text);
+    }
+  });
+
   it("caches a read only as its service does, which the action can only lower or turn off", () => {
     expect(body()).toContain(
       "A read keeps its result when its service caches (Linear's does, Slack's doesn't): the action takes the service's TTL, and can only lower it (`cache: { ttl_seconds: 60 }`) or keep none (`cache: false`)",
@@ -858,6 +872,12 @@ describe("the http-action skill", () => {
     );
     expect(actionRequest).toContain("`timeout_ms` (1 to 30000) replaces the service's.");
     expect(actionRequest).not.toContain("sign_identity");
+  });
+
+  it("has the user set up JWT SSO when a service that sends the identity needs it, as no value fixes it", () => {
+    expect(content().body).toContain(
+      "or while the service sends the user's identity and the instance can't sign it. That last is no value to enter: tell the user to set up JWT SSO in the admin settings.",
+    );
   });
 
   it("has the agent put -- before an entity ID that starts with -, which a command reads as a flag", () => {
@@ -973,6 +993,7 @@ describe("the http-action skill", () => {
       "To change a value (`set-value --overwrite`, `rename-value`, `unset-value`, `delete-value`) or delete a service, follow `references/values.md` (_Change a value_).",
     );
     expect(body).not.toContain("a service can't be deleted while actions use it");
+    expect(values).not.toContain("Only Data Studio and the API refuse while actions use it");
     for (const text of [
       "first delete its actions or point them at another service, then delete its file and import",
       "The import deletes the service even while actions use it, which then break, and each instance deletes its secrets and variables with their values",

@@ -66,7 +66,7 @@ serdes/meta:
 
 ## Services
 
-`mb http-service list` lists the services on the instance with their entity IDs and `status` (`needs-setup` while a value they use isn't set). A service's secrets and variables are set on each instance, never in a file, and its actions share them. Every `{{secrets.<name>}}` and `{{variables.<name>}}` in the service or its actions names one of the service's: a name used for the first time is a new one, not set. A secret is sent only to the origins allowed for it.
+`mb http-service list` lists the services on the instance with their entity IDs, `status` and `status_reasons`: `needs-setup` while a value they use isn't set, or while the service sends the user's identity and the instance can't sign it. That last is no value to enter: tell the user to set up JWT SSO in the admin settings. A service's secrets and variables are set on each instance, never in a file, and its actions share them. Every `{{secrets.<name>}}` and `{{variables.<name>}}` in the service or its actions names one of the service's: a name used for the first time is a new one, not set. A secret is sent only to the origins allowed for it.
 
 ### The built-in services
 

@@ -41,6 +41,10 @@ const LINEAR = {
   response: { cache: { ttl_seconds: 300 } },
   action_count: 2,
   status: "needs-setup",
+  status_reasons: [
+    "These secrets aren't set: linear_api_key.",
+    "Sending the user's identity requires the JWT SSO secret, which isn't set.",
+  ],
   can_write: false,
 };
 
@@ -57,7 +61,7 @@ const CRM = {
   response: null,
   action_count: 0,
   status: "ok",
-  can_write: true,
+  status_reasons: [],
 };
 
 let home: TempConfigHome;
@@ -104,7 +108,7 @@ async function stdoutOf(format: "text" | "json"): Promise<string> {
 }
 
 describe("http-service list", () => {
-  it("lists each service with whether Metabase ships it, its status and how many actions call it", async () => {
+  it("lists each service with whether Metabase ships it, its status, why it needs setup and how many actions call it", async () => {
     const stdout = await stdoutOf("json");
 
     expect(parseJson(stdout, HttpServiceListEnvelope, { source: "stdout" })).toEqual({
@@ -116,6 +120,7 @@ describe("http-service list", () => {
           description: null,
           builtin: null,
           status: "ok",
+          status_reasons: [],
           action_count: 0,
         },
         {
@@ -125,6 +130,10 @@ describe("http-service list", () => {
           description: "Linear's GraphQL API, called with a personal API key",
           builtin: "linear",
           status: "needs-setup",
+          status_reasons: [
+            "These secrets aren't set: linear_api_key.",
+            "Sending the user's identity requires the JWT SSO secret, which isn't set.",
+          ],
           action_count: 2,
         },
       ],
@@ -136,16 +145,16 @@ describe("http-service list", () => {
     });
   });
 
-  it("names a service Metabase ships built-in in the text format, and any other custom", async () => {
+  it("prints whether Metabase ships each service, and why one needs setup after its status, in the text format", async () => {
     expect(await stdoutOf("text")).toBe(
       [
-        "┌────┬───────────────────────┬────────┬──────────┬─────────────┬─────────┐",
-        "│ ID │ Entity ID             │ Name   │ Type     │ Status      │ Actions │",
-        "├────┼───────────────────────┼────────┼──────────┼─────────────┼─────────┤",
-        "│ 4  │ cRmSeRvIcE0ExAmPlE0x1 │ CRM    │ Custom   │ ok          │ 0       │",
-        "├────┼───────────────────────┼────────┼──────────┼─────────────┼─────────┤",
-        "│ 3  │ 912P1K0v8o8pu4tx42FtX │ Linear │ Built-in │ needs-setup │ 2       │",
-        "└────┴───────────────────────┴────────┴──────────┴─────────────┴─────────┘",
+        "┌────┬───────────────────────┬────────┬──────────┬─────────────┬─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┬─────────┐",
+        "│ ID │ Entity ID             │ Name   │ Type     │ Status      │ Reasons                                                                                                             │ Actions │",
+        "├────┼───────────────────────┼────────┼──────────┼─────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼─────────┤",
+        "│ 4  │ cRmSeRvIcE0ExAmPlE0x1 │ CRM    │ Custom   │ ok          │                                                                                                                     │ 0       │",
+        "├────┼───────────────────────┼────────┼──────────┼─────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼─────────┤",
+        "│ 3  │ 912P1K0v8o8pu4tx42FtX │ Linear │ Built-in │ needs-setup │ These secrets aren't set: linear_api_key. Sending the user's identity requires the JWT SSO secret, which isn't set. │ 2       │",
+        "└────┴───────────────────────┴────────┴──────────┴─────────────┴─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┴─────────┘",
         "",
       ].join("\n"),
     );

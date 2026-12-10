@@ -80,11 +80,11 @@ const LINEAR = {
   },
   response: { cache: { ttl_seconds: 300 } },
   creator_id: null,
-  creator: null,
   created_at: "2026-12-01T10:00:00Z",
   updated_at: "2026-12-01T10:00:00Z",
   action_count: 2,
   status: "needs-setup",
+  status_reasons: ["These secrets aren't set: linear_api_key."],
   can_write: false,
 };
 

@@ -51,6 +51,7 @@ const LINEAR = {
   request: { url: "{{variables.linear_api_url}}/graphql" },
   action_count: 2,
   status: "ok",
+  status_reasons: [],
   can_write: false,
 };
 

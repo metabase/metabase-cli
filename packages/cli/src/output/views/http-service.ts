@@ -16,6 +16,11 @@ export const httpServiceView: ResourceView<HttpService> = {
       value: (service) => (service.builtin === null ? "Custom" : "Built-in"),
     },
     { key: "status", label: "Status" },
+    {
+      key: "status_reasons",
+      label: "Reasons",
+      value: (service) => service.status_reasons.join(" "),
+    },
     { key: "action_count", label: "Actions" },
   ],
 };
