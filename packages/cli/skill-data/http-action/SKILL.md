@@ -105,7 +105,7 @@ serdes/meta:
   - model: HttpService
 ```
 
-- `entity_id` comes from `mb nano-id`; `name` is unique on the instance, ignoring case. No `icon`.
+- `entity_id` comes from `mb nano-id`; `name` is unique on the instance, ignoring case.
 - `secrets` lists each secret the service and its actions use: `name`, a `description` saying where the user gets it, and `allowed_hosts`, the origins (`scheme://host[:port]`) it may be sent to, that of `request.url`. `variables` gives each variable a `description` and maybe a `default`. The lists only add details.
 - `request.url` is the root each action's `path` follows: scheme and host literal or from `{{variables.*}}`, no query or fragment. `headers` holds what every call sends; `timeout_ms` and `sign_identity` (_The action_) apply to actions that don't set their own. No `{{params.*}}`: parameters belong to actions.
 - `response` holds the defaults of its actions (_The response_). `cache: {ttl_seconds}` (1 to 3600) lets them keep a result: without it, none can. A service that caches can't use `{{request.id}}`.

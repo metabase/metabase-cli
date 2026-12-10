@@ -63,7 +63,6 @@ const LINEAR = {
   entity_id: "912P1K0v8o8pu4tx42FtX",
   name: "Linear",
   description: "Linear's GraphQL API, called with a personal API key",
-  icon: "linear",
   builtin: "linear",
   secrets: [
     {

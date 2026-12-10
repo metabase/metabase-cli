@@ -35,7 +35,6 @@ export const HttpService = z
     entity_id: z.string(),
     name: z.string(),
     description: z.string().nullable(),
-    icon: z.string().nullable(),
     builtin: z.string().nullable(),
     secrets: z.array(HttpServiceSecretDetails).nullable(),
     variables: z.array(HttpServiceVariableDetails).nullable(),
