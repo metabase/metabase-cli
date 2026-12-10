@@ -7,6 +7,7 @@ import {
   captureFetch,
   jsonResponse,
   TEST_USER_AGENT,
+  thrownBy,
   type FetchCapture,
   type FetchScript,
 } from "../testing/fetch-capture";
@@ -194,6 +195,28 @@ describe("oauth HTTP boundary", () => {
       authorization_endpoint: "http://localhost:3000/oauth/authorize",
       token_endpoint: "http://localhost:3000/oauth/token",
     });
+  });
+
+  it("keeps the tokens of a response that is not valid JSON out of the error", async () => {
+    installFetch([
+      new Response('{"expires_in":3600,"access_token":secret-access-token}', {
+        headers: { "content-type": "application/json" },
+      }),
+    ]);
+
+    const error = await thrownBy(() =>
+      exchangeCode({
+        tokenEndpoint: TOKEN_ENDPOINT,
+        code: "the-code",
+        redirectUri: "http://127.0.0.1:5000/callback",
+        clientId: "client-1",
+        codeVerifier: "verifier-1",
+        userAgent: TEST_USER_AGENT,
+      }),
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("OAuth token exchange: invalid JSON response");
   });
 
   it("exchanges an authorization code for tokens with a form-encoded body", async () => {

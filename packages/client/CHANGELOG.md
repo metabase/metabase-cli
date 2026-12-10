@@ -2,7 +2,7 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.10.0
+## 0.12.0
 
 - The `ConfigError` that `discoverLoginMetadata` and `discoverMetadata` throw for a server without OAuth login (`OAUTH_UNSUPPORTED_MESSAGE`) names Metabase v62.3.3 as the release it needs: the first whose discovery advertises the full-access scope. `OAUTH_MINIMUM_RELEASE` on `@metabase/client/http/oauth` is that release, `"v62.3.3"`.
 - `featureImplies(feature, other)` on `@metabase/client/version/features` says whether every supported server that holds `feature` also holds `other`: the majors its rule spans lie within the other's, and it needs the other's token feature, if the other needs one. Two features that imply each other hold on the same servers.
@@ -11,6 +11,21 @@ Notable changes to `@metabase/client`.
 - `dependencyTransformErrorSources` on `@metabase/client/version/features` holds on a server whose query analysis traces an error back to a transform, so a transform can be a source in `dependency.breakingPages` and `dependency.broken`. It needs Metabase 63 and the `dependencies` token feature.
 - `timelineExtendedIcons` on `@metabase/client/version/features` holds on a server whose timelines and timeline events take the icons `mail_at`, `info`, `note` and `event`. It needs Metabase 64.
 - `TableListFilter` on `@metabase/client/domain/table` names the `table.list` filters an older server drops unread, and `TABLE_LIST_FILTER_FEATURES` gives the feature each one needs. `table.list` refuses a filter set to `true` on a server without that feature; a `false` one needs none.
+
+## 0.11.0
+
+- Breaking: `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` speak format version 2 of the metadata copy, and the `metadataSync` feature holds from Metabase 67. Metabase 66 has the routes in version 1, which the client does not read: `metadataSync.request` refuses it before the request, with a `CapabilityError`. `metadataSync.apply` sends the answer, and Metabase 66 refuses it with a 422, which arrives as an `HttpError`.
+- `MetadataSyncRequestInput` is `database_id` alone, without `after`. `MetadataSyncRequest` carries `receiver_database_id`, `format_versions` and, in place of `after`, `known`, which describes what the receiver has. `MetadataSyncAnswer` is `text` alone, the JSON text of the sender's answer, which `metadataSync.apply` sends on as it came, so an integer above 2^53 in a field value is not rounded. A caller passes what `metadataSync.changes` answers to `metadataSync.apply` as before. `MetadataSyncApplied` carries `more` and `progress` in place of `next`.
+- A caller repeats `request`, `changes` and `apply` while `apply` answers `more`. After a lost response of `apply`, the caller sends a new `request`, not the same answer again. `more` without `progress` means that the answer had nothing new for the Database, and the caller stops with an error, except in two cases: after a lost response of an earlier `apply`, which can still be running, and while another copy into the same Database runs. Until that `apply` or that copy ends, an answer can lack `progress`, or fail with a 422 `metadata-sync-apply-failed`, although the copy can go on, and the caller sends a new `request`. No answer says when that `apply` or that copy ends, and a write can fail with the same 422 each time, so the caller sets a limit, such as a number of rounds or a time, and stops with an error when it is reached. A loop on `next` stops after the first answer, with no error.
+- `metadataSync.apply` refuses a `response` whose text is not one JSON answer of `metadataSync.changes` with a `ConfigError`, before the request. It is never sent again after a network failure or a timeout, also with `idempotent: true`.
+- Breaking for a host that implements `Transport`: it has a new required method, `requestJsonText(schema, path, opts)`, which answers the body as the text it arrived in once the schema accepts it. `requestParsed` can get a body that is a `JsonText`, new in `@metabase/client/json`, as `metadataSync.apply` sends one, and must send its `text` unchanged.
+- The receiving Database may have Tables, and a copy owns all of them. `metadataSync.apply` updates in place each Table that the sender sends, and retires each Table that the sender does not send, also one that no sender ever had. On a published Table, the columns a user can set keep the receiver's settings. A Field that was hidden as `sensitive` on the receiver stays hidden.
+- `MetadataSyncCounts` has `tables_updated`, `tables_unchanged`, `tables_retired`, `fields_updated`, `fields_retired`, `link_tables_updated`, `link_tables_cleared`, `fks_changed`, `stats_tables_updated`, `stats_tables_cleared` and `field_values_updated`, and has neither `tables_existing`, `fks_set` nor `row_counts_set`.
+- The `ConfigError` for a response that is not valid JSON gives the length of the response, and quotes none of it. The one for an OAuth response quotes none of it either.
+
+## 0.10.0
+
+- `Transform` carries `requestable_indexes`, a `TransformRequestableIndexes`: the kinds of index its output table can have, keyed by kind, each a `TransformIndexMethod` with its `lifecycle` and the `TransformIndexMethodField`s a request fills in. Only `transform.get` on a server with `transformIndexes` reports it, so it is absent from every other answer; `null` means the server offers no kind of index for the target: its driver builds none, the target database is gone, or the driver failed to say.
 
 ## 0.9.0
 

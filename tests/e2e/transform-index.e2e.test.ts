@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { TransformCompact } from "@metabase/client/domain/transform";
+import { Transform, TransformCompact } from "@metabase/client/domain/transform";
 import {
   type TransformIndexDefinition,
   TransformIndexRequest,
@@ -22,6 +22,30 @@ import { requireServer } from "./server-gate";
 
 const INDEX_NAME = "e2e_indexed_one_idx";
 const MISSING_TRANSFORM_ID = 9_999_999;
+
+const PROSE = expect.any(String);
+
+const NAME_FIELD = {
+  name: "name",
+  "display-name": PROSE,
+  type: "string",
+  required: true,
+};
+
+const COLUMNS_FIELD = {
+  name: "columns",
+  "display-name": PROSE,
+  description: PROSE,
+  type: "columns",
+  required: true,
+};
+
+const NAMED_COLUMNS_METHOD = {
+  "display-name": PROSE,
+  description: PROSE,
+  lifecycle: "standalone",
+  fields: [NAME_FIELD, COLUMNS_FIELD],
+};
 
 const DEFINITION: TransformIndexDefinition = {
   kind: "btree",
@@ -176,6 +200,29 @@ describe.skipIf(skipReason !== null)("transform-index e2e", () => {
       has_more: false,
       next_offset: null,
       warehouse_error: null,
+    });
+  });
+
+  it("offers the kinds of index the Postgres output table can have on the transform's detail", async () => {
+    const transformId = await createTransform();
+
+    const result = await cli(["transform", "get", String(transformId), "--full", "--json"]);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(parseJson(result.stdout, Transform).requestable_indexes).toEqual({
+      btree: {
+        "display-name": PROSE,
+        description: PROSE,
+        lifecycle: "standalone",
+        fields: [
+          NAME_FIELD,
+          { name: "unique", "display-name": PROSE, description: PROSE, type: "boolean" },
+          { ...COLUMNS_FIELD, directions: true },
+        ],
+      },
+      gin: NAMED_COLUMNS_METHOD,
+      gist: NAMED_COLUMNS_METHOD,
+      brin: NAMED_COLUMNS_METHOD,
     });
   });
 
