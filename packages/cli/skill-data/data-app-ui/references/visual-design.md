@@ -114,6 +114,8 @@ A scatter ignores column titles on its axes, so without `scatterSettings` they r
 **Chart defaults.** Metabase gets these wrong for an app, and `chartSettings` undoes each:
 
 - A measure with no fixed scale over time, such as revenue by month, is a `line` with `fitted: true` (`graph.y_axis.unpin_from_zero`): its axis fits the data. Metabase pins every chart but a scatter to 0, where a 6% change reads flat, and never unpins bars or an area, so it is never bars from $0.
+- A short series, under about 6 points, or a deck's or story's headline chart that an audience reads by height, is bars from 0, not a fitted line.
+- Money takes `currency: "USD"` (the data's currency): its axis and values read "$170,000", never a bare "170,000".
 - A measure on a fixed scale (stars, a 0–100 score, a percentage) takes `scale: [min, max]`, the whole scale, so a tenth of a star reads as the wobble it is.
 - 3 to 7 ordered categories that each show their value, such as reviews by star rating, take `labelled: true`: values on the bars and no y axis to repeat them.
 - Categories whose names imply a color (drinks, fruit, brand lines) take it through `series: { matcha: "green", taro: "purple" }`, muted under the accent, the hue names in `CATEGORY_SEEDS` (`src/looks.ts`). Categories with no such meaning keep the look's chart colors.

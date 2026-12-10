@@ -83,6 +83,14 @@ interface ChartLook {
   // 3 to 7 ordered categories, such as reviews by star rating: each bar carries its value, so the
   // y axis, which would only repeat them, goes.
   labelled?: boolean;
+  // A measure of money, by its ISO code ("USD"): its axis and values read "$170,000", not
+  // "170,000".
+  currency?: string;
+}
+
+// Metabase's key for a result column's formatting.
+function columnKey(name: string): string {
+  return JSON.stringify(["name", name]);
 }
 
 // The settings every bar, line, area, combo or row chart takes, so it reads as the app's chart and
@@ -97,6 +105,7 @@ export function chartSettings({
   scale,
   fitted = false,
   labelled = false,
+  currency,
 }: ChartLook): CartesianSettings {
   const colored = Object.fromEntries(
     Object.entries(seriesColors(series)).map(([value, color]) => [value, { color }]),
@@ -117,6 +126,16 @@ export function chartSettings({
     ...untyped,
     ...range,
     ...(labelled && { "graph.show_values": true }),
+    ...(currency !== undefined && {
+      column_settings: {
+        [columnKey(measure)]: {
+          number_style: "currency",
+          currency,
+          currency_style: "symbol",
+          decimals: 0,
+        },
+      },
+    }),
     "graph.x_axis.title_text": xTitle,
     "graph.y_axis.title_text": yTitle,
     "graph.x_axis.axis_enabled": dates ? "compact" : true,

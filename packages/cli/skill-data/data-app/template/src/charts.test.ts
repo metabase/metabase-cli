@@ -120,6 +120,20 @@ describe("chartSettings for Metabase's wrong defaults", () => {
       },
     ]);
   });
+
+  it("formats a money measure in its currency, keyed by the result column's name", () => {
+    expect(
+      chartSettings({ measure: "net_revenue", xTitle: "", yTitle: "", currency: "USD" })
+        .column_settings,
+    ).toEqual({
+      '["name","net_revenue"]': {
+        number_style: "currency",
+        currency: "USD",
+        currency_style: "symbol",
+        decimals: 0,
+      },
+    });
+  });
 });
 
 describe("seriesColors", () => {
