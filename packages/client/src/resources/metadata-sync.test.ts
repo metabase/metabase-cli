@@ -146,7 +146,7 @@ describe("metadata-sync resource wire requests", () => {
   it("keeps the keys of the receiver's request that the schema does not name", async () => {
     const built = {
       ...REQUEST,
-      receiver_instance_id: "8f0d3c52-5f0e-4f43-9c57-0a5f6a1c2b11",
+      newer_key: 1,
       schema_filters: { type: "inclusion", patterns: "public" },
     };
     const { mb } = clientOver([probeResponse(SERVER), jsonResponse(built)]);
