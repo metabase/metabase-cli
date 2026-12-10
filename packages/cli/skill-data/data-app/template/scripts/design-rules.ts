@@ -33,6 +33,8 @@ export const FIX = {
     "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); an `ActionTable` is for rows that carry `actions`, `bulkActions` or a `Drawer` through `onOpen`, or cells that draw a part Metabase's table can't, such as an `InlineBar` with a `marker`",
   "row-primary":
     "keep a row's actions quiet with the secondary `Button`; the one filled button goes in `bulkActions` or in the row's `Drawer`",
+  "pie-phone":
+    'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   "action-wiring":
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
   brief:
@@ -349,6 +351,15 @@ function isDefaultChart(node: ts.Node): boolean {
   );
 }
 
+// A card that is a pie at every width: on a phone Metabase clips its legend to bare percentages.
+function isPieOnPhones(node: ts.Node): boolean {
+  if (!ts.isPropertyAssignment(node) || propertyKey(node) !== "visualization") {
+    return false;
+  }
+  const values = literalValues(node.initializer);
+  return values.includes("pie") && !values.includes("row");
+}
+
 function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
   return property.name === undefined ? null : property.name.getText().replace(/["']/g, "");
 }
@@ -578,6 +589,9 @@ export function checkSource(file: string, text: string): Finding[] {
         "chart-settings",
         "A chart card with Metabase's default axis titles and series color.",
       );
+    }
+    if (isPieOnPhones(node)) {
+      add(node, "pie-phone", "A pie at every width: on a phone its legend loses the names.");
     }
     if (ts.isCallExpression(node) && node.expression.getText() === "usePages") {
       checkRows(node, rowCount(node.arguments[1]), PAGE_LIMIT, "usePages");

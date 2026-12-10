@@ -267,6 +267,27 @@ describe("chart-settings", () => {
   });
 });
 
+describe("pie-phone", () => {
+  it("flags a pie at every width, not one that draws as a row on a phone", () => {
+    const code = [
+      "export function A() {",
+      "  const narrow = useNarrow();",
+      '  const fixed = { query, visualization: "pie", visualizationSettings: { "pie.metric": "count" } };',
+      '  const switched = { query, visualization: narrow ? "row" : "pie", visualizationSettings: settings };',
+      "  return null;",
+      "}",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 3,
+        rule: "pie-phone",
+        message: "A pie at every width: on a phone its legend loses the names.",
+      },
+    ]);
+  });
+});
+
 describe("read-only-table", () => {
   it("flags an ActionTable of plain text cells with no decision, not one with a decision or a custom cell", () => {
     const code = [
