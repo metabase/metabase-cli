@@ -8,13 +8,13 @@ Items moving through stages, shown by where they stand: reorder requests from pe
 
 ## Regions and their states
 
-| Region          | Job                                                                                             | States                                                                       |
-| --------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Header          | The title and one sentence from the data: "12 requests are pending; 3 have waited over a week". | Left out while loading.                                                      |
-| Lanes (PRIMARY) | One lane per status or day, in the order work moves, each with its total count.                 | Every status shows, an empty one too: "Nothing shipped yet". Skeleton lanes. |
-| Cards           | Each item's name, one line of context (store, owner, age), a toned badge and its key number.    | A lane shows its first cards, then "Show N more".                            |
-| Open item       | The picked card's record and the action that moves it on.                                       | "Pick a request" until one is picked; the action's result in words.          |
-| Filter          | Narrow the board to one store, owner or period (`data-app-filters`).                            | "No requests match these filters" with a reset.                              |
+| Region          | Job                                                                                             | States                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Header          | The title and one sentence from the data: "12 requests are pending; 3 have waited over a week". | Left out while loading.                                                                       |
+| Lanes (PRIMARY) | One lane per status or day, in the order work moves, each with its total count.                 | Every status shows, an empty one too: "Nothing shipped yet". Skeleton lanes.                  |
+| Cards           | Each item's name, one line of context (store, owner, age), a toned badge and its key number.    | A lane shows its first cards, then "Show N more".                                             |
+| Open item       | The picked card's record and the action that moves it on.                                       | Left out until a card is picked, never a "Pick a request" pane; the action's result in words. |
+| Filter          | Narrow the board to one store, owner or period (`data-app-filters`).                            | "No requests match these filters" with a reset.                                               |
 
 ## Compositions
 

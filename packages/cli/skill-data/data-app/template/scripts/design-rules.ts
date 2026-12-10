@@ -3,6 +3,7 @@
 import ts from "typescript";
 
 import { PLAYBOOK_NAMES, isPlaybookName } from "./pick";
+import type { PlaybookName } from "./pick";
 
 export const FIX = {
   "color-literal":
@@ -18,6 +19,10 @@ export const FIX = {
   "transition-all": "name the properties that change: transition: background-color 150ms ease",
   portal: "render the popover inside the app's root element, never into document.body",
   webfont: "use the look's system font stack: a webfont is blocked by the sandbox's CSP",
+  "empty-pane":
+    "open the first or worst item when the page loads (`picked ?? rows[0]`), or leave the pane out until something is picked",
+  "long-list":
+    'show at most the cap, then "Show N more": `ListPane`\'s `limit`, or `useShowMore(rows, limit)` from src/ui.tsx for a table',
   brief:
     "run `npm run look` to deal looks and start BRIEF.md, `npm run look -- --use <look>` to pick one, then fill in every line of BRIEF.md",
 } as const;
@@ -60,6 +65,25 @@ const WORD_LIMITS: Record<string, number> = {
   Slide: 45,
   Chapter: 220,
 };
+
+// Rows a list or table shows before "Show N more": a screen's worth, fewer where the list sits
+// under the lead, as on a monitor.
+const LIST_LIMIT = 25;
+const LIST_LIMITS: Partial<Record<PlaybookName, number>> = { monitor: 10 };
+// ListPane's own default, which a monitor's list has to bring down.
+const LIST_PANE_DEFAULT = 25;
+// The parts file holds the parts' defaults, which are caps for every playbook at once.
+const PARTS_FILE = "src/ui.tsx";
+// State holding how many rows show, as in `const [shown, setShown] = useState(PAGE)`.
+const SHOWN_STATE = /^(?:shown|visible|showing|limit|rowsShown|visibleCount|shownCount)$/i;
+
+export function listLimitFor(playbook: PlaybookName | null): number {
+  return (playbook === null ? undefined : LIST_LIMITS[playbook]) ?? LIST_LIMIT;
+}
+
+// An empty state that asks for a pick: "Pick a store to see its days", "No store selected".
+const PICK_PROMPT =
+  /^\s*(?:pick|select|choose|click|tap|open)\s|\bno\s+[a-z]+(?:\s[a-z]+)?\s+selected\b/i;
 
 // Parts drawn as a framed box: one inside another is a card in a card.
 const CARD_PARTS = new Set([
@@ -265,19 +289,71 @@ function stylePixels(value: ts.Expression): number | null {
   return match ? Number(match[1]) : null;
 }
 
+// A prop's text when it is a plain string: `title="Pick a store"` or `title={"Pick a store"}`.
+function attributeText(prop: ts.JsxAttribute): string | null {
+  const value = prop.initializer;
+  if (value === undefined) {
+    return null;
+  }
+  if (ts.isStringLiteral(value)) {
+    return value.text;
+  }
+  const expression = ts.isJsxExpression(value) ? value.expression : undefined;
+  if (
+    expression !== undefined &&
+    (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression))
+  ) {
+    return expression.text;
+  }
+  return null;
+}
+
+// Every `const NAME = <number>` in the file, so a cap held in a constant is read as its number.
+function numericConstants(source: ts.SourceFile): Map<string, number> {
+  const constants = new Map<string, number>();
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined &&
+      ts.isNumericLiteral(node.initializer)
+    ) {
+      constants.set(node.name.text, Number(node.initializer.text));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return constants;
+}
+
+function numberOf(expression: ts.Expression, constants: Map<string, number>): number | null {
+  if (ts.isNumericLiteral(expression)) {
+    return Number(expression.text);
+  }
+  return ts.isIdentifier(expression) ? (constants.get(expression.text) ?? null) : null;
+}
+
 interface Region {
   tag: string;
   line: number;
   words: number;
 }
 
-export function checkSource(file: string, text: string): Finding[] {
+export function checkSource(file: string, text: string, listLimit = LIST_LIMIT): Finding[] {
   const findings: Finding[] = [];
   const isTokenFile = TOKEN_FILES.includes(file);
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const regions: Region[] = [];
   const add = (node: ts.Node, rule: RuleName, message: string) =>
     findings.push({ file, line: lineOf(source, node), rule, message });
+  const constants = numericConstants(source);
+  const rowCount = (expression: ts.Expression | undefined): number | null =>
+    expression === undefined ? null : numberOf(expression, constants);
+  const checkRows = (node: ts.Node, rows: number | null, what: string) => {
+    if (file !== PARTS_FILE && rows !== null && rows > listLimit) {
+      add(node, "long-list", `${what} shows ${rows} rows before "Show more", over ${listLimit}.`);
+    }
+  };
 
   function visitText(node: ts.Node, region: Region | null) {
     const raw = textOf(node);
@@ -313,8 +389,26 @@ export function checkSource(file: string, text: string): Finding[] {
     }
   }
 
+  function checkPickPrompt(prop: ts.JsxAttribute | null) {
+    const prompt = prop === null ? null : attributeText(prop);
+    if (prop !== null && prompt !== null && PICK_PROMPT.test(prompt)) {
+      add(prop, "empty-pane", `A pane waiting for a pick: "${prompt}".`);
+    }
+  }
+
   function visitJsx(node: JsxNode, cardDepthOwner: string | null) {
     const tag = tagNameOf(node);
+    checkPickPrompt(attribute(node, "emptyTitle"));
+    if (tag === "EmptyState") {
+      checkPickPrompt(attribute(node, "title"));
+    }
+    const limit = attribute(node, "limit");
+    const limitValue = limit?.initializer;
+    if (limit !== null && limitValue !== undefined && ts.isJsxExpression(limitValue)) {
+      checkRows(limit, rowCount(limitValue.expression), `A <${tag}>`);
+    } else if (tag === "ListPane" && limit === null) {
+      checkRows(node, LIST_PANE_DEFAULT, "A <ListPane> without a limit");
+    }
     const cardLike = isCardLike(node);
     if (cardLike && cardDepthOwner !== null) {
       add(node, "nested-card", `A <${tag}> inside a <${cardDepthOwner}>: a card in a card.`);
@@ -381,6 +475,21 @@ export function checkSource(file: string, text: string): Finding[] {
       const target = node.arguments[1];
       if (target !== undefined && target.getText().startsWith("document.")) {
         add(node, "portal", "A portal into the document, outside the app's tokens.");
+      }
+    }
+    if (ts.isCallExpression(node) && node.expression.getText() === "useShowMore") {
+      checkRows(node, rowCount(node.arguments[1]), "useShowMore");
+    }
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isArrayBindingPattern(node.name) &&
+      node.initializer !== undefined &&
+      ts.isCallExpression(node.initializer) &&
+      node.initializer.expression.getText() === "useState"
+    ) {
+      const state = node.name.elements[0]?.getText() ?? "";
+      if (SHOWN_STATE.test(state)) {
+        checkRows(node, rowCount(node.initializer.arguments[0]), `A list paged by \`${state}\``);
       }
     }
     const name = accessName(node);
@@ -482,6 +591,13 @@ const BRIEF_LABELS = [
   "Tell the user",
 ] as const;
 type BriefLabel = (typeof BRIEF_LABELS)[number];
+
+// The playbook BRIEF.md names, when its line names a known one.
+export function briefPlaybook(text: string | null): PlaybookName | null {
+  const line = text?.split("\n").find((candidate) => candidate.startsWith("Playbook:"));
+  const name = line?.slice("Playbook:".length).trim() ?? "";
+  return isPlaybookName(name) ? name : null;
+}
 
 // BRIEF.md: written by `npm run look`, every line there and filled, a known playbook alone on its
 // line, two or more compositions, and the look src/look.ts holds.

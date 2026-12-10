@@ -20,12 +20,14 @@ These bind every app and story, even when nothing else in this skill is read.
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
 2. Every color and font goes through the look's tokens (`var(--app-*)`, `var(--font-*)`, `tokens`); no color literal outside `src/looks.ts`, `src/look.ts` and `src/tokens.ts`, and no webfont.
 3. No card inside a card, no emoji or glyph as an icon, no `transition: all`.
-4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column.
+4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code), or are grouped under it.
 5. Every region that loads data has its loading, empty, error and full states (`QueryPanel`).
 6. Widths from `fr`, `%`, `minmax(0, …)` and `max-width`: at 390px wide nothing overflows the page.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
-8. A playbook, a look from `npm run look` or the request, and a filled `BRIEF.md` before any UI code.
-9. Run `npm run check:design` before you're done, and fix every FAIL.
+8. No pane waits for a pick: a record, drill or detail opens on the first or worst item when the page loads, or takes no space until something is picked.
+9. A list or table shows at most 25 rows before "Show N more" (`ListPane`'s `limit`, `useShowMore` for a table), 10 on a monitor, sorted so the first rows matter.
+10. A playbook, a look from `npm run look` or the request, and a filled `BRIEF.md` before any UI code.
+11. Run `npm run check:design` before you're done, and fix every FAIL.
 
 **Reflex**, a model's default, waived only with a reason on the brief's `Waivers:` line:
 
@@ -51,7 +53,7 @@ These bind every app and story, even when nothing else in this skill is read.
 - Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semanticType` in `src/metabase.schema.ts`, or the user, says so.
 - Every panel has a loading state, its error, and an empty state for no rows — never an empty slot or a stale value. Wrap each query's panel in `QueryPanel` from `src/ui.tsx`, which renders all three; its `emptyTitle` says which kind of empty ("No orders this week", "No stores match these filters").
-- Label with names joined in the query, not ids (`displayName` in `src/format.ts` falls back to "Store 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists: `ListPane` shows 25 rows, then "Show N more".
+- Label with names joined in the query, not ids (`displayName` in `src/format.ts` falls back to "Store 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists (floor 9).
 
 ## Visual design
 

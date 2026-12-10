@@ -4,7 +4,14 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { look } from "../src/look";
-import { checkBrief, checkCss, checkSource, formatFinding } from "./design-rules";
+import {
+  briefPlaybook,
+  checkBrief,
+  checkCss,
+  checkSource,
+  formatFinding,
+  listLimitFor,
+} from "./design-rules";
 import type { Finding } from "./design-rules";
 
 const SOURCE_DIR = "src";
@@ -18,13 +25,15 @@ function sourceFiles(): string[] {
     .filter((file) => /\.(?:tsx?|css)$/.test(file) && !SKIPPED.test(file));
 }
 
+const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
+const listLimit = listLimitFor(briefPlaybook(brief));
+
 function check(file: string): Finding[] {
   const text = readFileSync(file, "utf8");
-  return file.endsWith(".css") ? checkCss(file, text) : checkSource(file, text);
+  return file.endsWith(".css") ? checkCss(file, text) : checkSource(file, text, listLimit);
 }
 
 const files = sourceFiles();
-const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
 const findings = [...checkBrief(brief, look.name), ...files.flatMap(check)];
 
 if (findings.length === 0) {

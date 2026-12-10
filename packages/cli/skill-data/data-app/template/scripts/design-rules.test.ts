@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { checkBrief, checkCss, checkSource, formatFinding } from "./design-rules";
+import {
+  briefPlaybook,
+  checkBrief,
+  checkCss,
+  checkSource,
+  formatFinding,
+  listLimitFor,
+} from "./design-rules";
 
 const APP = "src/App.tsx";
 const CSS = "src/app.module.css";
@@ -167,6 +174,114 @@ describe("checkSource", () => {
         message: "A portal into the document, outside the app's tokens.",
       },
     ]);
+  });
+});
+
+describe("empty-pane", () => {
+  it("flags an empty state that waits for a pick, and allows one that says why it is empty", () => {
+    const code = [
+      "export const A = () => (",
+      "  <>",
+      '    <EmptyState title="Pick a store to see its days" />',
+      '    <QueryPanel data={null} emptyTitle="No store selected">x</QueryPanel>',
+      '    <EmptyState title="No stores match these filters" />',
+      "  </>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 3,
+        rule: "empty-pane",
+        message: 'A pane waiting for a pick: "Pick a store to see its days".',
+      },
+      {
+        file: APP,
+        line: 4,
+        rule: "empty-pane",
+        message: 'A pane waiting for a pick: "No store selected".',
+      },
+    ]);
+  });
+});
+
+describe("long-list", () => {
+  it("flags a limit over the cap, through a literal or a constant", () => {
+    const code = [
+      "const REGION_ROWS = 40;",
+      "export const A = () => (",
+      "  <>",
+      '    <ListPane title="Regions" label="Regions" limit={50}>x</ListPane>',
+      '    <Lane title="Open" limit={REGION_ROWS}>x</Lane>',
+      '    <ListPane title="Stores" label="Stores" limit={20}>x</ListPane>',
+      "  </>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 4,
+        rule: "long-list",
+        message: 'A <ListPane> shows 50 rows before "Show more", over 25.',
+      },
+      {
+        file: APP,
+        line: 5,
+        rule: "long-list",
+        message: 'A <Lane> shows 40 rows before "Show more", over 25.',
+      },
+    ]);
+  });
+
+  it("holds a monitor to 10 rows, ListPane's default and a hand-paged table included", () => {
+    const code = [
+      "const TABLE_PAGE = 25;",
+      "export function A() {",
+      "  const [shown, setShown] = useState(TABLE_PAGE);",
+      "  const { visible } = useShowMore(rows, 12);",
+      '  return <ListPane title="Stores" label="Stores">x</ListPane>;',
+      "}",
+    ].join("\n");
+    const monitor = listLimitFor("monitor");
+    expect([checkSource(APP, code, monitor), checkSource(APP, code)]).toEqual([
+      [
+        {
+          file: APP,
+          line: 3,
+          rule: "long-list",
+          message: 'A list paged by `shown` shows 25 rows before "Show more", over 10.',
+        },
+        {
+          file: APP,
+          line: 4,
+          rule: "long-list",
+          message: 'useShowMore shows 12 rows before "Show more", over 10.',
+        },
+        {
+          file: APP,
+          line: 5,
+          rule: "long-list",
+          message: 'A <ListPane> without a limit shows 25 rows before "Show more", over 10.',
+        },
+      ],
+      [],
+    ]);
+  });
+
+  it("leaves the parts file's own defaults alone", () => {
+    const code =
+      "const DEFAULT_LIST_LIMIT = 25;\nexport const useRows = () => useShowMore(rows, DEFAULT_LIST_LIMIT);";
+    expect(checkSource("src/ui.tsx", code, listLimitFor("monitor"))).toEqual([]);
+  });
+});
+
+describe("briefPlaybook", () => {
+  it("reads a known playbook from its line, and nothing from an unknown one or no brief", () => {
+    expect([
+      briefPlaybook("# Brief\nPlaybook: monitor\nJob: x"),
+      briefPlaybook("Playbook: dashboard"),
+      briefPlaybook(null),
+    ]).toEqual(["monitor", null, null]);
   });
 });
 

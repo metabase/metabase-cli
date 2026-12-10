@@ -8,11 +8,11 @@ A tool built around one form that runs one action: log waste, request a reorder,
 
 ## Regions and their states
 
-| Region         | Job                                                                                                          | States                                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| Form (PRIMARY) | Sections of labelled fields, then a submit area whose button says what happens and names the action it runs. | Choices loading; "No stores to flag"; each field's error says how to fix it; pending, done, failed. |
-| Context        | The data the current choice depends on: the picked store's stock, its last flags, the price history.         | "Pick a store to see its stock" until one is picked; a skeleton; a plain error.                     |
-| Result         | What the action saved, or the recent entries the new one joins.                                              | "No flags yet" before the first; the new entry marked once saved.                                   |
+| Region         | Job                                                                                                          | States                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Form (PRIMARY) | Sections of labelled fields, then a submit area whose button says what happens and names the action it runs. | Choices loading; "No stores to flag"; each field's error says how to fix it; pending, done, failed.                                       |
+| Context        | The data the current choice depends on: the picked store's stock, its last flags, the price history.         | The store the form starts on, picked by default, or left out until one is picked, never a "Pick a store" pane; a skeleton; a plain error. |
+| Result         | What the action saved, or the recent entries the new one joins.                                              | "No flags yet" before the first; the new entry marked once saved.                                                                         |
 
 ## Compositions
 

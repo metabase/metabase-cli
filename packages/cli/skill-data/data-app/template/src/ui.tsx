@@ -192,7 +192,7 @@ export function ListPane({
   limit = DEFAULT_LIST_LIMIT,
   children,
 }: ListPaneProps) {
-  const { visible, more } = useLimit(Children.toArray(children), limit);
+  const { visible, more } = useShowMore(Children.toArray(children), limit);
 
   return (
     <section className={styles.listPane}>
@@ -214,8 +214,9 @@ interface Limited<T> {
   more: ReactNode;
 }
 
-// The first `limit` items, and a button that shows `limit` more at a time.
-function useLimit<T>(items: T[], limit: number): Limited<T> {
+// The first `limit` items, and a button that shows `limit` more at a time: page a hand-built table
+// with it.
+export function useShowMore<T>(items: T[], limit: number): Limited<T> {
   const [shown, setShown] = useState(limit);
   const nextCount = Math.min(items.length - shown, limit);
   const more = nextCount > 0 && (
@@ -589,7 +590,7 @@ interface QueryPanelProps<T> {
   onRetry?: () => void;
   // The content's height, kept while it loads, fails or comes back empty.
   height: number;
-  // Which kind of empty: "No orders this week", "No stores match these filters", "Pick a store".
+  // Which kind of empty: "No orders this week", "No stores match these filters".
   emptyTitle: string;
   emptyNote?: ReactNode;
   children: ReactNode | ((data: T) => ReactNode);
@@ -746,7 +747,7 @@ export function LeadPanel({
 }: LeadPanelProps) {
   const ranked = rankLeadItems(items);
   const counts = leadCounts(items);
-  const { visible, more } = useLimit(ranked, limit);
+  const { visible, more } = useShowMore(ranked, limit);
   const worst: Tone = ranked.length > 0 ? ranked[0].tone : "positive";
 
   return (
@@ -882,7 +883,7 @@ export function Lane({
   children,
 }: LaneProps) {
   const cards = Children.toArray(children);
-  const { visible, more } = useLimit(cards, limit);
+  const { visible, more } = useShowMore(cards, limit);
 
   return (
     <section className={styles.lane} aria-label={title}>

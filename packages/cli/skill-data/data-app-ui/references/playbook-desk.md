@@ -12,7 +12,7 @@ A list of things that each need a decision, beside the record the user opens to 
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Header         | The title and one sentence from the data: "7 refunds wait for approval; the oldest is 4 days old".                                     | Left out while loading. A zero is a clause: "Nothing waits for approval".                                  |
 | List (PRIMARY) | Items sorted by what matters most, each with its mark, its name, why it is on the list, a toned status and its key number.             | Skeleton rows; "No refunds waiting" as good news; "No refunds match these filters" with a reset; an error. |
-| Record         | The open item: its status, why it is on the list, 4 to 6 facts that decide it, and its recent history as a small chart or a sparkline. | "Pick a refund to review" until one is open.                                                               |
+| Record         | The open item: its status, why it is on the list, 4 to 6 facts that decide it, and its recent history as a small chart or a sparkline. | Opens on the first item in the list when the page loads; never a "Pick a refund" pane.                     |
 | Action         | The decision: its inputs and one primary button that says what happens.                                                                | Disabled while it runs, the result in words, a plain error; the list updates after it.                     |
 
 ## Compositions
@@ -31,6 +31,7 @@ Sketch two or three for this request in `BRIEF.md`, adapting these, then pick th
 
 - The first rows are the ones that matter most, and each says why it is on the list.
 - Names, never ids; each status a toned pill with its words.
-- The record shows what decides it without scrolling at 1280px wide.
+- The record opens on the first item and shows what decides it without scrolling at 1280px wide.
+- The list shows at most 25 rows, then "Show N more"; rows that share a name say what tells them apart, or are grouped.
 - The action names what it runs and saves, and the list reflects the decision.
 - At 390px the list and the record stack, and nothing overflows the page.
