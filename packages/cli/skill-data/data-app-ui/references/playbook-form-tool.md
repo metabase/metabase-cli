@@ -32,11 +32,11 @@ Log      [ recent entries, the new one marked, 10 rows                         ]
 | Header | `PageHeader` with `summarySentence`.                                                                                                                                                                      | Left out while loading.                                                                           |
 | Form   | The PRIMARY region, at about 5fr: a `ToolForm` of `FormSection`s with `FieldRow`s, choices from queries (`data-app-filters`), ending in a `SubmitBar` that names the action it runs (`data-app-actions`). | Choices loading; each field's error says how to fix it; pending, done, failed.                    |
 | Charts | Two `Panel`s stacked at about 4fr beside the form, each a `StaticQuestion` filtered to the form's current choice: a `line` of the measure over time, a sorted `bar` of it against its peers.              | Filtered to the form's default choice from the start; a skeleton at the chart's height; an error. |
-| Log    | An `ActionTable` of the recent entries, newest first.                                                                                                                                                     | "No reorders yet" before the first; the new entry marked once saved.                              |
+| Log    | A `StaticQuestion` table of the recent entries, newest first, names joined in the query.                                                                                                                  | "No reorders yet" before the first; the new entry marked once saved.                              |
 
 **Variations that keep the signature**, for `BRIEF.md`: a projection chart over a one-line action bar (product, quantity, supplier, Reorder) when the user needs to see the effect of the quantity before committing; a compact form across the top with the two charts and the log under it when people enter many in a row.
 
-**Start from:** `StaticQuestion` in a `ChartFrame` inside a `Panel`; `ToolForm`, `FormSection`, `FieldRow`, `SubmitBar`; `PageHeader`; `ActionTable` for the log; `Pill`, `StatusDot`; `QueryPanel`. Lay the form and the charts out in your own grid with `minmax(0, 5fr) minmax(0, 4fr)`, stacking under 900px.
+**Start from:** `StaticQuestion` in a `ChartFrame` inside a `Panel`; `ToolForm`, `FormSection`, `FieldRow`, `SubmitBar`; `PageHeader`; a `StaticQuestion` table for the log; `Pill`, `StatusDot`; `QueryPanel`. Lay the form and the charts out in your own grid with `minmax(0, 5fr) minmax(0, 4fr)`, stacking under 900px.
 
 ## Aesthetic direction
 

@@ -28,7 +28,7 @@ export const FIX = {
   "chart-settings":
     "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/charts.ts: axis titles in words and the measure in the look's accent",
   "read-only-table":
-    'draw a table with no decision as a `StaticQuestion` with `visualization: "table"`; an `ActionTable` is for rows that carry `actions`, `bulkActions` or a `Drawer` through `onOpen`',
+    "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); an `ActionTable` is for rows that carry `actions`, `bulkActions` or a `Drawer` through `onOpen`, or cells that draw a part Metabase's table can't, such as an `InlineBar` with a `marker`",
   "row-primary":
     "keep a row's actions quiet with the secondary `Button`; the one filled button goes in `bulkActions` or in the row's `Drawer`",
   brief:
@@ -84,6 +84,16 @@ const PARTS_FILE = "src/ui.tsx";
 const SHOWN_STATE = /^(?:shown|visible|showing|limit|pageSize|rowsShown|visibleCount|shownCount)$/i;
 // The props that give an ActionTable's rows a decision or a drawer.
 const ROW_DECISION_PROPS = ["actions", "bulkActions", "onOpen"];
+// Parts a table cell draws that Metabase's own table can't, which earn a table drawn in React.
+const CUSTOM_CELL_PARTS = new Set([
+  "InlineBar",
+  "Sparkline",
+  "Pill",
+  "StatusDot",
+  "Delta",
+  "Avatar",
+  "Swatch",
+]);
 // A part's prop holding how many rows show, and the cap on it.
 const ROW_PROPS: Record<string, number> = { pageSize: PAGE_LIMIT, limit: SHOW_MORE_LIMIT };
 
@@ -339,6 +349,44 @@ function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
   return property.name === undefined ? null : property.name.getText().replace(/["']/g, "");
 }
 
+// Whether an ActionTable's `columns` draw nothing but text: an array written in place, or a
+// variable declared in the same file. Columns it can't see count as drawing a part.
+function columnsArePlain(node: JsxNode, source: ts.SourceFile): boolean {
+  const value = attribute(node, "columns")?.initializer;
+  if (value === undefined || !ts.isJsxExpression(value) || value.expression === undefined) {
+    return false;
+  }
+  const columns = ts.isIdentifier(value.expression)
+    ? declarationOf(source, value.expression.text)
+    : value.expression;
+  return columns !== null && !drawsPart(columns, CUSTOM_CELL_PARTS);
+}
+
+function declarationOf(source: ts.SourceFile, name: string): ts.Expression | null {
+  let found: ts.Expression | null = null;
+  const visit = (node: ts.Node) => {
+    if (
+      found === null &&
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === name &&
+      node.initializer !== undefined
+    ) {
+      found = node.initializer;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+function drawsPart(node: ts.Node, parts: Set<string>): boolean {
+  if (isJsxNode(node) && parts.has(tagNameOf(node))) {
+    return true;
+  }
+  return ts.forEachChild(node, (child) => drawsPart(child, parts)) ?? false;
+}
+
 // Whether a JSX value renders a `<Button variant="primary">` anywhere inside it.
 function hasPrimaryButton(node: ts.Node): boolean {
   if (isJsxNode(node) && tagNameOf(node) === "Button") {
@@ -445,8 +493,12 @@ export function checkSource(file: string, text: string): Finding[] {
       add(actions, "row-primary", "A filled button on every row of an <ActionTable>.");
     }
     const decides = ROW_DECISION_PROPS.some((prop) => attribute(node, prop) !== null);
-    if (tag === "ActionTable" && !decides) {
-      add(node, "read-only-table", "An <ActionTable> whose rows carry no decision.");
+    if (tag === "ActionTable" && !decides && columnsArePlain(node, source)) {
+      add(
+        node,
+        "read-only-table",
+        "An <ActionTable> with no decision and no cell Metabase can't draw.",
+      );
     }
     const cardLike = isCardLike(node);
     if (cardLike && cardDepthOwner !== null) {

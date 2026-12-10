@@ -784,7 +784,7 @@ interface ActionTableProps<T> {
 type RowKey = string | number;
 
 // A table of rows from `useMetabaseQuery` with the decisions in each row: the body of a desk, the
-// exceptions under a monitor's charts. A table with no decision and no drawer is a `StaticQuestion`. It pages its rows, and where it's narrower than its columns
+// exceptions under a monitor's charts. A table with no decision and no cell part Metabase's table can't draw is a `StaticQuestion`. It pages its rows, and where it's narrower than its columns
 // (a phone, a side panel) each row stacks: the first column as its title, the others as labelled
 // lines, its decisions full width.
 export function ActionTable<T>({

@@ -105,7 +105,7 @@ Color is never the only signal: a tone has its number or its words. Elevation on
 
 **Controls.** Every control has hover, `:focus-visible`, active, selected (`aria-selected`, `aria-current` or `aria-pressed`) and disabled styles, and a target of at least 24 by 24px. Motion only for a change of state, 120 to 200ms, never `transition: all`, and `prefers-reduced-motion` honored.
 
-**Layout.** Widths come from `fr`, `%`, `minmax(0, …)` and `max-width`, never a fixed width wider than a phone; a chart's width from `ChartFrame`. Any grid or flex child of your own gets `min-width: 0`, a table whose rows carry a decision is an `ActionTable`, which stacks its rows when narrow, and a read-only table a `StaticQuestion`; any other wide table of your own scrolls in a `ScrollArea`. At 390px everything stacks and nothing overflows the page.
+**Layout.** Widths come from `fr`, `%`, `minmax(0, …)` and `max-width`, never a fixed width wider than a phone; a chart's width from `ChartFrame`. Any grid or flex child of your own gets `min-width: 0`, a table with row buttons or cells Metabase can't draw is an `ActionTable`, which stacks its rows when narrow, and every other table a `StaticQuestion`; any other wide table of your own scrolls in a `ScrollArea`. At 390px everything stacks and nothing overflows the page.
 
 **Words.** Names joined in the query, never ids. Every column name, axis and header humanized ("Net revenue", never `net_revenue`). Buttons say what happens; errors say what failed and what to do. Sentence case, no filler, no exclamation marks.
 

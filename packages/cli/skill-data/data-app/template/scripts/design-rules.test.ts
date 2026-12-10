@@ -267,23 +267,27 @@ describe("chart-settings", () => {
 });
 
 describe("read-only-table", () => {
-  it("flags an ActionTable whose rows carry no decision, not one with actions, bulk actions or a drawer", () => {
+  it("flags an ActionTable of plain text cells with no decision, not one with a decision or a custom cell", () => {
     const code = [
+      'const flags = [{ header: "Store", cell: (row) => row.store }];',
+      'const prep = [{ header: "Prep", cell: (row) => <InlineBar value={row.prep} max={20} marker={9}>{row.prep}</InlineBar> }];',
       "export const A = () => (",
       "  <>",
-      '    <ActionTable label="Open flags" columns={columns} rows={rows} rowKey={key} />',
-      '    <ActionTable label="Requests" columns={columns} rows={rows} rowKey={key} actions={act} />',
-      '    <ActionTable label="Stores" columns={columns} rows={rows} rowKey={key} onOpen={open} />',
-      '    <ActionTable label="Queue" columns={columns} rows={rows} rowKey={key} bulkActions={bulk} />',
+      '    <ActionTable label="Open flags" columns={flags} rows={rows} rowKey={key} />',
+      '    <ActionTable label="Prep" columns={prep} rows={rows} rowKey={key} />',
+      '    <ActionTable label="Requests" columns={flags} rows={rows} rowKey={key} actions={act} />',
+      '    <ActionTable label="Stores" columns={flags} rows={rows} rowKey={key} onOpen={open} />',
+      '    <ActionTable label="Queue" columns={flags} rows={rows} rowKey={key} bulkActions={bulk} />',
+      '    <ActionTable label="Imported" columns={imported} rows={rows} rowKey={key} />',
       "  </>",
       ");",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([
       {
         file: APP,
-        line: 3,
+        line: 5,
         rule: "read-only-table",
-        message: "An <ActionTable> whose rows carry no decision.",
+        message: "An <ActionTable> with no decision and no cell Metabase can't draw.",
       },
     ]);
   });
