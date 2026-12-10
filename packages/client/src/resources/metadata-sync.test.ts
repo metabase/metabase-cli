@@ -3,11 +3,13 @@ import { inspect } from "node:util";
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
-import { ConfigError, ResponseShapeError } from "../errors";
+import { ConfigError, NetworkError, ResponseShapeError } from "../errors";
 import type { ClientCredentials } from "../http/transport";
+import { CapabilityError } from "../version/capability-error";
 import { PROBE_PATH } from "../version/probe";
 import {
   captureFetch,
+  type FetchScript,
   jsonResponse,
   probeResponse,
   TEST_USER_AGENT,
@@ -65,21 +67,6 @@ const REQUEST = {
   known: { tables: [BLOCK], newer_kind: [BLOCK], database: "b".repeat(64) },
 };
 
-const ANSWER = {
-  format_version: 2,
-  database: "warehouse",
-  engine: "postgres",
-  receiver_database_id: 3,
-  batches: [
-    {
-      type: "tables",
-      covers: [{ from: null, to: ["public", "people"] }],
-      tables: [{ name: "orders", hash: "c".repeat(64), newer_key: { a: 1 } }],
-    },
-  ],
-  more: true,
-};
-
 // Field values past 2^53, which no JavaScript number holds, and a key a newer sender added.
 const ANSWER_TEXT =
   '{"format_version":2,"database":"warehouse","engine":"postgres","receiver_database_id":3,"newer_key":1,' +
@@ -107,8 +94,8 @@ const COUNTS = {
   field_values_updated: 0,
 };
 
-function clientOver(responses: Array<Response>) {
-  const capture = captureFetch(responses);
+function clientOver(script: FetchScript) {
+  const capture = captureFetch(script);
   const mb = createClient(CREDENTIALS, {
     userAgent: TEST_USER_AGENT,
     fetchImpl: capture.fetch,
@@ -141,17 +128,17 @@ describe("metadata-sync resource wire requests", () => {
   it("refuses request before the wire on a server that copies in cursor pages", async () => {
     const { mb, capture } = clientOver([probeResponse(CURSOR_SERVER)]);
 
-    await expect(mb.metadataSync.request({ database_id: 3 })).rejects.toMatchObject({
-      name: "CapabilityError",
-      developerDetail: {
-        reason: "version-too-old",
-        detail:
-          "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.",
-        feature: "metadataSync",
-        since: 67,
-        tokenFeature: null,
-        serverVersion: "v1.66.0",
-      },
+    const error = await thrownBy(() => mb.metadataSync.request({ database_id: 3 }));
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "version-too-old",
+      detail:
+        "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.",
+      feature: "metadataSync",
+      since: 67,
+      tokenFeature: null,
+      serverVersion: "v1.66.0",
     });
     expect(capture.calls).toEqual([PROBE_CALL]);
   });
@@ -185,8 +172,14 @@ describe("metadata-sync resource wire requests", () => {
   });
 
   it("rejects an answer without more", async () => {
-    const { more: _more, ...answer } = ANSWER;
-    const { mb } = clientOver([jsonResponse(answer), probeResponse(SERVER)]);
+    const answer = {
+      format_version: 2,
+      database: "warehouse",
+      engine: "postgres",
+      receiver_database_id: 3,
+      batches: [],
+    };
+    const { mb } = clientOver([jsonResponse(answer)]);
 
     const error = await thrownBy(() => mb.metadataSync.changes(REQUEST));
 
@@ -230,10 +223,47 @@ describe("metadata-sync resource wire requests", () => {
   });
 
   it.each([
+    {
+      name: "adds a second database_id after the answer",
+      text: `${ANSWER_TEXT},"database_id":7`,
+    },
+    { name: "is not JSON", text: '{"batches":[["SSN 123-45-6789",oops]]}' },
+    { name: "is JSON but not an answer", text: '{"batches":["SSN 123-45-6789"]}' },
+  ])("refuses to apply a text that $name, and quotes none of it", async ({ text }) => {
+    const { mb, capture } = clientOver([]);
+
+    const error = await thrownBy(() =>
+      mb.metadataSync.apply({ database_id: 3, response: { text } }),
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      "invalid metadata sync answer: the text is not one JSON answer of `changes`",
+    );
+    expect(inspect(error)).not.toContain("45-6789");
+    expect(capture.calls).toEqual([]);
+  });
+
+  it("sends an apply once after a network failure, also with idempotent: true", async () => {
+    const applied = { more: true, progress: false, counts: COUNTS };
+    const { mb, capture } = clientOver([new TypeError("fetch failed"), jsonResponse(applied)]);
+
+    const error = await thrownBy(() =>
+      mb.metadataSync.apply(
+        { database_id: 3, response: { text: ANSWER_TEXT } },
+        { idempotent: true, retries: 2 },
+      ),
+    );
+
+    expect(error).toBeInstanceOf(NetworkError);
+    expect(capture.calls).toHaveLength(1);
+  });
+
+  it.each([
     { missing: "more", body: { progress: true, counts: COUNTS } },
     { missing: "progress", body: { more: true, counts: COUNTS } },
   ])("rejects an apply result without $missing", async ({ missing, body }) => {
-    const { mb } = clientOver([jsonResponse(body), probeResponse(SERVER)]);
+    const { mb } = clientOver([jsonResponse(body)]);
 
     const error = await thrownBy(() =>
       mb.metadataSync.apply({ database_id: 3, response: { text: ANSWER_TEXT } }),

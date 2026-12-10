@@ -79,11 +79,7 @@ export interface Transport {
   requestParsed<T>(schema: ZodType<T>, path: string, opts?: TransportRequestOptions): Promise<T>;
   // The body as the text it arrived in, once `schema` accepts it, for a body that goes on to another
   // server: parsing would round a number that a JavaScript one cannot hold.
-  requestJsonText<T>(
-    schema: ZodType<T>,
-    path: string,
-    opts?: TransportRequestOptions,
-  ): Promise<string>;
+  requestJsonText(schema: ZodType, path: string, opts?: TransportRequestOptions): Promise<string>;
   requestRaw(path: string, opts?: TransportRequestOptions): Promise<Response>;
   requestStream(path: string, opts?: TransportRequestOptions): Promise<ReadableStream<Uint8Array>>;
   // The profile a read chooses its shape by: the profile in force, which is the newest probe answer

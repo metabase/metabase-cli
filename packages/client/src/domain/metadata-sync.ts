@@ -21,20 +21,6 @@ export const MetadataSyncRequestInput = z
   .strict();
 export type MetadataSyncRequestInput = z.infer<typeof MetadataSyncRequestInput>;
 
-// What the sender's answer holds: the next part of what it has and the receiver lacks or has
-// differently. Open all the way down, since the receiver reads each entry itself.
-export const MetadataSyncAnswerBody = z
-  .object({
-    format_version: z.number().int(),
-    database: z.string(),
-    engine: z.string(),
-    receiver_database_id: z.number().int(),
-    batches: z.array(z.object({ type: z.string() }).loose()),
-    more: z.boolean(),
-  })
-  .loose();
-export type MetadataSyncAnswerBody = z.infer<typeof MetadataSyncAnswerBody>;
-
 // The sender's answer as the JSON text it arrived in. It holds field values, and parsing would round
 // an integer above 2^53.
 export const MetadataSyncAnswer = z
