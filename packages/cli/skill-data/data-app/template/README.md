@@ -32,6 +32,7 @@ npm run dev         # preview at http://localhost:5174, in the sandbox Metabase 
 npm run typecheck   # type-checks src/ and the configs
 npm run test:unit   # runs the unit tests next to the components
 npm run check:design # checks src/ and BRIEF.md against the floor; prints a FAIL line per finding
+npm run check:render # opens the running preview at 1440px and 390px; prints a FAIL line per finding, shots in .render/
 npm run test:e2e    # runs the Playwright specs in e2e/ against the preview
 npm run build       # builds dist/index.js, the app's bundle
 ```

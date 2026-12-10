@@ -66,10 +66,10 @@ A data app is an app people do a job in, or a story people read: not a dashboard
 2. In the app, `npm run look -- --name "<app name>" --playbook <name> --request "<the user's request>"` deals three looks and starts `BRIEF.md`. Pick the one that carries the request: `npm run look -- --use <look>`.
 3. Fill in `BRIEF.md`: the playbook's reference layout adapted to this request and a variation that keeps its signature, the one that fits the job best and why, the mirror test, the signature, and the look and why.
 4. Build it from the parts in `src/ui.tsx`, Metabase charts first, or `src/story.tsx` for a story.
-5. Run `npm run check:design` and fix every FAIL.
+5. Pass `npm run check:design`, then polish the page (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: the playbook you built and why.
 
-If your harness has a dataviz or frontend design skill, use it for direction. Metabase charts come first, and this guide's data rules and floor win.
+A dataviz or frontend design skill in your harness may set direction; Metabase charts, this guide's data rules and its floor win.
 
 ```bash
 mb skills get data-app-ui --full --max-bytes 0 --json \
@@ -154,7 +154,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - A chart by hour of day breaks out by the `hour-of-day` extraction, never the `hour` bucket, and adds `"graph.x_axis.scale": "ordinal"` and `column_settings: { '["name","<column>"]': { time_style: "h A" } }`: one labelled bar per hour, "10 AM". An `hour` bucket draws a time axis that labels a bar or two with a full timestamp.
 - A money measure on the y axis: `column_settings: { '["name","sum"]': { number_style: "currency", currency: "USD" } }`.
 
-**Other visualization settings.** Add other keys only for a change the user asked for, to undo a default Metabase gets wrong (`visual-design.md`, _Chart defaults_), or `scalar.field` on a KPI whose first column isn't the number. Their keys are a question's `visualization_settings` keys — the `visualization` skill lists them — and the installed types decide what's legal (`chartSettings` holds only keys they allow): `rg -n "<key>|declare type .*VisualizationSettings" node_modules/@metabase/embedding-sdk-react/dist/index.d.ts`, never the whole file, never from memory. Keep them few: keys such as `graph.dimensions`, `pie.metric` and `column_settings` name result columns and break when the question changes.
+**Other visualization settings.** Add other keys only for a change the user asked for, to undo a default Metabase gets wrong (`visual-design.md`, _Chart defaults_), or `scalar.field` on a KPI whose first column isn't the number. Their keys are a question's `visualization_settings` keys (the `visualization` skill lists them), and the installed types decide what's legal: `rg -n "<key>|declare type .*VisualizationSettings" node_modules/@metabase/embedding-sdk-react/dist/index.d.ts`, never the whole file, never from memory. Keep them few: keys such as `graph.dimensions`, `pie.metric` and `column_settings` name result columns and break when the question changes.
 
 - A `table` with two breakouts and one aggregation renders as a pivot when a breakout has at most 16 values; `{ "table.pivot": false }` keeps one row per group.
 - A scalar shows the first column: with a key or breakout column first (a date on a month question), point it at the number with `{ "scalar.field": "avg_rating" }`.

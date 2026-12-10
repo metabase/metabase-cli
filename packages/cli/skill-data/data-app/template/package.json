@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "look": "tsx scripts/look.ts",
     "check:design": "tsx scripts/check-design.ts",
+    "check:render": "tsx scripts/check-render.ts",
     "test:unit": "vitest run",
     "test:e2e": "playwright test"
   },
