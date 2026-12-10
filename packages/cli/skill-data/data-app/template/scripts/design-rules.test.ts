@@ -185,7 +185,7 @@ describe("long-list", () => {
       "  <>",
       '    <ListPane title="Regions" label="Regions" pageSize={25}>x</ListPane>',
       '    <Lane title="Open" limit={LANE_CARDS}>x</Lane>',
-      '    <ActionTable label="Requests" columns={columns} rows={rows} rowKey={key} pageSize={10} />',
+      '    <ActionTable label="Requests" columns={columns} rows={rows} rowKey={key} actions={act} pageSize={10} />',
       '    <Lane title="Done" limit={12}>x</Lane>',
       "  </>",
       ");",
@@ -235,6 +235,57 @@ describe("long-list", () => {
     const code =
       "const PAGE_SIZE = 25;\nexport const useRows = () => usePages(rows, PAGE_SIZE, label);";
     expect(checkSource("src/ui.tsx", code)).toEqual([]);
+  });
+});
+
+describe("chart-settings", () => {
+  it("flags a chart card without visualizationSettings, not a table or a chart that has them", () => {
+    const code = [
+      "export function A() {",
+      '  const trend = useMemo(() => ({ query, visualization: "line" }), [query]);',
+      '  const list = useMemo(() => ({ query, visualization: "table" }), [query]);',
+      "  const bars = useMemo(",
+      "    () => ({",
+      "      query,",
+      '      visualization: "bar",',
+      '      visualizationSettings: chartSettings({ measure: "count", xTitle: "", yTitle: "Orders" }),',
+      "    }),",
+      "    [query],",
+      "  );",
+      "  return null;",
+      "}",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 2,
+        rule: "chart-settings",
+        message: "A chart card with Metabase's default axis titles and series color.",
+      },
+    ]);
+  });
+});
+
+describe("read-only-table", () => {
+  it("flags an ActionTable whose rows carry no decision, not one with actions, bulk actions or a drawer", () => {
+    const code = [
+      "export const A = () => (",
+      "  <>",
+      '    <ActionTable label="Open flags" columns={columns} rows={rows} rowKey={key} />',
+      '    <ActionTable label="Requests" columns={columns} rows={rows} rowKey={key} actions={act} />',
+      '    <ActionTable label="Stores" columns={columns} rows={rows} rowKey={key} onOpen={open} />',
+      '    <ActionTable label="Queue" columns={columns} rows={rows} rowKey={key} bulkActions={bulk} />',
+      "  </>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 3,
+        rule: "read-only-table",
+        message: "An <ActionTable> whose rows carry no decision.",
+      },
+    ]);
   });
 });
 

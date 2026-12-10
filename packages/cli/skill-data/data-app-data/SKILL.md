@@ -147,10 +147,24 @@ import { StaticQuestion, type MetabaseCard } from "@metabase/embedding-sdk-react
 import { useMetabaseQueryObject } from "@metabase/embedding-sdk-react/data-app";
 import { useMemo } from "react";
 
+import { chartSettings } from "../charts";
 import { ChartFrame, QueryPanel } from "../ui";
 
 const { query, isLoading, error } = useMetabaseQueryObject(revenueByMonth);
-const card = useMemo(() => ({ query, visualization: "line" }) satisfies MetabaseCard, [query]);
+const card = useMemo(
+  () =>
+    ({
+      query,
+      visualization: "line",
+      visualizationSettings: chartSettings({
+        measure: "sum",
+        xTitle: "",
+        yTitle: "Net revenue",
+        dates: true,
+      }),
+    }) satisfies MetabaseCard,
+  [query],
+);
 
 return (
   <QueryPanel
@@ -167,7 +181,7 @@ return (
 );
 ```
 
-- Always pass `visualization`: without one Metabase picks a default, often a table. Which chart, its settings and its size: `data-app-ui`.
+- Always pass `visualization`: without one Metabase picks a default, often a table. A chart also takes `chartSettings` from `src/charts.ts`. Which chart, its settings and its size: `data-app-ui`.
 - Build `card` with `useMemo` keyed on `query`: a new object re-runs the question.
 - Render `error` wherever this hook is used: reading only `query` makes a failed question look like endless loading.
 

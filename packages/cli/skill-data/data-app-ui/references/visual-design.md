@@ -66,15 +66,15 @@ In the app, `npm run look -- --name "<app name>" --playbook <name> --request "<t
 
 The template ships parts, not pages: `src/ui.tsx` for an app, `src/story.tsx` for a story. Each playbook names its parts, Metabase charts first; arrange them in your own grid or flex layout, regions sized by their rank.
 
-| For            | Parts                                                                                                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every app      | `StaticQuestion` in a `ChartFrame` inside a `Panel`, `PanelGrid`, `StatStrip` of `Stat`, `AppShell` (a top bar), `NavItem`, `SearchField`, `PageHeader`                   |
-| Monitor        | `ActionTable` of exceptions with `InlineBar`, `Drawer`, `Delta`, `ScrollArea`                                                                                             |
-| Desk           | `ActionTable` with `actions` and `bulkActions`, `InlineBar`, `Drawer` with `RecordPane` and `FactGrid`, `ActionPanel`, `Field`, `Button`                                  |
-| Board          | `groupIntoLanes`, `Board`, `Lane`, `LaneCard`, `Drawer`                                                                                                                   |
-| Form-led tool  | `ToolForm`, `FormSection`, `FieldRow`, `SubmitBar`                                                                                                                        |
-| Data and color | `QueryPanel`, `ChartFrame`, `ScrollArea`, `Pill` with `toneFor`, `Delta`, `StatusDot`, `Avatar`, `Swatch`, `Sparkline`, `EmptyState`, `Skeleton`                          |
-| A story        | `StoryCards` and `Card`, `Slides` and `Slide`, `LongRead` and `Chapter`, `Figure`, `StoryChart`, `Ranking`, `HourClock`, `Num`; no `AppShell`, `StatStrip` or `PanelGrid` |
+| For            | Parts                                                                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every app      | `StaticQuestion` in a `ChartFrame` inside a `Panel`, with `chartSettings`, `PanelGrid`, `StatStrip` of `Stat`, `AppShell` (a top bar), `NavItem`, `SearchField`, `PageHeader` |
+| Monitor        | `ActionTable` of exceptions with `InlineBar`, `Drawer`, `Delta`, `ScrollArea`                                                                                                 |
+| Desk           | `ActionTable` with `actions` and `bulkActions`, `InlineBar`, `Drawer` with `RecordPane` and `FactGrid`, `ActionPanel`, `Field`, `Button`                                      |
+| Board          | `groupIntoLanes`, `Board`, `Lane`, `LaneCard`, `Drawer`                                                                                                                       |
+| Form-led tool  | `ToolForm`, `FormSection`, `FieldRow`, `SubmitBar`                                                                                                                            |
+| Data and color | `QueryPanel`, `ChartFrame`, `ScrollArea`, `Pill` with `toneFor`, `Delta`, `StatusDot`, `Avatar`, `Swatch`, `Sparkline`, `EmptyState`, `Skeleton`                              |
+| A story        | `StoryCards` and `Card`, `Slides` and `Slide`, `LongRead` and `Chapter`, `Figure`, `StoryChart`, `Ranking`, `HourClock`, `Num`; no `AppShell`, `StatStrip` or `PanelGrid`     |
 
 - **Shell.** The app's name beside its mark, then text tabs in a top bar (`data-app-ui`, _Pages_); a left nav with counts only past about seven pages. A search field when the list is long.
 - **Signature.** The object the playbook names and `BRIEF.md` repeats: a monitor's KPI row over its charts, a desk's action table, a board's lanes under the stage counts, a form beside its charts.
@@ -105,7 +105,7 @@ Color is never the only signal: a tone has its number or its words. Elevation on
 
 **Controls.** Every control has hover, `:focus-visible`, active, selected (`aria-selected`, `aria-current` or `aria-pressed`) and disabled styles, and a target of at least 24 by 24px. Motion only for a change of state, 120 to 200ms, never `transition: all`, and `prefers-reduced-motion` honored.
 
-**Layout.** Widths come from `fr`, `%`, `minmax(0, …)` and `max-width`, never a fixed width wider than a phone; a chart's width from `ChartFrame`. Any grid or flex child of your own gets `min-width: 0`, and a table of rows is an `ActionTable`, which stacks its rows when narrow; a wide table of your own scrolls in a `ScrollArea`. At 390px everything stacks and nothing overflows the page.
+**Layout.** Widths come from `fr`, `%`, `minmax(0, …)` and `max-width`, never a fixed width wider than a phone; a chart's width from `ChartFrame`. Any grid or flex child of your own gets `min-width: 0`, a table whose rows carry a decision is an `ActionTable`, which stacks its rows when narrow, and a read-only table a `StaticQuestion`; any other wide table of your own scrolls in a `ScrollArea`. At 390px everything stacks and nothing overflows the page.
 
 **Words.** Names joined in the query, never ids. Every column name, axis and header humanized ("Net revenue", never `net_revenue`). Buttons say what happens; errors say what failed and what to do. Sentence case, no filler, no exclamation marks.
 

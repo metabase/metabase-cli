@@ -25,6 +25,10 @@ export const FIX = {
     "build the playbook's reference layout around its signature (references/playbook-<name>.md in data-app-ui), or pick the playbook the page you built fits",
   "long-list":
     "page a list or a table at 10 rows: `ListPane`'s or `ActionTable`'s `pageSize` (10 by default), or `usePages(rows, pageSize, label)` from src/ui.tsx for a hand-built table",
+  "chart-settings":
+    "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/charts.ts: axis titles in words and the measure in the look's accent",
+  "read-only-table":
+    'draw a table with no decision as a `StaticQuestion` with `visualization: "table"`; an `ActionTable` is for rows that carry `actions`, `bulkActions` or a `Drawer` through `onOpen`',
   "row-primary":
     "keep a row's actions quiet with the secondary `Button`; the one filled button goes in `bulkActions` or in the row's `Drawer`",
   brief:
@@ -78,6 +82,8 @@ const SHOW_MORE_LIMIT = 12;
 const PARTS_FILE = "src/ui.tsx";
 // State holding how many rows show, as in `const [shown, setShown] = useState(PAGE)`.
 const SHOWN_STATE = /^(?:shown|visible|showing|limit|pageSize|rowsShown|visibleCount|shownCount)$/i;
+// The props that give an ActionTable's rows a decision or a drawer.
+const ROW_DECISION_PROPS = ["actions", "bulkActions", "onOpen"];
 // A part's prop holding how many rows show, and the cap on it.
 const ROW_PROPS: Record<string, number> = { pageSize: PAGE_LIMIT, limit: SHOW_MORE_LIMIT };
 
@@ -315,6 +321,24 @@ function stylePixels(value: ts.Expression): number | null {
   return match ? Number(match[1]) : null;
 }
 
+// A card's `visualization: "<chart>"` whose card sets no `visualizationSettings`.
+function isDefaultChart(node: ts.Node): boolean {
+  if (!ts.isPropertyAssignment(node) || propertyKey(node) !== "visualization") {
+    return false;
+  }
+  const isChart = literalValues(node.initializer).some((value) => CHART_VISUALIZATIONS.has(value));
+  const card = node.parent;
+  return (
+    isChart &&
+    ts.isObjectLiteralExpression(card) &&
+    !card.properties.some((property) => propertyKey(property) === "visualizationSettings")
+  );
+}
+
+function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
+  return property.name === undefined ? null : property.name.getText().replace(/["']/g, "");
+}
+
 // Whether a JSX value renders a `<Button variant="primary">` anywhere inside it.
 function hasPrimaryButton(node: ts.Node): boolean {
   if (isJsxNode(node) && tagNameOf(node) === "Button") {
@@ -420,6 +444,10 @@ export function checkSource(file: string, text: string): Finding[] {
     if (tag === "ActionTable" && actions !== null && hasPrimaryButton(actions)) {
       add(actions, "row-primary", "A filled button on every row of an <ActionTable>.");
     }
+    const decides = ROW_DECISION_PROPS.some((prop) => attribute(node, prop) !== null);
+    if (tag === "ActionTable" && !decides) {
+      add(node, "read-only-table", "An <ActionTable> whose rows carry no decision.");
+    }
     const cardLike = isCardLike(node);
     if (cardLike && cardDepthOwner !== null) {
       add(node, "nested-card", `A <${tag}> inside a <${cardDepthOwner}>: a card in a card.`);
@@ -487,6 +515,13 @@ export function checkSource(file: string, text: string): Finding[] {
       if (target !== undefined && target.getText().startsWith("document.")) {
         add(node, "portal", "A portal into the document, outside the app's tokens.");
       }
+    }
+    if (isDefaultChart(node)) {
+      add(
+        node,
+        "chart-settings",
+        "A chart card with Metabase's default axis titles and series color.",
+      );
     }
     if (ts.isCallExpression(node) && node.expression.getText() === "usePages") {
       checkRows(node, rowCount(node.arguments[1]), PAGE_LIMIT, "usePages");

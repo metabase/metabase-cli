@@ -25,7 +25,7 @@ These bind every app and story, even when nothing else in this skill is read.
 6. Widths from `fr`, `%`, `minmax(0, …)` and `max-width`: at 390px wide nothing overflows the page.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
 8. Every app page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, area, bar, combo, row, pie, scatter, funnel, waterfall, map, …), not a table, a scalar or an object. Stories are exempt.
-9. A list or table shows 10 rows a page with its count and a pager (`ListPane`'s and `ActionTable`'s `pageSize`, `usePages` for a hand-built table), sorted by the measure the reader decides on, which its title or meta names ("Most short first").
+9. A list or a table of decisions shows 10 rows a page with its count and a pager (`ListPane`'s and `ActionTable`'s `pageSize`, `usePages` for a hand-built table), sorted by the measure the reader decides on, which its title or meta names ("Most short first").
 10. A row's actions are quiet: the secondary `Button` in `ActionTable`'s `actions`. The one filled button sits in `bulkActions`, for the rows the reader picks, or in the row's `Drawer`.
 11. A playbook, a look from `npm run look` or the request, and a filled `BRIEF.md` before any UI code.
 12. Run `npm run check:design` before you're done, and fix every FAIL.
@@ -101,7 +101,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 - The root element gets `minHeight: "100vh"` (plus `boxSizing: "border-box"` with padding) and the page background; never `height`. Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
 - SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Take `width` from `ChartFrame` in `src/ui.tsx`, which measures its column, never a fixed pixel width: `<ChartFrame height={320}>{(width) => <StaticQuestion card={card} width={width} height={320} />}</ChartFrame>`. A KPI needs little height: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`.
-- Lay panels side by side in `PanelGrid`, which stacks them on a phone. Any grid or flex row of your own gives its children `min-width: 0`, and a table of rows is an `ActionTable`, whose rows stack on a phone with their decisions in reach. A table of your own goes in `ScrollArea`, so wide content scrolls inside its panel, never the page.
+- Lay panels side by side in `PanelGrid`, which stacks them on a phone. Any grid or flex row of your own gives its children `min-width: 0`, a table whose rows carry a decision or open a `Drawer` is an `ActionTable`, whose rows stack on a phone with their decisions in reach, and a read-only table is a `StaticQuestion` (_A Metabase chart or your own_). Any other table of your own goes in `ScrollArea`, so wide content scrolls inside its panel, never the page.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
 ## Theme
@@ -149,7 +149,16 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - A KPI is `scalar`, `smartscalar`, `gauge` or `progress` — on a question filtered at runtime to one bucket, `scalar` (a `smartscalar` loses its comparison); put what Metabase doesn't draw (a caption, stars) beside it.
 - `InteractiveQuestion`: pass `isSaveEnabled={false}`, and `title={false}` in a panel with its own heading. Children replace its layout: `<InteractiveQuestion card={card}><InteractiveQuestion.QuestionVisualization height={360} /></InteractiveQuestion>` is the chart alone.
 
-**Visualization settings.** Add `visualizationSettings` only for a change the user asked for, or `scalar.field` on a KPI whose first column isn't the number. Their keys are a question's `visualization_settings` keys — the `visualization` skill lists them — and the installed types decide what's legal: `rg -n "<key>|declare type .*VisualizationSettings" node_modules/@metabase/embedding-sdk-react/dist/index.d.ts`, never the whole file, never from memory. Keep them few: keys such as `graph.dimensions`, `pie.metric` and `column_settings` name result columns and break when the question changes.
+**Chart settings.** Every `bar`, `line`, `area`, `combo` and `row` card takes `visualizationSettings: chartSettings({ measure, xTitle, yTitle, dates })` from `src/charts.ts`, and `npm run check:design` fails one without it:
+
+- `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; a name that matches no column changes nothing, so check the color in the preview. Metabase otherwise colors a series by a hash of its column's name, so each chart on a page gets a different hue.
+- `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it. Metabase's own read "Ordered At: Day" and "Sum of Net Revenue".
+- `dates: true` on a time axis shortens month and day names, so more ticks fit.
+- Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
+- A chart by hour of day breaks out by the `hour-of-day` extraction, never the `hour` bucket, and adds `"graph.x_axis.scale": "ordinal"` and `column_settings: { '["name","<column>"]': { time_style: "h A" } }`: one labelled bar per hour, "10 AM". An `hour` bucket draws a time axis that labels a bar or two with a full timestamp.
+- A money measure on the y axis: `column_settings: { '["name","sum"]': { number_style: "currency", currency: "USD" } }`.
+
+**Other visualization settings.** Add other keys only for a change the user asked for, or `scalar.field` on a KPI whose first column isn't the number. Their keys are a question's `visualization_settings` keys — the `visualization` skill lists them — and the installed types decide what's legal (`chartSettings` holds only keys they allow): `rg -n "<key>|declare type .*VisualizationSettings" node_modules/@metabase/embedding-sdk-react/dist/index.d.ts`, never the whole file, never from memory. Keep them few: keys such as `graph.dimensions`, `pie.metric` and `column_settings` name result columns and break when the question changes.
 
 - A `table` with two breakouts and one aggregation renders as a pivot when a breakout has at most 16 values; `{ "table.pivot": false }` keeps one row per group.
 - A scalar shows the first column: with a key or breakout column first (a date on a month question), point it at the number with `{ "scalar.field": "avg_rating" }`.
