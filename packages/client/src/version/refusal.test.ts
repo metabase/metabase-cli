@@ -61,6 +61,7 @@ function probingTransport(): { transport: Transport; reads: () => number } {
   let reads = 0;
   const transport: Transport = {
     requestParsed: notOnThisPath,
+    requestJsonText: notOnThisPath,
     requestRaw: notOnThisPath,
     requestStream: notOnThisPath,
     server: notOnThisPath,
