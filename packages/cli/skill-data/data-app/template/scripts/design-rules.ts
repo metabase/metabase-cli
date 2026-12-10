@@ -29,8 +29,6 @@ export const FIX = {
     "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
   "read-only-table":
     "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); an `ActionTable` is for rows that carry `actions`, `bulkActions` or a `Drawer` through `onOpen`, or cells that draw a part Metabase's table can't, such as an `InlineBar` with a `marker`",
-  "hand-computed":
-    "read the figure from a metric in the Library, or else one plain aggregation in the query (`aggregations.sum(orders.fields.netAmount)`), and show it as the query returns it; a total, average, share, ratio, change or best row the app works out from rows is a definition nobody can check",
   "row-primary":
     "keep a row's actions quiet with the secondary `Button`; the one filled button goes in `bulkActions` or in the row's `Drawer`",
   brief:
@@ -64,18 +62,6 @@ export function formatFinding({ file, line, rule, message }: Finding): string {
 
 // Files whose job is to hold the look's colors.
 export const TOKEN_FILES = ["src/looks.ts", "src/look.ts", "src/tokens.ts"];
-
-// The template's own machinery, which reduces over colors, keys and scroll offsets, never over data.
-const TEMPLATE_CODE = new Set([
-  ...TOKEN_FILES,
-  "src/tones.ts",
-  "src/theme.ts",
-  "src/charts.ts",
-  "src/format.ts",
-  "src/periods.ts",
-  "src/ui.tsx",
-  "src/story.tsx",
-]);
 
 // Wider than this, a fixed width overflows a phone or strands the rest of its row.
 export const FIXED_WIDTH_MIN_PX = 320;
@@ -402,38 +388,6 @@ function drawsPart(node: ts.Node, parts: Set<string>): boolean {
 }
 
 // Whether a JSX value renders a `<Button variant="primary">` anywhere inside it.
-function isScaleBound(body: ts.ConciseBody): boolean {
-  return ts.isCallExpression(body) && /^Math\.(?:max|min)$/.test(body.expression.getText());
-}
-
-// A `.reduce` that works a figure out of rows: a total, an average, a best row. One that builds an
-// object, an array or a map groups rows instead, one over DOM nodes measures the page, and one that
-// only keeps the larger of two numbers sizes a scale, such as an `InlineBar`'s `max`.
-function isFigureReduce(node: ts.Node): node is ts.CallExpression {
-  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) {
-    return false;
-  }
-  if (node.expression.name.text !== "reduce") {
-    return false;
-  }
-  if (node.expression.expression.getText().includes("querySelector")) {
-    return false;
-  }
-  const reducer = node.arguments[0];
-  if (reducer !== undefined && ts.isArrowFunction(reducer) && isScaleBound(reducer.body)) {
-    return false;
-  }
-  const initial = node.arguments[1];
-  if (initial === undefined) {
-    return true;
-  }
-  const builds =
-    ts.isObjectLiteralExpression(initial) ||
-    ts.isArrayLiteralExpression(initial) ||
-    (ts.isNewExpression(initial) && /^(?:Map|Set)$/.test(initial.expression.getText()));
-  return !builds;
-}
-
 function hasPrimaryButton(node: ts.Node): boolean {
   if (isJsxNode(node) && tagNameOf(node) === "Button") {
     const variant = attribute(node, "variant")?.initializer;
@@ -619,13 +573,6 @@ export function checkSource(file: string, text: string): Finding[] {
         node,
         "chart-settings",
         "A chart card with Metabase's default axis titles and series color.",
-      );
-    }
-    if (!TEMPLATE_CODE.has(file) && isFigureReduce(node)) {
-      add(
-        node,
-        "hand-computed",
-        `Works a figure out of rows in the app: ${node.expression.getText()}(…).`,
       );
     }
     if (ts.isCallExpression(node) && node.expression.getText() === "usePages") {

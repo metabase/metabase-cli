@@ -35,7 +35,7 @@ Bold and full-bleed: each card fills its ground, the story grounds from the look
 
 One claim per card, each with its number and one display element. `npm run check:design` holds a story to no chart floor, and flags a card over 45 words. Also check:
 
-- Each headline is a claim with its number ("We sold 286,292 cups"), and the figure under it adds a fact from its own query rather than repeating that number: the busiest month, the top store, a `smartscalar`'s change. Never a share or a per-day rate worked out in the app.
+- Each headline is a claim with its number ("We sold 286,292 cups"), and the figure under it adds a fact rather than repeating that number: per day, its share, its change.
 - One display element per card; nothing competes with it.
 - Every period is a complete window, written out.
 - An hour-of-day figure uses the stores' local time, or says which time zone it shows.
