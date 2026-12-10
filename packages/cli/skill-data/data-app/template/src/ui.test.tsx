@@ -17,6 +17,7 @@ import {
   ListPane,
   PageNotice,
   Panel,
+  PanelGrid,
   PageHeader,
   PeriodStepper,
   Section,
@@ -283,6 +284,19 @@ const QUEUE: Request[] = [
   { id: 3, store: "Riverside" },
 ];
 
+describe("PanelGrid", () => {
+  it("lets a lead panel span the rows of the panels stacked beside it", () => {
+    const { container } = render(
+      <PanelGrid lead>
+        <Panel title="Queue">rows</Panel>
+        <Panel title="What waits">chart</Panel>
+        <Panel title="In and decided">chart</Panel>
+      </PanelGrid>,
+    );
+    expect(container.firstElementChild).toHaveStyle({ "--lead-rows": "span 2" });
+  });
+});
+
 describe("ActionTable", () => {
   it("shows a page of rows with their decisions and opens a row's detail", async () => {
     const onApprove = vi.fn();
@@ -306,6 +320,44 @@ describe("ActionTable", () => {
       onOpen.mock.calls,
       screen.getByRole("navigation", { name: "Requests pages" }).textContent,
     ]).toEqual([3, [[2]], [[QUEUE[0]]], "1–2 of 3‹›"]);
+  });
+
+  it("names each row's controls and moves focus to the next row when a decision takes one away", async () => {
+    function Queue() {
+      const [rows, setRows] = useState(QUEUE);
+      return (
+        <ActionTable
+          label="Requests"
+          columns={[{ header: "Store", cell: (row: Request) => row.store }]}
+          rows={rows}
+          rowKey={(row) => row.id}
+          rowName={(row) => row.store}
+          actions={(row) => (
+            <Button
+              tone="positive"
+              aria-label={`Approve ${row.store}`}
+              onClick={() => setRows(rows.filter((other) => other.id !== row.id))}
+            >
+              Approve
+            </Button>
+          )}
+          bulkActions={() => null}
+        />
+      );
+    }
+    render(<Queue />);
+    const first = QUEUE[0];
+    const second = QUEUE[1];
+    if (first === undefined || second === undefined) {
+      throw new Error("QUEUE needs two rows");
+    }
+    const approve = screen.getByRole("button", { name: `Approve ${first.store}` });
+    const tone = approve.getAttribute("data-tone");
+    await userEvent.click(approve);
+    expect([
+      tone,
+      screen.getByRole("checkbox", { name: `Select ${second.store}` }) === document.activeElement,
+    ]).toEqual(["positive", true]);
   });
 
   it("runs a bulk action on the rows picked across pages, then clears them", async () => {

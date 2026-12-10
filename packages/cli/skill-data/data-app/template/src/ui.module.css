@@ -707,6 +707,12 @@
   background: color-mix(in srgb, var(--app-primary) 85%, var(--app-surface));
 }
 
+/* A decision's own tone on a quiet button: Approve reads positive, Reject negative, before the label. */
+.button[data-tone]:not([data-variant="primary"]) {
+  color: var(--tone);
+  border-color: color-mix(in srgb, var(--tone) 45%, var(--app-border));
+}
+
 .button:active {
   transform: translateY(1px);
 }
@@ -731,6 +737,7 @@
 /* Tones: a state color and its tint, read by pills, deltas, status dots, stat notes and sparklines */
 
 :is(
+  .button,
   .pill,
   .delta,
   .statusDot,
@@ -746,6 +753,7 @@
 }
 
 :is(
+  .button,
   .pill,
   .delta,
   .statusDot,
@@ -761,6 +769,7 @@
 }
 
 :is(
+  .button,
   .pill,
   .delta,
   .statusDot,
@@ -776,6 +785,7 @@
 }
 
 :is(
+  .button,
   .pill,
   .delta,
   .statusDot,
@@ -791,6 +801,7 @@
 }
 
 :is(
+  .button,
   .pill,
   .delta,
   .statusDot,
@@ -923,6 +934,17 @@
 
 .panelGrid > * {
   min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .panelGridLead {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .panelGridLead > :first-child {
+    grid-row: var(--lead-rows);
+  }
 }
 
 .panel {
@@ -1283,7 +1305,8 @@
 
 .inlineBarTrack {
   position: relative;
-  flex: 0 0 72px;
+  flex: 0 1 72px;
+  min-width: 32px;
   height: 6px;
   border-radius: 999px;
   background: var(--app-surface-subtle);

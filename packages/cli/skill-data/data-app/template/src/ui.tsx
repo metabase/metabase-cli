@@ -3,7 +3,7 @@
 // src/story.tsx instead. Every app page leads with Metabase charts (`StaticQuestion` in a
 // `ChartFrame` inside a `Panel`), and each playbook adds its own body:
 // - Monitor: a `StatStrip` of `Stat`s, then chart `Panel`s, then an `ActionTable` of exceptions.
-// - Desk: a `StatStrip` and two chart `Panel`s over an `ActionTable` with each row's decisions; a
+// - Desk: a `StatStrip` over an `ActionTable` with each row's decisions, two chart `Panel`s beside it; a
 //   `Drawer` with a `RecordPane` only when a row needs more.
 // - Board: a `StatStrip` of stage counts and a progress chart over a `Board` of `Lane`s.
 // - Form-led tool: a `ToolForm` of `FormSection`s beside two chart `Panel`s of what it changes.
@@ -542,16 +542,25 @@ export function Field({ label, children }: FieldProps) {
 
 type ButtonProps = ComponentPropsWithoutRef<"button"> & {
   variant?: "primary" | "secondary";
+  // A decision's tone on a quiet button: `positive` for Approve, `negative` for Reject.
+  tone?: Tone;
 };
 
 export function Button({
   variant = "secondary",
+  tone,
   type = "button",
   className,
   ...rest
 }: ButtonProps) {
   return (
-    <button type={type} className={cx(styles.button, className)} data-variant={variant} {...rest} />
+    <button
+      type={type}
+      className={cx(styles.button, className)}
+      data-variant={variant}
+      data-tone={tone}
+      {...rest}
+    />
   );
 }
 
@@ -776,13 +785,27 @@ function ChartMark() {
   );
 }
 
+type LeadStyle = CSSProperties & Record<"--lead-rows", string>;
+
 interface PanelGridProps {
+  // The first panel leads: it takes two thirds of the width, and the others stack beside it, such
+  // as a desk's queue with its two charts. On a phone it comes first.
+  lead?: boolean;
   children: ReactNode;
 }
 
 // Panels side by side that stack on a narrow screen.
-export function PanelGrid({ children }: PanelGridProps) {
-  return <div className={styles.panelGrid}>{children}</div>;
+export function PanelGrid({ lead = false, children }: PanelGridProps) {
+  if (!lead) {
+    return <div className={styles.panelGrid}>{children}</div>;
+  }
+  const beside = Math.max(Children.count(children) - 1, 1);
+  const style: LeadStyle = { "--lead-rows": `span ${beside}` };
+  return (
+    <div className={cx(styles.panelGrid, styles.panelGridLead)} style={style}>
+      {children}
+    </div>
+  );
 }
 
 // A panel's heading level: an h2 on the page, an h3 inside a `Section`.
@@ -1098,8 +1121,11 @@ interface ActionTableProps<T> {
   rows: T[];
   rowKey: (row: T) => string | number;
   // The decisions on one row, such as Approve and Reject: quiet `Button`s (the secondary variant)
-  // that run an action, since a filled button on every row points nowhere.
+  // that run an action, since a filled button on every row points nowhere, each in its tone
+  // (`tone="positive"`, `tone="negative"`) and named for its row (`aria-label="Approve Downtown"`).
   actions?: (row: T) => ReactNode;
+  // The row's name, such as its store and ingredient, for its checkbox and Open button.
+  rowName?: (row: T) => string;
   // The decisions on the selected rows, such as "Approve selected": turns on a checkbox in each
   // row. `clear` empties the selection once the action has run.
   bulkActions?: (rows: T[], clear: () => void) => ReactNode;
@@ -1126,8 +1152,22 @@ export function ActionTable<T>({
   onOpen,
   openLabel = "Details",
   pageSize = PAGE_SIZE,
+  rowName,
 }: ActionTableProps<T>) {
   const { visible, pager } = usePages(rows, pageSize, label);
+  const body = useRef<HTMLTableSectionElement>(null);
+  // The row that last held focus: when a decision takes it out of the list, focus moves to the row
+  // now in its place, not to the page's top.
+  const focusedRow = useRef<number | null>(null);
+  useEffect(() => {
+    const index = focusedRow.current;
+    if (index === null || body.current === null || document.activeElement !== document.body) {
+      return;
+    }
+    const rowsLeft = body.current.rows;
+    const next = rowsLeft.item(Math.min(index, rowsLeft.length - 1));
+    next?.querySelector<HTMLElement>("button, input")?.focus();
+  }, [rows]);
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<RowKey>>(new Set());
   const hasRowControls = actions !== undefined || onOpen !== undefined;
   const selectable = bulkActions !== undefined;
@@ -1183,14 +1223,20 @@ export function ActionTable<T>({
               )}
             </tr>
           </thead>
-          <tbody>
+          <tbody
+            ref={body}
+            onFocus={(event) => {
+              const row = event.target.closest("tr");
+              focusedRow.current = row === null ? null : row.sectionRowIndex;
+            }}
+          >
             {visible.map((row) => (
               <tr key={rowKey(row)} data-selected={selectedKeys.has(rowKey(row))}>
                 {selectable && (
                   <td className={styles.selectCell}>
                     <input
                       type="checkbox"
-                      aria-label="Select row"
+                      aria-label={rowName === undefined ? "Select row" : `Select ${rowName(row)}`}
                       checked={selectedKeys.has(rowKey(row))}
                       onChange={(event) => toggle([rowKey(row)], event.target.checked)}
                     />
@@ -1210,7 +1256,16 @@ export function ActionTable<T>({
                   <td className={styles.actionsCell}>
                     <div className={styles.rowActions}>
                       {actions?.(row)}
-                      {onOpen && <Button onClick={() => onOpen(row)}>{openLabel}</Button>}
+                      {onOpen && (
+                        <Button
+                          onClick={() => onOpen(row)}
+                          aria-label={
+                            rowName === undefined ? undefined : `${openLabel}: ${rowName(row)}`
+                          }
+                        >
+                          {openLabel}
+                        </Button>
+                      )}
                     </div>
                   </td>
                 )}

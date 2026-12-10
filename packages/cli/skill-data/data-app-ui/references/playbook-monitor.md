@@ -50,6 +50,7 @@ Calm and numerical: white cards on the near-neutral page, the lead (KPI row and 
 
 A KPI row over three or more Metabase charts, with the exceptions table under them. `npm run check:design` fails a monitor without a KPI row (a `StatStrip`, or 3 or more `Stat`s or KPI questions) or with fewer than 3 charts. Also check:
 
-- The KPI row's numbers and the trend cover the same period, named on the page, ending at the last complete period.
+- The KPI row's numbers, the trend and every section cover the same period, named on the page, ending at the last complete period. A section on another span (all time, the last stock count) says so in its `meta`.
+- Exceptions people act on (a store to flag, a request to approve) come right after the KPI row, before the trend, so the working surface is on the first screen.
 - Every threshold in the exceptions comes from the request or the data's meaning, never invented.
 - The exceptions table shows 10 rows a page with its count; rows that share a name say what tells them apart.
