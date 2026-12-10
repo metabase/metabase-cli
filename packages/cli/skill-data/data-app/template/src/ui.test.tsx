@@ -3,7 +3,25 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { formatMoney } from "./format";
-import { Delta, ListPane, ListRow, QueryPanel, Stat, sparklinePoints } from "./ui";
+import {
+  Delta,
+  FieldRow,
+  Lane,
+  LaneCard,
+  LeadPanel,
+  ListPane,
+  ListRow,
+  QueryPanel,
+  Stat,
+  SubmitBar,
+  ToolForm,
+  groupIntoLanes,
+  leadCounts,
+  rankLeadItems,
+  sparklinePoints,
+  submitView,
+} from "./ui";
+import type { LeadItem } from "./ui";
 
 const ROWS = [{ store: "Downtown" }];
 
@@ -125,5 +143,160 @@ describe("sparklinePoints", () => {
       { x: 0, y: 20 },
       { x: 100, y: 20 },
     ]);
+  });
+});
+
+describe("the lead panel", () => {
+  const ITEMS: LeadItem[] = [
+    { name: "Downtown", tone: "positive" },
+    { name: "Harbour", tone: "warning", reason: "Prep time 14 min" },
+    { name: "Leeds", tone: "negative", reason: "Out of oat milk" },
+    { name: "Mall", tone: "warning", reason: "Prep time 12 min" },
+    { name: "Airport", tone: "negative", reason: "Out of taro" },
+  ];
+
+  it("ranks what needs action first, then what to watch, each in the query's order", () => {
+    expect(rankLeadItems(ITEMS).map(({ name }) => name)).toEqual([
+      "Leeds",
+      "Airport",
+      "Harbour",
+      "Mall",
+    ]);
+  });
+
+  it("counts each tone that needs attention", () => {
+    expect(leadCounts(ITEMS)).toEqual({ negative: 2, warning: 2 });
+  });
+
+  it("answers its question, then drills into the item picked", async () => {
+    const onSelect = vi.fn();
+    render(
+      <LeadPanel
+        question="Is any store in trouble?"
+        items={ITEMS}
+        okTitle="Every store is fine"
+        onSelect={onSelect}
+      />,
+    );
+    expect(screen.getByRole("region", { name: "Is any store in trouble?" })).toHaveTextContent(
+      "Is any store in trouble?2 need action2 to watch",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "LeedsOut of oat milk" }));
+    expect(onSelect).toHaveBeenCalledWith(ITEMS[2]);
+  });
+
+  it("says plainly when nothing is wrong", () => {
+    render(
+      <LeadPanel
+        question="Is any store in trouble?"
+        items={[ITEMS[0]]}
+        okTitle="Every store is fine"
+      />,
+    );
+    expect(screen.getByRole("region")).toHaveTextContent(
+      "Is any store in trouble?Every store is fine",
+    );
+  });
+});
+
+describe("groupIntoLanes", () => {
+  const REQUESTS = [
+    { id: 1, status: "Approved" },
+    { id: 2, status: "Pending" },
+    { id: 3, status: "On hold" },
+    { id: 4, status: null },
+    { id: 5, status: "Pending" },
+  ];
+
+  it("keeps the given lanes in order, empty ones too, then the statuses it didn't name", () => {
+    const lanes = groupIntoLanes(REQUESTS, (row) => row.status, ["Pending", "Approved", "Shipped"]);
+    expect(lanes.map(({ lane, items }) => [lane, items.map((row) => row.id)])).toEqual([
+      ["Pending", [2, 5]],
+      ["Approved", [1]],
+      ["Shipped", []],
+      ["On hold", [3]],
+      ["Unknown", [4]],
+    ]);
+  });
+});
+
+describe("Lane", () => {
+  it("says which kind of empty it is", () => {
+    render(<Lane title="Shipped" emptyTitle="Nothing shipped yet" />);
+    expect(screen.getByRole("region", { name: "Shipped" })).toHaveTextContent(
+      "Shipped0Nothing shipped yet",
+    );
+  });
+
+  it("counts every item while it shows `limit` cards", async () => {
+    render(
+      <Lane title="Pending" emptyTitle="Nothing pending" limit={2}>
+        {["Leeds", "Mall", "Airport"].map((name) => (
+          <LaneCard key={name} title={name} />
+        ))}
+      </Lane>,
+    );
+    expect(screen.getByRole("heading", { name: "Pending" }).nextSibling).toHaveTextContent("3");
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
+    expect(screen.getAllByRole("article")).toHaveLength(3);
+  });
+});
+
+describe("FieldRow", () => {
+  it("labels its control and describes it with its hint and error", () => {
+    render(
+      <FieldRow label="Cups" hint="Between 1 and 200" error="Enter a whole number">
+        <input type="number" />
+      </FieldRow>,
+    );
+    const input = screen.getByRole("spinbutton", { name: "Cups" });
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription("Between 1 and 200 Enter a whole number");
+  });
+});
+
+describe("submitView", () => {
+  it("waits while the action runs and says how it went", () => {
+    expect([
+      submitView({ state: "idle" }, "Save flag", "Saving…"),
+      submitView({ state: "pending" }, "Save flag", "Saving…"),
+      submitView({ state: "done", message: "Flag saved for Leeds" }, "Save flag", "Saving…"),
+      submitView({ state: "failed", message: "The flag couldn't save" }, "Save flag", "Saving…"),
+    ]).toEqual([
+      { buttonLabel: "Save flag", disabled: false, message: null, tone: "neutral" },
+      { buttonLabel: "Saving…", disabled: true, message: null, tone: "neutral" },
+      {
+        buttonLabel: "Save flag",
+        disabled: false,
+        message: "Flag saved for Leeds",
+        tone: "positive",
+      },
+      {
+        buttonLabel: "Save flag",
+        disabled: false,
+        message: "The flag couldn't save",
+        tone: "negative",
+      },
+    ]);
+  });
+});
+
+describe("ToolForm", () => {
+  it("submits through its handler without navigating, and disables the button while pending", async () => {
+    const onSubmit = vi.fn();
+    const { rerender } = render(
+      <ToolForm onSubmit={onSubmit}>
+        <SubmitBar label="Save flag" pendingLabel="Saving…" status={{ state: "idle" }} />
+      </ToolForm>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save flag" }));
+    rerender(
+      <ToolForm onSubmit={onSubmit}>
+        <SubmitBar label="Save flag" pendingLabel="Saving…" status={{ state: "pending" }} />
+      </ToolForm>,
+    );
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
   });
 });

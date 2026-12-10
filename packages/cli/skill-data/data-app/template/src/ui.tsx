@@ -1,10 +1,21 @@
-// The app's building blocks, styled by ui.module.css through the `var(--app-*)` tokens.
-// Keep them for an app; restyle or drop them for a story or a requested look.
+// An app's parts, styled by ui.module.css through the `var(--app-*)` tokens: parts, not pages.
+// The playbook in BRIEF.md decides which ones a page uses and how they sit; a story uses
+// src/story.tsx instead. Each playbook starts from a few of them:
+// - Desk: `ListPane` of `ListRow`s beside a `RecordPane` with its `ActionPanel`.
+// - Monitor: a `LeadPanel` answering "is anything wrong?", then `Panel`s with charts.
+// - Board: a `Board` of `Lane`s by status, each holding `LaneCard`s.
+// - Form-led tool: a `ToolForm` of `FormSection`s with `FieldRow`s, ending in a `SubmitBar`.
 // The frame stays quiet and the content carries the color: `Pill` and `StatusDot` take a tone
 // (`toneFor` in src/tones.ts), `Delta` colors a change by direction, `Avatar` and `Swatch` give
 // each entity its hue, and `Sparkline` tints a trend.
-import { Children, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, ComponentPropsWithoutRef, FormEvent, ReactNode } from "react";
+import { Children, cloneElement, useId, useLayoutEffect, useRef, useState } from "react";
+import type {
+  CSSProperties,
+  ComponentPropsWithoutRef,
+  FormEvent,
+  ReactElement,
+  ReactNode,
+} from "react";
 
 import { MISSING, formatNumber, formatSigned } from "./format";
 import { changeTone, identityColor } from "./tones";
@@ -12,6 +23,8 @@ import type { Tone } from "./tones";
 import styles from "./ui.module.css";
 
 const DEFAULT_LIST_LIMIT = 25;
+const DEFAULT_LEAD_LIMIT = 8;
+const DEFAULT_LANE_LIMIT = 12;
 const SPARKLINE_HEIGHT = 48;
 const SPARKLINE_PAD = 3;
 
@@ -27,8 +40,8 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-// Text tabs across the top for 2 to 4 pages; a left sidebar with counts for more. The bar takes
-// `tokens.shell`, which may be a subject color.
+// A top bar with text tabs by default; a left sidebar with counts only past about seven pages.
+// The bar takes `tokens.shell`, the look's wells, tint, accent or deep band.
 export function AppShell({ name, nav, search, layout = "topbar", children }: AppShellProps) {
   return (
     <div className={styles.shell} data-layout={layout}>
@@ -162,20 +175,6 @@ export function Stat({ label, value, note, tone = "neutral" }: StatProps) {
   );
 }
 
-interface WorkspaceProps {
-  list: ReactNode;
-  record: ReactNode;
-}
-
-export function Workspace({ list, record }: WorkspaceProps) {
-  return (
-    <div className={styles.workspace}>
-      {list}
-      {record}
-    </div>
-  );
-}
-
 interface ListPaneProps {
   title: ReactNode;
   meta?: ReactNode;
@@ -193,10 +192,7 @@ export function ListPane({
   limit = DEFAULT_LIST_LIMIT,
   children,
 }: ListPaneProps) {
-  const [shown, setShown] = useState(limit);
-  const rows = Children.toArray(children);
-  const hidden = rows.length - shown;
-  const nextCount = Math.min(hidden, limit);
+  const { visible, more } = useLimit(Children.toArray(children), limit);
 
   return (
     <section className={styles.listPane}>
@@ -205,19 +201,29 @@ export function ListPane({
         {meta && <span className={styles.muted}>{meta}</span>}
       </div>
       <div role="listbox" aria-label={label} className={styles.listRows}>
-        {rows.slice(0, shown)}
+        {visible}
       </div>
-      {hidden > 0 && (
-        <button
-          type="button"
-          className={styles.showMore}
-          onClick={() => setShown(shown + nextCount)}
-        >
-          Show {formatNumber(nextCount)} more
-        </button>
-      )}
+      {more}
     </section>
   );
+}
+
+interface Limited<T> {
+  visible: T[];
+  // A "Show N more" button while rows are hidden.
+  more: ReactNode;
+}
+
+// The first `limit` items, and a button that shows `limit` more at a time.
+function useLimit<T>(items: T[], limit: number): Limited<T> {
+  const [shown, setShown] = useState(limit);
+  const nextCount = Math.min(items.length - shown, limit);
+  const more = nextCount > 0 && (
+    <button type="button" className={styles.showMore} onClick={() => setShown(shown + nextCount)}>
+      Show {formatNumber(nextCount)} more
+    </button>
+  );
+  return { visible: items.slice(0, shown), more };
 }
 
 interface ListRowProps {
@@ -672,6 +678,430 @@ export function ScrollArea({ label, children }: ScrollAreaProps) {
   return (
     <div className={styles.scrollArea} role="region" aria-label={label} tabIndex={0}>
       {children}
+    </div>
+  );
+}
+
+// The tones a lead panel lists, worst first.
+const ATTENTION_TONES: Tone[] = ["negative", "warning"];
+
+export interface LeadItem {
+  // A name joined in the query, through `displayName`.
+  name: string;
+  tone: Tone;
+  // Its number, formatted through src/format.ts: "3 left", "42 min".
+  value?: ReactNode;
+  // Why it is wrong, against its threshold: "Below its reorder point of 20".
+  reason?: ReactNode;
+  // `<Swatch name={name} />` for a store or a product, `<Avatar>` for a person.
+  mark?: ReactNode;
+}
+
+export interface LeadCounts {
+  negative: number;
+  warning: number;
+}
+
+// The items that need attention, worst first, in the query's own order within a tone.
+export function rankLeadItems(items: LeadItem[]): LeadItem[] {
+  return ATTENTION_TONES.flatMap((tone) => items.filter((item) => item.tone === tone));
+}
+
+export function leadCounts(items: LeadItem[]): LeadCounts {
+  return {
+    negative: items.filter((item) => item.tone === "negative").length,
+    warning: items.filter((item) => item.tone === "warning").length,
+  };
+}
+
+interface LeadPanelProps {
+  // The question it answers, from the request: "Is any store running out?".
+  question: string;
+  // Every item checked, each with its tone from `toneFor`; the panel shows the ones that need
+  // attention, worst first.
+  items: LeadItem[];
+  // The answer when nothing does, from the data: "Every store is above its reorder point".
+  okTitle: string;
+  // The words beside each count.
+  labels?: Record<keyof LeadCounts, string>;
+  limit?: number;
+  // The drill: opens the rows behind an item.
+  onSelect?: (item: LeadItem) => void;
+  selectedName?: string;
+  // A chart or a line under the list, such as the trend behind it.
+  children?: ReactNode;
+}
+
+// A monitor's first and largest region: the answer to "is anything wrong?", then each thing that
+// is, worst first, with a drill into its rows.
+export function LeadPanel({
+  question,
+  items,
+  okTitle,
+  labels = { negative: "need action", warning: "to watch" },
+  limit = DEFAULT_LEAD_LIMIT,
+  onSelect,
+  selectedName,
+  children,
+}: LeadPanelProps) {
+  const ranked = rankLeadItems(items);
+  const counts = leadCounts(items);
+  const { visible, more } = useLimit(ranked, limit);
+  const worst: Tone = ranked.length > 0 ? ranked[0].tone : "positive";
+
+  return (
+    <section className={styles.leadPanel} aria-label={question}>
+      <div className={styles.leadVerdict} data-tone={worst}>
+        <h2 className={styles.leadQuestion}>{question}</h2>
+        {ranked.length === 0 ? (
+          <StatusDot tone="positive">{okTitle}</StatusDot>
+        ) : (
+          <div className={styles.leadCounts}>
+            {counts.negative > 0 && (
+              <span className={styles.leadCount} data-tone="negative">
+                <span className={styles.leadNumber}>{formatNumber(counts.negative)}</span>{" "}
+                {labels.negative}
+              </span>
+            )}
+            {counts.warning > 0 && (
+              <span className={styles.leadCount} data-tone="warning">
+                <span className={styles.leadNumber}>{formatNumber(counts.warning)}</span>{" "}
+                {labels.warning}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      {visible.length > 0 && (
+        <ul className={styles.leadItems}>
+          {visible.map((item) => (
+            <li key={item.name}>
+              <LeadRow item={item} onSelect={onSelect} selected={item.name === selectedName} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {more}
+      {children}
+    </section>
+  );
+}
+
+interface LeadRowProps {
+  item: LeadItem;
+  onSelect?: (item: LeadItem) => void;
+  selected: boolean;
+}
+
+function LeadRow({ item, onSelect, selected }: LeadRowProps) {
+  const content = (
+    <>
+      <span className={styles.dot} data-tone={item.tone} aria-hidden="true" />
+      {item.mark}
+      <span className={styles.rowText}>
+        <span className={styles.rowName}>{item.name}</span>
+        {item.reason && <span className={styles.rowReason}>{item.reason}</span>}
+      </span>
+      {item.value !== undefined && <span className={styles.rowValue}>{item.value}</span>}
+    </>
+  );
+  if (!onSelect) {
+    return <div className={styles.leadRow}>{content}</div>;
+  }
+  return (
+    <button
+      type="button"
+      className={styles.leadRow}
+      aria-pressed={selected}
+      onClick={() => onSelect(item)}
+    >
+      {content}
+    </button>
+  );
+}
+
+export interface LaneGroup<T> {
+  lane: string;
+  items: T[];
+}
+
+// Items in lanes by status: the lanes in `order` first, each kept even when empty, then any
+// status the order doesn't name, as the rows first show it. A missing status is "Unknown".
+export function groupIntoLanes<T>(
+  items: T[],
+  laneOf: (item: T) => string | null | undefined,
+  order: readonly string[],
+): LaneGroup<T>[] {
+  const lanes = new Map<string, T[]>(order.map((lane) => [lane, []]));
+  for (const item of items) {
+    const lane = laneOf(item)?.trim() || "Unknown";
+    const members = lanes.get(lane);
+    if (members) {
+      members.push(item);
+    } else {
+      lanes.set(lane, [item]);
+    }
+  }
+  return [...lanes].map(([lane, members]) => ({ lane, items: members }));
+}
+
+interface BoardProps {
+  // The accessible name of the board, such as "Reorder requests by status".
+  label: string;
+  // One `Lane` per status, in the order work moves through them.
+  children: ReactNode;
+}
+
+// Lanes side by side; on a narrow screen the board scrolls sideways, never the page.
+export function Board({ label, children }: BoardProps) {
+  return (
+    <div className={styles.board} role="region" aria-label={label} tabIndex={0}>
+      {children}
+    </div>
+  );
+}
+
+interface LaneProps {
+  title: string;
+  // The status's tone: a dot beside the title.
+  tone?: Tone;
+  // How many items the lane holds; defaults to the cards given.
+  count?: number;
+  // Which kind of empty: "Nothing waiting for approval".
+  emptyTitle: string;
+  limit?: number;
+  children?: ReactNode;
+}
+
+export function Lane({
+  title,
+  tone = "neutral",
+  count,
+  emptyTitle,
+  limit = DEFAULT_LANE_LIMIT,
+  children,
+}: LaneProps) {
+  const cards = Children.toArray(children);
+  const { visible, more } = useLimit(cards, limit);
+
+  return (
+    <section className={styles.lane} aria-label={title}>
+      <header className={styles.laneHeader}>
+        <span className={styles.dot} data-tone={tone} aria-hidden="true" />
+        <h2 className={styles.laneTitle}>{title}</h2>
+        <span className={styles.laneCount}>{formatNumber(count ?? cards.length)}</span>
+      </header>
+      {cards.length === 0 ? (
+        <p className={styles.laneEmpty}>{emptyTitle}</p>
+      ) : (
+        <div className={styles.laneCards}>{visible}</div>
+      )}
+      {more}
+    </section>
+  );
+}
+
+interface LaneCardProps {
+  title: string;
+  // One line under the title: the store, the requester, the age.
+  meta?: ReactNode;
+  mark?: ReactNode;
+  // A `<Pill tone={toneFor(…)}>`.
+  badge?: ReactNode;
+  value?: ReactNode;
+  selected?: boolean;
+  // Opens the item, or its action.
+  onSelect?: () => void;
+  children?: ReactNode;
+}
+
+export function LaneCard({
+  title,
+  meta,
+  mark,
+  badge,
+  value,
+  selected = false,
+  onSelect,
+  children,
+}: LaneCardProps) {
+  const body = (
+    <>
+      <span className={styles.laneCardTop}>
+        {mark}
+        <span className={styles.rowText}>
+          <span className={styles.rowName}>{title}</span>
+          {meta && <span className={styles.rowReason}>{meta}</span>}
+        </span>
+        {value !== undefined && <span className={styles.rowValue}>{value}</span>}
+      </span>
+      {badge && <span className={styles.laneCardBadge}>{badge}</span>}
+    </>
+  );
+  return (
+    <article className={styles.laneCard} data-selected={selected}>
+      {onSelect ? (
+        <button
+          type="button"
+          className={styles.laneCardButton}
+          aria-pressed={selected}
+          onClick={onSelect}
+        >
+          {body}
+        </button>
+      ) : (
+        body
+      )}
+      {children}
+    </article>
+  );
+}
+
+interface ToolFormProps {
+  onSubmit: () => void;
+  // `FormSection`s, then one `SubmitBar`.
+  children: ReactNode;
+}
+
+// The form a form-led tool is built around. A native submit would navigate the app away.
+export function ToolForm({ onSubmit, children }: ToolFormProps) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onSubmit();
+  }
+  return (
+    <form className={styles.toolForm} onSubmit={handleSubmit} noValidate>
+      {children}
+    </form>
+  );
+}
+
+interface FormSectionProps {
+  title: string;
+  // One line on what the section decides, from the data where it can be.
+  description?: ReactNode;
+  children: ReactNode;
+}
+
+export function FormSection({ title, description, children }: FormSectionProps) {
+  return (
+    <fieldset className={styles.formSection}>
+      <legend className={styles.formLegend}>{title}</legend>
+      {description && <p className={styles.muted}>{description}</p>}
+      <div className={styles.fieldRows}>{children}</div>
+    </fieldset>
+  );
+}
+
+interface ControlProps {
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+}
+
+interface FieldRowProps {
+  label: string;
+  // What a good value looks like: "Between 1 and 200 cups".
+  hint?: ReactNode;
+  // What is wrong with the value and how to fix it; marks the control invalid.
+  error?: ReactNode;
+  // One <input>, <select> or <textarea>: the row gives it its id and descriptions.
+  children: ReactElement<ControlProps>;
+}
+
+// A label beside its control at desktop width and above it on a phone, with its hint and error
+// wired to the control for screen readers.
+export function FieldRow({ label, hint, error, children }: FieldRowProps) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ");
+  const control = cloneElement(children, {
+    id,
+    "aria-describedby": describedBy || undefined,
+    "aria-invalid": error ? true : undefined,
+  });
+
+  return (
+    <div className={styles.fieldRow}>
+      <label className={styles.fieldLabel} htmlFor={id}>
+        {label}
+      </label>
+      <div className={styles.fieldControl}>
+        {control}
+        {hint && (
+          <p id={hintId} className={styles.fieldHint}>
+            {hint}
+          </p>
+        )}
+        {error && (
+          <p id={errorId} className={styles.fieldError}>
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export type SubmitStatus =
+  | { state: "idle" }
+  | { state: "pending" }
+  | { state: "done"; message: string }
+  | { state: "failed"; message: string };
+
+interface SubmitView {
+  buttonLabel: string;
+  disabled: boolean;
+  message: string | null;
+  tone: Tone;
+}
+
+// What the submit area shows in each state: the button waits while the action runs, and the
+// result stays in words beside it.
+export function submitView(status: SubmitStatus, label: string, pendingLabel: string): SubmitView {
+  switch (status.state) {
+    case "idle": {
+      return { buttonLabel: label, disabled: false, message: null, tone: "neutral" };
+    }
+    case "pending": {
+      return { buttonLabel: pendingLabel, disabled: true, message: null, tone: "neutral" };
+    }
+    case "done": {
+      return { buttonLabel: label, disabled: false, message: status.message, tone: "positive" };
+    }
+    case "failed": {
+      return { buttonLabel: label, disabled: false, message: status.message, tone: "negative" };
+    }
+  }
+}
+
+interface SubmitBarProps {
+  // Says what happens: "Save follow-up flag".
+  label: string;
+  // "Saving…".
+  pendingLabel: string;
+  status: SubmitStatus;
+  // Names what runs and what it saves: 'Runs "Record store flag" · saves store and reason'.
+  caption?: ReactNode;
+  // A secondary choice, such as "Clear".
+  secondary?: ReactNode;
+}
+
+export function SubmitBar({ label, pendingLabel, status, caption, secondary }: SubmitBarProps) {
+  const view = submitView(status, label, pendingLabel);
+  return (
+    <div className={styles.submitBar}>
+      <div className={styles.actionButtons}>
+        <Button type="submit" variant="primary" disabled={view.disabled}>
+          {view.buttonLabel}
+        </Button>
+        {secondary}
+      </div>
+      <p className={styles.submitStatus} role="status">
+        {view.message && <StatusDot tone={view.tone}>{view.message}</StatusDot>}
+      </p>
+      {caption && <p className={styles.caption}>{caption}</p>}
     </div>
   );
 }

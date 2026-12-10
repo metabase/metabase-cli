@@ -5,11 +5,13 @@ import {
   errorMessage,
   formatCompact,
   formatDay,
+  formatHour,
   formatMoney,
   formatMonth,
   formatNumber,
   formatPercent,
   formatSigned,
+  formatWindow,
   humanize,
   summarySentence,
 } from "./format";
@@ -47,6 +49,30 @@ describe("date formatters", () => {
   it("show a missing or unreadable date as a dash", () => {
     expect([formatDay(null), formatMonth("last month")]).toEqual(["–", "–"]);
   });
+});
+
+describe("formatWindow", () => {
+  it("writes the days a complete window covers", () => {
+    expect([
+      formatWindow({ firstBucket: "2025-01-01", lastBucket: "2025-12-01", lastDay: "2025-12-31" }),
+      formatWindow({ firstBucket: "2024-10-01", lastBucket: "2025-09-01", lastDay: "2025-09-30" }),
+    ]).toEqual(["Jan 1 – Dec 31, 2025", "Oct 1, 2024 – Sep 30, 2025"]);
+  });
+
+  it("shows a window still to be found as a dash", () => {
+    expect(formatWindow(null)).toBe("–");
+  });
+});
+
+it("writes an hour of the day on a 12-hour clock", () => {
+  expect([0, 9, 12, 15, 23, 24].map(formatHour)).toEqual([
+    "12 am",
+    "9 am",
+    "12 pm",
+    "3 pm",
+    "11 pm",
+    "–",
+  ]);
 });
 
 it("humanizes column names", () => {

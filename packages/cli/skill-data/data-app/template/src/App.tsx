@@ -3,22 +3,18 @@ import { useState } from "react";
 import { rootTokenStyle } from "./tokens";
 import { AppShell, EmptyState, NavItem, PageHeader } from "./ui";
 
-// How an app built from this starter looks (`data-app-ui`, references/visual-design.md):
-// - A quiet frame: the white page and the grey wells stay two layers (`bg` and `surfaceSubtle` in
-//   src/tokens.ts). Take the accent from the subject or the brand; the shell may take its color too.
-// - Color in the content, from src/tones.ts and src/ui.tsx:
-//   - A score or status is a `<Pill tone={toneFor(value, { ok, bad, higherIsBetter })}>`, with
-//     thresholds from the request or the data's meaning.
-//   - A change is a `<Delta value={…} higherIsBetter={…}>`, in tiles, rows and the record.
-//   - Each person or company gets an `<Avatar>`, each store or product a `<Swatch>`, each state
-//     a `<StatusDot tone=…>` with its words.
-//   - The open record (`RecordPane`) has a status pill, why it is on the list, 4 to 6 `facts`, and a
-//     `trend`: a small `StaticQuestion` in a `ChartFrame`, or a `<Sparkline>` from a query's rows.
-// - Black for the one primary button, the accent for selection and focus, tones for data and state.
-// - No zero tiles: a `Stat` that is 0 or empty renders nothing, so say it in the header sentence
-//   (`summarySentence` in src/format.ts: "Nothing is out of stock").
-// - Each list is sorted by what matters most and shows `limit` rows, with "Show N more". Rows
-//   show names joined in the query, through `displayName` in src/format.ts, never a bare id.
+// This starter names no layout: the request picks it. Before writing UI (`data-app-ui`, its floor
+// and references/visual-design.md):
+// 1. Pick the playbook the request's job fits, without stopping to ask: desk, monitor, board,
+//    form-tool, story-cards, deck or long-read. Read its references/playbook-<name>.md.
+// 2. `npm run look -- --name "<app name>" --playbook <name> --request "<the request>"` deals three
+//    looks and starts BRIEF.md. Pick the look that carries the request: `npm run look -- --use <look>`.
+// 3. Fill in every line of BRIEF.md: two or three compositions of the playbook for this request,
+//    the one that fits the job best and why, the mirror test, the signature object and the look.
+// 4. Build that composition in place of the region below, from the parts in src/ui.tsx for an app
+//    or src/story.tsx for a story (a story drops `AppShell`).
+// 5. `npm run check:design`, and fix every FAIL.
+// 6. End your final message with BRIEF.md's "Tell the user" line: the playbook you built and why.
 const PAGES = [{ id: "overview", label: "Overview" }];
 
 export default function App() {
@@ -37,14 +33,9 @@ export default function App() {
           />
         ))}
       >
-        <PageHeader
-          title="Overview"
-          summary="Build this app from the user's request, starting from the components in src/ui.tsx."
-        />
+        <PageHeader title="Overview" />
         <EmptyState title="Nothing here yet">
-          Add the headline numbers, the list, the open record and its action: each query in a
-          QueryPanel, each chart in a ChartFrame, scores in tinted pills, changes as deltas, windows
-          from src/periods.ts, values through src/format.ts.
+          Pick a playbook and a look, fill in BRIEF.md, then build it here.
         </EmptyState>
       </AppShell>
     </div>

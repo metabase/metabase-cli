@@ -1,0 +1,774 @@
+/* A story's parts, colored only from the story block of src/tokens.ts. A part sits on the story's
+   paper; a card, or a slide given a `ground`, fills itself with one of `storyGrounds` and sets
+   `--ground`, `--ink` and `--ink-muted` inline. `--emphasis` is the accent on paper and the ink on
+   a ground. */
+
+.cards,
+.deck,
+.longRead {
+  --ground: var(--story-paper);
+  --ink: var(--story-ink);
+  --ink-muted: var(--story-ink-muted);
+  --emphasis: var(--app-accent);
+  --story-display: var(--font-story);
+  --rule: color-mix(in srgb, var(--story-ink) 14%, transparent);
+  --focus-ring: 0 0 0 2px var(--story-paper), 0 0 0 4px var(--app-accent);
+
+  box-sizing: border-box;
+  min-height: 100vh;
+  background: var(--story-paper);
+  color: var(--story-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* The deck takes focus on mount for its arrow keys; its buttons show the focus ring. */
+.cards:focus,
+.deck:focus {
+  outline: none;
+}
+
+.cards {
+  --story-display: var(--font-display);
+}
+
+/* The bar over a deck: its name, where the reader is, and the controls */
+
+.deckBar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 24px;
+}
+
+.deckTitle {
+  overflow: hidden;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deckControls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.position {
+  margin-right: 8px;
+  color: var(--story-ink-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.iconButton,
+.textButton {
+  display: inline-grid;
+  place-items: center;
+  height: 36px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--story-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.iconButton {
+  width: 36px;
+  padding: 0;
+}
+
+.textButton {
+  padding: 0 14px;
+}
+
+.iconButton:hover:not([aria-disabled="true"]),
+.textButton:hover {
+  background: color-mix(in srgb, var(--story-ink) 8%, transparent);
+}
+
+.textButton[aria-pressed="true"] {
+  border-color: var(--story-ink);
+  background: var(--story-ink);
+  color: var(--story-paper);
+}
+
+.iconButton[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.iconButton:focus-visible,
+.textButton:focus-visible,
+.railItem:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Story cards: one in focus, its neighbours peeking on either side */
+
+.stage {
+  position: relative;
+  overflow: hidden;
+  height: max(520px, calc(100vh - 64px));
+  container-type: size;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.track {
+  --gap: 24px;
+  --card-h: min(100cqh - 48px, (100cqw - 48px) * 16 / 9, 820px);
+  --card-w: calc(var(--card-h) * 9 / 16);
+
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  transform: translate(
+    calc(-1 * (var(--story-index) * (var(--card-w) + var(--gap)) + var(--card-w) / 2)),
+    -50%
+  );
+  transition: transform 200ms ease-out;
+}
+
+.card {
+  --emphasis: var(--ink);
+
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 20px;
+  width: var(--card-w);
+  height: var(--card-h);
+  overflow: hidden;
+  padding: 24px 28px 32px;
+  border-radius: 28px;
+  background: var(--ground);
+  color: var(--ink);
+  container-type: inline-size;
+  opacity: 0.7;
+  transform: scale(0.9);
+  transition:
+    transform 200ms ease-out,
+    opacity 200ms ease-out;
+}
+
+.card[data-current="true"] {
+  box-shadow: 0 20px 44px -22px color-mix(in srgb, var(--story-ink) 55%, transparent);
+  opacity: 1;
+  transform: none;
+}
+
+.ticks {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.tick {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.tick[data-filled="true"] {
+  background: var(--ink);
+}
+
+.cardHeadline {
+  margin: 0;
+  font-family: var(--story-display);
+  font-size: clamp(24px, 9cqi, 40px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.cardFigure {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.cardFigure .figure {
+  --figure-max: 30cqi;
+  --figure-fit: 140cqi;
+}
+
+.cardFigure .figureLabel {
+  font-size: clamp(18px, 6cqi, 26px);
+  font-weight: 700;
+}
+
+.cardBody {
+  color: var(--ink-muted);
+  font-size: 17px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* Slides: 16:9, one at a time, speaker notes under them */
+
+.deck {
+  background: color-mix(in srgb, var(--story-ink) 6%, var(--story-paper));
+}
+
+.slideStage {
+  --slide-w: min(100%, calc((100vh - 140px) * 16 / 9));
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 24px 32px;
+}
+
+.slide {
+  --ground: var(--story-paper);
+  --ink: var(--story-ink);
+  --ink-muted: var(--story-ink-muted);
+  --emphasis: var(--app-accent);
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5%;
+  width: var(--slide-w);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  padding: 4.5% 5.5% 3%;
+  border-radius: 12px;
+  background: var(--ground);
+  color: var(--ink);
+  box-shadow: 0 16px 40px -24px color-mix(in srgb, var(--story-ink) 50%, transparent);
+  container-type: inline-size;
+}
+
+.slide[data-ground="true"] {
+  --emphasis: var(--ink);
+}
+
+.slideHeadline {
+  max-width: 28ch;
+  margin: 0;
+  font-family: var(--font-story);
+  font-size: max(18px, 3.8cqi);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.slideFigure {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.slideFigure .figure {
+  --figure-max: 15cqi;
+  --figure-fit: 90cqi;
+}
+
+.slideFigure .figureLabel {
+  font-size: max(14px, 2.2cqi);
+  font-weight: 700;
+}
+
+.slideFigure .figureNote {
+  font-size: max(13px, 1.7cqi);
+}
+
+.slideFigure .figureMeta {
+  font-size: max(11px, 1.2cqi);
+}
+
+.slideBody {
+  max-width: 60ch;
+  color: var(--ink-muted);
+  font-size: max(14px, 1.8cqi);
+}
+
+.slideFooter {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: auto;
+  padding-top: 1.2cqi;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  color: var(--ink-muted);
+  font-size: max(11px, 1.2cqi);
+  font-variant-numeric: tabular-nums;
+}
+
+.notes {
+  box-sizing: border-box;
+  width: var(--slide-w);
+  padding: 16px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--story-paper);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.notesLabel {
+  margin: 0 0 6px;
+  color: var(--story-ink-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Long read: a running head with progress, a contents rail, a calm column */
+
+.longRead {
+  counter-reset: story-chapter;
+}
+
+.runningHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--rule);
+  background: var(--story-paper);
+}
+
+.progress {
+  height: 3px;
+  background: var(--rule);
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  background: var(--app-accent);
+  transform: scaleX(var(--progress));
+  transform-origin: left;
+}
+
+.runningHeadRow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 12px 32px;
+}
+
+.runningTitle {
+  overflow: hidden;
+  font-family: var(--font-story);
+  font-size: 18px;
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.readingTime {
+  flex: none;
+  color: var(--story-ink-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.readLayout {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 68ch);
+  justify-content: center;
+  gap: 64px;
+  padding: 48px 32px 96px;
+}
+
+.rail {
+  position: sticky;
+  top: 88px;
+  align-self: start;
+}
+
+.railTitle,
+.kicker {
+  margin: 0 0 12px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.railTitle {
+  color: var(--story-ink-muted);
+}
+
+.railList {
+  margin: 0;
+  padding: 0;
+  border-left: 1px solid var(--rule);
+  list-style: none;
+}
+
+.railItem {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-left: -1px;
+  padding: 7px 12px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  color: var(--story-ink-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  transition: color 150ms ease;
+}
+
+.railItem:hover {
+  color: var(--story-ink);
+}
+
+.railItem[aria-current="true"] {
+  border-left-color: var(--app-accent);
+  color: var(--story-ink);
+  font-weight: 600;
+}
+
+.railNumber {
+  font-variant-numeric: tabular-nums;
+}
+
+.column {
+  min-width: 0;
+  font-family: var(--font-story);
+  font-size: 18px;
+  line-height: 1.65;
+  container-type: inline-size;
+}
+
+.opening {
+  margin-bottom: 24px;
+}
+
+.storyTitle {
+  margin: 0;
+  font-family: var(--font-story);
+  font-size: clamp(36px, 5vw, 56px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.standfirst {
+  margin: 16px 0 0;
+  color: var(--story-ink-muted);
+  font-family: var(--font-story);
+  font-size: 21px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.chapter {
+  padding-top: 48px;
+  counter-increment: story-chapter;
+  scroll-margin-top: 72px;
+}
+
+.kicker {
+  color: var(--emphasis);
+}
+
+.longRead .kicker::before {
+  content: "Chapter " counter(story-chapter) " · ";
+}
+
+.chapterHeadline {
+  margin: 0 0 20px;
+  font-family: var(--font-story);
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.chapterBody {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.chapterBody p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.num {
+  color: var(--emphasis);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+
+/* A figure: the number or the visual, then what it counts, why it matters, its period and source */
+
+.figure {
+  --figure-max: 56px;
+  --figure-fit: 320px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.longRead .figure {
+  padding-top: 16px;
+  border-top: 2px solid var(--ink);
+}
+
+.figureValue {
+  color: var(--emphasis);
+  font-family: var(--story-display);
+  font-size: min(var(--figure-max), calc(var(--figure-fit) / var(--figure-chars)));
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.figureSkeleton {
+  display: block;
+  width: 60%;
+  height: var(--figure-max);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  animation: story-pulse 1.4s ease-in-out infinite;
+}
+
+.figureVisual {
+  width: 100%;
+  min-width: 0;
+}
+
+.figureCaption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-sans);
+}
+
+.figureLabel {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.figureNote {
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.figureMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.figureSource {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+}
+
+/* The SDK draws on its theme's own ground, so a chart sits on a plate of it. */
+.plate {
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--app-surface);
+}
+
+/* Ranking and hour clock: what Metabase can't draw on a card */
+
+.ranking {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rankItem {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.rankNumber {
+  font-family: var(--story-display);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.rankText {
+  min-width: 0;
+}
+
+.rankName {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.rankDetail {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+.rankValue {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.clock {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  margin: 0 auto;
+  color: var(--ink);
+  overflow: visible;
+}
+
+.clockTrack,
+.clockBar {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 5;
+}
+
+.clockTrack {
+  stroke-opacity: 0.14;
+}
+
+.clockBar {
+  stroke-opacity: 0.55;
+}
+
+.clockBar[data-peak="true"] {
+  stroke-opacity: 1;
+}
+
+.clockLabel {
+  fill: var(--ink-muted);
+  font-size: 11px;
+  dominant-baseline: middle;
+  text-anchor: middle;
+}
+
+.clockPeak {
+  fill: var(--ink);
+  font-family: var(--story-display);
+  font-size: 26px;
+  font-weight: 800;
+  dominant-baseline: middle;
+  text-anchor: middle;
+}
+
+@keyframes story-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track,
+  .card,
+  .iconButton,
+  .textButton,
+  .railItem {
+    transition: none;
+  }
+
+  .figureSkeleton {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .readLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 24px 16px 64px;
+  }
+
+  .rail {
+    display: none;
+  }
+
+  .runningHeadRow {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
+
+@media (max-width: 720px) {
+  .deckBar {
+    padding: 12px 16px;
+  }
+
+  .position {
+    display: none;
+  }
+
+  .slideStage {
+    padding: 8px 16px 24px;
+  }
+
+  .slide {
+    aspect-ratio: auto;
+    min-height: 60vh;
+  }
+}

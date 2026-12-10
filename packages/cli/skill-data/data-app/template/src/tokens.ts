@@ -1,102 +1,457 @@
-// Every color and font of the app lives here, once. `src/theme.ts` builds the SDK theme from
-// `tokens`; the root element spreads `rootTokenStyle`, and CSS modules read `var(--app-*)`.
-// `src/tokens.test.ts` checks the contrast of every pair the components draw: run it after a change.
+// Every color and font of the app, derived once from the seeds in src/look.ts. `src/theme.ts`
+// builds the SDK theme from `tokens`; the root element spreads `rootTokenStyle`, and CSS modules
+// read `var(--app-*)`, `var(--font-*)` and `var(--story-*)`. Change the look in src/look.ts
+// (`npm run look`, or the seeds a request names), never here, then run `npm run test:unit`: it
+// checks every text color against its ground.
+import type { CSSProperties } from "react";
 
-// The subject's accent: the app's mark, the selected tab, focus, info pills and chart series 1.
-// Take it from the subject (a boba shop's taro, a bank's navy) or the user's brand, and change the
-// three together: `accent` dark enough for text on `surfaceSubtle`, `accentSubtle` a light tint of it.
-const subject = {
-  accent: "#2563C9",
-  accentSubtle: "#E6EEFC",
-  onAccent: "#FFFFFF",
+import { look } from "./look";
+import {
+  BLACK,
+  CHART_SEEDS,
+  IDENTITY_SEEDS,
+  NEAR_BLACK,
+  NEAR_WHITE,
+  TONE_SEEDS,
+  WHITE,
+  modeOf,
+} from "./looks";
+import type { Band, LookSeeds, Shell, TypeName } from "./looks";
+
+export const TEXT_CONTRAST = 4.5;
+export const NON_TEXT_CONTRAST = 3;
+// A little over each floor, so a rounding step in a mix never lands a color under it.
+const TEXT_TARGET = 4.6;
+const NON_TEXT_TARGET = 3.1;
+const MIX_STEP = 0.01;
+const CHART_COUNT = 8;
+// Chart series whose hue sits closer than this to the accent's read as the same series.
+const MIN_HUE_GAP = 28;
+const STORY_GROUND_COUNT = 5;
+
+// The page, its wells and the deeper wells (board columns), as OKLCH lightness and chroma, all on
+// one hue. Each step is far enough from the next to read as a layer. A dark look's wells sit below
+// its page, never at black.
+interface GroundSteps {
+  page: number;
+  wells: number;
+  sunken: number;
+  chroma: number;
+  // Cards: near-white on a light or mid page, a lifted step on a dark one.
+  card: number;
+  cardChroma: number;
+}
+
+const GROUND_STEPS: Record<Band, GroundSteps> = {
+  light: { page: 0.96, wells: 0.925, sunken: 0.89, chroma: 0.012, card: 0.995, cardChroma: 0.002 },
+  mid: { page: 0.905, wells: 0.87, sunken: 0.835, chroma: 0.016, card: 0.99, cardChroma: 0.003 },
+  dark: { page: 0.262, wells: 0.232, sunken: 0.205, chroma: 0.014, card: 0.31, cardChroma: 0.014 },
+};
+// Below this OKLCH chroma an accent has no hue to lend (black, grey), and its page stays neutral.
+const NEUTRAL_CHROMA = 0.02;
+
+const SANS =
+  'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const SERIF =
+  'Charter, "Bitstream Charter", "Iowan Old Style", "Palatino Linotype", Georgia, serif';
+const HUMANIST = '"Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", system-ui, sans-serif';
+const ROUNDED = 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif';
+const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+
+interface TypeSet {
+  body: string;
+  display: string;
+  // A long read's and a deck's headlines and reading column.
+  story: string;
+  displayWeight: string;
+  displayTracking: string;
+}
+
+const TYPE_SETS: Record<TypeName, TypeSet> = {
+  sans: {
+    body: SANS,
+    display: SANS,
+    story: SANS,
+    displayWeight: "700",
+    displayTracking: "-0.01em",
+  },
+  grotesk: {
+    body: SANS,
+    display: SANS,
+    story: SANS,
+    displayWeight: "800",
+    displayTracking: "-0.025em",
+  },
+  humanist: {
+    body: HUMANIST,
+    display: HUMANIST,
+    story: HUMANIST,
+    displayWeight: "700",
+    displayTracking: "-0.005em",
+  },
+  editorial: {
+    body: SANS,
+    display: SERIF,
+    story: SERIF,
+    displayWeight: "600",
+    displayTracking: "0",
+  },
+  serif: { body: SERIF, display: SERIF, story: SERIF, displayWeight: "600", displayTracking: "0" },
+  rounded: {
+    body: ROUNDED,
+    display: ROUNDED,
+    story: ROUNDED,
+    displayWeight: "800",
+    displayTracking: "-0.01em",
+  },
 };
 
-export const tokens = {
-  fontSans:
-    'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-  fontDisplay: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  fontMono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
-  radiusControl: "8px",
-  radiusPanel: "16px",
+type Rgb = [number, number, number];
 
-  // Two layers, never one tint: a white page and the cards on it, grey wells under lists and tiles.
-  bg: "#FFFFFF",
-  surface: "#FFFFFF",
-  surfaceSubtle: "#EFEEEB",
-  surfaceHover: "#F8F7F5",
-  border: "#E6E4E0",
-  borderStrong: "#8A867F", // input outlines, 3:1 or more
+function parseHex(hex: string): Rgb {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!match) {
+    throw new Error(`Write ${hex} as #RRGGBB`);
+  }
+  return [
+    Number.parseInt(match[1], 16),
+    Number.parseInt(match[2], 16),
+    Number.parseInt(match[3], 16),
+  ];
+}
 
-  // The rail or the top bar. It may take a subject color, with `onShell` text that reads on it.
-  shell: "#EFEEEB",
-  onShell: "#1C1B1A",
-  onShellMuted: "#67645E",
+function toHex(rgb: Rgb): string {
+  const pairs = rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0"));
+  return `#${pairs.join("")}`.toUpperCase();
+}
 
-  text: "#1C1B1A",
-  textSecondary: "#67645E",
+// `amount` 0 is `from`, 1 is `to`, mixed channel by channel.
+export function mix(from: string, to: string, amount: number): string {
+  const [a, b] = [parseHex(from), parseHex(to)];
+  const channel = (index: number) => a[index] + (b[index] - a[index]) * amount;
+  return toHex([channel(0), channel(1), channel(2)]);
+}
 
-  primary: "#1C1B1A", // the one filled button per region
-  onPrimary: "#FFFFFF",
-  ...subject,
+export function luminance(hex: string): number {
+  const linear = parseHex(hex).map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
 
-  // State: pills, deltas and status dots, each with a tint to sit on.
-  positive: "#2B7038",
-  positiveSubtle: "#E3F1E5",
-  warning: "#8A5D00",
-  warningSubtle: "#F8EDD3",
-  negative: "#B0402C",
-  negativeSubtle: "#FBE6E1",
+export function contrast(foreground: string, background: string): number {
+  const [first, second] = [luminance(foreground), luminance(background)];
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
 
-  // A hue per person, company or store, under white initials.
-  identity: [
-    "#C2410C",
-    "#4F5BD5",
-    "#0F7A7E",
-    "#3D7A1F",
-    "#8A4FB8",
-    "#B4245D",
-    "#8A5D00",
-    "#2563C9",
-  ],
+// CIE L*, 0 to 100: how far apart two grounds read.
+export function lightness(hex: string): number {
+  const y = luminance(hex);
+  return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (24389 / 27) * y;
+}
 
-  charts: [
-    subject.accent,
-    "#D46F26",
-    "#17917F",
-    "#D6455D",
-    "#8661C9",
-    "#B08712",
-    "#2B8FC4",
-    "#6F8A2E",
-  ],
-};
+// The HSL hue, 0 to 360.
+export function hue(hex: string): number {
+  const [red, green, blue] = parseHex(hex).map((channel) => channel / 255);
+  const max = Math.max(red, green, blue);
+  const chroma = max - Math.min(red, green, blue);
+  if (chroma === 0) {
+    return 0;
+  }
+  if (max === red) {
+    return (((green - blue) / chroma + 6) % 6) * 60;
+  }
+  if (max === green) {
+    return ((blue - red) / chroma + 2) * 60;
+  }
+  return ((red - green) / chroma + 4) * 60;
+}
 
-export const rootTokenStyle = {
-  "--font-sans": tokens.fontSans,
-  "--font-display": tokens.fontDisplay,
-  "--font-mono": tokens.fontMono,
-  "--radius-control": tokens.radiusControl,
-  "--radius-panel": tokens.radiusPanel,
-  "--app-bg": tokens.bg,
-  "--app-surface": tokens.surface,
-  "--app-surface-subtle": tokens.surfaceSubtle,
-  "--app-surface-hover": tokens.surfaceHover,
-  "--app-border": tokens.border,
-  "--app-border-strong": tokens.borderStrong,
-  "--app-shell": tokens.shell,
-  "--app-on-shell": tokens.onShell,
-  "--app-on-shell-muted": tokens.onShellMuted,
-  "--app-text": tokens.text,
-  "--app-text-secondary": tokens.textSecondary,
-  "--app-primary": tokens.primary,
-  "--app-on-primary": tokens.onPrimary,
-  "--app-accent": tokens.accent,
-  "--app-accent-subtle": tokens.accentSubtle,
-  "--app-on-accent": tokens.onAccent,
-  "--app-positive": tokens.positive,
-  "--app-positive-subtle": tokens.positiveSubtle,
-  "--app-warning": tokens.warning,
-  "--app-warning-subtle": tokens.warningSubtle,
-  "--app-negative": tokens.negative,
-  "--app-negative-subtle": tokens.negativeSubtle,
-};
+interface Oklch {
+  l: number;
+  c: number;
+  h: number;
+}
+
+const toLinear = (value: number) =>
+  value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+const fromLinear = (value: number) =>
+  value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
+
+// Björn Ottosson's OKLab, in polar form: lightness 0 to 1, chroma, and hue in degrees.
+export function toOklch(hex: string): Oklch {
+  const [red, green, blue] = parseHex(hex).map((channel) => toLinear(channel / 255));
+  const l = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+  const m = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+  const s = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const b = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return {
+    l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    c: Math.hypot(a, b),
+    h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360,
+  };
+}
+
+export function fromOklch({ l, c, h }: Oklch): string {
+  const radians = (h * Math.PI) / 180;
+  const [a, b] = [c * Math.cos(radians), c * Math.sin(radians)];
+  const long = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const medium = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const short = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const linear = [
+    4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short,
+    -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short,
+    -0.0041960863 * long - 0.7034186147 * medium + 1.707614701 * short,
+  ];
+  const [red, green, blue] = linear.map(
+    (value) => Math.min(1, Math.max(0, fromLinear(value))) * 255,
+  );
+  return toHex([red, green, blue]);
+}
+
+export interface Grounds {
+  page: string;
+  wells: string;
+  sunken: string;
+  card: string;
+}
+
+// The look's three ground steps and its cards, from one hue: the look's own, or the accent's.
+export function deriveGrounds(seeds: LookSeeds): Grounds {
+  const steps = GROUND_STEPS[seeds.band];
+  const accent = toOklch(seeds.accent);
+  const neutral = seeds.groundHue === null && accent.c < NEUTRAL_CHROMA;
+  const h = seeds.groundHue ?? accent.h;
+  const c = neutral ? 0 : steps.chroma;
+  const at = (l: number, chroma: number) => fromOklch({ l, c: chroma, h });
+  return {
+    page: at(steps.page, c),
+    wells: at(steps.wells, c * 1.1),
+    sunken: at(steps.sunken, c * 1.2),
+    card: at(steps.card, neutral ? 0 : steps.cardChroma),
+  };
+}
+
+export function hueGap(first: string, second: string): number {
+  const gap = Math.abs(hue(first) - hue(second));
+  return Math.min(gap, 360 - gap);
+}
+
+// The first mix from `from` toward `to` that reaches `ratio` on every ground: the color closest to
+// its seed that still reads.
+function reach(from: string, to: string, grounds: string[], ratio: number): string {
+  for (let amount = 0; amount <= 1; amount += MIX_STEP) {
+    const candidate = mix(from, to, amount);
+    if (grounds.every((ground) => contrast(candidate, ground) >= ratio)) {
+      return candidate;
+    }
+  }
+  return to;
+}
+
+// The first candidate that reads on `ground`, so the look's own ink wins over pure white; the most
+// readable one when none does.
+function readableOn(ground: string, candidates: string[]): string {
+  const first = candidates.find((candidate) => contrast(candidate, ground) >= TEXT_TARGET);
+  if (first) {
+    return first;
+  }
+  return candidates.reduce((best, candidate) =>
+    contrast(candidate, ground) > contrast(best, ground) ? candidate : best,
+  );
+}
+
+interface StoryGround {
+  name: string;
+  ground: string;
+  ink: string;
+  inkMuted: string;
+}
+
+function storyGround(name: string, ground: string, inks: string[]): StoryGround {
+  const ink = readableOn(ground, inks);
+  return { name, ground, ink, inkMuted: reach(ground, ink, [ground], TEXT_TARGET) };
+}
+
+export function deriveTokens(seeds: LookSeeds) {
+  const mode = modeOf(seeds.band);
+  const light = mode === "light";
+  const contrastEnd = light ? NEAR_BLACK : WHITE;
+  const ink = light ? mix(NEAR_BLACK, seeds.accent, 0.1) : mix(NEAR_WHITE, seeds.accent, 0.06);
+
+  // Three layers of one tint and the cards on them: the page, the wells under lists, tiles and
+  // the top bar, and the deeper wells of board columns.
+  const {
+    page: ground,
+    wells: surfaceSubtle,
+    sunken: surfaceSunken,
+    card: surface,
+  } = deriveGrounds(seeds);
+  const surfaceHover = mix(surfaceSubtle, surface, 0.5);
+  const border = mix(surface, ink, light ? 0.12 : 0.16);
+  const borderStrong = reach(border, ink, [surface, surfaceSubtle], NON_TEXT_TARGET);
+  const grounds = [ground, surface, surfaceSubtle, surfaceSunken];
+  const textSecondary = reach(surfaceSubtle, ink, [...grounds, border], TEXT_TARGET);
+
+  // The accent reads as text on the page, the cards, the wells and its own tint.
+  const accentOnGrounds = reach(seeds.accent, contrastEnd, grounds, TEXT_TARGET);
+  const accentSubtle = mix(surface, accentOnGrounds, light ? 0.12 : 0.2);
+  const accent = reach(accentOnGrounds, contrastEnd, [...grounds, accentSubtle], TEXT_TARGET);
+  const onAccent = readableOn(accent, [surface, ink, WHITE, BLACK]);
+
+  const shellByStyle: Record<Shell, string> = {
+    quiet: surfaceSubtle,
+    tint: mix(surface, accent, light ? 0.16 : 0.24),
+    accent,
+    deep: light ? mix(accent, NEAR_BLACK, 0.6) : mix(accent, ground, 0.78),
+  };
+  const shell = shellByStyle[seeds.shell];
+  const onShell = readableOn(shell, [ink, surface, WHITE, BLACK]);
+  const onShellMuted = reach(shell, onShell, [shell], TEXT_TARGET);
+  // The app's mark and the current tab's underline: the accent on a quiet bar, the bar's own text
+  // on a colored one.
+  const shellIsColored = seeds.shell === "accent" || (seeds.shell === "deep" && light);
+  const mark = shellIsColored ? onShell : accent;
+  const onMark = shellIsColored ? shell : readableOn(mark, [surface, ink, WHITE, BLACK]);
+
+  const toneSeeds = TONE_SEEDS[mode];
+  const toneTint = light ? 0.14 : 0.16;
+  function tone(seed: string) {
+    const base = reach(seed, contrastEnd, grounds, TEXT_TARGET);
+    const subtle = mix(surface, base, toneTint);
+    return { base: reach(base, contrastEnd, [...grounds, subtle], TEXT_TARGET), subtle };
+  }
+  const positive = tone(toneSeeds.positive);
+  const warning = tone(toneSeeds.warning);
+  const negative = tone(toneSeeds.negative);
+
+  const onIdentity = light ? WHITE : ground;
+  const identity = IDENTITY_SEEDS[mode].map((hueSeed) =>
+    reach(hueSeed, light ? BLACK : WHITE, [onIdentity], TEXT_TARGET),
+  );
+
+  const others = CHART_SEEDS[mode].filter((seed) => hueGap(seed, accent) >= MIN_HUE_GAP);
+  const charts = [accent, ...others.slice(0, CHART_COUNT - 1)].map((color) =>
+    reach(color, contrastEnd, [surface], NON_TEXT_TARGET),
+  );
+
+  // A story fills its cards and title slides whole: the accent, a pale and a deep chart color,
+  // another pale one, and the ink's own ground.
+  const inks = [ink, surface, WHITE, NEAR_BLACK];
+  const storyGrounds: StoryGround[] = [
+    storyGround("accent", accent, inks),
+    storyGround("pale", mix(charts[1], WHITE, light ? 0.55 : 0.35), inks),
+    storyGround("deep", mix(charts[2], NEAR_BLACK, 0.45), inks),
+    storyGround("soft", mix(charts[3], WHITE, light ? 0.6 : 0.4), inks),
+    storyGround("ink", light ? mix(NEAR_BLACK, accent, 0.25) : surface, inks),
+  ].slice(0, STORY_GROUND_COUNT);
+
+  const type = TYPE_SETS[seeds.type];
+
+  return {
+    look: seeds.name,
+    mode,
+
+    fontSans: type.body,
+    fontDisplay: type.display,
+    fontStory: type.story,
+    fontMono: MONO,
+    displayWeight: type.displayWeight,
+    displayTracking: type.displayTracking,
+    radiusControl: "8px",
+    radiusPanel: "16px",
+
+    bg: ground,
+    surface,
+    surfaceSubtle,
+    surfaceSunken,
+    surfaceHover,
+    border,
+    borderStrong,
+
+    shell,
+    onShell,
+    onShellMuted,
+    mark,
+    onMark,
+
+    text: ink,
+    textSecondary,
+
+    // The one filled button per region: the accent marks the primary action, the selection and
+    // state, nothing else.
+    primary: accent,
+    onPrimary: onAccent,
+    accent,
+    accentSubtle,
+    onAccent,
+
+    positive: positive.base,
+    positiveSubtle: positive.subtle,
+    warning: warning.base,
+    warningSubtle: warning.subtle,
+    negative: negative.base,
+    negativeSubtle: negative.subtle,
+
+    identity,
+    onIdentity,
+    charts,
+
+    storyPaper: ground,
+    storyInk: ink,
+    storyInkMuted: textSecondary,
+    storyGrounds,
+  };
+}
+
+export type Tokens = ReturnType<typeof deriveTokens>;
+
+type TokenStyle = CSSProperties & Record<`--${string}`, string>;
+
+export function rootStyle(tokens: Tokens): TokenStyle {
+  return {
+    colorScheme: tokens.mode,
+    "--font-sans": tokens.fontSans,
+    "--font-display": tokens.fontDisplay,
+    "--font-story": tokens.fontStory,
+    "--font-mono": tokens.fontMono,
+    "--display-weight": tokens.displayWeight,
+    "--display-tracking": tokens.displayTracking,
+    "--radius-control": tokens.radiusControl,
+    "--radius-panel": tokens.radiusPanel,
+    "--app-bg": tokens.bg,
+    "--app-surface": tokens.surface,
+    "--app-surface-subtle": tokens.surfaceSubtle,
+    "--app-surface-sunken": tokens.surfaceSunken,
+    "--app-surface-hover": tokens.surfaceHover,
+    "--app-border": tokens.border,
+    "--app-border-strong": tokens.borderStrong,
+    "--app-shell": tokens.shell,
+    "--app-on-shell": tokens.onShell,
+    "--app-on-shell-muted": tokens.onShellMuted,
+    "--app-mark": tokens.mark,
+    "--app-on-mark": tokens.onMark,
+    "--app-text": tokens.text,
+    "--app-text-secondary": tokens.textSecondary,
+    "--app-primary": tokens.primary,
+    "--app-on-primary": tokens.onPrimary,
+    "--app-accent": tokens.accent,
+    "--app-accent-subtle": tokens.accentSubtle,
+    "--app-on-accent": tokens.onAccent,
+    "--app-positive": tokens.positive,
+    "--app-positive-subtle": tokens.positiveSubtle,
+    "--app-warning": tokens.warning,
+    "--app-warning-subtle": tokens.warningSubtle,
+    "--app-negative": tokens.negative,
+    "--app-negative-subtle": tokens.negativeSubtle,
+    "--app-on-identity": tokens.onIdentity,
+    "--story-paper": tokens.storyPaper,
+    "--story-ink": tokens.storyInk,
+    "--story-ink-muted": tokens.storyInkMuted,
+  };
+}
+
+export const tokens = deriveTokens(look);
+export const rootTokenStyle = rootStyle(tokens);

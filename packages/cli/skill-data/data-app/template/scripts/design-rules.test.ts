@@ -1,0 +1,263 @@
+import { describe, expect, it } from "vitest";
+
+import { checkBrief, checkCss, checkSource, formatFinding } from "./design-rules";
+
+const APP = "src/App.tsx";
+const CSS = "src/app.module.css";
+
+function words(count: number): string {
+  return Array.from({ length: count }, () => "word").join(" ");
+}
+
+describe("checkSource", () => {
+  it("flags a color literal outside the look's files, and allows it inside them", () => {
+    const code = 'const style = { color: "#B0263E", background: "rgb(0, 0, 0)" };';
+    expect([checkSource(APP, code), checkSource("src/look.ts", code)]).toEqual([
+      [
+        {
+          file: APP,
+          line: 1,
+          rule: "color-literal",
+          message: 'A color literal outside the look: "#B0263E".',
+        },
+        {
+          file: APP,
+          line: 1,
+          rule: "color-literal",
+          message: 'A color literal outside the look: "rgb(0, 0, 0)".',
+        },
+      ],
+      [],
+    ]);
+  });
+
+  it("flags a part drawn as a card inside another, by name or by class", () => {
+    const code = [
+      "export const A = () => (",
+      '  <Panel title="Stores">',
+      '    <Panel title="Inner">x</Panel>',
+      "    <div className={styles.card}>",
+      "      <div className={styles.storeTile}>y</div>",
+      "    </div>",
+      "  </Panel>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 3,
+        rule: "nested-card",
+        message: "A <Panel> inside a <Panel>: a card in a card.",
+      },
+      {
+        file: APP,
+        line: 4,
+        rule: "nested-card",
+        message: "A <div> inside a <Panel>: a card in a card.",
+      },
+      {
+        file: APP,
+        line: 5,
+        rule: "nested-card",
+        message: "A <div> inside a <div>: a card in a card.",
+      },
+    ]);
+  });
+
+  it("allows a card a part's prop renders beside it, and a header inside a card", () => {
+    const code = [
+      "export const A = () => (",
+      '  <RecordPane title="Leeds" action={<ActionPanel title="Flag" actions={null} onSubmit={save} />}>',
+      "    <div className={styles.cardHeader}>z</div>",
+      "  </RecordPane>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([]);
+  });
+
+  it("flags emoji in UI text", () => {
+    expect(checkSource(APP, "export const A = () => <p>Ready 🚀</p>;")).toEqual([
+      { file: APP, line: 1, rule: "emoji", message: 'Emoji in UI text: "🚀".' },
+    ]);
+  });
+
+  it("flags a raw id rendered as a child, a rendered prop or literal text", () => {
+    const code = [
+      "export const A = () => (",
+      "  <div key={row.id} onClick={() => open(row.order_id)}>",
+      "    <span>{row.store_id}</span>",
+      "    <ListRow name={`Customer ${row.customerId}`} selected={false} onSelect={pick} />",
+      "    <p>store_12 is late</p>",
+      "    {selected === row.store_id && <Pill>Open</Pill>}",
+      "  </div>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      { file: APP, line: 3, rule: "raw-id", message: "Shows a raw id: row.store_id." },
+      { file: APP, line: 4, rule: "raw-id", message: "Shows a raw id: row.customerId." },
+      { file: APP, line: 5, rule: "raw-id", message: 'Shows a raw id: "store_12".' },
+    ]);
+  });
+
+  it("flags a raw column name in UI text, and allows one passed to humanize", () => {
+    const code = [
+      "export const A = () => (",
+      "  <StatStrip>",
+      '    <Stat label="net_revenue" value={total} />',
+      '    <span>{humanize("prep_minutes")}</span>',
+      "  </StatStrip>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 3,
+        rule: "snake-case",
+        message: 'A raw column name in UI text: "net_revenue".',
+      },
+    ]);
+  });
+
+  it("flags a fixed width on a chart or in a style, and allows a measured one", () => {
+    const code = [
+      "export const A = () => (",
+      '  <div style={{ width: "960px", minWidth: 200 }}>',
+      "    <StaticQuestion card={card} width={600} height={320} />",
+      "    <StaticQuestion card={card} width={width} height={320} />",
+      "  </div>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      { file: APP, line: 2, rule: "fixed-width", message: "A fixed width of 960px." },
+      { file: APP, line: 3, rule: "fixed-width", message: "A fixed width of 600px." },
+    ]);
+  });
+
+  it("flags too much fixed text in one region, more for a chapter, none for speaker notes", () => {
+    const code = [
+      "export const A = () => (",
+      "  <>",
+      '    <Panel title="Stores">',
+      `      <p>${words(70)}</p>`,
+      "    </Panel>",
+      '    <Chapter label="The year" headline="A good year">',
+      `      <p>${words(100)}</p>`,
+      "    </Chapter>",
+      `    <Slide headline="Sales grew" notes={<p>${words(80)}</p>} />`,
+      "  </>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 3,
+        rule: "text-heavy",
+        message: "71 words of fixed text in one <Panel>, over 60.",
+      },
+    ]);
+  });
+
+  it("flags a portal into the document body", () => {
+    const code = "export const A = () => createPortal(<Menu />, document.body);";
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 1,
+        rule: "portal",
+        message: "A portal into the document, outside the app's tokens.",
+      },
+    ]);
+  });
+});
+
+describe("checkCss", () => {
+  it("flags color literals, fixed layout widths, transition: all and webfonts", () => {
+    const css = [
+      '@import url("https://fonts.googleapis.com/css2?family=Inter");',
+      "/* #123456 in a comment is fine */",
+      ".page {",
+      "  width: 1200px;",
+      "  max-width: 960px;",
+      "  color: #fff;",
+      "  grid-template-columns: 400px minmax(0, 1fr);",
+      "  transition: all 200ms ease;",
+      "}",
+      ".grid {",
+      "  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));",
+      "  width: 248px;",
+      "}",
+      "@media (min-width: 900px) {",
+      "}",
+    ].join("\n");
+    expect(checkCss(CSS, css)).toEqual([
+      { file: CSS, line: 1, rule: "webfont", message: "A webfont loaded from outside the bundle." },
+      { file: CSS, line: 4, rule: "fixed-width", message: "width: 1200px." },
+      { file: CSS, line: 6, rule: "color-literal", message: "A color literal outside the look." },
+      { file: CSS, line: 7, rule: "fixed-width", message: "A 400px grid column." },
+      { file: CSS, line: 8, rule: "transition-all", message: "A transition on all properties." },
+    ]);
+  });
+});
+
+describe("checkBrief", () => {
+  const LOOK = "Ink";
+  const FIX =
+    "Fix: run `npm run look` to deal looks and start BRIEF.md, `npm run look -- --use <look>` to pick one, then fill in every line of BRIEF.md.";
+  const FILLED = [
+    "# Brief",
+    "",
+    "Request: A live ops panel for area managers, with a flag for follow-up.",
+    "Playbook: monitor",
+    "Job: managers check the stores for trouble each morning and flag one.",
+    "Compositions:",
+    "  1. <LeadPanel> of stores out of stock, the prep-time chart beside it, every store below.",
+    "  2. A status table of every store, with a drill panel on the right.",
+    "Pick: 1, because the few stores in trouble should be read first.",
+    "Mirror test: the flag action and the out-of-stock threshold come from this request.",
+    "Signature: the trouble list, worst store first.",
+    `Look: ${LOOK}, because a live operations screen reads well dark.`,
+    "Waivers: none",
+    "Tell the user: Built a Monitor: managers need the stores in trouble first, with a flag on each.",
+  ].join("\n");
+
+  it("passes a filled brief that names its playbook, two compositions and the look", () => {
+    expect(checkBrief(FILLED, LOOK)).toEqual([]);
+  });
+
+  it("asks for a dealt look while the starter look is in place, and for a missing brief", () => {
+    const starter = {
+      file: "src/look.ts",
+      line: 1,
+      rule: "brief",
+      message: "The starter look: no look has been picked with `npm run look -- --use <look>`.",
+    };
+    const missing = { file: "BRIEF.md", line: 1, rule: "brief", message: "BRIEF.md is missing." };
+    expect([checkBrief(FILLED, "starter"), checkBrief(null, "starter")]).toEqual([
+      [starter],
+      [starter, missing],
+    ]);
+  });
+
+  it("flags placeholders, missing lines, a playbook the eval can't read, one composition and another look", () => {
+    const brief = [
+      "# Brief",
+      "Request: <the user's request, in one line>",
+      "Playbook: monitor, because it watches stores",
+      "Compositions:",
+      "  1. A grid of charts.",
+      "Pick: 1, because it is the only one.",
+      "Look: Ember, because it is warm.",
+    ].join("\n");
+    expect(checkBrief(brief, LOOK).map(formatFinding)).toEqual([
+      `FAIL brief BRIEF.md:1 No "Job:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 No "Mirror test:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 No "Signature:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 No "Waivers:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 No "Tell the user:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:2 An unfilled placeholder: <the user's request, in one line>. ${FIX}`,
+      `FAIL brief BRIEF.md:3 The Playbook line isn't exactly one of desk, monitor, board, form-tool, story-cards, deck, long-read. ${FIX}`,
+      `FAIL brief BRIEF.md:4 1 composition: sketch two or three. ${FIX}`,
+      `FAIL brief BRIEF.md:7 The Look line doesn't name "Ink", the look in src/look.ts. ${FIX}`,
+    ]);
+  });
+});

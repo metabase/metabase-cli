@@ -11,6 +11,33 @@ Before changing an existing app, pass its checks, React 19 among them (`data-app
 
 Everything here runs inside the sandbox, the same in the dev preview as in Metabase; check each change in the preview and its diagnostics feed (`data-app`).
 
+## Floor
+
+These bind every app and story, even when nothing else in this skill is read.
+
+**Floor**, never waived:
+
+1. Every figure comes from a query: no invented metric, status, trend or "live" label.
+2. Every color and font goes through the look's tokens (`var(--app-*)`, `var(--font-*)`, `tokens`); no color literal outside `src/looks.ts`, `src/look.ts` and `src/tokens.ts`, and no webfont.
+3. No card inside a card, no emoji or glyph as an icon, no `transition: all`.
+4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column.
+5. Every region that loads data has its loading, empty, error and full states (`QueryPanel`).
+6. Widths from `fr`, `%`, `minmax(0, …)` and `max-width`: at 390px wide nothing overflows the page.
+7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
+8. A playbook, a look from `npm run look` or the request, and a filled `BRIEF.md` before any UI code.
+9. Run `npm run check:design` before you're done, and fix every FAIL.
+
+**Reflex**, a model's default, waived only with a reason on the brief's `Waivers:` line:
+
+- A row of headline tiles leading the page, or a wall of tiles, gauges or sparklines.
+- A list beside a record for a request that isn't a queue of decisions.
+- A sidebar shell with seven pages or fewer.
+- The accent on anything but the primary action, the selection and state.
+- A grid of identical bordered cards as the page's structure.
+- A composition picked by habit: one a neighbouring request would get unchanged.
+
+**Finish**, answered and never blocking: tabular numerals on compared numbers, sentence case, a chart form that fits its data, spacing on a 4px step, a story's headlines written as claims.
+
 ## Source
 
 - Plain ESM and TSX. SDK components come from `@metabase/embedding-sdk-react`; the data hooks, routing, `copy`, `DateRangePopover`, `DateRangeCalendar` and `useDateFormatter` from `@metabase/embedding-sdk-react/data-app`. JSX needs no `import React`; import hooks and React types by name.
@@ -28,7 +55,16 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Visual design
 
-A data app is an app people do a job in, or a story people read: not a dashboard. Before you write the UI, read this skill's `references/visual-design.md` and follow it:
+A data app is an app people do a job in, or a story people read: not a dashboard. Before you write the UI, read this skill's `references/visual-design.md` and follow it, in order:
+
+1. Pick the playbook the request's job fits, without stopping to ask: desk, monitor, board, form-tool, story-cards, deck or long-read. Read its `references/playbook-<name>.md`.
+2. In the app, `npm run look -- --name "<app name>" --playbook <name> --request "<the user's request>"` deals three looks and starts `BRIEF.md`. Pick the one that carries the request: `npm run look -- --use <look>`.
+3. Fill in `BRIEF.md`: two or three compositions for this request, the one that fits the job best and why, the mirror test, the signature object, and the look and why.
+4. Build that composition from the parts in `src/ui.tsx`, or `src/story.tsx` for a story.
+5. Run `npm run check:design` and fix every FAIL.
+6. End your final message with the brief's "Tell the user" line: the playbook you built and why.
+
+If your harness has a dataviz or frontend design skill, use it for direction. Metabase charts come first, and this guide's data rules and floor win.
 
 ```bash
 mb skills get data-app-ui --full --max-bytes 0 --json \
@@ -65,7 +101,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Theme
 
-`src/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components, one theme for the whole app; it never styles your own UI (inline styles or CSS modules).
+`src/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components, one theme for the whole app; it never styles your own UI (inline styles or CSS modules). The template builds it from `src/tokens.ts`, which derives every color from the look in `src/look.ts`: change the look, not the theme.
 
 | Key                                                    | Rule                                                                                                                                     |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -82,7 +118,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
 
 export function AppError({ message }: SdkErrorComponentProps) {
-  return <div style={{ padding: 16, color: "#6b7280" }}>{message}</div>;
+  return <div style={{ padding: 16, color: "var(--app-text-secondary)" }}>{message}</div>;
 }
 // src/index.tsx: providerProps: { theme, errorComponent: AppError }
 ```
@@ -148,4 +184,4 @@ Needs Metabase 66 or later, with the SDK on `0.66` or later. `window.print()` an
 
 ## Before handoff
 
-`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).
+`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Run `npm run check:design` and fix every FAIL. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).

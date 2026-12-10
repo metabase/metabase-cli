@@ -1,5 +1,6 @@
 // Every formatter shows a missing or non-finite value as "–": `0` is a value, `null` is not.
 import { calendarDay } from "./periods";
+import type { CompleteWindow } from "./periods";
 
 export const MISSING = "–";
 
@@ -15,6 +16,11 @@ const compactFormat = new Intl.NumberFormat(LOCALE, {
   maximumFractionDigits: 1,
 });
 const dayFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeZone: "UTC" });
+const monthDayFormat = new Intl.DateTimeFormat(LOCALE, {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
 const monthFormat = new Intl.DateTimeFormat(LOCALE, {
   month: "short",
   year: "numeric",
@@ -83,6 +89,33 @@ export function formatDay(value: DateValue): string {
 // "May 2026", for a month bucket.
 export function formatMonth(value: DateValue): string {
   return formatDate(value, monthFormat);
+}
+
+// "Jan 1 – Dec 31, 2025": the days a `completeWindow` covers, for a story `Figure`'s `period`.
+export function formatWindow(window: CompleteWindow | null | undefined): string {
+  if (window === null || window === undefined) {
+    return MISSING;
+  }
+  const first = calendarDay(window.firstBucket);
+  const last = calendarDay(window.lastDay);
+  if (!first || !last) {
+    return MISSING;
+  }
+  const sameYear = first.getUTCFullYear() === last.getUTCFullYear();
+  const start = sameYear ? monthDayFormat.format(first) : dayFormat.format(first);
+  return `${start} – ${dayFormat.format(last)}`;
+}
+
+export const HOURS_PER_DAY = 24;
+const HOURS_PER_HALF_DAY = HOURS_PER_DAY / 2;
+
+// "12 am", "1 pm": an hour of the day, 0 to 23, from a query broken out by hour of day.
+export function formatHour(hour: NumberValue): string {
+  if (!isNumber(hour) || !Number.isInteger(hour) || hour < 0 || hour >= HOURS_PER_DAY) {
+    return MISSING;
+  }
+  const clock = hour % HOURS_PER_HALF_DAY === 0 ? HOURS_PER_HALF_DAY : hour % HOURS_PER_HALF_DAY;
+  return `${clock} ${hour < HOURS_PER_HALF_DAY ? "am" : "pm"}`;
 }
 
 // "net_amount", "netAmount" and "NET_AMOUNT" are "Net amount"; "store_id" is "Store ID".
