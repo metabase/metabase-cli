@@ -481,7 +481,7 @@ mb test get --id transform-test:34 --full --json
 
 ### `mb test create --id <ref>`
 
-A `name` that another test of the entity already has is refused with exit 2, naming that test. A create, update or suite write whose answer is over `--max-bytes` is still saved and exits 0: the JSON keeps the fields that fit and names the rest under `truncated.omitted`.
+A create, update or suite write whose answer is over `--max-bytes` is still saved and exits 0: the JSON keeps the fields that fit and names the rest under `truncated.omitted`.
 
 ```sh
 mb test create --id transform:12 --file test.json

@@ -73,56 +73,14 @@ describe("test create command", () => {
     return runCommand(testCreateCommand, { rawArgs });
   }
 
-  it("refuses a name another test of the entity has, naming that test, and creates nothing", async () => {
-    const capture = captureFetch([jsonResponse([savedTest(39, null)])]);
-    vi.stubGlobal("fetch", capture.fetch);
-
-    await create();
-
-    expect(process.exitCode).toBe(2);
-    expect(parseJson(stderr, z.unknown())).toEqual({
-      ok: false,
-      error: {
-        category: "config",
-        message:
-          'transform-test:39 already tests transform:7 under the name "orders keep every row"; change it with `mb test update --id transform-test:39`, or give this test another name',
-        exitCode: 2,
-      },
-    });
-    expect(capture.calls.map(({ method, url }) => `${method} ${url}`)).toEqual([
-      `GET ${TESTS_URL}?transform-id=7`,
-    ]);
-  });
-
-  it("creates the test when the caller may not list the entity's tests, warning that its name went unchecked", async () => {
-    const forbidden = new Response("You don't have permissions to do that.", {
-      status: 403,
-      headers: { "content-type": "text/plain" },
-    });
-    const capture = captureFetch([forbidden, jsonResponse(savedTest(40, null))]);
-    vi.stubGlobal("fetch", capture.fetch);
-
-    await create();
-
-    expect(process.exitCode).toBeUndefined();
-    expect(capture.calls.map(({ method, url }) => `${method} ${url}`)).toEqual([
-      `GET ${TESTS_URL}?transform-id=7`,
-      `POST ${TESTS_URL}`,
-    ]);
-    expect(stderr).toBe(
-      `Could not check the entity's tests for another named "orders keep every row", so a duplicate is not refused: You don't have permissions to do that.\n`,
-    );
-  });
-
   it("creates a test whose input names a saved test fixture", async () => {
-    const capture = captureFetch([jsonResponse([]), jsonResponse(savedTest(40, null))]);
+    const capture = captureFetch([jsonResponse(savedTest(40, null))]);
     vi.stubGlobal("fetch", capture.fetch);
 
     await create();
 
     expect(process.exitCode).toBeUndefined();
     expect(capture.calls.map(({ method, url, body }) => ({ method, url, body }))).toEqual([
-      { method: "GET", url: `${TESTS_URL}?transform-id=7`, body: null },
       { method: "POST", url: TESTS_URL, body: JSON.stringify({ ...BODY, transform_id: 7 }) },
     ]);
     expect(parseJson(stdout, z.unknown())).toEqual({
@@ -135,7 +93,7 @@ describe("test create command", () => {
 
   it("confirms a saved test whose answer is over --max-bytes, keeping its id, and exits 0", async () => {
     const description = "d".repeat(300);
-    const capture = captureFetch([jsonResponse([]), jsonResponse(savedTest(41, description))]);
+    const capture = captureFetch([jsonResponse(savedTest(41, description))]);
     vi.stubGlobal("fetch", capture.fetch);
 
     await create(["--max-bytes", "200"]);

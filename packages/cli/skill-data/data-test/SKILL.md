@@ -44,7 +44,7 @@ An action test instead checks the tables its SQL modifies (Actions, below).
 ```bash
 mb test list --id <type>:<id> --profile <n> --json                   # --type <type> for every entity's; --include-archived adds archived entities'
 mb test get --id <type>-test:<id> --full --profile <n> --json        # --full for inputs/expectations
-mb test create --id <type>:<id> --file ./.scratch/test.json --profile <n> --json  # exit 2 if another test of the entity has the name
+mb test create --id <type>:<id> --file ./.scratch/test.json --profile <n> --json
 mb test update --id <type>-test:<id> --file ./.scratch/patch.json --profile <n> --json  # patches only the fields the body carries
 mb test delete --id <type>-test:<id> --yes --profile <n>
 mb test run --id <type>-test:<id> --profile <n> --json               # result on stdout; exits 1 unless it passes, with an error envelope on stderr. Over --max-bytes stdout is empty and stderr names the cap: raise it or narrow with --fields
