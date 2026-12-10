@@ -55,10 +55,14 @@ export function metadataSyncResource(transport: Transport) {
    * the columns a user can set on a Table that is published here, and the `sensitive` visibility of a
    * Field that was hidden here.
    *
-   * While `more`, the caller goes on with a new `request`. `more` without `progress` means the copy
-   * cannot finish, and the caller stops with an error. After a lost response the caller also sends a
-   * new `request`, and the first `apply` after it can lack `progress` although the copy can go on.
-   * An answer is never applied after a later one: it would undo what the later one did.
+   * While `more`, the caller goes on with a new `request`, also after a lost response. An answer is
+   * never applied after a later one: it would undo what the later one did.
+   *
+   * `more` without `progress` means the answer had nothing new for the Database. The caller stops with
+   * an error then, except in two cases: after a lost response of an earlier `apply`, which can still be
+   * running, and while another copy into this Database runs. Until that `apply` or that copy ends, an
+   * answer can lack `progress`, or fail with a 422 `metadata-sync-apply-failed`, although the copy can
+   * go on: the caller sends a new `request`.
    *
    * A server that reads only an older format refuses the answer with an `HttpError` 422, not a
    * `CapabilityError`. Superusers only.

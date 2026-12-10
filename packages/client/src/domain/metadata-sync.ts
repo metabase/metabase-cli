@@ -77,8 +77,8 @@ export const MetadataSyncCounts = z
   .loose();
 export type MetadataSyncCounts = z.infer<typeof MetadataSyncCounts>;
 
-// `progress` says whether this apply changed what the next request is built from. `more` without it
-// means the next answer would be the same one, unless this answer had been applied before.
+// `progress` says whether this apply changed what the next request is built from. The docs of `apply`
+// say when `more` without it is an error.
 export const MetadataSyncApplied = z
   .object({
     more: z.boolean(),
