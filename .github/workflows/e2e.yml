@@ -66,3 +66,35 @@ jobs:
           name: metabase-logs-${{ matrix.stack }}
           path: metabase-${{ matrix.stack }}.log
           if-no-files-found: ignore
+
+  # `mb-env` boots its own Metabase from a jar, so this lane needs Java and the jar, not the Docker
+  # stacks above. `mb-env` checks the jar's SHA-256 itself.
+  env:
+    runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
+    timeout-minutes: 20
+    env:
+      MB_PREMIUM_EMBEDDING_TOKEN: ${{ secrets.MB_PREMIUM_EMBEDDING_TOKEN }}
+      METASTORE_DEV_SERVER_URL: ${{ secrets.METASTORE_DEV_SERVER_URL }}
+      # The CI license token is a staging token, which Metabase checks only outside `prod`.
+      MB_RUN_MODE: dev
+      MB_ENV_E2E_JAR_URL: https://downloads.metabase.com/enterprise/v1.66.0.6-beta/metabase.jar
+      MB_ENV_E2E_JAR_SHA256: e57e411df42519af8e6e7e68ede64932e62dffaac40b02830d5ffcaf6b79e5f3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - run: bun install
+      - run: bun run build
+
+      - name: Download the pinned 1.66 jar
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/metabase.jar" "$MB_ENV_E2E_JAR_URL"
+          echo "MB_ENV_E2E_JAR=$RUNNER_TEMP/metabase.jar" >> "$GITHUB_ENV"
+
+      - run: bun run test:env-e2e
