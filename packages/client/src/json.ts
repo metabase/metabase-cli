@@ -4,6 +4,15 @@ import { ConfigError, errorMessage, ValidationError } from "./errors";
 
 export const JSON_CONTENT_TYPE = "application/json";
 
+// A request body that is JSON text already, sent as it stands.
+export class JsonText {
+  readonly text: string;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
 export interface ParseJsonOptions {
   source?: string;
 }

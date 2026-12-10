@@ -105,6 +105,9 @@ export function createFakeClient(plan: FakeClientPlan = {}): FakeClient {
         serverSkew: null,
       });
     },
+    async requestJsonText() {
+      throw new Error("requestJsonText not implemented in fake client");
+    },
     async requestRaw() {
       throw new Error("requestRaw not implemented in fake client");
     },
