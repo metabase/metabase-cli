@@ -18,8 +18,8 @@ The work, in order: for a request that names no job, three ideas and a pick (sec
 A request that names no job, reader or form ("Make me a data app from this database", "build a data app", even with a look such as "in dark theme") gets ideas before a playbook, never a generic dashboard. A request that names any of them (approvals, store managers, a deck, a year in review) skips this section.
 
 1. Profile the data (`data-app-data`): what each table's rows are, the dates and the span they cover, the categories that recur, the measures that move, and the actions the instance has.
-2. Write three ideas of different kinds: a tool people act in (a Desk or Form-led tool, around an action or a decision the data invites), something people read (Story cards, a Long read or a Deck), and a Monitor of what can go wrong. Each is one line: its kind and playbook, a pitch that names this data ("Reorder desk: the 72 pending requests, store by store, approved in one place"), who it's for, and what makes it striking, the one thing a generic dashboard of this data would never show.
-3. Ask the user to pick one with the question tool (`AskUserQuestion`): one question, the three ideas as its options, the one you'd build first marked as recommended. When you're told not to ask, or no one can answer, don't stop: pick the most distinctive idea this data carries well, the one whose data is richest and whose job is clearest, and build it.
+2. Write three ideas of different kinds: a tool people act in, built around a row it writes with an action (`data-app-actions`), such as a request to approve or a store to flag (a Desk or Form-led tool), something people read (Story cards, a Long read or a Deck), and a Monitor of what can go wrong. Each is one line: its kind and playbook, a pitch that names this data ("Reorder desk: the 72 pending requests, store by store, approved in one place"), who it's for, and what makes it striking, the one thing a generic dashboard of this data would never show.
+3. Ask the user to pick one with the question tool (`AskUserQuestion`): one question, the three ideas as its options, the one you'd build first marked as recommended. When you're told not to ask, or no one can answer, don't stop: pick the most distinctive idea this data carries well, the one whose data is richest and whose job is clearest, and build it. Actions are what set an app apart from a dashboard: prefer the tool when the data has rows people decide on.
 4. Record the three as `BRIEF.md`'s `Ideas:` lines with the pick and its reason (section 3), then pick the picked idea's playbook below. The final message names the three and the one built.
 
 ## 1. Pick a playbook
@@ -62,7 +62,7 @@ In the app, `npm run look -- --name "<app name>" --playbook <name> --request "<t
 `npm run look` starts `BRIEF.md` at the app's root: the picks block, one recital of every decision. Fill in every `<…>` before writing UI code, and build from it; later changes read it and don't re-pick. Keep each label at the start of its line:
 
 - `Request:` the user's request in one line.
-- `Ideas:` `none` when the request names its job, reader or form; otherwise the letter of the idea built and why, over the three ideas as lines `A.`, `B.` and `C.` (section 0).
+- `Ideas:` `none` when the request names its job, reader or form; otherwise the letter of the idea built, why, and whether it has actions, over the three ideas as lines `A.`, `B.` and `C.` (section 0).
 - `Playbook:` its name alone, such as `Playbook: monitor`. Runners read this line.
 - `Job:` the job in the request the playbook serves.
 - `Compositions:` the playbook's reference layout adapted to this request, and one or two variations that keep its signature, one numbered line each: which charts lead, what sits under them, what the user opens.
