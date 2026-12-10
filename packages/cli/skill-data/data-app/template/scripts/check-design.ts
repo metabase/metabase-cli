@@ -48,7 +48,9 @@ const findings = [
 ];
 
 if (findings.length === 0) {
-  process.stdout.write(`check:design: no findings in ${files.length} files and ${BRIEF_FILE}.\n`);
+  process.stdout.write(
+    `check:design: no findings in ${files.length} files and ${BRIEF_FILE}. Next, with \`npm run dev\` running: \`npm run check:render\`.\n`,
+  );
 } else {
   process.stdout.write(`${findings.map(formatFinding).join("\n")}\n`);
   process.stdout.write(
