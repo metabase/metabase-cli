@@ -21,8 +21,8 @@ export const STACKS: readonly Stack[] = [
   { id: "ee-64", image: "metabase/metabase-enterprise:v1.64.10", port: 13164 },
   { id: "oss-65", image: "metabase/metabase:v0.65.8", port: 13065 },
   { id: "ee-65", image: "metabase/metabase-enterprise:v1.65.8", port: 13165 },
-  { id: "oss-66", image: "metabase/metabase:v0.66.0.1-beta", port: 13066 },
-  { id: "ee-66", image: "metabase/metabase-enterprise:v1.66.0.1-beta", port: 13166 },
+  { id: "oss-66", image: "metabase/metabase:v0.66.0.6-beta", port: 13066 },
+  { id: "ee-66", image: "metabase/metabase-enterprise:v1.66.0.6-beta", port: 13166 },
   { id: "oss-head", image: "metabase/metabase-head:latest", port: 13067 },
   { id: "ee-head", image: "metabase/metabase-enterprise-head:latest", port: 13167 },
 ];
