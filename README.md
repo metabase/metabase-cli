@@ -11,7 +11,7 @@ Every command declares the client methods it calls, and each method names the se
 - the server is older than the command's minimum version, or
 - the command needs a premium feature (e.g. `remote_sync`, `content_translation`, `library`) that isn't enabled.
 
-A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `git-sync status`, `git-sync import`, `git-sync export` and `git-sync export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `transform-test create` and `update` refuse a non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. A command run in a worktree (`--worktree <id>`, or a profile's stored worktree id) is refused before every request on a server without worktrees (before Metabase 66, or without the `remote_sync` token), which would ignore the choice and answer from the main app; `--worktree main` is sent to every server, since the main app is all such a server has. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
+A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `git-sync status`, `git-sync import`, `git-sync export` and `git-sync export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `test create` and `test update` refuse a transform test's non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. A command run in a worktree (`--worktree <id>`, or a profile's stored worktree id) is refused before every request on a server without worktrees (before Metabase 66, or without the `remote_sync` token), which would ignore the choice and answer from the main app; `--worktree main` is sent to every server, since the main app is all such a server has. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
 
 These refusals are the CLI's own judgement, read from its table of which release and which premium feature brings each feature, so a feature backported to an older release, or a rule the table gets wrong, is refused although the server would serve it. `--skip-preflight`, taken by every command that takes `--url` and `--api-key` (all but `auth list`, `auth status`, `auth logout`, `skills`, `uuid` and `upgrade`, none of which makes these checks), or `MB_CLI_SKIP_PREFLIGHT=1` in the environment, skips them, sends the request anyway and lets the server answer; a refusal of a feature the server lacks names the flag. Each check it lets through prints one stderr warning naming what was skipped, because a server that truly lacks the feature may ignore or rewrite what it does not support and answer without saying so; when the server cannot be checked at all, the request goes out unchecked with one warning per run. It skips nothing else: input the CLI rejects, a refusal read from the server's own settings (pivoted exports turned off, an unset or unreadable tracked branch), and a refusal the server answers itself stand as they are.
 
@@ -372,7 +372,9 @@ A data test pins what an entity outputs or, for an action, what it does to the t
 | `measure`   | a measure                              | 66 or newer | `{{output}}`                        |
 | `action`    | a query action                         | 66 or newer | none: it names the modified tables  |
 
-An action test also takes the `parameters` to run its action with, and needs Postgres or MySQL with a writable connection, a premium feature of its own (`writable_connection`). Only an entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
+An action test also takes the `parameters` to run its action with, and needs Postgres or MySQL with a writable connection, a premium feature of its own (`writable_connection`). A server that cannot test a type refuses it. A bare `mb test list` leaves out a type the server is too old to test, and fails on a server that cannot test transforms. Only an entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested, and on Metabase 65 a transform on H2 too. `mb skills get data-test` has the body's rules, every refusal and its fix, and what differs per type.
+
+A transform test's expectation SQL names the output by the transform's target table. This body tests a transform that writes `analytics.order_totals`:
 
 ```json
 {
@@ -392,21 +394,25 @@ An action test also takes the `parameters` to run its action with, and needs Pos
     {
       "type": "empty",
       "name": "no negative totals",
-      "sql": "SELECT * FROM {{output}} WHERE total < 0"
+      "sql": "SELECT * FROM analytics.order_totals WHERE total < 0"
     }
   ]
 }
 ```
 
-Create and update bodies are closed at every level and never name the entity, so a test read back with `get --full` sheds `id`, `entity_id`, `creator_id`, `created_at`, `updated_at`, `last_run` and its `<type>_id` before it can be sent back:
+A card, segment or measure test names its output `{{output}}` instead: `SELECT * FROM {{output}} WHERE total < 0`.
+
+`now`, an ISO-8601 date-time with an offset such as `"now": "2026-10-13T00:00:00Z"`, fixes the time the entity reads as the current time, so a relative date filter selects the same fixture rows on every run. It needs Metabase 66 or newer and must lie from `1970-01-01T00:00:01Z` to `2038-01-19T03:14:07Z`. `now` reaches the entity's own query only; input and expectation SQL read the database's clock. The server refuses `now` on a test of an entity written in SQL, or built on a question written in SQL (`<type>-test.now-on-native-sql`). An action test takes no `now`. On `update`, `null` puts the test back on the real clock.
+
+Create and update bodies are closed at every level and never name the entity. To send a test read back with `get --full` to `update`, keep `name`, `description`, `now`, `inputs`, `expectations`, and an action test's `parameters`:
 
 ```sh
 mb test get --id transform-test:34 --full --json \
-  | jq 'del(.id, .entity_id, .creator_id, .created_at, .updated_at, .last_run, .transform_id)' \
+  | jq '{name, description, now, inputs, expectations}' \
   | mb test update --id transform-test:34
-mb test get --id card-test:35 --full --json \
-  | jq 'del(.id, .entity_id, .creator_id, .created_at, .updated_at, .last_run, .card_id)' \
-  | mb test update --id card-test:35
+mb test get --id action-test:9 --full --json \
+  | jq '{name, description, inputs, expectations, parameters}' \
+  | mb test update --id action-test:9
 ```
 
 ### `mb test list`
@@ -473,7 +479,7 @@ mb test run --id transform-test:34 --timeout 300000
 
 ### `mb test runs`
 
-Lists runs, newest first, from `/api/ee/data-test-run`: those of one test with `--id`, or of every test of one type with `--type`. A run's `status` is `started` while it is in flight, then `passed`, `failed`, `error` or `timeout`.
+Lists runs, newest first, from `/api/ee/data-test-run`: those of one test with `--id`, or of every test of one type with `--type`. A run's `status` is `started` while it is in flight, then `passed`, `failed`, `error` or `timeout`. Needs Metabase 66 or newer.
 
 ```sh
 mb test runs --id card-test:34
@@ -494,7 +500,7 @@ mb test runs --type card --start-time past7days~
 
 ### `mb test get-run <run-id>`
 
-Gets one run by its run id (from `mb test runs`, or a suite run member's `data_test_run_id`), with the `result` it stored: what each expectation found, or the `message` and `error-code` of the refusal that ended the run. The caller needs read access to the run's test, and the run of a deleted test is not found. `result` is null when the run stored none, and for a caller who may not read it. Two kinds of caller may: an admin, and the user who started the run, as long as they may still run the test and see every row of its database. Any other caller gets `can_read_result: false` and cannot tell whether a result was stored. The server cuts each stored string to 1,000 characters. It stores a result over 1,000,000 characters of JSON without its rows, or not at all if it is still too large. By default it clears results after 30 days and later deletes old runs. As text, the run is printed with a one-line summary of the result.
+Gets one run by its run id (from `mb test runs`, or a suite run member's `data_test_run_id`), with the `result` it stored: what each expectation found, or the `message` and `error-code` of the refusal that ended the run. The caller needs read access to the run's test, and the run of a deleted test is not found. `result` is null when the run stored none, and for a caller who may not read it. Two kinds of caller may: an admin, and the user who started the run, as long as they may still run the test and see every row of its database. Any other caller gets `can_read_result: false` and cannot tell whether a result was stored. The server cuts each stored string to 1,000 characters. It stores a result over 1,000,000 characters of JSON without its rows, or not at all if it is still too large. By default it clears results after 30 days and later deletes old runs. As text, the run is printed with a one-line summary of the result. Needs Metabase 66 or newer.
 
 ```sh
 mb test get-run 31
@@ -503,12 +509,17 @@ mb test get-run 31 --json
 
 ### `mb test-suite`
 
-A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs.
+A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `update` patches only the fields its body carries, and `members` replaces every member, in the order given. To add a test, send every current member and the new one: a member you can read as `{ "test_type", "test_id" }`, and an unreadable or missing member as `{ "test_type", "test_entity_id" }`. The second `update` example below sends two members this way. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs. Deleting a suite keeps its tests.
 
 ```sh
+mb test-suite list
+mb test-suite get --id 5 --json
 mb test-suite create --file suite.json
+mb test-suite update --id 5 --body '{"name":"nightly"}'
+mb test-suite update --id 5 --body '{"members":[{"test_type":"transform","test_id":7},{"test_type":"card","test_id":34}]}'
 mb test-suite run --id 5 --json
 mb test-suite runs --id 5
+mb test-suite delete --id 5 --yes
 ```
 
 ## Lint
@@ -2823,7 +2834,7 @@ Exit codes: `0` success (including up-to-date / printed-instructions), `1` regis
 The CLI ships with bundled agent skills (Claude Code / `npx skills add` compatible) that document `mb` itself. Content is served at runtime from the installed CLI version, so the instructions an agent fetches always match the binary it's about to run — no drift between a separately-installed skill copy and the CLI.
 
 ```sh
-mb skills list                              # bundled skills the profile's server can use (table or JSON)
+mb skills list                              # bundled skills the server can use (table or JSON)
 mb skills list --unfiltered                 # every bundled skill, whatever the server
 mb skills get core                          # print the top-level guide, sections the server cannot use left out
 mb skills get core --full                   # include references and templates
@@ -2836,7 +2847,7 @@ mb skills path core                         # one path
 
 A skill named on the command line prints whole, however long, unless you pass `--max-bytes`. `--all` honors the shared list cap: with the default 24 576 bytes it returns only the first skill and emits a truncation notice — pass `--max-bytes 0` to dump every skill in one envelope.
 
-Skills describe the newest Metabase plainly and declare what they rely on: a skill's frontmatter carries `requires: [<feature>, …]` (names from the client's feature table, e.g. `transforms`, `remoteSync`), and a passage inside a skill or one of its references sits between `<!-- requires: <feature>, … -->` and `<!-- /requires -->` markers, each on its own line. `skills list` and `skills get` read the profile's cached server probe (`--profile` respected; no request is made) and resolve both against it: a skill whose features the server lacks is left out and reported in the JSON envelope's `unavailable` array as `{ name, failure }`, where `failure` is the same `{ reason, detail, feature, since, tokenFeature, serverVersion }` a refused command carries; a met section keeps its text and loses its markers; an unmet one is removed. Text mode reports each skipped skill on stderr. Without a cached probe nothing is filtered, `unavailable` is `null`, the markers are printed as written, and text mode says why on stderr: no such profile, a profile never probed, or no probe for the URL `MB_URL` points at. `--unfiltered` bypasses the filter on both commands and prints the selected skills as written; on `get`, `--all` selects every non-hidden skill and combines with either. A marker inside a fenced code block is text. An unknown feature name, an unbalanced marker pair, or a marker between table rows is a `ConfigError` on every read, so a typo fails the gate rather than hiding a skill.
+Skills describe the newest Metabase plainly and declare what they rely on: a skill's frontmatter carries `requires: [<feature>, …]` (names from the client's feature table, e.g. `transforms`, `remoteSync`), and a passage inside a skill or one of its references sits between `<!-- requires: <feature>, … -->` and `<!-- /requires -->` markers, each on its own line. `skills list` and `skills get` resolve both against the server: the profile's cached probe when it holds one for the URL in use (`--profile` respected; no request), else the server `MB_URL` names, or the profile's stored URL, probed with no credential: a skill whose features the server lacks is left out and reported in the JSON envelope's `unavailable` array as `{ name, failure }`, where `failure` is the same `{ reason, detail, feature, since, tokenFeature, serverVersion }` a refused command carries; a met section keeps its text and loses its markers; an unmet one is removed. Each skipped skill is reported on stderr. With no server to read (no profile and no `MB_URL`, a malformed URL, or a probe that fails), nothing is filtered, `unavailable` is `null`, the markers are printed as written, and a notice on stderr says why, in every format. `--unfiltered` bypasses the filter on both commands and prints the selected skills as written; on `get`, `--all` selects every non-hidden skill and combines with either. A marker inside a fenced code block is text. An unknown feature name, an unbalanced marker pair, or a marker between table rows is a `ConfigError` on every read, so a typo fails the gate rather than hiding a skill.
 
 Bundled skills:
 
@@ -2883,7 +2894,7 @@ The former `METABASE_`-prefixed names (`METABASE_URL`, `METABASE_API_KEY`, `META
 Every node of the command tree answers `--help --json` with machine-readable help, mirroring what text help shows at that level:
 
 - A leaf command emits its full entry — name, description, `details`, examples, citty args with types/defaults/enums, and `requires` (the client methods the command calls and the server features they need). The body schema is `mb schema <command>`, the output schema `mb schema <command> --output`.
-- A command group (and the root) emits `{ description, skills, commands }` — its own sentence (`null` when it declares none), its own agent-skill pointers, and a flat `commands: [{ command, description }]` index of every leaf in its subtree, with full-path names.
+- A command group (and the root) emits `{ description, details, skills, commands }` — its own sentence (`null` when it declares none), its `details` (left out when it declares none), its own agent-skill pointers, and a flat `commands: [{ command, description }]` index of every leaf in its subtree, with full-path names.
 
 ```sh
 mb --help --json | jq -r '.commands[].command'    # every command

@@ -1,0 +1,196 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { parseJson } from "@metabase/client/json";
+
+import main from "../../packages/cli/src/main";
+import {
+  buildHelpIndex,
+  CommandHelpIndex,
+  resolveCommandPath,
+} from "../../packages/cli/src/runtime/command-help";
+import { cleanupConfigHome, mkTempConfigHome, runCli, type RunCliResult } from "./run-cli";
+
+type CliOutcome = Omit<RunCliResult, "configHome">;
+const UNKNOWN_TRANSFORMS_ENVELOPE =
+  '{"ok":false,"error":{"category":"config","message":"unknown command: transforms","exitCode":2}}';
+
+describe("unknown command e2e", () => {
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(tempDirs.splice(0).map(cleanupConfigHome));
+  });
+
+  async function runIsolated(args: readonly string[]): Promise<CliOutcome> {
+    const configHome = await mkTempConfigHome();
+    tempDirs.push(configHome);
+    const { stdout, stderr, exitCode } = await runCli({ args, configHome });
+    return { stdout, stderr, exitCode };
+  }
+
+  it("refuses an unknown command asked for help instead of printing the root help", async () => {
+    expect(await runIsolated(["transforms", "--help"])).toEqual({
+      stdout: "",
+      stderr: "unknown command: transforms",
+      exitCode: 2,
+    });
+  });
+
+  it("reads a global flag's value as a value, not a command, when asked for help", async () => {
+    const args = ["--profile", "x", "card", "--format", "json", "--help", "--json"];
+    const { stdout, stderr, exitCode } = await runIsolated(args);
+
+    expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
+    const card = await resolveCommandPath(main, ["card"]);
+    expect(parseJson(stdout, CommandHelpIndex, { source: "--help --json" })).toEqual(
+      await buildHelpIndex(card, ["card"]),
+    );
+  });
+
+  it("names mb test for the removed transform-test command", async () => {
+    expect(await runIsolated(["transform-test", "list"])).toEqual({
+      stdout: "",
+      stderr:
+        "unknown command: transform-test (use mb test, such as mb test list --type transform)",
+      exitCode: 2,
+    });
+  });
+
+  it("names no successor for a removed command name below the first command", async () => {
+    expect(await runIsolated(["card", "transform-test"])).toEqual({
+      stdout: "",
+      stderr: "unknown command: transform-test",
+      exitCode: 2,
+    });
+  });
+
+  it("reports an unknown command as a JSON envelope under --json", async () => {
+    expect(await runIsolated(["transforms", "--help", "--json"])).toEqual({
+      stdout: "",
+      stderr:
+        '{"ok":false,"error":{"category":"config","message":"unknown command: transforms","exitCode":2}}',
+      exitCode: 2,
+    });
+  });
+
+  it("names mb test for transform-test asked for help after --json", async () => {
+    expect(await runIsolated(["--json", "transform-test", "--help"])).toEqual({
+      stdout: "",
+      stderr:
+        '{"ok":false,"error":{"category":"config","message":"unknown command: transform-test (use mb test, such as mb test list --type transform)","exitCode":2}}',
+      exitCode: 2,
+    });
+  });
+
+  it("prints help when a command's own flag and its value precede the verb", async () => {
+    const { stdout, stderr, exitCode } = await runIsolated([
+      "test",
+      "--id",
+      "transform-test:1",
+      "get",
+      "--help",
+    ]);
+
+    expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
+    expect(stdout).toContain("USAGE mb test <command>");
+  });
+
+  it("prints help without echoing the value of a misspelled flag", async () => {
+    const plain = await runIsolated(["card", "--help"]);
+
+    expect(plain.exitCode).toBe(0);
+    expect(await runIsolated(["card", "--apikey", "SECRET", "--help"])).toEqual(plain);
+  });
+
+  it("prints help without echoing the token after a global flag given an empty value", async () => {
+    const plain = await runIsolated(["card", "--help"]);
+
+    expect(plain.exitCode).toBe(0);
+    expect(await runIsolated(["card", "--api-key=", "SECRET", "--help"])).toEqual(plain);
+  });
+
+  it("describes the group, not a verb named like a global flag's value, when asked for help", async () => {
+    const { stdout, stderr, exitCode } = await runIsolated([
+      "card",
+      "--format",
+      "list",
+      "--help",
+      "--json",
+    ]);
+
+    expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
+    const card = await resolveCommandPath(main, ["card"]);
+    expect(parseJson(stdout, CommandHelpIndex, { source: "--help --json" })).toEqual(
+      await buildHelpIndex(card, ["card"]),
+    );
+  });
+
+  it("prints the group help when a global flag's value is an Object prototype key", async () => {
+    const { stdout, stderr, exitCode } = await runIsolated([
+      "card",
+      "--format",
+      "hasOwnProperty",
+      "--help",
+    ]);
+
+    expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
+    expect(stdout).toContain("USAGE mb card <command>");
+  });
+
+  it("reads -h as a help flag, so a global flag's value stays a value", async () => {
+    const { stdout, stderr, exitCode } = await runIsolated([
+      "card",
+      "--format",
+      "json",
+      "-h",
+      "--json",
+    ]);
+
+    expect({ stderr, exitCode }).toEqual({ stderr: "", exitCode: 0 });
+    const card = await resolveCommandPath(main, ["card"]);
+    expect(parseJson(stdout, CommandHelpIndex, { source: "-h --json" })).toEqual(
+      await buildHelpIndex(card, ["card"]),
+    );
+  });
+
+  it("reports an unknown command as a JSON envelope under --json without --help", async () => {
+    expect(await runIsolated(["transforms", "--json"])).toEqual({
+      stdout: "",
+      stderr: UNKNOWN_TRANSFORMS_ENVELOPE,
+      exitCode: 2,
+    });
+  });
+
+  it("reports an unknown command as a JSON envelope under --format json without --help", async () => {
+    expect(await runIsolated(["transforms", "--format", "json"])).toEqual({
+      stdout: "",
+      stderr: UNKNOWN_TRANSFORMS_ENVELOPE,
+      exitCode: 2,
+    });
+  });
+
+  it("reports an unknown command as a JSON envelope under --format=json without --help", async () => {
+    expect(await runIsolated(["transforms", "--format=json"])).toEqual({
+      stdout: "",
+      stderr: UNKNOWN_TRANSFORMS_ENVELOPE,
+      exitCode: 2,
+    });
+  });
+
+  it("reads a --json after -- as an argument, not an output flag", async () => {
+    expect(await runIsolated(["transforms", "--", "--json"])).toEqual({
+      stdout: "",
+      stderr: "unknown command: transforms",
+      exitCode: 2,
+    });
+  });
+
+  it("names mb test for transform-test when --help precedes it", async () => {
+    expect(await runIsolated(["--help", "transform-test"])).toEqual({
+      stdout: "",
+      stderr:
+        "unknown command: transform-test (use mb test, such as mb test list --type transform)",
+      exitCode: 2,
+    });
+  });
+});

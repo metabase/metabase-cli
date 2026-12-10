@@ -10,6 +10,7 @@ import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
 import { parseEntityRef, parseTypeFlag } from "../test-ref";
 import { defineMetabaseCommand } from "../runtime";
+import { ENTITY_REF_FORM } from "./ref-forms";
 
 // The types whose list leaves out the tests of an archived entity unless asked.
 const ARCHIVABLE_TYPES: readonly DataTestType[] = ["card", "segment", "measure", "action"];
@@ -27,14 +28,14 @@ export const TestListEnvelope = listEnvelopeSchema(TestListItem);
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List data tests of every type" },
   details:
-    "One row per test, with its `test_type` and the id of the entity it tests as `target_id`; `<test_type>-test:<id>` names the test to `get`, `update`, `delete` and `run`. Without --id or --type, a type the server is too old to test is left out.",
+    "One row per test, with its `test_type` and the id of the entity it tests as `target_id`; `<type>-test:<id>`, with the row's `test_type` and `id`, names the test to `get`, `update`, `delete`, `run` and `runs`. Without --id or --type, a type the server is too old to test is left out, and a server that cannot test transforms fails the list.",
   requires: ["dataTest.list"],
   args: {
     ...outputFlags,
     ...listFlags,
     ...profileFlag,
     ...connectionFlags,
-    id: { type: "string", description: "Only the tests of this entity, such as card:12" },
+    id: { type: "string", description: `Only the tests of this entity, as ${ENTITY_REF_FORM}` },
     type: {
       type: "string",
       description: `Only tests of this type: ${DATA_TEST_TYPES.join(", ")}`,
@@ -47,7 +48,7 @@ export default defineMetabaseCommand({
   outputSchema: TestListEnvelope,
   examples: [
     "mb test list",
-    "mb test list --id card:12",
+    "mb test list --id transform:5",
     "mb test list --type segment --include-archived --json",
   ],
   async run({ args, ctx, getClient }) {
