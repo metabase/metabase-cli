@@ -17,7 +17,7 @@ export default defineMetabaseCommand({
     name: "update",
     description: "Update a field (description, semantic_type, FK target, visibility, etc.)",
   },
-  docs: `A \`data_sensitivity\` key (a label, or \`null\` to withdraw one; see \`mb field set-sensitivity\`) is refused before the request (exit 2) on a server without ${featureMention(DATA_SENSITIVITY_GATE.feature)}.`,
+  details: `A \`data_sensitivity\` key (a label, or \`null\` to withdraw one; see \`mb field set-sensitivity\`) is refused before the request (exit 2) on a server without ${featureMention(DATA_SENSITIVITY_GATE.feature)}.`,
   requires: ["field.update"],
   args: {
     ...outputFlags,

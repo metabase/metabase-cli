@@ -5,6 +5,7 @@ import { syncSettingsUpdateView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export { SyncSettingsUpdateResult };
 
@@ -13,9 +14,12 @@ export default defineMetabaseCommand({
     name: "add-collection",
     description: "Mark a collection as git-synced; cascades to descendants by location prefix",
   },
-  details:
-    "Metabase 66 and newer take only a top-level collection that isn't personal, and refuse any other with 400. Every server refuses a toggle while the sync type is `read-only`.",
-  docs: "`read-only` is the default sync type: switch first with `mb setting set remote-sync-type '\"read-write\"'`. Returns `{ success, task_id? }`, with `task_id` only when the change starts a follow-up task on the server.",
+  details: [
+    `A server with ${featureMention("remoteSyncFlagsTopLevelOnly")} takes only a top-level collection that isn't personal, and refuses any other with 400.`,
+    "Every server refuses a toggle while the sync type is `read-only`, the default: switch first with `mb setting set remote-sync-type '\"read-write\"'`.",
+    `A server with ${featureMention("gitSyncSettingNames")} names that setting \`git-sync-type\`.`,
+  ].join(" "),
+  docs: "Returns `{ success, task_id? }`, with `task_id` only when the change starts a follow-up task on the server.",
   requires: ["gitSync.setCollectionSynced"],
   args: {
     ...outputFlags,

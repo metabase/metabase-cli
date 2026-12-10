@@ -12,7 +12,7 @@ export default defineMetabaseCommand({
     description: "Replace the complete content translation dictionary from CSV",
   },
   details:
-    "Uploads one complete dictionary and replaces every active content translation on the server. Keep the canonical full CSV in version control and download the current dictionary before replacing it. Metabase accepts dictionaries up to 1.5 MiB.",
+    "Uploads one complete dictionary and replaces every active content translation on the server. Keep the canonical full CSV in version control and download the current dictionary before replacing it. Metabase accepts dictionaries up to 1.5 MiB. Needs an admin credential.",
   requires: ["contentTranslation.upload"],
   args: {
     ...outputFlags,
@@ -20,7 +20,8 @@ export default defineMetabaseCommand({
     ...connectionFlags,
     file: {
       type: "string",
-      description: "Path to the complete translation dictionary CSV (required)",
+      description: "Path to the complete translation dictionary CSV",
+      required: true,
     },
   },
   outputSchema: ContentTranslationUploadResult,

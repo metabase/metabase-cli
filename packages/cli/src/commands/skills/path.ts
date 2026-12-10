@@ -35,7 +35,8 @@ export default defineMetabaseCommand({
     name: "path",
     description: "Print the absolute path to a skill, or to every skill",
   },
-  docs: "Use the path to read a skill's `SKILL.md` or its references from disk.",
+  details:
+    "Useful when an agent needs to read a skill's `SKILL.md` or its references from disk directly.",
   requires: null,
   args: {
     ...outputFlags,

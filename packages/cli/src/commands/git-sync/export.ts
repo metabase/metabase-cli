@@ -9,11 +9,12 @@ import { syncExportView } from "../../output/views/git-sync";
 import type { CommonContext } from "../context";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 import { gitSyncWaitFlags, parseWaitFlags } from "../wait-flags";
 import { mergeRefusal } from "./merge-refusal";
 
 import { branchFlag } from "./branch-flag";
-import { formatSyncTask, taskPollOptions, throwIfFailedTask } from "./sync-task";
+import { formatSyncTask, taskPollOptions, throwIfFailedTask, WAITS_FOR_TASK } from "./sync-task";
 
 const BRANCH_GUARD_FEATURE = "remoteSyncBranchGuard" satisfies FeatureName;
 const GUARDED_SERVERS = featureAvailability(BRANCH_GUARD_FEATURE);
@@ -23,9 +24,17 @@ export default defineMetabaseCommand({
     name: "export",
     description: "Export Metabase changes back to the configured git remote",
   },
-  details:
-    "The export targets the branch git-sync tracks. On Metabase 63+ `--branch` defaults to it and must name it (the server answers 409 for any other branch); older servers export to the branch `--branch` names and switch git-sync to it, refusing with 400 when that branch's tip is not the last synced commit unless --force is given. To push to a new branch that starts at the last synced commit and track it, run `git-sync create-branch` then `export` on Metabase 58 to 65, and `git-sync stash --new-branch` instead on 66 and newer; a `--branch` missing from the remote is refused before the export with a pointer to both. When the remote has moved past the last sync, a plain export ends in a `conflict` task on 63+ and is refused with 400 on older servers. --merge (63+) folds the remote's changes in by a three-way merge (entities changed on both sides still end in `conflict`), --force overwrites them. `git-sync export-preflight` previews which applies. A task that ends in `conflict` may make the server count the remote commit it saw as synced, so a retry, --merge included, may no longer see the remote's changes. Never answer a conflict with a retry: keep the remote's side with `import --force`, Metabase's with `export --force`, or both through a reviewed PR from a new branch (`mb skills get git-sync`, \"After a conflict task\").",
-  docs: `A \`--branch\` missing from the remote exits 2. The output's \`branch\` names the target, or is \`null\` when an older server exported to the branch it tracks. ${mergeRefusal("export")}`,
+  details: [
+    "The export targets the branch git-sync tracks.",
+    `On a server with ${featureMention(BRANCH_GUARD_FEATURE)}, \`--branch\` defaults to it and must name it (the server answers 409 for any other branch), and an export without \`--branch\` is refused (exit 2) when no branch is tracked or the caller can't read the setting.`,
+    "Older servers export to the branch `--branch` names and switch git-sync to it, refusing with 400 when that branch's tip is not the last synced commit unless --force is given. With `--branch`, every server's export is refused (exit 2) when the caller can't read the setting.",
+    `To push to a new branch that starts at the last synced commit and track it, run \`git-sync create-branch\` then \`export\` on a server with ${featureMention("remoteSyncCreateBranchSwitchesBranch")}, and \`git-sync stash --new-branch\` instead on a newer one; a \`--branch\` missing from the remote is refused (exit 2) before the export with a pointer to both.`,
+    `When the remote has moved past the last sync, a plain export ends in a \`conflict\` task on a server with ${featureMention("remoteSyncMerge")} and is refused with 400 on older servers. --merge folds the remote's changes in by a three-way merge (entities changed on both sides still end in \`conflict\`), --force overwrites them.`,
+    mergeRefusal("export"),
+    "`git-sync export-preflight` previews which applies. A task that ends in `conflict` may make the server count the remote commit it saw as synced, so a retry, --merge included, may no longer see the remote's changes. Never answer a conflict with a retry: keep the remote's side with `import --force`, Metabase's with `export --force`, or both through a reviewed PR from a new branch (`mb skills get git-sync`, \"After a conflict task\").",
+    WAITS_FOR_TASK,
+  ].join(" "),
+  docs: "The output's `branch` names the target, or is `null` when an older server exported to the branch it tracks.",
   requires: ["gitSync.branch", "gitSync.branches", "gitSync.export"],
   args: {
     ...outputFlags,

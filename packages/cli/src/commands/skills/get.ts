@@ -47,7 +47,7 @@ export default defineMetabaseCommand({
     description: "Print one or more skills' `SKILL.md` content",
   },
   details:
-    "A skill the profile's server can't use is reported under `unavailable`, and a section it can't use is left out. Text output is never capped. In JSON, a named skill prints whole unless you pass `--max-bytes`, but `--all` keeps the default cap, which one long skill can fill, so pass `--max-bytes 0` to print every skill. `--full` adds references and templates.",
+    "Pass comma-separated names, or `--all` for every non-hidden skill; a missing or unknown name exits 2. A skill the profile's server can't use is reported under `unavailable`, and a section it can't use is left out. Text output is never capped. In JSON, a named skill prints whole unless you pass `--max-bytes`, but `--all` keeps the default cap, which one long skill can fill. Every skill at once is far more than a context window should take: to read them all, pass `--max-bytes 0` and write the output to a file. `--unfiltered` prints the selection as written, whatever the server. `--full` adds references and templates.",
   requires: null,
   args: {
     ...outputFlags,
@@ -70,7 +70,7 @@ export default defineMetabaseCommand({
     "mb skills get core",
     "mb skills get core --full",
     "mb skills get git-sync,transform --json",
-    "mb skills get --all --json --max-bytes 0",
+    "mb skills get --all --json --max-bytes 0 > skills.json",
     "mb skills get transform --unfiltered",
   ],
   async run({ args, ctx }) {

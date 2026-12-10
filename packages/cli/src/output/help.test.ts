@@ -15,6 +15,7 @@ import { findUnknownCommand, resolveBreadcrumb, showUsage, showUsageJson } from 
 describe("showUsage", () => {
   let chunks: string[];
   let originalColumns: number | undefined;
+  let originalIsTty: boolean | undefined;
 
   beforeEach(() => {
     chunks = [];
@@ -25,12 +26,15 @@ describe("showUsage", () => {
       return true;
     });
     originalColumns = process.stdout.columns;
+    originalIsTty = process.stdout.isTTY;
     setColumns(80);
+    setIsTty(false);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     setColumns(originalColumns);
+    setIsTty(originalIsTty);
   });
 
   it("strips citty's '(<command name>)' breadcrumb suffix from the description line", async () => {
@@ -98,7 +102,7 @@ describe("showUsage", () => {
     expect(out).not.toContain("EXAMPLES");
   });
 
-  it("prints a command's details, and not its docs, in a DETAILS section between its examples and its agent skills", async () => {
+  it("prints a command's details, and not its docs, in a DETAILS section between its description and its usage", async () => {
     const cmd = defineMetabaseCommand({
       meta: { name: "demo", description: "Short summary" },
       requires: [],
@@ -118,6 +122,10 @@ describe("showUsage", () => {
       [
         "Short summary",
         "",
+        "DETAILS",
+        "",
+        "  Longer per-command knowledge shown only on this page.",
+        "",
         "USAGE demo [OPTIONS]",
         "",
         "OPTIONS",
@@ -129,10 +137,6 @@ describe("showUsage", () => {
         "",
         "  mb demo",
         "",
-        "DETAILS",
-        "",
-        "  Longer per-command knowledge shown only on this page.",
-        "",
         "AGENT SKILLS",
         "",
         "  mb skills get core — learn the conventions",
@@ -143,8 +147,9 @@ describe("showUsage", () => {
     );
   });
 
-  it("wraps each paragraph of the details to the terminal width, under its indent", async () => {
+  it("wraps each paragraph of the details to a terminal's width, under its indent", async () => {
     setColumns(40);
+    setIsTty(true);
     const cmd = defineMetabaseCommand({
       meta: { name: "demo", description: "Short summary" },
       requires: [],
@@ -164,6 +169,57 @@ describe("showUsage", () => {
         "  Each paragraph wraps at a word",
         "  boundary so that every line keeps its",
         "  indent.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("keeps a code span on one line when it wraps the details", async () => {
+    setColumns(40);
+    setIsTty(true);
+    const cmd = defineMetabaseCommand({
+      meta: { name: "demo", description: "Short summary" },
+      requires: [],
+      args: {},
+      details: "Print the query schema with (`mb schema query`), then send the body.",
+      run() {
+        return;
+      },
+    });
+
+    await showUsage(cmd);
+    const out = chunks.join("");
+    expect(out).toContain(
+      [
+        "DETAILS",
+        "",
+        "  Print the query schema with",
+        "  (`mb schema query`), then send the",
+        "  body.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("leaves each paragraph of the details whole when stdout is not a terminal", async () => {
+    setColumns(40);
+    const cmd = defineMetabaseCommand({
+      meta: { name: "demo", description: "Short summary" },
+      requires: [],
+      args: {},
+      details: "A reader that is a program takes each paragraph as one line, however long it is.",
+      run() {
+        return;
+      },
+    });
+
+    await showUsage(cmd);
+    const out = chunks.join("");
+    expect(out).toContain(
+      [
+        "DETAILS",
+        "",
+        "  A reader that is a program takes each paragraph as one line, however long it is.",
         "",
       ].join("\n"),
     );
@@ -690,4 +746,8 @@ function trailingLines(page: string, count: number): string[] {
 
 function setColumns(columns: number | undefined): void {
   Object.defineProperty(process.stdout, "columns", { value: columns, configurable: true });
+}
+
+function setIsTty(isTty: boolean | undefined): void {
+  Object.defineProperty(process.stdout, "isTTY", { value: isTty, configurable: true });
 }

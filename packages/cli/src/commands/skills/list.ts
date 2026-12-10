@@ -41,7 +41,8 @@ export default defineMetabaseCommand({
     name: "list",
     description: "List CLI-bundled skills",
   },
-  details: "Skills the profile's server can't use are left out.",
+  details:
+    "Always consult the matching skill before acting on a task: the skills are the source of truth for every workflow. Skills the profile's server can't use are left out; `--unfiltered` lists them too.",
   requires: null,
   args: { ...outputFlags, ...listFlags, ...profileFlag, ...unfilteredFlag },
   outputSchema: SkillListEnvelope,

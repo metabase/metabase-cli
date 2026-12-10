@@ -13,7 +13,7 @@ import {
   skillCommand,
 } from "../runtime/command-help";
 import { jsonLine } from "./render";
-import { wrapText, wrapWidth } from "./wrap";
+import { terminalWrapWidth, wrapText } from "./wrap";
 
 export const ANSI_ESC = String.fromCharCode(27);
 const ANSI_PATTERN = new RegExp(`${ANSI_ESC}\\[[0-9;]*m`, "g");
@@ -76,14 +76,11 @@ export async function showUsage<T extends ArgsDef = ArgsDef>(
     breadcrumb: breadcrumb ?? cittyName,
     hasSubCommands,
   });
-  const body = transformed.join("\n").trimEnd();
+  const body = withDetails(transformed, details).join("\n").trimEnd();
 
   const sections = [body];
   if (examples.length > 0) {
     sections.push(renderExamples(examples));
-  }
-  if (details !== null) {
-    sections.push(renderDetails(details, wrapWidth()));
   }
   if (skills.length > 0) {
     sections.push(renderSkillsSection(skills, isRoot));
@@ -248,12 +245,20 @@ function renderSkillsSection(skills: readonly SkillPointer[], includeListPointer
   return [SKILLS_HEADER, "", ...items].join("\n");
 }
 
-function renderDetails(details: string, width: number): string {
-  const paragraphs = details.split(PARAGRAPH_SEPARATOR).map((paragraph) =>
-    wrapText(paragraph, width - LINE_PREFIX.length)
-      .map((line) => `${LINE_PREFIX}${line}`)
-      .join("\n"),
-  );
+// Details follow the description, ahead of the usage, so the first screen of help holds them.
+function withDetails(lines: string[], details: string | null): string[] {
+  const [summary, ...usage] = lines;
+  if (details === null || summary === undefined) {
+    return lines;
+  }
+  return [summary, "", renderDetails(details, terminalWrapWidth()), ...usage];
+}
+
+function renderDetails(details: string, width: number | null): string {
+  const paragraphs = details.split(PARAGRAPH_SEPARATOR).map((paragraph) => {
+    const lines = width === null ? [paragraph] : wrapText(paragraph, width - LINE_PREFIX.length);
+    return lines.map((line) => `${LINE_PREFIX}${line}`).join("\n");
+  });
   return [DETAILS_HEADER, ...paragraphs].join(PARAGRAPH_SEPARATOR);
 }
 
@@ -284,8 +289,8 @@ async function walkCommandPath(root: CommandDef, rawArgs: readonly string[]): Pr
       break;
     }
     const argsDef = (await resolveCitty(current.args)) ?? {};
-    index = skipFlags(rawArgs, index, argsDef);
-    const token = rawArgs[index];
+    const tokenIndex = skipFlags(rawArgs, index, argsDef);
+    const token = rawArgs[tokenIndex];
     if (token === undefined) {
       break;
     }
@@ -295,7 +300,7 @@ async function walkCommandPath(root: CommandDef, rawArgs: readonly string[]): Pr
     }
     segments.push(match.name);
     current = match.command;
-    index += 1;
+    index = tokenIndex + 1;
   }
   return { segments, unknownToken: null, command: current, argsStart: index };
 }
@@ -305,18 +310,36 @@ interface LeafArgv {
   argsStart: number;
 }
 
-// The command a run of `rawArgs` lands on and where its own tokens begin, or `null` when it lands
-// on a group, which parses no arguments of its own.
+// The command a run of `rawArgs` runs and where its own tokens begin, or `null` when it lands on
+// a group with no default command, which runs nothing.
 export async function resolveLeafArgv(
   root: CommandDef,
   rawArgs: readonly string[],
 ): Promise<LeafArgv | null> {
   const path = await walkCommandPath(root, rawArgs);
-  if (path.unknownToken !== null || (await resolveCitty(path.command.subCommands)) !== undefined) {
+  if (path.unknownToken !== null) {
     return null;
   }
-  const argsDef = (await resolveCitty(path.command.args)) ?? {};
+  const command = await commandToRun(path.command);
+  if (command === null) {
+    return null;
+  }
+  const argsDef = (await resolveCitty(command.args)) ?? {};
   return { argsDef, argsStart: path.argsStart };
+}
+
+// citty hands a group's tokens, as they are, to the group's default command.
+async function commandToRun(command: CommandDef): Promise<CommandDef | null> {
+  const subCommands = await resolveCitty(command.subCommands);
+  if (subCommands === undefined) {
+    return command;
+  }
+  const defaultName = await resolveCitty(command.default);
+  if (defaultName === undefined) {
+    return null;
+  }
+  const match = await findSubCommand(subCommands, defaultName);
+  return match === null ? null : match.command;
 }
 
 export async function resolveBreadcrumb(

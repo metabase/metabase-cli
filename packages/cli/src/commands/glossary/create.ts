@@ -9,8 +9,7 @@ import { entryFlags, readEntryInput } from "./entry-flags";
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a glossary entry, a term and its definition" },
   details:
-    "Pass `--term` and `--definition` together, or a JSON body with exactly those two keys. A body piped on stdin is not read while the flags are given. Neither field may be blank. Terms are unique.",
-  docs: "The flags can't be used with `--body` or `--file`.",
+    "Pass `--term` and `--definition` together, or a JSON body with exactly those two keys. A body piped on stdin is not read while the flags are given. Neither field may be blank. Terms are unique. The flags can't be used with `--body` or `--file`.",
   requires: ["glossary.create"],
   args: {
     ...outputFlags,

@@ -4,6 +4,7 @@ import { renderSummary } from "../../output/render";
 import { syncRemoteChangesView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export default defineMetabaseCommand({
   meta: {
@@ -18,7 +19,7 @@ export default defineMetabaseCommand({
     ...connectionFlags,
     forceRefresh: {
       type: "boolean",
-      description: "On Metabase 65 and older, bypass the server's cache and re-check the remote",
+      description: `Bypass the server's cache and re-check the remote, where the server has ${featureMention("remoteSyncChangesCache")}`,
       default: false,
       alias: "force-refresh",
     },

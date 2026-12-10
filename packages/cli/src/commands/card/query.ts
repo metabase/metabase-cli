@@ -22,7 +22,9 @@ export default defineMetabaseCommand({
     description:
       "Run a saved card and return results (json envelope, or stream CSV/JSON/XLSX via --export-format)",
   },
-  docs: "Without `--export-format`, text output is a table of the rows, and JSON output is the result (`status`, `row_count`, `data: { rows, cols }`, …), which `--full` prints as Metabase sends it. Rows stop at the server's row limit; when they're cut, `data.rows_truncated` (`pivot_rows_truncated` for a pivot) gives the limit. A cached result carries the time it was computed in `cached`. With `--export-format`, the export streams to stdout, capped at the server's download row limit, and `--full`, `--fields`, `--max-bytes` and `--limit` are refused.",
+  details:
+    "With `--export-format`, the export streams to stdout, capped at the server's download row limit, and `--full`, `--fields`, `--max-bytes`, `--limit` and `--ignore-cache` are refused (exit 2).",
+  docs: "Without `--export-format`, text output is a table of the rows, and JSON output is the result (`status`, `row_count`, `data: { rows, cols }`, …), which `--full` prints as Metabase sends it. Rows stop at the server's row limit; when they're cut, `data.rows_truncated` (`pivot_rows_truncated` for a pivot) gives the limit. A cached result carries the time it was computed in `cached`.",
   requires: ["card.exportQuery", "card.query"],
   args: {
     ...outputFlags,

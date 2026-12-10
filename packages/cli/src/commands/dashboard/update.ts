@@ -6,15 +6,18 @@ import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
 
-import { preflightDashcardCardReferences } from "./preflight";
+import { CARD_REFERENCE_REFUSAL, preflightDashcardCardReferences } from "./preflight";
 
 export default defineMetabaseCommand({
   meta: {
     name: "update",
     description: "Update a dashboard (and optionally its dashcards/tabs) by id",
   },
-  details:
-    "Every dashcard must include card_id (a card id, or null for a virtual card). Any positive card_id is pre-flight-validated (exists and readable, not archived) before the PUT. dashcards and tabs each replace the whole list. A body with dashcards and no tabs keeps the current tabs, and on a dashboard with several tabs every dashcard then needs its dashboard_tab_id. Send tabs to change them, or [] with every dashboard_tab_id null to remove them all.",
+  details: [
+    "Every dashcard must include card_id (a card id, or null for a virtual card). Any positive card_id is pre-flight-validated (exists and readable, not archived) before the PUT.",
+    CARD_REFERENCE_REFUSAL,
+    "dashcards and tabs each replace the whole list. A body with dashcards and no tabs keeps the current tabs, and on a dashboard with several tabs every dashcard then needs its dashboard_tab_id. Send tabs to change them, or [] with every dashboard_tab_id null to remove them all.",
+  ].join(" "),
   docs: "In `dashcards` and `tabs`, an entry the list leaves out is deleted, and a negative id creates a new one.",
   skills: [
     { skill: "dashboard", purpose: "wiring filters, cross-filtering, click behavior, tabs" },

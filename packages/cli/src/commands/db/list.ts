@@ -6,6 +6,7 @@ import { windowList } from "../../output/window";
 import { parseEnum } from "../../runtime/csv";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export const DatabaseListEnvelope = listEnvelopeSchema(DatabaseCompact);
 
@@ -24,7 +25,7 @@ export default defineMetabaseCommand({
     },
     saved: {
       type: "boolean",
-      description: "Include the Saved Questions virtual database (Metabase 65 and older)",
+      description: `Include the Saved Questions virtual database, where the server has ${featureMention("savedQuestionsDatabase")}`,
     },
   },
   outputSchema: DatabaseListEnvelope,

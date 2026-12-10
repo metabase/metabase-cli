@@ -4,7 +4,7 @@ import type { ArgsDef, CommandDef } from "citty";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { assertRequiredPositionals } from "./commands/argv";
+import { assertRequiredArguments } from "./commands/argv";
 import { HELP_FLAGS, JSON_HELP_FLAG, normalizeArgv } from "./commands/command-line";
 import { resolveOutputFormat } from "./commands/context";
 import type { Format } from "./output/types";
@@ -64,7 +64,7 @@ async function refusedLeafArgv(rawArgs: readonly string[]): Promise<boolean> {
   }
   const leafArgs = rawArgs.slice(leaf.argsStart);
   try {
-    assertRequiredPositionals(leafArgs, leaf.argsDef);
+    assertRequiredArguments(leafArgs, leaf.argsDef);
     return false;
   } catch (error) {
     reportError(error, reportFormat(leafArgs, leaf.argsDef));

@@ -77,7 +77,11 @@ export function listFlagsWithDefaultLimit(defaultLimit: number) {
 }
 
 export const profileFlag = {
-  profile: { type: "string", description: "Named profile (default: 'default')", alias: "p" },
+  profile: {
+    type: "string",
+    description: `Named profile (default: $${ENV_PROFILE}, else '${DEFAULT_PROFILE}')`,
+    alias: "p",
+  },
 } as const;
 
 export const urlFlag = {
@@ -104,8 +108,6 @@ const FORMAT_DOCS = "`--format auto` prints text on a terminal and JSON otherwis
 
 const BODY_DOCS = `To read the body from stdin, pass \`--file -\`. With neither flag, piped stdin is the body if it starts within ${STDIN_FIRST_CHUNK_TIMEOUT_MS} ms, so pass \`--file -\` for a slower pipe.`;
 
-const PROFILE_DOCS = `Without \`--profile\`, the CLI uses \`$${ENV_PROFILE}\`, else \`${DEFAULT_PROFILE}\`.`;
-
 const CONNECTION_DOCS = [
   "`--url` includes any subpath the instance is served under (`https://example.com/metabase`).",
   `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. The profile's worktree applies only while the CLI connects to the profile's own URL. With no worktree from either place, the CLI works in the one you checked out, else in \`main\`.`,
@@ -119,6 +121,6 @@ export const SHARED_FLAG_SETS: readonly SharedFlagSet[] = [
   { name: "format", flags: formatFlags, docs: FORMAT_DOCS },
   { name: "list", flags: listFlags },
   { name: "body", flags: bodyInputFlags, docs: BODY_DOCS },
-  { name: "profile", flags: profileFlag, docs: PROFILE_DOCS },
+  { name: "profile", flags: profileFlag },
   { name: "connection", flags: connectionFlags, docs: CONNECTION_DOCS },
 ];

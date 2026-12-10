@@ -7,7 +7,8 @@ import { defineMetabaseCommand } from "../runtime";
 
 export default defineMetabaseCommand({
   meta: { name: "archive", description: "Archive (soft-delete) a collection by id" },
-  docs: "Moves the collection to the trash, where `collection list --filter archived` lists it; `mb collection update <id> --archived false` restores it. Takes the integer ID only.",
+  details: "Takes the integer id only; `root`, `trash`, and entity ids are refused.",
+  docs: "Moves the collection to the trash, where `collection list --filter archived` lists it; `mb collection update <id> --archived false` restores it.",
   requires: ["collection.archive"],
   args: {
     ...outputFlags,

@@ -6,20 +6,26 @@ import { renderSummary } from "../../output/render";
 import { syncImportView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 import { gitSyncWaitFlags, parseWaitFlags } from "../wait-flags";
 
 import { branchFlag } from "./branch-flag";
 import { mergeRefusal } from "./merge-refusal";
-import { formatSyncTask, taskPollOptions, throwIfFailedTask } from "./sync-task";
+import { formatSyncTask, taskPollOptions, throwIfFailedTask, WAITS_FOR_TASK } from "./sync-task";
 
 export default defineMetabaseCommand({
   meta: {
     name: "import",
     description: "Import content from the configured git remote into Metabase",
   },
-  details:
-    "A plain import refuses while Metabase holds un-pushed changes; --force discards them, --merge (Metabase 63+) keeps them and folds the remote's changes in by a three-way merge. A merge ends the task in `conflict`, leaving local content untouched, when entities changed on both sides, and on Metabase 63 to 65 when there is no merge base: the remote history was rewritten, or the instance has never synced. Metabase 66 merges those against an empty base, so an entity deleted on either side comes back. A task that ends in `conflict` may make the server count the remote commit it saw as synced, so a retry, --merge included, may no longer see the remote's changes. Never answer a conflict with a retry: keep the remote's side with `import --force`, Metabase's with `export --force`, or both through a reviewed PR from a new branch (`mb skills get git-sync`, \"After a conflict task\").",
-  docs: mergeRefusal("import"),
+  details: [
+    "A plain import refuses while Metabase holds un-pushed changes; --force discards them, --merge keeps them and folds the remote's changes in by a three-way merge.",
+    mergeRefusal("import"),
+    `A merge ends the task in \`conflict\`, leaving local content untouched, when entities changed on both sides, and on a server with ${featureMention("remoteSyncMergeNeedsBase")} when there is no merge base: the remote history was rewritten, or the instance has never synced. A newer server merges those against an empty base, so an entity deleted on either side comes back.`,
+    "A task that ends in `conflict` may make the server count the remote commit it saw as synced, so a retry, --merge included, may no longer see the remote's changes. Never answer a conflict with a retry: keep the remote's side with `import --force`, Metabase's with `export --force`, or both through a reviewed PR from a new branch (`mb skills get git-sync`, \"After a conflict task\").",
+    `On a server with ${featureMention("remoteSyncImportRequiresBranchAssertion")}, an import is refused (exit 2), with or without --branch, when no branch is tracked or the caller can't read the setting.`,
+    WAITS_FOR_TASK,
+  ].join(" "),
   requires: ["gitSync.import"],
   args: {
     ...outputFlags,

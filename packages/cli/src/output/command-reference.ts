@@ -1,7 +1,12 @@
 import type { ArgsDef, CommandDef } from "citty";
 
 import { ConfigError } from "@metabase/client/errors";
-import { featureImplies, type FeatureName } from "@metabase/client/version/features";
+import {
+  FEATURE_NAMES,
+  featureAvailability,
+  featureImplies,
+  type FeatureName,
+} from "@metabase/client/version/features";
 
 import type { Guide } from "../core/guides";
 import { readMarkdownLines } from "../core/markdown";
@@ -57,6 +62,10 @@ const VALUE_PLACEHOLDER = "<value>";
 // A delimiter row needs three dashes per column.
 const TABLE_RULE_MIN = 3;
 const CODE_SPAN = /(`[^`]*`)/;
+// The Metabase docs site sets prose typographically: `--` outside code becomes an en dash and a
+// straight quote a curly one, so `--wait` would print as `–wait` and a JSON body would not copy.
+// A backslash keeps the character as written. Three dashes or more are a table's rule.
+const SMART_PUNCTUATION = /["']|(?<!-)--(?!-)|\.{3}/g;
 const SENTENCE_END = /[.!?]$/;
 // GitHub's heading anchors, which the docs site and lychee read the same way for the plain-text
 // headings this reference writes: lowercase, punctuation other than `-` and `_` dropped, each
@@ -71,6 +80,14 @@ const MARKDOWN_HEADING = /^#{1,6} /;
 // (heading, table, list, quote, fence) would print its marks; such text goes in `docs`.
 const TERMINAL_MARKDOWN = /\*\*\S|\]\(|^\s*(?:#{1,6} |\||[-*+] |\d+[.)] |>|`{3,}|~{3,})/m;
 const CODE_SPANS = /`[^`]*`/g;
+// A major written by hand goes stale when a feature rule changes, so the only versions a command's
+// text may hold are the words `featureAvailability` gives a feature's servers. A release written
+// in full, such as the one OAuth login needs, is no rule's major.
+const HAND_WRITTEN_MAJOR = /\b(?:v|Metabase |versions? )\d{2,}\b(?!\.\d)/;
+// Longest first, so the words of one feature never leave a piece of another's behind.
+const FEATURE_SERVERS: readonly string[] = FEATURE_NAMES.map(featureAvailability).toSorted(
+  (left, right) => right.length - left.length,
+);
 // The Metabase docs site runs Liquid over a page's body: it prints nothing for `{{snippet: Name}}`,
 // and an unknown or unclosed tag stops the build of the whole site. A raw tag keeps the text as
 // written.
@@ -242,6 +259,13 @@ async function collectCommand(
       `${commandName(path)} has a heading in its docs, which only a group's may hold`,
     );
   }
+  const flagTexts = entry.args.map((arg) => arg.description);
+  const version = handWrittenMajor([entry.description, details, docs, ...flagTexts]);
+  if (version !== null) {
+    throw new ConfigError(
+      `${commandName(path)} names the version "${version}" by hand; name the feature with featureMention, which writes its servers`,
+    );
+  }
   const meta = await resolveCitty(command.meta);
   const argsDef = await resolveCitty(command.args);
   const sharedSets = argsDef === undefined ? [] : takenSharedSets(argsDef, sets);
@@ -255,6 +279,20 @@ async function collectCommand(
     ownArgs: entry.args.filter((arg) => !sharedKeys.has(arg.name)),
     features: entry.requires === null ? [] : essentialFeatures(entry.requires.features),
   };
+}
+
+function handWrittenMajor(texts: readonly (string | null | undefined)[]): string | null {
+  for (const text of texts) {
+    const written = FEATURE_SERVERS.reduce(
+      (left, servers) => left.replaceAll(servers, ""),
+      text ?? "",
+    );
+    const version = HAND_WRITTEN_MAJOR.exec(written);
+    if (version !== null) {
+      return version[0];
+    }
+  }
+  return null;
 }
 
 // Commands spread a shared set into their args, which keeps each flag's definition the very
@@ -714,8 +752,12 @@ function escapeProse(line: string): string {
   // Splitting on a capturing pattern alternates the text between code spans with the spans.
   return line
     .split(CODE_SPAN)
-    .map((part, index) => (isOdd(index) ? part : part.replaceAll("<", "&lt;")))
+    .map((part, index) => (isOdd(index) ? part : escapeOutsideCode(part)))
     .join("");
+}
+
+function escapeOutsideCode(text: string): string {
+  return text.replaceAll("<", "&lt;").replaceAll(SMART_PUNCTUATION, "\\$&");
 }
 
 function isOdd(index: number): boolean {

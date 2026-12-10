@@ -64,7 +64,8 @@ export default defineMetabaseCommand({
     },
     verified: {
       type: "boolean",
-      description: "Only verified content (needs the content_verification premium feature)",
+      description:
+        "Only verified content. Needs the content_verification premium feature, and is refused without it: a server with official_collections alone takes the filter without applying it",
     },
     collection: {
       type: "string",
@@ -73,7 +74,8 @@ export default defineMetabaseCommand({
     },
     "created-by": listFlag({
       type: "string",
-      description: "Comma-separated user ids; matches items created by any of them",
+      description:
+        "Comma-separated user ids; matches items created by any of them (drops models with no creator)",
     }),
     "search-native-query": {
       type: "boolean",

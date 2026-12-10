@@ -21,6 +21,15 @@ const get = defineMetabaseCommand({
   },
 });
 
+const list = defineMetabaseCommand({
+  meta: { name: "list" },
+  requires: null,
+  args: { all: { type: "boolean" } },
+  run() {
+    throw new Error("a checked command must not run");
+  },
+});
+
 const root = defineCommand({
   meta: { name: "mb" },
   subCommands: {
@@ -29,8 +38,17 @@ const root = defineCommand({
       description: "Manage things",
       subCommands: { get: () => Promise.resolve(get) },
     }),
+    note: defineCommandGroup({
+      name: "note",
+      description: "Read notes",
+      defaultCommand: "list",
+      subCommands: { list: () => Promise.resolve(list) },
+    }),
   },
 });
+
+const GROUP_RUNS_NOTHING =
+  "a command group runs nothing; name one of its commands, or ask it for --help";
 
 describe("assertCommandLine", () => {
   it.each([
@@ -40,6 +58,9 @@ describe("assertCommandLine", () => {
     [["thing", "get", "--help"]],
     [["thing", "--help", "--json"]],
     [["--version"]],
+    [[]],
+    [["note"]],
+    [["note", "--all"]],
   ])("takes a command line the CLI takes, and runs nothing: %j", async (argv) => {
     await expect(assertCommandLine(root, argv)).resolves.toBeUndefined();
   });
@@ -54,7 +75,10 @@ describe("assertCommandLine", () => {
       ["thing", "get", "1", "2"],
       'unexpected argument: "2" (this command takes <id>; quote an argument that contains spaces)',
     ],
-    [["thing", "--verbose"], "--verbose follows a command group; name one of the group's commands"],
+    [["thing"], GROUP_RUNS_NOTHING],
+    [["thing", "--json"], GROUP_RUNS_NOTHING],
+    [["thing", "--version"], GROUP_RUNS_NOTHING],
+    [["note", "--loud"], "unknown flag: --loud"],
   ])("refuses a command line the CLI refuses: %j", async (argv, message) => {
     const error = await assertCommandLine(root, argv).catch((caught: unknown) => caught);
 

@@ -5,14 +5,17 @@ import { renderSummary } from "../../output/render";
 import { syncBranchCreatedView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export default defineMetabaseCommand({
   meta: {
     name: "create-branch",
     description: "Create a new branch on the git remote, without exporting to it",
   },
-  details:
-    "Metabase 58 to 65 start the branch at the last synced commit (the tracked branch's tip when nothing has synced yet) and switch git-sync to it, so `create-branch` then `git-sync export` moves unpushed work onto a new branch there; `git-sync stash --new-branch` would start it at the tracked branch's tip, and its export is refused, or ends in `conflict`, once the remote has moved past the last sync. Metabase 66 and newer start it at the tip of the branch the main app tracks and keep tracking that branch; there `git-sync stash --new-branch` moves the work, starting the branch at the last synced commit. `tracked` in the result says whether git-sync switched.",
+  details: [
+    `A server with ${featureMention("remoteSyncCreateBranchSwitchesBranch")} starts the branch at the last synced commit (the tracked branch's tip when nothing has synced yet) and switches git-sync to it,`,
+    "so `create-branch` then `git-sync export` moves unpushed work onto a new branch there; `git-sync stash --new-branch` would start it at the tracked branch's tip, and its export is refused, or ends in `conflict`, once the remote has moved past the last sync. A newer server starts it at the tip of the branch the main app tracks and keeps tracking that branch; there `git-sync stash --new-branch` moves the work, starting the branch at the last synced commit. `tracked` in the result says whether git-sync switched.",
+  ].join(" "),
   docs: "Creating the branch exports nothing.",
   requires: ["gitSync.createBranch"],
   args: {

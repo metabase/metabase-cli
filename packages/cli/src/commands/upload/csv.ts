@@ -19,7 +19,7 @@ export default defineMetabaseCommand({
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
-    file: { type: "string", description: "Path to the CSV/TSV file to upload (required)" },
+    file: { type: "string", description: "Path to the CSV/TSV file to upload", required: true },
     collection: { type: "string", description: "Target collection id, or 'root' (default: root)" },
   },
   outputSchema: UploadResult,

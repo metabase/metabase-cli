@@ -42,7 +42,7 @@ Text of more than one block is an array joined with `"\n\n"`: one paragraph, hea
 - **`docs`:** anything Markdown holds. A link to a command is its name and its section: ``[`mb table fields <table-id>`](table.md#mb-table-fields)``, or `#mb-db-get` on the same page.
 - **`##` headings:** in a group's `docs` only. The build refuses one in a command's `docs`.
 
-Help prints `details` after the examples, and the page prints `details` and `docs` before the usage line, so don't write "above" or "below".
+Help prints `details` under the description, wrapped only on a terminal, and the page prints `details` and then `docs` there, so don't write "above" or "below".
 
 ## Facts come from code
 
@@ -55,6 +55,8 @@ Any other fact copied into prose goes stale without a failure. Interpolate it:
   ```ts
   `On a server with ${featureMention("timelineExtendedIcons")}, \`icon\` also takes …`;
   ```
+
+  The build refuses `v63`, `Metabase 63` and "version 63" in a command's `description`, `details`, `docs` and flag descriptions, but not every way to write a version.
 
   A difference between servers that no feature names gets a rule in `packages/client/src/version/features.ts`. Help text alone is reason enough for one.
 

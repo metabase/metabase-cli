@@ -13,6 +13,7 @@ import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
 import { GUIDES_DIR, loadGuides, parseGuide } from "../core/guides";
 import main from "../main";
+import { featureMention } from "../runtime/command-help";
 import { anchorFor, renderCommandReference, type SharedFlagSet } from "./command-reference";
 
 const verboseFlags = {
@@ -275,7 +276,32 @@ describe("renderCommandReference", () => {
     const page = await renderedPage(rootOf({ thing: groupOf({ get }) }), "thing.md");
 
     expect(page).toContain(
-      '| `--schema <value>` | Schema id "&lt;db>:&lt;schema>" or `<raw>`, a \\| b. |',
+      '| `--schema <value>` | Schema id \\"&lt;db>:&lt;schema>\\" or `<raw>`, a \\| b. |',
+    );
+  });
+
+  it("keeps a flag, a quote and an ellipsis in prose from the docs site's typography, but not a code span or a table's rule", async () => {
+    const documented = defineMetabaseCommand({
+      meta: { name: "list" },
+      details: `Pass --wait with {"archived": false}, or '...' as it's written in \`--body '{"a": 1}'\`.`,
+      docs: ["| Key | Holds |", "| --- | --- |", "| `id` | The id |"].join("\n"),
+      requires: null,
+      args: {},
+      run() {
+        return;
+      },
+    });
+
+    const page = await renderedPage(rootOf({ thing: groupOf({ list: documented }) }), "thing.md");
+
+    expect(page).toContain(
+      [
+        `Pass \\--wait with {\\"archived\\": false}, or \\'\\...\\' as it\\'s written in \`--body '{"a": 1}'\`.`,
+        "",
+        "| Key | Holds |",
+        "| --- | --- |",
+        "| `id` | The id |",
+      ].join("\n"),
     );
   });
 
@@ -585,6 +611,66 @@ describe("renderCommandReference", () => {
     expect(errorMessage(error)).toBe(
       "mb thing list has Markdown in its details, which terminal help prints as plain text; move it to its docs",
     );
+  });
+
+  const noRun = { requires: null, run: () => undefined } as const;
+
+  it.each([
+    [
+      "details",
+      defineMetabaseCommand({
+        meta: { name: "list" },
+        details: "Metabase 66 and newer refuse it.",
+        args: {},
+        ...noRun,
+      }),
+      "Metabase 66",
+    ],
+    [
+      "docs",
+      defineMetabaseCommand({
+        meta: { name: "list" },
+        docs: "Needs `v64` or newer.",
+        args: {},
+        ...noRun,
+      }),
+      "v64",
+    ],
+    [
+      "a flag's description",
+      defineMetabaseCommand({
+        meta: { name: "list" },
+        args: { all: { type: "boolean", description: "Every row, from version 63" } },
+        ...noRun,
+      }),
+      "version 63",
+    ],
+  ])("refuses a version written by hand in %s", async (_place, dated, version) => {
+    const error = await renderFixture(rootOf({ thing: groupOf({ list: dated }) })).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(errorMessage(error)).toBe(
+      `mb thing list names the version "${version}" by hand; name the feature with featureMention, which writes its servers`,
+    );
+  });
+
+  it("takes the servers a feature rule writes, and a release written in full", async () => {
+    const details = `Needs ${featureMention("remoteSyncMergeNeedsBase")}. Browser login needs Metabase v62.3.3+.`;
+    const ruled = defineMetabaseCommand({
+      meta: { name: "list" },
+      details,
+      requires: null,
+      args: {},
+      run() {
+        return;
+      },
+    });
+
+    const page = await renderedPage(rootOf({ thing: groupOf({ list: ruled }) }), "thing.md");
+
+    expect(page).toContain(details);
   });
 
   it("takes Markdown marks inside a code span of a command's details", async () => {

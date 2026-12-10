@@ -29,7 +29,7 @@ function filterNeeds(filter: TableListFilter): string {
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List tables, optionally filtered" },
-  docs: `Returns a flat, compact list without fields. When you know the schema, start with \`mb db schema-tables <db-id> <schema>\` instead. \`--db-id\` filters on the client, and so does \`--data-layer\` on a server with ${featureMention(VISIBILITY_TYPE_GATE.feature)}, which would filter on the layer it stores and miss a table hidden through \`visibility_type\`. The server applies the other filters. A boolean filter that needs a feature is refused before the request (exit 2) on a server without it. So are \`--visibility-type\` on a server without \`${VISIBILITY_TYPE_GATE.feature}\` and, where \`--data-layer\` filters on the client, a layer name the server doesn't use.`,
+  details: `Returns a flat, compact list without fields. When you know the schema, start with \`mb db schema-tables <db-id> <schema>\` instead. \`--db-id\` filters on the client, and so does \`--data-layer\` on a server with ${featureMention(VISIBILITY_TYPE_GATE.feature)}, which would filter on the layer it stores and miss a table hidden through \`visibility_type\`. The server applies the other filters. A boolean filter that needs a feature is refused before the request (exit 2) on a server without it. So are \`--visibility-type\` on a server without \`${VISIBILITY_TYPE_GATE.feature}\` and, where \`--data-layer\` filters on the client, a layer name the server doesn't use.`,
   requires: ["table.list"],
   args: {
     ...outputFlags,
@@ -44,7 +44,7 @@ export default defineMetabaseCommand({
     },
     "visibility-type": {
       type: "string",
-      description: `Only tables hidden this way, on Metabase 65 and older (from 66, --data-layer hidden): ${TableVisibilityType.options.join("|")}`,
+      description: `Only tables hidden this way, on a server with ${featureMention(VISIBILITY_TYPE_GATE.feature)}; a newer one takes --data-layer hidden. One of ${TableVisibilityType.options.join("|")}`,
     },
     "data-layer": {
       type: "string",
