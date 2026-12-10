@@ -1320,7 +1320,7 @@ An HTTP action calls an outside service for a data app, through a service: a bui
 
 ### `mb http-action generate <file>`
 
-Rewrite an action file as Metabase writes it, from the root of the synced repository. Metabase reads the file as a pull would, checks it as a save does, and answers the text an export writes for it and its path, in the directory of its Data actions folder. The folder must be on the instance, so a new folder's file is imported first. The file is rewritten with that text at that path, and the given file is removed when Metabase names it differently; a file already at that path that holds another action is left alone, and the command fails. Metabase's key order and layout replace the file's own, and its comments go. A file written this way reads as unchanged once the repository is imported, so the next push leaves it alone and a later edit to it in git isn't a conflict. A key Metabase doesn't know, a file without an `entity_id`, and anything a save refuses fail with the server's message, and the file stays as it is. A file written is followed by whether the action could run on the instance once imported: it needs setup while a secret or variable it uses has no value there, each named. Nothing changes in Metabase until the repository is imported. Admins only.
+Rewrite an action file as Metabase writes it, from the root of the synced repository. Metabase reads the file as a pull would, checks it as an import does, and answers the text an export writes for it and its path, in the directory of its Data actions folder. The folder must be on the instance, so a new folder's file is imported first. The file is rewritten with that text at that path, and the given file is removed when Metabase names it differently; a file already at that path that holds another action is left alone, and the command fails. Metabase's key order and layout replace the file's own, and its comments go. A file written this way reads as unchanged once the repository is imported, so the next push leaves it alone and a later edit to it in git isn't a conflict. A key Metabase doesn't know, a file without an `entity_id`, and anything an import refuses fail with the server's message, and the file stays as it is. A file written is followed by whether the action could run on the instance once imported: it needs setup while a secret or variable it uses has no value there, each named. Nothing changes in Metabase until the repository is imported. Admins only.
 
 ```sh
 mb http-action generate collections/data_actions/discounts/request_discount.yaml
@@ -1344,11 +1344,11 @@ mb http-action test --file collections/data_actions/linear/linear_projects.yaml 
 
 ## HTTP services
 
-A service holds what every HTTP action of one backend shares: the root of its URL, its headers, how its actions read the response, and the secrets and variables those use. Metabase ships Slack, Slack incoming webhook and Linear; a custom service lives in `services/<name>.yaml` of the synced repository, or is made in Data Studio. A service's secrets and variables are set on each instance and never exported. These commands need Metabase v67 and the `data-apps` premium feature. Admins only. A service is given by its id, its entity ID or its name, ignoring case.
+A service holds what every HTTP action of one backend shares: the root of its URL, its headers, how its actions read the response, and the secrets and variables those use. Metabase ships Slack, Slack incoming webhook and Linear; a custom service lives in `services/<name>.yaml` of the synced repository, and only an import changes it. A service's secrets and variables are set on each instance and never exported. These commands need Metabase v67 and the `data-apps` premium feature. Admins only. A service is given by its id, its entity ID or its name, ignoring case.
 
 ### `mb http-service list`
 
-List the services, with their entity IDs, whether Metabase ships them (`builtin`), their `status` (`needs-setup` while a secret or variable that the service or its actions use has no value and no default) and how many actions call them.
+List the services, with their entity IDs, whether Metabase ships them (`builtin`), their `status` (`needs-setup` while a secret or variable that the service or its actions use has no value and no default, or while the service sends the user's identity and JWT SSO isn't set up), why in `status_reasons`, and how many actions call them.
 
 ```sh
 mb http-service list
