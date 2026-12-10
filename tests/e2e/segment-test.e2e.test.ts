@@ -79,6 +79,7 @@ describe.skipIf(skipReason !== null)("test e2e, segment tests", () => {
       created_at: expect.any(String),
       updated_at: expect.any(String),
       last_run: null,
+      can_run: true,
     });
   });
 

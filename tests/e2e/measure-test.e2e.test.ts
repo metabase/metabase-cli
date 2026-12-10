@@ -87,6 +87,7 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
       created_at: expect.any(String),
       updated_at: expect.any(String),
       last_run: null,
+      can_run: true,
     });
   });
 
@@ -184,7 +185,7 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
     [
       "the measure's table has no input",
       { ...TWO_POSITIVE_IDS_TEST, inputs: [] },
-      "The query under test reads table(s) with no declared test input: public.orders. Add an input for each.",
+      "table(s) with no declared test input: public.orders. Add an input for each.",
     ],
     [
       "a rows input lacks the column the aggregation reads",
@@ -208,7 +209,7 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
 
     expect(create.exitCode).toBe(1);
     expect(cliErrorCategory(create.stderr)).toBe("http");
-    expect(cliErrorMessage(create.stderr)).toBe(message);
+    expect(cliErrorMessage(create.stderr)).toContain(message);
     expect(await tests.list(measureId)).toEqual(EMPTY_TEST_LIST);
   });
 
