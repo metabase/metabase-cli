@@ -618,9 +618,14 @@
   color: var(--ink);
 }
 
-/* The SDK draws on its theme's own ground, so a chart sits on a plate of it. */
+/* The SDK draws a chart with no background of its own, in inks that read on the paper. A filled
+   ground can be deep, so there the chart sits on a plate of the SDK theme's own ground. */
 .plate {
   box-sizing: border-box;
+}
+
+.card .plate,
+.slide[data-ground="true"] .plate {
   padding: 12px;
   border-radius: 16px;
   background: var(--app-surface);

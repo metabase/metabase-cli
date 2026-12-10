@@ -706,8 +706,8 @@ interface StoryChartProps {
   children: (width: number) => ReactNode;
 }
 
-// A Metabase question on a story: a plate in the SDK theme's own ground, so its labels read on
-// any card or slide color.
+// A Metabase question on a story: straight on the paper, or on a plate in the SDK theme's own
+// ground where a card or slide fills itself, so its labels read on any color.
 export function StoryChart({ height, children }: StoryChartProps) {
   return (
     <div className={styles.plate}>
