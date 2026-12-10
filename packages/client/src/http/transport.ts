@@ -9,7 +9,7 @@ import {
   NetworkError,
   TimeoutError,
 } from "../errors";
-import { JSON_CONTENT_TYPE } from "../json";
+import { JSON_CONTENT_TYPE, JsonText } from "../json";
 import { isThenable } from "../predicates";
 import { combineAborts, throwIfAborted, untilAborted } from "../signal";
 import { normalizeUrl } from "../url";
@@ -77,6 +77,9 @@ export interface TransportRequestOptions extends RequestOptions {
 
 export interface Transport {
   requestParsed<T>(schema: ZodType<T>, path: string, opts?: TransportRequestOptions): Promise<T>;
+  // The body as the text it arrived in, once `schema` accepts it, for a body that goes on to another
+  // server: parsing would round a number that a JavaScript one cannot hold.
+  requestJsonText(schema: ZodType, path: string, opts?: TransportRequestOptions): Promise<string>;
   requestRaw(path: string, opts?: TransportRequestOptions): Promise<Response>;
   requestStream(path: string, opts?: TransportRequestOptions): Promise<ReadableStream<Uint8Array>>;
   // The profile a read chooses its shape by: the profile in force, which is the newest probe answer
@@ -518,6 +521,9 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         body = opts.body;
       } else if (opts.body instanceof FormData || opts.body instanceof ReadableStream) {
         body = opts.body;
+      } else if (opts.body instanceof JsonText) {
+        body = opts.body.text;
+        headers.set("content-type", JSON_CONTENT_TYPE);
       } else if (opts.body instanceof Uint8Array) {
         body = opts.body;
         headers.set("content-type", OCTET_STREAM_CONTENT_TYPE);
@@ -754,6 +760,14 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         }
         const read = await readJson(path, opts ?? {}, scope);
         return parseJsonResponse(read.text, schema, read.context);
+      },
+      async requestJsonText(schema, path, opts) {
+        if (namesWorktreeId) {
+          await refuseOutsideWorktrees(opts);
+        }
+        const read = await readJson(path, opts ?? {}, scope);
+        await parseJsonResponse(read.text, schema, read.context);
+        return read.text;
       },
       async requestStream(path, opts) {
         if (namesWorktreeId) {

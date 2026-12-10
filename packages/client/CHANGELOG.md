@@ -2,7 +2,7 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.11.0
+## 0.12.0
 
 - `dataTest` replaces `transformTest`, which is gone. `dataTest.list`, `get`, `create`, `update`, `delete` and `run` take the test's type first (`transform`, `card`, `segment`, `measure` or `action`) and reach that type's own routes, so `transformTest.get(id)` is `dataTest.get("transform", id)`. `create` takes the id of the entity tested and a `DataTestDefinition`, which names no `<type>_id`; an action test's definition also carries `parameters`. A type the server lacks is explained by its feature: `cardTests`, `segmentTests`, `measureTests` or `actionTests`, each from Metabase 66.
 - The `TransformTest*` schemas are `DataTest*` (`DataTestInput`, `DataTestExpectation`, `DataTestRunResult`, …). `DataTest<T>` is a saved test of type `T`, read by `DATA_TEST_SCHEMAS[T]`. `isDataTestCode` replaces `isTransformTestCode` and accepts a code of any test type; `isTransformTestRefusalCode` and `TransformTestRefusalCode` are gone.
@@ -17,6 +17,17 @@ Notable changes to `@metabase/client`.
 - An `HttpError` redacts a credential the server echoed JSON-escaped (`\u0063…`, `\/`), which parsing the body would otherwise give back whole in `message`, `serverMessage` and the field errors; such a body is kept as its redacted re-serialization.
 - `transformTestTransformFailedCode`, on Metabase 65 with the `transforms-testing` token, says a transform test whose transform does not run is refused with `transform-failed`; later servers say `query-failed`.
 - `DataTestInput` reads an input that names a saved test fixture, `{ table, format: "fixture", fixture_id }`, where `fixture_id` is the fixture's entity id, and `DataTestDefinition` takes one. `dataTestFixtures`, from Metabase 66 with the `transforms-testing` token, says a server takes them: `dataTest.create` and `dataTest.update` explain an older server's 400 for such an input as a `CapabilityError` naming it.
+
+## 0.11.0
+
+- Breaking: `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` speak format version 2 of the metadata copy, and the `metadataSync` feature holds from Metabase 67. Metabase 66 has the routes in version 1, which the client does not read: `metadataSync.request` refuses it before the request, with a `CapabilityError`. `metadataSync.apply` sends the answer, and Metabase 66 refuses it with a 422, which arrives as an `HttpError`.
+- `MetadataSyncRequestInput` is `database_id` alone, without `after`. `MetadataSyncRequest` carries `receiver_database_id`, `format_versions` and, in place of `after`, `known`, which describes what the receiver has. `MetadataSyncAnswer` is `text` alone, the JSON text of the sender's answer, which `metadataSync.apply` sends on as it came, so an integer above 2^53 in a field value is not rounded. A caller passes what `metadataSync.changes` answers to `metadataSync.apply` as before. `MetadataSyncApplied` carries `more` and `progress` in place of `next`.
+- A caller repeats `request`, `changes` and `apply` while `apply` answers `more`. After a lost response of `apply`, the caller sends a new `request`, not the same answer again. `more` without `progress` means that the answer had nothing new for the Database, and the caller stops with an error, except in two cases: after a lost response of an earlier `apply`, which can still be running, and while another copy into the same Database runs. Until that `apply` or that copy ends, an answer can lack `progress`, or fail with a 422 `metadata-sync-apply-failed`, although the copy can go on, and the caller sends a new `request`. No answer says when that `apply` or that copy ends, and a write can fail with the same 422 each time, so the caller sets a limit, such as a number of rounds or a time, and stops with an error when it is reached. A loop on `next` stops after the first answer, with no error.
+- `metadataSync.apply` refuses a `response` whose text is not one JSON answer of `metadataSync.changes` with a `ConfigError`, before the request. It is never sent again after a network failure or a timeout, also with `idempotent: true`.
+- Breaking for a host that implements `Transport`: it has a new required method, `requestJsonText(schema, path, opts)`, which answers the body as the text it arrived in once the schema accepts it. `requestParsed` can get a body that is a `JsonText`, new in `@metabase/client/json`, as `metadataSync.apply` sends one, and must send its `text` unchanged.
+- The receiving Database may have Tables, and a copy owns all of them. `metadataSync.apply` updates in place each Table that the sender sends, and retires each Table that the sender does not send, also one that no sender ever had. On a published Table, the columns a user can set keep the receiver's settings. A Field that was hidden as `sensitive` on the receiver stays hidden.
+- `MetadataSyncCounts` has `tables_updated`, `tables_unchanged`, `tables_retired`, `fields_updated`, `fields_retired`, `link_tables_updated`, `link_tables_cleared`, `fks_changed`, `stats_tables_updated`, `stats_tables_cleared` and `field_values_updated`, and has neither `tables_existing`, `fks_set` nor `row_counts_set`.
+- The `ConfigError` for a response that is not valid JSON gives the length of the response, and quotes none of it. The one for an OAuth response quotes none of it either.
 
 ## 0.10.0
 

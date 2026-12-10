@@ -43,7 +43,7 @@
     },
     "packages/client": {
       "name": "@metabase/client",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "peerDependencies": {
         "zod": "^4.0.0",
       },
