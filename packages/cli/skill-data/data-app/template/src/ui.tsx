@@ -1122,7 +1122,8 @@ export interface TableColumn<T> {
   // A humanized header: "Net revenue", never `net_revenue`.
   header: string;
   cell: (row: T) => ReactNode;
-  // Right-aligned with tabular numerals.
+  // Right-aligned with tabular numerals and kept on one line: a count, a quantity with its unit
+  // ("30 case"), an amount.
   numeric?: boolean;
 }
 

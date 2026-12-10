@@ -1139,6 +1139,7 @@
 
 .table [data-numeric="true"] {
   text-align: right;
+  white-space: nowrap;
 }
 
 .table tbody tr[data-selected="true"] {
@@ -1150,6 +1151,18 @@
   justify-content: flex-end;
   gap: 8px;
   white-space: nowrap;
+}
+
+/* A row's decisions read by their label alone, its tone, so ten rows of them don't stack ten
+   outlined pairs down the table's edge; the frame comes back under the pointer. */
+.rowActions .button:not([data-variant="primary"]) {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 8px;
+}
+
+.rowActions .button:not([data-variant="primary"]):hover {
+  border-color: var(--app-border);
 }
 
 .table .selectCell {
