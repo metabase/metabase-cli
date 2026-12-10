@@ -42,11 +42,12 @@ export default defineWorkspace([
   {
     // Each test boots its own Metabase from a jar through the built `mb-env`, so it shares none of
     // the `e2e` project's Docker stack, bootstrap or snapshot restore.
+    resolve: clientSource,
     test: {
       name: "env-e2e",
-      include: ["tests/env-e2e/**/*.e2e.test.ts"],
+      include: ["packages/env/e2e/**/*.e2e.test.ts"],
       testTimeout: 600_000,
-      hookTimeout: 120_000,
+      hookTimeout: 600_000,
       poolOptions: {
         forks: { singleFork: true },
       },

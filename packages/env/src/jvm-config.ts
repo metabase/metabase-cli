@@ -1,5 +1,7 @@
 import { join } from "node:path";
 
+import type { Environment } from "./handoff";
+
 // The branch of the run's own content repository that remote sync tracks.
 export const CONTENT_BRANCH = "mb-env";
 
@@ -19,34 +21,20 @@ export const PORT_LOG_CONFIG =
   '<Configuration><Loggers><Logger name="org.eclipse.jetty.server.AbstractConnector" level="INFO"/></Loggers></Configuration>\n';
 const BOUND_PORT = /Started \S*ServerConnector@\S*\{.*\}\{127\.0\.0\.1:(\d+)\}/;
 
-export interface JvmEnvironmentInput {
-  runDir: string;
-  home: string;
-  // The run's content repository, or null for a Metabase that starts empty.
-  contentRepo: string | null;
-  parent: NodeJS.ProcessEnv;
-}
-
-// The JVM's whole environment, built from scratch so nothing `mb-env` inherited reaches it. Remote
-// sync is set here, read-only, without auto-import and on one branch: a setting the environment sets
-// is one the API cannot change, so `<command>`'s admin key cannot repoint it.
-export function jvmEnvironment(input: JvmEnvironmentInput): Record<string, string> {
+// The JVM's whole environment, built from scratch so nothing `mb-env` inherited reaches it.
+export function jvmEnvironment(
+  runDir: string,
+  home: string,
+  parent: Environment,
+): Record<string, string> {
   const forwarded = FORWARDED.flatMap((name) => {
-    const value = input.parent[name];
+    const value = parent[name];
     return value === undefined || value === "" ? [] : [[name, value]];
   });
-  const gitSync =
-    input.contentRepo === null
-      ? {}
-      : {
-          MB_GIT_SYNC_URL: input.contentRepo,
-          MB_GIT_SYNC_BRANCH: CONTENT_BRANCH,
-          MB_GIT_SYNC_TYPE: "read-only",
-        };
   return {
-    HOME: input.home,
+    HOME: home,
     MB_DB_TYPE: "h2",
-    MB_DB_FILE: join(input.runDir, DB_FILE),
+    MB_DB_FILE: join(runDir, DB_FILE),
     MB_JETTY_HOST: LOOPBACK,
     MB_JETTY_PORT: ANY_PORT,
     MB_DISABLE_SCHEDULER: "true",
@@ -55,9 +43,32 @@ export function jvmEnvironment(input: JvmEnvironmentInput): Record<string, strin
     MB_ANON_TRACKING_ENABLED: "false",
     MB_INSTALL_ANALYTICS_DATABASE: "false",
     MB_COLORIZE_LOGS: "false",
-    ...gitSync,
     ...Object.fromEntries(forwarded),
   };
+}
+
+export interface JvmPropertiesInput {
+  token: string | null;
+  encryptionKey: string;
+  // The run's content repository, or null for a Metabase that starts empty.
+  contentRepo: string | null;
+}
+
+// The system properties the JVM reads on its stdin, so none reaches a command line, an environment
+// or the disk. A setting a system property sets is one Metabase's API cannot change, so
+// `<command>`'s admin key cannot repoint remote sync: read-only, without auto-import, on one branch.
+export function jvmProperties(input: JvmPropertiesInput): Record<string, string> {
+  const token = input.token === null ? {} : { "mb.premium.embedding.token": input.token };
+  const gitSync =
+    input.contentRepo === null
+      ? {}
+      : {
+          "mb.git.sync.url": input.contentRepo,
+          "mb.git.sync.branch": CONTENT_BRANCH,
+          "mb.git.sync.type": "read-only",
+          "mb.git.sync.auto.import": "false",
+        };
+  return { "mb.encryption.secret.key": input.encryptionKey, ...token, ...gitSync };
 }
 
 // The Java launcher's option file: one quoted `-D` system property per line, with the escapes the

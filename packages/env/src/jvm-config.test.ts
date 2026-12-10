@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundPort, jvmEnvironment, optionsFile } from "./jvm-config";
+import { boundPort, jvmEnvironment, jvmProperties, optionsFile } from "./jvm-config";
 
 const BASE_ENVIRONMENT = {
   HOME: "/home/me",
@@ -19,17 +19,13 @@ const BASE_ENVIRONMENT = {
 describe("jvmEnvironment", () => {
   it("builds the environment from scratch, passing on only the token store's settings", () => {
     expect(
-      jvmEnvironment({
-        runDir: "/tmp/mb-env-abc",
-        home: "/home/me",
-        contentRepo: null,
-        parent: {
-          PATH: "/usr/bin",
-          MB_PREMIUM_EMBEDDING_TOKEN: "license",
-          MB_RUN_MODE: "dev",
-          METASTORE_DEV_SERVER_URL: "https://store.example.com",
-          JAVA_TOOL_OPTIONS: "-Dx=y",
-        },
+      jvmEnvironment("/tmp/mb-env-abc", "/home/me", {
+        PATH: "/usr/bin",
+        MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        MB_RUN_MODE: "dev",
+        METASTORE_DEV_SERVER_URL: "https://store.example.com",
+        JAVA_TOOL_OPTIONS: "-Dx=y",
+        MB_GIT_SYNC_URL: "https://elsewhere.example.com/repo.git",
       }),
     ).toEqual({
       ...BASE_ENVIRONMENT,
@@ -38,30 +34,37 @@ describe("jvmEnvironment", () => {
     });
   });
 
-  it("leaves out an empty token store URL", () => {
+  it("leaves out an empty run mode and token store URL", () => {
     expect(
-      jvmEnvironment({
-        runDir: "/tmp/mb-env-abc",
-        home: "/home/me",
-        contentRepo: null,
-        parent: { MB_RUN_MODE: "", METASTORE_DEV_SERVER_URL: "" },
+      jvmEnvironment("/tmp/mb-env-abc", "/home/me", {
+        MB_RUN_MODE: "",
+        METASTORE_DEV_SERVER_URL: "",
       }),
     ).toEqual(BASE_ENVIRONMENT);
   });
+});
 
-  it("fixes remote sync at boot, read-only on the run's branch, for content", () => {
+describe("jvmProperties", () => {
+  it("carries the secrets and fixes remote sync, read-only on the run's branch, for content", () => {
     expect(
-      jvmEnvironment({
-        runDir: "/tmp/mb-env-abc",
-        home: "/home/me",
+      jvmProperties({
+        token: "license",
+        encryptionKey: "key",
         contentRepo: "/tmp/mb-env-abc/content.git",
-        parent: {},
       }),
     ).toEqual({
-      ...BASE_ENVIRONMENT,
-      MB_GIT_SYNC_URL: "/tmp/mb-env-abc/content.git",
-      MB_GIT_SYNC_BRANCH: "mb-env",
-      MB_GIT_SYNC_TYPE: "read-only",
+      "mb.encryption.secret.key": "key",
+      "mb.premium.embedding.token": "license",
+      "mb.git.sync.url": "/tmp/mb-env-abc/content.git",
+      "mb.git.sync.branch": "mb-env",
+      "mb.git.sync.type": "read-only",
+      "mb.git.sync.auto.import": "false",
+    });
+  });
+
+  it("carries only the encryption key for an empty Metabase without a token", () => {
+    expect(jvmProperties({ token: null, encryptionKey: "key", contentRepo: null })).toEqual({
+      "mb.encryption.secret.key": "key",
     });
   });
 });

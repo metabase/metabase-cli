@@ -26,6 +26,9 @@
   "dependencies": {
     "zod": "^4.0.0"
   },
+  "devDependencies": {
+    "@metabase/client": "workspace:*"
+  },
   "engines": {
     "node": ">=20.6"
   }

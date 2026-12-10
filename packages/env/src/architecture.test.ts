@@ -1,92 +1,88 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-const SRC_ROOT = resolve(fileURLToPath(import.meta.url), "..");
+const SRC = fileURLToPath(new URL(".", import.meta.url));
+// A static `import … from "x"`, a side-effect `import "x"`, an `export … from "x"` and a dynamic
+// `import("x")` all name their module the same way.
+const IMPORT_SPECIFIER = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
+const CHILD_PROCESS: ReadonlySet<string> = new Set(["node:child_process", "child_process"]);
 
-interface SourceFile {
-  relPath: string;
-  content: string;
+function productionSources(): string[] {
+  return readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+    .map((file) => join(SRC, file));
 }
 
-interface StructureRule {
-  description: string;
-  pattern: RegExp;
-  allowedIn: string[];
+function offenders(test: (file: string, text: string) => boolean): string[] {
+  return productionSources()
+    .filter((file) => test(relative(SRC, file), readFileSync(file, "utf8")))
+    .map((file) => relative(SRC, file))
+    .toSorted();
 }
 
-const RULES: StructureRule[] = [
-  {
-    description: "process.exit() must only appear in src/mb-env.ts",
-    pattern: /process\.exit\(/,
-    allowedIn: ["mb-env.ts"],
-  },
-  {
-    description: "process.stdout/stderr writes must only appear in src/mb-env.ts",
-    pattern: /process\.(stdout|stderr)\.write/,
-    allowedIn: ["mb-env.ts"],
-  },
-  {
-    description: "child_process must only appear in src/runtime/",
-    pattern: /from\s+["']node:child_process["']/,
-    allowedIn: ["runtime/"],
-  },
-  {
-    description: "HTTP goes through @metabase/client, never fetch",
-    pattern: /\bfetch\s*\(|globalThis\.fetch/,
-    allowedIn: [],
-  },
-  {
-    description: "nothing is imported from the mb CLI, which mb-env reaches only as a command",
-    pattern: /from\s+["'](?:@metabase\/cli["'/]|(?:\.\.\/)+(?:packages\/)?cli\/)/,
-    allowedIn: [],
-  },
-];
-
-function listSourceFiles(): SourceFile[] {
-  const out: SourceFile[] = [];
-  function walk(dir: string): void {
-    for (const name of readdirSync(dir)) {
-      const full = join(dir, name);
-      if (statSync(full).isDirectory()) {
-        walk(full);
-        continue;
-      }
-      if (!name.endsWith(".ts") || name.endsWith(".test.ts")) {
-        continue;
-      }
-      const relPath = relative(SRC_ROOT, full).split(sep).join("/");
-      out.push({ relPath, content: readFileSync(full, "utf8") });
-    }
-  }
-  walk(SRC_ROOT);
-  return out;
-}
-
-function isAllowed(relPath: string, allowedIn: string[]): boolean {
-  return allowedIn.some((entry) =>
-    entry.endsWith("/") ? relPath.startsWith(entry) : relPath === entry,
+function specifiers(text: string): string[] {
+  return [...text.matchAll(IMPORT_SPECIFIER)].flatMap((match) =>
+    match[1] === undefined ? [] : [match[1]],
   );
 }
 
-describe("layering policy", () => {
-  const files = listSourceFiles();
+describe("packages/env stands alone", () => {
+  it("reads every form of import a rule below looks at", () => {
+    const text = [
+      'import { spawn } from "node:child_process";',
+      'import { execFile } from "child_process";',
+      'import "./side-effect";',
+      'export { run } from "./run";',
+      'const later = await import("node:child_process");',
+      "const spaced = await import ( 'child_process' );",
+    ].join("\n");
 
-  it("walks the mb-env source tree, runtime/ included", () => {
-    expect(files.map((file) => file.relPath)).toEqual(
-      expect.arrayContaining(["mb-env.ts", "runtime/jvm.ts"]),
-    );
+    expect(specifiers(text)).toEqual([
+      "node:child_process",
+      "child_process",
+      "./side-effect",
+      "./run",
+      "node:child_process",
+      "child_process",
+    ]);
   });
 
-  for (const rule of RULES) {
-    it(rule.description, () => {
-      const offenders = files
-        .filter((file) => !isAllowed(file.relPath, rule.allowedIn))
-        .filter((file) => rule.pattern.test(file.content))
-        .map((file) => file.relPath);
-      expect(offenders).toEqual([]);
-    });
-  }
+  it("imports @metabase/client through its root entry only, and no other package", () => {
+    expect(
+      offenders((_, text) =>
+        specifiers(text).some(
+          (specifier) =>
+            (specifier.startsWith("@metabase/") && specifier !== "@metabase/client") ||
+            specifier.includes("packages/") ||
+            specifier.startsWith("../../"),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("spawns processes only in runtime/", () => {
+    expect(
+      offenders(
+        (file, text) =>
+          !file.startsWith("runtime/") &&
+          specifiers(text).some((specifier) => CHILD_PROCESS.has(specifier)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("exits and writes output only in the entry", () => {
+    expect(
+      offenders(
+        (file, text) =>
+          file !== "mb-env.ts" && /process\.(exit|stdout\.write|stderr\.write)\b/.test(text),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reaches HTTP through @metabase/client only", () => {
+    expect(offenders((_, text) => /\bfetch\s*\(|globalThis\.fetch/.test(text))).toEqual([]);
+  });
 });

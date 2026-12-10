@@ -5,12 +5,25 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { optionsFile, PORT_LOG_CONFIG } from "../jvm-config";
+import type { ChildExit } from "../stage";
 
-import type { ProcessExit } from "./command";
+import { isErrno } from "./process";
 
 const BASH = "/bin/bash";
-// Without perf data, attach or a crash file, the system properties that hold the JVM's secrets
-// never reach `hsperfdata`, `jcmd` or `hs_err_pid<pid>.log`.
+// Bash reads ~/.bashrc when its stdin is a socket, as Node's pipe is, taking it for a remote shell;
+// that file could add to the environment the JVM is meant to get from scratch.
+const BASH_NO_RC = "--norc";
+const LIFELINE_POLL_SECONDS = 1;
+// macOS has no parent-death signal, so a lifeline in the JVM's process group polls mb-env's pid
+// ($1). Once mb-env is gone, even after `kill -9`, it kills the JVM ($2), waits for it to go, and
+// deletes the run folder ($3), whose state nobody will read. It ends by itself once the JVM is gone.
+const LIFELINE = `while kill -0 "$2"; do if ! kill -0 "$1"; then kill -KILL "$2"; while kill -0 "$2"; do /bin/sleep ${String(LIFELINE_POLL_SECONDS)}; done; /bin/rm -rf -- "$3"; exit 0; fi; /bin/sleep ${String(LIFELINE_POLL_SECONDS)}; done`;
+// The Java launcher reads more options from its stdin (`@/dev/stdin`), so the secrets in them reach
+// neither its command line nor its environment. Linux refuses to open Node's socket pair as
+// /dev/stdin, so cat copies it into a real pipe. The JVM takes the shell's pid by `exec`.
+const RELAY = `owner=$1; run=$2; shift 2; ( exec ${BASH} ${BASH_NO_RC} -c '${LIFELINE}' mb-env-lifeline "$owner" "$$" "$run" </dev/null >/dev/null 2>&1 ) & exec "$@" < <(exec /bin/cat)`;
+// Without perf data, attach or a crash file, the secrets in the system properties never reach
+// hsperfdata, jcmd or hs_err_pid<pid>.log.
 const JVM_OPTIONS = [
   "-Djava.awt.headless=true",
   "-XX:+ExitOnOutOfMemoryError",
@@ -18,47 +31,36 @@ const JVM_OPTIONS = [
   "-XX:+DisableAttachMechanism",
   "-XX:ErrorFile=/dev/null",
 ];
-// The Java launcher reads more options from this file, its stdin, so the secrets in them reach
-// neither its command line nor its environment, where every process of the user can read them.
 const STDIN_OPTIONS = "@/dev/stdin";
-const LIFELINE_POLL_SECONDS = 1;
-// Node has no parent-death signal and macOS has none at all, so a lifeline in the JVM's process
-// group polls `mb-env` ($1) and, once it is gone, stops the JVM ($2) and deletes the run folder
-// ($4). It ignores the SIGTERM it sends its own group, and exits once the JVM is gone.
-const LIFELINE =
-  'trap "" TERM; while kill -0 "$2"; do if ! kill -0 "$1"; then kill -TERM -- "-$2"; while kill -0 "$2"; do /bin/sleep "$3"; done; /bin/rm -rf -- "$4"; exit 0; fi; /bin/sleep "$3"; done';
-// Node hands a child its stdin as a socket pair, which Linux refuses to open as `/dev/stdin`. So
-// bash copies it into a real pipe and then becomes the JVM, keeping the pid and the process group.
-// First it starts the lifeline with `mb-env`'s pid ($0), its own pid, the JVM's to be, and the run
-// folder ($1).
-const STDIN_RELAY = `( exec ${BASH} -c '${LIFELINE}' mb-env-lifeline "$0" "$$" ${String(LIFELINE_POLL_SECONDS)} "$1" </dev/null >/dev/null 2>&1 ) & shift; exec "$@" < <(exec /bin/cat)`;
 const LOG_FILE = "metabase.log";
+const LOG_FILE_MODE = 0o600;
 const LOG_CONFIG_FILE = "log4j2-port.xml";
 const TMP_DIR = "tmp";
 const STOP_GRACE_MS = 30_000;
-const GONE_GROUP_ERRORS: ReadonlySet<unknown> = new Set(["ESRCH", "EPERM"]);
 
 export interface JvmLaunch {
   java: string;
   jar: string;
   runDir: string;
+  // Built from scratch: the JVM inherits nothing from mb-env's environment.
   env: Record<string, string>;
-  // System properties the JVM reads from its stdin.
-  secrets: Readonly<Record<string, string>>;
+  // System properties, sent on stdin.
+  properties: Readonly<Record<string, string>>;
 }
 
 export interface Jvm {
   pid: number;
-  log: string;
-  exited: Promise<ProcessExit>;
+  exited: Promise<ChildExit>;
   // How the JVM ended, or null while it runs.
-  exit(): ProcessExit | null;
+  exit(): ChildExit | null;
+  readLog(): Promise<string>;
   // SIGTERM to its process group, then SIGKILL once the grace period runs out.
   stop(): Promise<void>;
 }
 
-// Detached into a process group of its own, so the terminal's Ctrl-C reaches `mb-env`, which stops
-// the JVM itself, and a signal to the group reaches the JVM and its lifeline alike.
+// Detached into a process group of its own, so the terminal's Ctrl-C reaches mb-env, which stops
+// the JVM itself, and a signal to the group reaches the JVM and its lifeline alike. It runs in the
+// run folder, which mb-env made, so its working directory holds nothing another program wrote.
 export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
   const log = join(launch.runDir, LOG_FILE);
   const logConfig = join(launch.runDir, LOG_CONFIG_FILE);
@@ -66,6 +68,9 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
   await mkdir(tmp);
   await writeFile(logConfig, PORT_LOG_CONFIG);
   const args = [
+    String(process.pid),
+    launch.runDir,
+    launch.java,
     ...JVM_OPTIONS,
     `-Dlog4j2.configurationFile=classpath:log4j2.xml,${pathToFileURL(logConfig).href}`,
     STDIN_OPTIONS,
@@ -73,15 +78,16 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
     "-jar",
     launch.jar,
   ];
-  const output = await open(log, "a");
-  const child = spawn(
-    BASH,
-    ["-c", STDIN_RELAY, String(process.pid), launch.runDir, launch.java, ...args],
-    { cwd: launch.runDir, env: launch.env, detached: true, stdio: ["pipe", output.fd, output.fd] },
-  );
+  const output = await open(log, "a", LOG_FILE_MODE);
+  const child = spawn(BASH, [BASH_NO_RC, "-c", RELAY, "mb-env-jvm", ...args], {
+    cwd: launch.runDir,
+    env: launch.env,
+    detached: true,
+    stdio: ["pipe", output.fd, output.fd],
+  });
   await output.close();
-  let ended: ProcessExit | null = null;
-  const exited = new Promise<ProcessExit>((resolve, reject) => {
+  let ended: ChildExit | null = null;
+  const exited = new Promise<ChildExit>((resolve, reject) => {
     child.once("exit", (code, signal) => {
       ended = { code, signal };
       resolve(ended);
@@ -91,12 +97,12 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
   const { pid: spawnedPid, stdin } = child;
   if (spawnedPid === undefined || stdin === null) {
     await exited;
-    throw new Error(`${BASH} did not start`);
+    throw new Error(`could not start ${BASH}`);
   }
   const pid = spawnedPid;
   // A JVM that exits before it reads its options closes the pipe; its exit says why.
   stdin.on("error", () => undefined);
-  stdin.end(optionsFile(launch.secrets));
+  stdin.end(optionsFile(launch.properties));
 
   async function stop(): Promise<void> {
     if (ended !== null) {
@@ -110,20 +116,16 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
     }
   }
 
-  return { pid, log, exited, exit: () => ended, stop };
+  return { pid, exited, exit: () => ended, readLog: () => readFile(log, "utf8"), stop };
 }
 
 function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    // macOS answers EPERM for a group whose processes have all exited but are not reaped yet.
-    if (!(error instanceof Error && "code" in error && GONE_GROUP_ERRORS.has(error.code))) {
+    // EPERM: macOS answers so for a group whose processes exited but are not reaped yet.
+    if (!isErrno(error, "ESRCH") && !isErrno(error, "EPERM")) {
       throw error;
     }
   }
-}
-
-export async function readLog(jvm: Jvm): Promise<string> {
-  return readFile(jvm.log, "utf8");
 }

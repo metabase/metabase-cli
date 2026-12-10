@@ -1,42 +1,44 @@
 import { describe, expect, it } from "vitest";
 
-import { childEnvironment } from "./handoff";
+import { childEnv } from "./handoff";
 
-const HANDOFF = { url: "http://127.0.0.1:53804", apiKey: "mb_key", runId: "OI65Cm" };
+const HANDOFF = { url: "http://127.0.0.1:53804", apiKey: "mb_throwaway", runId: "ab12cd34" };
 
-describe("childEnvironment", () => {
-  it("points mb at the throwaway Metabase and removes the secrets and the worktree", () => {
+describe("childEnv", () => {
+  it("points mb at the throwaway and removes the worktree and the secrets", () => {
     expect(
-      childEnvironment(
+      childEnv(
         {
           PATH: "/usr/bin",
+          HOME: "/home/person",
           MB_URL: "https://prod.example.com",
           MB_API_KEY: "mb_prod",
           MB_PROFILE: "prod",
-          MB_PREMIUM_EMBEDDING_TOKEN: "license",
-          OP_SERVICE_ACCOUNT_TOKEN: "op",
           MB_WORKTREE_ID: "7",
+          METABASE_WORKTREE_ID: "8",
+          MB_PREMIUM_EMBEDDING_TOKEN: "license",
+          OP_SERVICE_ACCOUNT_TOKEN: "ops",
+          METASTORE_DEV_SERVER_URL: "https://store.example.com",
           MB_RUN_MODE: "dev",
         },
         HANDOFF,
       ),
     ).toEqual({
       PATH: "/usr/bin",
+      HOME: "/home/person",
       MB_RUN_MODE: "dev",
       MB_URL: "http://127.0.0.1:53804",
-      MB_API_KEY: "mb_key",
-      MB_PROFILE: "env-OI65Cm",
+      MB_API_KEY: "mb_throwaway",
+      MB_PROFILE: "env-ab12cd34",
       MB_CLI_DISABLE_KEYRING: "1",
     });
   });
 
-  it("adds the handoff to an environment that has none of it", () => {
-    expect(childEnvironment({ HOME: "/home/me" }, HANDOFF)).toEqual({
-      HOME: "/home/me",
-      MB_URL: "http://127.0.0.1:53804",
-      MB_API_KEY: "mb_key",
-      MB_PROFILE: "env-OI65Cm",
-      MB_CLI_DISABLE_KEYRING: "1",
-    });
+  it("leaves the caller's environment as it was", () => {
+    const parent = { MB_WORKTREE_ID: "7" };
+
+    childEnv(parent, HANDOFF);
+
+    expect(parent).toEqual({ MB_WORKTREE_ID: "7" });
   });
 });

@@ -1,28 +1,40 @@
 import { randomBytes } from "node:crypto";
 
-import { createClient, type MetabaseClient, type TransportCredential } from "@metabase/client";
-import { NetworkError, TimeoutError } from "@metabase/client/errors";
-import { pollWithin, startDeadline } from "@metabase/client/poll";
+import {
+  createClient,
+  type MetabaseClient,
+  NetworkError,
+  pollUntil,
+  TimeoutError,
+  type TransportCredential,
+} from "@metabase/client";
 
 import packageJson from "../package.json" with { type: "json" };
 
-import { EXIT, StageError } from "./exit";
-import { CONTENT_BRANCH, boundPort } from "./jvm-config";
-import { describeExit } from "./runtime/command";
-import { type Jvm, readLog } from "./runtime/jvm";
+import { boundPort, CONTENT_BRANCH } from "./jvm-config";
+import type { Jvm } from "./runtime/jvm";
+import { describeExit, inStage, StageError } from "./stage";
 
 const USER_AGENT = `metabase-env/${packageJson.version}`;
+const LOOPBACK = "127.0.0.1";
 const POLL_INTERVAL_MS = 500;
+const IMPORT_TIMEOUT_MS = 10 * 60_000;
+const MS_PER_SECOND = 1_000;
 const HEALTHY = "ok";
 const ADMIN_EMAIL = "mb-env@localhost.localdomain";
-// 32 hex digits: the server's default password rules want a digit, which this lacks with odds
-// of about 1 in 10^14.
-const ADMIN_PASSWORD_BYTES = 16;
+// 64 hex digits: the server's default password rules want a digit, which this lacks with odds of
+// about 1 in 10^27.
+const ADMIN_PASSWORD_BYTES = 32;
 const SITE_NAME = "mb-env";
 const API_KEY_NAME = "mb-env";
 const ADMIN_GROUP = "admin";
 const READ_ONLY = "read-only";
 const IMPORT_SUCCEEDED = "successful";
+
+export interface SetUp {
+  admin: MetabaseClient;
+  apiKey: string;
+}
 
 function clientFor(
   url: string,
@@ -32,57 +44,47 @@ function clientFor(
   return createClient({ url, credential }, { userAgent: USER_AGENT, signal });
 }
 
-// The URL of the JVM once it answers healthy: first its port, from the line its log names it in,
-// then its health. Either wait ends as soon as the JVM exits.
-export async function waitUntilHealthy(
+// The JVM's URL once it answers healthy: first its port, from the line its log names it in, then
+// its health. The wait ends as soon as the JVM exits.
+export async function waitHealthy(
   jvm: Jvm,
   timeoutMs: number,
   signal: AbortSignal,
 ): Promise<string> {
-  const deadline = startDeadline({ timeoutMs });
-  const schedule = { intervalMs: POLL_INTERVAL_MS, signal };
+  let url: string | null = null;
   try {
-    const port = await pollWithin(
-      deadline,
-      async () => {
-        failIfExited(jvm);
-        return boundPort(await readLog(jvm));
-      },
-      (found) => found !== null,
-      schedule,
-    );
-    if (port === null) {
-      throw new StageError(EXIT.metabase, "Metabase's log never named the port it bound");
-    }
-    const url = `http://127.0.0.1:${String(port)}`;
-    const anonymous = clientFor(url, { kind: "anonymous" }, signal);
-    await pollWithin(
-      deadline,
+    await pollUntil(
       async (polling) => {
-        failIfExited(jvm);
-        return healthStatus(anonymous, polling);
+        const exit = jvm.exit();
+        if (exit !== null) {
+          throw new StageError("metabase", `Metabase ${describeExit(exit)} before it was healthy`);
+        }
+        if (url === null) {
+          const port = boundPort(await jvm.readLog());
+          if (port === null) {
+            return null;
+          }
+          url = `http://${LOOPBACK}:${String(port)}`;
+        }
+        return healthStatus(clientFor(url, { kind: "anonymous" }, polling), polling);
       },
       (status) => status === HEALTHY,
-      schedule,
+      { intervalMs: POLL_INTERVAL_MS, timeoutMs, signal },
     );
-    return url;
   } catch (error) {
     if (error instanceof TimeoutError) {
       throw new StageError(
-        EXIT.metabase,
-        `Metabase was not healthy within ${String(timeoutMs / 1_000)}s`,
+        "metabase",
+        `Metabase was not healthy within ${String(timeoutMs / MS_PER_SECOND)}s`,
         { cause: error },
       );
     }
     throw error;
   }
-}
-
-function failIfExited(jvm: Jvm): void {
-  const exit = jvm.exit();
-  if (exit !== null) {
-    throw new StageError(EXIT.metabase, `Metabase ${describeExit(exit)} before it was healthy`);
+  if (url === null) {
+    throw new StageError("metabase", "Metabase's log never named the port it bound");
   }
+  return url;
 }
 
 // A server not yet accepting connections has no status to report.
@@ -97,56 +99,67 @@ async function healthStatus(client: MetabaseClient, signal: AbortSignal): Promis
   }
 }
 
-export interface SetUpMetabase {
-  admin: MetabaseClient;
-  apiKey: string;
+// The first admin, through the setup token, whose password nobody keeps, and an admin API key for
+// `<command>`.
+export async function setUp(url: string, signal: AbortSignal): Promise<SetUp> {
+  return inStage("setup", "setup failed", signal, async () => {
+    const anonymous = clientFor(url, { kind: "anonymous" }, signal);
+    const { "setup-token": token } = await anonymous.session.settings();
+    if (token === null) {
+      throw new StageError("setup", "Metabase has no setup token, so it was set up already");
+    }
+    const session = await anonymous.setup.create({
+      token,
+      user: { email: ADMIN_EMAIL, password: randomBytes(ADMIN_PASSWORD_BYTES).toString("hex") },
+      prefs: { site_name: SITE_NAME },
+    });
+    const admin = clientFor(url, { kind: "session", sessionId: session.id }, signal);
+    const { data: groups } = await admin.group.list();
+    const administrators = groups.find((group) => group.magic_group_type === ADMIN_GROUP);
+    if (administrators === undefined) {
+      throw new StageError("setup", "Metabase lists no Administrators group");
+    }
+    const key = await admin.apiKey.create({ name: API_KEY_NAME, group_id: administrators.id });
+    return { admin, apiKey: key.unmasked_key };
+  });
 }
 
-// Completes setup with an admin whose password nobody keeps, then mints the admin API key that
-// `<command>` gets.
-export async function setUp(url: string, signal: AbortSignal): Promise<SetUpMetabase> {
-  const anonymous = clientFor(url, { kind: "anonymous" }, signal);
-  const { "setup-token": token } = await anonymous.session.settings();
-  if (token === null) {
-    throw new StageError(EXIT.setup, "Metabase was set up before mb-env reached it");
-  }
-  const session = await anonymous.setup.create({
-    token,
-    user: { email: ADMIN_EMAIL, password: randomBytes(ADMIN_PASSWORD_BYTES).toString("hex") },
-    prefs: { site_name: SITE_NAME },
+// Imports the branch's tip, which must be `commit`, after checking that remote sync reads back as
+// configured: Metabase drops a setting it does not know without an error.
+export async function importCommit(
+  admin: MetabaseClient,
+  commit: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await inStage("import", "import failed", signal, async () => {
+    const remote = await admin.gitSync.remote();
+    if (!remote.configured || remote.sync_type !== READ_ONLY || remote.branch !== CONTENT_BRANCH) {
+      throw new StageError(
+        "import",
+        `remote sync reads back as ${JSON.stringify(remote)}, not ${READ_ONLY} on branch ${CONTENT_BRANCH}`,
+      );
+    }
+    const { final: task, message } = await admin.gitSync.import({
+      force: true,
+      wait: { intervalMs: POLL_INTERVAL_MS, timeoutMs: IMPORT_TIMEOUT_MS, signal },
+    });
+    if (task === undefined || task === null) {
+      throw new StageError(
+        "import",
+        `Metabase started no import: ${message ?? "it gave no reason"}`,
+      );
+    }
+    if (task.status !== IMPORT_SUCCEEDED) {
+      throw new StageError(
+        "import",
+        `the import ended ${task.status}: ${task.error_message ?? "Metabase gave no reason"}`,
+      );
+    }
+    if (task.version !== commit) {
+      throw new StageError(
+        "import",
+        `Metabase imported ${task.version ?? "no commit"}, not ${commit}`,
+      );
+    }
   });
-  const admin = clientFor(url, { kind: "session", sessionId: session.id }, signal);
-  const { data: groups } = await admin.group.list();
-  const adminGroup = groups.find((group) => group.magic_group_type === ADMIN_GROUP);
-  if (adminGroup === undefined) {
-    throw new StageError(EXIT.setup, "Metabase lists no Administrators group");
-  }
-  const key = await admin.apiKey.create({ name: API_KEY_NAME, group_id: adminGroup.id });
-  return { admin, apiKey: key.unmasked_key };
-}
-
-// A setting Metabase does not know is dropped without an error, so the remote sync settings the
-// JVM booted with are read back before the import trusts them.
-export async function importContent(admin: MetabaseClient): Promise<void> {
-  const remote = await admin.gitSync.remote();
-  if (!remote.configured || remote.sync_type !== READ_ONLY || remote.branch !== CONTENT_BRANCH) {
-    throw new StageError(
-      EXIT.import,
-      `remote sync reads back as ${JSON.stringify(remote)}, not ${READ_ONLY} on ${CONTENT_BRANCH}`,
-    );
-  }
-  const { final } = await admin.gitSync.import({
-    force: true,
-    wait: { intervalMs: POLL_INTERVAL_MS },
-  });
-  if (final === undefined || final === null) {
-    throw new StageError(EXIT.import, "Metabase reported no import task to wait for");
-  }
-  if (final.status !== IMPORT_SUCCEEDED) {
-    const reason =
-      final.error_message === undefined || final.error_message === null
-        ? ""
-        : `: ${final.error_message}`;
-    throw new StageError(EXIT.import, `the import ended ${final.status}${reason}`);
-  }
 }

@@ -1,80 +1,98 @@
 import { parseArgs } from "node:util";
 
-import { EXIT, StageError } from "./exit";
+import { errorMessage } from "@metabase/client";
+
+import { StageError } from "./stage";
 
 export const USAGE = `Usage: mb-env run --jar <path> --sha256 <hex> [--content git:<ref>] [--boot-timeout <time>] -- <command> [args...]
 
-Boots a throwaway Metabase from <path>, loads the commit <ref> names into it, runs <command> with
-MB_URL and MB_API_KEY set to that Metabase, and stops it when <command> exits.
+Boots a throwaway Enterprise Metabase from the jar, loads the commit <ref> names through remote sync,
+runs <command> with MB_URL and MB_API_KEY set to it, then stops it and deletes its folder.
+With --content, the license token is read from MB_PREMIUM_EMBEDDING_TOKEN.
 
-  --jar <path>           An Enterprise Metabase jar
+  --jar <path>           A local Metabase Enterprise jar
   --sha256 <hex>         The jar's SHA-256; a mismatch exits 3
-  --content git:<ref>    A commit of the current directory's repository; without it Metabase starts empty
-  --boot-timeout <time>  How long Metabase may take to become healthy, such as 90s or 5m (default 5m)
+  --content git:<ref>    One commit of the content repo in the working directory; without it, Metabase starts empty
+  --boot-timeout <time>  How long Metabase may take to become healthy, as 90s, 5m or 1h (default 5m)
+
+Exit codes: 0 ok, 1 unclassified, 2 usage, 3 check, 5 Metabase, 6 setup, 7 import, 10 command failed, 130 interrupted.
 `;
 
 export const DEFAULT_BOOT_TIMEOUT_MS = 5 * 60_000;
+// The longest delay a Node timer keeps; a longer one fires after 1 ms.
+const MAX_TIMER_MS = 2_147_483_647;
+const SHA256_HEX = /^[0-9a-f]{64}$/i;
+const GIT_PREFIX = "git:";
+const DURATION = /^([1-9][0-9]*)(s|m|h)$/;
+const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
+const COMMAND_SEPARATOR = "--";
+const RUN = "run";
+const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
 
-export interface RunArgs {
+export interface RunOptions {
   jar: string;
   sha256: string;
-  gitRef: string | null;
+  // A git revision in the working directory's repository; null starts Metabase empty.
+  contentRef: string | null;
   bootTimeoutMs: number;
   command: string;
   commandArgs: string[];
 }
 
-export interface HelpRequest {
+interface HelpInvocation {
   kind: "help";
 }
 
-export interface RunRequest {
+interface RunInvocation {
   kind: "run";
-  args: RunArgs;
+  options: RunOptions;
 }
 
-export type Request = HelpRequest | RunRequest;
+export type Invocation = HelpInvocation | RunInvocation;
 
-const RUN_COMMAND = "run";
-const COMMAND_SEPARATOR = "--";
-const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
-const GIT_PREFIX = "git:";
-const SHA256_HEX = /^[0-9a-f]{64}$/i;
-const DURATION = /^(\d+)(ms|s|m)$/;
-const UNIT_MS = { ms: 1, s: 1_000, m: 60_000 } as const;
-
-const OPTIONS = {
+const FLAGS = {
   jar: { type: "string" },
   sha256: { type: "string" },
   content: { type: "string" },
   "boot-timeout": { type: "string" },
+  help: { type: "boolean", short: "h" },
 } as const;
 
-export function parseRequest(argv: readonly string[]): Request {
-  const separator = argv.indexOf(COMMAND_SEPARATOR);
-  const own = separator === -1 ? argv : argv.slice(0, separator);
-  if (own.length === 0 || own.some((arg) => HELP_FLAGS.has(arg))) {
+export function parseInvocation(argv: readonly string[]): Invocation {
+  const split = argv.indexOf(COMMAND_SEPARATOR);
+  const own = split === -1 ? argv : argv.slice(0, split);
+  const [subcommand, ...flags] = own;
+  // A command with no subcommand before it is a CI step missing `run`: it must fail, not pass.
+  if (subcommand === undefined) {
+    if (split === -1) {
+      return { kind: "help" };
+    }
+    throw usageError(`missing "${RUN}" before "${COMMAND_SEPARATOR}"`);
+  }
+  if (HELP_FLAGS.has(subcommand)) {
     return { kind: "help" };
   }
-  const [subcommand, ...flags] = own;
-  if (subcommand !== RUN_COMMAND) {
-    throw usageError(`unknown command "${subcommand}"`);
+  if (subcommand !== RUN) {
+    throw usageError(`unknown command "${subcommand}"; mb-env has one: ${RUN}`);
   }
-  const [command, ...commandArgs] = separator === -1 ? [] : argv.slice(separator + 1);
+  const values = parseFlags(flags);
+  if (values.help === true) {
+    return { kind: "help" };
+  }
+  const [command, ...commandArgs] = split === -1 ? [] : argv.slice(split + 1);
   if (command === undefined) {
-    throw usageError(`run needs a command after "${COMMAND_SEPARATOR}"`);
+    throw usageError(`missing ${COMMAND_SEPARATOR} <command> after the options`);
   }
-  const { values } = parseFlags(flags);
   return {
     kind: "run",
-    args: {
+    options: {
       jar: required(values.jar, "--jar"),
-      sha256: parseSha256(required(values.sha256, "--sha256")),
-      gitRef: values.content === undefined ? null : parseContent(values.content),
+      sha256: sha256Of(required(values.sha256, "--sha256")),
+      contentRef: values.content === undefined ? null : contentRefOf(values.content),
       bootTimeoutMs:
         values["boot-timeout"] === undefined
           ? DEFAULT_BOOT_TIMEOUT_MS
-          : parseDuration(values["boot-timeout"]),
+          : durationMs(values["boot-timeout"]),
       command,
       commandArgs,
     },
@@ -83,10 +101,10 @@ export function parseRequest(argv: readonly string[]): Request {
 
 function parseFlags(flags: string[]) {
   try {
-    return parseArgs({ args: flags, options: OPTIONS, strict: true, allowPositionals: false });
+    return parseArgs({ args: flags, options: FLAGS, strict: true, allowPositionals: false }).values;
   } catch (error) {
     // `parseArgs` throws only for the arguments it was given.
-    throw usageError(error instanceof Error ? error.message : String(error));
+    throw usageError(errorMessage(error));
   }
 }
 
@@ -97,35 +115,35 @@ function required(value: string | undefined, flag: string): string {
   return value;
 }
 
-function parseSha256(value: string): string {
-  if (!SHA256_HEX.test(value)) {
-    throw usageError(`--sha256 takes 64 hex digits, got "${value}"`);
+function sha256Of(text: string): string {
+  if (!SHA256_HEX.test(text)) {
+    throw usageError(`--sha256 takes 64 hex digits, not "${text}"`);
   }
-  return value.toLowerCase();
+  return text.toLowerCase();
 }
 
-function parseContent(value: string): string {
-  const ref = value.startsWith(GIT_PREFIX) ? value.slice(GIT_PREFIX.length) : "";
+function contentRefOf(text: string): string {
+  const ref = text.startsWith(GIT_PREFIX) ? text.slice(GIT_PREFIX.length) : "";
   if (ref === "") {
-    throw usageError(`--content takes git:<ref>, got "${value}"`);
+    throw usageError(`--content takes git:<ref>, not "${text}"`);
   }
   return ref;
 }
 
-function parseDuration(value: string): number {
-  const match = DURATION.exec(value);
+function durationMs(text: string): number {
+  const match = DURATION.exec(text);
   const amount = match?.[1];
   const unit = match?.[2];
-  if (amount === undefined || (unit !== "ms" && unit !== "s" && unit !== "m")) {
-    throw usageError(`--boot-timeout takes a time such as 90s or 5m, got "${value}"`);
+  if (amount === undefined || (unit !== "s" && unit !== "m" && unit !== "h")) {
+    throw usageError(`--boot-timeout takes a time such as 90s, 5m or 1h, not "${text}"`);
   }
   const ms = Number(amount) * UNIT_MS[unit];
-  if (ms === 0) {
-    throw usageError("--boot-timeout must be longer than 0");
+  if (ms > MAX_TIMER_MS) {
+    throw usageError(`--boot-timeout ${text} is longer than a timer can wait`);
   }
   return ms;
 }
 
 function usageError(message: string): StageError {
-  return new StageError(EXIT.usage, `${message}\n\n${USAGE}`);
+  return new StageError("usage", `${message}\n\n${USAGE}`);
 }

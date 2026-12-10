@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [cli, client, env]
+        package: [cli, client]
     env:
       PACKAGE_NAME: "@metabase/${{ matrix.package }}"
       PACKAGE_DIR: packages/${{ matrix.package }}

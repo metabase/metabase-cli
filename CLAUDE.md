@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Metabase CLI, the `@metabase/client` package it is built on, and `@metabase/env` (`mb-env`), which runs one command against a throwaway local Metabase. TypeScript ESM. citty + native `fetch` + Zod + @clack/prompts. oxlint + oxfmt. vitest. tsdown.
+Metabase CLI and the `@metabase/client` package it is built on. TypeScript ESM. citty + native `fetch` + Zod + @clack/prompts. oxlint + oxfmt. vitest. tsdown.
 
 This file is rules only. Architecture and rationale live in `docs/architecture.md`; workflows live in the skills under `.claude/skills/`.
 
@@ -33,12 +33,9 @@ This file is rules only. Architecture and rationale live in `docs/architecture.m
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/client` | Publishable Metabase API client: Zod `domain/` schemas, `resources/` methods, `http/` boundary, OAuth, `version/` (server profile, feature rules, method requirements) |
 | `packages/cli`    | Publishable CLI: `commands/` (shell only), `core/` (pure logic), `output/` (presentation), `runtime/` (platform glue)                                                  |
-| `packages/env`    | Publishable `mb-env`: `run.ts` (stages), `metabase.ts` (client calls), pure `args.ts` / `handoff.ts` / `jvm-config.ts`, `runtime/` (JVM, git, the command's process)   |
 | `tests/e2e`       | Built-binary tier against a live Metabase                                                                                                                              |
-| `tests/env-e2e`   | Built-`mb-env` tier: each test boots its own Metabase from a local jar                                                                                                 |
 
 - Nothing in `packages/client` may import from `packages/cli`, touch `process`, or mutate process-global state. Its dependency budget is `zod` (peer) + `node:` builtins.
-- `packages/env` imports nothing from `packages/cli` and reaches `mb` only as a command on `PATH`, through its CLI and environment variables. Every HTTP call goes through `@metabase/client`. `child_process` only in `packages/env/src/runtime/`; `process.exit` and stdout/stderr writes only in `mb-env.ts`. A secret reaches the JVM on its stdin only, never its argv, environment or disk, and `<command>`'s environment drops it (`handoff.ts`). `packages/env/src/architecture.test.ts` enforces what is lintable. `packages/cli`'s rules do not apply to it, and it adds none to `packages/cli`.
 - Within `packages/client`, only `client.ts` and `resources/` may import from `resources/`. The CLI may `import type` from the resource subpaths the `exports` map publishes.
 - `JSON.parse` only in `json.ts`. `fetch` only in `http/` (plus `packages/cli/src/core/npm-registry.ts`, which is not a Metabase endpoint). `new URL(` only in `url.ts` and `http/`. Within `packages/client`, a `setTimeout` wait loop only in `poll.ts` and `http/retry.ts`; in `packages/cli`, a hand-rolled one nowhere — wait on `node:timers/promises`.
 - `process.exit` only in the CLI entry; `process.stdout.write` only in `output/`; `child_process` only in `runtime/process.ts`. `src/output/` must not import the HTTP layer — reach for `@metabase/client/errors`.
@@ -88,11 +85,10 @@ Every resource lives in `packages/client/src/domain/<resource-singular>.ts` and 
 - `vi.mock` is a last resort. Acceptable only to isolate a side-effecting dep that pollutes the host (e.g. the OS keyring) or to inject a fixture into a fully-exercised pipeline. Never to make a one-line wrapper "testable in isolation".
 - Layering rules apply to production source only; `*.test.ts` may import across layers.
 
-| Tier      | Glob                             | Network             | When                                  |
-| --------- | -------------------------------- | ------------------- | ------------------------------------- |
-| `unit`    | `packages/*/src/**/*.test.ts`    | none                | every source change                   |
-| `e2e`     | `tests/e2e/**/*.e2e.test.ts`     | live Metabase       | every new command                     |
-| `env-e2e` | `tests/env-e2e/**/*.e2e.test.ts` | Metabase jar + Java | every `packages/env` behaviour change |
+| Tier   | Glob                          | Network       | When                |
+| ------ | ----------------------------- | ------------- | ------------------- |
+| `unit` | `packages/*/src/**/*.test.ts` | none          | every source change |
+| `e2e`  | `tests/e2e/**/*.e2e.test.ts`  | live Metabase | every new command   |
 
 E2E invariants — the full contract is in `.claude/skills/add-e2e-test`:
 
@@ -101,12 +97,11 @@ E2E invariants — the full contract is in `.claude/skills/add-e2e-test`:
 - State does not persist between tests — each opens on the restored snapshot. Capturing a snapshot is the bootstrap's alone.
 - A gated suite passes a `lane` label to `requireServer(lane, {...})` / `requireOAuthServer(lane)`, or `requireServerWithout(lane, {...})` for a lane pinning how a server lacking a feature answers, so a skipped lane is reported rather than counted as passing.
 - Never read or print the EE license token (`MB_PREMIUM_EMBEDDING_TOKEN`). To check whether a token-gated lane runs, test the env var for `undefined` — never its value.
-- `env-e2e` runs the built `mb-env` with `execa` on an allowlisted environment. It passes the token on unread, and compares a secret variable in `<command>`'s environment by its presence, never its value.
 
 ## Gate
 
 `bun install` (npm is too old). The whole gate is `bun run check` — `tsc --noEmit`, `oxlint`, `oxfmt --check`, `bun run test`, `lint:skills`, in that order, stopping at the first failure. `bun run check:fix` applies the fixing variants.
 
-Nothing is done until `bun run check` passes. A change touching a command's behaviour isn't done until its e2e lane passes too (`bun run build && bun run e2e:up && bun run e2e:bootstrap`, then `bun run test:e2e`). A change touching `mb-env`'s behaviour isn't done until `bun run build && bun run test:env-e2e` passes with `MB_ENV_E2E_JAR`, `MB_ENV_E2E_JAR_SHA256` and `MB_PREMIUM_EMBEDDING_TOKEN` set (plus `MB_RUN_MODE=dev` for a staging token).
+Nothing is done until `bun run check` passes. A change touching a command's behaviour isn't done until its e2e lane passes too (`bun run build && bun run e2e:up && bun run e2e:bootstrap`, then `bun run test:e2e`).
 
 Never name the gate after an npm lifecycle hook (`prepare`, `postinstall`) — bun runs those during `bun install`.
