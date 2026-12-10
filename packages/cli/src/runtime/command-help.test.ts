@@ -1,14 +1,17 @@
-import { defineCommand } from "citty";
+import { type CommandDef, defineCommand } from "citty";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { type MethodKey, methodRequirements } from "@metabase/client/version/requirements";
 
+import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
+import { loadAllSkills } from "../core/skills";
 import main from "../main";
+import { resolveCitty } from "./citty";
 import { getMetabaseAugment } from "./command-augment";
-import { buildHelpEntry, buildHelpIndex, resolveCommandPath } from "./command-help";
-import type { CommandHelpEntry } from "./command-help";
+import { buildHelpEntry, buildHelpIndex, CLI_NAME, resolveCommandPath } from "./command-help";
+import type { CommandHelpEntry, CommandHelpIndex } from "./command-help";
 
 describe("buildHelpIndex", () => {
   it("walks lazy subCommands into full-path index entries", async () => {
@@ -92,6 +95,39 @@ describe("buildHelpIndex", () => {
       skills: [],
       commands: [{ command: "leaf", description: null }],
     });
+  });
+
+  it("carries a group's details", async () => {
+    const leaf = defineCommand({ meta: { name: "leaf", description: "a leaf" }, run() {} });
+    const group = defineCommandGroup({
+      name: "group",
+      description: "a group",
+      details: "how the group's ids read",
+      subCommands: { leaf: () => Promise.resolve(leaf) },
+    });
+
+    const index = await buildHelpIndex(group, ["group"]);
+
+    expect(index).toEqual({
+      description: "a group",
+      details: "how the group's ids read",
+      skills: [],
+      commands: [{ command: "group leaf", description: "a leaf" }],
+    });
+  });
+
+  it("lists a group's details before its skills and commands", async () => {
+    const leaf = defineCommand({ meta: { name: "leaf", description: "a leaf" }, run() {} });
+    const group = defineCommandGroup({
+      name: "group",
+      description: "a group",
+      details: "how the group's ids read",
+      subCommands: { leaf: () => Promise.resolve(leaf) },
+    });
+
+    const index = await buildHelpIndex(group, ["group"]);
+
+    expect(Object.keys(index)).toEqual(["description", "details", "skills", "commands"]);
   });
 });
 
@@ -733,5 +769,116 @@ describe("command tree contract", () => {
       "upgrade",
       "uuid",
     ]);
+  });
+});
+
+type HelpHeader = Omit<CommandHelpIndex, "commands">;
+
+async function helpHeader(segments: string[]): Promise<HelpHeader> {
+  const index = await buildHelpIndex(await resolveCommandPath(main, segments), segments);
+  const { description, details, skills } = index;
+  return details === undefined ? { description, skills } : { description, details, skills };
+}
+
+interface PlacedSkillPointer {
+  command: string;
+  skill: string;
+}
+
+async function skillPointersUnder(cmd: CommandDef, path: string[]): Promise<PlacedSkillPointer[]> {
+  const command = [CLI_NAME, ...path].join(" ");
+  const augment = getMetabaseAugment(cmd);
+  const own = augment === null ? [] : augment.skills.map(({ skill }) => ({ command, skill }));
+  const subCommands = await resolveCitty(cmd.subCommands);
+  if (subCommands === undefined) {
+    return own;
+  }
+  const nested = await Promise.all(
+    Object.entries(subCommands).map(async ([name, lazy]) => {
+      const sub = await resolveCitty(lazy);
+      return sub === undefined ? [] : skillPointersUnder(sub, [...path, name]);
+    }),
+  );
+  return [...own, ...nested.flat()];
+}
+
+describe("help content of the command tree", () => {
+  it("states the test group's ref grammar and points at the data-test skills", async () => {
+    expect(await helpHeader(["test"])).toEqual({
+      description: "Manage data tests — fixtures and expectations that check an entity's query",
+      details:
+        "`--id` names the entity under test for `list` and `create`, as <type>:<id>, such as transform:5, and the test for `get`, `update`, `delete`, `run` and `runs`, as <type>-test:<id>, such as transform-test:7. `<type>` is transform, card, segment, measure or action. `create` returns the test's numeric `id`; write it as `<type>-test:<id>` for the other commands. No `mb test` command takes a test id as a positional argument; `get-run` takes a run id, not a test id, as one. Commands on an entity itself take its id only as a positional argument, never through `--id`: `mb transform get 5`, `mb card get 12`, `mb segment get 3`, `mb table get 8`. `runs` and `get-run` need Metabase 66 or newer. A bare `list` leaves out a type the server is too old to test, and fails on a server that cannot test transforms.",
+      skills: [
+        {
+          skill: "data-test",
+          purpose: "test a transform, question, model, metric, segment, measure or action",
+        },
+        { skill: "data-test-plan", purpose: "plan what a test should check" },
+      ],
+    });
+  });
+
+  it("states how a test-suite member names its test and points at the data-test skill", async () => {
+    expect(await helpHeader(["test-suite"])).toEqual({
+      description: "Manage test suites — named sets of data tests run together",
+      details:
+        '`--id` is the suite\'s numeric id, from `mb test-suite list`. A member names its test by `test_type` and `test_id`, the two parts of the `<type>-test:<id>` that `mb test` takes: transform-test:7 is `{"test_type":"transform","test_id":7}`. A member can name its test by `test_type` and `test_entity_id` instead. Test suites need Metabase 66 or newer.',
+      skills: [
+        { skill: "data-test", purpose: "build and run test suites, and write the tests they run" },
+      ],
+    });
+  });
+
+  it("points the transform group at data-test-plan between its transform and mbql skills", async () => {
+    expect(await helpHeader(["transform"])).toEqual({
+      description: "Manage Metabase transforms",
+      skills: [
+        { skill: "transform", purpose: "body shape, run-with-wait, iterate" },
+        {
+          skill: "data-test-plan",
+          purpose: "make sure a transform is right: plan its tests, then write them with data-test",
+        },
+        { skill: "mbql", purpose: "MBQL source.query bodies" },
+      ],
+    });
+  });
+
+  it("tells a piped reader at the root how to read a skill as markdown", async () => {
+    expect((await helpHeader([])).details).toBe(
+      "When its output is not a terminal, `mb skills get` prints JSON, with each skill's markdown in an escaped string. To read a skill as markdown, add --format text: `mb skills get core --format text`.",
+    );
+  });
+
+  it.each([
+    [
+      "test get",
+      "The test, as <type>-test:<id>, such as transform-test:7; not a positional argument",
+    ],
+    [
+      "test run",
+      "The test, as <type>-test:<id>, such as transform-test:7; not a positional argument",
+    ],
+    [
+      "test update",
+      "The test, as <type>-test:<id>, such as transform-test:7; not a positional argument",
+    ],
+    [
+      "test delete",
+      "The test, as <type>-test:<id>, such as transform-test:7; not a positional argument",
+    ],
+    ["test runs", "Only the runs of this test, as <type>-test:<id>, such as transform-test:7"],
+    ["test create", "The entity under test, as <type>:<id>, such as transform:5"],
+    ["test list", "Only the tests of this entity, as <type>:<id>, such as transform:5"],
+  ])("states the ref form in the --id help of mb %s", async (command, description) => {
+    const segments = command.split(" ");
+    const entry = await buildHelpEntry(await resolveCommandPath(main, segments), segments);
+    expect(entry.args.find((arg) => arg.name === "id")?.description).toBe(description);
+  });
+
+  it("names a bundled skill in every skill pointer of the command tree", async () => {
+    const bundled = new Set(loadAllSkills().map((info) => info.name));
+    const pointers = await skillPointersUnder(main, []);
+    expect(pointers).toContainEqual({ command: "mb", skill: "core" });
+    expect(pointers.filter((pointer) => !bundled.has(pointer.skill))).toEqual([]);
   });
 });

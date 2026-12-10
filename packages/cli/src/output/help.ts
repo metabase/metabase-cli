@@ -26,6 +26,7 @@ const COLUMN_GAP = "  ";
 const COMMAND_PLACEHOLDER = "<command> [options]";
 
 const HELP_FLAG_SPEC = "-h, --help";
+export const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
 const HELP_FLAG_DESCRIPTION = "Show help for this command";
 
 const GETTING_STARTED_HINT = `First time? Run \`${CLI_NAME} auth login\` to connect to a Metabase instance.`;
@@ -252,6 +253,7 @@ interface CommandPath {
   segments: string[];
   unknownToken: string | null;
   command: CommandDef;
+  parent: CommandDef | undefined;
   // Where the reached command's own tokens begin: what citty hands it as `rawArgs`.
   argsStart: number;
 }
@@ -259,11 +261,17 @@ interface CommandPath {
 // Citty's renderUsage only knows a command's immediate parent, so the leaf USAGE line drops
 // the ancestry above it. Citty's own path walk (resolveSubCommand/findSubCommandIndex) is not
 // exported, so we re-walk the tree from the root against rawArgs to recover the full breadcrumb
-// (and to detect an unknown subcommand before citty's own colored handler fires).
-async function walkCommandPath(root: CommandDef, rawArgs: readonly string[]): Promise<CommandPath> {
+// (and to detect an unknown subcommand before citty's own colored handler fires). `sharedFlags` are
+// flags every command on the path accepts, skipped with their values wherever they sit.
+export async function walkCommandPath(
+  root: CommandDef,
+  rawArgs: readonly string[],
+  sharedFlags: ArgsDef,
+): Promise<CommandPath> {
   const rootMeta = await resolveCitty(root.meta);
   const segments: string[] = rootMeta?.name === undefined ? [] : [rootMeta.name];
   let current: CommandDef = root;
+  let parent: CommandDef | undefined;
   let index = 0;
   while (index < rawArgs.length) {
     const subCommands = await resolveCitty(current.subCommands);
@@ -271,20 +279,33 @@ async function walkCommandPath(root: CommandDef, rawArgs: readonly string[]): Pr
       break;
     }
     const argsDef = (await resolveCitty(current.args)) ?? {};
-    index = skipFlags(rawArgs, index, argsDef);
+    index = skipFlags(rawArgs, index, { ...sharedFlags, ...argsDef });
     const token = rawArgs[index];
     if (token === undefined) {
       break;
     }
     const match = await findSubCommand(subCommands, token);
     if (match === null) {
-      return { segments, unknownToken: token, command: current, argsStart: index };
+      return {
+        segments,
+        unknownToken: token,
+        command: current,
+        parent,
+        argsStart: index,
+      };
     }
     segments.push(match.name);
+    parent = current;
     current = match.command;
     index += 1;
   }
-  return { segments, unknownToken: null, command: current, argsStart: index };
+  return {
+    segments,
+    unknownToken: null,
+    command: current,
+    parent,
+    argsStart: index,
+  };
 }
 
 interface LeafArgv {
@@ -298,7 +319,7 @@ export async function resolveLeafArgv(
   root: CommandDef,
   rawArgs: readonly string[],
 ): Promise<LeafArgv | null> {
-  const path = await walkCommandPath(root, rawArgs);
+  const path = await walkCommandPath(root, rawArgs, {});
   if (path.unknownToken !== null || (await resolveCitty(path.command.subCommands)) !== undefined) {
     return null;
   }
@@ -310,15 +331,11 @@ export async function resolveBreadcrumb(
   root: CommandDef,
   rawArgs: readonly string[],
 ): Promise<string> {
-  const { segments } = await walkCommandPath(root, rawArgs);
-  return segments.length > 0 ? segments.join(" ") : CLI_NAME;
+  return breadcrumbOf((await walkCommandPath(root, rawArgs, {})).segments);
 }
 
-export async function findUnknownCommand(
-  root: CommandDef,
-  rawArgs: readonly string[],
-): Promise<string | null> {
-  return (await walkCommandPath(root, rawArgs)).unknownToken;
+export function breadcrumbOf(segments: readonly string[]): string {
+  return segments.length > 0 ? segments.join(" ") : CLI_NAME;
 }
 
 function skipFlags(rawArgs: readonly string[], start: number, argsDef: ArgsDef): number {
