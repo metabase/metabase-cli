@@ -97,3 +97,24 @@ export const DataAppGenerateActionsInput = z
   .object({ collection: z.string(), actions: z.record(z.string(), DataAppActionDefinition) })
   .strict();
 export type DataAppGenerateActionsInput = z.infer<typeof DataAppGenerateActionsInput>;
+
+export const DataAppGroup = z
+  .object({ id: z.number().int(), name: z.string(), member_count: z.number().int() })
+  .loose();
+export type DataAppGroup = z.infer<typeof DataAppGroup>;
+
+export const DataAppMissingTable = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    schema: z.string().nullable(),
+    database_id: z.number().int(),
+    database_name: z.string(),
+  })
+  .loose();
+export type DataAppMissingTable = z.infer<typeof DataAppMissingTable>;
+
+export const DataAppGroupWarning = z
+  .object({ group_id: z.number().int(), missing_tables: z.array(DataAppMissingTable) })
+  .loose();
+export type DataAppGroupWarning = z.infer<typeof DataAppGroupWarning>;

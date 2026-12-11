@@ -50,6 +50,8 @@ export const METHOD_REQUIREMENTS = {
   "dataApp.generateSchema": ["dataApps"],
   "dataApp.generateQueries": ["dataApps"],
   "dataApp.generateActions": ["dataApps"],
+  "dataApp.groups": ["dataApps"],
+  "dataApp.groupPermissionWarnings": ["dataApps"],
   "database.list": [],
   "database.get": [],
   "database.create": [],
