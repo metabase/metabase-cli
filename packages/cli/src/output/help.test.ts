@@ -705,6 +705,91 @@ describe("showUsage", () => {
     ]);
   });
 
+  it("keeps a description line exactly as wide as the name column with its row", async () => {
+    const root = groupedRoot(
+      { beta: "connect", alpha: "explore", gamma: "explore" },
+      "Alpha line one\nLine two.",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "  beta, b    Beta things",
+      "",
+      "  Explore and query",
+      "    alpha    Alpha line one",
+      "Line two.",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("keeps a description line laid out like another command's row with its own row", async () => {
+    const root = groupedRoot(
+      { beta: "connect", alpha: "explore", gamma: "explore" },
+      "Alpha line one\n     beta  is line two",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "  beta, b    Beta things",
+      "",
+      "  Explore and query",
+      "    alpha    Alpha line one",
+      "     beta  is line two",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("groups every row under its heading when a description has a blank line", async () => {
+    const root = groupedRoot(
+      { alpha: "connect", gamma: "explore", beta: "explore" },
+      "Alpha one\n\nAlpha three",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "    alpha    Alpha one",
+      "",
+      "Alpha three",
+      "",
+      "  Explore and query",
+      "    gamma    Gamma things",
+      "  beta, b    Beta things",
+      "",
+    ]);
+  });
+
+  it("groups every row under its heading when a description ends in a newline", async () => {
+    const root = groupedRoot(
+      { alpha: "connect", gamma: "explore", beta: "explore" },
+      "Alpha one\n",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "    alpha    Alpha one",
+      "",
+      "",
+      "  Explore and query",
+      "    gamma    Gamma things",
+      "  beta, b    Beta things",
+      "",
+    ]);
+  });
+
   it("lists commands without headings when the subcommands are not grouped", async () => {
     const root = groupedRoot(null);
 
