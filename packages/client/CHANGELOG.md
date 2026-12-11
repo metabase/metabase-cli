@@ -11,6 +11,7 @@ Notable changes to `@metabase/client`.
 - `Field` types `fingerprint`, a `FieldFingerprint` of what Metabase measured of the column when it analysed it, `null` until then, and `last_analyzed`. `FieldFingerprint` is on the barrel.
 - `ResultColumn` types `source`, the part of the query that made the column: `aggregation`, `fields`, `breakout` or `native`.
 - `CurrentUser` requires `personal_collection_id`, `null` for an API key's user, which has no personal collection.
+- `isLoopbackHost` treats every name under `.localhost` as loopback, as RFC 6761 reserves them, so an OAuth endpoint on such a host may use plain http.
 
 ## 0.13.0
 
