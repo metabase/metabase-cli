@@ -189,7 +189,7 @@ function isRemoteUnreadable(error: unknown): boolean {
 // Presence of `wait` is the choice to block: the schedule is the caller's, the terminal condition
 // is the server's.
 export interface SyncWaitParams {
-  wait?: PollOptions | undefined;
+  wait?: PollOptions<SyncTask | null> | undefined;
 }
 
 export interface SyncRemoteChangesParams {
@@ -800,13 +800,16 @@ export function gitSyncResource(transport: Transport) {
    * answers null, which is terminal in the same sense: nothing further will happen.
    */
   async function waitForTask(
-    wait: PollOptions,
+    wait: PollOptions<SyncTask | null>,
     options: RequestOptions = {},
   ): Promise<SyncTask | null> {
     return settle(wait, options);
   }
 
-  async function settle(wait: PollOptions, options: RequestOptions): Promise<SyncTask | null> {
+  async function settle(
+    wait: PollOptions<SyncTask | null>,
+    options: RequestOptions,
+  ): Promise<SyncTask | null> {
     return pollUntil(
       async (signal) => currentTask({ ...options, signal }),
       (task) => task === null || isSyncTaskTerminal(task.status),

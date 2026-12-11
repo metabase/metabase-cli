@@ -287,6 +287,8 @@ console.log(cards.data.length, finished.status);
 A poll that ends because the caller's signal aborted rethrows that signal's own reason, so a
 cancellation is never reported back as a polling `TimeoutError`.
 
+`PollOptions.onPoll` is shown every poll of a wait, the last one included, as a `PollProgress`: the polled `value` and the `elapsedMs` since the wait started. A host draws its own progress from it, since the client writes to no stream. What it throws ends the wait with that error. The methods that wait type it by what they poll: `gitSync.import`, `gitSync.export`, `gitSync.stash` and `gitSync.waitForTask` show it the current `SyncTask` or `null`, `transform.run` the `TransformRun`, and `database.syncSchema` the `Database`.
+
 ### Servers of different versions
 
 The client supports a window of Metabase majors, `KNOWN_RANGE`, and resolves a `ServerProfile` for the server it talks to — from `/api/session/properties` on the first call that needs it, or from a profile the host cached earlier and passes as `ClientOptions.server`. Every resource method declares the features it needs. The server decides whether a request is allowed; when it refuses one for lacking a feature, the client reads a profile it probed itself and throws a `CapabilityError` naming the feature, so a profile cached before an upgrade or a license change never refuses what the server would serve. One refusal stays an `HttpError`: `metadataSync.apply` on Metabase 66, which answers 422 with the `errorCode` `metadata-sync-format-version-differs`.
