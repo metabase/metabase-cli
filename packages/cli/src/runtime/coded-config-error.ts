@@ -23,6 +23,7 @@ export type ErrorCode =
   | "network.tls"
   | "timeout"
   | "environment.missing-tool"
+  | "environment.tool-failed"
   | "interrupted"
   | "input.invalid"
   | "response.unexpected-shape"

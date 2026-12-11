@@ -7,7 +7,9 @@ import {
   type SelectOptions,
 } from "@clack/prompts";
 
-import { AbortError, ConfigError } from "@metabase/client/errors";
+import { AbortError } from "@metabase/client/errors";
+
+import { CodedConfigError } from "../runtime/coded-config-error";
 
 type Validator = (value: string) => string | undefined;
 
@@ -98,6 +100,9 @@ export async function promptSelect<Value>(opts: SelectPromptOptions<Value>): Pro
 
 function requireTty(prompt: string): void {
   if (!process.stdin.isTTY) {
-    throw new ConfigError(`cannot prompt "${prompt}" — stdin is not a TTY`);
+    throw new CodedConfigError(
+      "usage.missing-argument",
+      `cannot prompt "${prompt}" — stdin is not a TTY`,
+    );
   }
 }
