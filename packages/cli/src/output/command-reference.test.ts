@@ -14,7 +14,12 @@ import { defineMetabaseCommand } from "../commands/runtime";
 import { GUIDES_DIR, loadGuides, parseGuide } from "../core/guides";
 import main from "../main";
 import { featureMention } from "../runtime/command-help";
-import { anchorFor, renderCommandReference, type SharedFlagSet } from "./command-reference";
+import {
+  anchorFor,
+  OVERVIEW_PAGE,
+  renderCommandReference,
+  type SharedFlagSet,
+} from "./command-reference";
 
 const verboseFlags = {
   verbose: { type: "boolean", description: "Say more" },
@@ -117,7 +122,7 @@ describe("renderCommandReference", () => {
         "| `<id>`               | Thing id.                                |",
         "| `--interval <value>` | Polling interval in ms. Default: `2000`. |",
         "",
-        "Takes the [verbose](index.md#verbose-flags) flags.",
+        "Takes the [verbose](start.md#verbose-flags) flags.",
         "",
         `Needs \`transforms\` (${featureAvailability("transforms")}).`,
         "",
@@ -138,7 +143,7 @@ describe("renderCommandReference", () => {
       subCommands: { thing: groupOf({ list }) },
     });
 
-    const index = await renderedPage(root, "index.md");
+    const index = await renderedPage(root, "start.md");
 
     expect(index).toBe(
       [
@@ -150,7 +155,7 @@ describe("renderCommandReference", () => {
         "",
         "# Metabase CLI command reference",
         "",
-        "`mb` is the command-line client for Metabase. To install it and log in, see [Metabase CLI](https://www.metabase.com/docs/latest/installation-and-operation/metabase-cli).",
+        "`mb` is the command-line client for Metabase. To install it and log in, see [Metabase CLI](../installation-and-operation/metabase-cli.md).",
         "",
         "These pages describe version 1.2.3 of the CLI.",
         "",
@@ -229,7 +234,7 @@ describe("renderCommandReference", () => {
       guides: [],
     });
 
-    expect(files.get("thing.md")).toContain("Takes the [outer](index.md#outer-flags) flags.\n");
+    expect(files.get("thing.md")).toContain("Takes the [outer](start.md#outer-flags) flags.\n");
   });
 
   it("spells each flag the way citty binds it", async () => {
@@ -337,7 +342,7 @@ describe("renderCommandReference", () => {
         "",
         "Manage things.",
         "",
-        "Every command on this page takes the [verbose](index.md#verbose-flags) flags.",
+        "Every command on this page takes the [verbose](start.md#verbose-flags) flags.",
         "",
         `Every command on this page needs \`remoteSync\` (${featureAvailability("remoteSync")}).`,
         "",
@@ -353,7 +358,7 @@ describe("renderCommandReference", () => {
         "mb thing check [flags]",
         "```",
         "",
-        "Also takes the [region](index.md#region-flags) flags.",
+        "Also takes the [region](start.md#region-flags) flags.",
         "",
         `Also needs \`remoteSyncRemoteChanges\` (${featureAvailability("remoteSyncRemoteChanges")}).`,
         "",
@@ -511,7 +516,7 @@ describe("renderCommandReference", () => {
 
     const files = await renderFixture(rootOf({ thing: groupOf({ list, purge }), secret }));
 
-    expect([...files.keys()]).toEqual(["index.md", "thing.md"]);
+    expect([...files.keys()]).toEqual(["start.md", "thing.md"]);
     expect(files.get("thing.md")).not.toContain("mb thing purge");
   });
 
@@ -795,12 +800,12 @@ describe("renderCommandReference with guides", () => {
     });
 
     expect([...files.keys()]).toEqual([
-      "index.md",
+      "start.md",
       "thing.md",
       "guides/export.md",
       "guides/search.md",
     ]);
-    expect(files.get("index.md")).toContain(
+    expect(files.get("start.md")).toContain(
       [
         "## Guides",
         "",
@@ -1010,7 +1015,7 @@ function brokenLinks(files: ReadonlyMap<string, string>): string[] {
   const broken: string[] = [];
   for (const [file, text] of files) {
     for (const [, target] of text.matchAll(LINK)) {
-      if (target === undefined || EXTERNAL_LINK.test(target)) {
+      if (target === undefined || EXTERNAL_LINK.test(target) || target === OVERVIEW_PAGE) {
         continue;
       }
       if (!linkResolves(files, file, target)) {

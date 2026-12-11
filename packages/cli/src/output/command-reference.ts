@@ -35,14 +35,18 @@ import {
   type CommandHelpSkill,
 } from "../runtime/command-help";
 
-// The name the Metabase docs site serves as a folder's own page.
-const INDEX_PAGE = "index.md";
+// The Metabase docs site serves a section's landing page as `start`: a link to `index` does not resolve there.
+const INDEX_PAGE = "start.md";
+/**
+ * The CLI's overview page on the Metabase docs site, from the folder the site copies these pages into
+ * (`docs/cli/`). Relative, so each versioned copy of the docs links to its own version.
+ */
+export const OVERVIEW_PAGE = "../installation-and-operation/metabase-cli.md";
 const PAGE_EXTENSION = ".md";
 const INDEX_TITLE = "Metabase CLI command reference";
 const INDEX_SUMMARY =
   "Each mb command, with its arguments, flags, examples, and the Metabase features it needs.";
-const INDEX_INTRO =
-  "`mb` is the command-line client for Metabase. To install it and log in, see [Metabase CLI](https://www.metabase.com/docs/latest/installation-and-operation/metabase-cli).";
+const INDEX_INTRO = `\`mb\` is the command-line client for Metabase. To install it and log in, see [Metabase CLI](${OVERVIEW_PAGE}).`;
 const FEATURES_PARAGRAPH =
   "Some commands and flags need a newer Metabase or a paid plan. Their text names the feature they need, with the servers that have it: `v59+` is Metabase 59 and later, and `token dependencies` is a license that includes the `dependencies` token feature.";
 // A YAML comment, so it shows to a person who opens the file and to no reader of the page.
