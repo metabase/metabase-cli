@@ -8,6 +8,7 @@ import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 
 import { itemFilterFlags, readItemFilters } from "./filter-flags";
+import { featureMention } from "../../runtime/command-help";
 
 export const DependencyBreakingListEnvelope = listEnvelopeSchema(BreakingSourceCompact);
 
@@ -18,6 +19,7 @@ export default defineMetabaseCommand({
   },
   details:
     "Each row is a source of breakage with `dependents_errors`, the validation errors query analysis traced back to it, each naming the dependent it was found in. Cards and tables are listed unless `--types` says otherwise; only a table, a card or a transform can be a source, so any other kind lists nothing. The server pages the answer, so `total` is its count and `--limit` / `--offset` size the request.",
+  docs: `Each error names its dependent as \`analyzed_entity_type\` and \`analyzed_entity_id\`, and carries an \`error_type\`. A transform can be a source only on a server with ${featureMention("dependencyTransformErrorSources")} and on some earlier patch releases.`,
   requires: ["dependency.breakingPages"],
   args: {
     ...outputFlags,

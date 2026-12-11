@@ -2,8 +2,10 @@ import { defineCommand } from "citty";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { errorMessage } from "@metabase/client/errors";
 import { type MethodKey, methodRequirements } from "@metabase/client/version/requirements";
 
+import { assertScriptCommands } from "../commands/guide-commands";
 import { defineMetabaseCommand } from "../commands/runtime";
 import main from "../main";
 import { getMetabaseAugment } from "./command-augment";
@@ -540,6 +542,15 @@ function allEntries(): Promise<CommandHelpEntry[]> {
   return cachedEntries;
 }
 
+async function exampleRefusal(example: string): Promise<string | null> {
+  try {
+    await assertScriptCommands(example, 1, "example", main);
+    return null;
+  } catch (error) {
+    return `${example}: ${errorMessage(error)}`;
+  }
+}
+
 describe("command tree contract", () => {
   it("indexes every leaf command", async () => {
     const index = await buildHelpIndex(main, []);
@@ -574,6 +585,12 @@ describe("command tree contract", () => {
       withoutExamples: [],
       withoutOutputSchema: [],
     });
+  });
+
+  it("shows only examples the CLI takes", async () => {
+    const examples = (await allEntries()).flatMap((entry) => entry.examples);
+    const refusals = await Promise.all(examples.map(exampleRefusal));
+    expect(refusals.filter((refusal) => refusal !== null)).toEqual([]);
   });
 
   it("declares an input schema on every command that accepts a JSON body", async () => {

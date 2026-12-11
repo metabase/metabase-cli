@@ -13,7 +13,7 @@ export default defineMetabaseCommand({
     description: "Archive a question alert by id, stopping all deliveries",
   },
   details:
-    "Deactivates the alert and drops its scheduled trigger. `mb alert list --include-inactive` still shows it, and `mb alert update <id> --body '{\"active\":true}'` brings it back.",
+    "Deactivates the alert and drops its scheduled trigger. `mb alert list --include-inactive` still shows it, and `mb alert update <id> --body '{\"active\":true}'` brings it back. An id that names anything other than a card alert is refused (exit 2).",
   requires: ["notification.archive"],
   args: {
     ...outputFlags,

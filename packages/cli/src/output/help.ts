@@ -3,8 +3,17 @@ import type { ArgsDef, CommandDef } from "citty";
 
 import { flagSpellings, readArgv, resolveCitty } from "../runtime/citty";
 import { getMetabaseAugment, type SkillPointer } from "../runtime/command-augment";
-import { buildHelpEntry, buildHelpIndex, CLI_NAME, findSubCommand } from "../runtime/command-help";
+import {
+  buildHelpEntry,
+  buildHelpIndex,
+  CLI_NAME,
+  findSubCommand,
+  OUTPUT_SCHEMA_FLAG,
+  schemaCommand,
+  skillCommand,
+} from "../runtime/command-help";
 import { jsonLine } from "./render";
+import { terminalWrapWidth, wrapText } from "./wrap";
 
 export const ANSI_ESC = String.fromCharCode(27);
 const ANSI_PATTERN = new RegExp(`${ANSI_ESC}\\[[0-9;]*m`, "g");
@@ -13,6 +22,8 @@ const ANSI_PATTERN = new RegExp(`${ANSI_ESC}\\[[0-9;]*m`, "g");
 // duplicates the breadcrumb the user already typed to reach this --help.
 const BREADCRUMB_SUFFIX = / \([^()]*\)\s*$/;
 const TRAILING_WHITESPACE = /[ \t]+$/;
+
+const PARAGRAPH_SEPARATOR = "\n\n";
 
 // Citty renders multi-character flag aliases with a single leading dash (`-max-bytes`), a
 // form node's parser does not accept. Collapse a `-foo-bar, --fooBar` pair to the single
@@ -30,6 +41,7 @@ const HELP_FLAG_DESCRIPTION = "Show help for this command";
 
 const GETTING_STARTED_HINT = `First time? Run \`${CLI_NAME} auth login\` to connect to a Metabase instance.`;
 
+const DETAILS_HEADER = "DETAILS";
 const SKILLS_HEADER = "AGENT SKILLS";
 const SKILLS_LIST_ITEM = `${CLI_NAME} skills list — every bundled skill`;
 
@@ -134,15 +146,15 @@ function machineHelpHint(breadcrumb: string, target: MachineHelpTarget): string 
 }
 
 function schemaHint(command: string, schemas: DeclaredSchemas): string | null {
-  const schema = `${CLI_NAME} schema ${command}`;
+  const schema = schemaCommand(command);
   if (schemas.body && schemas.output) {
-    return `Body and output schemas: ${schema} [--output]`;
+    return `Body and output schemas: ${schema} [${OUTPUT_SCHEMA_FLAG}]`;
   }
   if (schemas.body) {
     return `Body schema: ${schema}`;
   }
   if (schemas.output) {
-    return `Output schema: ${schema} --output`;
+    return `Output schema: ${schema} ${OUTPUT_SCHEMA_FLAG}`;
   }
   return null;
 }
@@ -226,22 +238,28 @@ function optionLayout(row: string): OptionLayout | null {
 }
 
 function renderSkillsSection(skills: readonly SkillPointer[], includeListPointer: boolean): string {
-  const items = skills.map((p) => `${LINE_PREFIX}mb skills get ${p.skill} — ${p.purpose}`);
+  const items = skills.map((p) => `${LINE_PREFIX}${skillCommand(p.skill)} — ${p.purpose}`);
   if (includeListPointer) {
     items.push(`${LINE_PREFIX}${SKILLS_LIST_ITEM}`);
   }
   return [SKILLS_HEADER, "", ...items].join("\n");
 }
 
+// Details follow the description, ahead of the usage, so the first screen of help holds them.
 function withDetails(lines: string[], details: string | null): string[] {
-  if (details === null) {
+  const [summary, ...usage] = lines;
+  if (details === null || summary === undefined) {
     return lines;
   }
-  const [first, ...rest] = lines;
-  if (first === undefined) {
-    return lines;
-  }
-  return [first, "", details, ...rest];
+  return [summary, "", renderDetails(details, terminalWrapWidth()), ...usage];
+}
+
+function renderDetails(details: string, width: number | null): string {
+  const paragraphs = details.split(PARAGRAPH_SEPARATOR).map((paragraph) => {
+    const lines = width === null ? [paragraph] : wrapText(paragraph, width - LINE_PREFIX.length);
+    return lines.map((line) => `${LINE_PREFIX}${line}`).join("\n");
+  });
+  return [DETAILS_HEADER, ...paragraphs].join(PARAGRAPH_SEPARATOR);
 }
 
 function renderExamples(examples: readonly string[]): string {
@@ -271,8 +289,8 @@ async function walkCommandPath(root: CommandDef, rawArgs: readonly string[]): Pr
       break;
     }
     const argsDef = (await resolveCitty(current.args)) ?? {};
-    index = skipFlags(rawArgs, index, argsDef);
-    const token = rawArgs[index];
+    const tokenIndex = skipFlags(rawArgs, index, argsDef);
+    const token = rawArgs[tokenIndex];
     if (token === undefined) {
       break;
     }
@@ -282,7 +300,7 @@ async function walkCommandPath(root: CommandDef, rawArgs: readonly string[]): Pr
     }
     segments.push(match.name);
     current = match.command;
-    index += 1;
+    index = tokenIndex + 1;
   }
   return { segments, unknownToken: null, command: current, argsStart: index };
 }
@@ -292,18 +310,36 @@ interface LeafArgv {
   argsStart: number;
 }
 
-// The command a run of `rawArgs` lands on and where its own tokens begin, or `null` when it lands
-// on a group, which parses no arguments of its own.
+// The command a run of `rawArgs` runs and where its own tokens begin, or `null` when it lands on
+// a group with no default command, which runs nothing.
 export async function resolveLeafArgv(
   root: CommandDef,
   rawArgs: readonly string[],
 ): Promise<LeafArgv | null> {
   const path = await walkCommandPath(root, rawArgs);
-  if (path.unknownToken !== null || (await resolveCitty(path.command.subCommands)) !== undefined) {
+  if (path.unknownToken !== null) {
     return null;
   }
-  const argsDef = (await resolveCitty(path.command.args)) ?? {};
+  const command = await commandToRun(path.command);
+  if (command === null) {
+    return null;
+  }
+  const argsDef = (await resolveCitty(command.args)) ?? {};
   return { argsDef, argsStart: path.argsStart };
+}
+
+// citty hands a group's tokens, as they are, to the group's default command.
+async function commandToRun(command: CommandDef): Promise<CommandDef | null> {
+  const subCommands = await resolveCitty(command.subCommands);
+  if (subCommands === undefined) {
+    return command;
+  }
+  const defaultName = await resolveCitty(command.default);
+  if (defaultName === undefined) {
+    return null;
+  }
+  const match = await findSubCommand(subCommands, defaultName);
+  return match === null ? null : match.command;
 }
 
 export async function resolveBreadcrumb(

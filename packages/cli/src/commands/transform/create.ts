@@ -15,6 +15,7 @@ export default defineMetabaseCommand({
   },
   details:
     "The JSON body needs a `name`, a `source` (the query to run — native SQL or MBQL — under `source.query`), and a `target` (the warehouse table to write, with `database`/`schema`/`name`). When `source.query` is an MBQL 5 query it is checked against a bundled JSON Schema (print it with `mb schema query`) before sending; pass --skip-validate to bypass.",
+  docs: 'A Python source is `type: "python"` with its `body` and `source-tables` instead of a query; `mb schema transform create` prints every field.',
   skills: [{ skill: "mbql", purpose: "MBQL source.query bodies" }],
   requires: ["transform.create"],
   args: {

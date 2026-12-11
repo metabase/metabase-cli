@@ -29,6 +29,9 @@ export const FEATURE_RULES = {
   // A run of a job without tags, or asked for from a remote-sync worktree other than the default, is
   // a 403.
   transformJobRunNeedsTags: { since: 66 },
+  // A job run skips the dependencies that are already fresh unless it is told to run them all; an
+  // older server runs every dependency.
+  transformJobRunSkipsFreshDependencies: { since: 63 },
   builtInTransformJobsStartInactive: { since: 66 },
   measures: { since: 59 },
   collectionItemMeasures: { since: 61 },
@@ -137,6 +140,12 @@ export const FEATURE_RULES = {
   dependencyGraph: { since: 58, tokenFeature: "dependencies" },
   dependencyItemListings: { since: 59, tokenFeature: "dependencies" },
   dependencyAsyncBackfill: { since: 60, tokenFeature: "dependencies" },
+  // Archived upstream entities in `graph`, dropped and hidden tables in `unreferenced` and `breaking`,
+  // and archived sources in `breaking`; older servers leave them out.
+  dependencyKeepsArchivedSources: { since: 63, tokenFeature: "dependencies" },
+  // Query analysis traces an error back to a transform. A 60 server does so from 60.10.1 on, a 61
+  // one from 61.5, a 62 one from 62.2, and a 63 one always does.
+  dependencyTransformErrorSources: { since: 63, tokenFeature: "dependencies" },
   lintReport: { since: 66, tokenFeature: "dependencies" },
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
@@ -156,6 +165,11 @@ export const FEATURE_RULES = {
   // From v66 every table sits in a layer, so `data_layer: null` is a 400.
   tableDataLayerWithdrawal: { since: 58, until: 65 },
   bulkTableEdit: { since: 59 },
+  // The scheduled analysis leaves an edited `entity_type` alone; an older server sets it again to
+  // the type it derives from the table name.
+  tableEntityTypeEditSurvivesAnalysis: { since: 64 },
+  // Deleting an id that names no group is a 404; an older server reports it deleted.
+  groupDeleteChecksId: { since: 66 },
   bulkTableSync: { since: 59 },
   erd: { since: 62, tokenFeature: "schema-viewer" },
   documentCopy: { since: 59 },
@@ -167,6 +181,8 @@ export const FEATURE_RULES = {
   metricDimensionListing: { since: 64 },
   oauthFullAccessScopeUnadvertised: { since: 64 },
   exportCsvByteOrderMark: { since: 63 },
+  // A timeline or timeline event takes the icons mail_at, info, note and event.
+  timelineExtendedIcons: { since: 64 },
   workspaces: { since: 66, tokenFeature: "workspaces" },
   // A workspace takes one more database, or gives one up, after its create.
   workspaceDatabaseChanges: { since: 67 },
@@ -199,6 +215,25 @@ export function featureAvailability(feature: FeatureName): string {
     throw new Error(`${feature} holds on every supported server, so it gates nothing`);
   }
   return parts.join(", ");
+}
+
+/**
+ * Whether every supported server that holds `feature` also holds `other`: the majors its rule
+ * spans lie within the other's, and it needs the other's token feature, if the other needs one.
+ */
+export function featureImplies(feature: FeatureName, other: FeatureName): boolean {
+  const rule: FeatureRule = FEATURE_RULES[feature];
+  const otherRule: FeatureRule = FEATURE_RULES[other];
+  const startsWithin = supportedSince(rule) >= supportedSince(otherRule);
+  const endsWithin =
+    otherRule.until === undefined || (rule.until !== undefined && rule.until <= otherRule.until);
+  const tokenCovered =
+    otherRule.tokenFeature === undefined || otherRule.tokenFeature === rule.tokenFeature;
+  return startsWithin && endsWithin && tokenCovered;
+}
+
+function supportedSince(rule: FeatureRule): number {
+  return Math.max(rule.since, KNOWN_RANGE.min);
 }
 
 function majorSpan(rule: FeatureRule): string | null {

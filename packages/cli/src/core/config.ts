@@ -12,8 +12,8 @@ import { z } from "zod";
 
 import { STDIN_ARG } from "../runtime/input";
 import { USER_AGENT } from "./user-agent";
+import { DEFAULT_PROFILE } from "./auth/default-profile";
 import {
-  DEFAULT_PROFILE,
   readProfileCredential,
   readProfileRecord,
   resolveRecordCredential,

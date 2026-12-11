@@ -5,11 +5,14 @@ import { worktreeView } from "../../output/views/worktree";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export default defineMetabaseCommand({
   meta: { name: "get", description: "Get a remote-sync worktree by id" },
-  details:
-    "Shows the worktree's branch, its creator and the users who checked it out. Admins only. The main app's own row is a worktree too, with `is_default` true. Metabase 66 and newer with the `remote_sync` token.",
+  details: [
+    "Shows the worktree's branch, its creator and the users who checked it out. Admins only. The main app's own row is a worktree too, with `is_default` true.",
+    `Needs ${featureMention("remoteSyncWorktrees")}.`,
+  ].join(" "),
   requires: ["worktree.get"],
   args: {
     ...outputFlags,

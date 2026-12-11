@@ -2,6 +2,17 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.12.0
+
+- The `ConfigError` that `discoverLoginMetadata` and `discoverMetadata` throw for a server without OAuth login (`OAUTH_UNSUPPORTED_MESSAGE`) names Metabase v62.3.3 as the release it needs: the first whose discovery advertises the full-access scope. `OAUTH_MINIMUM_RELEASE` on `@metabase/client/http/oauth` is that release, `"v62.3.3"`.
+- `featureImplies(feature, other)` on `@metabase/client/version/features` says whether every supported server that holds `feature` also holds `other`: the majors its rule spans lie within the other's, and it needs the other's token feature, if the other needs one. Two features that imply each other hold on the same servers.
+- `CSV_BYTE_ORDER_MARK_FEATURE` on `@metabase/client/domain/query` is the feature `csv_include_bom` needs, `exportCsvByteOrderMark`, which `card.exportQuery` and `dataset.exportQuery` refuse the parameter without.
+- `dependencyKeepsArchivedSources` on `@metabase/client/version/features` holds on a server whose dependency graph keeps archived and dropped sources: `graph` includes archived upstream entities, the unreferenced and breaking listings keep dropped and hidden tables, and the breaking listing keeps archived sources. It needs Metabase 63 and the `dependencies` token feature.
+- `dependencyTransformErrorSources` on `@metabase/client/version/features` holds on a server whose query analysis traces an error back to a transform, so a transform can be a source in `dependency.breakingPages` and `dependency.broken`. It needs Metabase 63 and the `dependencies` token feature. The rule places a server by its major, so the feature is also false on the earlier patch releases that already trace such errors: 60.10.1 and later on 60, 61.5 and later on 61, and 62.2 and later on 62.
+- `transformJobRunSkipsFreshDependencies`, `tableEntityTypeEditSurvivesAnalysis` and `groupDeleteChecksId` on `@metabase/client/version/features` name three differences between servers that no rule named. A job run skips the dependencies that are already fresh, unless `run_all` is set, from Metabase 63. The scheduled analysis leaves an edited `entity_type` of a table alone from Metabase 64. `group.delete` of an id that names no group is a 404 from Metabase 66; an older server reports it deleted.
+- `timelineExtendedIcons` on `@metabase/client/version/features` holds on a server whose timelines and timeline events take the icons `mail_at`, `info`, `note` and `event`. It needs Metabase 64.
+- `TableListFilter` on `@metabase/client/domain/table` names the `table.list` filters an older server drops unread, and `TABLE_LIST_FILTER_FEATURES` gives the feature each one needs. `table.list` refuses a filter set to `true` on a server without that feature; a `false` one needs none.
+
 ## 0.11.0
 
 - Breaking: `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` speak format version 2 of the metadata copy, and the `metadataSync` feature holds from Metabase 67. Metabase 66 has the routes in version 1, which the client does not read: `metadataSync.request` refuses it before the request, with a `CapabilityError`. `metadataSync.apply` sends the answer, and Metabase 66 refuses it with a 422, which arrives as an `HttpError`.

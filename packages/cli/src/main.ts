@@ -63,6 +63,7 @@ const main: CommandDef = defineCommand({
 setMetabaseAugment(main, {
   examples: [],
   details: null,
+  docs: null,
   skills: [
     { skill: "core", purpose: "auth, conventions, and per-resource footguns" },
     {
