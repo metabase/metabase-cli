@@ -8,9 +8,12 @@ import { parseJson } from "@metabase/client/json";
 import { connectionFlags, outputFlags, profileFlag } from "../commands/flags";
 import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
-import { setMetabaseAugment } from "../runtime/command-augment";
+import main from "../main";
+import { type MetabaseAugment, setMetabaseAugment } from "../runtime/command-augment";
 import { CommandHelpIndex } from "../runtime/command-help";
 import { resolveBreadcrumb, showUsage, showUsageJson, walkCommandPath } from "./help";
+
+const ROOT_HELP_COLUMNS = 80;
 
 describe("showUsage", () => {
   let chunks: string[];
@@ -526,6 +529,7 @@ describe("showUsage", () => {
       details: null,
       docs: null,
       skills: [{ skill: "core", purpose: "auth and conventions" }],
+      subCommandGroups: null,
       input: null,
       outputSchema: null,
       requires: null,
@@ -579,6 +583,236 @@ describe("showUsage", () => {
 
     expect(rootOut).toContain("First time? Run `mb auth login` to connect to a Metabase instance.");
     expect(leafOut).not.toContain("First time?");
+  });
+
+  function groupedRoot(
+    subCommandGroups: MetabaseAugment["subCommandGroups"],
+    alphaDescription = "Alpha things",
+  ): CommandDef {
+    const root = defineCommand({
+      meta: { name: "mb", description: "root cmd" },
+      subCommands: {
+        alpha: defineCommand({ meta: { name: "alpha", description: alphaDescription }, run() {} }),
+        beta: defineCommand({
+          meta: { name: "beta", alias: "b", description: "Beta things" },
+          run() {},
+        }),
+        gamma: defineCommand({ meta: { name: "gamma", description: "Gamma things" }, run() {} }),
+        secret: defineCommand({
+          meta: { name: "secret", description: "Secret things", hidden: true },
+          run() {},
+        }),
+      },
+    });
+    setMetabaseAugment(root, {
+      examples: [],
+      details: null,
+      docs: null,
+      skills: [],
+      subCommandGroups,
+      input: null,
+      outputSchema: null,
+      requires: null,
+    });
+    return root;
+  }
+
+  it("lists sections in task-group order and each section's rows in the map's key order", async () => {
+    const root = groupedRoot({ gamma: "explore", alpha: "connect", beta: "explore" });
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "    alpha    Alpha things",
+      "",
+      "  Explore and query",
+      "    gamma    Gamma things",
+      "  beta, b    Beta things",
+      "",
+    ]);
+  });
+
+  it("places an aliased row by its command's name", async () => {
+    const root = groupedRoot({ beta: "connect", alpha: "explore", gamma: "explore" });
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "  beta, b    Beta things",
+      "",
+      "  Explore and query",
+      "    alpha    Alpha things",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("keeps a row the map does not name after the last group, under no heading", async () => {
+    const root = groupedRoot({ gamma: "connect" });
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "    gamma    Gamma things",
+      "",
+      "    alpha    Alpha things",
+      "  beta, b    Beta things",
+      "",
+    ]);
+  });
+
+  it("leaves out the heading of a group none of whose commands is listed", async () => {
+    const root = groupedRoot({
+      secret: "connect",
+      alpha: "explore",
+      beta: "explore",
+      gamma: "explore",
+    });
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Explore and query",
+      "    alpha    Alpha things",
+      "  beta, b    Beta things",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("keeps a multi-line description with its row when rows are regrouped", async () => {
+    const root = groupedRoot(
+      { beta: "connect", alpha: "explore", gamma: "explore" },
+      "Alpha line one\nbeta is line two",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "  beta, b    Beta things",
+      "",
+      "  Explore and query",
+      "    alpha    Alpha line one",
+      "beta is line two",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("keeps a description line exactly as wide as the name column with its row", async () => {
+    const root = groupedRoot(
+      { beta: "connect", alpha: "explore", gamma: "explore" },
+      "Alpha line one\nLine two.",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "  beta, b    Beta things",
+      "",
+      "  Explore and query",
+      "    alpha    Alpha line one",
+      "Line two.",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("keeps a description line laid out like another command's row with its own row", async () => {
+    const root = groupedRoot(
+      { beta: "connect", alpha: "explore", gamma: "explore" },
+      "Alpha line one\n     beta  is line two",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "  beta, b    Beta things",
+      "",
+      "  Explore and query",
+      "    alpha    Alpha line one",
+      "     beta  is line two",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("groups every row under its heading when a description has a blank line", async () => {
+    const root = groupedRoot(
+      { alpha: "connect", gamma: "explore", beta: "explore" },
+      "Alpha one\n\nAlpha three",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "    alpha    Alpha one",
+      "",
+      "Alpha three",
+      "",
+      "  Explore and query",
+      "    gamma    Gamma things",
+      "  beta, b    Beta things",
+      "",
+    ]);
+  });
+
+  it("groups every row under its heading when a description ends in a newline", async () => {
+    const root = groupedRoot(
+      { alpha: "connect", gamma: "explore", beta: "explore" },
+      "Alpha one\n",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "    alpha    Alpha one",
+      "",
+      "",
+      "  Explore and query",
+      "    gamma    Gamma things",
+      "  beta, b    Beta things",
+      "",
+    ]);
+  });
+
+  it("lists commands without headings when the subcommands are not grouped", async () => {
+    const root = groupedRoot(null);
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "    alpha    Alpha things",
+      "  beta, b    Beta things",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("fits every line of the CLI's own COMMANDS block in 80 columns", async () => {
+    await showUsage(main, undefined, "mb");
+    const overWide = commandsSection(chunks.join("")).filter(
+      (line) => line.length > ROOT_HELP_COLUMNS,
+    );
+    expect(overWide).toEqual([]);
   });
 });
 
@@ -775,4 +1009,11 @@ function setColumns(columns: number | undefined): void {
 
 function setIsTty(isTty: boolean | undefined): void {
   Object.defineProperty(process.stdout, "isTTY", { value: isTty, configurable: true });
+}
+
+function commandsSection(page: string): string[] {
+  const lines = page.split("\n");
+  const start = lines.indexOf("COMMANDS");
+  const end = lines.findIndex((line) => line.startsWith("Use mb <command> --help"));
+  return lines.slice(start, end);
 }

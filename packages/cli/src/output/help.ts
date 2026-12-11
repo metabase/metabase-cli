@@ -1,8 +1,12 @@
 import { renderUsage } from "citty";
-import type { ArgsDef, CommandDef } from "citty";
+import type { ArgsDef, CommandDef, CommandMeta, SubCommandsDef } from "citty";
 
 import { flagSpellings, readArgv, resolveCitty } from "../runtime/citty";
-import { getMetabaseAugment, type SkillPointer } from "../runtime/command-augment";
+import {
+  getMetabaseAugment,
+  type MetabaseAugment,
+  type SkillPointer,
+} from "../runtime/command-augment";
 import {
   buildHelpEntry,
   buildHelpIndex,
@@ -12,6 +16,7 @@ import {
   schemaCommand,
   skillCommand,
 } from "../runtime/command-help";
+import { TASK_GROUPS, type TaskGroupKey } from "../runtime/task-groups";
 import { jsonLine } from "./render";
 import { terminalWrapWidth, wrapText } from "./wrap";
 
@@ -32,6 +37,7 @@ const ALIAS_PAIR = /-([a-z0-9]+(?:-[a-z0-9]+)+), --[A-Za-z0-9]+/g;
 
 const USAGE_PREFIX = "USAGE ";
 const OPTIONS_HEADER = "OPTIONS";
+const COMMANDS_HEADER = "COMMANDS";
 const LINE_PREFIX = "  ";
 const COLUMN_GAP = "  ";
 const COMMAND_PLACEHOLDER = "<command> [options]";
@@ -71,12 +77,14 @@ export async function showUsage<T extends ArgsDef = ArgsDef>(
   const details = augment?.details ?? null;
   const examples = augment?.examples ?? [];
   const skills = augment?.skills ?? [];
+  const subCommandGroups = augment?.subCommandGroups ?? null;
 
-  const transformed = transformBody(lines, {
+  const rewritten = transformBody(lines, {
     cittyName,
     breadcrumb: breadcrumb ?? cittyName,
     hasSubCommands,
   });
+  const transformed = await groupCommandRows(rewritten, cmd.subCommands, subCommandGroups);
   const body = withDetails(transformed, details).join("\n").trimEnd();
 
   const sections = [body];
@@ -192,15 +200,11 @@ function fixAliasRow(line: string): string {
 }
 
 function injectHelpOption(lines: string[]): string[] {
-  const headerIndex = lines.indexOf(OPTIONS_HEADER);
-  if (headerIndex < 0) {
+  const block = rowBlock(lines, OPTIONS_HEADER);
+  if (block === null) {
     return lines;
   }
-  let firstRowIndex = headerIndex + 1;
-  while (firstRowIndex < lines.length && lines[firstRowIndex] === "") {
-    firstRowIndex += 1;
-  }
-  const sample = lines[firstRowIndex];
+  const sample = lines[block.start];
   if (sample === undefined) {
     return lines;
   }
@@ -208,13 +212,121 @@ function injectHelpOption(lines: string[]): string[] {
   if (layout === null) {
     return lines;
   }
-  let endIndex = firstRowIndex;
-  while (endIndex < lines.length && lines[endIndex] !== "") {
-    endIndex += 1;
-  }
   const helpRow =
     HELP_FLAG_SPEC.padStart(layout.flagEnd).padEnd(layout.descStart) + HELP_FLAG_DESCRIPTION;
-  return [...lines.slice(0, endIndex), helpRow, ...lines.slice(endIndex)];
+  return [...lines.slice(0, block.end), helpRow, ...lines.slice(block.end)];
+}
+
+interface RowBlock {
+  start: number;
+  end: number;
+}
+
+// The rows under `header`: from its first row up to the next blank line.
+function rowBlock(lines: readonly string[], header: string): RowBlock | null {
+  const start = firstRowIndex(lines, header);
+  if (start === null) {
+    return null;
+  }
+  let end = start;
+  while (end < lines.length && lines[end] !== "") {
+    end += 1;
+  }
+  return { start, end };
+}
+
+function firstRowIndex(lines: readonly string[], header: string): number | null {
+  const headerIndex = lines.indexOf(header);
+  if (headerIndex < 0) {
+    return null;
+  }
+  let start = headerIndex + 1;
+  while (start < lines.length && lines[start] === "") {
+    start += 1;
+  }
+  return start;
+}
+
+type SubCommandGroups = MetabaseAugment["subCommandGroups"];
+
+// A row the map does not name stays on the page, after the last group and under no heading.
+async function groupCommandRows(
+  lines: string[],
+  subCommandsDef: CommandDef["subCommands"],
+  groups: SubCommandGroups,
+): Promise<string[]> {
+  if (groups === null) {
+    return lines;
+  }
+  const subCommands = await resolveCitty(subCommandsDef);
+  const start = firstRowIndex(lines, COMMANDS_HEADER);
+  if (subCommands === undefined || start === null) {
+    return lines;
+  }
+  const rows = await commandRows(subCommands, lines.slice(start));
+  const end = start + rows.flatMap((row) => row.lines).length;
+  const rowByCommand = new Map(rows.map((row) => [row.command, row.lines]));
+  const sections: string[][] = [];
+  for (const group of TASK_GROUPS) {
+    const groupRows = commandsIn(groups, group.key).flatMap((command) => {
+      const rowLines = rowByCommand.get(command);
+      return rowLines === undefined ? [] : rowLines;
+    });
+    if (groupRows.length > 0) {
+      sections.push([`${LINE_PREFIX}${group.title}`, ...groupRows]);
+    }
+  }
+  const ungrouped = rows
+    .filter((row) => !Object.hasOwn(groups, row.command))
+    .flatMap((row) => row.lines);
+  if (ungrouped.length > 0) {
+    sections.push(ungrouped);
+  }
+  const regrouped: string[] = [];
+  for (const section of sections) {
+    if (regrouped.length > 0) {
+      regrouped.push("");
+    }
+    regrouped.push(...section);
+  }
+  return [...lines.slice(0, start), ...regrouped, ...lines.slice(end)];
+}
+
+function commandsIn(groups: NonNullable<SubCommandGroups>, key: TaskGroupKey): string[] {
+  return Object.entries(groups).flatMap(([command, group]) => (group === key ? [command] : []));
+}
+
+interface CommandRow {
+  command: string;
+  lines: string[];
+}
+
+// Citty prints a row for each visible subcommand, in registry order, and a row runs over one line
+// per line of the command's description. The lines alone cannot tell a row from the next line of
+// a description, which can be laid out like a row or be blank.
+async function commandRows(
+  subCommands: SubCommandsDef,
+  lines: readonly string[],
+): Promise<CommandRow[]> {
+  const rows: CommandRow[] = [];
+  let next = 0;
+  for (const [command, lazy] of Object.entries(subCommands)) {
+    const sub = await resolveCitty(lazy);
+    const meta = await resolveCitty(sub?.meta);
+    if (meta?.hidden === true) {
+      continue;
+    }
+    const end = next + rowLineCount(meta);
+    rows.push({ command, lines: lines.slice(next, end) });
+    next = end;
+  }
+  return rows;
+}
+
+// A command without a description still has a row: its names, alone on one line.
+function rowLineCount(meta: CommandMeta | undefined): number {
+  const description = meta?.description;
+  return description === undefined ? 1 : description.split("\n").length;
 }
 
 interface OptionLayout {

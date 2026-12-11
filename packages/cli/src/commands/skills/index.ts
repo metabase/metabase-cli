@@ -2,9 +2,10 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "skills",
-  description:
-    "Read CLI-bundled skills — always consult the matching skill before acting on a task; they are the source of truth for every workflow.",
+  description: "Read bundled skills; consult the matching one first",
   defaultCommand: "list",
+  details:
+    "Always consult the matching skill before acting on a task: the skills are the source of truth for every workflow.",
   docs: [
     "Skills are served from the installed CLI, so they match the binary. `skills list` and `skills get` filter against the profile's cached server probe, with no request: a skill the server can't use is left out and listed in the JSON envelope's `unavailable` array as `{ name, failure }`, and a passage it can't use is removed. Without a cached probe, nothing is filtered and `unavailable` is `null`. `--unfiltered` skips the filter. A skill folder that can't be read as written also exits 2: an `MB_SKILLS_DIR` that isn't a directory, an unknown feature in `requires`, or an unbalanced section marker. An unexpected I/O failure exits 1.",
     "The CLI ships agent skills that document `mb` itself, in the layout Claude Code and `npx skills add` read. `mb skills list` names them.",

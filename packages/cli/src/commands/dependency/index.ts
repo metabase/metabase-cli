@@ -3,7 +3,7 @@ import { featureMention } from "../../runtime/command-help";
 
 export default defineCommandGroup({
   name: "dependency",
-  description: "Trace what Metabase content depends on and what depends on it",
+  description: "Trace what content depends on and what depends on it",
   docs: [
     `With ${featureMention("dependencyAsyncBackfill")}, a background job recomputes the graph shortly after content changes, so a just-saved query can take a few seconds to appear.`,
     `\`dependents\`, \`broken\` and \`unreferenced\` leave out archived cards, dashboards, documents, snippets, actions, segments and measures. With ${featureMention("dependencyKeepsArchivedSources")}, \`graph\` includes archived upstream entities, \`unreferenced\` and \`breaking\` keep dropped and hidden tables, and \`breaking\` keeps archived sources; older servers leave them out, and no flag brings them back.`,
