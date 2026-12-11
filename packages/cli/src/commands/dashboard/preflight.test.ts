@@ -227,7 +227,7 @@ describe("wrapChainedDashboardWriteError", () => {
   });
 
   it("wraps a NetworkError into a ChainedRequestError carrying category, retryability, and developerDetail", () => {
-    const original = new NetworkError("Could not reach Metabase: socket hang up", {
+    const original = new NetworkError("Could not reach Metabase: socket hang up", "unreachable", {
       method: "PUT",
       url: "https://example.com/api/dashboard/9",
       cause: "socket hang up",

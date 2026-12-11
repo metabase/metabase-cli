@@ -229,7 +229,7 @@ const TIMED_OUT = new TimeoutError("Metabase did not answer within 120000 ms.", 
   url: "https://m.example.com/api/ee/transform-test/7/run",
   timeoutMs: 120_000,
 });
-const UNREACHABLE = new NetworkError("Could not reach Metabase.", {
+const UNREACHABLE = new NetworkError("Could not reach Metabase.", "unreachable", {
   method: "GET",
   url: "https://m.example.com/api/ee/transform-test",
   cause: "ECONNREFUSED",

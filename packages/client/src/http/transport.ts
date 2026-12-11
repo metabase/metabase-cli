@@ -779,7 +779,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
           scope,
         );
         if (!response.body) {
-          throw new NetworkError("Response had no body to stream", {
+          throw new NetworkError("Response had no body to stream", "unreachable", {
             method: prepared.method,
             url: prepared.url,
             cause: "missing body",

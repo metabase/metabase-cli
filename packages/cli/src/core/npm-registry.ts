@@ -87,7 +87,7 @@ export async function fetchNpmDistTags(
       });
     }
     const cause = errorMessage(error);
-    throw new NetworkError(`could not reach npm registry: ${cause}`, {
+    throw new NetworkError(`could not reach npm registry: ${cause}`, "unreachable", {
       method: "GET",
       url,
       cause,
