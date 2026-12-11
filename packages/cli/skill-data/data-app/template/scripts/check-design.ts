@@ -5,6 +5,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { dataAppConfig } from "@metabase/embedding-sdk-react/data-app-dev/config";
+
 import { look } from "../src/look";
 import {
   ACTIONS_FILE,
@@ -12,6 +14,7 @@ import {
   checkActions,
   checkDashboardAction,
   checkApp,
+  checkManifest,
   checkBrief,
   checkCss,
   checkSource,
@@ -45,7 +48,18 @@ function check([file, text]: [string, string]): Finding[] {
 
 const code = new Map([...texts].filter(([file]) => !file.endsWith(".css")));
 const actions = existsSync(ACTIONS_FILE) ? readFileSync(ACTIONS_FILE, "utf8") : null;
+// The SDK's dev config reads data_app.yaml with the parser `npm run dev` uses, and throws on it.
+function manifestError(): string | null {
+  try {
+    dataAppConfig();
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 const findings = [
+  ...checkManifest(manifestError()),
   ...checkBrief(brief, look),
   ...checkSystem(system, code),
   ...checkApp(code, playbook, system),

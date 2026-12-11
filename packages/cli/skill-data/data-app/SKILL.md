@@ -14,7 +14,7 @@ The work, in order:
 1. Scaffold the app in the synced repository and install the SDK.
 2. Give it data: fetch `src/metabase.schema.ts`, then define questions over the Library's published tables and metrics (`data-app-data`); writes are `data-app-actions`.
 3. Read `data-app-ui` (`mb skills get data-app-ui`) before you write any UI, whatever the request: every app picks a playbook, composes its own look and writes its brief, `npm run brief`, then `src/look.ts` and `BRIEF.md` (`data-app-ui`, _Visual design_), and the floor in `data-app-ui`'s _Floor_ binds every app. A request that names no job ("make me a data app from this database") first gets three ideas of different kinds, from the data, and the user picks one (_Visual design_, section 0).
-4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`), and pass `npm run check:design`, then `npm run check:render` on the running preview.
+4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`), and pass `npm run check:design`, then `npm run check:render` on the running preview, again after your last edit, `data_app.yaml` included.
 5. Pass the tests, then generate the collection, build, push and import (_Release_).
 
 For every later change: first pass the checks in _An existing project_ (_Scaffold and install_), then change the source, then release (_Release_). Steps 3 and 4's brief, roll and design checks apply to an app whose `package.json` has those scripts (_An existing project_). The live app changes only through the import.
@@ -44,7 +44,7 @@ cd <repo> && mb data-app scaffold sales-overview
 
 From the repository root, `scaffold <slug>` copies the Vite + React + TypeScript template into `data_apps/<slug>/`, which must be missing or empty, and writes the app's `data_app.yaml` and its collection's file `collections/data_apps/data_app__<slug>.yaml`, with fresh entity IDs, and adds `.env.local` to `<repo>/.gitignore`. It needs no server. An app already in the repository is never scaffolded again: its entity IDs stay as they are.
 
-`data_app.yaml` is the app's manifest. Edit `name` (the title Metabase shows: the one the user gave the app, or a short one that says what it's for), `description` (absent until you add it, after `collection`, where an export puts it) and `allowed_hosts` (a YAML list of origins, `data-app-ui`, _External APIs_) in it directly; never change `entity_id`, `slug`, `path`, `version` or `collection`. Then install the SDK, then the rest:
+`data_app.yaml` is the app's manifest. Edit `name` (the title Metabase shows: the one the user gave the app, or a short one that says what it's for), `description` (absent until you add it, after `collection`, where an export puts it, as a `>-` block, `description: >-` over the text indented two spaces, so a colon in it stays valid) and `allowed_hosts` (a YAML list of origins, `data-app-ui`, _External APIs_) in it directly; never change `entity_id`, `slug`, `path`, `version` or `collection`. Then install the SDK, then the rest:
 
 ```bash
 cd data_apps/sales-overview &&

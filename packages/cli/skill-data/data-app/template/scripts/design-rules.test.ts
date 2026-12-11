@@ -7,6 +7,7 @@ import {
   checkBrief,
   checkCss,
   checkDashboardAction,
+  checkManifest,
   checkSource,
   checkSystem,
   formatFinding,
@@ -854,5 +855,32 @@ describe("checkDashboardAction", () => {
       ...checkDashboardAction(MONITOR, ACTION, runs),
       ...checkDashboardAction("Ideas: none\nPlaybook: monitor", null, CHART_PAGE),
     ]).toEqual([]);
+  });
+});
+
+describe("checkManifest", () => {
+  it("places the parser's error at its line and column", () => {
+    const error = [
+      "Could not parse /repo/data_apps/boba-ops/data_app.yaml: bad indentation of a mapping entry (5:64)",
+      "",
+      " 5 |  ... t a glance for an area ops lead: revenue, orders, margin and",
+    ].join("\n");
+    expect(checkManifest(error).map(formatFinding)).toEqual([
+      "FAIL manifest data_app.yaml:5 The manifest doesn't parse, so `npm run dev` serves nothing: bad indentation of a mapping entry at column 64. Fix: quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it.",
+    ]);
+  });
+
+  it("passes a manifest that parses, and reports an unplaced error on its first line", () => {
+    expect([
+      ...checkManifest(null),
+      ...checkManifest('data_app.yaml: "slug" must be a string'),
+    ]).toEqual([
+      {
+        file: "data_app.yaml",
+        line: 1,
+        rule: "manifest",
+        message: 'data_app.yaml: "slug" must be a string.',
+      },
+    ]);
   });
 });

@@ -13,6 +13,8 @@ import {
 import type { PlaybookName } from "./brief";
 
 export const FIX = {
+  manifest:
+    "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
   "color-literal":
     "use a var(--app-*) token in CSS or `tokens` in code; a new color is a seed in src/look.ts",
   "nested-card":
@@ -76,6 +78,30 @@ function byLine(findings: Finding[]): Finding[] {
 
 // `FAIL <rule> <file>:<line> <what> Fix: <fix>.`, one line each, so a runner can hand every FAIL
 // line back to the agent.
+export const MANIFEST_FILE = "data_app.yaml";
+
+// The error the SDK's dev config throws reading data_app.yaml, as the one finding it makes: its
+// parser names the line and column, and until it parses, `npm run dev` serves nothing.
+export function checkManifest(error: string | null): Finding[] {
+  if (error === null) {
+    return [];
+  }
+  const [first = error] = error.split("\n");
+  const placed = /: ([^:]+?) \((\d+):(\d+)\)$/.exec(first);
+  if (placed === null) {
+    return [{ file: MANIFEST_FILE, line: 1, rule: "manifest", message: `${first}.` }];
+  }
+  const [, reason, line, column] = placed;
+  return [
+    {
+      file: MANIFEST_FILE,
+      line: Number(line),
+      rule: "manifest",
+      message: `The manifest doesn't parse, so \`npm run dev\` serves nothing: ${reason} at column ${column}.`,
+    },
+  ];
+}
+
 export function formatFinding({ file, line, rule, message }: Finding): string {
   return `FAIL ${rule} ${file}:${line} ${message} Fix: ${FIX[rule]}.`;
 }

@@ -29,7 +29,7 @@ These bind every app and story, even when nothing else in this skill is read. It
 10. An action looks like a button: framed or filled, labelled with what happens. One filled button per region, the decision; the rest framed or ghost in neutral ink. Never a green or red label: state colors mark the record, not its buttons.
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 12. A playbook, a look composed in `src/look.ts` (or the one the request names), and a filled `BRIEF.md`, its System included, before any UI code.
-13. Run `npm run check:design` before you're done, and fix every FAIL.
+13. Run `npm run check:design` after your last edit, and fix every FAIL.
 
 **Reflex**, a model's default, waived only with a reason on the brief's `Waivers:` line:
 
