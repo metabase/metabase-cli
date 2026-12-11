@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 
 # metabase-cli (core)
 
-The official Metabase CLI (`mb`) drives a Metabase instance over its REST API: auth, CRUD on most resources, query and transform execution, content search, git-sync (representations ↔ instance), and entity-id translation.
+The official Metabase CLI (`mb`) drives a Metabase instance over its REST API.
 
 Top-level command groups (run `mb <group> --help` to discover verbs):
 
@@ -28,7 +28,7 @@ mb auth status --json                    # → {profile, present, url} for the p
 mb auth status --profile <name> --json   # health probe for one profile
 ```
 
-`auth list` returns every profile in one call, with sanitized URL, an `authenticated` flag, and a probe `status` (`ok` / `auth-failed` / `network-error` / `server-error` / `not-probed`). Use it before asking which profile to pick.
+`auth list` probes every profile in one call; `status` is `ok` / `auth-failed` / `network-error` / `server-error` / `not-probed`. Use it before asking which profile to pick.
 
 - `printenv MB_PROFILE` prints a name → use that profile without asking, unless the user names another.
 - One profile and intent doesn't disambiguate → use it.
@@ -37,7 +37,7 @@ mb auth status --profile <name> --json   # health probe for one profile
 
 Profile names are arbitrary local labels (`prod`, `staging`).
 
-Any profile may be limited on purpose to some data and collections, so a permission refusal is an answer to report, not an error to fix. Tell the user which command failed. Never work around it by switching profile, asking for an admin key, or changing ids. Most refusals exit 1 with `"category": "http"` and the server's message, such as `You don't have permissions to do that.` in English. A dashboard pre-flight's `card <id> is not readable: …` (stdout, exit 2) is a refusal too, though the error says to fix the ids.
+A profile may be limited on purpose, so a permission refusal is an answer to report, not an error to fix: tell the user which command failed, and never get around it by switching profile, asking for an admin key, or changing ids. Most refusals exit 1 with `"category": "http"` and the server's message (`You don't have permissions to do that.`). A dashboard pre-flight's `card <id> is not readable: …` (stdout, exit 2) is one too, though it says to fix the ids.
 
 ## Flag conventions
 
@@ -49,7 +49,7 @@ Any profile may be limited on purpose to some data and collections, so a permiss
 ❌ mb table --profile prod list  # → unknown command: prod
 ```
 
-**`--wait` for async operations.** `transform run`, `git-sync import`, and similar verbs return immediately; pass `--wait` whenever the next step depends on completion — without it you race the operation and see "not ready" / transient connection refusals.
+**`--wait` for async operations.** `transform run`, `git-sync import`, and similar verbs return immediately; pass `--wait` whenever the next step depends on completion, or you race the operation.
 
 **Some "lookup" verbs return JSON envelopes, not bare values.** `mb setting get <key>` returns `{"key": "...", "value": ...}`. Extract before reusing:
 
@@ -72,9 +72,9 @@ Every list/get verb supports the same output flags:
 Every list verb takes `--limit <n>` (items this call returns) and `--offset <n>` (where the window starts, default `0`), and answers with one envelope, metadata first so the counts and the resumption point survive a cut tail: `{returned, offset, limit?, total, has_more, next_offset, truncated?, data}`. `truncated` is `{reason: "max_bytes", bytes: N}`.
 
 - **`has_more` decides whether to keep going — never compare counts.** `total` is the server's count on endpoints that report one and `null` on those that don't, so arithmetic over it is not a termination condition.
-- **To continue, pass `next_offset` back as `--offset`.** When `has_more` is true `next_offset` is past the offset you sent, so the loop advances; when false the walk is over and `next_offset` is `null`.
-- **`truncated` means the byte cap cut the output, not that the data ran out.** `has_more`/`next_offset` are recomputed to the cut point, so a capped list resumes like any window. Its `bytes` is what the untruncated answer would have measured. Narrow rows with `--fields` rather than raising `--max-bytes` — a bigger cap spends context on fields you didn't ask for, and the cap counts only what you asked for, so `--fields` buys rows directly. When not even one row fits, `data` is empty, `has_more` is `true` and `next_offset` is `null`: no offset resumes it, so narrow the rows with `--fields` or raise `--max-bytes`.
-- `limit` is echoed only when you passed `--limit` — except `mb search`, which defaults to `--limit 20` (an unbounded search is expensive server-side) and so always reports one. On nouns the server doesn't page, one large `--limit` with narrow `--fields` is a single request; many small `--offset` hops are one request each.
+- **To continue, pass `next_offset` back as `--offset`.** When `has_more` is false, `next_offset` is `null`.
+- **`truncated` means the byte cap cut the output, not that the data ran out.** `has_more`/`next_offset` are recomputed to the cut point, so a capped list resumes like any window. Its `bytes` is what the untruncated answer would have measured. Narrow rows with `--fields` rather than raising `--max-bytes`: the cap counts only the fields you ask for. When not even one row fits, `data` is empty, `has_more` is `true` and `next_offset` is `null`: narrow with `--fields` or raise `--max-bytes`.
+- `limit` is echoed only when you passed `--limit` — except `mb search`, which defaults to `--limit 20` and so always reports one. On nouns the server doesn't page, one large `--limit` with narrow `--fields` is a single request; many small `--offset` hops are one request each.
 
 The whole walk, literally:
 
@@ -199,7 +199,7 @@ This file is enough for any single-command task. For anything deeper, load the r
   <!-- requires: dataApps, transforms, library, remoteSync -->
 - **`data-app-migration`** — move an app's own analytics (any stack) into a Metabase data app: probe the code, ask what it can't answer, build the data side, have the data-app skills build the app, prove parity.
 <!-- /requires -->
-- **`data-workflow`** — the guided, end-to-end data workflow: investigate raw data, build clean analysis-ready tables, define reusable segments/measures/metrics, answer questions, build dashboards. **Start here when the user states a goal rather than a single verb** — "make sense of my data", "build a data model", "be my data analyst". It detects where the data is and routes to the right stage.
+- **`data-workflow`** — the guided, end-to-end data workflow: investigate raw data, build clean analysis-ready tables, define reusable segments/measures/metrics, answer questions, build dashboards. **Start here when the user states a goal rather than a single verb** — "make sense of my data", "build a data model", "be my data analyst".
 
 If a task spans more than one, load each. `mb skills list` enumerates the skills the server can use, and `mb skills get` prints a skill with the sections that server cannot use left out; `--unfiltered` shows everything.
 
