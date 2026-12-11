@@ -508,8 +508,7 @@
 }
 
 .listRow[aria-selected="true"] {
-  background: var(--app-surface);
-  box-shadow: var(--shadow-soft);
+  background: var(--app-surface-subtle);
 }
 
 .rowText {
@@ -620,6 +619,178 @@
   min-width: 0;
 }
 
+/* List, record and decision side by side */
+
+.listDetail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.listDetail[data-panes="3"] {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 4fr);
+}
+
+.listDetail[data-panes="2"] {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.listDetail > .button {
+  justify-self: start;
+}
+
+/* The record as its own document */
+
+.receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.receiptHead {
+  text-align: center;
+}
+
+.receiptTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.receiptMeta {
+  margin: 4px 0 0;
+  color: var(--app-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.receiptLines,
+.receiptTotal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px dashed var(--app-border-strong);
+}
+
+.receiptTotal {
+  border-bottom: 1px dashed var(--app-border-strong);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.receiptLine {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.receiptLine dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.receiptLine dd {
+  flex: none;
+  margin: 0;
+  text-align: right;
+}
+
+.receiptLine[data-differs="true"] {
+  color: var(--app-negative-ink);
+}
+
+.receiptLine[data-differs="true"] dt {
+  text-decoration: line-through;
+}
+
+.receiptNote {
+  margin: 0;
+  font-size: 15px;
+  text-align: center;
+}
+
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.comparisonSide {
+  min-width: 0;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--app-surface-subtle);
+}
+
+.comparisonSide .receiptHead {
+  text-align: left;
+}
+
+.comparisonSide .receiptTitle {
+  font-size: 15px;
+}
+
+/* The rules a decision rests on */
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.checklistTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.criteria {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.criterion {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.criterionMark {
+  flex: none;
+  color: var(--app-text);
+}
+
+.criterion[data-met="false"] .criterionMark {
+  color: var(--app-warning);
+}
+
+.decisionStatus:empty {
+  display: none;
+}
+
+.decisionStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--app-text-secondary);
+}
+
+.statChart {
+  min-width: 0;
+  margin-top: 8px;
+}
+
 /* Action */
 
 .actionPanel {
@@ -723,7 +894,8 @@
 }
 
 .button[data-variant="primary"]:hover {
-  background: color-mix(in srgb, var(--app-primary) 85%, var(--app-surface));
+  border-color: var(--app-primary-hover);
+  background: var(--app-primary-hover);
 }
 
 /* A decision's own tone on a quiet button, in its label only: Approve reads positive, Reject

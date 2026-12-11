@@ -2,58 +2,61 @@
 
 ## The job
 
-A queue of things that each need a decision: refunds to approve, reorder requests to approve or reject, renewals to prepare, stores to follow up. The user clears it a row at a time, with the numbers behind each decision in view.
+An internal app for a queue of things that each need a decision: refunds to approve, reorder requests to approve or reject, variances to reconcile, stores to follow up. The user works it one item at a time: pick the next, read it as the document it is, check it against the rules, decide.
 
 **Pick it when** the request names a queue, a review, approve, reject, triage, reconcile, follow up, or a decision per item. Not when items are checked at a glance and acted on elsewhere (Monitor), or when they move through stages (Board). For example:
 
 - "An app to approve or reject pending reorder requests."
 - "Review refund requests and decide each one."
-- "Follow up with the stores that missed their checks."
+- "Reconcile orders against their invoices."
 
 ## Information design
 
-The page answers these, top to bottom:
+The page answers these, left to right:
 
-1. **How big is the queue?** How many wait, how old the oldest is, how much they add up to.
-2. **What is the queue made of, and is it growing?** Two charts: what waits by store, product or reason, and how the queue has moved over time.
-3. **Which one next, and what do I decide?** The rows, most urgent first, each with the facts that decide it (how short the store is, how long the request has waited) and its decisions in the row.
-4. **What else should I know about this one?** Only when a row needs more than its columns: its record and history, in a drawer.
+1. **Which one is next?** The list, most urgent first, each row with why it is here.
+2. **What is it?** The picked item drawn as its own document: the order as its receipt, the request as the slip it came on, the invoice beside what was ordered.
+3. **Does it meet the rules?** A checklist of the rules the decision rests on, each worked out from the item's data.
+4. **Decide.** The inputs the decision needs, then one button.
+
+The header sentence carries the count and the headline: "9 requests to assess; the largest is $305 from Ravi Shah". How big the queue is and whether it grows are a line in that sentence, or a small chart inside a stat, never the page's lead.
 
 ## Reference layout
 
 ```
-Header       title · "18 requests wait, from 7 stores"                   [Store]
-KPI strip    [ waiting ] [ oldest ] [ total value ] [ decided this week ]
-Queue 2fr    [ 3 selected      [Approve selected] Clear ]   Charts 1fr [ what waits ]
-             [ ☐ row · facts · ▬▬ urgency · ✓ Approve  ✕ Reject ]            [ in and decided ]
-             1–10 of 48  ‹ ›
-             a drawer opens on Details, only when a row needs more
-Phone        KPI strip, the queue, then the charts
+Header     title · "9 requests wait; 2 are over the $200 review threshold"
+List 4fr               Record 5fr                        Decision 4fr
+[ Mara Okafor  $214 ]  [        Order #10512        ]   [ Review checklist · 3 of 4 met ]
+[ Arrived damaged · 2 d][ Walnut desk shelf    189.00 ]  [ ✓ Within 30 days of delivery ]
+[ Ravi Shah    $305 ]  [ Shipping              25.00 ]   [ ! $14 above the $200 threshold ]
+[ June Hart     $48 ]  [ Paid                $214.00 ]   [ [Mark denied] [Mark approved] ]
+[ Pending · Decided ]  [ "The shelf arrived cracked" ]   [ Runs "Record refund decision" ]
+Phone      the list; choosing a row opens its record and decision, with a way back
 ```
 
-| Region       | Build it from                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | States                                                                                                                                   |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Header       | `PageHeader` with `summarySentence`, and one filter (`data-app-filters`).                                                                                                                                                                                                                                                                                                                                                                                                              | Left out while loading. A zero is a clause: "Nothing waits for approval".                                                                |
-| KPI strip    | A `StatStrip` of 3 or 4 `Stat`s about the queue. When they are measures of the queue's rows, they can be switch tiles that pick the one the table sorts by.                                                                                                                                                                                                                                                                                                                            | A skeleton at its height.                                                                                                                |
-| Charts       | Two `Panel`s beside the queue in a `PanelGrid lead` (the queue's panel first), each a `StaticQuestion` about 200px high: a sorted `row` of what waits, and a `line` or stacked `bar` of requests in and decided over time.                                                                                                                                                                                                                                                             | A skeleton at the chart's height; an error.                                                                                              |
-| Action table | The PRIMARY region: an `ActionTable` from `useMetabaseQuery` rows, most urgent first, the facts that decide each row as columns (the urgency as an `InlineBar`), `actions` with one quiet `Button` per decision, in its tone (`tone="positive"` for Approve, `"negative"` for Reject) and named for its row, `rowName` for the row's own controls, and `bulkActions` for the decision most rows get. A status column only when rows differ in it. `onOpen` only when a row needs more. | "No requests waiting" as good news; "None match these filters" with a reset; each decision's result in words, the row leaving the queue. |
-| Drawer       | A `Drawer` with a `RecordPane`: the row's facts, its history as a small chart, the same decisions.                                                                                                                                                                                                                                                                                                                                                                                     | Closed until a row's Details is clicked: it takes no space.                                                                              |
+| Region   | Build it from                                                                                                                                                                                                                                                                                   | States                                                                        |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Header   | `PageHeader` with `summarySentence`: the count and the headline. One filter only when the request names one (`data-app-filters`).                                                                                                                                                               | Left out while loading. A zero is the sentence: "Nothing waits for approval". |
+| Panes    | `ListDetail` holding the three panes below; the first row is picked when the page opens (`layout-blocks.md`, _List and detail_).                                                                                                                                                                | On a phone, the list alone until a row is chosen.                             |
+| List     | A `ListPane` of `ListRow`s from `useMetabaseQuery` rows, most urgent first: the name, a reason and its age ("Arrived damaged · 2 d"), the amount as `value`. No table chrome: no header row, no columns. A `Segmented` "Pending / Decided" in its `meta` keeps the decided ones one click away. | "No requests waiting" as good news; "None match these filters" with a reset.  |
+| Record   | The PRIMARY region: a `RecordPane` whose body is the item as its domain's document, a `Receipt`, a `Comparison` with the difference marked, or a profile with a small trend (`layout-blocks.md`, _The record as a document_). Never a grid of fields.                                           | A skeleton at the document's height while the picked row's detail loads.      |
+| Decision | An `ActionPanel`: a `Checklist` of the rules worked out from the record's data, any `Field`s the action takes, then one `primary` `Button` and its quiet alternative, the `caption` naming the action and what it saves, and `status` with the last decision and its Undo.                      | Pending on the button; the result in words; a failure with what to try.       |
 
-**Variations that keep the signature**, for `BRIEF.md`: when there are only a handful at a time, lay the rows out as decision cards beside the charts, each with its own buttons; when each decision needs a note or a quantity, put a small `Field` in the row before its button; when the trend explains the queue best, put the queue-over-time chart across the width under the queue.
+**Variations that keep the signature**, for `BRIEF.md`: many similar rows that mostly get the same decision become an `ActionTable` with `actions` and `bulkActions`, the record in a `Drawer`, the earlier layout of this playbook; a queue of two sources that should agree (orders and invoices) makes the record a `Comparison`; a stat strip of the queue with a small chart inside one `Stat` (`chart`) over the panes when the user also watches the flow.
 
-**Start from:** `StaticQuestion` in a `ChartFrame` inside a `Panel`; `PanelGrid`; `StatStrip` of `Stat`; `PageHeader` with `summarySentence`; `ActionTable` with `actions` (each a `Button` running an action from `data-app-actions`) and `onOpen`; `Drawer` with `RecordPane` and `FactGrid`; `Pill` with `toneFor`, `Avatar`, `Swatch`, `Delta`; `QueryPanel` around each query.
+**Start from:** `ListDetail`; `ListPane` and `ListRow` with `Avatar`, `Swatch` or `Pill`; `RecordPane` with `Receipt`, `Comparison` or a `Sparkline`; `ActionPanel` with `Checklist`, `Field`, `Button`; `Segmented`; `PageHeader` with `summarySentence`; `useAction` (`data-app-actions`); `QueryPanel` around each query.
 
 ## Aesthetic direction
 
-A work surface: the table is the largest card and reads like a ledger, 14px rows with tabular numbers right-aligned, a hairline between rows and none between columns. A row's decisions are quiet buttons of one size, each in its tone; the accent fills only the bulk bar's button and the drawer's, so ten filled buttons never stack down the page. The queue starts on the first screen, right under the KPI strip; the charts sit beside it, short, or under it on a phone. The urgency bar and the chips on the rows that differ carry the color; the rest of the row stays ink on white.
+An internal tool, quiet and exact: the neutral look (`visual-design.md`, section 2) on a white page, the list a column of rows with the picked one on the tint, the record set like the paper it stands for (monospace figures between dashed rules for a receipt), the decision pane with its one near-black primary button at the foot. Color only on state: a rule not met, an amount over its threshold, the difference in a comparison, and the one highlight the look keeps.
 
 ## Signature
 
-A table whose rows carry their own decisions, right under a KPI strip, with two charts beside it. `npm run check:design` fails a desk without an action table (`ActionTable` with `actions`, or a table with a button in each row) and any app page with fewer than 2 Metabase charts. Also check:
+A list, the picked item's record as its document, and a decision that runs an action. `npm run check:design` fails a desk without a record (`RecordPane`, `Receipt` or `Comparison`) or without an action it runs; charts are optional. Also check:
 
-- The first rows are the ones that matter most, and each shows why it is in the queue.
-- A decision runs an action and the row leaves the queue or changes status; nothing changes only in local state.
-- After a decision, a status line (`role="status"`) says what was decided, in words ("Approved 40 kg of tapioca pearls for Downtown"), with an Undo that runs the action back, the row's earlier status for an update; and the rows decided this session stay one click away (a `Segmented` "Pending / Decided"), so a wrong click is put right in the app.
-- The table shows 10 rows a page with its count; rows that share a name say what tells them apart.
-- The facts that decide a row are in the row: a request to reorder shows how short the store is, not only what it asked for.
-- At 390px each row of the `ActionTable` stacks, with its decisions full width under it, and nothing overflows the page.
+- The first rows are the ones that matter most, and each says why it is in the queue and how long it has waited.
+- Every rule in the checklist comes from the request or the data's meaning, worked out from the record, never typed in.
+- A decision runs an action and the item leaves the list or changes status; nothing changes only in local state.
+- After a decision, the status line (`role="status"`) says what was decided, in words ("Approved 40 kg of tapioca pearls for Downtown"), with an Undo that runs the action back; the next item is picked, and the decided ones stay one click away.
+- The list shows 10 rows a page with its count; rows that share a name say what tells them apart.
+- At 390px the list comes first, a row opens its record and decision full width, and nothing overflows the page.

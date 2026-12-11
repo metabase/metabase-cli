@@ -5,10 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import { formatMoney } from "./format";
 import {
+  ActionPanel,
   ActionTable,
   AppShell,
   Button,
   ChartFrame,
+  Checklist,
+  Comparison,
   Delta,
   Drawer,
   FieldRow,
@@ -329,6 +332,71 @@ const QUEUE: Request[] = [
   { id: 2, store: "Harbor" },
   { id: 3, store: "Riverside" },
 ];
+
+describe("Checklist", () => {
+  it("counts the rules met and names each one's state", () => {
+    render(
+      <Checklist
+        title="Review checklist"
+        criteria={[
+          { label: "Within 30 days of delivery", met: true },
+          { label: "$14 above the $200 review threshold", met: false },
+        ]}
+      />,
+    );
+    const list = screen.getByRole("region", { name: "Review checklist" });
+    expect([
+      within(list).getByText("1 of 2 met").tagName,
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ]).toEqual([
+      "P",
+      ["Within 30 days of deliveryMet", "$14 above the $200 review thresholdNot met"],
+    ]);
+  });
+});
+
+describe("Comparison", () => {
+  it("lays two documents side by side and names the line that differs", () => {
+    render(
+      <Comparison
+        label="Ordered against invoiced"
+        before={{ title: "What was ordered", lines: [{ label: "Wool bag", value: "84.12" }] }}
+        after={{
+          title: "What was invoiced",
+          lines: [
+            { label: "Wool bag", value: "84.12" },
+            { label: "Gift wrap", value: "10.00", differs: true },
+          ],
+          total: { label: "Total", value: "$94.12", differs: true },
+        }}
+      />,
+    );
+    const pair = screen.getByRole("group", { name: "Ordered against invoiced" });
+    expect(
+      within(within(pair).getByRole("region", { name: "What was invoiced" }))
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual(["Wool bag", "Gift wrap (differs)", "Total (differs)"]);
+  });
+});
+
+describe("ActionPanel", () => {
+  it("announces the last decision in its status line", () => {
+    render(
+      <ActionPanel
+        title="Decide"
+        actions={<Button variant="primary">Approve</Button>}
+        status="Approved 40 kg of tapioca pearls for Downtown."
+        onSubmit={() => {}}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Approved 40 kg of tapioca pearls for Downtown.",
+    );
+  });
+});
 
 describe("PanelGrid", () => {
   it("lets a lead panel span the rows of the panels stacked beside it", () => {

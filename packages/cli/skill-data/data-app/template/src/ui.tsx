@@ -1,12 +1,12 @@
 // An app's parts, styled by ui.module.css through the `var(--app-*)` tokens: parts, not pages.
 // The playbook in BRIEF.md decides which ones a page uses and how they sit; a story uses
-// src/story.tsx instead. Every app page leads with Metabase charts (`StaticQuestion` in a
-// `ChartFrame` inside a `Panel`), and each playbook adds its own body:
+// src/story.tsx instead. A dashboard leads with Metabase charts (`StaticQuestion` in a
+// `ChartFrame` inside a `Panel`); an internal app leads with the work:
 // - Monitor: a `StatStrip` of `Stat`s, then chart `Panel`s, then an `ActionTable` of exceptions.
-// - Desk: a `StatStrip` over an `ActionTable` with each row's decisions, two chart `Panel`s beside it; a
-//   `Drawer` with a `RecordPane` only when a row needs more.
-// - Board: a `StatStrip` of stage counts and a progress chart over a `Board` of `Lane`s.
-// - Form-led tool: a `ToolForm` of `FormSection`s beside two chart `Panel`s of what it changes.
+// - Desk: a `ListDetail` of a `ListPane`, a `RecordPane` holding a `Receipt` or a `Comparison`, and
+//   an `ActionPanel` with a `Checklist`; an `ActionTable` with a `Drawer` for decisions in bulk.
+// - Board: a `StatStrip` of stage counts over a `Board` of `Lane`s, the picked card's record beside.
+// - Form-led tool: a list, the picked item's `RecordPane`, and an `ActionPanel` or `ToolForm`.
 // The frame stays quiet and the content carries the color: `Pill` and `StatusDot` take a tone
 // (`toneFor` in src/tones.ts), `Delta` colors a change by direction, `Avatar` and `Swatch` give
 // each entity its hue, and `Sparkline` tints a trend.
@@ -238,6 +238,9 @@ interface StatProps {
   // What a switch tile says when its query returns no figure, such as "No orders in April 2026":
   // the tile keeps its place, since the row is a control.
   missing?: string;
+  // A status tile's small chart under its figure: a `StaticQuestion` in a `ChartFrame` about 72px
+  // high, such as variances found per day, or a `<Sparkline>`.
+  chart?: ReactNode;
 }
 
 // A status tile with a zero or missing value renders nothing: say it in the page's summary
@@ -251,6 +254,7 @@ export function Stat({
   selected = false,
   drives = "chart",
   missing = "No data",
+  chart,
 }: StatProps) {
   if (onSelect !== undefined) {
     return (
@@ -291,6 +295,7 @@ export function Stat({
           {note}
         </div>
       )}
+      {chart && <div className={styles.statChart}>{chart}</div>}
     </div>
   );
 }
@@ -524,11 +529,22 @@ interface ActionPanelProps {
   actions: ReactNode;
   // Names what runs and what it saves: 'Runs "Save renewal proposal" · saves discount and term'.
   caption?: ReactNode;
+  // What the last decision did, in words, with its Undo: "Approved 40 kg of tapioca pearls".
+  status?: ReactNode;
   onSubmit: () => void;
   children?: ReactNode;
 }
 
-export function ActionPanel({ title, actions, caption, onSubmit, children }: ActionPanelProps) {
+// The decision pane: a `Checklist` of the rules, any `Field`s, then the buttons and the caption.
+// The status line stays mounted, so each decision is announced.
+export function ActionPanel({
+  title,
+  actions,
+  caption,
+  status,
+  onSubmit,
+  children,
+}: ActionPanelProps) {
   // A native submit would navigate the app away.
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -541,7 +557,202 @@ export function ActionPanel({ title, actions, caption, onSubmit, children }: Act
       {children && <div className={styles.fields}>{children}</div>}
       <div className={styles.actionButtons}>{actions}</div>
       {caption && <p className={styles.caption}>{caption}</p>}
+      <div className={styles.decisionStatus} role="status">
+        {status}
+      </div>
     </form>
+  );
+}
+
+interface Criterion {
+  // The rule as it reads for this record: "Within 30 days of delivery", "$14 above the $200
+  // review threshold".
+  label: string;
+  met: boolean;
+}
+
+interface ChecklistProps {
+  title: string;
+  // Each rule worked out from the record's data, never typed in by hand.
+  criteria: Criterion[];
+}
+
+// The rules a decision rests on, each met or not, and how many are met.
+export function Checklist({ title, criteria }: ChecklistProps) {
+  const met = criteria.filter((criterion) => criterion.met).length;
+  return (
+    <section className={styles.checklist} aria-label={title}>
+      <div>
+        <h3 className={styles.checklistTitle}>{title}</h3>
+        <p className={styles.muted}>
+          {met} of {criteria.length} met
+        </p>
+      </div>
+      <ul className={styles.criteria}>
+        {criteria.map((criterion) => (
+          <li key={criterion.label} className={styles.criterion} data-met={criterion.met}>
+            <CriterionMark met={criterion.met} />
+            <span>{criterion.label}</span>
+            <span className={styles.visuallyHidden}>{criterion.met ? "Met" : "Not met"}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface CriterionMarkProps {
+  met: boolean;
+}
+
+function CriterionMark({ met }: CriterionMarkProps) {
+  return (
+    <svg
+      className={styles.criterionMark}
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+    >
+      <rect width="20" height="20" rx="5" fill="currentColor" />
+      {met ? (
+        <polyline
+          points="5.5 10.5 8.5 13.5 14.5 6.5"
+          fill="none"
+          stroke="var(--app-surface)"
+          strokeWidth="2"
+        />
+      ) : (
+        <path
+          d="M10 5v6M10 14v1"
+          stroke="var(--app-surface)"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+interface DocumentLine {
+  label: string;
+  value: ReactNode;
+  // A line the other side of a `Comparison` lacks or prices differently.
+  differs?: boolean;
+}
+
+interface ReceiptProps {
+  // The document's own name: "Order #10512", "What was invoiced".
+  title: string;
+  // "Mara Okafor · delivered Oct 14", in the document's own voice.
+  meta?: ReactNode;
+  lines: DocumentLine[];
+  total?: DocumentLine;
+  // A quote from the record, such as the customer's own words.
+  note?: ReactNode;
+}
+
+// A record drawn as the document it is: an order as its receipt, an invoice as its lines, a
+// request as the slip it came on. Monospace figures between dashed rules.
+export function Receipt({ title, meta, lines, total, note }: ReceiptProps) {
+  return (
+    <section className={styles.receipt} aria-label={title}>
+      <header className={styles.receiptHead}>
+        <h3 className={styles.receiptTitle}>{title}</h3>
+        {meta && <p className={styles.receiptMeta}>{meta}</p>}
+      </header>
+      <dl className={styles.receiptLines}>
+        {lines.map((line) => (
+          <ReceiptRow key={line.label} line={line} />
+        ))}
+      </dl>
+      {total && (
+        <dl className={styles.receiptTotal}>
+          <ReceiptRow line={total} />
+        </dl>
+      )}
+      {note && <blockquote className={styles.receiptNote}>{note}</blockquote>}
+    </section>
+  );
+}
+
+interface ReceiptRowProps {
+  line: DocumentLine;
+}
+
+function ReceiptRow({ line }: ReceiptRowProps) {
+  return (
+    <div className={styles.receiptLine} data-differs={line.differs === true}>
+      <dt>
+        {line.label}
+        {line.differs && <span className={styles.visuallyHidden}> (differs)</span>}
+      </dt>
+      <dd>{line.value}</dd>
+    </div>
+  );
+}
+
+interface ComparisonProps {
+  // Names the pair: "Ordered against invoiced".
+  label: string;
+  // What one side says and what the other does, each a `Receipt`'s props, its differing lines
+  // marked with `differs`.
+  before: ReceiptProps;
+  after: ReceiptProps;
+}
+
+// Two documents side by side, the lines that differ marked, so the gap reads without arithmetic.
+export function Comparison({ label, before, after }: ComparisonProps) {
+  return (
+    <div className={styles.comparison} role="group" aria-label={label}>
+      <div className={styles.comparisonSide}>
+        <Receipt {...before} />
+      </div>
+      <div className={styles.comparisonSide}>
+        <Receipt {...after} />
+      </div>
+    </div>
+  );
+}
+
+interface ListDetailProps {
+  // A `ListPane` of `ListRow`s, the first row picked when the page opens.
+  list: ReactNode;
+  // The picked row's record: a `RecordPane` with a `Receipt`, a `Comparison` or a trend inside.
+  record: ReactNode;
+  // The decision: an `ActionPanel` with a `Checklist`, any `Field`s and one primary button.
+  decision?: ReactNode;
+  // On a phone the list shows alone until a row is chosen; then the record and its decision, with
+  // a way back. Set it when a row is chosen, clear it in `onBack`.
+  open: boolean;
+  onBack: () => void;
+  // "All requests".
+  backLabel: string;
+}
+
+// List, record, decision: three panes side by side; on a phone, the list, then the chosen record.
+export function ListDetail({ list, record, decision, open, onBack, backLabel }: ListDetailProps) {
+  const narrow = useNarrow();
+  if (narrow) {
+    return open ? (
+      <div className={styles.listDetail}>
+        <Button onClick={onBack}>
+          <Chevron points="10 4 6 8 10 12" />
+          {backLabel}
+        </Button>
+        {record}
+        {decision}
+      </div>
+    ) : (
+      <div className={styles.listDetail}>{list}</div>
+    );
+  }
+  return (
+    <div className={styles.listDetail} data-panes={decision ? 3 : 2}>
+      {list}
+      {record}
+      {decision}
+    </div>
   );
 }
 

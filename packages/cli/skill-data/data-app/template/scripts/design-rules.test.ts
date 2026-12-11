@@ -526,14 +526,15 @@ describe("checkApp", () => {
     ]);
   });
 
-  it("holds a desk to a table with its decisions in each row", () => {
-    const charts = [chart("Trend", "line"), chart("Mix", "bar")].join("\n");
+  it("holds an internal app to a record and an action, its charts optional", () => {
     const list = 'const Queue = () => <ListPane label="Queue">{rows}</ListPane>;';
-    const table =
-      'const Queue = () => <ActionTable label="Queue" rows={rows} actions={(row) => <Button>Approve</Button>} />;';
+    const record = [
+      "const { execute } = useAction(approve);",
+      'const Detail = () => <RecordPane title="Order"><Receipt title="Order" lines={lines} /></RecordPane>;',
+    ].join("\n");
     expect([
-      checkApp(sources({ [APP]: `${charts}\n${list}` }), "desk"),
-      checkApp(sources({ [APP]: `${charts}\n${table}` }), "desk"),
+      checkApp(sources({ [APP]: list }), "desk"),
+      checkApp(sources({ [APP]: `${list}\n${record}` }), "desk"),
     ]).toEqual([
       [
         {
@@ -541,7 +542,7 @@ describe("checkApp", () => {
           line: 1,
           rule: "signature",
           message:
-            "A desk without its signature: no action table: an `ActionTable` with `actions`, or a table with a button in each row.",
+            "A desk without its signature: no record: a `RecordPane`, a `Receipt` or a `Comparison`; no action: `useAction` run from a button (`data-app-actions`).",
         },
       ],
       [],

@@ -46,6 +46,12 @@ const SERIES_STEPS: readonly SeriesStep[] = [
   { from: "second", shade: 0.26, turn: 0 },
 ];
 const STORY_GROUND_COUNT = 5;
+// OKLCH chroma under which an accent reads as a grey or a near-black, with no hue of its own.
+const GREY_ACCENT_CHROMA = 0.03;
+// The OKLCH lightness a chart series keeps inside, short of black and white.
+const SERIES_LIGHTNESS = { min: 0.12, max: 0.96 };
+// How far a primary button's hover moves from it.
+const PRIMARY_HOVER = 0.15;
 
 // The page and the fill inside cards (hover, skeleton, empty), as OKLCH lightness, and the white
 // cards on them. Every ground stays near-neutral, so the color is in the content: a light page sits
@@ -60,6 +66,7 @@ interface GroundSteps {
 const GROUND_STEPS: Record<Band, GroundSteps> = {
   light: { page: 0.967, fill: 0.95, card: 1 },
   mid: { page: 0.945, fill: 0.955, card: 1 },
+  white: { page: 1, fill: 0.97, card: 1 },
   dark: { page: 0.262, fill: 0.28, card: 0.31 },
 };
 // How far a ground leans warm or cool, as OKLCH chroma and hue. Neutral is paper, a trace of
@@ -248,7 +255,7 @@ export interface Grounds {
 export function deriveGrounds(seeds: LookSeeds): Grounds {
   const steps = GROUND_STEPS[seeds.band];
   const lean = GROUND_LEANS[seeds.ground];
-  const at = (l: number) => fromOklch({ l, ...lean });
+  const at = (l: number) => (l >= 1 ? WHITE : fromOklch({ l, ...lean }));
   const light = modeOf(seeds.band) === "light";
   return {
     page: at(steps.page),
@@ -286,10 +293,15 @@ interface SeriesSeeds {
   second: string;
 }
 
+// A near-black or grey accent has no hue to turn round, so its neighbours come off the second, and
+// a shade that would pass black or white steps the other way.
 function seriesColor({ from, shade, turn }: SeriesStep, seeds: SeriesSeeds, mode: Mode): string {
-  const { l, c, h } = toOklch(seeds[from]);
+  const greyAccent = toOklch(seeds.accent).c < GREY_ACCENT_CHROMA;
+  const { l, c, h } = toOklch(seeds[turn !== 0 && greyAccent ? "second" : from]);
   const toward = mode === "light" ? -1 : 1;
-  return fromOklch({ l: l + toward * shade, c, h: (h + turn + 360) % 360 });
+  const shaded = l + toward * shade;
+  const inRange = shaded >= SERIES_LIGHTNESS.min && shaded <= SERIES_LIGHTNESS.max;
+  return fromOklch({ l: inRange ? shaded : l - toward * shade, c, h: (h + turn + 360) % 360 });
 }
 
 interface StoryGround {
@@ -333,6 +345,11 @@ export function deriveTokens(seeds: LookSeeds) {
   const accentSubtle = mix(surface, accent, light ? 0.12 : 0.2);
   const accentInk = reach(accent, contrastEnd, [...grounds, accentSubtle], TEXT_TARGET);
   const onAccent = readableOn(accent, [WHITE, surface, ink, BLACK]);
+  // A primary button's hover lifts toward its card while its label still reads, and otherwise
+  // deepens toward the contrast end.
+  const lifted = mix(accent, surface, PRIMARY_HOVER);
+  const primaryHover =
+    contrast(onAccent, lifted) >= TEXT_TARGET ? lifted : mix(accent, contrastEnd, PRIMARY_HOVER);
 
   const shellByStyle: Record<Shell, string> = {
     quiet: surface,
@@ -429,6 +446,7 @@ export function deriveTokens(seeds: LookSeeds) {
     // The one filled button per region: the accent marks the primary action, the selection and
     // state, nothing else.
     primary: accent,
+    primaryHover,
     onPrimary: onAccent,
     accent,
     accentSubtle,
@@ -487,6 +505,7 @@ export function rootStyle(tokens: Tokens): TokenStyle {
     "--app-text": tokens.text,
     "--app-text-secondary": tokens.textSecondary,
     "--app-primary": tokens.primary,
+    "--app-primary-hover": tokens.primaryHover,
     "--app-on-primary": tokens.onPrimary,
     "--app-accent": tokens.accent,
     "--app-accent-subtle": tokens.accentSubtle,

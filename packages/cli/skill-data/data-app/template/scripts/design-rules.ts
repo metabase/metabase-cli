@@ -141,6 +141,11 @@ const KPI_VISUALIZATIONS = new Set(["scalar", "smartscalar", "gauge", "progress"
 const QUESTION_TAGS = new Set(["StaticQuestion", "InteractiveQuestion"]);
 // A story reads as figures and claims, so it holds no chart floor.
 const STORY_PLAYBOOKS = new Set<PlaybookName>(["story-cards", "deck", "long-read"]);
+// Internal apps: a list, a record and a decision. They need a record and an action that runs; a
+// chart is theirs to add or leave out.
+const INTERNAL_PLAYBOOKS = new Set<PlaybookName>(["desk", "form-tool", "board"]);
+// The parts that draw the record a decision is about.
+const RECORD_PARTS = new Set(["RecordPane", "Receipt", "Comparison"]);
 // Charts every app page shows, and the more a monitor's page needs.
 const MIN_CHARTS = 2;
 const MONITOR_MIN_CHARTS = 3;
@@ -746,9 +751,11 @@ interface PageFacts {
   kpis: number;
   questions: number;
   kpiRow: boolean;
-  actionTable: boolean;
   board: boolean;
   form: boolean;
+  record: boolean;
+  // `useAction` calls: the actions the app runs.
+  actions: number;
 }
 
 interface SourceFacts extends PageFacts {
@@ -760,9 +767,10 @@ const NO_FACTS: PageFacts = {
   kpis: 0,
   questions: 0,
   kpiRow: false,
-  actionTable: false,
   board: false,
   form: false,
+  record: false,
+  actions: 0,
 };
 
 function addFacts(first: PageFacts, second: PageFacts): PageFacts {
@@ -771,9 +779,10 @@ function addFacts(first: PageFacts, second: PageFacts): PageFacts {
     kpis: first.kpis + second.kpis,
     questions: first.questions + second.questions,
     kpiRow: first.kpiRow || second.kpiRow,
-    actionTable: first.actionTable || second.actionTable,
     board: first.board || second.board,
     form: first.form || second.form,
+    record: first.record || second.record,
+    actions: first.actions + second.actions,
   };
 }
 
@@ -802,13 +811,6 @@ function isInsideMap(node: ts.Node): boolean {
   return false;
 }
 
-function hasButtonInside(node: ts.Node): boolean {
-  if (isJsxNode(node) && ["button", "Button"].includes(tagNameOf(node))) {
-    return true;
-  }
-  return node.getChildren().some(hasButtonInside);
-}
-
 // Every `visualization` a card or a chart component is given, the KPI tiles, the questions drawn,
 // and the parts that make each playbook's signature.
 function sourceFacts(file: string, text: string): SourceFacts {
@@ -829,6 +831,13 @@ function sourceFacts(file: string, text: string): SourceFacts {
       imports.push(node.moduleSpecifier.text);
     }
     if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "useAction"
+    ) {
+      facts.actions += 1;
+    }
+    if (
       ts.isPropertyAssignment(node) &&
       node.name.getText().replace(/["']/g, "") === "visualization"
     ) {
@@ -847,10 +856,9 @@ function sourceFacts(file: string, text: string): SourceFacts {
         facts.kpiRow ||= isInsideMap(node);
       }
       facts.kpiRow ||= tag === "StatStrip";
-      const rowActions = tag === "ActionTable" && attribute(node, "actions") !== null;
-      facts.actionTable ||= rowActions || (tag === "td" && hasButtonInside(node));
       facts.board ||= tag === "Board" || tag === "Lane";
-      facts.form ||= tag === "ToolForm" || tag === "form";
+      facts.form ||= tag === "ToolForm" || tag === "ActionPanel" || tag === "form";
+      facts.record ||= RECORD_PARTS.has(tag);
     }
     ts.forEachChild(node, visit);
   };
@@ -909,8 +917,17 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
+// What an internal app holds whatever its playbook: the record a decision is about, and an action.
+function internalGaps(app: PageFacts): string[] {
+  return [
+    ...(app.record ? [] : ["no record: a `RecordPane`, a `Receipt` or a `Comparison`"]),
+    ...(app.actions > 0 ? [] : ["no action: `useAction` run from a button (`data-app-actions`)"]),
+  ];
+}
+
 // What each app playbook's page is known by, missing from the app.
 function signatureGaps(playbook: PlaybookName, app: PageFacts): string[] {
+  const internal = INTERNAL_PLAYBOOKS.has(playbook) ? internalGaps(app) : [];
   const gaps: Partial<Record<PlaybookName, string[]>> = {
     monitor: [
       ...(app.kpiRow ? [] : [`no KPI row: ${MIN_KPIS} or more \`Stat\`s or KPI questions`]),
@@ -918,17 +935,16 @@ function signatureGaps(playbook: PlaybookName, app: PageFacts): string[] {
         ? []
         : [`${plural(app.charts, "chart")}, under the ${MONITOR_MIN_CHARTS} a monitor shows`]),
     ],
-    desk: app.actionTable
-      ? []
-      : ["no action table: an `ActionTable` with `actions`, or a table with a button in each row"],
     board: app.board ? [] : ["no lanes: a `Board` of `Lane`s"],
-    "form-tool": app.form ? [] : ["no form: a `ToolForm` or a `<form>`"],
+    "form-tool": app.form ? [] : ["no form: a `ToolForm`, an `ActionPanel` or a `<form>`"],
   };
-  return gaps[playbook] ?? [];
+  return [...(gaps[playbook] ?? []), ...internal];
 }
 
-// The floor and the signature, read across the app's files: every app page draws two Metabase
-// charts or more, and the app holds its playbook's signature. A story holds neither.
+// The floor and the signature, read across the app's files: a dashboard's every page draws two
+// Metabase charts or more, and the app holds its playbook's signature. The playbook is the one
+// BRIEF.md's `Playbook:` line names; without it a page is held to the dashboard's floor. An internal
+// app's signature asks for a record and an action instead of charts; a story holds neither.
 export function checkApp(sources: Map<string, string>, playbook: PlaybookName | null): Finding[] {
   if (playbook !== null && STORY_PLAYBOOKS.has(playbook)) {
     return [];
@@ -945,7 +961,8 @@ export function checkApp(sources: Map<string, string>, playbook: PlaybookName | 
       ? entries.map((entry) => [entry, pageFacts(entry, facts)])
       : [[APP_FILE, app]];
   const findings: Finding[] = [];
-  for (const [entry, page] of pages) {
+  const chartsOptional = playbook !== null && INTERNAL_PLAYBOOKS.has(playbook);
+  for (const [entry, page] of chartsOptional ? [] : pages) {
     const charts = page.questions > 0 ? page.charts : 0;
     if (charts < MIN_CHARTS) {
       findings.push({

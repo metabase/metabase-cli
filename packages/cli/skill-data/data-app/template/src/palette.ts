@@ -3,8 +3,10 @@
 // grounds, every text level, tint, chart color and story ground from them, and
 // `src/tokens.test.ts` checks that they read and that no ground is cream.
 
-// A light or mid ground carries dark text; a dark one carries light text.
-export const BANDS = ["light", "mid", "dark"] as const;
+// A light or mid ground carries dark text; a dark one carries light text. A white band lays white
+// cards on a white page and tints only the fills inside them, the selected row and a tinted bar:
+// the internal app's ground.
+export const BANDS = ["light", "mid", "dark", "white"] as const;
 export type Band = (typeof BANDS)[number];
 export type Mode = "light" | "dark";
 

@@ -27,6 +27,12 @@ const LIGHT_GROUND_MIN_L = 0.94;
 const MAX_GROUND_CHROMA = 0.007;
 // The near-white page of Metabase's own sample data app, which a light neutral look lays.
 const PAPER = "#F4F4F2";
+// The one tint a white look lays inside its cards, on its selected row and in a tinted bar.
+const WHITE_TINT = "#F5F5F3";
+// CIE L* points between a primary button and its hover.
+const MIN_HOVER_GAP = 3;
+// An internal app's accent: a near-black primary button, as OKLCH.
+const NEAR_BLACK_ACCENT = { l: 0.22, c: 0.012, h: 260 };
 // A muddy mid-tone (taupe, mushroom, dusty grey) reads as weak: OKLCH lightness in this band with
 // chroma under the floor. The bounds are Impeccable's palette rule.
 const MUDDY = { minL: 0.45, maxL: 0.72, maxChroma: 0.1 };
@@ -72,6 +78,7 @@ const TEXT_PAIRS: [ColorName, ColorName][] = [
   ["onShellMuted", "shell"],
   ["onMark", "mark"],
   ["onPrimary", "primary"],
+  ["onPrimary", "primaryHover"],
   ["onAccent", "accent"],
   ["accentInk", "bg"],
   ["accentInk", "surface"],
@@ -133,10 +140,14 @@ function problems(tokens: Tokens): string[] {
   const weakCharts = tokens.charts
     .filter((color) => contrast(color, tokens.surface) < NON_TEXT_CONTRAST)
     .map((color) => `chart ${color} on surface`);
-  const layerPairs: [ColorName, ColorName][] = [
-    ["surface", "bg"],
-    ["surface", "surfaceSubtle"],
-  ];
+  // A white page lays its cards on their shadow alone, so it is the tint that must read apart.
+  const layerPairs: [ColorName, ColorName][] =
+    tokens.bg === tokens.surface
+      ? [["surfaceSubtle", "bg"]]
+      : [
+          ["surface", "bg"],
+          ["surface", "surfaceSubtle"],
+        ];
   const layers = layerPairs
     .filter(
       ([first, second]) =>
@@ -224,6 +235,26 @@ const PROBES: LookSeeds[] = BANDS.flatMap((band) =>
     SHELLS.flatMap((shell) =>
       Array.from({ length: 360 / PROBE_HUE_STEP }, (_, step) => step * PROBE_HUE_STEP).map(
         (h, index) => probe(band, ground, shell, h, TYPES[index % TYPES.length]),
+      ),
+    ),
+  ),
+);
+
+// Internal apps' neutral looks: a near-black accent, the second hue round the wheel as the one
+// highlight, on the white and light bands.
+const NEUTRAL_PROBES: LookSeeds[] = (["white", "light"] as const).flatMap((band) =>
+  (["neutral", "cool"] as const).flatMap((ground) =>
+    SHELLS.flatMap((shell) =>
+      Array.from({ length: 360 / PROBE_HUE_STEP }, (_, step) => step * PROBE_HUE_STEP).map(
+        (h): LookSeeds => ({
+          name: `${band} ${ground} ${shell} near-black ${h}`,
+          band,
+          ground,
+          accent: fromOklch(NEAR_BLACK_ACCENT),
+          second: fromOklch({ ...PROBE_ACCENT.light, h }),
+          shell,
+          type: "sans",
+        }),
       ),
     ),
   ),
@@ -353,11 +384,13 @@ describe("the look in src/look.ts", () => {
 });
 
 describe("tokens.ts, for any composed look", () => {
-  it("reads in every band, ground and shell, with accents round the wheel", () => {
-    const failing = PROBES.map((seeds) => ({
-      look: seeds.name,
-      problems: problems(deriveTokens(seeds)),
-    })).filter((entry) => entry.problems.length > 0);
+  it("reads in every band, ground and shell, with accents round the wheel or near-black", () => {
+    const failing = [...PROBES, ...NEUTRAL_PROBES]
+      .map((seeds) => ({
+        look: seeds.name,
+        problems: problems(deriveTokens(seeds)),
+      }))
+      .filter((entry) => entry.problems.length > 0);
     expect(failing).toEqual([]);
   });
 
@@ -371,6 +404,26 @@ describe("tokens.ts, for any composed look", () => {
       }))
       .filter((entry) => entry.problems.length > 0);
     expect([GROUND_CHROMA <= MAX_GROUND_CHROMA, failing]).toEqual([true, []]);
+  });
+
+  it("moves every primary button's hover clear of it, a near-black one too", () => {
+    const flat = [...PROBES, ...NEUTRAL_PROBES]
+      .map((seeds) => deriveTokens(seeds))
+      .filter(
+        (tokens) =>
+          Math.abs(lightness(tokens.primaryHover) - lightness(tokens.primary)) < MIN_HOVER_GAP,
+      )
+      .map((tokens) => tokens.look);
+    expect(flat).toEqual([]);
+  });
+
+  it("lays a white look's page and cards white, with a neutral tint inside them", () => {
+    const tokens = deriveTokens(probe("white", "neutral", "quiet", 250, "sans"));
+    expect([tokens.bg, tokens.surface, tokens.surfaceSubtle]).toEqual([
+      "#FFFFFF",
+      "#FFFFFF",
+      WHITE_TINT,
+    ]);
   });
 
   it("lays a light neutral look on paper, #F4F4F2", () => {

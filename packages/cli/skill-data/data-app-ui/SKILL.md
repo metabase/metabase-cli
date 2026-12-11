@@ -24,16 +24,16 @@ These bind every app and story, even when nothing else in this skill is read.
 5. Every region that loads data has its loading, empty, error and full states (`QueryPanel`).
 6. Widths from `fr`, `%`, `minmax(0, …)` and `max-width`: at 390px wide nothing overflows the page.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
-8. Every app page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, area, bar, combo, row, pie, scatter, funnel, waterfall, map, …), not a table, a scalar or an object. Stories are exempt.
+8. Every dashboard page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object. An internal app shows a record and runs an action instead; a story is exempt.
 9. A list or a table of decisions shows 10 rows a page with its count and a pager (`ListPane`'s and `ActionTable`'s `pageSize`, `usePages` for a hand-built table), sorted by the measure the reader decides on, which its title or meta names ("Most short first").
-10. A row's actions are quiet: the secondary `Button` in `ActionTable`'s `actions`. The one filled button sits in `bulkActions`, for the rows the reader picks, or in the row's `Drawer`.
+10. A row's actions are quiet: the secondary `Button` in `ActionTable`'s `actions`. The one filled button sits in the decision pane, in `bulkActions`, or in the row's `Drawer`.
 11. A playbook, a look composed in `src/look.ts` (or the one the request names), and a filled `BRIEF.md` before any UI code.
 12. Run `npm run check:design` before you're done, and fix every FAIL.
 
 **Reflex**, a model's default, waived only with a reason on the brief's `Waivers:` line:
 
 - Gauges or sparklines standing in for a chart Metabase can draw.
-- A list beside a record pane as the page's body: lists and records sit under the charts, or open in a drawer.
+- On a dashboard, a list beside a record as the body.
 - A sidebar shell with seven pages or fewer.
 - The accent on anything but the primary action, the selection and state.
 - A grid of identical bordered cards as the page's structure.
@@ -62,7 +62,7 @@ These bind every app and story, even when nothing else in this skill is read.
 
 A data app is an app people do a job in, or a story people read: not a dashboard. Before you write the UI, read this skill's `references/visual-design.md` and follow it, in order:
 
-1. Pick the playbook the request's job fits, without stopping to ask: desk, monitor, board, form-tool, story-cards, deck or long-read. Read its `references/playbook-<name>.md`.
+1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`.
 2. `npm run brief -- --playbook <name>` starts `BRIEF.md`. Write five candidate palettes, `npm run roll`, and build the rolled one in `src/look.ts` (`references/visual-design.md`, section 2).
 3. Fill in `BRIEF.md`: the playbook's reference layout adapted to this request and a variation that keeps its signature, the one that fits the job best and why, the mirror test, the signature, and the look and why.
 4. Build it from the parts in `src/ui.tsx`, Metabase charts first, or `src/story.tsx` for a story.
