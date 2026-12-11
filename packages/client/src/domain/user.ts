@@ -7,6 +7,8 @@ export const CurrentUser = z
     email: z.string(),
     common_name: z.string(),
     is_superuser: z.boolean(),
+    // `null` for an API key's user, which has no personal collection.
+    personal_collection_id: z.number().int().nullable(),
   })
   .loose();
 export type CurrentUser = z.infer<typeof CurrentUser>;

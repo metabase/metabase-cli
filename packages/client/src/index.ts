@@ -285,6 +285,7 @@ export {
   FieldCompact,
   FieldDataSensitivity,
   FieldDetail,
+  FieldFingerprint,
   FieldRemappedValue,
   FieldSearchMatches,
   FieldSemanticType,

@@ -8,6 +8,9 @@ Notable changes to `@metabase/client`.
 - `database.create` adds a database connection from `DatabaseCreateInput` (`{name, engine, details}`), on the barrel. The server tests the connection before it saves one.
 - `SessionSettings` carries `analytics-uuid`, the instance's id, which an anonymous caller can read before setup and the API cannot change.
 - `dataApp.groups(slug)` lists the groups other than Administrators that can read a data app's collection, as `DataAppGroup` (`id`, `name`, `member_count`), and `dataApp.groupPermissionWarnings(slug)` names, for each of them, the tables the app reads that the group cannot view, as `DataAppGroupWarning` (`group_id`, `missing_tables` of `DataAppMissingTable`). Both are for admins and need the `dataApps` feature.
+- `Field` types `fingerprint`, a `FieldFingerprint` of what Metabase measured of the column when it analysed it, `null` until then, and `last_analyzed`. `FieldFingerprint` is on the barrel.
+- `ResultColumn` types `source`, the part of the query that made the column: `aggregation`, `fields`, `breakout` or `native`.
+- `CurrentUser` requires `personal_collection_id`, `null` for an API key's user, which has no personal collection.
 
 ## 0.13.0
 
