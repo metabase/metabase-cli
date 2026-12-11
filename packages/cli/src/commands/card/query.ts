@@ -1,13 +1,13 @@
 import { z } from "zod";
 
 import { CardQueryResult } from "@metabase/client/domain/card";
-import { ConfigError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
 import { formatQueryResult } from "../../output/query-result";
 import { renderSummary } from "../../output/render";
 import { pipeToStdout } from "../../output/stream";
 import { cardQueryView } from "../../output/views/card";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { assertStreamedOutput, exportFlags, readExportRequest } from "../export-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -66,7 +66,8 @@ export default defineMetabaseCommand({
     if (exportRequest !== null) {
       assertStreamedOutput(ctx);
       if (args["ignore-cache"]) {
-        throw new ConfigError(
+        throw new CodedConfigError(
+          "usage.conflicting-flags",
           "--ignore-cache has no effect with --export-format: an export always runs the query against the database",
         );
       }

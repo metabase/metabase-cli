@@ -12,7 +12,7 @@ import { cleanupConfigHome, mkTempConfigHome, runCli, type RunCliResult } from "
 
 type CliOutcome = Omit<RunCliResult, "configHome">;
 const UNKNOWN_TRANSFORMS_ENVELOPE =
-  '{"ok":false,"error":{"category":"config","message":"unknown command: transforms","exitCode":2}}';
+  '{"ok":false,"error":{"category":"config","code":"usage.unknown-command","message":"unknown command: transforms","remedies":[],"exitCode":2}}';
 
 describe("unknown command e2e", () => {
   const tempDirs: string[] = [];
@@ -68,7 +68,7 @@ describe("unknown command e2e", () => {
     expect(await runIsolated(["transforms", "--help", "--json"])).toEqual({
       stdout: "",
       stderr:
-        '{"ok":false,"error":{"category":"config","message":"unknown command: transforms","exitCode":2}}',
+        '{"ok":false,"error":{"category":"config","code":"usage.unknown-command","message":"unknown command: transforms","remedies":[],"exitCode":2}}',
       exitCode: 2,
     });
   });
@@ -77,7 +77,7 @@ describe("unknown command e2e", () => {
     expect(await runIsolated(["--json", "transform-test", "--help"])).toEqual({
       stdout: "",
       stderr:
-        '{"ok":false,"error":{"category":"config","message":"unknown command: transform-test (use mb test, such as mb test list --type transform)","exitCode":2}}',
+        '{"ok":false,"error":{"category":"config","code":"usage.unknown-command","message":"unknown command: transform-test (use mb test, such as mb test list --type transform)","remedies":[],"exitCode":2}}',
       exitCode: 2,
     });
   });

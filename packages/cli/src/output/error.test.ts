@@ -124,7 +124,13 @@ describe("reportError", () => {
     const expected =
       JSON.stringify({
         ok: false,
-        error: { category: "abort", message: "aborted", exitCode: 130 },
+        error: {
+          category: "abort",
+          code: "interrupted",
+          message: "aborted",
+          remedies: [],
+          exitCode: 130,
+        },
       }) + "\n";
     expect(streams.stderr).toBe(expected);
     expect(process.exitCode).toBe(130);
@@ -162,11 +168,11 @@ describe("reportError", () => {
     const message = "a\u202erev ##[warning]x";
     reportError(new UnknownError({ originalMessage: message, stack: "trace" }), "json");
     expect(streams.stderr).toBe(
-      '{"ok":false,"error":{"category":"unknown","message":"a\\u202erev ##\\u005bwarning]x","exitCode":1}}\n',
+      '{"ok":false,"error":{"category":"unknown","code":"internal","message":"a\\u202erev ##\\u005bwarning]x","remedies":[],"exitCode":1}}\n',
     );
     expect(parseJson(streams.stderr, z.unknown())).toEqual({
       ok: false,
-      error: { category: "unknown", message, exitCode: 1 },
+      error: { category: "unknown", code: "internal", message, remedies: [], exitCode: 1 },
     });
   });
 
@@ -229,7 +235,9 @@ describe("reportError", () => {
         ok: false,
         error: {
           category: "capability",
+          code: "auth.profile-refreshed",
           message: `${refusal.message}\n${REFRESH_NOTE}`,
+          remedies: [],
           exitCode: 2,
           detail: refusal.developerDetail,
         },
@@ -275,10 +283,15 @@ describe("reportError", () => {
         ok: false,
         error: {
           category: "capability",
+          code: "server.version-too-old",
           message:
             "This operation requires Metabase v61+ (this server is v0.58.0). Upgrade Metabase to use it.\n" +
             "Or install an `@metabase/cli` release that targets this server.\n" +
             "If this server does support it, rerun with --skip-preflight; a server without it may ignore or rewrite what it does not support and answer without saying so.",
+          remedies: [
+            "Or install an `@metabase/cli` release that targets this server.",
+            "If this server does support it, rerun with --skip-preflight; a server without it may ignore or rewrite what it does not support and answer without saying so.",
+          ],
           exitCode: 2,
         },
       }) + "\n",
@@ -480,7 +493,9 @@ describe("reportError", () => {
         ok: false,
         error: {
           category: "http",
+          code: "http.client-error",
           message: "name: value must be a non-blank string.",
+          remedies: [],
           exitCode: 1,
           detail: {
             status: 400,
@@ -567,7 +582,13 @@ describe("reportError", () => {
     const expected =
       JSON.stringify({
         ok: false,
-        error: { category: "config", message: "missing TTY", exitCode: 2 },
+        error: {
+          category: "config",
+          code: "usage.invalid-value",
+          message: "missing TTY",
+          remedies: [],
+          exitCode: 2,
+        },
       }) + "\n";
     expect(streams.stderr).toBe(expected);
     expect(process.exitCode).toBe(2);
@@ -578,7 +599,13 @@ describe("reportError", () => {
     const expected =
       JSON.stringify({
         ok: false,
-        error: { category: "unknown", message: "boom", exitCode: 1 },
+        error: {
+          category: "unknown",
+          code: "internal",
+          message: "boom",
+          remedies: [],
+          exitCode: 1,
+        },
       }) + "\n";
     expect(streams.stderr).toBe(expected);
     expect(process.exitCode).toBe(1);
@@ -592,7 +619,9 @@ describe("reportError", () => {
         ok: false,
         error: {
           category: "unknown",
+          code: "internal",
           message: "boom",
+          remedies: [],
           exitCode: 1,
           detail: { originalMessage: "boom", stack: "trace" },
         },
@@ -609,6 +638,7 @@ describe("reportError and the password a URL carries", () => {
     reportError(
       new NetworkError(
         `Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: ${url}`,
+        "unreachable",
         { method: "GET", url, cause: "TypeError" },
       ),
       "json",
@@ -619,8 +649,10 @@ describe("reportError and the password a URL carries", () => {
         ok: false,
         error: {
           category: "network",
+          code: "network.unreachable",
           message:
             "Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: http://***@other.example.com/api/user/current",
+          remedies: [],
           exitCode: 1,
           detail: {
             method: "GET",

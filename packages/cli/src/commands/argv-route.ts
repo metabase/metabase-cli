@@ -1,10 +1,9 @@
 import { parseArgs } from "citty";
 import type { CommandDef } from "citty";
 
-import { ConfigError } from "@metabase/client/errors";
-
 import { breadcrumbOf, HELP_FLAGS, walkCommandPath } from "../output/help";
 import { isFlagToken, parseFlagToken } from "../runtime/citty";
+import { CodedConfigError } from "../runtime/coded-config-error";
 
 import { formatFlags } from "./flags";
 import { GLOBAL_FLAG_ARGS, GLOBAL_FLAG_SPELLINGS, hoistGlobalFlags } from "./global-flags";
@@ -24,7 +23,7 @@ interface HelpRoute {
 
 interface UnknownCommandRoute {
   kind: "unknown-command";
-  error: ConfigError;
+  error: CodedConfigError;
 }
 
 interface RunRoute {
@@ -50,7 +49,10 @@ export async function routeArgv(root: CommandDef, argv: readonly string[]): Prom
   if (unknown !== null) {
     const successor = path.command === root ? REMOVED_COMMANDS.get(unknown) : undefined;
     const message = `unknown command: ${unknown}`;
-    const error = new ConfigError(successor === undefined ? message : `${message} (${successor})`);
+    const error = new CodedConfigError(
+      "usage.unknown-command",
+      successor === undefined ? message : `${message} (${successor})`,
+    );
     return { kind: "unknown-command", error };
   }
   if (!wantsHelp) {

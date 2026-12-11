@@ -1,6 +1,6 @@
-import { ConfigError } from "@metabase/client/errors";
 import { resolveFormat } from "../output/format";
 import { DEFAULT_MAX_BYTES, type Format, type ListRange } from "../output/types";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { parseCsv } from "../runtime/csv";
 
 import type { connectionFlags, listFlags, outputFlags, profileFlag } from "./flags";
@@ -38,7 +38,7 @@ export interface CommonContext {
   skipPreflight: boolean | undefined;
 }
 
-interface ResolveOptions {
+export interface ResolveOptions {
   isTty?: boolean;
 }
 
@@ -57,7 +57,10 @@ export function resolveCommonFlags(args: CommonArgs, options: ResolveOptions = {
   const fields = parseFields(args.fields);
   const full = args.full === true;
   if (full && fields !== undefined) {
-    throw new ConfigError("--full conflicts with --fields (use one or neither)");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--full conflicts with --fields (use one or neither)",
+    );
   }
   return {
     format: resolveOutputFormat(args, options),

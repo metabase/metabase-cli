@@ -17,6 +17,7 @@ import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import { createServerProfile } from "@metabase/client/version/profile";
 
 import type { ProfileLastProbe, ProfileRecord } from "../core/auth/profile-record";
+import type { ErrorCode } from "../core/error-code";
 import { probeAt, setupTempConfigHome, type TempConfigHome } from "../core/auth/temp-config-home";
 
 const hoisted = vi.hoisted(() => ({
@@ -57,8 +58,11 @@ const REPROBED_AT = "2026-03-04T06:00:00.000Z";
 
 const NEWER_NOTICE = `Metabase v0.${BEYOND_KNOWN}.0 is newer than this CLI supports (up to v${KNOWN_RANGE.max}); commands run as if it were v${KNOWN_RANGE.max + 1}. Run \`mb upgrade\` for a newer CLI.\n`;
 
-function shapeErrorEnvelope(message: string): unknown {
-  return { ok: false, error: { category: "response-shape", message, exitCode: 1 } };
+function shapeErrorEnvelope(code: ErrorCode, message: string): unknown {
+  return {
+    ok: false,
+    error: { category: "response-shape", code, message, remedies: [], exitCode: 1 },
+  };
 }
 
 function errorEnvelopeOf(stderr: string[]): unknown {
@@ -245,8 +249,10 @@ describe("defineMetabaseCommand", () => {
       ok: false,
       error: {
         category: "config",
+        code: "auth.not-logged-in",
         message:
           'Not authenticated for profile "default". Run `mb auth login`, set MB_URL/MB_API_KEY, or pass --url/--api-key.',
+        remedies: [],
         exitCode: 2,
       },
     });
@@ -265,8 +271,10 @@ describe("defineMetabaseCommand", () => {
       ok: false,
       error: {
         category: "config",
+        code: "usage.invalid-value",
         message:
           "card.dataset_query validation failed: 1 error(s) — fix them, or pass --skip-validate to send anyway",
+        remedies: [],
         exitCode: 2,
       },
     });
@@ -301,7 +309,9 @@ describe("defineMetabaseCommand", () => {
       ok: false,
       error: {
         category: "config",
+        code: "usage.invalid-value",
         message: "invalid --limit: 0 (must be ≥ 1)",
+        remedies: [],
         exitCode: 2,
       },
     });
@@ -327,7 +337,9 @@ describe("defineMetabaseCommand", () => {
       ok: false,
       error: {
         category: "config",
+        code: "usage.invalid-value",
         message: 'invalid --max-bytes: "abc" (expected integer)',
+        remedies: [],
         exitCode: 2,
       },
     });
@@ -721,6 +733,7 @@ describe("defineMetabaseCommand", () => {
       ]);
       expect(errorEnvelopeOf(stderr)).toEqual(
         shapeErrorEnvelope(
+          "auth.profile-refreshed",
           `${SHAPE_LEAD}\nThe server's version changed since the last probe (was v0.59.0, now v0.63.4); the profile was refreshed — retry the command.`,
         ),
       );
@@ -755,6 +768,7 @@ describe("defineMetabaseCommand", () => {
 
       expect(errorEnvelopeOf(stderr)).toEqual(
         shapeErrorEnvelope(
+          "auth.profile-refreshed",
           `${SHAPE_LEAD}\nThe server's premium features changed since the last probe; the profile was refreshed — retry the command.`,
         ),
       );
@@ -788,7 +802,9 @@ describe("defineMetabaseCommand", () => {
         "https://m.example.com/api/measure",
         "https://m.example.com/api/session/properties",
       ]);
-      expect(errorEnvelopeOf(stderr)).toEqual(shapeErrorEnvelope(SHAPE_LEAD));
+      expect(errorEnvelopeOf(stderr)).toEqual(
+        shapeErrorEnvelope("response.unexpected-shape", SHAPE_LEAD),
+      );
       expect(await readProfileRecord("default")).toEqual(seeded);
     });
 
@@ -801,7 +817,9 @@ describe("defineMetabaseCommand", () => {
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
-      expect(errorEnvelopeOf(stderr)).toEqual(shapeErrorEnvelope(SHAPE_LEAD));
+      expect(errorEnvelopeOf(stderr)).toEqual(
+        shapeErrorEnvelope("response.unexpected-shape", SHAPE_LEAD),
+      );
       expect(process.exitCode).toBe(1);
       expect(await readProfileRecord("default")).toEqual(before);
     });
@@ -826,7 +844,13 @@ describe("defineMetabaseCommand", () => {
       ]);
       expect(errorEnvelopeOf(stderr)).toEqual({
         ok: false,
-        error: { category: "abort", message: "interrupted", exitCode: INTERRUPT_EXIT_CODE },
+        error: {
+          category: "abort",
+          code: "interrupted",
+          message: "interrupted",
+          remedies: [],
+          exitCode: INTERRUPT_EXIT_CODE,
+        },
       });
       expect(process.exitCode).toBe(INTERRUPT_EXIT_CODE);
     });
@@ -848,6 +872,7 @@ describe("defineMetabaseCommand", () => {
       ]);
       expect(errorEnvelopeOf(stderr)).toEqual(
         shapeErrorEnvelope(
+          "response.unexpected-shape",
           "Metabase returned unexpected response shape:\n  Invalid input: expected array, received object",
         ),
       );

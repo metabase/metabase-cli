@@ -2,8 +2,8 @@ import type { FlagValues } from "../flag-values";
 import type { BodyReader } from "../runtime";
 
 import { PermissionGroupCreateInput } from "@metabase/client/domain/permission";
-import { ConfigError } from "@metabase/client/errors";
 
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { givenValue } from "../../runtime/input";
 import { bodyInputFlags } from "../body-flags";
 import { parseTextFlag } from "../parse-text";
@@ -25,7 +25,10 @@ export async function readGroupInput(
     return readBody({ flag: args.body, file: args.file });
   }
   if (givenValue(args.body) !== null || givenValue(args.file) !== null) {
-    throw new ConfigError("--name cannot be combined with --body or --file");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--name cannot be combined with --body or --file",
+    );
   }
   return { name: parseTextFlag(args.name, PermissionGroupCreateInput.shape.name, "--name") };
 }

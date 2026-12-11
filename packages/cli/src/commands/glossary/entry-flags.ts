@@ -2,8 +2,8 @@ import type { FlagValues } from "../flag-values";
 import type { BodyReader } from "../runtime";
 
 import { GlossaryCreateInput } from "@metabase/client/domain/glossary";
-import { ConfigError } from "@metabase/client/errors";
 
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { givenValue } from "../../runtime/input";
 import { bodyInputFlags } from "../body-flags";
 import { parseTextFlag } from "../parse-text";
@@ -27,13 +27,22 @@ export async function readEntryInput(
     return readBody({ flag: args.body, file: args.file });
   }
   if (givenValue(args.body) !== null || givenValue(args.file) !== null) {
-    throw new ConfigError("--term, --definition cannot be combined with --body or --file");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--term, --definition cannot be combined with --body or --file",
+    );
   }
   if (args.term === undefined) {
-    throw new ConfigError("--term is required when using --definition");
+    throw new CodedConfigError(
+      "usage.missing-argument",
+      "--term is required when using --definition",
+    );
   }
   if (args.definition === undefined) {
-    throw new ConfigError("--definition is required when using --term");
+    throw new CodedConfigError(
+      "usage.missing-argument",
+      "--definition is required when using --term",
+    );
   }
   return {
     term: parseTextFlag(args.term, GlossaryCreateInput.shape.term, "--term"),

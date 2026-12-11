@@ -1,9 +1,9 @@
 import { SyncImportResult } from "@metabase/client/domain/git-sync";
-import { ConfigError } from "@metabase/client/errors";
 import type { SyncImportParams } from "@metabase/client/resources/git-sync";
 
 import { renderSummary } from "../../output/render";
 import { syncImportView } from "../../output/views/git-sync";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import { featureMention } from "../../runtime/command-help";
@@ -60,7 +60,10 @@ export default defineMetabaseCommand({
   async run({ args, ctx, getClient }) {
     const wait = parseWaitFlags(args);
     if (args.merge && args.force) {
-      throw new ConfigError("--merge cannot be combined with --force");
+      throw new CodedConfigError(
+        "usage.conflicting-flags",
+        "--merge cannot be combined with --force",
+      );
     }
     const branch = branchFlag(args.branch);
     const params: SyncImportParams = {};

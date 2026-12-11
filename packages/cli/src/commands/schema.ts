@@ -23,6 +23,7 @@ import { QuerySchemaBundle } from "../core/schema/validate";
 import main from "../main";
 import { writeJson } from "../output/render";
 import { resolveCitty } from "../runtime/citty";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import {
   type EmbeddedQuery,
   getMetabaseAugment,
@@ -218,7 +219,10 @@ async function resolveLeaf(path: readonly string[]): Promise<CommandDef> {
   }
   const named = path.join(" ");
   const names = Object.keys(subCommands).join(", ");
-  throw new ConfigError(`${named} is a command group; name one of its commands: ${names}`);
+  throw new CodedConfigError(
+    "usage.missing-argument",
+    `${named} is a command group; name one of its commands: ${names}`,
+  );
 }
 
 function readContract(augment: MetabaseAugment | null, side: Side): SchemaContract | null {

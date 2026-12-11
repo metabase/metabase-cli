@@ -24,6 +24,7 @@ import { pipeToStdout } from "../output/stream";
 import { cardQueryView } from "../output/views/card";
 import { compiledQueryView, queryMetadataView } from "../output/views/dataset";
 import { readJsonBody } from "../runtime/body";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import type { InputSources } from "../runtime/input";
 import { bodyInputFlags } from "./body-flags";
 import { assertStreamedOutput } from "./export-flags";
@@ -103,7 +104,10 @@ export default defineMetabaseCommand({
     const mode = resolveQueryMode(args);
     const skip = args["skip-validate"] === true;
     if (mode.kind === "dry-run" && skip) {
-      throw new ConfigError("--skip-validate cannot be combined with --dry-run");
+      throw new CodedConfigError(
+        "usage.conflicting-flags",
+        "--skip-validate cannot be combined with --dry-run",
+      );
     }
     if (mode.kind === "export") {
       assertStreamedOutput(ctx);

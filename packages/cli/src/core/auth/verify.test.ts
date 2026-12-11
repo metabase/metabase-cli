@@ -134,6 +134,7 @@ describe("verifyAndProbe", () => {
       ok: false,
       which: "user",
       kind: "network",
+      cause: "unreachable",
       endpoint: `${BASE_URL}/api/user/current`,
       message: "Could not reach Metabase: fetch failed",
     });

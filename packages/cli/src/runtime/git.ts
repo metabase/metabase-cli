@@ -1,5 +1,6 @@
 import { AbortError, ConfigError, InternalError } from "@metabase/client/errors";
 
+import { CodedConfigError } from "./coded-config-error";
 import {
   ProcessInterruptedError,
   ProcessNotFoundError,
@@ -30,13 +31,14 @@ async function withGit<T>(
     return await spawn();
   } catch (error) {
     if (error instanceof ProcessNotFoundError) {
-      throw new ConfigError("git is not installed or not on PATH");
+      throw new CodedConfigError("environment.missing-tool", "git is not installed or not on PATH");
     }
     if (error instanceof ProcessInterruptedError) {
       throw new AbortError(`interrupted while git ${args.join(" ")} ran in ${repo}`);
     }
     if (error instanceof ProcessTimeoutError) {
-      throw new ConfigError(
+      throw new CodedConfigError(
+        "timeout",
         `git ${args.join(" ")} did not finish within ${GIT_TIMEOUT_MS / 1000} s in ${repo}`,
       );
     }

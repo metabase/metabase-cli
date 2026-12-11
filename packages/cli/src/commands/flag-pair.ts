@@ -1,5 +1,4 @@
-import { ConfigError } from "@metabase/client/errors";
-
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { givenValue } from "../runtime/input";
 
 interface NamedFlag {
@@ -19,10 +18,16 @@ export function requireBothOrNeither(first: NamedFlag, second: NamedFlag): FlagP
     return null;
   }
   if (firstValue === null) {
-    throw new ConfigError(`${first.name} is required when using ${second.name}`);
+    throw new CodedConfigError(
+      "usage.missing-argument",
+      `${first.name} is required when using ${second.name}`,
+    );
   }
   if (secondValue === null) {
-    throw new ConfigError(`${second.name} is required when using ${first.name}`);
+    throw new CodedConfigError(
+      "usage.missing-argument",
+      `${second.name} is required when using ${first.name}`,
+    );
   }
   return { first: firstValue, second: secondValue };
 }

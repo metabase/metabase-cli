@@ -8,6 +8,7 @@ import { ConfigError } from "@metabase/client/errors";
 
 import { renderSummary } from "../output/render";
 import { eidTranslateView } from "../output/views/eid-translation";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { parseCsv } from "../runtime/csv";
 import { bodyInputFlags } from "./body-flags";
 import { requireBothOrNeither } from "./flag-pair";
@@ -81,7 +82,7 @@ function parseModel(raw: string): EidModel {
 function parseEids(raw: string): string[] {
   const parts = parseCsv(raw);
   if (parts.length === 0) {
-    throw new ConfigError("provide at least one EID");
+    throw new CodedConfigError("usage.missing-argument", "provide at least one EID");
   }
   return parts;
 }

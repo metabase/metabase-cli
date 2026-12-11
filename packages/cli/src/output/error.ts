@@ -7,6 +7,7 @@ import {
 import { FEATURE_RULES, type FeatureName, ruleGap } from "@metabase/client/version/features";
 import { parseTag } from "@metabase/client/version/tag";
 
+import { type ErrorCode, errorCodeFor } from "../core/error-code";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
 import { maskUrlUserinfo } from "../core/userinfo";
@@ -64,7 +65,9 @@ export function exitCodeFor(category: ErrorCategory): number {
 
 interface JsonErrorPayload {
   category: ErrorCategory;
+  code: ErrorCode;
   message: string;
+  remedies: readonly string[];
   exitCode: number;
   detail?: unknown;
 }
@@ -160,9 +163,12 @@ function stderrPretty(): boolean {
 }
 
 function writeJsonError(handled: MetabaseError, exitCode: number, verbose: boolean): void {
+  const remedies = remediesFor(handled);
   const payload: JsonErrorPayload = {
     category: handled.category,
-    message: maskUrlUserinfo([handled.userMessage, ...remediesFor(handled)].join("\n")),
+    code: errorCodeFor(handled),
+    message: maskUrlUserinfo([handled.userMessage, ...remedies].join("\n")),
+    remedies,
     exitCode,
   };
   if (verbose && handled.developerDetail !== null) {
