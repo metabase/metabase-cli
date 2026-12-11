@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { childEnv, mbEnv } from "./handoff";
+import { childEnv, forSecretManager, mbEnv, secretValues, withoutSecrets } from "./handoff";
 
 const HANDOFF = {
   url: "http://127.0.0.1:53804",
@@ -68,8 +68,55 @@ describe("childEnv", () => {
   });
 });
 
+describe("withoutSecrets", () => {
+  it("keeps every variable but the secrets, for git, java and mb", () => {
+    expect(
+      withoutSecrets({
+        PATH: "/usr/bin",
+        GIT_DIR: "/repo/.git",
+        MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        METASTORE_DEV_SERVER_URL: "https://store.example.com",
+        OP_SERVICE_ACCOUNT_TOKEN: "ops",
+      }),
+    ).toEqual({ PATH: "/usr/bin", GIT_DIR: "/repo/.git" });
+  });
+});
+
+describe("forSecretManager", () => {
+  it("keeps the 1Password tokens op signs in with, and drops the license token and the store URL", () => {
+    expect(
+      forSecretManager({
+        PATH: "/usr/bin",
+        MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        METASTORE_DEV_SERVER_URL: "https://store.example.com",
+        OP_SERVICE_ACCOUNT_TOKEN: "ops",
+        OP_SESSION_my: "session",
+        WAREHOUSE_URL: "postgres://u:p@h/db",
+      }),
+    ).toEqual({
+      PATH: "/usr/bin",
+      OP_SERVICE_ACCOUNT_TOKEN: "ops",
+      OP_SESSION_my: "session",
+      WAREHOUSE_URL: "postgres://u:p@h/db",
+    });
+  });
+});
+
+describe("secretValues", () => {
+  it("answers the values of the secrets that are set", () => {
+    expect(
+      secretValues({
+        PATH: "/usr/bin",
+        MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        METASTORE_DEV_SERVER_URL: "https://store.example.com",
+        OP_SERVICE_ACCOUNT_TOKEN: "",
+      }),
+    ).toEqual(["license", "https://store.example.com"]);
+  });
+});
+
 describe("mbEnv", () => {
-  it("keeps the caller's environment but the token and what picks a Metabase, and turns the keychain off", () => {
+  it("keeps the caller's environment but the secrets and what picks a Metabase, and turns the keychain off", () => {
     expect(
       mbEnv({
         PATH: "/usr/bin",
@@ -84,6 +131,8 @@ describe("mbEnv", () => {
         METABASE_PROFILE: "legacy",
         METABASE_WORKTREE_ID: "8",
         MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        METASTORE_DEV_SERVER_URL: "https://store.example.com",
+        OP_SERVICE_ACCOUNT_TOKEN: "ops",
         MB_CLI_DISABLE_KEYRING: "0",
         MB_VERBOSE: "1",
       }),

@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_BOOT_TIMEOUT_MS, parseInvocation, USAGE } from "./args";
+import { DEFAULT_BOOT_TIMEOUT_MS, MS_PER_SECOND, parseInvocation, USAGE } from "./args";
 import { StageError } from "./stage";
 
 const SHA256 = "C9EA1D2A8E00A95FCF44EEFE8A734B4B4BDACEB83EC2721EDDFB2ED235423684";
@@ -205,35 +205,30 @@ describe("parseInvocation", () => {
     ],
     [["run", ...JAR_FLAGS], "missing -- <command> after the options"],
     [["run", ...JAR_FLAGS, "--"], "missing -- <command> after the options"],
+    [["run", ...JAR_FLAGS, "--", ""], "missing -- <command> after the options"],
     [["run", "--sha256", SHA256, "--", "true"], "--jar is required"],
     [["run", "--jar", "metabase.jar", "--", "true"], "--sha256 is required"],
-    [
-      ["run", "--jar", "m.jar", "--sha256", "abc", "--", "true"],
-      '--sha256 takes 64 hex digits, not "abc"',
-    ],
+    [["run", "--jar", "m.jar", "--sha256", "abc", "--", "true"], "--sha256 takes 64 hex digits"],
     [
       ["run", ...JAR_FLAGS, "--content", "git:", "--", "true"],
-      '--content takes git:<ref> or file:<path>, not "git:"',
+      "--content takes git:<ref> or file:<path>",
     ],
     [
       ["run", ...JAR_FLAGS, "--content", "file:", "--", "true"],
-      '--content takes git:<ref> or file:<path>, not "file:"',
+      "--content takes git:<ref> or file:<path>",
     ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "300", "--", "true"],
-      '--boot-timeout takes a time such as 90s, 5m or 1h, not "300"',
+      "--boot-timeout takes a time such as 90s, 5m or 1h",
     ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "0s", "--", "true"],
-      '--boot-timeout takes a time such as 90s, 5m or 1h, not "0s"',
+      "--boot-timeout takes a time such as 90s, 5m or 1h",
     ],
-    [
-      ["run", ...JAR_FLAGS, "--boot-timeout", "25h", "--", "true"],
-      '--boot-timeout is at most 24h, not "25h"',
-    ],
+    [["run", ...JAR_FLAGS, "--boot-timeout", "25h", "--", "true"], "--boot-timeout is at most 24h"],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "36000m", "--", "true"],
-      '--boot-timeout is at most 24h, not "36000m"',
+      "--boot-timeout is at most 24h",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "env:WAREHOUSE_URL", "--", "true"],
@@ -477,5 +472,60 @@ describe("parseInvocation refusing a --db that holds a password", () => {
         return refusal === null || !quotes(refusal, password);
       }),
     );
+  });
+});
+
+describe("parseInvocation, for any input", () => {
+  it("hands every argument after the first -- to the command, as it was given", () => {
+    fc.assert(
+      fc.property(fc.string({ minLength: 1 }), fc.array(fc.string()), (command, commandArgs) => {
+        const invocation = parseInvocation(["run", ...JAR_FLAGS, "--", command, ...commandArgs]);
+        expect(invocation).toEqual({
+          kind: "run",
+          options: {
+            jar: "metabase.jar",
+            sha256: SHA256.toLowerCase(),
+            content: null,
+            databases: [],
+            bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
+            command,
+            commandArgs,
+          },
+        });
+      }),
+    );
+  });
+
+  it("reads a --boot-timeout of up to 24h in seconds, minutes or hours", () => {
+    const units = [
+      { unit: "s", ms: MS_PER_SECOND, most: 86_400 },
+      { unit: "m", ms: 60 * MS_PER_SECOND, most: 1_440 },
+      { unit: "h", ms: 3_600 * MS_PER_SECOND, most: 24 },
+    ];
+    for (const { unit, ms, most } of units) {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: most }), (amount) => {
+          const invocation = parseInvocation([
+            "run",
+            ...JAR_FLAGS,
+            "--boot-timeout",
+            `${String(amount)}${unit}`,
+            "--",
+            "true",
+          ]);
+          expect(invocation.kind === "run" ? invocation.options.bootTimeoutMs : null).toBe(
+            amount * ms,
+          );
+        }),
+      );
+      fc.assert(
+        fc.property(fc.integer({ min: most + 1, max: 1_000_000_000 }), (amount) => {
+          const time = `${String(amount)}${unit}`;
+          expect(
+            usageFailure(["run", ...JAR_FLAGS, "--boot-timeout", time, "--", "true"]).message,
+          ).toContain("--boot-timeout is at most 24h");
+        }),
+      );
+    }
   });
 });

@@ -5,13 +5,22 @@ import { errorMessage } from "@metabase/client";
 
 import type { RunOptions } from "./args";
 import { childEnv, type Environment, runProfile } from "./handoff";
-import { checkInstance, type Instance, type InstanceContext, withInstance } from "./instance";
+import {
+  checkInstance,
+  exitWithin,
+  type Instance,
+  type InstanceContext,
+  JVM_EXIT_GRACE_MS,
+  withInstance,
+} from "./instance";
 import { findOnPath, isExecutable, startCommand } from "./runtime/process";
 import { type ChildExit, commandExitCode, describeExit, EXIT_CODES, StageError } from "./stage";
 
 const RUN_ID_BYTES = 4;
+// How long an interrupted or orphaned `<command>` may take to end on SIGTERM before SIGKILL.
+const COMMAND_STOP_GRACE_MS = 10_000;
 
-export interface RunContext extends InstanceContext {
+interface RunContext extends InstanceContext {
   options: RunOptions;
 }
 
@@ -58,7 +67,7 @@ async function runCommand(
   env: Environment,
 ): Promise<number> {
   signal.throwIfAborted();
-  const command = startCommand(options.command, options.commandArgs, env);
+  const command = startCommand(options.command, options.commandArgs, env, COMMAND_STOP_GRACE_MS);
   const stopCommand = (): void => command.terminate();
   signal.addEventListener("abort", stopCommand, { once: true });
   void jvm.exited.then(stopCommand, stopCommand);
@@ -74,7 +83,8 @@ async function runCommand(
     signal.removeEventListener("abort", stopCommand);
   }
   signal.throwIfAborted();
-  const jvmExit = jvm.exit();
+  // A command that fails because the JVM died may exit before mb-env hears of the death.
+  const jvmExit = exit.code === 0 ? jvm.exit() : await exitWithin(jvm, JVM_EXIT_GRACE_MS);
   if (jvmExit !== null) {
     throw new StageError(
       "metabase",

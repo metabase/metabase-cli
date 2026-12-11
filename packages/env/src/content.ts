@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { isFileNotFoundError } from "@metabase/client";
 
 import type { ContentSource } from "./args";
-import { type Environment, withoutToken } from "./handoff";
+import { type Environment, withoutSecrets } from "./handoff";
 import { CONTENT_BRANCH } from "./jvm-config";
 import { capture, captureList, ProcessFailure } from "./runtime/process";
 import { StageError } from "./stage";
@@ -47,7 +47,7 @@ export type Content = GitContent | FileContent;
 // caller's repository keeps its `GIT_*` variables, which name the repository the caller means.
 function runRepoGitEnv(env: Environment): Environment {
   return Object.fromEntries(
-    Object.entries(withoutToken(env)).filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX)),
+    Object.entries(withoutSecrets(env)).filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX)),
   );
 }
 
@@ -68,7 +68,7 @@ export async function resolveContent(
       GIT,
       ["rev-parse", "--verify", "--quiet", "--end-of-options", `${source.ref}^{commit}`],
       cwd,
-      withoutToken(env),
+      withoutSecrets(env),
     );
     return { kind: "git", ref: source.ref, cwd, commit };
   } catch (error) {
@@ -108,7 +108,8 @@ export async function createContentRepo(
   await copying(content, async () => {
     await capture(
       GIT,
-      ["init", "--quiet", "--bare", `--initial-branch=${CONTENT_BRANCH}`, repo],
+      // `--template=`: the person's template directory would copy their hooks into the run's repo.
+      ["init", "--quiet", "--bare", "--template=", `--initial-branch=${CONTENT_BRANCH}`, repo],
       runDir,
       runRepoEnv,
     );
@@ -136,9 +137,17 @@ export async function fillContentRepo(
     // caller's `GIT_DIR` for the receiving side.
     await capture(
       GIT,
-      ["push", "--quiet", "--no-verify", repo, `+${content.commit}:refs/heads/${CONTENT_BRANCH}`],
+      [
+        "push",
+        "--quiet",
+        "--no-verify",
+        // A `push.gpgSign` the person set would ask this push to sign, and prompt for a key.
+        "--no-signed",
+        repo,
+        `+${content.commit}:refs/heads/${CONTENT_BRANCH}`,
+      ],
       content.cwd,
-      withoutToken(env),
+      withoutSecrets(env),
     );
     return content.commit;
   });
@@ -180,7 +189,7 @@ async function snapshot(
     // A path is a path, never pathspec magic such as `:(exclude)`.
     GIT_LITERAL_PATHSPECS: "1",
   };
-  const files = await workTreeFiles(directory, withoutToken(env));
+  const files = await workTreeFiles(directory, withoutSecrets(env));
   if (files === null) {
     await capture(GIT, ["add", "--all"], directory, own);
   } else {
@@ -195,7 +204,13 @@ async function snapshot(
     );
   }
   const tree = await capture(GIT, ["write-tree"], directory, own);
-  const commit = await capture(GIT, ["commit-tree", tree, "-m", SNAPSHOT_MESSAGE], directory, own);
+  // `--no-gpg-sign`: a `commit.gpgSign` the person set would ask for a key.
+  const commit = await capture(
+    GIT,
+    ["commit-tree", "--no-gpg-sign", tree, "-m", SNAPSHOT_MESSAGE],
+    directory,
+    own,
+  );
   await capture(GIT, ["update-ref", `refs/heads/${CONTENT_BRANCH}`, commit], directory, own);
   return commit;
 }

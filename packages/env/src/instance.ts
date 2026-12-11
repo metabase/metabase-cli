@@ -24,7 +24,16 @@ import {
   refreshContent,
   resolveContent,
 } from "./content";
-import { type Environment, MB, mbEnv, TOKEN_VARIABLE, withoutToken } from "./handoff";
+import {
+  type Environment,
+  forSecretManager,
+  MB,
+  mbEnv,
+  RUN_MODE_VARIABLE,
+  secretValues,
+  TOKEN_VARIABLE,
+  withoutSecrets,
+} from "./handoff";
 import { jvmEnvironment, jvmProperties } from "./jvm-config";
 import { connectDatabase, importCommit, proveOwnership, setUp, waitHealthy } from "./metabase";
 import { type Redactor, redactError, redactorFor } from "./redact";
@@ -46,7 +55,7 @@ const PROD_RUN_MODE = "prod";
 const ProfileCleared = z.object({ cleared: z.boolean() });
 // How long a failed setup or import waits for a JVM that is going down, so its death, not the
 // request that noticed it, names the failure.
-const JVM_EXIT_GRACE_MS = 1_000;
+export const JVM_EXIT_GRACE_MS = 1_000;
 
 export interface InstanceContext {
   options: MetabaseOptions;
@@ -107,8 +116,8 @@ export async function checkInstance({
       `${TOKEN_VARIABLE} is not set; --content needs an Enterprise license token with remote sync`,
     );
   }
-  const callerEnv = withoutToken(env);
-  const java = await findJava(callerEnv);
+  const callerEnv = withoutSecrets(env);
+  const java = await findJava(cwd, callerEnv);
   const content = options.content === null ? null : await resolveContent(cwd, options.content, env);
   const jar = resolve(cwd, options.jar);
   const actual = await sha256Of(jar);
@@ -117,7 +126,7 @@ export async function checkInstance({
   }
   const connections: Connection[] = [];
   for (const { name, ref } of options.databases) {
-    const url = await resolveSecret(ref, { cwd, env: callerEnv, platform });
+    const url = await resolveSecret(ref, { cwd, env: forSecretManager(env), platform });
     connections.push(connectionOf(name, url, describeSecretRef(ref)));
   }
   const secretVariables = options.databases.flatMap(({ ref }) =>
@@ -137,7 +146,7 @@ export async function withInstance<T>(
   const encryptionKey = randomBytes(ENCRYPTION_KEY_BYTES).toString("base64");
   const redact = redactorFor([
     encryptionKey,
-    ...(checked.token === null ? [] : [checked.token]),
+    ...secretValues(context.env),
     ...checked.connections.flatMap(({ secrets }) => secrets),
   ]);
   const redacting = { ...context, say: (line: string) => context.say(redact(line)) };
@@ -174,7 +183,7 @@ async function boot<T>(
       java: checked.java,
       jar: checked.jar,
       runDir,
-      env: jvmEnvironment(runDir, homedir(), context.env),
+      env: jvmEnvironment(runDir, homeOf(context.env), context.env),
       properties,
     });
     jvm = started;
@@ -236,7 +245,7 @@ function ensureRunning(jvm: Jvm, database: string): void {
 // `$JAVA_HOME/bin/java` first, as `actions/setup-java` and version managers set it, then `java` on
 // `PATH`, run once in the caller's environment to name the binary it is: the JVM's own environment
 // carries no `PATH`, in which a version manager's shim would not resolve.
-async function findJava(env: Environment): Promise<string> {
+async function findJava(cwd: string, env: Environment): Promise<string> {
   const home = env["JAVA_HOME"];
   const fromHome =
     home !== undefined && home !== "" && (await isExecutable(join(home, "bin", "java")))
@@ -246,7 +255,7 @@ async function findJava(env: Environment): Promise<string> {
   if (java === null) {
     throw new StageError("check", "no java: set JAVA_HOME or put java on PATH");
   }
-  const binary = await javaBinary(java, env);
+  const binary = await javaBinary(java, cwd, env);
   if (binary === null) {
     throw new StageError("check", `${java} does not run, or names no java.home`);
   }
@@ -258,7 +267,8 @@ async function sha256Of(jar: string): Promise<string> {
   try {
     await pipeline(createReadStream(jar), hash);
   } catch (error) {
-    if (isFileNotFoundError(error) || isErrno(error, "EISDIR") || isErrno(error, "EACCES")) {
+    const unreadable = ["EISDIR", "EACCES", "ENOTDIR"].some((code) => isErrno(error, code));
+    if (isFileNotFoundError(error) || unreadable) {
       throw new StageError("check", `cannot read a jar at ${jar}: ${errorMessage(error)}`, {
         cause: error,
       });
@@ -307,10 +317,16 @@ function loaded(content: Content, commit: string): string {
 // A run mode other than `prod` lets a staging token work, and opens `/api/testing` without
 // sign-in on loopback.
 function warnOnRunMode({ env, say }: InstanceContext): void {
-  const runMode = env["MB_RUN_MODE"];
+  const runMode = env[RUN_MODE_VARIABLE];
   if (runMode !== undefined && runMode !== "" && runMode !== PROD_RUN_MODE) {
-    say(`warning: MB_RUN_MODE=${runMode} opens /api/testing without sign-in on loopback`);
+    say(`warning: ${RUN_MODE_VARIABLE}=${runMode} opens /api/testing without sign-in on loopback`);
   }
+}
+
+// The caller's home, where the JVM looks for nothing but the person's own settings.
+function homeOf(env: Environment): string {
+  const home = env["HOME"];
+  return home === undefined || home === "" ? homedir() : home;
 }
 
 // A failed stage names Metabase's own reason, which is in its log, and the run folder's deletion
@@ -337,13 +353,16 @@ async function explained<T>(
         { cause: error },
       );
     }
-    throw new StageError(error.stage, `${error.message}\nMetabase's log ends:\n${tail}`, {
+    // Metabase's answer, quoted in the message, may echo a value it was given.
+    const message = redact(error.message);
+    throw new StageError(error.stage, `${message}\nMetabase's log ends:\n${tail}`, {
       cause: error,
     });
   }
 }
 
-async function exitWithin(jvm: Jvm, ms: number): Promise<ChildExit | null> {
+// How the JVM ended, once it has or `ms` has passed, or null while it still runs.
+export async function exitWithin(jvm: Jvm, ms: number): Promise<ChildExit | null> {
   if (jvm.exit() === null) {
     await Promise.race([jvm.exited, once(AbortSignal.timeout(ms), "abort")]);
   }
@@ -361,7 +380,7 @@ async function stop(jvm: Jvm | null, runDir: string, say: (line: string) => void
     await jvm.stop();
   }
   await rm(runDir, { recursive: true, force: true });
-  say(`stopped Metabase and deleted ${runDir}`);
+  say(jvm === null ? `deleted ${runDir}` : `stopped Metabase and deleted ${runDir}`);
 }
 
 // A logout of an absent profile changes nothing, and says nothing here.

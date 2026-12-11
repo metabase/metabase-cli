@@ -11,7 +11,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_BOOT_TIMEOUT_MS } from "./args";
 import { StageError } from "./stage";
 import { type FakeMbBehaviour, fakeMb, type MbCall, mbCalls } from "./testing/fake-mb";
-import { fakeMetabaseHome, left, startedJvm } from "./testing/fake-metabase";
+import {
+  fakeMetabaseHome,
+  HEALTHY,
+  left,
+  NOT_SET_UP,
+  PROPERTIES_ROUTE,
+  SETS_UP,
+  startedJvm,
+} from "./testing/fake-metabase";
 import { coalesced, isOlder, parseVersion, RELOAD, up, type Version } from "./up";
 
 const PROFILE = "wt-a";
@@ -21,7 +29,7 @@ const PID = 4242;
 const READY =
   /^ready: mb -p wt-a reaches (http:\/\/127\.0\.0\.1:\d+); pid 4242 reloads the content on SIGUSR1 and stops on SIGINT, SIGTERM or SIGHUP$/;
 const TOKEN = "license-canary";
-const HEALTHY =
+const HEALTHY_LINE =
   /^Metabase is healthy at (http:\/\/127\.0\.0\.1:\d+), and it is the one mb-env started$/;
 const CURRENT_MB: FakeMbBehaviour = {
   version: "0.5.26",
@@ -94,11 +102,10 @@ async function serve(name: string, mb: FakeMbBehaviour, act: Act): Promise<Serve
   const bin = join(scratch, `${name}-bin`);
   await mkdir(bin);
   const calls = await fakeMb(bin, mb);
-  const { home } = await fakeMetabaseHome(scratch, name, {
-    reportsOwnId: true,
-    setUpAlready: false,
-    diesOnSetup: false,
-    databaseRefusal: "",
+  const home = await fakeMetabaseHome(scratch, name, {
+    ...HEALTHY,
+    [PROPERTIES_ROUTE]: { status: 200, body: NOT_SET_UP },
+    ...SETS_UP,
   });
   const interrupt = new AbortController();
   const reloads = new EventTarget();
@@ -163,7 +170,9 @@ function stageError(outcome: number | Error): StageFailure {
 
 // The URL the healthy line names, which `up` hands its login.
 function urlOfHealthy(lines: readonly string[]): string {
-  const url = lines.map((line) => HEALTHY.exec(line)?.[1]).find((match) => match !== undefined);
+  const url = lines
+    .map((line) => HEALTHY_LINE.exec(line)?.[1])
+    .find((match) => match !== undefined);
   if (url === undefined) {
     throw new Error(`Metabase was never healthy:\n${lines.join("\n")}`);
   }

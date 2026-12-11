@@ -38,7 +38,8 @@ const NAME_SEPARATOR = "=";
 // likely a connection URL typed without its name.
 const NOT_IN_A_NAME = /[:/@?#%\\\p{Cc}]/u;
 const DURATION = /^([1-9][0-9]*)(s|m|h)$/;
-const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
+export const MS_PER_SECOND = 1_000;
+const UNIT_MS = { s: MS_PER_SECOND, m: 60 * MS_PER_SECOND, h: 3_600 * MS_PER_SECOND } as const;
 // Within what a Node timer can wait, which a longer wait would overrun at once.
 const MAX_BOOT_TIMEOUT_MS = 24 * UNIT_MS.h;
 // Starting with a letter or digit, it never reads as a flag where `mb` is given it.
@@ -155,7 +156,7 @@ export function parseInvocation(argv: readonly string[]): Invocation {
     throw usageError(`--save-profile is for ${UP} only; ${RUN} hands its Metabase to <command>`);
   }
   const [command, ...commandArgs] = split === -1 ? [] : argv.slice(split + 1);
-  if (command === undefined) {
+  if (command === undefined || command === "") {
     throw usageError(`missing ${COMMAND_SEPARATOR} <command> after the options`);
   }
   return { kind: "run", options: { ...metabaseOptionsOf(values), command, commandArgs } };
@@ -238,7 +239,7 @@ function required(value: string | undefined, flag: string): string {
 
 function sha256Of(text: string): string {
   if (!SHA256_HEX.test(text)) {
-    throw usageError(`--sha256 takes 64 hex digits, not "${text}"`);
+    throw usageError("--sha256 takes 64 hex digits");
   }
   return text.toLowerCase();
 }
@@ -261,7 +262,7 @@ function contentSourceOf(text: string): ContentSource {
   if (path !== "") {
     return { kind: "file", path };
   }
-  throw usageError(`--content takes git:<ref> or file:<path>, not "${text}"`);
+  throw usageError("--content takes git:<ref> or file:<path>");
 }
 
 function isDatabaseName(text: string): boolean {
@@ -302,11 +303,11 @@ function durationMs(text: string): number {
   const amount = match?.[1];
   const unit = match?.[2];
   if (amount === undefined || (unit !== "s" && unit !== "m" && unit !== "h")) {
-    throw usageError(`--boot-timeout takes a time such as 90s, 5m or 1h, not "${text}"`);
+    throw usageError("--boot-timeout takes a time such as 90s, 5m or 1h");
   }
   const ms = Number(amount) * UNIT_MS[unit];
   if (ms > MAX_BOOT_TIMEOUT_MS) {
-    throw usageError(`--boot-timeout is at most 24h, not "${text}"`);
+    throw usageError("--boot-timeout is at most 24h");
   }
   return ms;
 }

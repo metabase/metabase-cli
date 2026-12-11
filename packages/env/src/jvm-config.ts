@@ -1,11 +1,12 @@
 import { join } from "node:path";
 
-import type { Environment } from "./handoff";
+import { type Environment, RUN_MODE_VARIABLE, STORE_URL_VARIABLE } from "./handoff";
 
-// The branch of the run's own content repository that remote sync tracks.
+// The branch of the run's own content repository that remote sync tracks, and its direction.
 export const CONTENT_BRANCH = "mb-env";
+export const READ_ONLY = "read-only";
 
-const LOOPBACK = "127.0.0.1";
+export const LOOPBACK = "127.0.0.1";
 // The JVM binds a port of its own choosing and logs it, so no other process can take the port
 // between a check and the bind.
 const ANY_PORT = "0";
@@ -13,7 +14,7 @@ const DB_FILE = "metabase";
 
 // Where Metabase checks a license token. A staging token needs a run mode other than `prod`, and
 // an empty store URL breaks the check, so only a value that is set reaches the JVM.
-const FORWARDED = ["MB_RUN_MODE", "METASTORE_DEV_SERVER_URL"] as const;
+const FORWARDED = [RUN_MODE_VARIABLE, STORE_URL_VARIABLE] as const;
 
 // Metabase logs at WARN, which hides Jetty's line naming the port it bound. Laid over the bundled
 // configuration, this turns that one logger on.
@@ -50,7 +51,7 @@ export function jvmEnvironment(
   };
 }
 
-export interface JvmPropertiesInput {
+interface JvmPropertiesInput {
   token: string | null;
   // A random id the JVM reports as `analytics-uuid`, which proves the port is its own.
   instanceId: string;
@@ -70,7 +71,7 @@ export function jvmProperties(input: JvmPropertiesInput): Record<string, string>
       : {
           "mb.git.sync.url": input.contentRepo,
           "mb.git.sync.branch": CONTENT_BRANCH,
-          "mb.git.sync.type": "read-only",
+          "mb.git.sync.type": READ_ONLY,
           "mb.git.sync.auto.import": "false",
         };
   return {

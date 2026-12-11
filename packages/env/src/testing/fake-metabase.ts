@@ -10,18 +10,6 @@ export const STARTED_LINE = /Metabase is starting \(pid (\d+), run folder (.+)\)
 const GONE_WITHIN_MS = 10_000;
 const GONE_POLL_MS = 100;
 
-// How the fake Metabase answers. It appends each request it receives to `requests`.
-export interface FakeMetabase {
-  requests: string;
-  // Whether it reports the instance id mb-env gave the JVM, as the JVM mb-env started does.
-  reportsOwnId: boolean;
-  setUpAlready: boolean;
-  // Whether it exits when setup is called, as a JVM that dies during setup would.
-  diesOnSetup: boolean;
-  // What it answers a database create with, as Metabase does a connection it cannot open.
-  databaseRefusal: string;
-}
-
 // The JVM a run started, as its line names it.
 export interface StartedJvm {
   pid: number;
@@ -33,60 +21,77 @@ export interface Left {
   runFolderLeft: boolean;
 }
 
-export interface FakeHome {
-  home: string;
-  requests: string;
+// What a fake Metabase answers, by method and path: a status and a JSON body, or an exit, as a JVM
+// that dies answers. Its session properties report the instance id it got on stdin, as the JVM
+// mb-env started does, unless the body names another. It logs each request it gets to a file.
+interface FakeAnswer {
+  status: number;
+  body: unknown;
+  // How long the first answer waits, as a JVM busy booting may.
+  firstDelayMs?: number;
 }
+export type FakeRoutes = Readonly<Record<string, FakeAnswer | "exit">>;
 
-export const RecordedRequest = z.object({ method: z.string(), path: z.string(), body: z.string() });
-export type RecordedRequest = z.infer<typeof RecordedRequest>;
+export const HEALTHY: FakeRoutes = { "GET /api/health": { status: 200, body: { status: "ok" } } };
+export const PROPERTIES = {
+  version: { tag: "v1.66.0" },
+  "mcp-enabled?": false,
+  "ai-features-enabled?": false,
+};
+export const NOT_SET_UP = { ...PROPERTIES, "has-user-setup": false, "setup-token": "setup-token" };
+// Setup and the API key answered, as a Metabase with no user yet answers them.
+export const SETS_UP: FakeRoutes = {
+  "POST /api/setup": { status: 200, body: { id: "session-id" } },
+  "GET /api/permissions/group": {
+    status: 200,
+    body: [{ id: 2, name: "Administrators", magic_group_type: "admin", member_count: 1 }],
+  },
+  "POST /api/api-key": {
+    status: 200,
+    body: {
+      id: 1,
+      name: "mb-env",
+      masked_key: "mb_****",
+      group: { id: 2, name: "Administrators" },
+      created_at: "2026-12-10T00:00:00Z",
+      updated_at: "2026-12-10T00:00:00Z",
+      unmasked_key: "mb_fake",
+    },
+  },
+};
+export const PROPERTIES_ROUTE = "GET /api/session/properties";
+const RecordedRequest = z.object({ method: z.string(), path: z.string(), body: z.string() });
 
-// An HTTP server that logs Jetty's line naming its port, answers health, the session properties,
-// setup and the API key as Metabase does, and refuses every database.
-function fakeMetabase(config: FakeMetabase): string {
+function fakeMetabase(routes: FakeRoutes, requests: string): string {
   return `
 import { appendFileSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
-const config = ${JSON.stringify(config)};
+const routes = ${JSON.stringify(routes)};
 const options = readFileSync("/dev/stdin", "utf8");
 const instanceId = /-Dmb\\.analytics\\.uuid=([0-9a-f-]+)/.exec(options)?.[1] ?? null;
-const answer = (response, status, body) => {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(body));
-};
-const ROUTES = {
-  "/api/health": () => [200, { status: "ok" }],
-  "/api/session/properties": () => [200, {
-    version: { tag: "v1.66.0" },
-    "has-user-setup": config.setUpAlready,
-    "setup-token": config.setUpAlready ? null : "setup-token",
-    "analytics-uuid": config.reportsOwnId ? instanceId : "a-squatter",
-    "mcp-enabled?": false,
-    "ai-features-enabled?": false,
-  }],
-  "/api/setup": () => config.diesOnSetup ? process.exit(3) : [200, { id: "session" }],
-  "/api/permissions/group": () => [200, [
-    { id: 2, name: "Administrators", magic_group_type: "admin", member_count: 1 },
-  ]],
-  "/api/api-key": () => [200, {
-    id: 1, name: "mb-env", masked_key: "mb_****", unmasked_key: "mb_fake",
-    group: { id: 2, name: "Administrators" },
-    created_at: "2026-12-10T00:00:00Z", updated_at: "2026-12-10T00:00:00Z",
-  }],
-  "/api/database": () => [400, { message: config.databaseRefusal }],
-};
+const answered = new Set();
 const server = createServer((request, response) => {
-  let body = "";
-  request.on("data", (chunk) => { body += chunk; });
+  let sent = "";
+  request.on("data", (chunk) => { sent += chunk; });
   request.on("end", () => {
     const path = request.url.split("?")[0];
-    appendFileSync(config.requests, JSON.stringify({ method: request.method, path, body }) + "\\n");
-    const route = ROUTES[path];
-    if (route === undefined) {
-      return answer(response, 404, {});
+    appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ method: request.method, path, body: sent }) + "\\n");
+    const key = request.method + " " + path;
+    const route = routes[key];
+    if (route === "exit") {
+      process.exit(3);
     }
-    const [status, json] = route();
-    answer(response, status, json);
+    if (route === undefined) {
+      response.writeHead(404);
+      return response.end();
+    }
+    const body = key === ${JSON.stringify(PROPERTIES_ROUTE)} ? { "analytics-uuid": instanceId, ...route.body } : route.body;
+    const delay = answered.has(key) ? 0 : (route.firstDelayMs ?? 0);
+    answered.add(key);
+    setTimeout(() => {
+      response.writeHead(route.status, { "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    }, delay);
   });
 });
 server.listen(0, "127.0.0.1", () => {
@@ -108,25 +113,31 @@ export async function fakeJavaHome(scratch: string, name: string, script: string
   return home;
 }
 
-// A fake `java` running the fake Metabase, and the file its requests go to.
+function requestsOf(scratch: string, name: string): string {
+  return join(scratch, `${name}.requests`);
+}
+
+// A fake `java` in `scratch/name` running a fake Metabase that answers `routes`. Answers the home.
 export async function fakeMetabaseHome(
   scratch: string,
   name: string,
-  behaviour: Omit<FakeMetabase, "requests">,
-): Promise<FakeHome> {
-  const requests = join(scratch, `${name}.requests`);
+  routes: FakeRoutes,
+): Promise<string> {
   const script = join(scratch, `${name}.mjs`);
-  await writeFile(requests, "");
-  await writeFile(script, fakeMetabase({ ...behaviour, requests }));
-  return {
-    home: await fakeJavaHome(scratch, name, `exec "${process.execPath}" "${script}"`),
-    requests,
-  };
+  await writeFile(requestsOf(scratch, name), "");
+  await writeFile(script, fakeMetabase(routes, requestsOf(scratch, name)));
+  return fakeJavaHome(scratch, name, `exec "${process.execPath}" "${script}"`);
 }
 
-export async function recorded(requests: string): Promise<RecordedRequest[]> {
-  const lines = (await readFile(requests, "utf8")).split("\n").filter((line) => line !== "");
-  return lines.map((line) => parseJson(line, RecordedRequest));
+// Each request the fake Metabase `name` got, as `METHOD /path`, in order.
+export async function recorded(scratch: string, name: string): Promise<string[]> {
+  const lines = (await readFile(requestsOf(scratch, name), "utf8"))
+    .split("\n")
+    .filter((line) => line !== "");
+  return lines.map((line) => {
+    const { method, path } = parseJson(line, RecordedRequest);
+    return `${method} ${path}`;
+  });
 }
 
 export function startedJvm(lines: readonly string[]): StartedJvm {

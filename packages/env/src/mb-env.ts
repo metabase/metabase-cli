@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 import { errorMessage } from "@metabase/client";
 
-import { parseInvocation, USAGE } from "./args";
+import { MS_PER_SECOND, parseInvocation, USAGE } from "./args";
 import { run } from "./run";
 import { EXIT_CODES, exitCodeFor, StageError } from "./stage";
 import { RELOAD, up } from "./up";
 
 const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 const RELOAD_SIGNAL = "SIGUSR1";
-const MS_PER_SECOND = 1_000;
 
 // Listened for before anything else runs: with no listener, Node opens its inspector on SIGUSR1,
 // through which any local process could run code inside mb-env, which holds the license token and
@@ -27,16 +26,20 @@ function report(error: unknown): number {
   return exitCodeFor(error);
 }
 
-// The first interrupt stops `<command>` and Metabase cleanly. With the handler gone, a second one
-// ends mb-env at once, and the lifeline stops Metabase.
 async function interruptible(work: (signal: AbortSignal) => Promise<number>): Promise<number> {
   const started = performance.now();
   const interrupt = new AbortController();
+  // The first interrupt, of any kind, stops `<command>` and Metabase cleanly. With every handler
+  // gone, a second one ends mb-env at once, and the lifeline stops Metabase.
+  const onInterrupt = (signal: NodeJS.Signals): void => {
+    for (const name of INTERRUPTS) {
+      process.removeListener(name, onInterrupt);
+    }
+    say(`${signal} received, stopping`);
+    interrupt.abort();
+  };
   for (const signal of INTERRUPTS) {
-    process.once(signal, () => {
-      say(`${signal} received, stopping`);
-      interrupt.abort();
-    });
+    process.on(signal, onInterrupt);
   }
   let code: number;
   try {
