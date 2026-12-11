@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 
 import { errorMessage } from "@metabase/client";
 
-import { parseSecretRef, SECRET_REF_FORMS, type SecretRef } from "./secret-ref";
+import { parseSecretRef, type SecretRef } from "./secret-ref";
 import { StageError } from "./stage";
 
 export const USAGE = `Usage: mb-env run --jar <path> --sha256 <hex> [options] -- <command> [args...]
@@ -20,8 +20,9 @@ With --content, the license token is read from MB_PREMIUM_EMBEDDING_TOKEN.
   --content git:<ref>      One commit of the content repo in the working directory
   --content file:<path>    The directory as it is on disk, uncommitted edits included; without --content,
                            Metabase starts empty
-  --db <name>=<reference>  Connect a postgres database named <name>, whose connection URL is the secret
-                           ${SECRET_REF_FORMS} holds; never the URL itself. Repeatable
+  --db <name>=<reference>  Connect a postgres database named <name>. <reference> says where its connection
+                           URL is kept, never the URL itself: env:<VAR>, op://<vault>/<item>/<field> or
+                           keychain:<service>/<account>. Repeatable
   --boot-timeout <time>    How long Metabase may take to become healthy, as 90s, 5m or 1h (default 5m)
   --save-profile <name>    up only, and required: the mb profile to save, which must not exist yet. Up to
                            64 letters, digits, ".", "_" and "-", starting with a letter or digit
@@ -35,6 +36,9 @@ const SHA256_HEX = /^[0-9a-f]{64}$/i;
 const GIT_PREFIX = "git:";
 const FILE_PREFIX = "file:";
 const NAME_SEPARATOR = "=";
+// Characters a URL is built from and a database name does not need: a name holding one is most
+// likely a connection URL typed without its name.
+const NOT_IN_A_NAME = /[:/@?#%\\\p{Cc}]/u;
 const DURATION = /^([1-9][0-9]*)(s|m|h)$/;
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
 // Within what a Node timer can wait, which a longer wait would overrun at once.
@@ -214,24 +218,35 @@ function contentSourceOf(text: string): ContentSource {
   throw usageError(`--content takes git:<ref> or file:<path>, not "${text}"`);
 }
 
-// No message quotes a `--db` value whose reference it could not read: it may be the secret itself.
+function isDatabaseName(text: string): boolean {
+  return text !== "" && text === text.trim() && !NOT_IN_A_NAME.test(text);
+}
+
+// A `--db` value may be the secret itself, typed in place of its reference, so no refusal quotes any
+// part of one, its name included: each is named by its place among the `--db` flags.
 function databasesOf(flags: readonly string[]): DatabaseFlag[] {
-  const databases = flags.map((text) => {
+  const databases = flags.map((text, index) => {
+    const which = `--db ${String(index + 1)} of ${String(flags.length)}`;
     const split = text.indexOf(NAME_SEPARATOR);
-    const name = text.slice(0, split).trim();
-    if (split === -1 || name === "") {
-      throw usageError(`--db takes <name>=<reference>, a secret reference (${SECRET_REF_FORMS})`);
+    const name = text.slice(0, split);
+    if (split === -1 || !isDatabaseName(name)) {
+      throw usageError(
+        `${which} is not <name>=<reference>, with a name of no ':', '/', '@', '?', '#', '%' or '\\'`,
+      );
     }
     const ref = parseSecretRef(text.slice(split + 1));
     if (ref.kind === "refused") {
-      throw usageError(`--db ${name}: ${ref.reason}`);
+      throw usageError(`${which}: ${ref.reason}`);
     }
     return { name, ref };
   });
-  const names = databases.map(({ name }) => name);
-  const repeated = names.find((name, index) => names.indexOf(name) !== index);
-  if (repeated !== undefined) {
-    throw usageError(`--db names ${repeated} twice`);
+  const firstPlace = new Map<string, number>();
+  for (const [index, { name }] of databases.entries()) {
+    const first = firstPlace.get(name);
+    if (first !== undefined) {
+      throw usageError(`--db ${String(first + 1)} and ${String(index + 1)} name the same database`);
+    }
+    firstPlace.set(name, index);
   }
   return databases;
 }

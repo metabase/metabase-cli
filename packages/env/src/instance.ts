@@ -186,6 +186,7 @@ async function boot<T>(
     context.say(`Metabase is healthy at ${url}, and it is the one mb-env started`);
     const { admin, apiKey } = await explained(started, redact, context.signal, async () => {
       const done = await setUp(url, context.signal);
+      ensureRunning(started);
       await connectDatabases(done.admin, checked.connections, context.signal);
       for (const { input } of checked.connections) {
         context.say(`connected ${input.name}`);
@@ -214,6 +215,18 @@ async function boot<T>(
     for (const profile of profiles) {
       await logOut(profile, context);
     }
+  }
+}
+
+// A JVM that died after the port proof may have left its port to another listener, which must not
+// get a database's credentials.
+function ensureRunning(jvm: Jvm): void {
+  const exit = jvm.exit();
+  if (exit !== null) {
+    throw new StageError(
+      "metabase",
+      `Metabase ${describeExit(exit)} before its databases were connected`,
+    );
   }
 }
 

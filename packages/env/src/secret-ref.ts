@@ -5,14 +5,16 @@ import { StageError } from "./stage";
 const ENV_PREFIX = "env:";
 const OP_PREFIX = "op://";
 const KEYCHAIN_PREFIX = "keychain:";
+const SERVICE_SEPARATOR = "/";
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // `mb`'s own configuration; `mb-env` sets some of these for `<command>` itself.
 const MB_VARIABLE_PREFIX = "MB_";
-// vault/item/field, or vault/item/section/field.
-const OP_PATH = /^[^/]+\/[^/]+\/.+$/;
-const SERVICE_SEPARATOR = "/";
-export const SECRET_REF_FORMS =
-  "env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>";
+// vault/item/field or vault/item/section/field, in the characters 1Password allows in a reference
+// by name; any other name is referred to by its id, which fits too.
+const OP_PATH = /^[A-Za-z0-9._-][A-Za-z0-9._ -]*(?:\/[A-Za-z0-9._-][A-Za-z0-9._ -]*){2,3}$/;
+// service/account. No `:`, `@` or second `/`, so a connection URL never reads as one.
+const KEYCHAIN_PATH = /^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/;
+const SECRET_REF_FORMS = "env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>";
 
 interface EnvRef {
   kind: "env";
@@ -34,38 +36,42 @@ interface KeychainRef {
 // Where a secret lives. A reference is safe to print; the value it resolves to never is.
 export type SecretRef = EnvRef | OpRef | KeychainRef;
 
-// Why a `--db` reference was refused.
+// Why a `--db` reference was refused, in words that quote none of it.
 interface RefusedRef {
   kind: "refused";
   reason: string;
 }
 
-// The text of a reference with a known prefix may be quoted back; anything else may be a value and
-// never is.
+// A value typed where a reference belongs is a secret, so a refusal never quotes the text, not even
+// what follows a known prefix. Each form takes only characters a connection URL's secret parts do not
+// need, so a URL never reads as a reference.
 export function parseSecretRef(text: string): SecretRef | RefusedRef {
   if (text.startsWith(ENV_PREFIX)) {
     const variable = text.slice(ENV_PREFIX.length);
     if (!VARIABLE.test(variable)) {
-      return refused(`"${text}" names no environment variable`);
+      return refused("env: takes the name of an environment variable, as env:WAREHOUSE_URL");
     }
     if (variable.startsWith(MB_VARIABLE_PREFIX)) {
-      return refused(`"${text}" names one of mb's own variables; keep the secret in another`);
+      return refused("env: may not name one of mb's own MB_ variables");
     }
     return { kind: "env", variable };
   }
   if (text.startsWith(OP_PREFIX)) {
     if (!OP_PATH.test(text.slice(OP_PREFIX.length))) {
-      return refused(`"${text}" is not op://<vault>/<item>/<field>`);
+      return refused(
+        "op:// takes op://<vault>/<item>/<field>, each in letters, digits, spaces, '.', '_' and '-'",
+      );
     }
     return { kind: "op", reference: text };
   }
   if (text.startsWith(KEYCHAIN_PREFIX)) {
-    const path = text.slice(KEYCHAIN_PREFIX.length);
-    const split = path.indexOf(SERVICE_SEPARATOR);
-    const service = path.slice(0, split);
-    const account = path.slice(split + 1);
-    if (split === -1 || service === "" || account === "") {
-      return refused(`"${text}" is not keychain:<service>/<account>`);
+    const match = KEYCHAIN_PATH.exec(text.slice(KEYCHAIN_PREFIX.length));
+    const service = match?.[1];
+    const account = match?.[2];
+    if (service === undefined || account === undefined) {
+      return refused(
+        "keychain: takes keychain:<service>/<account>, each in letters, digits, '.', '_' and '-'",
+      );
     }
     return { kind: "keychain", service, account };
   }

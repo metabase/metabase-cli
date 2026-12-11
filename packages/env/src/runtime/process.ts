@@ -7,6 +7,7 @@ import type { Environment } from "../handoff";
 import type { ChildExit } from "../stage";
 
 const PATH_SEPARATOR = ":";
+const NUL = "\0";
 
 export function isErrno(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
@@ -48,15 +49,63 @@ interface Output {
   stderr: string;
 }
 
-// Runs a program to its end with its output captured, trimmed. A non-zero exit throws
-// `ProcessFailure` with its stderr.
+// execFile's default of 1 MiB is too little for `git ls-files` on a repository of many files.
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+
+// Runs a program to its end with its output captured as it came. A non-zero exit throws
+// `ProcessFailure` with its stderr. With null `input`, stdin stays an open pipe nothing writes to,
+// as the programs that take none have always had it.
+async function execute(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+  input: string | null,
+): Promise<Output> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      file,
+      args,
+      { cwd, env, encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES },
+      (error, stdout, stderr) => {
+        if (error === null) {
+          resolve({ stdout, stderr });
+          return;
+        }
+        const said = stderr.trim();
+        reject(new ProcessFailure(said === "" ? error.message.trim() : said));
+      },
+    );
+    if (input !== null) {
+      // A program that exits without reading its stdin closes the pipe; its exit says why.
+      child.stdin?.on("error", () => undefined);
+      child.stdin?.end(input);
+    }
+  });
+}
+
+// Runs a program to its end with its output captured, trimmed.
 export async function captureOutput(
   file: string,
   args: readonly string[],
   cwd: string,
   env: Environment,
 ): Promise<Output> {
-  return execute(file, args, cwd, env, null);
+  const { stdout, stderr } = await execute(file, args, cwd, env, null);
+  return { stdout: stdout.trim(), stderr: stderr.trim() };
+}
+
+// The stdout of a program whose output is a NUL-separated list, untrimmed: its first entry may begin
+// with a space.
+export async function captureList(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+): Promise<string[]> {
+  return (await execute(file, args, cwd, env, null)).stdout
+    .split(NUL)
+    .filter((entry) => entry !== "");
 }
 
 // `captureOutput`'s stdout.
@@ -78,33 +127,7 @@ export async function captureFed(
   env: Environment,
   input: string,
 ): Promise<string> {
-  return (await execute(file, args, cwd, env, input)).stdout;
-}
-
-// With null `input`, stdin stays an open pipe nothing writes to, as the programs that take none
-// have always had it.
-async function execute(
-  file: string,
-  args: readonly string[],
-  cwd: string,
-  env: Environment,
-  input: string | null,
-): Promise<Output> {
-  return new Promise((resolve, reject) => {
-    const child = execFile(file, args, { cwd, env, encoding: "utf8" }, (error, stdout, stderr) => {
-      if (error === null) {
-        resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
-        return;
-      }
-      const said = stderr.trim();
-      reject(new ProcessFailure(said === "" ? error.message.trim() : said));
-    });
-    if (input !== null) {
-      // A program that exits without reading its stdin closes the pipe; its exit says why.
-      child.stdin?.on("error", () => undefined);
-      child.stdin?.end(input);
-    }
-  });
+  return (await execute(file, args, cwd, env, input)).stdout.trim();
 }
 
 interface Command {

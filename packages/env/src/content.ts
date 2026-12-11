@@ -6,7 +6,7 @@ import { isFileNotFoundError } from "@metabase/client";
 import type { ContentSource } from "./args";
 import { type Environment, withoutToken } from "./handoff";
 import { CONTENT_BRANCH } from "./jvm-config";
-import { capture, ProcessFailure } from "./runtime/process";
+import { capture, captureList, ProcessFailure } from "./runtime/process";
 import { StageError } from "./stage";
 
 const GIT = "git";
@@ -15,6 +15,9 @@ const NUL = "\0";
 const SNAPSHOT_INDEX = "snapshot.index";
 const SNAPSHOT_PATHS = "snapshot.paths";
 const SNAPSHOT_MESSAGE = "mb-env snapshot";
+// How git, under the C locale, refuses a directory outside any repository.
+const NOT_A_REPOSITORY = "not a git repository";
+const INSIDE_WORK_TREE = "true";
 const SNAPSHOT_IDENTITY = {
   GIT_AUTHOR_NAME: "mb-env",
   GIT_AUTHOR_EMAIL: "mb-env@localhost",
@@ -197,26 +200,33 @@ async function snapshot(
   return commit;
 }
 
-// The files under `directory` its git work tree holds, relative to it, or null outside a work tree.
+// The files under `directory` its git work tree holds, relative to it, or null outside a repository.
+// Any other refusal from git, such as a repository it does not trust, fails the copy: a directory
+// read as plain would silently include what the repository ignores.
 async function workTreeFiles(directory: string, env: Environment): Promise<string[] | null> {
+  let inside: string;
   try {
-    await capture(GIT, ["rev-parse", "--is-inside-work-tree"], directory, env);
+    inside = await capture(GIT, ["rev-parse", "--is-inside-work-tree"], directory, {
+      ...env,
+      LC_ALL: "C",
+    });
   } catch (error) {
-    if (error instanceof ProcessFailure) {
+    if (error instanceof ProcessFailure && error.message.includes(NOT_A_REPOSITORY)) {
       return null;
     }
     throw error;
   }
-  const listed = await capture(
+  if (inside !== INSIDE_WORK_TREE) {
+    throw new StageError("check", `${directory} is inside a git directory, not a work tree`);
+  }
+  const listed = await captureList(
     GIT,
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
     directory,
     env,
   );
-  const deleted = new Set(
-    (await capture(GIT, ["ls-files", "-z", "--deleted"], directory, env)).split(NUL),
-  );
-  return [...new Set(listed.split(NUL))].filter((file) => file !== "" && !deleted.has(file));
+  const deleted = new Set(await captureList(GIT, ["ls-files", "-z", "--deleted"], directory, env));
+  return [...new Set(listed)].filter((file) => !deleted.has(file));
 }
 
 async function isDirectory(path: string): Promise<boolean> {

@@ -87,6 +87,8 @@ const ORDER_TOTALS = {
 };
 
 const ChildEnvironment = z.record(z.string(), z.string());
+// What a fake server logs of each request it gets, as the unit tests' fake Metabase does.
+const RecordedRequest = z.object({ method: z.string(), path: z.string(), body: z.string() });
 const ProbeReport = z.object({ putExit: z.number().nullable(), status: z.string() });
 
 // With the key mb-env hands over, points git-sync at another branch and reads the status back,
@@ -721,9 +723,7 @@ describe("mb-env run --db", () => {
     );
 
     expect(literal.exitCode).toBe(2);
-    expect(literal.stderr).toContain(
-      "mb-env: usage failed: --db Warehouse: not a secret reference (",
-    );
+    expect(literal.stderr).toContain("mb-env: usage failed: --db 1 of 1: not a secret reference (");
     expect([hasCanary(literal.stderr), literal.stderr.includes("Metabase is starting")]).toEqual([
       false,
       false,
@@ -753,7 +753,8 @@ const server = createServer((request, response) => {
   let body = "";
   request.on("data", (chunk) => { body += chunk; });
   request.on("end", () => {
-    appendFileSync(requests, JSON.stringify({ method: request.method, url: request.url, body }) + "\\n");
+    const path = request.url.split("?")[0];
+    appendFileSync(requests, JSON.stringify({ method: request.method, path, body }) + "\\n");
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify(request.url.startsWith("/api/health") ? { status: "ok" } : {
       version: { tag: "v1.66.0" }, "has-user-setup": false, "setup-token": "squatted",
@@ -797,10 +798,8 @@ describe("mb-env run against a port another listener answers", () => {
     );
     const sent = (await readFile(requests, "utf8")).split("\n").filter((line) => line !== "");
     const routes = sent.map((line) => {
-      const { method, url } = z
-        .object({ method: z.string(), url: z.string() })
-        .parse(JSON.parse(line));
-      return `${method} ${url}`;
+      const { method, path } = parseJson(line, RecordedRequest);
+      return `${method} ${path}`;
     });
     expect([...new Set(routes)]).toEqual(["GET /api/health", "GET /api/session/properties"]);
     expect([hasCanary(squatted.stderr), sent.some(hasCanary)]).toEqual([false, false]);

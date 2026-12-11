@@ -2,9 +2,10 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { resolveSecret, type SecretRef } from "./secret-ref";
+import { parseSecretRef, resolveSecret, type SecretRef } from "./secret-ref";
 import { StageError } from "./stage";
 
 const SECRET = "postgres://warehouse:canary-7f3k9q2x@127.0.0.1:5432/warehouse";
@@ -141,6 +142,59 @@ describe("resolveSecret", () => {
   it("fails the check stage for a keychain: reference on another platform", async () => {
     expect(await failure(KEYCHAIN_REF, "/usr/bin", "win32")).toBe(
       "keychain: references work on macOS and Linux, not win32",
+    );
+  });
+});
+
+describe("parseSecretRef", () => {
+  it("reads each form in its own charset", () => {
+    expect([
+      parseSecretRef("env:WAREHOUSE_URL"),
+      parseSecretRef("op://Engineering/warehouse dev/url"),
+      parseSecretRef("op://Engineering/warehouse/connection/url"),
+      parseSecretRef("keychain:metabase-warehouses/warehouse.dev"),
+    ]).toEqual([
+      { kind: "env", variable: "WAREHOUSE_URL" },
+      { kind: "op", reference: "op://Engineering/warehouse dev/url" },
+      { kind: "op", reference: "op://Engineering/warehouse/connection/url" },
+      { kind: "keychain", service: "metabase-warehouses", account: "warehouse.dev" },
+    ]);
+  });
+
+  const ENV_FORM = "env: takes the name of an environment variable, as env:WAREHOUSE_URL";
+  const OP_FORM =
+    "op:// takes op://<vault>/<item>/<field>, each in letters, digits, spaces, '.', '_' and '-'";
+  const KEYCHAIN_FORM =
+    "keychain: takes keychain:<service>/<account>, each in letters, digits, '.', '_' and '-'";
+
+  it.each([
+    ["env:postgres://u:canary@h/db", ENV_FORM],
+    ["op://u:canary@h/db/x", OP_FORM],
+    ["op://vault/item", OP_FORM],
+    ["keychain:postgres://u:canary@h/db", KEYCHAIN_FORM],
+    ["keychain:service/user@example.com", KEYCHAIN_FORM],
+    ["keychain:service/a/b", KEYCHAIN_FORM],
+    ["keychain:ser vice/account", KEYCHAIN_FORM],
+  ])("refuses %j, quoting none of it", (text, reason) => {
+    expect(parseSecretRef(text)).toEqual({ kind: "refused", reason });
+  });
+
+  it("never reads a connection URL behind a known prefix as a reference, nor quotes its password", () => {
+    const password = fc.string({
+      unit: fc.constantFrom(..."abcdefXYZ0189!$&*+-._~=:/@%?#"),
+      minLength: 8,
+      maxLength: 24,
+    });
+    fc.assert(
+      fc.property(
+        password,
+        fc.constantFrom("env:", "op://", "keychain:"),
+        fc.constantFrom("postgres://u:", "postgresql://", "postgres://"),
+        (secret, prefix, scheme) => {
+          const ref = parseSecretRef(`${prefix}${scheme}${secret}@h/db`);
+          return ref.kind === "refused" && !ref.reason.includes(secret);
+        },
+      ),
     );
   });
 });

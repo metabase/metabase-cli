@@ -79,15 +79,15 @@ jobs:
           POSTGRES_USER: mbenv
           POSTGRES_PASSWORD: mb-env-canary-5d1f0c7a9e3b
           POSTGRES_DB: mbenv
+        # A port of the runner's choosing, so jobs sharing a runner cannot collide.
         ports:
-          - 5432:5432
+          - 5432
         options: >-
           --health-cmd "pg_isready -U mbenv"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      MB_ENV_E2E_POSTGRES_URL: postgres://mbenv:mb-env-canary-5d1f0c7a9e3b@127.0.0.1:5432/mbenv
       MB_PREMIUM_EMBEDDING_TOKEN: ${{ secrets.MB_PREMIUM_EMBEDDING_TOKEN }}
       METASTORE_DEV_SERVER_URL: ${{ secrets.METASTORE_DEV_SERVER_URL }}
       # As in the e2e job's Metabase: `dev` so Metabase checks the token against the dev store.
@@ -126,3 +126,6 @@ jobs:
 
       - name: Run mb-env against the jar
         run: bunx vitest run --project env-e2e
+        # The `job` context, which names the service's host port, exists in a step, not in the job's env.
+        env:
+          MB_ENV_E2E_POSTGRES_URL: postgres://mbenv:mb-env-canary-5d1f0c7a9e3b@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/mbenv

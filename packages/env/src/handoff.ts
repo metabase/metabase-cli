@@ -60,13 +60,16 @@ export function runProfile(runId: string): string {
 
 // `<command>`'s environment: the caller's, pointed at the throwaway Metabase. With `MB_URL` and
 // `MB_API_KEY` both set, `mb` reads no stored profile, so even `mb -p prod` reaches the throwaway.
-export function childEnv(parent: Environment, handoff: Handoff): Environment {
-  const kept = Object.entries(parent).filter(
-    ([name]) =>
-      !REMOVED.has(name) &&
-      !name.startsWith(OP_SESSION_PREFIX) &&
-      !handoff.secretVariables.includes(name),
+function isSecretVariable(name: string, handoff: Handoff): boolean {
+  return (
+    REMOVED.has(name) ||
+    name.startsWith(OP_SESSION_PREFIX) ||
+    handoff.secretVariables.includes(name)
   );
+}
+
+export function childEnv(parent: Environment, handoff: Handoff): Environment {
+  const kept = Object.entries(parent).filter(([name]) => !isSecretVariable(name, handoff));
   return {
     ...Object.fromEntries(kept),
     MB_URL: handoff.url,
