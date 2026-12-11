@@ -25,7 +25,7 @@ Sketch two or three for this request in `BRIEF.md`, adapting these, then pick th
 - **Number, then picture.** Pairs of cards: one with the big number, the next with the chart or the clock that explains it. Wins when 3 or 4 strong facts each have a shape (hours, months, stores).
 - **The best of.** A card per winner (the top drink, the busiest store, the best month), its number on top and a short ranking of the runners-up under it. Wins when the story is about leaders.
 
-**Start from:** `StoryCards` of `Card` (`headline`, `figure`, `ground`); `Figure` with `value` for a number, or with a `StoryChart`, `HourClock` or `Ranking` inside; `Num` for a number in a sentence; `QueryPanel` inside a figure; `formatWindow(completeWindow(…))` for each period. The palette is the story grounds `src/tokens.ts` derives from the look. A story drops `AppShell`.
+**Start from:** `StoryCards` of `Card` (`headline`, `figure`, `ground`); `Figure` with `value` for a number, or with a `StoryChart`, `HourClock` or `Ranking` inside; `Num` for a number in a sentence; `QueryPanel` inside a figure; `formatWindow(completeWindow(…))` for each period. The palette is the story grounds `src/tokens.ts` derives from the look. A story has no top bar. Name in the System the story parts you use and each component of your own (a progress mark, the plate a figure sits on): the stories that read best draw their own, from one object of their subject.
 
 ## Aesthetic direction
 

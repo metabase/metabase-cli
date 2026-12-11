@@ -25,7 +25,7 @@ Sketch two or three for this request in `BRIEF.md`, adapting these, then pick th
 - **Figures in the margin.** The prose column with each figure beside its paragraph at desktop width, and inline on a phone. Wins when every chapter has a small chart the prose points at.
 - **Opening figure.** One wide chart under the title that the chapters then take apart, turn by turn. Wins when the story is one series (a year's revenue) and its turns.
 
-**Start from:** `LongRead` (`title`, `standfirst`) of `Chapter` (`label`, `headline`); `Num` for every number in a sentence; `Figure` with a `StoryChart` inside, or with `value`; `Ranking`; `formatWindow(completeWindow(…))`. A story drops `AppShell`.
+**Start from:** `LongRead` (`title`, `standfirst`) of `Chapter` (`label`, `headline`); `Num` for every number in a sentence; `Figure` with a `StoryChart` inside, or with `value`; `Ranking`; `formatWindow(completeWindow(…))`. A story has no top bar. Name in the System the story parts you use and each component of your own (a progress mark, the plate a figure sits on): the stories that read best draw their own, from one object of their subject.
 
 ## Aesthetic direction
 

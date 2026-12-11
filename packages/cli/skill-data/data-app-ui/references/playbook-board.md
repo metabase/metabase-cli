@@ -31,16 +31,16 @@ Lanes 8fr  | Pending      | Approved     | Shipped      | Delivered    |   Recor
 Phone      the lanes scroll sideways; a card opens its record and move in a drawer
 ```
 
-| Region    | Build it from                                                                                                                                                                                        | States                                                                                    |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Header    | `PageHeader` with `summarySentence` and a filter (`data-app-filters`).                                                                                                                               | Left out while loading.                                                                   |
-| Stage row | A `StatStrip` of one `Stat` per stage with its total count, toned where items are stuck; or a `funnel` or stacked `row` question of the counts by stage.                                             | A skeleton at its height.                                                                 |
-| Lanes     | The PRIMARY region: a `Board` of `Lane`s (`groupIntoLanes`), each with its total and `LaneCard`s showing name, context, age, a toned badge, and the move to the next stage as the card's `action`.   | Every stage shows, an empty one too: "Nothing shipped yet". A lane shows its first cards. |
-| Record    | Beside the board, the picked card's `RecordPane` as its document (`layout-blocks.md`), over an `ActionPanel` with a `Checklist` of what the next stage needs and the move; in a `Drawer` on a phone. | The first stuck card picked when the page opens.                                          |
+| Region    | Anatomy                                                                                                                                                                                                                    | States                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Header    | The title and one sentence from the data (`summarySentence`), and a filter (`data-app-filters`).                                                                                                                           | Left out while loading.                                                                   |
+| Stage row | One tile per stage with its total count, toned where items are stuck; or a `funnel` or stacked `row` question of the counts by stage.                                                                                      | A skeleton at its height.                                                                 |
+| Lanes     | The PRIMARY region: one lane per stage in the order work moves, each a tinted column of the same width with its total; in it, cards with the name, its context, its age, a toned chip, and the move on as a framed button. | Every stage shows, an empty one too: "Nothing shipped yet". A lane shows its first cards. |
+| Record    | Beside the board, the picked card's record as its document (`layout-blocks.md`), over a decision pane with a checklist of what the next stage needs and the move; over the board on a phone.                               | The first stuck card picked when the page opens.                                          |
 
 **Variations that keep the signature**, for `BRIEF.md`: lanes by day (start dates, due dates) when work is planned by date; swimlanes, the lanes repeated per owner or store, when the question is who is stuck; a chart of items by stage over time under the board when the request asks whether work is moving.
 
-**Start from:** `StatStrip` of `Stat`, one with a small chart inside (`chart`); `PageHeader`; `groupIntoLanes`, `Board`, `Lane`, `LaneCard`; `RecordPane` with `Receipt` or `Sparkline`; `ActionPanel` with `Checklist`; `Drawer` on a phone; `useAction` (`data-app-actions`); `Pill` with `toneFor`, `Avatar`, `Swatch`; `QueryPanel`.
+**Components to name in the System:** the stage tile, the lane (with its count and its empty state), the card (default, picked, stuck; its move), the record, marked `(record)`, and the decision pane. Group the rows into lanes in the order work moves, empty ones too, and the statuses you didn't name after them. `QueryPanel` around each query; `useAction` (`data-app-actions`) behind each move.
 
 ## Aesthetic direction
 
@@ -48,9 +48,9 @@ An internal tool, orderly and spatial: the neutral look (`visual-design.md`, sec
 
 ## Signature
 
-Lanes in the order work moves, under the stage counts, beside the picked card's record and its move. `npm run check:design` fails a board without a `Board` or `Lane`, without a record, or without an action it runs; charts are optional. Also check:
+Lanes in the order work moves, under the stage counts, beside the picked card's record and its move. `npm run check:design` fails a board without the System's `(record)` component on its page, or without an action it runs; charts are optional. Also check:
 
 - Lanes in the order work moves, every stage shown; a lane's count is its total, even when it shows fewer cards.
 - Moving an item runs an action (`data-app-actions`); nothing changes only in local state.
-- Each card that can move carries its move as its `action`, a quiet `Button` named for the card ("Mark next step: Leeds"). A board whose only action sits in a closed `Drawer` shows none on the page.
+- Each card that can move carries its move, a framed neutral button named for the card ("Mark next step: Leeds"), apart from the button that opens it. A board whose only action sits in a closed drawer shows none on the page.
 - At 390px the lanes scroll sideways inside the board, never the page.
