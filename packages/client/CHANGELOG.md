@@ -4,7 +4,8 @@ Notable changes to `@metabase/client`.
 
 ## 0.14.0
 
-- `NetworkError` carries a `kind`, a `NetworkErrorKind` exported from `@metabase/client` and `@metabase/client/errors`: `tls` for a connection the client refused to trust or could not negotiate, `unreachable` for every other transport failure. The error's message is unchanged.
+- `NetworkError` carries a `kind`, a `NetworkErrorKind` exported from `@metabase/client` and `@metabase/client/errors`: `tls` for a connection the client refused to trust or could not negotiate, `unreachable` for every other transport failure.
+- A `NetworkError` whose code names a certificate (any code containing `CERT`, such as `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` for a private CA that sends no intermediate) or starts with `ERR_TLS_` or `ERR_SSL_` is a TLS failure: its `kind` is `tls`, and its message is the TLS one, which says the certificate could not be verified or `https://` was used against a plain-HTTP server, where it was `Could not reach Metabase: <cause> (<code>)`.
 - Breaking: the `NetworkError` constructor takes `kind` as its second argument, `new NetworkError(message, kind, developerDetail)`, so code that constructs one, such as a test double, passes it.
 - `openDownload(url, { signal })`, on the barrel, opens a GET of a file served outside any Metabase API, such as a release jar, and answers its body as a stream. A server that does not answer is a `NetworkError`; one that answers other than 2xx is an `HttpError` worded as a download's answer.
 - `database.create` adds a database connection from `DatabaseCreateInput` (`{name, engine, details}`), on the barrel. The server tests the connection before it saves one.

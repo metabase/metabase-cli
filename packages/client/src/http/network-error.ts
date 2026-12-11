@@ -27,14 +27,12 @@ const CONNECTION_CLOSED_CODES: ReadonlySet<string> = new Set([
   "EPIPE",
 ]);
 
-const TLS_ERROR_CODES: ReadonlySet<string> = new Set([
-  "EPROTO",
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "SELF_SIGNED_CERT_IN_CHAIN",
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "CERT_HAS_EXPIRED",
-  "ERR_TLS_CERT_ALTNAME_INVALID",
-]);
+// Certificate failures come from OpenSSL under many names (an untrusted issuer, an expired or
+// revoked certificate, a private CA's missing intermediate), so they are matched by pattern; these
+// are the TLS failures no pattern names.
+const TLS_ERROR_CODES: ReadonlySet<string> = new Set(["EPROTO", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"]);
+const TLS_CODE_MARKER = "CERT";
+const TLS_CODE_PREFIXES: readonly string[] = ["ERR_TLS_", "ERR_SSL_"];
 
 // Map a fetch transport failure (DNS, refused, reset, TLS) to a NetworkError with a host-aware
 // hint. Shared by the typed client and the OAuth protocol boundary so both surface the same
@@ -43,12 +41,20 @@ export function buildNetworkError(error: unknown, method: string, url: string): 
   const fallback = errorMessage(error);
   const code = failureCode(error);
   const target = networkTarget(url);
-  const kind: NetworkErrorKind = code !== null && TLS_ERROR_CODES.has(code) ? "tls" : "unreachable";
+  const kind: NetworkErrorKind = code !== null && isTlsCode(code) ? "tls" : "unreachable";
   return new NetworkError(networkMessage(code, kind, target, fallback), kind, {
     method,
     url,
     cause: code ?? fallback,
   });
+}
+
+function isTlsCode(code: string): boolean {
+  return (
+    TLS_ERROR_CODES.has(code) ||
+    code.includes(TLS_CODE_MARKER) ||
+    TLS_CODE_PREFIXES.some((prefix) => code.startsWith(prefix))
+  );
 }
 
 export function isConnectionClosed(error: unknown): boolean {
