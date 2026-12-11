@@ -12,12 +12,13 @@ export async function persistWithWarning(persist: PersistCredential): Promise<vo
   const location = await persist();
   if (location.backend === "file") {
     warn(keyringFallbackWarning(location));
+    // A pending downgrade notice reads the same as the warning just printed, so the command shell
+    // would only repeat it. Without a file fallback here, the notice comes from an earlier write
+    // (a refreshed source profile's tokens) and must still reach the user.
+    consumeKeyringDowngradeWarning();
   }
   const residual = consumeKeychainResidualWarning();
   if (residual !== null) {
     warn(residual);
   }
-  // The location warning above already covers an at-login plaintext fallback; discard the pending
-  // downgrade notice so the command shell doesn't print the same thing a second time.
-  consumeKeyringDowngradeWarning();
 }
