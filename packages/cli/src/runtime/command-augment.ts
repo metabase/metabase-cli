@@ -3,6 +3,8 @@ import type { ZodType } from "zod";
 import type { FeatureName } from "@metabase/client/version/features";
 import type { MethodKey } from "@metabase/client/version/requirements";
 
+import type { TaskGroupKey } from "./task-groups";
+
 export interface SkillPointer {
   skill: string;
   purpose: string;
@@ -48,12 +50,6 @@ interface DocumentsContract {
 
 export type SchemaContract = ZodContract | DocumentsContract;
 
-// A heading the help page lists subcommands under, naming them by their registry keys.
-export interface CommandGroup {
-  title: string;
-  commands: readonly string[];
-}
-
 export interface MetabaseAugment {
   examples: readonly string[];
   details: string | null;
@@ -61,7 +57,8 @@ export interface MetabaseAugment {
   // person. Help, read mostly by agents, prints `details` alone.
   docs: string | null;
   skills: readonly SkillPointer[];
-  commandGroups: readonly CommandGroup[];
+  // The task group of each subcommand, by registry key; `null` when the subcommands are not grouped.
+  subCommandGroups: Readonly<Record<string, TaskGroupKey>> | null;
   input: SchemaContract | null;
   outputSchema: ZodType | null;
   requires: CommandRequirements | null;

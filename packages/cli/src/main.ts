@@ -4,6 +4,7 @@ import type { CommandDef } from "citty";
 import packageJson from "../package.json" with { type: "json" };
 
 import { setMetabaseAugment } from "./runtime/command-augment";
+import type { TaskGroupKey } from "./runtime/task-groups";
 
 const SUB_COMMANDS = {
   auth: () => import("./commands/auth").then((mod) => mod.default),
@@ -55,62 +56,54 @@ const SUB_COMMANDS = {
 
 type CommandName = keyof typeof SUB_COMMANDS;
 
-interface RootCommandGroup {
-  title: string;
-  commands: readonly CommandName[];
-}
-
-const COMMAND_GROUPS: readonly RootCommandGroup[] = [
-  { title: "Getting started", commands: ["auth", "setup", "skills"] },
-  {
-    title: "Content",
-    commands: [
-      "search",
-      "query",
-      "card",
-      "dashboard",
-      "document",
-      "collection",
-      "snippet",
-      "timeline",
-      "timeline-event",
-      "alert",
-      "subscription",
-    ],
-  },
-  { title: "Data apps", commands: ["data-app", "data-action"] },
-  {
-    title: "Data model",
-    commands: [
-      "db",
-      "table",
-      "field",
-      "segment",
-      "measure",
-      "glossary",
-      "library",
-      "dependency",
-      "upload",
-    ],
-  },
-  {
-    title: "Transforms",
-    commands: [
-      "transform",
-      "transform-job",
-      "transform-tag",
-      "test",
-      "test-suite",
-      "transform-index",
-    ],
-  },
-  { title: "Sync and CI", commands: ["git-sync", "worktree", "ci", "lint"] },
-  {
-    title: "Admin",
-    commands: ["setting", "group", "api-key", "workspace", "content-translation"],
-  },
-  { title: "Utilities", commands: ["schema", "eid", "uuid", "nano-id", "upgrade"] },
-];
+// The root help lists a group's commands in this literal's key order.
+const COMMAND_TASK_GROUPS: Record<CommandName, TaskGroupKey> = {
+  auth: "connect",
+  setup: "connect",
+  upgrade: "connect",
+  search: "explore",
+  query: "explore",
+  dependency: "explore",
+  db: "data-model",
+  table: "data-model",
+  field: "data-model",
+  upload: "data-model",
+  library: "data-model",
+  segment: "data-model",
+  measure: "data-model",
+  glossary: "data-model",
+  card: "content",
+  dashboard: "content",
+  document: "content",
+  collection: "content",
+  snippet: "content",
+  timeline: "content",
+  "timeline-event": "content",
+  alert: "delivery",
+  subscription: "delivery",
+  "data-app": "delivery",
+  "data-action": "delivery",
+  transform: "transforms",
+  "transform-job": "transforms",
+  "transform-tag": "transforms",
+  test: "transforms",
+  "test-suite": "transforms",
+  "transform-index": "transforms",
+  "git-sync": "version-control",
+  worktree: "version-control",
+  workspace: "version-control",
+  ci: "version-control",
+  lint: "version-control",
+  group: "admin",
+  "api-key": "admin",
+  setting: "admin",
+  "content-translation": "admin",
+  skills: "agent-helpers",
+  schema: "agent-helpers",
+  eid: "agent-helpers",
+  uuid: "agent-helpers",
+  "nano-id": "agent-helpers",
+};
 
 const main: CommandDef = defineCommand({
   meta: {
@@ -133,7 +126,7 @@ setMetabaseAugment(main, {
       purpose: "guided end-to-end: raw data → clean tables → metrics → answers → dashboards",
     },
   ],
-  commandGroups: COMMAND_GROUPS,
+  subCommandGroups: COMMAND_TASK_GROUPS,
   input: null,
   outputSchema: null,
   requires: null,

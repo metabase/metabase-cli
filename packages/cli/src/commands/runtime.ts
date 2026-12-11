@@ -195,7 +195,7 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
     details: def.details ? def.details : null,
     docs: def.docs ?? null,
     skills: def.skills ?? [],
-    commandGroups: [],
+    subCommandGroups: null,
     input: inputContract(def),
     outputSchema: def.outputSchema ?? null,
     requires: requirements,

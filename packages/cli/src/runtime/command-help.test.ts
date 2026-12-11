@@ -11,7 +11,7 @@ import { defineMetabaseCommand } from "../commands/runtime";
 import { loadAllSkills } from "../core/skills";
 import main from "../main";
 import { resolveCitty } from "./citty";
-import { getMetabaseAugment } from "./command-augment";
+import { getMetabaseAugment, setMetabaseAugment } from "./command-augment";
 import { buildHelpEntry, buildHelpIndex, CLI_NAME, resolveCommandPath } from "./command-help";
 import type { CommandHelpEntry, CommandHelpIndex } from "./command-help";
 
@@ -130,6 +130,49 @@ describe("buildHelpIndex", () => {
     const index = await buildHelpIndex(group, ["group"]);
 
     expect(Object.keys(index)).toEqual(["description", "details", "skills", "commands"]);
+  });
+
+  it("gives each entry the task group its ancestor declares for the branch it sits in", async () => {
+    const leaf = (description: string): CommandDef =>
+      defineCommand({ meta: { description }, run() {} });
+    const grouped = defineCommand({
+      meta: { name: "grouped" },
+      subCommands: {
+        leaf: leaf("a grouped leaf"),
+        nest: defineCommand({ meta: { name: "nest" }, subCommands: { deep: leaf("a deep leaf") } }),
+      },
+    });
+    const ungrouped = defineCommand({
+      meta: { name: "ungrouped" },
+      subCommands: { leaf: leaf("an ungrouped leaf") },
+    });
+    const root = defineCommand({
+      meta: { name: "root", description: "root" },
+      subCommands: { grouped, tool: leaf("a tool"), ungrouped },
+    });
+    setMetabaseAugment(root, {
+      examples: [],
+      details: null,
+      docs: null,
+      skills: [],
+      subCommandGroups: { grouped: "content", tool: "agent-helpers" },
+      input: null,
+      outputSchema: null,
+      requires: null,
+    });
+
+    const index = await buildHelpIndex(root, []);
+
+    expect(index).toStrictEqual({
+      description: "root",
+      skills: [],
+      commands: [
+        { command: "grouped leaf", description: "a grouped leaf", group: "content" },
+        { command: "grouped nest deep", description: "a deep leaf", group: "content" },
+        { command: "tool", description: "a tool", group: "agent-helpers" },
+        { command: "ungrouped leaf", description: "an ungrouped leaf" },
+      ],
+    });
   });
 });
 
@@ -602,6 +645,12 @@ describe("command tree contract", () => {
   it("indexes every leaf command", async () => {
     const index = await buildHelpIndex(main, []);
     expect(index.commands.map((entry) => entry.command)).toEqual(ALL_COMMANDS);
+  });
+
+  it("gives every command the root indexes a task group", async () => {
+    const index = await buildHelpIndex(main, []);
+    const ungrouped = index.commands.filter((entry) => entry.group === undefined);
+    expect(ungrouped).toEqual([]);
   });
 
   it("every leaf declares a description", async () => {
