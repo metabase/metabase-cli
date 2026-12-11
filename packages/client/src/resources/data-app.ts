@@ -5,6 +5,8 @@ import {
   type DataAppGenerateActionsInput,
   type DataAppGenerateQueriesInput,
   DataAppGeneratedFiles,
+  DataAppGroup,
+  DataAppGroupWarning,
   DataApp,
   type DataAppUpdateInput,
 } from "../domain/data-app";
@@ -91,6 +93,30 @@ export function dataAppResource(transport: Transport) {
     });
   }
 
+  /** List the groups other than Administrators that can read a data app's collection. Admins only. */
+  async function groups(
+    slug: string,
+    options: RequestOptions = {},
+  ): Promise<ListResult<DataAppGroup>> {
+    const data = await transport.requestParsed(z.array(DataAppGroup), `${appPath(slug)}/groups`, {
+      ...options,
+    });
+    return { data, total: null };
+  }
+
+  /** For each group that can read a data app's collection, the tables the app reads that the group cannot view. Admins only. */
+  async function groupPermissionWarnings(
+    slug: string,
+    options: RequestOptions = {},
+  ): Promise<ListResult<DataAppGroupWarning>> {
+    const data = await transport.requestParsed(
+      z.array(DataAppGroupWarning),
+      `${appPath(slug)}/group-permission-warnings`,
+      { ...options },
+    );
+    return { data, total: null };
+  }
+
   return {
     list: explain("list", list),
     get: explain("get", get),
@@ -99,5 +125,7 @@ export function dataAppResource(transport: Transport) {
     generateSchema: explain("generateSchema", generateSchema),
     generateQueries: explain("generateQueries", generateQueries),
     generateActions: explain("generateActions", generateActions),
+    groups: explain("groups", groups),
+    groupPermissionWarnings: explain("groupPermissionWarnings", groupPermissionWarnings),
   };
 }
