@@ -98,7 +98,7 @@ interface QueryPanelProps<T> {
   onRetry?: () => void;
   // The content's height, kept while it loads, fails or comes back empty.
   height: number;
-  // Which kind of empty: "No orders this week", "No stores match these filters".
+  // Which kind of empty: "No orders this week", "No accounts match these filters".
   emptyTitle: string;
   emptyNote?: ReactNode;
   children: ReactNode | ((data: T) => ReactNode);

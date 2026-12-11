@@ -37,7 +37,7 @@ export function changeTone(change: NumberValue, higherIsBetter = true): Tone {
   return change > 0 === higherIsBetter ? "positive" : "negative";
 }
 
-// The same name always gets the same hue, so a store or a customer keeps its color on every page.
+// The same name always gets the same hue, so an account or a customer keeps its color on every page.
 export function identityColor(name: string): string {
   const key = name.trim().toLowerCase();
   const hash = [...key].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 1000003, 7);

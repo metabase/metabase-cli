@@ -147,7 +147,7 @@ export function formatHour(hour: NumberValue): string {
   return `${clock} ${hour < HOURS_PER_HALF_DAY ? "am" : "pm"}`;
 }
 
-// "net_amount", "netAmount" and "NET_AMOUNT" are "Net amount"; "store_id" is "Store ID".
+// "net_amount", "netAmount" and "NET_AMOUNT" are "Net amount"; "account_id" is "Account ID".
 export function humanize(columnName: string): string {
   const sentence = columnName
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -159,13 +159,13 @@ export function humanize(columnName: string): string {
 }
 
 interface EntityFallback {
-  // What the entity is, such as "Store", for a row whose name field is empty.
+  // What the entity is, such as "Account", for a row whose name field is empty.
   noun: string;
   id: string | number | null | undefined;
 }
 
 // An entity's label: its name field from the query, and only when that is empty, the noun and id
-// ("Store 154"). Join the name in the query rather than showing an id.
+// ("Account 154"). Join the name in the query rather than showing an id.
 export function displayName(name: string | null | undefined, { noun, id }: EntityFallback): string {
   const trimmed = name?.trim();
   if (trimmed) {

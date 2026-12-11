@@ -56,8 +56,8 @@ These bind every app and story, even when nothing else in this skill is read. It
 
 - Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semanticType` in `src/metabase.schema.ts`, or the user, says so.
-- Every panel has a loading state, its error, and an empty state for no rows — never an empty slot or a stale value. Wrap each query's region in `QueryPanel` from `src/ui.tsx`, which renders all three; its `emptyTitle` says which kind of empty ("No orders this week", "No stores match these filters").
-- Label with names joined in the query, not ids (`displayName` in `src/format.ts` falls back to "Store 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists (floor 9).
+- Every panel has a loading state, its error, and an empty state for no rows — never an empty slot or a stale value. Wrap each query's region in `QueryPanel` from `src/ui.tsx`, which renders all three; its `emptyTitle` says which kind of empty ("No orders this week", "No accounts match these filters").
+- Label with names joined in the query, not ids (`displayName` in `src/format.ts` falls back to "Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists (floor 9).
 
 ## Visual design
 
@@ -148,7 +148,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; Metabase otherwise colors a series by a hash of its column's name, a different hue on each chart.
 - `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it. Metabase's own read "Ordered At: Day" and "Sum of Net Revenue".
 - `dates: true` on a time axis shortens month and day names, so more ticks fit.
-- A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. Values whose names imply a hue take it: `series: { matcha: "green", taro: "purple" }`. Every other value keeps the look's chart colors, statuses included: green, amber and red mark a chip or a dot, never a chart's series, and the legend names which value is which.
+- A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. Values whose names imply a hue take it: `series: { lime: "green", grape: "purple" }`. Every other value keeps the look's chart colors, statuses included: green, amber and red mark a chip or a dot, never a chart's series, and the legend names which value is which.
 - Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
 - A chart by hour of day breaks out by the `hour-of-day` extraction, never the `hour` bucket, and adds `"graph.x_axis.scale": "ordinal"` and `column_settings: { '["name","<column>"]': { time_style: "h A" } }`: one labelled bar per hour, "10 AM". An `hour` bucket draws a time axis that labels a bar or two with a full timestamp.
 - A money measure takes `currency: "USD"`.

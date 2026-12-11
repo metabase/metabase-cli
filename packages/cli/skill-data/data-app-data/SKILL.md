@@ -113,7 +113,7 @@ Also:
   ```
 
 - A list shows what fits a screen: sort it by what matters, `limit` it (10 to 25 rows) or page it, and say how many the rest are. Never list every row of a table.
-- Rows show an entity's name (a store's name and city), never its raw id (`store_154`): join or look up the name.
+- Rows show an entity's name (an office's name and city), never its raw id (`office_154`): join or look up the name.
 - A question filtered at runtime has no `limit` of its own: it would apply before the filters. Put the limit in the hook. A question nothing filters, such as "the 20 latest reviews", keeps its sort and limit.
 - To drop a question, delete its export.
 

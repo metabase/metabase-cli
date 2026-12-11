@@ -21,9 +21,9 @@ type TableColumnSettings = NonNullable<
 // series follows the look's accent.
 const ACCENT_SERIES = "accent0";
 
-// Each value's color by the hue its own name implies (`"green"` for matcha), for a breakout's
+// Each value's color by the hue its own name implies (`"green"` for lime), for a breakout's
 // `series_settings` or a pie's `"pie.colors"`:
-// `{ ...pieLook, "pie.colors": seriesColors({ "fruit tea": "red", matcha: "green" }) }`.
+// `{ ...pieLook, "pie.colors": seriesColors({ cherry: "red", lime: "green" }) }`.
 // A state never fills a series: values that mean good, bad or waiting (approved, pending,
 // rejected) keep the look's own series, and their name in the legend says which is which.
 export function seriesColors(series: Readonly<Record<string, HueName>>): Record<string, string> {
@@ -52,8 +52,8 @@ interface ChartLook {
   // An x axis of dates: shortens month and day names, so more ticks fit.
   dates?: boolean;
   // A chart broken out by a category draws one series per value, named by the value itself
-  // ("matcha", "taro"), which `measure` doesn't reach. A value whose name implies a hue takes it,
-  // `{ matcha: "green", taro: "purple" }`; every other value keeps the look's own series.
+  // ("lime", "grape"), which `measure` doesn't reach. A value whose name implies a hue takes it,
+  // `{ lime: "green", grape: "purple" }`; every other value keeps the look's own series.
   series?: Readonly<Record<string, HueName>>;
   // A measure on a fixed scale draws the whole scale: `[1, 5]` for stars, `[0, 100]` for a score.
   // A tenth of a star then reads as the small wobble it is.
@@ -142,7 +142,7 @@ export function chartSettings({
 
 interface ScatterLook {
   // The result columns on each axis: two measures of the same entity, such as `orders` and
-  // `avg_order` per store, each an aggregation's `name`.
+  // `avg_order` per account, each an aggregation's `name`.
   x: string;
   y: string;
   // Each axis's title in words. A scatter ignores column titles on its axes, so without these they
@@ -178,10 +178,10 @@ export function scatterSettings({ x, y, xTitle, yTitle, size }: ScatterLook): Sc
 }
 
 interface BoxplotLook {
-  // The result column whose spread the boxes draw, such as `revenue` per store.
+  // The result column whose spread the boxes draw, such as `revenue` per account.
   measure: string;
   // Each axis's title in words, or "" where the panel's title already says it. Metabase's own read
-  // "Store → City" and "Sum of Net Amount".
+  // "Account → Region" and "Sum of Net Amount".
   xTitle: string;
   yTitle: string;
 }
@@ -197,12 +197,12 @@ interface BoxplotLookKeys {
 
 // The settings a box plot takes, one box per group in the look's accent with only its outliers
 // drawn as dots: `visualizationSettings: boxplotSettings({ measure: "revenue", xTitle: "",
-// yTitle: "Store revenue" })`.
+// yTitle: "Account revenue" })`.
 export function boxplotSettings({ measure, xTitle, yTitle }: BoxplotLook): BoxplotSettings {
   const look: BoxplotLookKeys = {
     "graph.x_axis.title_text": xTitle,
     "graph.y_axis.title_text": yTitle,
-    // Its axis fits the spread: from 0, stores a few percent apart draw as flat lines.
+    // Its axis fits the spread: from 0, accounts a few percent apart draw as flat lines.
     "graph.y_axis.unpin_from_zero": true,
     series_settings: { [measure]: { color: tokens.accent, color_name: ACCENT_SERIES } },
   };

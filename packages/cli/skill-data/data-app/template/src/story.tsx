@@ -208,7 +208,7 @@ interface CardPlace {
 const CardContext = createContext<CardPlace>({ index: 0, count: 1, current: 0 });
 
 interface StoryCardsProps {
-  // The story's name: "Your 2025 in boba".
+  // The story's name: "Your 2025 in bookings".
   title: string;
   // One `Card` per claim, in the order that builds the story.
   children: ReactNode;
@@ -538,9 +538,9 @@ function useStorySections(rootRef: RefObject<HTMLElement | null>): StorySections
 }
 
 interface ChapterProps {
-  // Its short name in the contents rail: "Rocky worlds", "The stores".
+  // Its short name in the contents rail: "Rocky worlds", "The hotels".
   label: string;
-  // The claim with its number, never a topic label: "Matcha outsold taro in every store".
+  // The claim with its number, never a topic label: "Annual plans outsold monthly in every region".
   headline: ReactNode;
   // Prose with live numbers in `Num`, and one `Figure` per claim.
   children: ReactNode;
@@ -583,7 +583,7 @@ function ProgressBar({ progress }: ProgressBarProps) {
 }
 
 interface LongReadProps {
-  // The story's name, as a claim or a title: "A year of boba, measured".
+  // The story's name, as a claim or a title: "A year of bookings, measured".
   title: string;
   // One or two sentences under the title, written from the data.
   standfirst?: ReactNode;
@@ -732,12 +732,12 @@ interface RankItem {
   name: string;
   // Its number, formatted through src/format.ts.
   value: string;
-  // A second line, such as the store or the category.
+  // A second line, such as the hotel or the category.
   detail?: string;
 }
 
 interface RankingProps {
-  // What is ranked, for screen readers: "Top drinks by cups sold".
+  // What is ranked, for screen readers: "Top room types by nights booked".
   label: string;
   // Sorted by the query, the first one first.
   items: RankItem[];

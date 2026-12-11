@@ -2,11 +2,11 @@
 
 ## The job
 
-An internal app for items moving through stages, shown by where they stand: reorder requests from pending to shipped, renewals from contacted to signed, tickets by status. The user sees where work piles up, opens an item, and moves it on.
+An internal app for items moving through stages, shown by where they stand: access requests from pending to granted, renewals from contacted to signed, tickets by status. The user sees where work piles up, opens an item, and moves it on.
 
 **Pick it when** the request names statuses, stages, a pipeline, a board, "by status" or "by day", or the data has a status column of 3 to 7 values that work moves through. Not when the user decides one item at a time from a sorted queue (Desk). For example:
 
-- "Track reorder requests from pending to delivered."
+- "Track access requests from pending to granted."
 - "A pipeline of renewals by stage."
 - "Onboarding tasks for new hires by start date."
 
@@ -38,7 +38,7 @@ Phone      the lanes scroll sideways; a card opens its record and move in a draw
 | Lanes     | The PRIMARY region: one lane per stage in the order work moves, each a tinted column of the same width with its total; in it, cards with the name, its context, its age, a toned chip, and the move on as a framed button. | Every stage shows, an empty one too: "Nothing shipped yet". A lane shows its first cards. |
 | Record    | Beside the board, the picked card's record as its document (`layout-blocks.md`), over a decision pane with a checklist of what the next stage needs and the move; over the board on a phone.                               | The first stuck card picked when the page opens.                                          |
 
-**Variations that keep the signature**, for `BRIEF.md`: lanes by day (start dates, due dates) when work is planned by date; swimlanes, the lanes repeated per owner or store, when the question is who is stuck; a chart of items by stage over time under the board when the request asks whether work is moving.
+**Variations that keep the signature**, for `BRIEF.md`: lanes by day (start dates, due dates) when work is planned by date; swimlanes, the lanes repeated per owner or team, when the question is who is stuck; a chart of items by stage over time under the board when the request asks whether work is moving.
 
 **Components to name in the System:** the stage tile, the lane (with its count and its empty state), the card (default, picked, stuck; its move), the record, marked `(record)`, and the decision pane. Group the rows into lanes in the order work moves, empty ones too, and the statuses you didn't name after them. `QueryPanel` around each query; `useAction` (`data-app-actions`) behind each move.
 

@@ -2,11 +2,11 @@
 
 ## The job
 
-An internal app for a queue of things that each need a decision: refunds to approve, reorder requests to approve or reject, variances to reconcile, stores to follow up. The user works it one item at a time: pick the next, read it as the document it is, check it against the rules, decide.
+An internal app for a queue of things that each need a decision: refunds to approve, expense claims to approve or reject, variances to reconcile, accounts to follow up. The user works it one item at a time: pick the next, read it as the document it is, check it against the rules, decide.
 
 **Pick it when** the request names a queue, a review, approve, reject, triage, reconcile, follow up, or a decision per item. Not when items are checked at a glance and acted on elsewhere (Monitor), or when they move through stages (Board). For example:
 
-- "An app to approve or reject pending reorder requests."
+- "An app to approve or reject pending expense claims."
 - "Review refund requests and decide each one."
 - "Reconcile orders against their invoices."
 
@@ -59,6 +59,6 @@ A list, the picked item's record as its document, and a decision that runs an ac
 - The decision buttons read as buttons at a glance, framed or filled, and neither is green or red: Approve and Reject in colored text is the category's failure.
 - A table of rows holds three to five columns, the row's identity in one cell; no date or figure wraps onto a second line.
 - A decision runs an action and the item leaves the list or changes status; nothing changes only in local state.
-- After a decision, the status line (`role="status"`) says what was decided, in words ("Approved 40 kg of tapioca pearls for Downtown"), with an Undo that runs the action back; the next item is picked, and the decided ones stay one click away.
+- After a decision, the status line (`role="status"`) says what was decided, in words ("Approved $412.50 of travel for the Lisbon office"), with an Undo that runs the action back; the next item is picked, and the decided ones stay one click away.
 - The list shows 10 rows a page with its count; rows that share a name say what tells them apart.
 - At 390px the list comes first, a row opens its record and decision full width, and nothing overflows the page.

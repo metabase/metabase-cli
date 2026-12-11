@@ -23,7 +23,7 @@ Sketch two or three for this request in `BRIEF.md`, adapting these, then pick th
 
 - **Claim and chart.** Every slide between the title and the close: the headline across the top, one chart filling the rest, its caption under it. Wins for a review that walks through trends.
 - **Number, then why.** A big-number slide, then a chart slide that explains it, in pairs. Wins for a short deck of 3 or 4 headline results.
-- **Section openers.** A title slide on a story ground for each area (sales, stores, products), then two or three chart slides under it. Wins for a long deck that covers several areas.
+- **Section openers.** A title slide on a story ground for each area (sales, regions, products), then two or three chart slides under it. Wins for a long deck that covers several areas.
 
 **Start from:** `Slides` of `Slide` (`headline`, `figure`, `notes`, `ground`); `Figure` with a `StoryChart` inside (a `StaticQuestion` in it), or with `value` for a number slide; `Ranking`; `Num`; `formatWindow(completeWindow(…))`. A story has no top bar. Name in the System the story parts you use and each component of your own (a progress mark, the plate a figure sits on): the stories that read best draw their own, from one object of their subject.
 

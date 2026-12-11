@@ -55,14 +55,14 @@ export const TONE_SEEDS: Record<Mode, Record<"positive" | "warning" | "negative"
   dark: { positive: "#30A054", warning: "#FFC358", negative: "#F6857A" },
 };
 
-// A hue per person, company or store. A light look puts white initials on them; a dark look puts
+// A hue per person, company or office. A light look puts white initials on them; a dark look puts
 // its own ground on lighter hues.
 export const IDENTITY_SEEDS: Record<Mode, readonly string[]> = {
   light: ["#C2410C", "#4F5BD5", "#0F7A7E", "#3D7A1F", "#8A4FB8", "#B4245D", "#8A5D00", "#2563C9"],
   dark: ["#F2955F", "#9AA5F5", "#5CCFD3", "#93D46E", "#C9A2F0", "#F28DB4", "#E8C25A", "#7FB2F5"],
 };
 
-// Hues a category's own name implies (a matcha drink green, a fruit tea red), muted under the
+// Hues a category's own name implies (a lime green, a cherry red), muted under the
 // accent so a category chart never outshouts the measure. Most categories have none and keep the
 // look's chart colors.
 export const CATEGORY_SEEDS = {

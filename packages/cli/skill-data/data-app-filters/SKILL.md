@@ -13,10 +13,10 @@ A filter is an ordinary React control whose state becomes `filter(...)` clauses 
 
 Before any control, write one row per filter: the question that gives its options, the raw value `filter(...)` receives, the panels whose question returns that column, and the panels whose question doesn't.
 
-| Filter    | Options question           | Raw value    | Panels                 | Not these      |
-| --------- | -------------------------- | ------------ | ---------------------- | -------------- |
-| Franchise | franchises, by id and name | franchise id | orders, revenue, stock | —              |
-| Plan      | orders broken out by plan  | plan text    | orders                 | revenue, stock |
+| Filter | Options question          | Raw value | Panels                   | Not these        |
+| ------ | ------------------------- | --------- | ------------------------ | ---------------- |
+| Region | regions, by id and name   | region id | orders, revenue, refunds | —                |
+| Plan   | orders broken out by plan | plan text | orders                   | revenue, refunds |
 
 - A filter in the page's global bar changes every panel that can take it. One that can't reach a panel is scoped to its section, visibly, or left out. A KPI and its detail table about the same thing take the same filters, unless the UI says why not.
 - A KPI on an aggregated question shows one complete bucket (`data-app-data`, _Runtime clauses_): it gets its own control of one-bucket presets starting at the last complete bucket, never All time, rather than a shared bar's ranges.

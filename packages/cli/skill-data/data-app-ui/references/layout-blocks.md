@@ -8,7 +8,7 @@ The blocks a Desk, a Form-led tool and a Board are made of: what each is for, an
 
 **Anatomy:** three columns, the list, the record and the decision, about `minmax(280px, 360px) minmax(0, 1fr) minmax(300px, 380px)` with 20 to 24px between them (two columns without a decision). The list and the decision pane stay in view (`position: sticky`) while the record scrolls, and the record's own width stops near 640px. On a phone the list shows alone; choosing a row shows its record and decision with a way back.
 
-- The list is rows, not a table: no header row and no columns. A row is two lines: the name at 600, `nowrap`, with the figure the reader decides on at the right in tabular numerals; under it, in the secondary text at 13px, the context that places it (the store and the item, the reason and its age: "Arrived damaged · 2 d"). Rows split by hairlines; group heads ("Urgent", "Normal") only when the request ranks them.
+- The list is rows, not a table: no header row and no columns. A row is two lines: the name at 600, `nowrap`, with the figure the reader decides on at the right in tabular numerals; under it, in the secondary text at 13px, the context that places it (the requester and the item, the reason and its age: "Arrived damaged · 2 d"). Rows split by hairlines; group heads ("Urgent", "Normal") only when the request ranks them.
 - The picked row sits on the look's tint, its name heavier: picked is a fill and a weight, never a color. Pick the first row when the page opens, and the next one after a decision.
 - Decided rows stay one click away: two or three tabs over the list ("Pending · Decided"), each with its count.
 - The record's query runs for the picked row only (`useMetabaseQuery` with the row's id in its filter), wrapped in `QueryPanel`.
@@ -19,14 +19,14 @@ The blocks a Desk, a Form-led tool and a Board are made of: what each is for, an
 
 **Anatomy:** draw the picked item as the thing it is in its domain, on the page's white or the tint, generous inside (28 to 40px), with its title in the display face.
 
-| The item is …                 | Draw it as                                                                                                                                           |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An order, a refund, a bill    | A receipt: its lines and amounts in monospace, `space-between`, sections split by dashed rules, the total heavier, the customer's own words under it |
-| A request, a ticket           | The slip it came on: what was asked, how much, by whom, when, as a ledger of label and value                                                         |
-| Two sources that should agree | A comparison (below)                                                                                                                                 |
-| An account, a store, a person | A profile: its status chip, a meta line, a small trend, its reasons as lines each with a toned dot                                                   |
+| The item is …                  | Draw it as                                                                                                                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An order, a refund, a bill     | A receipt: its lines and amounts in monospace, `space-between`, sections split by dashed rules, the total heavier, the customer's own words under it |
+| A request, a ticket            | The slip it came on: what was asked, how much, by whom, when, as a ledger of label and value                                                         |
+| Two sources that should agree  | A comparison (below)                                                                                                                                 |
+| An account, a vendor, a person | A profile: its status chip, a meta line, a small trend, its reasons as lines each with a toned dot                                                   |
 
-A grid of label and value pairs is for the few facts the document has no place for, never the record itself. Codes and amounts in monospace; a store code can be a small outlined chip.
+A grid of label and value pairs is for the few facts the document has no place for, never the record itself. Codes and amounts in monospace; a project code can be a small outlined chip.
 
 ## A comparison with the difference marked
 
