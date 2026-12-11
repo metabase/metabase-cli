@@ -8,9 +8,12 @@ import { parseJson } from "@metabase/client/json";
 import { connectionFlags, outputFlags, profileFlag } from "../commands/flags";
 import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
+import main from "../main";
 import { type MetabaseAugment, setMetabaseAugment } from "../runtime/command-augment";
 import { CommandHelpIndex } from "../runtime/command-help";
 import { resolveBreadcrumb, showUsage, showUsageJson, walkCommandPath } from "./help";
+
+const ROOT_HELP_COLUMNS = 80;
 
 describe("showUsage", () => {
   let chunks: string[];
@@ -802,6 +805,14 @@ describe("showUsage", () => {
       "    gamma    Gamma things",
       "",
     ]);
+  });
+
+  it("fits every line of the CLI's own COMMANDS block in 80 columns", async () => {
+    await showUsage(main, undefined, "mb");
+    const overWide = commandsSection(chunks.join("")).filter(
+      (line) => line.length > ROOT_HELP_COLUMNS,
+    );
+    expect(overWide).toEqual([]);
   });
 });
 
