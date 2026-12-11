@@ -2,8 +2,8 @@
 // renders the app. Each rule names what it found and the one-line fix.
 import ts from "typescript";
 
-import { PLAYBOOK_NAMES, isPlaybookName } from "./pick";
-import type { PlaybookName } from "./pick";
+import { PLAYBOOK_NAMES, isPlaybookName } from "./brief";
+import type { PlaybookName } from "./brief";
 
 export const FIX = {
   "color-literal":
@@ -37,8 +37,10 @@ export const FIX = {
     'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   "action-wiring":
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
+  "state-color":
+    "fill a chart's series and steps from the look (`tokens.charts`, or `series` names for the hues a category's own name implies), and set a state's words in its ink (`tokens.negativeInk`); a state's fill marks only a `Pill`, a `StatusDot`, a `Delta` or an `InlineBar`",
   brief:
-    "run `npm run look` to deal looks and start BRIEF.md, `npm run look -- --use <look>` to pick one, then fill in every line of BRIEF.md",
+    "run `npm run brief -- --playbook <name>` to start BRIEF.md, compose the look's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
 } as const;
 
 export type RuleName = keyof typeof FIX;
@@ -67,7 +69,7 @@ export function formatFinding({ file, line, rule, message }: Finding): string {
 }
 
 // Files whose job is to hold the look's colors.
-export const TOKEN_FILES = ["src/looks.ts", "src/look.ts", "src/tokens.ts"];
+export const TOKEN_FILES = ["src/palette.ts", "src/look.ts", "src/tokens.ts"];
 
 // Wider than this, a fixed width overflows a phone or strands the rest of its row.
 export const FIXED_WIDTH_MIN_PX = 320;
@@ -86,6 +88,10 @@ const PAGE_LIMIT = 10;
 const SHOW_MORE_LIMIT = 12;
 // The parts file holds the parts' defaults, which are caps for every playbook at once.
 const PARTS_FILE = "src/ui.tsx";
+// A key that sets a color (`color`, `"waterfall.increase_color"`, `"pie.colors"`), and a state's
+// fill given to it: green, amber and red fill only small marks, never a chart or a word.
+const COLOR_KEY = /colou?rs?$/i;
+const STATE_FILL = /^tokens\.(?:positive|warning|negative)$/;
 // State holding how many rows show, as in `const [shown, setShown] = useState(PAGE)`.
 const SHOWN_STATE = /^(?:shown|visible|showing|limit|pageSize|rowsShown|visibleCount|shownCount)$/i;
 // The props that give an ActionTable's rows a decision or a drawer.
@@ -590,6 +596,13 @@ export function checkSource(file: string, text: string): Finding[] {
         "A chart card with Metabase's default axis titles and series color.",
       );
     }
+    if (
+      ts.isPropertyAssignment(node) &&
+      COLOR_KEY.test(node.name.getText().replace(/["']/g, "")) &&
+      STATE_FILL.test(node.initializer.getText())
+    ) {
+      add(node, "state-color", `A state's fill set as a color: ${node.getText()}.`);
+    }
     if (isPieOnPhones(node)) {
       add(node, "pie-phone", "A pie at every width: on a phone its legend loses the names.");
     }
@@ -952,9 +965,15 @@ export function briefPlaybook(text: string | null): PlaybookName | null {
   return isPlaybookName(name) ? name : null;
 }
 
-// BRIEF.md: written by `npm run look`, every line there and filled, a known playbook alone on its
-// line, two or more compositions, and the look src/look.ts holds.
-export function checkBrief(text: string | null, lookName: string): Finding[] {
+// What BRIEF.md's Look line must name: the look src/look.ts holds and its accent.
+export interface LookNames {
+  name: string;
+  accent: string;
+}
+
+// BRIEF.md: written by `npm run brief`, every line there and filled, a known playbook alone on its
+// line, two or more compositions, and the look src/look.ts holds, by name and accent.
+export function checkBrief(text: string | null, { name: lookName, accent }: LookNames): Finding[] {
   const file = "BRIEF.md";
   const starter = lookName === STARTER_LOOK;
   const findings: Finding[] = starter
@@ -963,7 +982,7 @@ export function checkBrief(text: string | null, lookName: string): Finding[] {
           file: "src/look.ts",
           line: 1,
           rule: "brief",
-          message: "The starter look: no look has been picked with `npm run look -- --use <look>`.",
+          message: "The starter look: src/look.ts still holds the template's seeds.",
         },
       ]
     : [];
@@ -1010,6 +1029,9 @@ export function checkBrief(text: string | null, lookName: string): Finding[] {
   const lookAt = labelLine("Look");
   if (lookAt > 0 && !starter && !valueOf("Look").includes(lookName)) {
     brief(lookAt, `The Look line doesn't name "${lookName}", the look in src/look.ts.`);
+  }
+  if (lookAt > 0 && !starter && !valueOf("Look").toUpperCase().includes(accent.toUpperCase())) {
+    brief(lookAt, `The Look line doesn't give the accent ${accent}, the one in src/look.ts.`);
   }
   return byLine(findings);
 }

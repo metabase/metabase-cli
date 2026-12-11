@@ -1,23 +1,22 @@
 // Every color and font of the app, derived once from the seeds in src/look.ts. `src/theme.ts`
 // builds the SDK theme from `tokens`; the root element spreads `rootTokenStyle`, and CSS modules
-// read `var(--app-*)`, `var(--font-*)` and `var(--story-*)`. Change the look in src/look.ts
-// (`npm run look`, or the seeds a request names), never here, then run `npm run test:unit`: it
-// checks every text color against its ground.
+// read `var(--app-*)`, `var(--font-*)` and `var(--story-*)`. Change the look in src/look.ts, never
+// here, then run `npm run test:unit`: it checks every text color against its ground and that no
+// ground is cream.
 import type { CSSProperties } from "react";
 
 import { look } from "./look";
 import {
   BLACK,
   CATEGORY_SEEDS,
-  CHART_SEEDS,
   IDENTITY_SEEDS,
   NEAR_BLACK,
   NEAR_WHITE,
   TONE_SEEDS,
   WHITE,
   modeOf,
-} from "./looks";
-import type { Band, GroundTone, LookSeeds, Shell, TypeName } from "./looks";
+} from "./palette";
+import type { Band, GroundTone, LookSeeds, Mode, Shell, TypeName } from "./palette";
 
 export const TEXT_CONTRAST = 4.5;
 export const NON_TEXT_CONTRAST = 3;
@@ -25,9 +24,27 @@ export const NON_TEXT_CONTRAST = 3;
 const TEXT_TARGET = 4.6;
 const NON_TEXT_TARGET = 3.1;
 const MIX_STEP = 0.01;
-const CHART_COUNT = 8;
-// Chart series whose hue sits closer than this to the accent's read as the same series.
-const MIN_HUE_GAP = 28;
+// The chart series, all from the look's two hues: the accent, the second, then shades of each
+// (a step of OKLCH lightness away from the page) and neighbours of the accent's hue, so a chart
+// reads as this look's and never as a shared rainbow.
+interface SeriesStep {
+  from: "accent" | "second";
+  // OKLCH lightness, toward the contrast end: darker on a light look, lighter on a dark one.
+  shade: number;
+  // Degrees of OKLCH hue round the wheel.
+  turn: number;
+}
+
+const SERIES_STEPS: readonly SeriesStep[] = [
+  { from: "accent", shade: 0, turn: 0 },
+  { from: "second", shade: 0, turn: 0 },
+  { from: "accent", shade: 0.14, turn: 0 },
+  { from: "second", shade: 0.14, turn: 0 },
+  { from: "accent", shade: 0.06, turn: 35 },
+  { from: "accent", shade: 0.06, turn: -35 },
+  { from: "accent", shade: 0.26, turn: 0 },
+  { from: "second", shade: 0.26, turn: 0 },
+];
 const STORY_GROUND_COUNT = 5;
 
 // The page and the fill inside cards (hover, skeleton, empty), as OKLCH lightness, and the white
@@ -230,11 +247,6 @@ export function deriveGrounds(seeds: LookSeeds): Grounds {
   };
 }
 
-export function hueGap(first: string, second: string): number {
-  const gap = Math.abs(hue(first) - hue(second));
-  return Math.min(gap, 360 - gap);
-}
-
 // The first mix from `from` toward `to` that reaches `ratio` on every ground: the color closest to
 // its seed that still reads.
 function reach(from: string, to: string, grounds: string[], ratio: number): string {
@@ -257,6 +269,17 @@ function readableOn(ground: string, candidates: string[]): string {
   return candidates.reduce((best, candidate) =>
     contrast(candidate, ground) > contrast(best, ground) ? candidate : best,
   );
+}
+
+interface SeriesSeeds {
+  accent: string;
+  second: string;
+}
+
+function seriesColor({ from, shade, turn }: SeriesStep, seeds: SeriesSeeds, mode: Mode): string {
+  const { l, c, h } = toOklch(seeds[from]);
+  const toward = mode === "light" ? -1 : 1;
+  return fromOklch({ l: l + toward * shade, c, h: (h + turn + 360) % 360 });
 }
 
 interface StoryGround {
@@ -335,11 +358,13 @@ export function deriveTokens(seeds: LookSeeds) {
     reach(hueSeed, light ? BLACK : WHITE, [onIdentity], TEXT_TARGET),
   );
 
-  const others = CHART_SEEDS[mode].filter(
-    (seed) => hueGap(seed, accent) >= MIN_HUE_GAP && hueGap(seed, seeds.second) >= MIN_HUE_GAP,
-  );
-  const charts = [accent, seeds.second, ...others.slice(0, CHART_COUNT - 2)].map((color) =>
-    reach(color, contrastEnd, [surface], NON_TEXT_TARGET),
+  const charts = SERIES_STEPS.map((step) =>
+    reach(
+      seriesColor(step, { accent, second: seeds.second }, mode),
+      contrastEnd,
+      [surface],
+      NON_TEXT_TARGET,
+    ),
   );
   const hues = Object.fromEntries(
     Object.entries(CATEGORY_SEEDS).map(([name, seed]) => [

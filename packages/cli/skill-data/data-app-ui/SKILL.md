@@ -18,7 +18,7 @@ These bind every app and story, even when nothing else in this skill is read.
 **Floor**, never waived:
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
-2. Every color and font goes through the look's tokens (`var(--app-*)`, `var(--font-*)`, `tokens`); no color literal outside `src/looks.ts`, `src/look.ts` and `src/tokens.ts`, and no font from another site.
+2. Every color and font goes through the look's tokens (`var(--app-*)`, `var(--font-*)`, `tokens`); no color literal outside `src/palette.ts`, `src/look.ts` and `src/tokens.ts`, and no font from another site.
 3. No card inside a card, no emoji or glyph as an icon, no `transition: all`.
 4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code), or are grouped under it; rows that repeat one another merge into one with a count. Every quantity carries its unit.
 5. Every region that loads data has its loading, empty, error and full states (`QueryPanel`).
@@ -27,7 +27,7 @@ These bind every app and story, even when nothing else in this skill is read.
 8. Every app page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, area, bar, combo, row, pie, scatter, funnel, waterfall, map, …), not a table, a scalar or an object. Stories are exempt.
 9. A list or a table of decisions shows 10 rows a page with its count and a pager (`ListPane`'s and `ActionTable`'s `pageSize`, `usePages` for a hand-built table), sorted by the measure the reader decides on, which its title or meta names ("Most short first").
 10. A row's actions are quiet: the secondary `Button` in `ActionTable`'s `actions`. The one filled button sits in `bulkActions`, for the rows the reader picks, or in the row's `Drawer`.
-11. A playbook, a look from `npm run look` or the request, and a filled `BRIEF.md` before any UI code.
+11. A playbook, a look composed in `src/look.ts` (or the one the request names), and a filled `BRIEF.md` before any UI code.
 12. Run `npm run check:design` before you're done, and fix every FAIL.
 
 **Reflex**, a model's default, waived only with a reason on the brief's `Waivers:` line:
@@ -63,8 +63,8 @@ These bind every app and story, even when nothing else in this skill is read.
 A data app is an app people do a job in, or a story people read: not a dashboard. Before you write the UI, read this skill's `references/visual-design.md` and follow it, in order:
 
 1. Pick the playbook the request's job fits, without stopping to ask: desk, monitor, board, form-tool, story-cards, deck or long-read. Read its `references/playbook-<name>.md`.
-2. In the app, `npm run look -- --name "<app name>" --playbook <name> --request "<the user's request>"` deals three looks and starts `BRIEF.md`. Pick the one that carries the request: `npm run look -- --use <look>`.
-3. Fill in `BRIEF.md`: the playbook's reference layout adapted to this request and a variation that keeps its signature, the one that fits the job best and why, the mirror test, the signature, and the look and why.
+2. In the app, `npm run brief -- --playbook <name>` starts `BRIEF.md`. Compose the app's own look in `src/look.ts` by the color rules of `references/visual-design.md`, section 2.
+3. Fill in `BRIEF.md`: the playbook's reference layout adapted to this request and a variation that keeps its signature, the one that fits the job best and why, the mirror test, the signature, and the look you composed and why.
 4. Build it from the parts in `src/ui.tsx`, Metabase charts first, or `src/story.tsx` for a story.
 5. Pass `npm run check:design`, then polish the page (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: the playbook you built and why.
@@ -149,7 +149,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; Metabase otherwise colors a series by a hash of its column's name, a different hue on each chart.
 - `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it. Metabase's own read "Ordered At: Day" and "Sum of Net Revenue".
 - `dates: true` on a time axis shortens month and day names, so more ticks fit.
-- A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. When the values mean good, bad or waiting, give each its tone: `series: { approved: "positive", pending: "warning", rejected: "negative" }`, the same tones its `Pill`s use. Values with no such meaning (channels, regions) keep the look's chart colors.
+- A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. Values whose names imply a hue take it: `series: { matcha: "green", taro: "purple" }`. Every other value keeps the look's chart colors, statuses included: green, amber and red mark a `Pill` or a `StatusDot`, never a chart's series, and the legend names which value is which.
 - Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
 - A chart by hour of day breaks out by the `hour-of-day` extraction, never the `hour` bucket, and adds `"graph.x_axis.scale": "ordinal"` and `column_settings: { '["name","<column>"]': { time_style: "h A" } }`: one labelled bar per hour, "10 AM". An `hour` bucket draws a time axis that labels a bar or two with a full timestamp.
 - A money measure takes `currency: "USD"`.

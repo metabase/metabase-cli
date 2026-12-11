@@ -30,19 +30,18 @@ describe("chartSettings", () => {
     });
   });
 
-  it("colors a breakout's series by the tone each value means", () => {
+  it("colors a breakout's series by the hue each value's name implies", () => {
     const settings = chartSettings({
-      measure: "requests",
+      measure: "cups",
       xTitle: "",
-      yTitle: "Requests",
+      yTitle: "Cups",
       dates: true,
-      series: { approved: "positive", pending: "warning", rejected: "negative" },
+      series: { matcha: "green", taro: "purple" },
     });
     expect(settings.series_settings).toEqual({
-      requests: { color: tokens.accent, color_name: "accent0" },
-      approved: { color: tokens.positive },
-      pending: { color: tokens.warning },
-      rejected: { color: tokens.negative },
+      cups: { color: tokens.accent, color_name: "accent0" },
+      matcha: { color: tokens.hues.green },
+      taro: { color: tokens.hues.purple },
     });
   });
 });
@@ -152,9 +151,9 @@ describe("chartSettings for Metabase's wrong defaults", () => {
 });
 
 describe("seriesColors", () => {
-  it("colors a value by its tone, or by the hue its name implies", () => {
-    expect(seriesColors({ rejected: "negative", matcha: "green" })).toEqual({
-      rejected: tokens.negative,
+  it("colors a value by the hue its name implies", () => {
+    expect(seriesColors({ taro: "purple", matcha: "green" })).toEqual({
+      taro: tokens.hues.purple,
       matcha: tokens.hues.green,
     });
   });

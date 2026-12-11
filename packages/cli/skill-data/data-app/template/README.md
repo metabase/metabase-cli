@@ -24,10 +24,8 @@ TAG=$(mb data-app sdk-version --profile <name> --registry "$(npm config get regi
 In the app:
 
 ```bash
-npm run look -- --name "<app name>" --playbook <name> --request "<request>"
-                    # deals three looks and starts BRIEF.md
-npm run look -- --use <look>
-                    # writes the picked look's seeds to src/look.ts
+npm run brief -- --playbook <name>
+                    # starts BRIEF.md; compose the look's seeds in src/look.ts yourself
 npm run dev         # preview at http://localhost:5174, in the sandbox Metabase runs apps in
 npm run typecheck   # type-checks src/ and the configs
 npm run test:unit   # runs the unit tests next to the components

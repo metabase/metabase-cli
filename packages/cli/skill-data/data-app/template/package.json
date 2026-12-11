@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build --outDir dist",
     "typecheck": "tsc --noEmit",
-    "look": "tsx scripts/look.ts",
+    "brief": "tsx scripts/start-brief.ts",
     "check:design": "tsx scripts/check-design.ts",
     "check:render": "tsx scripts/check-render.ts",
     "test:unit": "vitest run",

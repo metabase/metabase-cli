@@ -288,6 +288,33 @@ describe("pie-phone", () => {
   });
 });
 
+describe("state-color", () => {
+  it("flags a state's fill set as a chart's or a word's color, not its ink or the look's series", () => {
+    const code = [
+      "const steps = {",
+      '  "waterfall.increase_color": tokens.positive,',
+      '  "waterfall.decrease_color": tokens.charts[1],',
+      "};",
+      "const note = { color: tokens.negative };",
+      "const ink = { color: tokens.negativeInk };",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      {
+        file: APP,
+        line: 2,
+        rule: "state-color",
+        message: `A state's fill set as a color: "waterfall.increase_color": tokens.positive.`,
+      },
+      {
+        file: APP,
+        line: 5,
+        rule: "state-color",
+        message: "A state's fill set as a color: color: tokens.negative.",
+      },
+    ]);
+  });
+});
+
 describe("read-only-table", () => {
   it("flags an ActionTable of plain text cells with no decision, not one with a decision or a custom cell", () => {
     const code = [
@@ -531,6 +558,8 @@ describe("checkCss", () => {
   });
 });
 
+const INK = { name: "Ink", accent: "#4DABF7" };
+
 function briefWithIdeas(ideas: string[]): string {
   return [
     "Request: Make me a data app from this database.",
@@ -543,7 +572,7 @@ function briefWithIdeas(ideas: string[]): string {
     "Pick: 1, because it is quickest.",
     "Mirror test: the pending reorders.",
     "Signature: the queue.",
-    "Look: Ink, because it is calm.",
+    "Look: Ink: night managers at a dim desk, so dark; Restrained; not Metabase blue; accent #4DABF7, the sky; second #FFA94D",
     "Waivers: none",
     "Tell the user: Built a Desk.",
   ].join("\n");
@@ -556,19 +585,19 @@ describe("checkBrief ideas", () => {
       "  A. A desk.",
       "  B. A story.",
     ]);
-    expect(checkBrief(briefWithIdeas(["Ideas: none, the request names its job."]), "Ink")).toEqual(
+    expect(checkBrief(briefWithIdeas(["Ideas: none, the request names its job."]), INK)).toEqual(
       [],
     );
-    expect(checkBrief(two, "Ink").map(formatFinding)).toEqual([
-      'FAIL brief BRIEF.md:2 2 of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job. Fix: run `npm run look` to deal looks and start BRIEF.md, `npm run look -- --use <look>` to pick one, then fill in every line of BRIEF.md.',
+    expect(checkBrief(two, INK).map(formatFinding)).toEqual([
+      `FAIL brief BRIEF.md:2 2 of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job. Fix: run \`npm run brief -- --playbook <name>\` to start BRIEF.md, compose the look's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.`,
     ]);
   });
 });
 
 describe("checkBrief", () => {
-  const LOOK = "Ink";
+  const LOOK = INK;
   const FIX =
-    "Fix: run `npm run look` to deal looks and start BRIEF.md, `npm run look -- --use <look>` to pick one, then fill in every line of BRIEF.md.";
+    "Fix: run `npm run brief -- --playbook <name>` to start BRIEF.md, compose the look's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.";
   const FILLED = [
     "# Brief",
     "",
@@ -582,7 +611,7 @@ describe("checkBrief", () => {
     "Pick: 1, because the few stores in trouble should be read first.",
     "Mirror test: the flag action and the out-of-stock threshold come from this request.",
     "Signature: the trouble list, worst store first.",
-    `Look: ${LOOK}, because a live operations screen reads well dark.`,
+    "Look: Ink: managers on a lit shop floor at 8am, so light; Restrained; not Metabase blue on grey; accent #4dabf7, the sky over the stores; second #FFA94D",
     "Waivers: none",
     "Tell the user: Built a Monitor: managers need the stores in trouble first, with a flag on each.",
   ].join("\n");
@@ -591,15 +620,16 @@ describe("checkBrief", () => {
     expect(checkBrief(FILLED, LOOK)).toEqual([]);
   });
 
-  it("asks for a dealt look while the starter look is in place, and for a missing brief", () => {
+  it("asks for a composed look while the starter look is in place, and for a missing brief", () => {
     const starter = {
       file: "src/look.ts",
       line: 1,
       rule: "brief",
-      message: "The starter look: no look has been picked with `npm run look -- --use <look>`.",
+      message: "The starter look: src/look.ts still holds the template's seeds.",
     };
     const missing = { file: "BRIEF.md", line: 1, rule: "brief", message: "BRIEF.md is missing." };
-    expect([checkBrief(FILLED, "starter"), checkBrief(null, "starter")]).toEqual([
+    const STARTER = { name: "starter", accent: "#1C7ED6" };
+    expect([checkBrief(FILLED, STARTER), checkBrief(null, STARTER)]).toEqual([
       [starter],
       [starter, missing],
     ]);
@@ -626,6 +656,7 @@ describe("checkBrief", () => {
       `FAIL brief BRIEF.md:3 The Playbook line isn't exactly one of desk, monitor, board, form-tool, story-cards, deck, long-read. ${FIX}`,
       `FAIL brief BRIEF.md:4 1 composition: sketch two or three. ${FIX}`,
       `FAIL brief BRIEF.md:7 The Look line doesn't name "Ink", the look in src/look.ts. ${FIX}`,
+      `FAIL brief BRIEF.md:7 The Look line doesn't give the accent #4DABF7, the one in src/look.ts. ${FIX}`,
     ]);
   });
 });

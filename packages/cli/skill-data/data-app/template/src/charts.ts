@@ -1,7 +1,6 @@
 import type { MetabaseCard } from "@metabase/embedding-sdk-react";
 
-import type { HueName } from "./looks";
-import type { Tone } from "./tones";
+import type { HueName } from "./palette";
 import { tokens } from "./tokens";
 
 type CartesianCard = Extract<
@@ -22,31 +21,14 @@ type TableColumnSettings = NonNullable<
 // series follows the look's accent.
 const ACCENT_SERIES = "accent0";
 
-const TONE_COLORS: Record<Tone, string> = {
-  positive: tokens.positive,
-  warning: tokens.warning,
-  negative: tokens.negative,
-  info: tokens.accent,
-  neutral: tokens.textSecondary,
-};
-
-// What a category's value means (a tone) or the hue its own name implies (`"green"` for matcha).
-type SeriesColor = Tone | HueName;
-
-function isTone(color: SeriesColor): color is Tone {
-  return color in TONE_COLORS;
-}
-
-// Each value's color, for a breakout's `series_settings` or a pie's `"pie.colors"`:
+// Each value's color by the hue its own name implies (`"green"` for matcha), for a breakout's
+// `series_settings` or a pie's `"pie.colors"`:
 // `{ ...pieLook, "pie.colors": seriesColors({ "fruit tea": "red", matcha: "green" }) }`.
-export function seriesColors(
-  series: Readonly<Record<string, SeriesColor>>,
-): Record<string, string> {
+// A state never fills a series: values that mean good, bad or waiting (approved, pending,
+// rejected) keep the look's own series, and their name in the legend says which is which.
+export function seriesColors(series: Readonly<Record<string, HueName>>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(series).map(([value, color]) => [
-      value,
-      isTone(color) ? TONE_COLORS[color] : tokens.hues[color],
-    ]),
+    Object.entries(series).map(([value, color]) => [value, tokens.hues[color]]),
   );
 }
 
@@ -70,10 +52,9 @@ interface ChartLook {
   // An x axis of dates: shortens month and day names, so more ticks fit.
   dates?: boolean;
   // A chart broken out by a category draws one series per value, named by the value itself
-  // ("approved", "pending"), which `measure` doesn't reach. Give each value the tone it means,
-  // `{ approved: "positive", pending: "warning", rejected: "negative" }`, or the hue its name
-  // implies, `{ matcha: "green", taro: "purple" }`.
-  series?: Readonly<Record<string, SeriesColor>>;
+  // ("matcha", "taro"), which `measure` doesn't reach. A value whose name implies a hue takes it,
+  // `{ matcha: "green", taro: "purple" }`; every other value keeps the look's own series.
+  series?: Readonly<Record<string, HueName>>;
   // A measure on a fixed scale draws the whole scale: `[1, 5]` for stars, `[0, 100]` for a score.
   // A tenth of a star then reads as the small wobble it is.
   scale?: readonly [number, number];

@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { look } from "./look";
-import { LOOKS, SHELLS } from "./looks";
-import type { Band, LookSeeds } from "./looks";
+import { BANDS, GROUNDS, SHELLS, TYPES, modeOf } from "./palette";
+import type { Band, GroundTone, LookSeeds } from "./palette";
 import {
   GROUND_CHROMA,
   NON_TEXT_CONTRAST,
   TEXT_CONTRAST,
   contrast,
   deriveTokens,
+  fromOklch,
   lightness,
   toOklch,
 } from "./tokens";
@@ -23,13 +24,16 @@ const DARK_PAGE_LIGHTNESS = { min: 10, max: 25 };
 const LIGHT_GROUND_MIN_L = 0.94;
 // A ground leans warm or cool, never takes the accent's color: OKLCH chroma, with rounding slack.
 const MAX_GROUND_CHROMA = 0.007;
-// The accent keeps its seed's saturation: the demos' accents sit at OKLCH chroma 0.12 to 0.18, and
-// a cyan or teal that still reads on white peaks near 0.11.
-const MIN_ACCENT_CHROMA = 0.1;
-// Light accents spread round the wheel: no 60-degree arc holds more than this share of them.
-const HUE_ARC = 60;
-const MAX_ARC_SHARE = 1 / 3;
-const MIN_LOOKS_PER_BAND = 4;
+// A muddy mid-tone (taupe, mushroom, dusty grey) reads as weak: OKLCH lightness in this band with
+// chroma under the floor. The bounds are Impeccable's palette rule.
+const MUDDY = { minL: 0.45, maxL: 0.72, maxChroma: 0.1 };
+// Accents the probes below try, round the wheel in OKLCH, and the second hue's turn from each.
+const PROBE_HUE_STEP = 30;
+const PROBE_SECOND_TURN = 150;
+// How far round the OKLCH wheel a chart series may sit from the accent's or the second's hue: the
+// neighbours tokens.ts turns to, with slack for the shift a contrast nudge makes.
+const MAX_SERIES_HUE_TURN = 45;
+const PROBE_ACCENT = { light: { l: 0.6, c: 0.16 }, dark: { l: 0.78, c: 0.13 } };
 // Impeccable's `cream-palette` rule flags a page as the reflexive AI beige when its blue channel is
 // at least 209, its green sits between blue and red, and red exceeds blue by 6 or more. Its engine
 // ships compiled, so these are the bounds that reproduce its verdict on every 8-bit ground probed.
@@ -151,17 +155,6 @@ function problems(tokens: Tokens): string[] {
   ];
 }
 
-// Every look with every shell, since a requested look may change the shell alone.
-const CATALOGUE: LookSeeds[] = LOOKS.flatMap(({ name, band, ground, accent, second, type }) =>
-  SHELLS.map((shell) => ({ name: `${name}, ${shell}`, band, ground, accent, second, shell, type })),
-);
-
-const pageOf = (seeds: LookSeeds) => deriveTokens(seeds).bg;
-
-function looksIn(band: Band): LookSeeds[] {
-  return LOOKS.filter((entry) => entry.band === band);
-}
-
 function isCream(ground: string): boolean {
   const [red, green, blue] = [1, 3, 5].map((start) =>
     Number.parseInt(ground.slice(start, start + 2), 16),
@@ -220,6 +213,103 @@ const TONE_PAIRS: TonePair[] = TONES.flatMap((first, index) =>
   TONES.slice(index + 1).map((second) => ({ first, second })),
 );
 
+// Probe looks: every band, ground and shell, with accents round the wheel, so tokens.ts reads for any
+// look an agent composes, not only the one src/look.ts holds now. A light or mid ground never
+// leans warm: that is cream.
+const PROBES: LookSeeds[] = BANDS.flatMap((band) =>
+  GROUNDS.filter((ground) => band === "dark" || ground !== "warm").flatMap((ground) =>
+    SHELLS.flatMap((shell) =>
+      Array.from({ length: 360 / PROBE_HUE_STEP }, (_, step) => step * PROBE_HUE_STEP).map(
+        (h, index) => probe(band, ground, shell, h, TYPES[index % TYPES.length]),
+      ),
+    ),
+  ),
+);
+
+function probe(
+  band: Band,
+  ground: GroundTone,
+  shell: LookSeeds["shell"],
+  h: number,
+  type: LookSeeds["type"],
+): LookSeeds {
+  const { l, c } = PROBE_ACCENT[modeOf(band)];
+  return {
+    name: `${band} ${ground} ${shell} ${h}`,
+    band,
+    ground,
+    accent: fromOklch({ l, c, h }),
+    second: fromOklch({ l, c, h: (h + PROBE_SECOND_TURN) % 360 }),
+    shell,
+    type,
+  };
+}
+
+function hueDistance(first: string, second: string): number {
+  const gap = Math.abs(toOklch(first).h - toOklch(second).h);
+  return Math.min(gap, 360 - gap);
+}
+
+function isMuddy(hex: string): boolean {
+  const { l, c } = toOklch(hex);
+  return l >= MUDDY.minL && l <= MUDDY.maxL && c < MUDDY.maxChroma;
+}
+
+function nearNeutral(seeds: LookSeeds): string[] {
+  const tokens = deriveTokens(seeds);
+  return [tokens.bg, tokens.surfaceSubtle, tokens.surface].filter(
+    (ground) => toOklch(ground).c > MAX_GROUND_CHROMA,
+  );
+}
+
+function lightGroundsOff(seeds: LookSeeds): string[] {
+  if (seeds.band === "dark") {
+    return [];
+  }
+  const tokens = deriveTokens(seeds);
+  const dark = [tokens.bg, tokens.surfaceSubtle].filter(
+    (ground) => toOklch(ground).l < LIGHT_GROUND_MIN_L,
+  );
+  return tokens.surface === "#FFFFFF" ? dark : [...dark, `card ${tokens.surface}`];
+}
+
+function darkPageOff(seeds: LookSeeds): string[] {
+  if (seeds.band !== "dark") {
+    return [];
+  }
+  const page = Math.round(lightness(deriveTokens(seeds).bg));
+  return page < DARK_PAGE_LIGHTNESS.min || page > DARK_PAGE_LIGHTNESS.max
+    ? [`page L* ${page}`]
+    : [];
+}
+
+function warningOff(seeds: LookSeeds): string[] {
+  const { h, c } = toOklch(deriveTokens(seeds).warning);
+  return h < AMBER.minHue || h > AMBER.maxHue || c < AMBER.minChroma ? ["warning"] : [];
+}
+
+function tonesClose(seeds: LookSeeds): string[] {
+  const tokens = deriveTokens(seeds);
+  return TONE_PAIRS.filter(
+    ({ first, second }) =>
+      Math.abs(toOklch(tokens[first]).l - toOklch(tokens[second]).l) < MIN_TONE_LIGHTNESS_GAP ||
+      oklabDistance(asDeuteranope(tokens[first]), asDeuteranope(tokens[second])) <
+        MIN_DEUTERANOPIA_GAP,
+  ).map(({ first, second }) => `${first} and ${second}`);
+}
+
+// Everything a look must hold beyond contrast, empty when it does.
+function groundAndToneProblems(seeds: LookSeeds): string[] {
+  return [
+    ...creamGrounds(seeds).map((ground) => `cream ${ground}`),
+    ...nearNeutral(seeds).map((ground) => `tinted ${ground}`),
+    ...lightGroundsOff(seeds),
+    ...darkPageOff(seeds),
+    ...warningOff(seeds),
+    ...tonesClose(seeds),
+  ];
+}
+
 describe("the look in src/look.ts", () => {
   const tokens = deriveTokens(look);
 
@@ -234,115 +324,48 @@ describe("the look in src/look.ts", () => {
   it("lays no cream or beige page, fill or card", () => {
     expect(creamGrounds(look)).toEqual([]);
   });
+
+  it("keeps its grounds near-neutral, its states apart, and its warning amber", () => {
+    expect(groundAndToneProblems(look)).toEqual([]);
+  });
+
+  it("takes no muddy mid-tone accent or second hue", () => {
+    expect([look.accent, look.second].filter(isMuddy)).toEqual([]);
+  });
+
+  it("draws its chart series from its own accent and second hue, never a shared rainbow", () => {
+    const off = tokens.charts.filter(
+      (color) =>
+        hueDistance(color, look.accent) > MAX_SERIES_HUE_TURN &&
+        hueDistance(color, look.second) > MAX_SERIES_HUE_TURN,
+    );
+    expect([tokens.charts[0], off]).toEqual([tokens.accent, []]);
+  });
 });
 
-describe("the catalogue", () => {
-  it("reads in every look, light and dark, with every shell", () => {
-    const failing = CATALOGUE.map((seeds) => ({
+describe("tokens.ts, for any composed look", () => {
+  it("reads in every band, ground and shell, with accents round the wheel", () => {
+    const failing = PROBES.map((seeds) => ({
       look: seeds.name,
       problems: problems(deriveTokens(seeds)),
     })).filter((entry) => entry.problems.length > 0);
     expect(failing).toEqual([]);
   });
 
-  it("names each look once", () => {
-    const names = LOOKS.map(({ name }) => name);
-    expect(new Set(names).size).toBe(names.length);
-  });
-
-  it("keeps every ground near-neutral, leaning warm or cool", () => {
-    const tinted = LOOKS.flatMap((seeds) => {
-      const tokens = deriveTokens(seeds);
-      return [tokens.bg, tokens.surfaceSubtle, tokens.surface]
-        .filter((ground) => toOklch(ground).c > MAX_GROUND_CHROMA)
-        .map((ground) => `${seeds.name} ${ground}`);
-    });
-    expect([GROUND_CHROMA <= MAX_GROUND_CHROMA, tinted]).toEqual([true, []]);
-  });
-
-  it("lays no look on a cream or beige page, fill or card", () => {
-    const cream = LOOKS.flatMap((seeds) =>
-      creamGrounds(seeds).map((ground) => `${seeds.name} ${ground}`),
-    );
-    expect(cream).toEqual([]);
-  });
-
-  it("puts white cards on light grounds no darker than the demos'", () => {
-    const off = LOOKS.filter((seeds) => seeds.band !== "dark").flatMap((seeds) => {
-      const tokens = deriveTokens(seeds);
-      const dark = [tokens.bg, tokens.surfaceSubtle].filter(
-        (ground) => toOklch(ground).l < LIGHT_GROUND_MIN_L,
-      );
-      const card = tokens.surface === "#FFFFFF" ? [] : [`card ${tokens.surface}`];
-      return [...dark, ...card].map((problem) => `${seeds.name} ${problem}`);
-    });
-    expect(off).toEqual([]);
-  });
-
-  it("keeps each light accent vivid, at its seed's saturation", () => {
-    const dull = looksIn("light")
-      .concat(looksIn("mid"))
-      .filter((seeds) => toOklch(deriveTokens(seeds).accent).c < MIN_ACCENT_CHROMA)
-      .map(({ name }) => name);
-    expect(dull).toEqual([]);
-  });
-
-  it("deals from light, mid and dark bands", () => {
-    const sizes = (["light", "mid", "dark"] as const).map((band) => looksIn(band).length);
-    expect(sizes.filter((size) => size < MIN_LOOKS_PER_BAND)).toEqual([]);
-  });
-
-  it("keeps a dark page muted, never black", () => {
-    const outside = looksIn("dark")
-      .map((seeds) => ({ look: seeds.name, lightness: Math.round(lightness(pageOf(seeds))) }))
-      .filter(
-        (entry) =>
-          entry.lightness < DARK_PAGE_LIGHTNESS.min || entry.lightness > DARK_PAGE_LIGHTNESS.max,
-      );
-    expect(outside).toEqual([]);
-  });
-
-  it("fills the warning with a clear amber", () => {
-    const off = LOOKS.map((seeds) => ({
-      name: seeds.name,
-      ...toOklch(deriveTokens(seeds).warning),
-    }))
-      .filter(({ h, c }) => h < AMBER.minHue || h > AMBER.maxHue || c < AMBER.minChroma)
-      .map(({ name }) => name);
-    expect(off).toEqual([]);
-  });
-
-  it("sets the state fills a tenth of lightness apart", () => {
-    const close = LOOKS.flatMap((seeds) => {
-      const tokens = deriveTokens(seeds);
-      return TONE_PAIRS.filter(
-        ({ first, second }) =>
-          Math.abs(toOklch(tokens[first]).l - toOklch(tokens[second]).l) < MIN_TONE_LIGHTNESS_GAP,
-      ).map(({ first, second }) => `${seeds.name} ${first} and ${second}`);
-    });
-    expect(close).toEqual([]);
-  });
-
-  it("keeps the state fills apart for a deuteranope", () => {
-    const close = LOOKS.flatMap((seeds) => {
-      const tokens = deriveTokens(seeds);
-      return TONE_PAIRS.filter(
-        ({ first, second }) =>
-          oklabDistance(asDeuteranope(tokens[first]), asDeuteranope(tokens[second])) <
-          MIN_DEUTERANOPIA_GAP,
-      ).map(({ first, second }) => `${seeds.name} ${first} and ${second}`);
-    });
-    expect(close).toEqual([]);
-  });
-
-  it("spreads the light accents round the wheel rather than bunching them in one hue", () => {
-    const hues = looksIn("light").map((seeds) => toOklch(seeds.accent).h);
-    const crowded = Array.from({ length: 360 / 5 }, (_, step) => step * 5)
-      .map((start) => ({
-        start,
-        count: hues.filter((value) => (value - start + 360) % 360 < HUE_ARC).length,
+  it("keeps every band's and ground's grounds near-neutral and never cream, its states apart, its warning amber", () => {
+    // Grounds and state fills follow the band and ground alone, so one probe of each will do.
+    const grounds = PROBES.filter((seeds) => seeds.shell === "quiet" && seeds.name.endsWith(" 0"));
+    const failing = grounds
+      .map((seeds) => ({
+        look: seeds.name,
+        problems: groundAndToneProblems(seeds),
       }))
-      .filter(({ count }) => count / hues.length > MAX_ARC_SHARE);
-    expect(crowded).toEqual([]);
+      .filter((entry) => entry.problems.length > 0);
+    expect([GROUND_CHROMA <= MAX_GROUND_CHROMA, failing]).toEqual([true, []]);
+  });
+
+  it("finds a light look leaning warm cream", () => {
+    const warm = probe("light", "warm", "quiet", 250, "sans");
+    expect(creamGrounds(warm).length).toBeGreaterThan(0);
   });
 });

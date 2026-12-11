@@ -7,8 +7,8 @@ import { AppShell, EmptyState, NavItem, PageHeader } from "./ui";
 // and references/visual-design.md):
 // 1. Pick the playbook the request's job fits, without stopping to ask: desk, monitor, board,
 //    form-tool, story-cards, deck or long-read. Read its references/playbook-<name>.md.
-// 2. `npm run look -- --name "<app name>" --playbook <name> --request "<the request>"` deals three
-//    looks and starts BRIEF.md. Pick the look that carries the request: `npm run look -- --use <look>`.
+// 2. `npm run brief -- --playbook <name>` starts BRIEF.md. Compose this app's own look in
+//    src/look.ts, by the color rules of references/visual-design.md, section 2.
 // 3. Fill in every line of BRIEF.md: two or three compositions of the playbook for this request,
 //    the one that fits the job best and why, the mirror test, the signature object and the look.
 // 4. Build that composition in place of the region below, from the parts in src/ui.tsx for an app

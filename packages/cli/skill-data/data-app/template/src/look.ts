@@ -1,6 +1,8 @@
-// The look's seeds: `npm run look -- --use <name>` replaces this file. A look the request names (a
-// brand color, "dark") goes in these same fields, and BRIEF.md says why.
-import type { LookSeeds } from "./looks";
+// The app's own look: seeds you compose for this app (`data-app-ui`, references/visual-design.md,
+// section 2), as `#RRGGBB`, never picked from a list. src/tokens.ts derives every other color from
+// them, `npm run test:unit` checks that they read and that no ground is cream, and BRIEF.md's Look
+// line names the look and says why. These starter seeds are the category default: replace them.
+import type { LookSeeds } from "./palette";
 
 export const look: LookSeeds = {
   name: "starter",
