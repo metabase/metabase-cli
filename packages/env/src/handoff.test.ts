@@ -23,6 +23,9 @@ describe("childEnv", () => {
           METABASE_WORKTREE_ID: "8",
           MB_PREMIUM_EMBEDDING_TOKEN: "license",
           OP_SERVICE_ACCOUNT_TOKEN: "ops",
+          OP_CONNECT_TOKEN: "connect",
+          OP_CONNECT_HOST: "https://connect.example.com",
+          OP_SESSION_my: "session",
           METASTORE_DEV_SERVER_URL: "https://store.example.com",
           MB_RUN_MODE: "dev",
         },
@@ -31,6 +34,7 @@ describe("childEnv", () => {
     ).toEqual({
       PATH: "/usr/bin",
       HOME: "/home/person",
+      OP_CONNECT_HOST: "https://connect.example.com",
       MB_RUN_MODE: "dev",
       MB_URL: "http://127.0.0.1:53804",
       MB_API_KEY: "mb_throwaway",

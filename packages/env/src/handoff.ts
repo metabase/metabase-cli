@@ -6,10 +6,14 @@ export const TOKEN_VARIABLE = "MB_PREMIUM_EMBEDDING_TOKEN";
 const REMOVED: ReadonlySet<string> = new Set([
   TOKEN_VARIABLE,
   "OP_SERVICE_ACCOUNT_TOKEN",
+  "OP_CONNECT_TOKEN",
   "METASTORE_DEV_SERVER_URL",
   "MB_WORKTREE_ID",
   "METABASE_WORKTREE_ID",
 ]);
+// `op signin` exports one session token per account, `OP_SESSION_<account>`: with it, `op read`
+// opens the vault as the service account token does.
+const OP_SESSION_PREFIX = "OP_SESSION_";
 
 interface Handoff {
   url: string;
@@ -37,7 +41,10 @@ export function runProfile(runId: string): string {
 // `MB_API_KEY` both set, `mb` reads no stored profile, so even `mb -p prod` reaches the throwaway.
 export function childEnv(parent: Environment, handoff: Handoff): Environment {
   const kept = Object.entries(parent).filter(
-    ([name]) => !REMOVED.has(name) && !handoff.secretVariables.includes(name),
+    ([name]) =>
+      !REMOVED.has(name) &&
+      !name.startsWith(OP_SESSION_PREFIX) &&
+      !handoff.secretVariables.includes(name),
   );
   return {
     ...Object.fromEntries(kept),
