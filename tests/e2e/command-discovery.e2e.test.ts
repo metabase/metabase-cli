@@ -128,10 +128,7 @@ describe("command discovery e2e", () => {
   it("tags every entry of the root's JSON index with its command's task group", async () => {
     const index = await helpIndex(["--help", "--json"]);
 
-    const groupByCommand = Object.fromEntries(
-      index.commands.map((entry) => [topCommand(entry.command), entry.group]),
-    );
-    expect(groupByCommand).toEqual({
+    const expected: Readonly<Record<string, string>> = {
       auth: "connect",
       setup: "connect",
       upgrade: "connect",
@@ -177,8 +174,19 @@ describe("command discovery e2e", () => {
       eid: "agent-helpers",
       uuid: "agent-helpers",
       "nano-id": "agent-helpers",
-    });
-    expect(index.commands.filter((entry) => entry.group === undefined)).toEqual([]);
+    };
+    function expectedGroup(command: string): string | undefined {
+      const name = topCommand(command);
+      return Object.hasOwn(expected, name) ? expected[name] : undefined;
+    }
+
+    const topCommands = new Set(index.commands.map((entry) => topCommand(entry.command)));
+    expect([...topCommands].toSorted()).toEqual(Object.keys(expected).toSorted());
+    expect(
+      index.commands
+        .filter((entry) => entry.group !== expectedGroup(entry.command))
+        .map((entry) => [entry.command, entry.group]),
+    ).toEqual([]);
   });
 
   it("leaves the task group off a command group's own JSON index", async () => {
