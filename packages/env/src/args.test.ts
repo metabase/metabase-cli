@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_BOOT_TIMEOUT_MS, parseInvocation, USAGE } from "./args";
@@ -112,7 +113,7 @@ describe("parseInvocation", () => {
 
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(
-      "--db wh: not a secret reference (env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>); --db never takes the secret itself",
+      "--db 1 of 1: not a secret reference (env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>); --db never takes the secret itself",
     );
     expect(error.message).not.toContain("canary-password");
   });
@@ -181,31 +182,39 @@ describe("parseInvocation", () => {
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "env:WAREHOUSE_URL", "--", "true"],
-      "--db takes <name>=<reference>, a secret reference",
+      "--db 1 of 1 is not <name>=<reference>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "=env:WAREHOUSE_URL", "--", "true"],
-      "--db takes <name>=<reference>, a secret reference",
+      "--db 1 of 1 is not <name>=<reference>",
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", " wh=env:WAREHOUSE_URL", "--", "true"],
+      "--db 1 of 1 is not <name>=<reference>",
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", "wh=env:A", "--db", "postgres://u@h/db?a=env:B", "--", "true"],
+      "--db 2 of 2 is not <name>=<reference>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:", "--", "true"],
-      '--db wh: "env:" names no environment variable',
+      "--db 1 of 1: env: takes the name of an environment variable, as env:WAREHOUSE_URL",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:MB_API_KEY", "--", "true"],
-      '--db wh: "env:MB_API_KEY" names one of mb\'s own variables',
+      "--db 1 of 1: env: may not name one of mb's own MB_ variables",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=op://Engineering/item", "--", "true"],
-      '--db wh: "op://Engineering/item" is not op://<vault>/<item>/<field>',
+      "--db 1 of 1: op:// takes op://<vault>/<item>/<field>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=keychain:service", "--", "true"],
-      '--db wh: "keychain:service" is not keychain:<service>/<account>',
+      "--db 1 of 1: keychain: takes keychain:<service>/<account>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:A", "--db", "wh=env:B", "--", "true"],
-      "--db names wh twice",
+      "--db 1 and 2 name the same database",
     ],
     [["run", ...JAR_FLAGS, "stray", "--", "true"], "Unexpected argument 'stray'"],
   ])("refuses %j as usage: %s", (argv, message) => {
@@ -214,5 +223,76 @@ describe("parseInvocation", () => {
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(message);
     expect(error.message.endsWith(`\n\n${USAGE}`)).toBe(true);
+  });
+});
+
+// Characters a generated password draws on: URL punctuation and base64 padding included, so a
+// password can hold the `=` the name is split at and the `:`, `/` and `@` a URL is built from.
+const PASSWORD_CHARACTERS = [
+  ..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+  ..."!$&*+-._~=:/@%?#",
+];
+const PASSWORD = fc.string({
+  unit: fc.constantFrom(...PASSWORD_CHARACTERS),
+  minLength: 8,
+  maxLength: 24,
+});
+// The longest prefix of a password a refusal may share with it by chance is shorter than this.
+const LEAK_LENGTH = 8;
+
+// Ways a password ends up typed where `--db` wants a reference: a URL with or without a name, a
+// query or base64 padding giving it an `=`, a known prefix in front of it.
+const MISTYPED: ReadonlyArray<(password: string) => string> = [
+  (password) => `postgres://u:${password}@h/db`,
+  (password) => `postgres://u:${password}@h/db?sslmode=require`,
+  (password) => `postgresql://u:${password}==@h/db`,
+  (password) => password,
+  (password) => `${password}==`,
+  (password) => `wh=${password}`,
+  (password) => `wh=postgres://u:${password}@h/db?sslmode=require`,
+  (password) => `wh=env:${password}`,
+  (password) => `wh=env:postgres://u:${password}@h/db`,
+  (password) => `wh=op://${password}`,
+  (password) => `wh=op://u:${password}@h/db/x`,
+  (password) => `wh=keychain:${password}`,
+  (password) => `wh=keychain:service/${password}`,
+  (password) => `wh=keychain:postgres://u:${password}@h/db`,
+  (password) => `${password}=env:WAREHOUSE_URL`,
+];
+
+// The usage refusal of `--db text`, or null for one parsed.
+function dbRefusal(text: string): string | null {
+  try {
+    parseInvocation(["run", ...JAR_FLAGS, "--db", text, "--", "true"]);
+    return null;
+  } catch (error) {
+    if (error instanceof StageError && error.stage === "usage") {
+      return error.message;
+    }
+    throw error;
+  }
+}
+
+describe("parseInvocation refusing a --db that holds a password", () => {
+  it("never quotes the password, nor its first characters", () => {
+    fc.assert(
+      fc.property(PASSWORD, fc.constantFrom(...MISTYPED), (password, mistype) => {
+        const refusal = dbRefusal(mistype(password));
+        return (
+          refusal === null ||
+          (!refusal.includes(password) && !refusal.includes(password.slice(0, LEAK_LENGTH)))
+        );
+      }),
+    );
+  });
+
+  it("refuses every connection URL, named or not, whatever its password", () => {
+    fc.assert(
+      fc.property(
+        PASSWORD,
+        fc.constantFrom("", "wh=", "wh=env:", "wh=op://", "wh=keychain:"),
+        (password, prefix) => dbRefusal(`${prefix}postgres://u:${password}@h/db`) !== null,
+      ),
+    );
   });
 });

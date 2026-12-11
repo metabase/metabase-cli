@@ -1,6 +1,8 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { connectionOf } from "./connection";
+import { redactorFor } from "./redact";
 import { StageError } from "./stage";
 
 const SOURCE = "env:WAREHOUSE_URL";
@@ -15,6 +17,11 @@ function failure(url: string): string {
     throw error;
   }
   throw new Error("the URL was accepted");
+}
+
+// A text that holds a URL and its password in both forms, as an error message might.
+function frame(url: string, encoded: string, password: string): string {
+  return `url ${url} encoded ${encoded} decoded ${password}`;
 }
 
 describe("connectionOf", () => {
@@ -94,6 +101,32 @@ describe("connectionOf", () => {
       },
       secrets: [url, "p&ss word", "p%26ss+word", "key-pass"],
     });
+  });
+
+  it("reads back any user and password, and masks the URL and the password, encoded and decoded", () => {
+    // A password the masked frame holds anyway, as `redacted` would be, proves nothing.
+    const masks = frame("<redacted>", "<redacted>", "<redacted>");
+    fc.assert(
+      fc.property(
+        fc.string({ unit: "grapheme" }),
+        fc
+          .string({ unit: "grapheme", minLength: 8 })
+          .filter((password) => !masks.includes(password)),
+        (user, password) => {
+          const encoded = encodeURIComponent(password);
+          const url = `postgres://${encodeURIComponent(user)}:${encoded}@h/db`;
+          const { input, secrets } = connectionOf("Warehouse", url, SOURCE);
+          const masked = redactorFor(secrets)(frame(url, encoded, password));
+          return (
+            input.details["user"] === user &&
+            input.details["password"] === password &&
+            !masked.includes(url) &&
+            !masked.includes(encoded) &&
+            !masked.includes(password)
+          );
+        },
+      ),
+    );
   });
 
   it.each([

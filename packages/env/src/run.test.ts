@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { isFileNotFoundError, pollUntil } from "@metabase/client";
+import { isFileNotFoundError, parseJson, pollUntil } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -208,7 +208,7 @@ async function fakeMetabaseHome(
 
 async function recorded(requests: string): Promise<RecordedRequest[]> {
   const lines = (await readFile(requests, "utf8")).split("\n").filter((line) => line !== "");
-  return lines.map((line) => RecordedRequest.parse(JSON.parse(line)));
+  return lines.map((line) => parseJson(line, RecordedRequest));
 }
 
 function startedJvm(lines: readonly string[]): StartedJvm {

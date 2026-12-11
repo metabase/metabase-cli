@@ -7,6 +7,7 @@ import type { Environment } from "../handoff";
 import type { ChildExit } from "../stage";
 
 const PATH_SEPARATOR = ":";
+const NUL = "\0";
 
 export function isErrno(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
@@ -48,24 +49,54 @@ interface Output {
   stderr: string;
 }
 
-// Runs a program to its end with its output captured, trimmed. A non-zero exit throws
+// execFile's default of 1 MiB is too little for `git ls-files` on a repository of many files.
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+
+// Runs a program to its end with its output captured as it came. A non-zero exit throws
 // `ProcessFailure` with its stderr.
-export async function captureOutput(
+async function execute(
   file: string,
   args: readonly string[],
   cwd: string,
   env: Environment,
 ): Promise<Output> {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { cwd, env, encoding: "utf8" }, (error, stdout, stderr) => {
-      if (error === null) {
-        resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
-        return;
-      }
-      const said = stderr.trim();
-      reject(new ProcessFailure(said === "" ? error.message.trim() : said));
-    });
+    execFile(
+      file,
+      args,
+      { cwd, env, encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES },
+      (error, stdout, stderr) => {
+        if (error === null) {
+          resolve({ stdout, stderr });
+          return;
+        }
+        const said = stderr.trim();
+        reject(new ProcessFailure(said === "" ? error.message.trim() : said));
+      },
+    );
   });
+}
+
+// Runs a program to its end with its output captured, trimmed.
+export async function captureOutput(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+): Promise<Output> {
+  const { stdout, stderr } = await execute(file, args, cwd, env);
+  return { stdout: stdout.trim(), stderr: stderr.trim() };
+}
+
+// The stdout of a program whose output is a NUL-separated list, untrimmed: its first entry may begin
+// with a space.
+export async function captureList(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+): Promise<string[]> {
+  return (await execute(file, args, cwd, env)).stdout.split(NUL).filter((entry) => entry !== "");
 }
 
 // `captureOutput`'s stdout.

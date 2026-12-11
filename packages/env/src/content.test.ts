@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createContentRepo, resolveContent } from "./content";
 import { CONTENT_BRANCH } from "./jvm-config";
+import { StageError } from "./stage";
 
 const execFileAsync = promisify(execFile);
 
@@ -60,8 +61,19 @@ async function snapshotOf(cwd: string, path: string, name: string): Promise<Snap
   const content = await resolveContent(cwd, { kind: "file", path }, process.env);
   const commit = await createContentRepo(content, runDir, repo, process.env);
   expect(await git(repo, ["rev-parse", CONTENT_BRANCH])).toBe(commit);
-  const files = (await git(repo, ["ls-tree", "-r", "--name-only", commit])).split("\n");
-  return { files, edited: await git(repo, ["show", `${commit}:a.yaml`]) };
+  return {
+    files: await treeFiles(repo, commit),
+    edited: await git(repo, ["show", `${commit}:a.yaml`]),
+  };
+}
+
+// The commit's paths as git lists them, untrimmed: a path may begin with a space.
+async function treeFiles(repo: string, commit: string): Promise<string[]> {
+  const { stdout } = await execFileAsync("git", ["ls-tree", "-r", "-z", "--name-only", commit], {
+    cwd: repo,
+    encoding: "utf8",
+  });
+  return stdout.split("\0").filter((path) => path !== "");
 }
 
 describe("createContentRepo with git: content", () => {
@@ -149,5 +161,44 @@ describe("createContentRepo with file: content", () => {
       files: [".gitignore", "a.yaml", "sub/b.yaml"],
       edited: "name: plain",
     });
+  });
+
+  it("keeps a path that begins with a space beside the same path without it", async () => {
+    const repo = join(scratch, "spaces");
+    await mkdir(repo);
+    await git(repo, ["init", "--quiet", "--initial-branch=main"]);
+    await writeFile(join(repo, "a.yaml"), "name: a\n");
+    await writeFile(join(repo, " lead.yaml"), "name: spaced\n");
+    await writeFile(join(repo, "lead.yaml"), "name: plain\n");
+
+    expect(await snapshotOf(repo, ".", "spaces")).toEqual({
+      files: [" lead.yaml", "a.yaml", "lead.yaml"],
+      edited: "name: a",
+    });
+  });
+
+  it("fails the check stage for a directory inside a repository's .git, not its work tree", async () => {
+    const repo = join(scratch, "inside-git");
+    await mkdir(repo);
+    await git(repo, ["init", "--quiet", "--initial-branch=main"]);
+    const runDir = join(scratch, "inside-git-run");
+    await mkdir(runDir);
+    const content = await resolveContent(repo, { kind: "file", path: ".git" }, process.env);
+
+    const error = await createContentRepo(
+      content,
+      runDir,
+      join(runDir, "content.git"),
+      process.env,
+    ).then(
+      () => null,
+      (failure: unknown) => failure,
+    );
+
+    expect(error).toBeInstanceOf(StageError);
+    expect(error instanceof StageError ? [error.stage, error.message] : null).toEqual([
+      "check",
+      `${join(repo, ".git")} is inside a git directory, not a work tree`,
+    ]);
   });
 });
