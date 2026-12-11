@@ -1,5 +1,5 @@
-// A story's parts, for what people read from start to end or present: never an app's parts. A
-// story has no `AppShell`, `StatStrip` or `PanelGrid`: those turn it into a dashboard.
+// A story's parts, for what people read from start to end or present: never an app's. A story has
+// no top bar, KPI row or grid of panels: those turn it into a dashboard.
 // - Story cards: `StoryCards` of `Card`, full-screen cards tapped, swiped or arrowed through.
 // - Deck: `Slides` of `Slide`, 16:9 slides with a counter and speaker notes.
 // - Long read: `LongRead` of `Chapter`, a reading column with a contents rail.
@@ -642,7 +642,7 @@ interface FigureCaption {
   label: string;
   // The complete window it covers: `formatWindow(completeWindow(…))`, "Jan 1 – Dec 31, 2025".
   period: string;
-  // What makes it news, from the data: a `<Delta>` or a comparison ("+14% on 2024").
+  // What makes it news, from the data: a change or a comparison ("+14% on 2024").
   note: string | ReactElement;
   // The question or metric behind it: "Orders · sum of cups".
   source: string;
