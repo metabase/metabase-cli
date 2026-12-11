@@ -29,6 +29,8 @@ const HELPER_NAMES = [
   "clipOf",
   "drawsSomething",
   "shownLoaders",
+  "chevronOf",
+  "inTopBand",
 ];
 
 // Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
@@ -68,6 +70,8 @@ describe("collectFacts", () => {
       bars: [],
       buttonFills: [],
       blankButtons: [],
+      pickers: [],
+      marks: [],
     });
   });
 });

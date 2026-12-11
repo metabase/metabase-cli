@@ -33,14 +33,14 @@ Section     Subject two   [ chart ]  [ chart of another kind ]
 Tables      [ exceptions: worst first, 10 rows ]                  last, after every chart
 ```
 
-| Region   | At 1440                                                                                                                                                                        | At 390                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| Top bar  | 56px high, sticky, the full width: the app's name on the left (15px/650 beside a 26px mark in the accent, radius 8) and the period picker alone on the right. No tabs, no nav. | 16px gutters; the picker shortens to its month.        |
-| Header   | The title, and 8px under it one sentence from the data, at most 80 characters a line; 12px over the KPI row.                                                                   | The title at 24px.                                     |
-| KPI row  | 3 or 4 cards, `repeat(4, minmax(0, 1fr))` with 16px gaps: about 308px each.                                                                                                    | Two by two, 10px gaps: about 174px each.               |
-| Trend    | One card the full width, its chart 260px high.                                                                                                                                 | 220px.                                                 |
-| Sections | A head, then two cards side by side, `minmax(0, 1fr) minmax(0, 1fr)` with 16px gaps: about 632px each. Charts 240 to 320px high, both cards of a pair at one height.           | One column; charts 220 to 260px.                       |
-| Tables   | Last on the page, after every chart: the exceptions, the full width.                                                                                                           | The identity and the figure only (`layout-blocks.md`). |
+| Region   | At 1440                                                                                                                                                                                                                  | At 390                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Top bar  | 56px high, sticky, the full width: the app's name on the left (15px/650 beside a 26px mark in the accent, radius 8) and the period picker alone on the right (_A period picker_ in `layout-blocks.md`). No tabs, no nav. | 16px gutters; the picker shortens to its month.        |
+| Header   | The title, and 8px under it one sentence from the data, at most 80 characters a line; 12px over the KPI row.                                                                                                             | The title at 24px.                                     |
+| KPI row  | 3 or 4 cards, `repeat(4, minmax(0, 1fr))` with 16px gaps: about 308px each.                                                                                                                                              | Two by two, 10px gaps: about 174px each.               |
+| Trend    | One card the full width, its chart 260px high.                                                                                                                                                                           | 220px.                                                 |
+| Sections | A head, then two cards side by side, `minmax(0, 1fr) minmax(0, 1fr)` with 16px gaps: about 632px each. Charts 240 to 320px high, both cards of a pair at one height.                                                     | One column; charts 220 to 260px.                       |
+| Tables   | Last on the page, after every chart: the exceptions, the full width.                                                                                                                                                     | The identity and the figure only (`layout-blocks.md`). |
 
 **What each region holds.**
 

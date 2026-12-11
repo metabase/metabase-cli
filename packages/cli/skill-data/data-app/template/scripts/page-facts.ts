@@ -9,8 +9,10 @@ import type {
   ChartFacts,
   LegendFacts,
   ListFacts,
+  MarkFacts,
   MetabaseTableFacts,
   PanelFacts,
+  PickerFacts,
   RegionFacts,
   RowFacts,
   RowListFacts,
@@ -175,6 +177,33 @@ function clipOf(row: Element): number {
 
 // A button draws something: its text, an image, a painted svg shape, a filled child, or a
 // pseudo-element's content.
+// Whether something draws a `<select>`'s chevron: the browser, its own background image, or a
+// painted svg or a pseudo-element beside it that is not a button's.
+function chevronOf(select: Element): boolean {
+  const style = getComputedStyle(select);
+  if (style.appearance !== "none" || style.backgroundImage !== "none") {
+    return true;
+  }
+  const holder = select.parentElement;
+  if (holder === null) {
+    return false;
+  }
+  const pseudo = ["::before", "::after"].some((part) => {
+    const content = getComputedStyle(holder, part).content;
+    return content !== "none" && content !== "normal";
+  });
+  const icons = [...holder.querySelectorAll("svg")].filter(
+    (svg) => svg.closest("button") === null && isShown(svg),
+  );
+  return pseudo || icons.some(drawsSomething);
+}
+
+// Whether an element sits in the band a top bar takes at the head of the page.
+function inTopBand(el: Element): boolean {
+  const TOP_BAND = 80;
+  return el.getBoundingClientRect().top + window.scrollY < TOP_BAND;
+}
+
 function drawsSomething(button: Element): boolean {
   if (button instanceof HTMLElement && button.innerText.trim() !== "") {
     return true;
@@ -343,6 +372,8 @@ const PAGE_HELPERS = [
   clipOf,
   drawsSomething,
   shownLoaders,
+  chevronOf,
+  inTopBand,
 ];
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
@@ -584,6 +615,40 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     .filter((button) => !drawsSomething(button))
     .map((button) => button.getAttribute("aria-label") ?? "an unnamed button");
 
+  const pickers: PickerFacts[] = [...document.querySelectorAll("select")]
+    .filter((select) => isShown(select) && !inMetabase(select) && select.closest(FRAME) === null)
+    .map((select) => ({
+      label: select.selectedOptions[0]?.textContent?.trim() ?? textOf(select),
+      chevron: chevronOf(select),
+      inBar: inTopBand(select),
+      steps: select.parentElement !== null && select.parentElement.querySelector("button") !== null,
+    }));
+
+  const MARK_SIZE = { min: 20, max: 40 };
+  const marks: MarkFacts[] = [...document.querySelectorAll("#root *")].flatMap((el) => {
+    const box = el.getBoundingClientRect();
+    const square = Math.abs(box.width - box.height) <= 2;
+    const sized = box.width >= MARK_SIZE.min && box.width <= MARK_SIZE.max;
+    const left = box.left < window.innerWidth / 2;
+    const control = el.closest("button, select, input, label") !== null;
+    if (!square || !sized || !left || control || !inTopBand(el) || inMetabase(el) || !isShown(el)) {
+      return [];
+    }
+    const fill = getComputedStyle(el).backgroundColor;
+    const color = toHex(fill);
+    if (color === null || !isOpaque(fill) || color === backdropOf(el)) {
+      return [];
+    }
+    const holder = el.parentElement;
+    return [
+      {
+        label: holder === null ? textOf(el) : textOf(holder).slice(0, 40),
+        color,
+        draws: drawsSomething(el),
+      },
+    ];
+  });
+
   const PANEL_MIN = { width: 240, height: 160 };
   const CHROME = "header, nav, button, [role='banner']";
   const panels: PanelFacts[] = [...document.querySelectorAll("body *")]
@@ -708,5 +773,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     bars,
     buttonFills,
     blankButtons,
+    pickers,
+    marks,
   };
 }

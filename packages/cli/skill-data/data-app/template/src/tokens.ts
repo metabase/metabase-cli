@@ -412,11 +412,15 @@ export function deriveTokens(seeds: LookSeeds) {
   const shell = shellByStyle[seeds.shell];
   const onShell = readableOn(shell, [ink, surface, WHITE, BLACK]);
   const onShellMuted = reach(shell, onShell, [shell], TEXT_TARGET);
-  // The app's mark and the current tab's underline: the accent on a white or tinted bar, the bar's
+  // The app's mark and the current tab's underline: on a white or tinted bar, the primary's fill (the
+  // accent, or the second hue for an ink accent) where it clears the bar, else the accent; the bar's
   // own text on a colored one.
   const shellIsColored = seeds.shell === "accent" || (seeds.shell === "deep" && light);
-  const mark = shellIsColored ? onShell : accent;
-  const onMark = shellIsColored ? shell : onAccent;
+  const primaryMarks = contrast(primary, shell) >= NON_TEXT_CONTRAST;
+  const quietMark = primaryMarks ? primary : accent;
+  const onQuietMark = primaryMarks ? onPrimary : onAccent;
+  const mark = shellIsColored ? onShell : quietMark;
+  const onMark = shellIsColored ? shell : onQuietMark;
 
   // A state splits as the accent does: its fill draws dots, bars and chart series, moved only as
   // far as a mark needs to show on the grounds, and its text takes the ink, on a pale chip of the

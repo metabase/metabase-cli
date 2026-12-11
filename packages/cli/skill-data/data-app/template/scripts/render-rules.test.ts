@@ -36,6 +36,8 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     bars: [],
     buttonFills: [],
     blankButtons: [],
+    pickers: [],
+    marks: [],
     ...facts,
   };
 }
@@ -486,6 +488,40 @@ describe("checkRender", () => {
     const page = view({ blankButtons: ["Previous page", "Next page", "Next page"] });
     expect(checkRender([page], TOKENS, "desk").map((finding) => finding.message)).toEqual([
       'Buttons that draw nothing: "Previous page", "Next page".',
+    ]);
+  });
+
+  it("flags a picker with no chevron, and a monitor's top-bar picker with no steps beside it", () => {
+    const picker = { label: "Apr 2026", chevron: true, inBar: true, steps: true };
+    const page = view({
+      pickers: [
+        picker,
+        { ...picker, label: "All regions", chevron: false, inBar: false },
+        { ...picker, label: "May 2026", steps: false },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
+      'FAIL bare-picker desktop The picker "All regions" draws no chevron of its own. Fix: build the period picker of `layout-blocks.md`: a back and a next chevron icon button around the label, 32px tall in one hairline frame; a native `<select>` takes `appearance: none`, the frame\'s font and a chevron of its own.',
+      "FAIL bare-picker desktop The top bar's picker \"May 2026\" has no step buttons beside it. Fix: build the period picker of `layout-blocks.md`: a back and a next chevron icon button around the label, 32px tall in one hairline frame; a native `<select>` takes `appearance: none`, the frame's font and a chevron of its own.",
+    ]);
+    expect(checkRender([page], TOKENS, "desk").map((finding) => finding.message)).toEqual([
+      'The picker "All regions" draws no chevron of its own.',
+    ]);
+  });
+
+  it("flags a mark that is empty or near-black, not a colored one with a glyph", () => {
+    const page = view({
+      marks: [
+        { label: "Boba network health", color: "#000000", draws: false },
+        { label: "Claims", color: "#1c1b1a", draws: true },
+        { label: "Spend", color: "#8b4fd6", draws: false },
+        { label: "Orders", color: "#8b4fd6", draws: true },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
+      'The mark beside "Boba network health" is empty and near-black: #000000.',
+      'The mark beside "Claims" is near-black: #1c1b1a.',
+      'The mark beside "Spend" is empty: #8b4fd6.',
     ]);
   });
 });

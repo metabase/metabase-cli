@@ -27,7 +27,9 @@ export type RenderRule =
   | "legend-truncated"
   | "loud-bar"
   | "filled-buttons"
-  | "blank-icon-button";
+  | "blank-icon-button"
+  | "bare-picker"
+  | "blank-mark";
 
 export interface ChartFacts {
   // The panel the chart sits in, to name it in a finding; null for a chart outside a panel.
@@ -137,6 +139,23 @@ export interface LegendFacts {
 }
 
 // A `<header>` or banner outside Metabase's components, with an opaque fill.
+// A `<select>` of the app's own: the option it shows, whether anything draws its chevron, whether it
+// sits in the top bar, and whether step buttons sit beside it.
+export interface PickerFacts {
+  label: string;
+  chevron: boolean;
+  inBar: boolean;
+  steps: boolean;
+}
+
+// A small filled square in the top bar's left, the app's mark: the text beside it, its fill, and
+// whether it draws a glyph.
+export interface MarkFacts {
+  label: string;
+  color: string;
+  draws: boolean;
+}
+
 export interface BarFacts {
   label: string;
   width: number;
@@ -179,6 +198,8 @@ export interface ViewFacts {
   buttonFills: ButtonFillFacts[];
   // The names of buttons that show no text, no drawn icon and no image.
   blankButtons: string[];
+  pickers: PickerFacts[];
+  marks: MarkFacts[];
 }
 
 export interface RenderFinding {
@@ -225,6 +246,10 @@ const FIX: Record<RenderRule, string> = {
     "lay the top bar on the page's surface with a hairline under it (`shell: \"quiet\"`), the accent only in the app's 26px mark: never a full-width saturated fill",
   "filled-buttons":
     "fill one button per region: a table's rows draw their verb framed or ghost in neutral ink, and only a bulk action above the table, or the decision pane's one primary, is filled",
+  "bare-picker":
+    "build the period picker of `layout-blocks.md`: a back and a next chevron icon button around the label, 32px tall in one hairline frame; a native `<select>` takes `appearance: none`, the frame's font and a chevron of its own",
+  "blank-mark":
+    "fill the 26px mark with `var(--app-mark)`, the accent or, for an ink accent, the second hue, and draw a 14px glyph from the data inside it in `var(--app-on-mark)` as inline SVG",
   "blank-icon-button":
     'draw the icon as an inline SVG in `currentColor`, such as a 16px chevron: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>` (next: `M6 3.5 10.5 8 6 12.5`), and name the button with `aria-label`',
 };
@@ -238,6 +263,9 @@ const BAR_MIN_WIDTH = 600;
 const BAR_CHROMA_MAX = 0.08;
 // Under this OKLCH lightness a button's fill reads as a dark block, whatever its hue.
 const DARK_FILL_MAX = 0.5;
+// Under this lightness and chroma an app's mark reads as a black square.
+const MARK_BLACK_LIGHTNESS = 0.25;
+const MARK_BLACK_CHROMA = 0.03;
 
 // OKLCH lightness a panel may sit under the ground behind it, and the ground under which a look is
 // dark and a darker panel is its lift, not a weight.
@@ -536,6 +564,33 @@ function checkSurfaces(
   }
 }
 
+function checkChrome(
+  facts: ViewFacts,
+  monitor: boolean,
+  add: (rule: RenderRule, message: string) => void,
+): void {
+  for (const picker of facts.pickers.filter((entry) => !entry.chevron)) {
+    add("bare-picker", `The picker ${quoted(picker.label)} draws no chevron of its own.`);
+  }
+  const lone = facts.pickers.filter((entry) => entry.inBar && !entry.steps);
+  for (const picker of monitor ? lone : []) {
+    add(
+      "bare-picker",
+      `The top bar's picker ${quoted(picker.label)} has no step buttons beside it.`,
+    );
+  }
+  for (const mark of facts.marks) {
+    const { l, c } = toOklch(mark.color);
+    const black = l < MARK_BLACK_LIGHTNESS && c < MARK_BLACK_CHROMA;
+    if (!mark.draws || black) {
+      const what = [mark.draws ? null : "empty", black ? "near-black" : null]
+        .filter((word) => word !== null)
+        .join(" and ");
+      add("blank-mark", `The mark beside ${quoted(mark.label)} is ${what}: ${mark.color}.`);
+    }
+  }
+}
+
 function checkColour(facts: ViewFacts, add: (rule: RenderRule, message: string) => void): void {
   if (!facts.uiColors.some((color) => toOklch(color).c >= HUE_CHROMA_MIN)) {
     add(
@@ -762,6 +817,7 @@ function checkView(
   checkRowLists(facts.rowLists, add);
   checkColour(facts, add);
   checkSurfaces(facts, playbook !== null && FILLED_PLAYBOOKS.has(playbook), add);
+  checkChrome(facts, playbook === "monitor", add);
   if (facts.view === "desktop") {
     checkPairHeights(facts.regions, playbook === "monitor", add);
   }

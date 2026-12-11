@@ -418,6 +418,14 @@ describe("tokens.ts, for any composed look", () => {
     expect(heavy).toEqual([]);
   });
 
+  it("draws an ink accent's mark on a quiet bar in a hue, never a near-black square", () => {
+    const heavy = NEUTRAL_PROBES.filter((seeds) => seeds.shell === "quiet")
+      .map((seeds) => deriveTokens(seeds))
+      .filter((tokens) => toOklch(tokens.mark).l < INK_ACCENT_MAX_L)
+      .map((tokens) => tokens.look);
+    expect(heavy).toEqual([]);
+  });
+
   it("washes an ink accent's tint in a light hue, short of a grey fill but still a tint", () => {
     const heavy = NEUTRAL_PROBES.map((seeds) => deriveTokens(seeds))
       .filter((tokens) => {

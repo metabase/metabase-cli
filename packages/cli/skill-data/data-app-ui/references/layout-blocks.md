@@ -48,6 +48,21 @@ A grid of label and value pairs is for the few facts the document has no place f
 
 **Anatomy:** a small `StaticQuestion` in a `ChartFrame` about 72px high inside the tile or the record (variances found per day, weekly active users since September), or a sparkline of your own from `useMetabaseQuery` rows: no axis titles, no legend.
 
+## A period picker
+
+**Intent:** step through whole periods, one at a time, from the top bar.
+
+**Anatomy:** one control group, right-aligned in the 56px top bar (the header's right without a bar): a back chevron icon button, the period's label, and a next chevron icon button. The label opens the list of every whole period; a native `<select>` serves only when styled: `appearance: none`, the group's font, and a chevron of its own.
+
+**Measurements:**
+
+- **Group.** All three 32px tall, on the surface, inside one hairline frame (`--app-border`) with an 8px radius, a hairline between the parts.
+- **Label.** 14px/500, tabular numerals, at a fixed minimum width (about 96px for "Sep 2026"), so the arrows hold still as the months change. It reads "Apr 2026", from `formatBucket`.
+- **Steps.** 32 × 32px icon buttons, each a 16px chevron in `currentColor` named with `aria-label` ("Previous month", "Next month"): back is `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>`, next the path `M6 3.5 10.5 8 6 12.5`.
+- **Ends.** Next is disabled at the latest whole period with data, and back at the earliest: faded to about 40%, with `aria-disabled="true"`.
+
+`npm run check:render` fails a `<select>` outside Metabase's components still drawn by the browser, its `appearance` not `none` (`bare-picker`), and a monitor's top bar holding a select with no step buttons beside it.
+
 ## A decision pane that says what it does
 
 **Intent:** decide in one click, and know what happened.
