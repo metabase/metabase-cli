@@ -168,6 +168,15 @@ function isFlagName(name: string): name is keyof typeof FLAGS {
   return Object.hasOwn(FLAGS, name);
 }
 
+// A value missing, or one that starts with a dash and is not joined to its option by `=`, which
+// strict parsing would take for the next option.
+function lacksValue(value: string | undefined, joined: boolean): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  return value.startsWith("-") && !joined;
+}
+
 // As strict parsing would: an unknown option, a value missing or one that starts with a dash and is
 // not joined to its option by `=`, and a value given to a switch.
 function refuseMisused(
@@ -180,7 +189,7 @@ function refuseMisused(
     throw usageError(`${place} is not an option mb-env run takes`);
   }
   const { type } = FLAGS[name];
-  if (type === "string" && (value === undefined || (value.startsWith("-") && !joined))) {
+  if (type === "string" && lacksValue(value, joined)) {
     throw usageError(`--${name} needs a value; one starting with - goes as --${name}=<value>`);
   }
   if (type === "boolean" && value !== undefined) {
