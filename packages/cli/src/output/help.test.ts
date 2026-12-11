@@ -582,11 +582,14 @@ describe("showUsage", () => {
     expect(leafOut).not.toContain("First time?");
   });
 
-  function groupedRoot(subCommandGroups: MetabaseAugment["subCommandGroups"]): CommandDef {
+  function groupedRoot(
+    subCommandGroups: MetabaseAugment["subCommandGroups"],
+    alphaDescription = "Alpha things",
+  ): CommandDef {
     const root = defineCommand({
       meta: { name: "mb", description: "root cmd" },
       subCommands: {
-        alpha: defineCommand({ meta: { name: "alpha", description: "Alpha things" }, run() {} }),
+        alpha: defineCommand({ meta: { name: "alpha", description: alphaDescription }, run() {} }),
         beta: defineCommand({
           meta: { name: "beta", alias: "b", description: "Beta things" },
           run() {},
@@ -676,6 +679,27 @@ describe("showUsage", () => {
       "  Explore and query",
       "    alpha    Alpha things",
       "  beta, b    Beta things",
+      "    gamma    Gamma things",
+      "",
+    ]);
+  });
+
+  it("keeps a multi-line description with its row when rows are regrouped", async () => {
+    const root = groupedRoot(
+      { beta: "connect", alpha: "explore", gamma: "explore" },
+      "Alpha line one\nbeta is line two",
+    );
+
+    await showUsage(root, undefined, "mb");
+    expect(commandsSection(chunks.join(""))).toEqual([
+      "COMMANDS",
+      "",
+      "  Connect and set up",
+      "  beta, b    Beta things",
+      "",
+      "  Explore and query",
+      "    alpha    Alpha line one",
+      "beta is line two",
       "    gamma    Gamma things",
       "",
     ]);

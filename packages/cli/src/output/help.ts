@@ -251,19 +251,21 @@ function groupCommandRows(lines: string[], groups: SubCommandGroups): string[] {
   if (block === null) {
     return lines;
   }
-  const rows = lines.slice(block.start, block.end);
-  const rowByCommand = new Map(rows.map((row) => [rowCommand(row), row]));
+  const rows = commandRows(lines.slice(block.start, block.end));
+  const rowByCommand = new Map(rows.map((row) => [row.command, row.lines]));
   const sections: string[][] = [];
   for (const group of TASK_GROUPS) {
     const groupRows = commandsIn(groups, group.key).flatMap((command) => {
-      const row = rowByCommand.get(command);
-      return row === undefined ? [] : [row];
+      const rowLines = rowByCommand.get(command);
+      return rowLines === undefined ? [] : rowLines;
     });
     if (groupRows.length > 0) {
       sections.push([`${LINE_PREFIX}${group.title}`, ...groupRows]);
     }
   }
-  const ungrouped = rows.filter((row) => !Object.hasOwn(groups, rowCommand(row)));
+  const ungrouped = rows
+    .filter((row) => !Object.hasOwn(groups, row.command))
+    .flatMap((row) => row.lines);
   if (ungrouped.length > 0) {
     sections.push(ungrouped);
   }
@@ -279,6 +281,38 @@ function groupCommandRows(lines: string[], groups: SubCommandGroups): string[] {
 
 function commandsIn(groups: NonNullable<SubCommandGroups>, key: TaskGroupKey): string[] {
   return Object.entries(groups).flatMap(([command, group]) => (group === key ? [command] : []));
+}
+
+interface CommandRow {
+  command: string;
+  lines: string[];
+}
+
+// Citty right-aligns the names, so every row's name cell ends at the same column. A line of a
+// multi-line description does not, and continues the row above it.
+function commandRows(lines: readonly string[]): CommandRow[] {
+  const [first] = lines;
+  if (first === undefined) {
+    return [];
+  }
+  const rowNameEnd = nameCellEnd(first);
+  const rows: CommandRow[] = [];
+  for (const line of lines) {
+    const previous = rows.at(-1);
+    if (previous !== undefined && nameCellEnd(line) !== rowNameEnd) {
+      previous.lines.push(line);
+    } else {
+      rows.push({ command: rowCommand(line), lines: [line] });
+    }
+  }
+  return rows;
+}
+
+// Where a row's names end: at the gap before its description, or at the end of a row without one.
+function nameCellEnd(line: string): number {
+  const namesStart = line.search(/\S/);
+  const gap = line.indexOf(COLUMN_GAP, namesStart);
+  return gap < 0 ? line.length : gap;
 }
 
 // A command row reads `<name>[, <alias>…]  <description>`, its names right-aligned in their column.
