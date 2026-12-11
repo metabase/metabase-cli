@@ -9,7 +9,7 @@ const TRANSFORM_ID = "Tf9pQ2wLmX7sYb4nC8dE1";
 const CARD_ID = "Cd7kW2pLmX7sYb4nC8dE1";
 
 const MISSING_COLUMN: LintResult = {
-  ruleId: "missing-column",
+  rule_id: "missing-column",
   entity_id: CARD_ID,
   message: 'Column TOTAL is not on card "Orders model"',
   detail: "TOTAL",
@@ -17,7 +17,7 @@ const MISSING_COLUMN: LintResult = {
 };
 
 const ANALYSIS_FAILED: LintResult = {
-  ruleId: "validation-exception-error",
+  rule_id: "validation-exception-error",
   entity_id: CARD_ID,
   message: "Metabase could not check this entity: timed out",
   detail: "timed out",
@@ -25,7 +25,7 @@ const ANALYSIS_FAILED: LintResult = {
 };
 
 const MISSING_TABLE_ALIAS: LintResult = {
-  ruleId: "missing-table-alias",
+  rule_id: "missing-table-alias",
   entity_id: TRANSFORM_ID,
   message: "Native SQL reads ORDERZ, which no known table matches",
   detail: "ORDERZ",
@@ -179,7 +179,7 @@ describe("lintReportLines", () => {
       summary: { errors: 0, warnings: 1, entities: 1 },
       entities: ENTITIES,
       rules: { "unused-column": { severity: "warning", description: "A column nothing reads." } },
-      results: [{ ...MISSING_COLUMN, ruleId: "unused-column", message: "Column NOTE is unused" }],
+      results: [{ ...MISSING_COLUMN, rule_id: "unused-column", message: "Column NOTE is unused" }],
     };
     expect(lintReportLines(report)).toEqual([
       `! card "Revenue by day" ${CARD_ID}`,

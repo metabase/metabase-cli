@@ -16,7 +16,7 @@ const INSTANCE_CHECK = {
 };
 
 const MISSING_COLUMN: LintResult = {
-  ruleId: "missing-column",
+  rule_id: "missing-column",
   entity_id: CARD_ID,
   message: 'Column TOTAL is not on card "Orders model"',
   detail: "TOTAL",
@@ -24,7 +24,7 @@ const MISSING_COLUMN: LintResult = {
 };
 
 const ANALYSIS_FAILED: LintResult = {
-  ruleId: "validation-exception-error",
+  rule_id: "validation-exception-error",
   entity_id: CARD_ID,
   message: "Metabase could not check this entity: timed out",
   detail: "timed out",
