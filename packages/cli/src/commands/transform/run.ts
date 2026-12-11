@@ -1,5 +1,10 @@
-import { isTransformRunFailed, TransformRunResult } from "@metabase/client/domain/transform";
+import {
+  isTransformRunFailed,
+  TransformRunResult,
+  type TransformRunStatus,
+} from "@metabase/client/domain/transform";
 
+import { withProgress } from "../../output/progress";
 import { renderSaved, renderSavedVerdict, verdictFailure } from "../../output/render";
 import type { ResourceView } from "../../output/view";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -47,10 +52,17 @@ export default defineMetabaseCommand({
     const wait = parseWaitFlags(args);
     const waitForRun = wait.enabled || syncTarget;
     const client = await getClient();
-    const result = await client.transform.run(id, {
-      ...(waitForRun && { wait: wait.schedule }),
-      syncTarget,
-    });
+    const result = waitForRun
+      ? await withProgress(ctx.format, `Running transform ${id}`, (report) =>
+          client.transform.run(id, {
+            wait: {
+              ...wait.schedule,
+              onPoll: ({ value }) => report(runState(value.status, syncTarget)),
+            },
+            syncTarget,
+          }),
+        )
+      : await client.transform.run(id);
 
     if (!waitForRun) {
       const started =
@@ -89,6 +101,12 @@ export default defineMetabaseCommand({
     );
   },
 });
+
+// After a run succeeds, a syncTarget wait polls the transform for its output table, and that
+// wait reports nothing to onPoll, so the last state shown is the run's.
+function runState(status: TransformRunStatus, syncTarget: boolean): string {
+  return syncTarget && status === "succeeded" ? "waiting for the output table" : status;
+}
 
 function summaryLine(
   transformId: number,
