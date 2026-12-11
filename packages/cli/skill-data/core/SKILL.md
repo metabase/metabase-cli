@@ -37,7 +37,7 @@ mb auth status --profile <name> --json   # health probe for one profile
 
 Profile names are arbitrary local labels (`prod`, `staging`).
 
-Any profile may be limited on purpose to some data and collections, so a permission refusal is an answer to report, not an error to fix. Tell the user which command failed. Never work around it by switching profile, asking for an admin key, or changing ids. Most refusals exit 1 with `"category": "http"` and the server's message in the site's language, such as `You don't have permissions to do that.` A dashboard's card pre-flight exits 2 with `card <id> is not readable: …`.
+Any profile may be limited on purpose to some data and collections, so a permission refusal is an answer to report, not an error to fix. Tell the user which command failed. Never work around it by switching profile, asking for an admin key, or changing ids. Most refusals exit 1 with `"category": "http"` and the server's message, such as `You don't have permissions to do that.` in English. A dashboard pre-flight's `card <id> is not readable: …` (stdout, exit 2) is a refusal too, though the error says to fix the ids.
 
 ## Flag conventions
 
