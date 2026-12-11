@@ -210,8 +210,8 @@ async function ensureFreshCredential(
     return credential;
   }
   // The rotated refresh token now in hand is the only valid copy — the server has consumed the old
-  // one. A persist failure must surface, not be swallowed: silently returning the old credential
-  // would leave the consumed token stored and brick the grant on the next refresh.
+  // one. A persist failure must surface, and a keychain that refuses the rotated tokens is reported
+  // as a warning, so a grant stranded by the consumed token is never hidden.
   await persistRefreshed(profile, issuerUrl, refreshed);
   return refreshed;
 }
@@ -239,7 +239,7 @@ async function persistRefreshed(
   if (location.backend === "unsaved") {
     unsavedRefreshWarningByProfile.set(
       profile,
-      `warning: OS keychain unavailable (${location.reason}); the refreshed login for profile "${profile}" could not be saved, so the next command may need \`mb auth login --profile ${profile}\``,
+      `warning: OS keychain unavailable (${location.reason}); the refreshed login for profile "${profile}" could not be saved, so the next command will need \`mb auth login --profile ${profile}\``,
     );
   }
 }

@@ -82,7 +82,7 @@ const loginView: ResourceView<LoginResultJson> = {
 
 export default defineMetabaseCommand({
   meta: { name: "login", description: "Log in to a Metabase instance for a profile" },
-  details: `Interactive login offers browser OAuth (recommended; Metabase ${OAUTH_MINIMUM_RELEASE}+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (\`--api-key -\` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none. A login that isn't on a terminal fails without an API key. Unless --skip-verify is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as \`lastFailure\`. The credential goes to the OS keychain; without one, a terminal login asks before writing it in plaintext to the profiles file and a non-terminal login fails unless $${ENV_DISABLE_KEYRING}=1 allows the plaintext file.`,
+  details: `Interactive login offers browser OAuth (recommended; Metabase ${OAUTH_MINIMUM_RELEASE}+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (\`--api-key -\` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none. A login that isn't on a terminal fails without an API key. Unless --skip-verify is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as \`lastFailure\`. The credential goes to the OS keychain; without one, a terminal login asks before writing it in plaintext to the profiles file and a non-terminal login fails unless $${ENV_DISABLE_KEYRING}=1 allows the plaintext file. A profile already stored in the plaintext file is re-saved there without a question.`,
   docs: "Create an API key in **Admin** > **Settings** > **Authentication** > **API keys**. `--api-key -` keeps the key out of shell history.",
   requires: ["user.current"],
   args: {
@@ -337,8 +337,13 @@ async function revokeUnsavedOAuthCredential(url: string, credential: Credential)
   }
 }
 
-// Cancelling the question is a no, so the minted OAuth tokens are revoked either way.
+// A profile already in the plaintext file was stored there with the user's agreement, so it is
+// re-saved there without asking. Cancelling the question is a no, so the minted OAuth tokens are
+// revoked either way.
 async function consentToPlaintext(unavailable: KeyringUnavailable): Promise<boolean> {
+  if (unavailable.fileBacked) {
+    return true;
+  }
   if (!process.stdin.isTTY) {
     throw new ConfigError(
       `the OS keychain is unavailable (${unavailable.reason}); the profile was not saved or updated. Set ${ENV_DISABLE_KEYRING}=1 to store the credential in plaintext at ${unavailable.path}, or skip login and pass the key through ${ENV_API_KEY}`,
