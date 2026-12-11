@@ -15,7 +15,7 @@ import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
 import { SEEDED } from "./seed/seeded";
 import { serverHas } from "./server-gate";
 
-// `open` sends no request for these types, so the id names no entity and none need exist.
+// `open` sends no request for a transform or a transform job, so none with this id need exist.
 const UNREAD_ID = 4;
 const NAMED_PROFILE = "staging";
 
@@ -185,7 +185,7 @@ describe("open e2e", () => {
     });
   });
 
-  it("links a table by the page this server serves, read from the named profile's probe", async () => {
+  it("links a table by the path tablePageById selects for this server, reading the probe of the profile -p names", async () => {
     const configHome = await makeIsolatedConfigHome();
     await loginNamedProfile(configHome);
 

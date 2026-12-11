@@ -42,7 +42,7 @@ export type OpenTarget = LinkTarget | CardTarget | TableTarget;
 
 const HOME_PATH = "/";
 const TABLE_ROUTE = "/table/";
-// The hash holds an ad-hoc question, here one on a table named with its database.
+// The hash holds an ad-hoc question: here, one on a table identified by its database id and its id.
 const AD_HOC_QUESTION_ROUTE = "/question#";
 
 const ID_ROUTES = {
@@ -79,7 +79,8 @@ export function tableQuestionPath(dbId: number, tableId: number): string {
   return `${AD_HOC_QUESTION_ROUTE}?db=${dbId}&table=${tableId}`;
 }
 
-// The base carries no trailing slash, so an instance hosted under a subpath keeps it.
+// Appends the path, since resolving it against the base would drop a subpath. The base must carry
+// no trailing slash, or the two join with a double slash.
 export function appUrl(baseUrl: string, path: string): string {
   return `${baseUrl}${path}`;
 }

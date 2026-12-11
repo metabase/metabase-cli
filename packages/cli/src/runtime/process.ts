@@ -203,9 +203,9 @@ export function browserOpener(platform: NodeJS.Platform, url: string): BrowserOp
   return { command: "xdg-open", args: [url], windowsVerbatim: false };
 }
 
-// Best-effort launch of the platform browser, detached so the CLI keeps running while the user
-// completes login. Resolves false (rather than throwing) when the opener binary is missing, so
-// callers can fall back to printing the URL for manual paste.
+// Best-effort launch of the platform browser, detached so the CLI never waits on it. Resolves
+// false (rather than throwing) when the opener binary is missing, so callers can fall back to
+// printing the URL for manual paste.
 export function openBrowser(url: string): Promise<boolean> {
   const opener = browserOpener(process.platform, url);
   return new Promise((resolve) => {
