@@ -12,14 +12,15 @@ import { z } from "zod";
 
 import { STDIN_ARG } from "../runtime/input";
 import { USER_AGENT } from "./user-agent";
+import { DEFAULT_PROFILE } from "./auth/default-profile";
 import {
-  DEFAULT_PROFILE,
   readProfileCredential,
   readProfileRecord,
   resolveRecordCredential,
   writeOAuthProfile,
 } from "./auth/storage";
 import { ENV_API_KEY, ENV_PROFILE, ENV_URL, ENV_WORKTREE_ID, readEnv } from "./env";
+import { maskUserinfo } from "./userinfo";
 
 type ConfigSource = "flag" | "env" | "stored" | "mixed";
 
@@ -171,9 +172,10 @@ function assertOAuthUrlMatchesIssuer(
   if (issuer === requestUrl) {
     return;
   }
+  const shown = maskUserinfo(requestUrl);
   throw new ConfigError(
-    `profile "${profile}" is a browser-login (OAuth) profile bound to ${issuer}, but the request URL is ${requestUrl}. ` +
-      `Drop --url/${ENV_URL} to use the profile's own URL, or run \`mb auth login --url ${requestUrl}\` to authenticate there.`,
+    `profile "${profile}" is a browser-login (OAuth) profile bound to ${maskUserinfo(issuer)}, but the request URL is ${shown}. ` +
+      `Drop --url/${ENV_URL} to use the profile's own URL, or run \`mb auth login --url ${shown}\` to authenticate there.`,
   );
 }
 

@@ -5,6 +5,10 @@ export default defineCommandGroup({
   description: "Manage Metabase transforms",
   skills: [
     { skill: "transform", purpose: "body shape, run-with-wait, iterate" },
+    {
+      skill: "data-test-plan",
+      purpose: "make sure a transform is right: plan its tests, then write them with data-test",
+    },
     { skill: "mbql", purpose: "MBQL source.query bodies" },
   ],
   subCommands: {

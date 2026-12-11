@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  type TransformTestExpectationResult,
-  type TransformTestRunResult,
-  TransformTestRefusalCode,
-} from "@metabase/client/domain/transform-test";
+  type DataTestExpectationResult,
+  type DataTestRunResult,
+} from "@metabase/client/domain/data-test";
 import {
   AbortError,
   InternalError,
@@ -16,17 +15,17 @@ import { HttpError } from "@metabase/client/http/errors";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 
 import {
-  type TransformRequest,
+  type TestRequest,
   lookupStop,
   refusalVerdict,
   testRefusal,
   testVerdict,
-  transformFailure,
+  testFailure,
 } from "./ci-unit";
 
-type ExpectationStatus = TransformTestExpectationResult["status"];
+type ExpectationStatus = DataTestExpectationResult["status"];
 
-const EXPECTATION_BY_STATUS: Record<ExpectationStatus, TransformTestExpectationResult> = {
+const EXPECTATION_BY_STATUS: Record<ExpectationStatus, DataTestExpectationResult> = {
   passed: { name: "e", type: "empty", status: "passed" },
   failed: { name: "e", type: "empty", status: "failed", columns: [], sample: [], truncated: 0 },
   error: {
@@ -38,7 +37,7 @@ const EXPECTATION_BY_STATUS: Record<ExpectationStatus, TransformTestExpectationR
 };
 
 // Server-shaped: Metabase answers `passed` exactly when every expectation passed.
-function runResult(statuses: readonly ExpectationStatus[]): TransformTestRunResult {
+function runResult(statuses: readonly ExpectationStatus[]): DataTestRunResult {
   return {
     status: statuses.every((status) => status === "passed") ? "passed" : "failed",
     tables: {},
@@ -86,6 +85,8 @@ describe("testVerdict", () => {
   });
 });
 
+const UNNAMED = { tables: null, table_columns: null, columns: null, placeholders: null };
+
 describe("testRefusal", () => {
   it("reads a typed transform-test refusal, with the tables it names", () => {
     const error = httpError(
@@ -102,6 +103,9 @@ describe("testRefusal", () => {
       error_code: "transform-test.missing-inputs",
       message: "The transform reads public.orders with no input.",
       tables: ["public.orders"],
+      table_columns: null,
+      columns: null,
+      placeholders: null,
     });
   });
 
@@ -109,11 +113,55 @@ describe("testRefusal", () => {
     expect(testRefusal(refusalError("transform-test.some-new-refusal"))).toEqual({
       error_code: "transform-test.some-new-refusal",
       message: "m",
-      tables: null,
+      ...UNNAMED,
     });
   });
 
-  it("does not treat an error code outside transform-test.* as a refusal", () => {
+  it("reads the refusal of any test type by its prefix", () => {
+    expect(testRefusal(refusalError("card-test.missing-inputs"))).toEqual({
+      error_code: "card-test.missing-inputs",
+      message: "m",
+      ...UNNAMED,
+    });
+  });
+
+  it("reads the columns, the columns of each table and the placeholders a refusal names", () => {
+    const refusals = [
+      {
+        "error-code": "card-test.missing-input-columns",
+        tables: ["public.orders"],
+        columns: { "public.orders": ["total"] },
+      },
+      { "error-code": "card-test.duplicate-output-columns", columns: ["id"] },
+      { "error-code": "card-test.unknown-placeholder", placeholders: ["outptu"] },
+    ].map((body) =>
+      testRefusal(httpError(400, "Bad Request", JSON.stringify({ message: "m", ...body }))),
+    );
+
+    expect(refusals).toEqual([
+      {
+        error_code: "card-test.missing-input-columns",
+        message: "m",
+        ...UNNAMED,
+        tables: ["public.orders"],
+        table_columns: { "public.orders": ["total"] },
+      },
+      {
+        error_code: "card-test.duplicate-output-columns",
+        message: "m",
+        ...UNNAMED,
+        columns: ["id"],
+      },
+      {
+        error_code: "card-test.unknown-placeholder",
+        message: "m",
+        ...UNNAMED,
+        placeholders: ["outptu"],
+      },
+    ]);
+  });
+
+  it("does not treat an error code outside a test type's prefix as a refusal", () => {
     expect(testRefusal(refusalError("some-other.code"))).toBeNull();
   });
 
@@ -132,27 +180,40 @@ describe("refusalVerdict", () => {
   it("fails a test whose transform will not run or parse, since the change is the likelier cause", () => {
     expect(
       ["transform-test.transform-failed", "transform-test.unparseable-source"].map((code) =>
-        refusalVerdict({ error_code: code, message: "m", tables: null }),
+        refusalVerdict({ error_code: code, message: "m", ...UNNAMED }),
+      ),
+    ).toEqual(["failed", "failed"]);
+  });
+
+  it("fails a test of any type whose query will not run, under the code Metabase 66 names it by", () => {
+    expect(
+      [
+        "transform-test.query-failed",
+        "card-test.query-failed",
+        "segment-test.unparseable-source",
+      ].map((code) => refusalVerdict({ error_code: code, message: "m", ...UNNAMED })),
+    ).toEqual(["failed", "failed", "failed"]);
+  });
+
+  it("fails a test whose card no longer compiles or answers two columns of one name, since the card's own definition is at fault", () => {
+    expect(
+      ["card-test.uncompilable-subject", "card-test.duplicate-output-columns"].map((code) =>
+        refusalVerdict({ error_code: code, message: "m", ...UNNAMED }),
       ),
     ).toEqual(["failed", "failed"]);
   });
 
   it("refuses the test for every other refusal code, known to the client or not", () => {
-    const changeFailures = new Set([
-      "transform-test.transform-failed",
-      "transform-test.query-failed",
-      "transform-test.uncompilable-subject",
-      "transform-test.duplicate-output-columns",
-      "transform-test.unparseable-source",
-    ]);
     const others = [
-      ...TransformTestRefusalCode.options.filter((code) => !changeFailures.has(code)),
+      "transform-test.missing-inputs",
+      "card-test.unused-inputs",
+      "segment-test.archived-subject",
+      "action-test.invalid-parameters",
       "transform-test.some-new-refusal",
     ];
 
-    expect(others).toHaveLength(TransformTestRefusalCode.options.length - changeFailures.size + 1);
     expect(
-      others.map((code) => refusalVerdict({ error_code: code, message: "m", tables: null })),
+      others.map((code) => refusalVerdict({ error_code: code, message: "m", ...UNNAMED })),
     ).toEqual(others.map(() => "refused"));
   });
 });
@@ -182,11 +243,11 @@ const UNLICENSED = new CapabilityError({
   serverVersion: "v1.65.0",
 });
 
-describe("transformFailure, a failure that ends the stage", () => {
+describe("testFailure, a failure that ends the stage", () => {
   it("stops the stage when Metabase rejects the credential, whichever request it rejected", () => {
-    const requests: TransformRequest[] = ["read", "list", "run"];
+    const requests: TestRequest[] = ["list", "run"];
 
-    expect(requests.map((request) => transformFailure(UNAUTHORIZED, request))).toEqual(
+    expect(requests.map((request) => testFailure(UNAUTHORIZED, request))).toEqual(
       requests.map(() => ({
         kind: "stop",
         stop: { code: "ci.unauthorized", message: UNAUTHORIZED.message },
@@ -195,26 +256,24 @@ describe("transformFailure, a failure that ends the stage", () => {
   });
 
   it("stops the stage when the server has no transform testing", () => {
-    expect(transformFailure(UNLICENSED, "list")).toEqual({
+    expect(testFailure(UNLICENSED, "list")).toEqual({
       kind: "stop",
       stop: { code: "ci.unsupported-server", message: UNLICENSED.message },
     });
   });
 
-  it("stops the stage when Metabase cannot be reached before any test runs", () => {
-    expect([transformFailure(UNREACHABLE, "read"), transformFailure(UNREACHABLE, "list")]).toEqual(
-      [0, 1].map(() => ({
-        kind: "stop",
-        stop: { code: "ci.network-error", message: UNREACHABLE.message },
-      })),
-    );
+  it("stops the stage when Metabase cannot be reached while listing tests", () => {
+    expect(testFailure(UNREACHABLE, "list")).toEqual({
+      kind: "stop",
+      stop: { code: "ci.network-error", message: UNREACHABLE.message },
+    });
   });
 });
 
-describe("transformFailure, a failure that costs one check", () => {
+describe("testFailure, a failure that costs one check", () => {
   it("reports a run that failed without a refusal as an error, with the HTTP status", () => {
     expect(
-      [SERVER_ERROR, RATE_LIMITED, NOT_FOUND].map((error) => transformFailure(error, "run")),
+      [SERVER_ERROR, RATE_LIMITED, NOT_FOUND].map((error) => testFailure(error, "run")),
     ).toEqual(
       [SERVER_ERROR, RATE_LIMITED, NOT_FOUND].map((error) => ({
         kind: "check",
@@ -225,7 +284,7 @@ describe("transformFailure, a failure that costs one check", () => {
   });
 
   it("reports a run that timed out or lost its connection as an error with no status", () => {
-    expect([transformFailure(TIMED_OUT, "run"), transformFailure(UNREACHABLE, "run")]).toEqual([
+    expect([testFailure(TIMED_OUT, "run"), testFailure(UNREACHABLE, "run")]).toEqual([
       {
         kind: "check",
         verdict: "error",
@@ -246,59 +305,47 @@ describe("transformFailure, a failure that costs one check", () => {
       value: null,
     });
 
-    expect(transformFailure(unreadable, "run")).toEqual({
+    expect(testFailure(unreadable, "run")).toEqual({
       kind: "check",
       verdict: "error",
       detail: { error_code: "ci.unreadable-answer", status: null, message: unreadable.message },
     });
   });
 
-  it("refuses a transform the CI identity cannot read, naming the permission", () => {
-    expect(transformFailure(FORBIDDEN, "read")).toEqual({
-      kind: "check",
-      verdict: "refused",
-      detail: {
-        error_code: "ci.transform-unreadable",
-        message:
-          "the CI identity cannot read this transform, so Metabase hides its tests: reading it needs query permission on every table it reads",
-      },
-    });
-  });
-
   it("refuses a test the CI identity may not run, naming the permission", () => {
-    expect(transformFailure(FORBIDDEN, "run")).toEqual({
+    expect(testFailure(FORBIDDEN, "run")).toEqual({
       kind: "check",
       verdict: "refused",
       detail: {
         error_code: "ci.test-run-forbidden",
         message:
-          "Metabase did not let the CI identity run this test: running a test needs read access to it and to its transform, and on Metabase 66 permission to run the transform's query",
+          "Metabase did not let the CI identity run this test: running a test needs read access to it and its entity, and permission to run the entity's query, which for a query written in SQL includes native query access to its database",
       },
     });
   });
 
-  it("refuses a transform that left the instance after its lookup", () => {
-    expect(transformFailure(NOT_FOUND, "read")).toEqual({
+  it("refuses an entity whose tests the CI identity may not list, naming the permission", () => {
+    expect(testFailure(FORBIDDEN, "list")).toEqual({
       kind: "check",
       verdict: "refused",
       detail: {
-        error_code: "ci.transform-not-on-instance",
+        error_code: "ci.test-list-forbidden",
         message:
-          "the transform is in the branch but not on the Metabase instance; load the branch into it first",
+          "Metabase did not let the CI identity list this entity's tests: listing tests needs Data Studio access",
       },
     });
   });
 
   it("gives a run refusal its verdict", () => {
-    expect(transformFailure(refusalError("transform-test.transform-failed"), "run")).toEqual({
+    expect(testFailure(refusalError("transform-test.transform-failed"), "run")).toEqual({
       kind: "check",
       verdict: "failed",
-      detail: { error_code: "transform-test.transform-failed", message: "m", tables: null },
+      detail: { error_code: "transform-test.transform-failed", message: "m", ...UNNAMED },
     });
   });
 
   it("reads a transform-test code only on a run", () => {
-    expect(transformFailure(refusalError("transform-test.unused-inputs"), "list")).toEqual({
+    expect(testFailure(refusalError("transform-test.unused-inputs"), "list")).toEqual({
       kind: "check",
       verdict: "error",
       detail: { error_code: "ci.http-error", status: 400, message: "m" },
@@ -306,14 +353,14 @@ describe("transformFailure, a failure that costs one check", () => {
   });
 });
 
-describe("transformFailure and lookupStop leave a bug or an interrupt to the caller", () => {
+describe("testFailure and lookupStop leave a bug or an interrupt to the caller", () => {
   it("answers null for an interrupt or a bug", () => {
     const interrupt = new AbortError();
     const bug = new InternalError("no lookup");
 
     expect([
-      transformFailure(interrupt, "run"),
-      transformFailure(bug, "run"),
+      testFailure(interrupt, "run"),
+      testFailure(bug, "run"),
       lookupStop(interrupt),
       lookupStop(bug),
     ]).toEqual([null, null, null, null]);

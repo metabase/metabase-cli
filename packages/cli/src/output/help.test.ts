@@ -10,10 +10,12 @@ import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
 import { setMetabaseAugment } from "../runtime/command-augment";
 import { CommandHelpIndex } from "../runtime/command-help";
-import { findUnknownCommand, resolveBreadcrumb, showUsage, showUsageJson } from "./help";
+import { resolveBreadcrumb, showUsage, showUsageJson, walkCommandPath } from "./help";
 
 describe("showUsage", () => {
   let chunks: string[];
+  let originalColumns: number | undefined;
+  let originalIsTty: boolean | undefined;
 
   beforeEach(() => {
     chunks = [];
@@ -23,10 +25,16 @@ describe("showUsage", () => {
       done?.(null);
       return true;
     });
+    originalColumns = process.stdout.columns;
+    originalIsTty = process.stdout.isTTY;
+    setColumns(80);
+    setIsTty(false);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    setColumns(originalColumns);
+    setIsTty(originalIsTty);
   });
 
   it("strips citty's '(<command name>)' breadcrumb suffix from the description line", async () => {
@@ -94,12 +102,15 @@ describe("showUsage", () => {
     expect(out).not.toContain("EXAMPLES");
   });
 
-  it("renders the details block after the description and before USAGE when declared", async () => {
+  it("prints a command's details, and not its docs, in a DETAILS section between its description and its usage", async () => {
     const cmd = defineMetabaseCommand({
       meta: { name: "demo", description: "Short summary" },
       requires: [],
-      args: {},
+      args: { limit: { type: "string", description: "Rows to return" } },
       details: "Longer per-command knowledge shown only on this page.",
+      docs: "Prose for the reference page alone.",
+      examples: ["mb demo"],
+      skills: [{ skill: "core", purpose: "learn the conventions" }],
       run() {
         return;
       },
@@ -107,15 +118,114 @@ describe("showUsage", () => {
 
     await showUsage(cmd);
     const out = chunks.join("");
-    const summaryIdx = out.indexOf("Short summary");
-    const detailIdx = out.indexOf("Longer per-command knowledge shown only on this page.");
-    const usageIdx = out.indexOf("USAGE");
-    expect(summaryIdx).toBeGreaterThanOrEqual(0);
-    expect(detailIdx).toBeGreaterThan(summaryIdx);
-    expect(usageIdx).toBeGreaterThan(detailIdx);
+    expect(out).toBe(
+      [
+        "Short summary",
+        "",
+        "DETAILS",
+        "",
+        "  Longer per-command knowledge shown only on this page.",
+        "",
+        "USAGE demo [OPTIONS]",
+        "",
+        "OPTIONS",
+        "",
+        "  --limit=<limit>    Rows to return",
+        "       -h, --help    Show help for this command",
+        "",
+        "EXAMPLES",
+        "",
+        "  mb demo",
+        "",
+        "AGENT SKILLS",
+        "",
+        "  mb skills get core — learn the conventions",
+        "",
+        "Machine-readable help (flags): demo --help --json",
+        "",
+      ].join("\n"),
+    );
   });
 
-  it("omits the details block when none is declared", async () => {
+  it("wraps each paragraph of the details to a terminal's width, under its indent", async () => {
+    setColumns(40);
+    setIsTty(true);
+    const cmd = defineMetabaseCommand({
+      meta: { name: "demo", description: "Short summary" },
+      requires: [],
+      args: {},
+      details: "Each paragraph wraps at a word boundary so that every line keeps its indent.",
+      run() {
+        return;
+      },
+    });
+
+    await showUsage(cmd);
+    const out = chunks.join("");
+    expect(out).toContain(
+      [
+        "DETAILS",
+        "",
+        "  Each paragraph wraps at a word",
+        "  boundary so that every line keeps its",
+        "  indent.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("keeps a code span on one line when it wraps the details", async () => {
+    setColumns(40);
+    setIsTty(true);
+    const cmd = defineMetabaseCommand({
+      meta: { name: "demo", description: "Short summary" },
+      requires: [],
+      args: {},
+      details: "Print the query schema with (`mb schema query`), then send the body.",
+      run() {
+        return;
+      },
+    });
+
+    await showUsage(cmd);
+    const out = chunks.join("");
+    expect(out).toContain(
+      [
+        "DETAILS",
+        "",
+        "  Print the query schema with",
+        "  (`mb schema query`), then send the",
+        "  body.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("leaves each paragraph of the details whole when stdout is not a terminal", async () => {
+    setColumns(40);
+    const cmd = defineMetabaseCommand({
+      meta: { name: "demo", description: "Short summary" },
+      requires: [],
+      args: {},
+      details: "A reader that is a program takes each paragraph as one line, however long it is.",
+      run() {
+        return;
+      },
+    });
+
+    await showUsage(cmd);
+    const out = chunks.join("");
+    expect(out).toContain(
+      [
+        "DETAILS",
+        "",
+        "  A reader that is a program takes each paragraph as one line, however long it is.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("omits the DETAILS section when no details are declared", async () => {
     const cmd = defineMetabaseCommand({
       meta: { name: "demo", description: "Short summary" },
       requires: [],
@@ -128,7 +238,7 @@ describe("showUsage", () => {
     await showUsage(cmd);
     const out = chunks.join("");
     expect(out).toContain("Short summary");
-    expect(out).not.toContain("Longer per-command knowledge");
+    expect(out).not.toContain("DETAILS");
   });
 
   it("strips citty's column-padding whitespace from short rows so a long description does not bloat every line", async () => {
@@ -414,6 +524,7 @@ describe("showUsage", () => {
     setMetabaseAugment(root, {
       examples: [],
       details: null,
+      docs: null,
       skills: [{ skill: "core", purpose: "auth and conventions" }],
       input: null,
       outputSchema: null,
@@ -590,45 +701,78 @@ describe("resolveBreadcrumb", () => {
   });
 });
 
-describe("findUnknownCommand", () => {
-  function tree(): CommandDef {
-    const leaf = defineCommand({
-      meta: { name: "bar" },
-      args: { id: { type: "positional", required: false } },
-    });
-    const group = defineCommand({
-      meta: { name: "foo", alias: "f" },
-      subCommands: { bar: leaf },
-    });
-    return defineCommand<ArgsDef>({
-      meta: { name: "mb" },
-      args: { profile: { type: "string" } },
-      subCommands: { foo: group },
-    });
+describe("walkCommandPath", () => {
+  const leaf = defineCommand({
+    meta: { name: "bar" },
+    args: { id: { type: "positional", required: false } },
+  });
+  const group = defineCommand({
+    meta: { name: "foo", alias: "f" },
+    subCommands: { bar: leaf },
+  });
+  const root = defineCommand<ArgsDef>({
+    meta: { name: "mb" },
+    args: { profile: { type: "string" } },
+    subCommands: { foo: group },
+  });
+
+  async function unknownOf(rawArgs: string[]): Promise<string | null> {
+    return (await walkCommandPath(root, rawArgs, {})).unknownToken;
   }
 
-  it("returns null for a valid subcommand path with a trailing positional", async () => {
-    expect(await findUnknownCommand(tree(), ["foo", "bar", "123"])).toBeNull();
+  it("reaches a leaf through a valid subcommand path with a trailing positional", async () => {
+    expect(await walkCommandPath(root, ["foo", "bar", "123"], {})).toEqual({
+      segments: ["mb", "foo", "bar"],
+      unknownToken: null,
+      unknownIndex: null,
+      command: leaf,
+      parent: group,
+      argsStart: 2,
+    });
   });
 
-  it("returns null when a command alias is used", async () => {
-    expect(await findUnknownCommand(tree(), ["f", "bar"])).toBeNull();
+  it("finds no unknown token when a command alias is used", async () => {
+    expect(await unknownOf(["f", "bar"])).toBeNull();
   });
 
-  it("returns null when only flags are present (a missing command, not an unknown one)", async () => {
-    expect(await findUnknownCommand(tree(), ["--profile", "staging"])).toBeNull();
+  it("finds no unknown token when only flags are present (a missing command, not an unknown one)", async () => {
+    expect(await unknownOf(["--profile", "staging"])).toBeNull();
   });
 
   it("returns the unknown token at the root", async () => {
-    expect(await findUnknownCommand(tree(), ["nope"])).toBe("nope");
+    expect(await unknownOf(["nope"])).toBe("nope");
   });
 
   it("returns the unknown token nested under a group", async () => {
-    expect(await findUnknownCommand(tree(), ["foo", "frob"])).toBe("frob");
+    expect(await unknownOf(["foo", "frob"])).toBe("frob");
+  });
+
+  it("reads the value of a flag the group does not declare as a command", async () => {
+    expect(await unknownOf(["foo", "--format", "json"])).toBe("json");
+  });
+
+  it("skips a shared flag and its value between commands", async () => {
+    const shared: ArgsDef = { format: { type: "string" } };
+    expect(await walkCommandPath(root, ["foo", "--format", "json", "bar"], shared)).toEqual({
+      segments: ["mb", "foo", "bar"],
+      unknownToken: null,
+      unknownIndex: null,
+      command: leaf,
+      parent: group,
+      argsStart: 4,
+    });
   });
 });
 
 // The page ends in a newline, so its last lines are the ones before the empty tail.
 function trailingLines(page: string, count: number): string[] {
   return page.split("\n").slice(-count - 1, -1);
+}
+
+function setColumns(columns: number | undefined): void {
+  Object.defineProperty(process.stdout, "columns", { value: columns, configurable: true });
+}
+
+function setIsTty(isTty: boolean | undefined): void {
+  Object.defineProperty(process.stdout, "isTTY", { value: isTty, configurable: true });
 }

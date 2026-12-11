@@ -2,7 +2,11 @@ import type { ArgDef, ArgsDef, CommandDef, CommandMeta, SubCommandsDef } from "c
 import { z } from "zod";
 
 import { ConfigError } from "@metabase/client/errors";
-import { FEATURE_NAMES } from "@metabase/client/version/features";
+import {
+  FEATURE_NAMES,
+  featureAvailability,
+  type FeatureName,
+} from "@metabase/client/version/features";
 import { METHOD_KEYS } from "@metabase/client/version/requirements";
 
 import { resolveCitty, toAliasArray } from "./citty";
@@ -21,15 +25,29 @@ const CommandHelpArg = z.object({
   alias: z.array(z.string()).optional(),
   options: z.array(z.string()).optional(),
 });
-type CommandHelpArg = z.infer<typeof CommandHelpArg>;
+export type CommandHelpArg = z.infer<typeof CommandHelpArg>;
 
 const CommandHelpSkill = z.object({
   skill: z.string(),
   purpose: z.string(),
 });
-type CommandHelpSkill = z.infer<typeof CommandHelpSkill>;
+export type CommandHelpSkill = z.infer<typeof CommandHelpSkill>;
 
 export const CLI_NAME = "mb";
+export const OUTPUT_SCHEMA_FLAG = "--output";
+
+export function skillCommand(skill: string): string {
+  return `${CLI_NAME} skills get ${skill}`;
+}
+
+export function schemaCommand(command: string): string {
+  return `${CLI_NAME} schema ${command}`;
+}
+
+// How help and the pages name a feature: the name, then the servers that hold it.
+export function featureMention(feature: FeatureName): string {
+  return `\`${feature}\` (${featureAvailability(feature)})`;
+}
 
 const CommandHelpRequires: z.ZodType<CommandRequirements> = z.object({
   methods: z.array(z.enum(METHOD_KEYS)),
@@ -55,6 +73,7 @@ type CommandIndexEntry = z.infer<typeof CommandIndexEntry>;
 
 export const CommandHelpIndex = z.object({
   description: z.string().nullable(),
+  details: z.string().optional(),
   skills: z.array(CommandHelpSkill),
   commands: z.array(CommandIndexEntry),
 });
@@ -63,6 +82,7 @@ export type CommandHelpIndex = z.infer<typeof CommandHelpIndex>;
 const EMPTY_AUGMENT: MetabaseAugment = {
   examples: [],
   details: null,
+  docs: null,
   skills: [],
   input: null,
   outputSchema: null,
@@ -76,18 +96,15 @@ export async function buildHelpEntry<T extends ArgsDef = ArgsDef>(
   const meta = await resolveCitty(cmd.meta);
   const args = (await resolveCitty(cmd.args)) ?? {};
   const augment = getMetabaseAugment(cmd) ?? EMPTY_AUGMENT;
-  const entry: CommandHelpEntry = {
+  return {
     command: path.join(" "),
     description: readDescription(meta),
+    ...detailsOf(augment),
     skills: Array.from(augment.skills),
     examples: Array.from(augment.examples),
     args: convertArgs(args),
     requires: augment.requires,
   };
-  if (augment.details !== null) {
-    entry.details = augment.details;
-  }
-  return entry;
 }
 
 export async function buildHelpIndex<T extends ArgsDef = ArgsDef>(
@@ -98,9 +115,18 @@ export async function buildHelpIndex<T extends ArgsDef = ArgsDef>(
   const augment = getMetabaseAugment(cmd) ?? EMPTY_AUGMENT;
   return {
     description: readDescription(meta),
+    ...detailsOf(augment),
     skills: Array.from(augment.skills),
     commands: await walk(cmd, path),
   };
+}
+
+interface HelpDetails {
+  details?: string;
+}
+
+function detailsOf(augment: MetabaseAugment): HelpDetails {
+  return augment.details === null ? {} : { details: augment.details };
 }
 
 export async function resolveCommandPath(
@@ -180,7 +206,7 @@ function readDescription(meta: CommandMeta | undefined): string | null {
   return typeof meta?.description === "string" ? meta.description : null;
 }
 
-function convertArgs(args: ArgsDef): CommandHelpArg[] {
+export function convertArgs(args: ArgsDef): CommandHelpArg[] {
   return Object.entries(args).map(([name, def]) => convertArg(name, def));
 }
 

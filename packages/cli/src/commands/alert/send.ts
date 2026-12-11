@@ -36,7 +36,7 @@ function sendSummary(id: number, outcome: NotificationSendOutcome): string {
 export default defineMetabaseCommand({
   meta: { name: "send", description: "Send a question alert now, off-schedule" },
   details:
-    "Delivers to every handler on the alert, ignoring its schedule. The server still skips the delivery when the alert's card is archived or its send condition does not hold (no rows for has_result, goal not met); status reports sent or skipped with the server's skip_reason, in the server's language, or null where the server does not say. Requires the channel to be configured on the server (email needs SMTP set up).",
+    "Delivers to every handler on the alert, ignoring its schedule. The server still skips the delivery when the alert's card is archived or its send condition does not hold (no rows for has_result, goal not met); status reports sent or skipped with the server's skip_reason, in the server's language, or null where the server does not say. Requires the channel to be configured on the server (email needs SMTP set up). An id that names anything other than a card alert is refused (exit 2).",
   requires: ["notification.send"],
   args: {
     ...outputFlags,

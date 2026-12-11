@@ -5,11 +5,14 @@ import { renderSummary } from "../../output/render";
 import { worktreeView } from "../../output/views/worktree";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a remote-sync worktree for a branch" },
-  details:
-    "Creates a worktree that tracks a branch the repository already has; `mb git-sync create-branch` makes one. The worktree starts empty: run `mb git-sync import --worktree <id>` to pull the branch's content into it. Admins only, on a server whose remote is set up. Metabase 66 and newer with the `remote_sync` token.",
+  details: [
+    "Creates a worktree that tracks a branch the repository already has; `mb git-sync create-branch` makes one. The worktree starts empty: run `mb git-sync import --worktree <id>` to pull the branch's content into it. Admins only, on a server whose remote is set up.",
+    `Needs ${featureMention("remoteSyncWorktrees")}.`,
+  ].join(" "),
   requires: ["worktree.create"],
   args: {
     ...outputFlags,

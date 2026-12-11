@@ -7,12 +7,12 @@ import type {
 import { ResponseShapeError } from "@metabase/client/errors";
 
 export function resultSeverity(report: LintReport, result: LintResult): LintSeverity {
-  const rule = report.rules[result.ruleId];
+  const rule = report.rules[result.rule_id];
   if (rule === undefined) {
-    throw new ResponseShapeError(`Lint report from Metabase is missing rule ${result.ruleId}.`, {
+    throw new ResponseShapeError(`Lint report from Metabase is missing rule ${result.rule_id}.`, {
       kind: "decoded",
       source: "lint report rules",
-      value: result.ruleId,
+      value: result.rule_id,
     });
   }
   return rule.severity;

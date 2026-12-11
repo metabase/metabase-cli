@@ -8,6 +8,7 @@ import { defineMetabaseCommand } from "../runtime";
 
 export default defineMetabaseCommand({
   meta: { name: "update", description: "Update a native query snippet by id" },
+  docs: "Patches only the fields you send: any of `name`, `content`, `description`, `collection_id` and `archived`.",
   requires: ["snippet.update"],
   args: {
     ...outputFlags,

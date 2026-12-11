@@ -1,4 +1,9 @@
-import { FieldDetail, hasDataSensitivity } from "@metabase/client/domain/field";
+import {
+  DATA_SENSITIVITY_GATE,
+  FieldDetail,
+  hasDataSensitivity,
+} from "@metabase/client/domain/field";
+import { featureMention } from "../../runtime/command-help";
 import { fieldView, fieldWithDataSensitivityView } from "../../output/views/field";
 import { renderItem } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -7,6 +12,7 @@ import { defineMetabaseCommand } from "../runtime";
 
 export default defineMetabaseCommand({
   meta: { name: "get", description: "Get a field by id" },
+  docs: `\`data_sensitivity\` is the field's sensitivity label (see \`mb field set-sensitivity\`), or \`null\` when it has none. On a server without ${featureMention(DATA_SENSITIVITY_GATE.feature)}, the key and the Sensitivity column are left out.`,
   requires: ["field.get"],
   args: {
     ...outputFlags,

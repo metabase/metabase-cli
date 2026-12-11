@@ -3,7 +3,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { assertArgv, assertRequiredPositionals } from "./argv";
+import { assertArgv, assertRequiredArguments } from "./argv";
 
 const ARGS: ArgsDef = {
   format: { type: "string", default: "auto" },
@@ -51,8 +51,50 @@ describe("assertArgv", () => {
     expectUnknownFlag(["--totally-bogus", "x"], "--totally-bogus");
   });
 
+  it.each([{ argv: ["--id", "42"] }, { argv: ["--id=42"] }, { argv: ["42", "--id", "1"] }])(
+    "describes positional usage for $argv",
+    ({ argv }) => {
+      const error = thrownBy(() => assertArgv(argv, ARGS));
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe("unknown flag: --id (this command takes <id>)");
+    },
+  );
+
+  it("accepts a declared --id flag", () => {
+    expect(() => assertArgv(["--id", "card-test:34"], { id: { type: "string" } })).not.toThrow();
+  });
+
+  it("lists multiple positionals in declaration order", () => {
+    const args = { id: { type: "positional" }, schema: { type: "positional" } } satisfies ArgsDef;
+    const error = thrownBy(() => assertArgv(["public", "--id", "1"], args));
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("unknown flag: --id (this command takes <id> <schema>)");
+  });
+
+  it.each([
+    { positional: "dashboard-id", flag: "--dashboard-id" },
+    { positional: "dashboard-id", flag: "--dashboardId" },
+    { positional: "dashboardId", flag: "--dashboard-id" },
+    { positional: "key", flag: "--key" },
+    { positional: "slug", flag: "--slug" },
+  ])("names <$positional> for $flag", ({ positional, flag }) => {
+    const error = thrownBy(() => assertArgv([flag], { [positional]: { type: "positional" } }));
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(`unknown flag: ${flag} (this command takes <${positional}>)`);
+  });
+
+  it("keeps the generic --id error when the command has no positional id", () => {
+    const error = thrownBy(() => assertArgv(["--id", "42"], { name: { type: "positional" } }));
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("unknown flag: --id");
+  });
+
   it("rejects a typo of a known flag (silent no-op footgun)", () => {
     expectUnknownFlag(["--jsonn"], "--jsonn");
+  });
+
+  it.each(["--ids", "--no-id", "-id", "--ID"])("keeps the generic error for %s", (flag) => {
+    expectUnknownFlag([flag], flag);
   });
 
   it("rejects a flag the command does not declare even though a sibling command does", () => {
@@ -87,20 +129,52 @@ const TWO_POSITIONALS: ArgsDef = {
   state: { type: "positional", required: true },
 };
 
-describe("assertRequiredPositionals", () => {
+const REQUIRED_FLAG: ArgsDef = {
+  json: { type: "boolean" },
+  file: { type: "string", required: true },
+};
+
+const REQUIRED_CAMEL_FLAG: ArgsDef = { newBranch: { type: "string", required: true } };
+
+describe("assertRequiredArguments", () => {
   it("accepts argv that gives every required positional", () => {
-    expect(() => assertRequiredPositionals(["1", "true", "--json"], TWO_POSITIONALS)).not.toThrow();
+    expect(() => assertRequiredArguments(["1", "true", "--json"], TWO_POSITIONALS)).not.toThrow();
   });
 
   it("names the missing positional and the command's positionals", () => {
-    const error = thrownBy(() => assertRequiredPositionals(["1", "--json"], TWO_POSITIONALS));
+    const error = thrownBy(() => assertRequiredArguments(["1", "--json"], TWO_POSITIONALS));
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe("missing argument: <state> (this command takes <id> <state>)");
   });
 
   it("reports an unknown flag standing where the positional belongs as the unknown flag", () => {
-    const error = thrownBy(() => assertRequiredPositionals(["1", "--on"], TWO_POSITIONALS));
+    const error = thrownBy(() => assertRequiredArguments(["1", "--on"], TWO_POSITIONALS));
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe("unknown flag: --on");
   });
+
+  it("names a required flag that is missing", () => {
+    const error = thrownBy(() => assertRequiredArguments(["--json"], REQUIRED_FLAG));
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("missing flag: --file");
+  });
+
+  it("names a missing flag as it is typed, not as its key is spelled", () => {
+    const error = thrownBy(() => assertRequiredArguments([], REQUIRED_CAMEL_FLAG));
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("missing flag: --new-branch");
+  });
+
+  it("accepts the flag of a camel-case key in its typed spelling", () => {
+    expect(() =>
+      assertRequiredArguments(["--new-branch", "wip"], REQUIRED_CAMEL_FLAG),
+    ).not.toThrow();
+  });
+
+  it.each([[["--file", "rows.csv"]], [["--file=rows.csv"]]])(
+    "accepts argv that gives the required flag: %j",
+    (argv) => {
+      expect(() => assertRequiredArguments(argv, REQUIRED_FLAG)).not.toThrow();
+    },
+  );
 });

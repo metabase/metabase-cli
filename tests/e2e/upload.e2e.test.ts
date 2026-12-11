@@ -65,9 +65,7 @@ describe("upload e2e", () => {
     });
 
     expect(result.exitCode).toBe(2);
-    expect(cliErrorMessage(result.stderr)).toBe(
-      "provide the CSV file to upload with --file <path>",
-    );
+    expect(cliErrorMessage(result.stderr)).toBe("missing flag: --file");
     expect(result.stdout).toBe("");
   });
 

@@ -6,6 +6,10 @@ import type { DashcardCardIssue } from "@metabase/client/resources/dashboard";
 import { ValidationIssue, ValidationOutcome } from "../../core/schema/validate";
 import { writeJson } from "../../output/render";
 
+// What the help of each command that runs the check says of its refusal.
+export const CARD_REFERENCE_REFUSAL =
+  'When a card fails that check, nothing is written: stdout gets `{ "ok": false, "errors": [{ "path", "message" }] }`, one entry per such dashcard with a `path` like `/dashcards/3/card_id`, and the command exits 2. No flag skips the check.';
+
 export async function preflightDashcardCardReferences(
   client: MetabaseClient,
   dashcards: ReadonlyArray<unknown> | null | undefined,

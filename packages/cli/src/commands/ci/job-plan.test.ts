@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 
 import { AbortError, ConfigError, ValidationError } from "@metabase/client/errors";
 
@@ -31,12 +31,11 @@ function testYaml(transformId: string): string {
 
 const TRANSFORM_YAML = transformYaml(TRANSFORM_ID, "Daily Order Summary");
 const TEST_YAML = testYaml(TRANSFORM_ID);
-const DAILY = { entity_id: TRANSFORM_ID, name: "Daily Order Summary" };
-const ALL_TESTED: ReadonlySet<string> = new Set();
+const DAILY = { type: "transform", entity_id: TRANSFORM_ID, name: "Daily Order Summary" } as const;
 const BROKEN_QUERY = "source:\n  query: select broken(\n";
 const NO_CONTENT_CHANGES = {
   code: "no-content-changes",
-  message: "the change touches no Metabase content files, so no transform test ran",
+  message: "the change touches no Metabase content files",
 };
 const INTERRUPT_AFTER_MS = 300;
 const LARGE_DIFF_FILES = 1800;
@@ -59,7 +58,7 @@ describe("planJob", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head: base },
-      untested: new Set(),
+      tested: new Set(),
       checked: [],
       warnings: [
         NO_CONTENT_CHANGES,
@@ -79,7 +78,7 @@ describe("planJob", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      untested: new Set([TRANSFORM_ID]),
+      tested: new Set(),
       checked: [DAILY],
       warnings: [],
     });
@@ -94,7 +93,7 @@ describe("planJob", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      untested: new Set(),
+      tested: new Set([`transform:${TRANSFORM_ID}`]),
       checked: [DAILY],
       warnings: [],
     });
@@ -114,7 +113,7 @@ describe("planJob", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      untested: new Set([TRANSFORM_ID]),
+      tested: new Set(),
       checked: [DAILY],
       warnings: [],
     });
@@ -129,7 +128,7 @@ describe("planJob", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      untested: new Set([TRANSFORM_ID]),
+      tested: new Set(),
       checked: [DAILY],
       warnings: [],
     });
@@ -146,7 +145,7 @@ describe("planJob", () => {
 
     expect(await planJob(`${repo.path}/other`, "main", head, NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      untested: new Set(),
+      tested: new Set([`transform:${TRANSFORM_ID}`]),
       checked: [DAILY],
       warnings: [],
     });
@@ -160,7 +159,7 @@ describe("planJob", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      untested: new Set(),
+      tested: new Set([`transform:${TRANSFORM_ID}`]),
       checked: [],
       warnings: [
         {
@@ -181,7 +180,7 @@ describe("planJob", () => {
 
     expect(await planJob(repo.path, "main", "feature", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      untested: new Set([TRANSFORM_ID]),
+      tested: new Set(),
       checked: [DAILY],
       warnings: [],
     });
@@ -230,9 +229,9 @@ describe("planJob", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set([`transform:${TRANSFORM_ID}`]),
       checked: [DAILY],
       warnings: [],
-      untested: new Set(),
     });
   });
 
@@ -247,10 +246,96 @@ describe("planJob", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set(),
       checked: [DAILY],
       warnings: [],
-      untested: new Set([TRANSFORM_ID]),
     });
+  });
+});
+
+const CARD_ID = "Vw7yZaBcDeFgHiJkLmNoP";
+const CARD_PATH = "collections/finance/cards/revenue.yaml";
+const CARD_TEST_PATH = "collections/finance/cards/revenue/ignores-refunds.yaml";
+const CARD_YAML = `name: Revenue\nentity_id: ${CARD_ID}\ntype: question\nserdes/meta:\n- model: Card\n`;
+const CARD_TEST_YAML = `entity_id: bRvM7DLesF1fOV4kRHidq\ncard_id: ${CARD_ID}\nexpectations:\n- name: e\n  type: empty\nserdes/meta:\n- model: Card\n  id: ${CARD_ID}\n- model: CardTest\n`;
+const REVENUE = { type: "card", entity_id: CARD_ID, name: "Revenue" } as const;
+
+describe("planJob, on a card and its tests", () => {
+  it("checks a card the branch changed", async () => {
+    const base = await repo.git("rev-parse", "HEAD");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(CARD_PATH, CARD_YAML);
+    const head = await repo.commitAll("add card");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set(),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+
+  it("names a card whose own file is unchanged when only its test changed", async () => {
+    await repo.put(CARD_PATH, CARD_YAML);
+    const base = await repo.commitAll("add card");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(CARD_TEST_PATH, CARD_TEST_YAML);
+    const head = await repo.commitAll("add card test");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+
+  it("counts a card as tested when the branch changes the card and leaves its test alone", async () => {
+    await repo.put(CARD_PATH, CARD_YAML);
+    await repo.put(CARD_TEST_PATH, CARD_TEST_YAML);
+    const base = await repo.commitAll("add card and test");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(CARD_PATH, CARD_YAML.replace("type: question", "type: model"));
+    const head = await repo.commitAll("turn the card into a model");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+});
+
+describe("planJob, on a test suite", () => {
+  it("reads a changed suite as content, checking no entity", async () => {
+    const base = await repo.git("rev-parse", "HEAD");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(
+      "test_suites/nightly.yaml",
+      "name: nightly\nentity_id: cRvM7DLesF1fOV4kRHidq\nserdes/meta:\n- model: TestSuite\n",
+    );
+    const head = await repo.commitAll("add suite");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set(),
+      checked: [],
+      warnings: [],
+    });
+  });
+
+  it("refuses a changed suite file that does not parse, as Metabase would on import", async () => {
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put("test_suites/nightly.yaml", "name: [unclosed\n");
+    const head = await repo.commitAll("add broken suite");
+
+    const error = await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED).catch(
+      (thrown: unknown) => thrown,
+    );
+
+    assert(error instanceof ValidationError, "expected ValidationError");
+    expect(error.message).toContain(`${head}:test_suites/nightly.yaml: invalid YAML: `);
   });
 });
 
@@ -261,9 +346,9 @@ describe("planJob, on a change that touches no content file", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base: head, head },
+      tested: new Set(),
       checked: [],
       warnings: [NO_CONTENT_CHANGES],
-      untested: new Set(),
     });
   });
 
@@ -277,9 +362,9 @@ describe("planJob, on a change that touches no content file", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set(),
       checked: [],
       warnings: [NO_CONTENT_CHANGES],
-      untested: new Set(),
     });
   });
 });
@@ -318,28 +403,9 @@ describe("planJob, reading a transform as Metabase imports it", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set(),
       checked: [DAILY],
       warnings: [],
-      untested: new Set([TRANSFORM_ID]),
-    });
-  });
-
-  it("finds an unchanged test whose identity sits under a YAML merge key", async () => {
-    await repo.put(DAILY_PATH, dailyYaml("source:\n  type: query\n  query: SELECT 1\n"));
-    await repo.put(
-      TEST_PATH,
-      `<<: {entity_id: aRvM7DLesF1fOV4kRHidq, transform_id: ${TRANSFORM_ID}, expectations: [{name: e, type: empty}], serdes/meta: [{model: TransformTest}]}\n`,
-    );
-    const base = await repo.commitAll("add transform and its test");
-    await repo.git("checkout", "-q", "-b", "feature");
-    await repo.put(DAILY_PATH, dailyYaml("source:\n  type: query\n  query: SELECT 2\n"));
-    const head = await repo.commitAll("edit query");
-
-    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
-      snapshot: { base, head },
-      checked: [DAILY],
-      warnings: [],
-      untested: new Set(),
     });
   });
 
@@ -421,9 +487,9 @@ describe("planJob, reading only Metabase's content folders", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set(),
       checked: [],
       warnings: [NO_CONTENT_CHANGES],
-      untested: new Set(),
     });
   });
 
@@ -435,9 +501,9 @@ describe("planJob, reading only Metabase's content folders", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set(),
       checked: [],
       warnings: [NO_CONTENT_CHANGES],
-      untested: new Set(),
     });
   });
 });
@@ -458,9 +524,9 @@ describe("planJob, reading the base side at the merge base", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      checked: [{ entity_id: TRANSFORM_ID, name: "Alpha" }],
+      tested: new Set(),
+      checked: [{ type: "transform", entity_id: TRANSFORM_ID, name: "Alpha" }],
       warnings: [],
-      untested: new Set([TRANSFORM_ID, OTHER_TRANSFORM_ID]),
     });
   });
 
@@ -477,9 +543,9 @@ describe("planJob, reading the base side at the merge base", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      checked: [{ entity_id: TRANSFORM_ID, name: "Alpha 2" }],
+      tested: new Set(),
+      checked: [{ type: "transform", entity_id: TRANSFORM_ID, name: "Alpha 2" }],
       warnings: [],
-      untested: new Set([TRANSFORM_ID]),
     });
   });
 
@@ -497,9 +563,9 @@ describe("planJob, reading the base side at the merge base", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      checked: [{ entity_id: TRANSFORM_ID, name: "Alpha 2" }],
+      tested: new Set(),
+      checked: [{ type: "transform", entity_id: TRANSFORM_ID, name: "Alpha 2" }],
       warnings: [],
-      untested: new Set([TRANSFORM_ID, OTHER_TRANSFORM_ID]),
     });
   });
 });
@@ -518,16 +584,16 @@ describe("planJob, finding the transform of a changed test", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      checked: [{ entity_id: TRANSFORM_ID, name: "Alpha" }],
+      tested: new Set([`transform:${TRANSFORM_ID}`]),
+      checked: [{ type: "transform", entity_id: TRANSFORM_ID, name: "Alpha" }],
       warnings: [],
-      untested: new Set([OTHER_TRANSFORM_ID]),
     });
   });
 
   it("skips a file that names the transform but is not one", async () => {
     await repo.put(
       "collections/card.yaml",
-      `name: Card\nsource_entity_id: ${TRANSFORM_ID}\nserdes/meta:\n- model: Card\n`,
+      `entity_id: CardCardCardCardCard01\nname: Card\nsource_entity_id: ${TRANSFORM_ID}\nserdes/meta:\n- model: Card\n`,
     );
     await repo.put("transforms/a.yaml", transformYaml(TRANSFORM_ID, "Alpha"));
     const base = await repo.commitAll("fork point");
@@ -537,9 +603,9 @@ describe("planJob, finding the transform of a changed test", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      checked: [{ entity_id: TRANSFORM_ID, name: "Alpha" }],
+      tested: new Set([`transform:${TRANSFORM_ID}`]),
+      checked: [{ type: "transform", entity_id: TRANSFORM_ID, name: "Alpha" }],
       warnings: [],
-      untested: new Set(),
     });
   });
 
@@ -558,12 +624,12 @@ describe("planJob, finding the transform of a changed test", () => {
     expect(await repo.git("diff", "--name-status", "-M", "main", "HEAD")).toMatch(/^R\d+\t/);
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set([`transform:${OTHER_TRANSFORM_ID}`]),
       checked: [
-        { entity_id: TRANSFORM_ID, name: "Alpha" },
-        { entity_id: OTHER_TRANSFORM_ID, name: "Beta" },
+        { type: "transform", entity_id: TRANSFORM_ID, name: "Alpha" },
+        { type: "transform", entity_id: OTHER_TRANSFORM_ID, name: "Beta" },
       ],
       warnings: [],
-      untested: new Set([TRANSFORM_ID]),
     });
   });
 });
@@ -580,9 +646,9 @@ describe("planJob, run from a subdirectory", () => {
 
     expect(await planJob(`${repo.path}/other`, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      checked: [{ entity_id: TRANSFORM_ID, name: "Alpha 2" }],
+      tested: new Set(),
+      checked: [{ type: "transform", entity_id: TRANSFORM_ID, name: "Alpha 2" }],
       warnings: [],
-      untested: new Set([TRANSFORM_ID]),
     });
   });
 });
@@ -604,9 +670,9 @@ describe("planJob, an unchanged file at head that does not read", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set(),
       checked: [],
       warnings: [NO_CONTENT_CHANGES],
-      untested: new Set([LEGACY_ID]),
     });
   });
 
@@ -620,15 +686,15 @@ describe("planJob, an unchanged file at head that does not read", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set(),
       checked: [],
       warnings: [
         NO_CONTENT_CHANGES,
         {
           code: "unread-content",
-          message: `1 content file this change did not touch could not be read, so a transform or test in it went uncounted: ${head}:${LEGACY_PATH}: invalid YAML: Map keys must be unique at line 10, column 1:\n\n- model: Transform\ndescription: two\n^\n`,
+          message: `1 content file this change did not touch could not be read, so an entity or test in it went uncounted: ${head}:${LEGACY_PATH}: invalid YAML: Map keys must be unique at line 10, column 1:\n\n- model: Transform\ndescription: two\n^\n`,
         },
       ],
-      untested: new Set(),
     });
   });
 
@@ -642,15 +708,15 @@ describe("planJob, an unchanged file at head that does not read", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set(),
       checked: [],
       warnings: [
         NO_CONTENT_CHANGES,
         {
           code: "unread-content",
-          message: `1 content file this change did not touch could not be read, so a transform or test in it went uncounted: ${LEGACY_PATH}: a Transform must have an entity_id, a name, a source and a target`,
+          message: `1 content file this change did not touch could not be read, so an entity or test in it went uncounted: ${LEGACY_PATH}: a Transform must have an entity_id, a name, a source and a target`,
         },
       ],
-      untested: new Set(),
     });
   });
 
@@ -661,15 +727,15 @@ describe("planJob, an unchanged file at head that does not read", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
+      tested: new Set(),
       checked: [],
       warnings: [
         NO_CONTENT_CHANGES,
         {
           code: "unread-content",
-          message: `1 content file this change did not touch could not be read, so a transform or test in it went uncounted: ${head}:"transforms/a\\nb.yaml": a path with a newline cannot be read; rename the file`,
+          message: `1 content file this change did not touch could not be read, so an entity or test in it went uncounted: ${head}:"transforms/a\\nb.yaml": a path with a newline cannot be read; rename the file`,
         },
       ],
-      untested: new Set(),
     });
   });
 
@@ -685,9 +751,9 @@ describe("planJob, an unchanged file at head that does not read", () => {
 
     expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
       snapshot: { base, head },
-      checked: [{ entity_id: LEGACY_ID, name: "Legacy" }],
+      tested: new Set(),
+      checked: [{ type: "transform", entity_id: LEGACY_ID, name: "Legacy" }],
       warnings: [],
-      untested: new Set([LEGACY_ID]),
     });
   });
 
@@ -708,10 +774,6 @@ describe("planJob, an unchanged file at head that does not read", () => {
   });
 });
 
-function testWithModel(model: string): string {
-  return `entity_id: aRvM7DLesF1fOV4kRHidq\ntransform_id: ${TRANSFORM_ID}\nexpectations:\n- name: e\n  type: empty\nserdes/meta:\n- ${model}\n`;
-}
-
 describe("planJob, finding a transform or test however its model entry is written", () => {
   async function checkedForNewTestOf(model: string) {
     await repo.put(
@@ -725,16 +787,6 @@ describe("planJob, finding a transform or test however its model entry is writte
     return (await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).checked;
   }
 
-  async function untestedAfterEditWithUnchangedTest(testText: string) {
-    await repo.put(DAILY_PATH, dailyYaml("source:\n  type: query\n  query: SELECT 1\n"));
-    await repo.put(TEST_PATH, testText);
-    await repo.commitAll("a tested transform on main");
-    await repo.git("checkout", "-q", "-b", "feature");
-    await repo.put(DAILY_PATH, dailyYaml("source:\n  type: query\n  query: SELECT 2\n"));
-    await repo.commitAll("edit the query");
-    return (await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).untested;
-  }
-
   it("checks the transform of a new test when the transform writes its model plainly", async () => {
     expect(await checkedForNewTestOf(": Transform")).toEqual([DAILY]);
   });
@@ -745,60 +797,5 @@ describe("planJob, finding a transform or test however its model entry is writte
 
   it("checks the transform of a new test when the transform puts its model on the next line", async () => {
     expect(await checkedForNewTestOf(":\n    Transform")).toEqual([DAILY]);
-  });
-
-  it("finds an unchanged test whose model has a space before the colon", async () => {
-    expect(
-      await untestedAfterEditWithUnchangedTest(testWithModel("model : TransformTest")),
-    ).toEqual(ALL_TESTED);
-  });
-
-  it("finds an unchanged test that tags its model as a string", async () => {
-    expect(
-      await untestedAfterEditWithUnchangedTest(testWithModel("model: !!str TransformTest")),
-    ).toEqual(ALL_TESTED);
-  });
-
-  it("finds an unchanged test whose model has more than one space after the colon", async () => {
-    expect(
-      await untestedAfterEditWithUnchangedTest(
-        `{"entity_id": "aRvM7DLesF1fOV4kRHidq", "transform_id": "${TRANSFORM_ID}", "expectations": [{"name": "e", "type": "empty"}], "serdes/meta": [{"model":   "TransformTest"}]}\n`,
-      ),
-    ).toEqual(ALL_TESTED);
-  });
-
-  it("finds an unchanged test whose model key and value are single-quoted", async () => {
-    expect(
-      await untestedAfterEditWithUnchangedTest(testWithModel("'model': 'TransformTest'")),
-    ).toEqual(ALL_TESTED);
-  });
-});
-
-describe("planJob, a transform test with no expectations", () => {
-  const EMPTY_TEST_YAML = `entity_id: bRvM7DLesF1fOV4kRHidq\ntransform_id: ${TRANSFORM_ID}\nexpectations: []\nserdes/meta:\n- model: TransformTest\n`;
-
-  async function addOnBranch(files: ReadonlyMap<string, string>) {
-    await repo.git("checkout", "-q", "-b", "feature");
-    await repo.put(DAILY_PATH, TRANSFORM_YAML);
-    for (const [path, text] of files) {
-      await repo.put(path, text);
-    }
-    await repo.commitAll("add a transform and its tests");
-    return (await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).untested;
-  }
-
-  it("counts a new transform whose only test has no expectations as untested", async () => {
-    expect(await addOnBranch(new Map([[TEST_PATH, EMPTY_TEST_YAML]]))).toEqual(
-      new Set([TRANSFORM_ID]),
-    );
-  });
-
-  it("counts a new transform with one test without expectations and one with as tested", async () => {
-    const tests = new Map([
-      [TEST_PATH, EMPTY_TEST_YAML],
-      ["collections/transforms/daily/second.yaml", TEST_YAML],
-    ]);
-
-    expect(await addOnBranch(tests)).toEqual(ALL_TESTED);
   });
 });

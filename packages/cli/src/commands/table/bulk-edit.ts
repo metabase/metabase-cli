@@ -10,6 +10,7 @@ import { tableBulkEditResultView } from "../../output/views/table";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 const SELECTOR_KEYS = TableSelectors.keyof().options;
 const EDIT_KEYS = TableBulkEditFields.keyof().options;
@@ -44,8 +45,14 @@ export default defineMetabaseCommand({
     name: "bulk-edit",
     description: "Set the same metadata on every table a selector picks out",
   },
-  details:
-    'The body selects tables with any of `table_ids`, `database_ids`, and `schema_ids` (each schema id is "<db-id>:<schema>", e.g. 1:public; the selectors are unioned) and sets any of `data_authority`, `data_source`, `data_layer`, `entity_type`, `owner_email`, `owner_user_id` on all of them. A configured `data_authority` cannot be set back to "unconfigured", and `data_source` never moves to or from "metabase-transform". A selected table that breaks either rule fails the call, and no table is edited. `null` clears a field: `data_source`, `entity_type`, `owner_email` and `owner_user_id` read back `null`, and the next scheduled analysis sets `entity_type` again to the type it derives from the table name (before Metabase 64 it does so over an edited `entity_type` too). `data_layer: null` reads back "internal", except on Metabase 66, which answers it with a 400. `data_authority` takes a value, never `null`. A table stored in the "hidden" layer that the edit moves to another is re-synced after the call returns. On Metabase 59 to 65 a table sync hid through `visibility_type` stores another layer, usually "internal": the edit does not re-sync it, and sending the layer it stores leaves it hidden (`mb table update` with `visibility_type: null` shows it). The server answers the same whether or not a selector matched a table, so the output restates the accepted request and cannot say which tables were edited.',
+  details: [
+    'The body selects tables with any of `table_ids`, `database_ids`, and `schema_ids` (each schema id is "<db-id>:<schema>", e.g. 1:public; the selectors are unioned) and sets any of `data_authority`, `data_source`, `data_layer`, `entity_type`, `owner_email`, `owner_user_id` on all of them. A body that selects no table or sets no field is refused before the request. A configured `data_authority` cannot be set back to "unconfigured", and `data_source` never moves to or from "metabase-transform". A selected table that breaks either rule fails the call, and no table is edited. `null` clears a field: `data_source`, `entity_type`, `owner_email` and `owner_user_id` read back `null`, and the next scheduled analysis sets `entity_type` again to the type it derives from the table name.',
+    `A server without ${featureMention("tableEntityTypeEditSurvivesAnalysis")} does so over an edited \`entity_type\` too.`,
+    `\`data_layer: null\` reads back "internal" on a server with ${featureMention("tableDataLayerWithdrawal")}; a newer one answers it with a 400.`,
+    '`data_authority` takes a value, never `null`. A table stored in the "hidden" layer that the edit moves to another is re-synced after the call returns.',
+    `On a server with ${featureMention("tableVisibilityType")}, a table sync hid through \`visibility_type\` stores another layer, usually "internal": the edit does not re-sync it, and sending the layer it stores leaves it hidden (\`mb table update\` with \`visibility_type: null\` shows it).`,
+    "The server answers the same whether or not a selector matched a table, so the output restates the accepted request and cannot say which tables were edited.",
+  ].join(" "),
   requires: ["table.bulkEdit"],
   args: {
     ...outputFlags,

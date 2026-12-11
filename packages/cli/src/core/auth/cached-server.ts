@@ -26,7 +26,7 @@ interface ProbeForOtherUrl {
   url: string;
 }
 
-export type CachedProbeMiss = NoProfileRecord | ProfileNeverProbed | ProbeForOtherUrl;
+type CachedProbeMiss = NoProfileRecord | ProfileNeverProbed | ProbeForOtherUrl;
 type CachedProbeLookup = CachedProbeFound | CachedProbeMiss;
 
 interface CachedServerFound {

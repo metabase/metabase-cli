@@ -35,7 +35,11 @@ export default defineMetabaseCommand({
     name: "sdk-version",
     description: "Name the Embedding SDK tag that matches the instance's Metabase version",
   },
-  details: `Reads the instance's version afresh and the npm dist-tags of ${EMBEDDING_SDK_PACKAGE}, and answers the most mature tag published for that Metabase major: its stable tag (\`65-stable\` for v1.65.x), or while the major has none, its beta, then its alpha tag. Fails on a development build, which no published SDK matches, and on a major npm has no tag for. Text output is the bare tag, so the install composes in a shell.`,
+  details: `Reads the instance's version afresh and the npm dist-tags of ${EMBEDDING_SDK_PACKAGE}, and answers the most mature tag published for that Metabase major: its stable tag (\`65-stable\` for v1.65.x), or while the major has none, its beta, then its alpha tag. Exits 2 on a development build, which no published SDK matches, and on a major npm has no tag for. Text output is the bare tag, so the install composes in a shell.`,
+  docs: [
+    "JSON output carries `metabaseVersion`, `tag` and the SDK `version`.",
+    'A development build is one whose version is `vUNKNOWN`, `vLOCAL_DEV` or a `-SNAPSHOT` tag. To read the registry `npm install` uses, pass `--registry "$(npm config get registry)"`.',
+  ].join("\n\n"),
   skills: [{ skill: "data-app", purpose: "installing the SDK in a scaffolded project" }],
   requires: ["session.properties"],
   args: { ...outputFlags, ...profileFlag, ...connectionFlags, ...registryFlag },

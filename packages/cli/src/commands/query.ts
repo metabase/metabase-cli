@@ -29,6 +29,7 @@ import { bodyInputFlags } from "./body-flags";
 import { assertStreamedOutput } from "./export-flags";
 import { connectionFlags, outputFlags, profileFlag } from "./flags";
 import { queryModeFlags, resolveQueryMode } from "./query-mode";
+import { featureMention } from "../runtime/command-help";
 import { defineMetabaseCommand } from "./runtime";
 import { QUERY_DOCUMENTS, skipValidateFlag } from "./validate-query";
 
@@ -63,8 +64,18 @@ export default defineMetabaseCommand({
     name: "query",
     description: "Run, compile, or inspect an ad-hoc MBQL or native query",
   },
-  details:
-    'Reads a JSON query body from --body, --file, or stdin and runs it. MBQL 5 is Metabase\'s structured query format, shaped {"lib/type": "mbql/query", "database": <database id>, "stages": [{"lib/type": "mbql.stage/mbql", "source-table": <table id>, "aggregation": [["count", {}]]}]} with ids from `mb database list` and `mb table list`; it is checked against a bundled JSON Schema before sending, and `mb schema query` prints that schema. --dry-run checks the body without running it: the local schema check, then the server compiles it to native SQL without touching the warehouse. It prints {ok, errors:[{path, message}], sql} and exits 0 when the query compiled, 2 when either check rejected it. Legacy MBQL 4 and legacy native bodies skip the local check. --compile prints the native query the server compiles the body to, --metadata the databases, tables, source cards, fields and snippets the body touches (a source card under cards on Metabase 66, as a card__<id> table in tables before), and --export-format streams the rows as csv, json or xlsx; the three are mutually exclusive with each other and with --dry-run. An export takes its column formatting and pivot layout from --visualization-settings, since an ad-hoc query has no card to read them from: --pivot-results needs their pivot_table.column_split.',
+  details: [
+    'Reads a JSON query body from --body, --file, or stdin and runs it. MBQL 5 is Metabase\'s structured query format, shaped {"lib/type": "mbql/query", "database": <database id>, "stages": [{"lib/type": "mbql.stage/mbql", "source-table": <table id>, "aggregation": [["count", {}]]}]} with ids from `mb database list` and `mb table list`; it is checked against a bundled JSON Schema before sending, and `mb schema query` prints that schema. --dry-run checks the body without running it: the local schema check, then the server compiles it to native SQL without touching the warehouse. It prints {ok, errors:[{path, message}], sql} and exits 0 when the query compiled, 2 when either check rejected it. Legacy MBQL 4 and legacy native bodies skip the local check. --compile prints the native query the server compiles the body to,',
+    `--metadata the databases, tables, source cards, fields and snippets the body touches (a source card under cards on a server with ${featureMention("queryMetadataSourceCards")}, as a card__<id> table in tables elsewhere), and --export-format streams the rows as csv, json or xlsx; the three are mutually exclusive with each other and with --dry-run.`,
+    "An export takes its column formatting and pivot layout from --visualization-settings, since an ad-hoc query has no card to read them from: --pivot-results needs their pivot_table.column_split. It refuses --full, --fields and --max-bytes.",
+    'An MBQL 5 query inside a legacy `{"type": "query", "query": …}` envelope is refused before sending, and --dry-run refuses --skip-validate.',
+    "--compile and --dry-run need native query permission on the database and access to every table and card read, or the server refuses with 403 (exit 1). Other exits: 2 for a bad flag or a body with neither `lib/type` nor `type`, 1 for a server error once the local check passed.",
+  ].join(" "),
+  docs: [
+    'A local error\'s `path` is a JSON Pointer into the body, and a server rejection is one error with `path` `""`. `--compile` prints `{query, params}`, plus `collection` for a document database; `params` is null for a SQL driver, which inlines them. Text `--compile` prints the query alone.',
+    "An export is capped at the server's download row limit; with it, `--json` and `--format` set only an error's shape. A run caps an unaggregated query at the server's row limit, which `--compile` doesn't show. `--metadata` covers the source table, the tables its foreign keys reach and the fields of template tags and snippets; with `--full` most exceed the default `--max-bytes`.",
+    "The `create` and `update` commands of [card](card.md), [transform](transform.md), [measure](measure.md), [segment](segment.md) and [data-action](data-action.md) run the same check on the query in their body: a card's or data action's `dataset_query`, a transform's `source.query` (when `source.type` is `\"query\"`), and a measure's or segment's `definition`. A failure exits 2 the same way, and each command takes `--skip-validate`. Legacy MBQL 4 queries and Python transform sources aren't checked.",
+  ].join("\n\n"),
   skills: [{ skill: "mbql", purpose: "body shape, clause rules, and the dry-run loop" }],
   requires: ["dataset.exportQuery", "dataset.native", "dataset.query", "dataset.queryMetadata"],
   args: {
@@ -82,8 +93,10 @@ export default defineMetabaseCommand({
     "cat q.json | mb query --dry-run",
     "mb query --file q.json",
     "mb query --file q.json --compile",
+    "mb query --file q.json --compile --no-pretty --format text",
     "mb query --file q.json --metadata --json",
     "mb query --file q.json --export-format csv > rows.csv",
+    'mb query --file pivot.json --export-format xlsx --pivot-results --visualization-settings \'{"pivot_table.column_split":{"rows":["category"],"columns":["status"],"values":["count"]}}\' > pivot.xlsx',
     "mb query --file q.json --skip-validate",
   ],
   async run({ args, ctx, getClient }) {

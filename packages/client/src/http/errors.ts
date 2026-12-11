@@ -83,12 +83,23 @@ const ErrorEnvelope = z
     "non-remote-synced-models": z.unknown().optional(),
     "remote-synced-models": z.unknown().optional(),
     tables: z.unknown().optional(),
+    columns: z.unknown().optional(),
+    placeholders: z.unknown().optional(),
   })
   .loose();
 
-// The tables a transform-test refusal names: the inputs a test is missing, declares unused, or
-// declares twice.
+// The tables a data-test refusal names: the inputs a test is missing, declares unused, or declares
+// twice.
 const RefusedTables = z.array(z.string()).min(1);
+
+// A data-test refusal names columns in one of two shapes under one key: a list of the output's
+// columns, or the columns of each input table, keyed by the table's label.
+const RefusedColumns = z.array(z.string()).min(1);
+const RefusedTableColumns = z
+  .record(z.string(), z.array(z.string()).min(1))
+  .refine((byTable) => Object.keys(byTable).length > 0);
+
+const RefusedPlaceholders = z.array(z.string()).min(1);
 
 // The server names the content blocking a move into remote sync by bare id, without its model.
 const NonRemoteSyncedDependencies = z.array(z.number().int()).min(1);
@@ -187,6 +198,9 @@ export interface HttpErrorDetail {
   nonRemoteSyncedDependencies: number[] | null;
   remoteSyncedDependents: RemoteSyncedDependent[] | null;
   tables: string[] | null;
+  columns: string[] | null;
+  tableColumns: Record<string, string[]> | null;
+  placeholders: string[] | null;
 }
 
 export interface HttpErrorInput {
@@ -257,9 +271,24 @@ export class HttpError extends MetabaseError {
     return this.developerDetail.remoteSyncedDependents;
   }
 
-  // The tables a transform-test refusal names, such as the inputs a test is missing.
+  // The tables a data-test refusal names, such as the inputs a test is missing.
   get tables(): string[] | null {
     return this.developerDetail.tables;
+  }
+
+  // The output columns a data-test refusal names, such as two columns of one name.
+  get columns(): string[] | null {
+    return this.developerDetail.columns;
+  }
+
+  // The columns of each input table a data-test refusal names, such as those a rows input lacks.
+  get tableColumns(): Record<string, string[]> | null {
+    return this.developerDetail.tableColumns;
+  }
+
+  // The `{{...}}` placeholders a data-test refusal names as unknown.
+  get placeholders(): string[] | null {
+    return this.developerDetail.placeholders;
   }
 }
 
@@ -288,9 +317,11 @@ function partsOf(error: HttpError, restatedAs: string | undefined): HttpErrorPar
 // All of it is read off the sanitized body rather than the raw one, so a secret quoted back inside a
 // field message is already redacted by the time it reaches a typed surface.
 function readParts(input: HttpErrorInput): HttpErrorParts {
-  const sanitizedBody = sanitizeBody(input.rawBody, input.redactionContext);
+  const { text: sanitizedBody, json: bodyJson } = redactedBody(
+    input.rawBody,
+    input.redactionContext,
+  );
   const redactedHeaders = redactHeaders(input.responseHeaders);
-  const bodyJson = parseBodyJson(sanitizedBody);
   const envelope = parseOrNull(ErrorEnvelope, bodyJson);
   const answer: SanitizedAnswer = { body: sanitizedBody, headers: redactedHeaders, envelope };
   const kind = classifyKind(input.status, answer);
@@ -316,9 +347,31 @@ function readParts(input: HttpErrorInput): HttpErrorParts {
       nonRemoteSyncedDependencies: fields.nonRemoteSyncedDependencies,
       remoteSyncedDependents: fields.remoteSyncedDependents,
       tables: fields.tables,
+      columns: fields.columns,
+      tableColumns: fields.tableColumns,
+      placeholders: fields.placeholders,
     },
     bodyJson,
   };
+}
+
+interface RedactedBody {
+  text: string | null;
+  json: unknown;
+}
+
+// JSON may escape any character of a secret (`\/`, `\u006d`), which hides it from the redaction of
+// the raw text and gives it back whole once parsed, so the parsed body is redacted again as JSON
+// re-serializes it, and where that finds a secret the body is kept in that redacted form.
+function redactedBody(rawBody: string | null, ctx: RedactionContext | undefined): RedactedBody {
+  const text = sanitizeBody(rawBody, ctx);
+  const json = parseBodyJson(text);
+  if (json === null || ctx === undefined) {
+    return { text, json };
+  }
+  const decoded = JSON.stringify(json);
+  const redacted = redactBody(decoded, ctx);
+  return redacted === decoded ? { text, json } : { text: redacted, json: parseBodyJson(redacted) };
 }
 
 function parseBodyJson(sanitizedBody: string | null): unknown {
@@ -353,6 +406,16 @@ export class SyncRefusedError extends HttpError {
     this.name = "SyncRefusedError";
     this.refusal = refusal;
   }
+}
+
+// Whether Metabase answered that no route serves the path, in its own words, which it always sends
+// as a 404. The `route-missing` kind also takes a bare text 404 a route can send for a missing row,
+// so a caller blaming the server's build for the 404 reads this instead.
+export function isUnroutedAnswer(error: HttpError): boolean {
+  return (
+    error.status === NOT_FOUND_STATUS &&
+    error.developerDetail.body?.includes(ROUTE_MISSING_LITERAL) === true
+  );
 }
 
 // Answers the status alone. `HttpError.kind` splits the same 404 into `route-missing` (this
@@ -547,6 +610,9 @@ interface EnvelopeViews {
   nonRemoteSyncedDependencies: number[] | null;
   remoteSyncedDependents: RemoteSyncedDependent[] | null;
   tables: string[] | null;
+  columns: string[] | null;
+  tableColumns: Record<string, string[]> | null;
+  placeholders: string[] | null;
 }
 
 const NO_ENVELOPE_VIEWS: EnvelopeViews = {
@@ -556,6 +622,9 @@ const NO_ENVELOPE_VIEWS: EnvelopeViews = {
   nonRemoteSyncedDependencies: null,
   remoteSyncedDependents: null,
   tables: null,
+  columns: null,
+  tableColumns: null,
+  placeholders: null,
 };
 
 function extractEnvelopeViews(envelope: ErrorEnvelope | null): EnvelopeViews {
@@ -572,6 +641,9 @@ function extractEnvelopeViews(envelope: ErrorEnvelope | null): EnvelopeViews {
     ),
     remoteSyncedDependents: parseOrNull(RemoteSyncedDependents, envelope["remote-synced-models"]),
     tables: parseOrNull(RefusedTables, envelope.tables),
+    columns: parseOrNull(RefusedColumns, envelope.columns),
+    tableColumns: parseOrNull(RefusedTableColumns, envelope.columns),
+    placeholders: parseOrNull(RefusedPlaceholders, envelope.placeholders),
   };
 }
 

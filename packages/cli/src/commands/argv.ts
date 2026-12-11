@@ -6,16 +6,18 @@ import {
   type FlagItem,
   type FlagSpellings,
   type ResolvedFlag,
+  LONG_PREFIX,
   NEGATION_PREFIX,
   flagSpellings,
   isFlagToken,
   isNegativeNumber,
+  kebabFlagName,
   parseFlagToken,
   readArgv,
 } from "../runtime/citty";
 import { LIST_SEPARATOR } from "../runtime/csv";
 
-const BUILTIN_FLAGS: ReadonlyArray<string> = ["--help", "-h", "--version", "-v"];
+export const BUILTIN_FLAGS: ReadonlyArray<string> = ["--help", "-h", "--version", "-v"];
 const SHELL_SAFE_WORD = /^[\w.,:/@%+=-]+$/;
 
 function commandSpellings(argsDef: ArgsDef): FlagSpellings {
@@ -71,7 +73,7 @@ export function assertArgv(rawArgs: readonly string[], argsDef: ArgsDef): void {
     if (item.kind === "positional") {
       positionals.push(item.token);
     } else if (item.kind === "flag") {
-      const valueFlag = readValueFlag(item, spellings);
+      const valueFlag = readValueFlag(item, spellings, argsDef);
       if (valueFlag !== null) {
         valueFlags.push(valueFlag);
       }
@@ -87,9 +89,22 @@ interface ValueFlag {
   value: string;
 }
 
-function readValueFlag(item: FlagItem, spellings: FlagSpellings): ValueFlag | null {
+function readValueFlag(
+  item: FlagItem,
+  spellings: FlagSpellings,
+  argsDef: ArgsDef,
+): ValueFlag | null {
   const { flag, name } = item;
   if (flag === null) {
+    const declared = positionalEntries(argsDef);
+    // Use the flag parser's spelling rules without adding positionals to the accepted flags.
+    const matchesPositional = declared.some(
+      ([arg]) => flagSpellings({ [arg]: { type: "string" } }).get(name)?.negated === false,
+    );
+    if (matchesPositional) {
+      const usage = declared.map(([arg]) => `<${arg}>`).join(" ");
+      throw new ConfigError(`unknown flag: ${name} (this command takes ${usage})`);
+    }
     throw new ConfigError(`unknown flag: ${name}`);
   }
   if (flag.takes === "nothing") {
@@ -102,27 +117,49 @@ function readValueFlag(item: FlagItem, spellings: FlagSpellings): ValueFlag | nu
   return { name, flag, value: readFlagValue(item, spellings) };
 }
 
-// citty refuses a missing required positional before a command runs, by printing the command's
+// citty refuses a missing required argument before a command runs, by printing the command's
 // help (its JSON help under `--json`) and a bare message, so a mistyped flag standing where the
 // positional belongs reads as a help request. Checked ahead of citty, it is the argv error it is.
-export function assertRequiredPositionals(rawArgs: readonly string[], argsDef: ArgsDef): void {
-  const given = [...readArgv(rawArgs, commandSpellings(argsDef))].filter(
-    (item) => item.kind === "positional",
-  ).length;
-  const declared = Object.entries(argsDef).filter(([, def]) => def.type === "positional");
-  const missing = declared.slice(given).find(([, def]) => def.required === true);
-  if (missing === undefined) {
+export function assertRequiredArguments(rawArgs: readonly string[], argsDef: ArgsDef): void {
+  const missing = missingPositional(rawArgs, argsDef) ?? missingFlag(rawArgs, argsDef);
+  if (missing === null) {
     return;
   }
   assertArgv(rawArgs, argsDef);
+  throw new ConfigError(missing);
+}
+
+function missingPositional(rawArgs: readonly string[], argsDef: ArgsDef): string | null {
+  const given = [...readArgv(rawArgs, commandSpellings(argsDef))].filter(
+    (item) => item.kind === "positional",
+  ).length;
+  const declared = positionalEntries(argsDef);
+  const missing = declared.slice(given).find(([, def]) => def.required === true);
+  if (missing === undefined) {
+    return null;
+  }
   const usage = declared.map(([name]) => `<${name}>`).join(" ");
-  throw new ConfigError(`missing argument: <${missing[0]}> (this command takes ${usage})`);
+  return `missing argument: <${missing[0]}> (this command takes ${usage})`;
+}
+
+function missingFlag(rawArgs: readonly string[], argsDef: ArgsDef): string | null {
+  const given = givenFlagKeys(rawArgs, argsDef);
+  const missing = Object.entries(argsDef).find(
+    ([key, def]) =>
+      def.type !== "positional" &&
+      def.required === true &&
+      def.default === undefined &&
+      !given.has(key),
+  );
+  return missing === undefined ? null : `missing flag: ${LONG_PREFIX}${kebabFlagName(missing[0])}`;
+}
+
+function positionalEntries(argsDef: ArgsDef) {
+  return Object.entries(argsDef).filter(([, def]) => def.type === "positional");
 }
 
 function assertPositionalCount(positionals: readonly string[], argsDef: ArgsDef): void {
-  const declared = Object.entries(argsDef)
-    .filter(([, def]) => def.type === "positional")
-    .map(([name]) => `<${name}>`);
+  const declared = positionalEntries(argsDef).map(([name]) => `<${name}>`);
   const extra = positionals[declared.length];
   if (extra === undefined) {
     return;
