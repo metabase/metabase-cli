@@ -1,4 +1,4 @@
-import { stat, writeFile } from "node:fs/promises";
+import { rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { isFileNotFoundError } from "@metabase/client";
@@ -79,6 +79,14 @@ export async function resolveContent(
   }
 }
 
+// The content as its source names it now: the commit the ref names now, which a reload loads; a
+// directory as it is.
+export async function refreshContent(content: Content, env: Environment): Promise<Content> {
+  return content.kind === "git"
+    ? resolveContent(content.cwd, { kind: "git", ref: content.ref }, env)
+    : content;
+}
+
 export function describeContent(content: Content): string {
   return content.kind === "git" ? `git:${content.ref}` : `file:${content.path}`;
 }
@@ -94,28 +102,48 @@ export async function createContentRepo(
   env: Environment,
 ): Promise<string> {
   const runRepoEnv = runRepoGitEnv(env);
-  try {
+  await copying(content, async () => {
     await capture(
       GIT,
       ["init", "--quiet", "--bare", `--initial-branch=${CONTENT_BRANCH}`, repo],
       runDir,
       runRepoEnv,
     );
-    if (content.kind === "file") {
-      return await snapshot(content.directory, runDir, repo, env);
-    }
     // A shallow clone, which CI checks out, pushes only to a repository that takes shallow history.
     await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, runRepoEnv);
-    // `--no-verify`: the person's pre-push hook is for their remotes, not for this one. The push
-    // reads the caller's repository, as `resolveContent` did; git clears the caller's `GIT_DIR`
-    // for the receiving side.
+  });
+  return fillContentRepo(content, runDir, repo, env);
+}
+
+// Puts the content on the branch in place of what it held, for the first load and each reload.
+// Answers the commit.
+export async function fillContentRepo(
+  content: Content,
+  runDir: string,
+  repo: string,
+  env: Environment,
+): Promise<string> {
+  return copying(content, async () => {
+    if (content.kind === "file") {
+      return snapshot(content.directory, runDir, repo, env);
+    }
+    // `--no-verify`: the person's pre-push hook is for their remotes, not for this one. `+`: a
+    // reload's commit need not descend from the last one, and Metabase fetches with a forced
+    // refspec. The push reads the caller's repository, as `resolveContent` did; git clears the
+    // caller's `GIT_DIR` for the receiving side.
     await capture(
       GIT,
-      ["push", "--quiet", "--no-verify", repo, `${content.commit}:refs/heads/${CONTENT_BRANCH}`],
+      ["push", "--quiet", "--no-verify", repo, `+${content.commit}:refs/heads/${CONTENT_BRANCH}`],
       content.cwd,
       withoutToken(env),
     );
     return content.commit;
+  });
+}
+
+async function copying<T>(content: Content, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
   } catch (error) {
     if (error instanceof ProcessFailure) {
       throw new StageError(
@@ -137,12 +165,15 @@ async function snapshot(
   repo: string,
   env: Environment,
 ): Promise<string> {
+  const index = join(runDir, SNAPSHOT_INDEX);
+  // A fresh index for each snapshot, so a file deleted since the last one is gone from the next.
+  await rm(index, { force: true });
   const own = {
     ...runRepoGitEnv(env),
     ...SNAPSHOT_IDENTITY,
     GIT_DIR: repo,
     GIT_WORK_TREE: directory,
-    GIT_INDEX_FILE: join(runDir, SNAPSHOT_INDEX),
+    GIT_INDEX_FILE: index,
     // A path is a path, never pathspec magic such as `:(exclude)`.
     GIT_LITERAL_PATHSPECS: "1",
   };

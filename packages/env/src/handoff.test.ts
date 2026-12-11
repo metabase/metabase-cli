@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { childEnv } from "./handoff";
+import { childEnv, mbEnv } from "./handoff";
 
 const HANDOFF = {
   url: "http://127.0.0.1:53804",
@@ -65,5 +65,34 @@ describe("childEnv", () => {
     childEnv(parent, HANDOFF);
 
     expect(parent).toEqual({ MB_WORKTREE_ID: "7" });
+  });
+});
+
+describe("mbEnv", () => {
+  it("keeps the caller's environment but the token and what picks a Metabase, and turns the keychain off", () => {
+    expect(
+      mbEnv({
+        PATH: "/usr/bin",
+        HOME: "/home/person",
+        XDG_CONFIG_HOME: "/home/person/.config",
+        MB_URL: "https://prod.example.com",
+        MB_API_KEY: "mb_prod",
+        MB_PROFILE: "prod",
+        MB_WORKTREE_ID: "7",
+        METABASE_URL: "https://legacy.example.com",
+        METABASE_API_KEY: "mb_legacy",
+        METABASE_PROFILE: "legacy",
+        METABASE_WORKTREE_ID: "8",
+        MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        MB_CLI_DISABLE_KEYRING: "0",
+        MB_VERBOSE: "1",
+      }),
+    ).toEqual({
+      PATH: "/usr/bin",
+      HOME: "/home/person",
+      XDG_CONFIG_HOME: "/home/person/.config",
+      MB_VERBOSE: "1",
+      MB_CLI_DISABLE_KEYRING: "1",
+    });
   });
 });

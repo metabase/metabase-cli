@@ -21,6 +21,8 @@ import { execa } from "execa";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { AuthProfileListEnvelope } from "../../cli/src/commands/auth/list";
+import { AuthStatus } from "../../cli/src/commands/auth/status";
 import { DatabaseListEnvelope } from "../../cli/src/commands/db/list";
 import { SyncStatus } from "../../cli/src/commands/git-sync/status";
 import { TransformListEnvelope } from "../../cli/src/commands/transform/list";
@@ -510,7 +512,7 @@ describe("mb-env interrupted", () => {
     const { exitCode } = await run;
 
     expect(exitCode).toBe(130);
-    expect(stderr).toContain("mb-env: interrupted");
+    expect(stderr).toContain("mb-env: SIGINT received, stopping");
     expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 
@@ -827,5 +829,484 @@ describe("mb-env run with file: content", () => {
       data: [{ ...ORDER_TOTALS.data[0], name: "Order totals, edited" }],
     });
     expect(await digest(edited)).toBe(before);
+  });
+});
+
+// `up`'s ready line: the profile, the URL and mb-env's pid.
+const READY_LINE = /mb-env: ready: mb -p (\S+) reaches (http:\/\/127\.0\.0\.1:\d+); pid (\d+) /;
+const RELOAD_LINE = /^mb-env: (reloading the content|reloaded .*|reload failed.*)$/;
+const RELOADING = "mb-env: reloading the content";
+// What `security find-generic-password` exits with when the keychain holds no such item.
+const KEYCHAIN_ITEM_NOT_FOUND = 44;
+const KEYCHAIN_SERVICE = "metabase-cli";
+const TRANSFORM_FILE = "collections/transforms/transforms/order_totals.yaml";
+const BROKEN_FILE = "collections/transforms/broken.yaml";
+
+function startUpProcess(profile: string, flags: string[], cwd: string) {
+  return execa(
+    "node",
+    [
+      MB_ENV,
+      "up",
+      "--jar",
+      prerequisites.jar,
+      "--sha256",
+      prerequisites.sha256,
+      ...flags,
+      "--save-profile",
+      profile,
+    ],
+    { cwd, env: mbEnvEnvironment({}), extendEnv: false, reject: false, detached: true },
+  );
+}
+
+interface UpSession {
+  child: ReturnType<typeof startUpProcess>;
+  stderr(): string;
+  // mb-env's pid, as the ready line names it.
+  pid: number;
+  url: string;
+  jvm: StartedJvm;
+}
+
+// `up` started in its own process group, once it says it is ready.
+async function startUp(profile: string, flags: string[], cwd: string): Promise<UpSession> {
+  const child = startUpProcess(profile, flags, cwd);
+  let stderr = "";
+  let exited = false;
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString("utf8");
+  });
+  void child.finally(() => {
+    exited = true;
+  });
+  await pollUntil(
+    async () => ({ stderr, exited }),
+    (state) => READY_LINE.test(state.stderr) || state.exited,
+    { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
+  );
+  const ready = READY_LINE.exec(stderr);
+  if (ready?.[2] === undefined || ready[3] === undefined) {
+    throw new Error(`mb-env up was never ready:\n${stderr}`);
+  }
+  return {
+    child,
+    stderr: () => stderr,
+    pid: Number(ready[3]),
+    url: ready[2],
+    jvm: jvmNamedIn(stderr),
+  };
+}
+
+function reloadLines(stderr: string): string[] {
+  return stderr.split("\n").filter((line) => RELOAD_LINE.test(line));
+}
+
+// Asks for a reload, then waits until the reloads it set going are all done.
+async function reload(session: UpSession): Promise<string[]> {
+  const before = reloadLines(session.stderr()).length;
+  process.kill(session.pid, "SIGUSR1");
+  const lines = await pollUntil(
+    async () => reloadLines(session.stderr()),
+    (now) => now.length > before && now.at(-1) !== RELOADING,
+    { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
+  );
+  return lines.slice(before);
+}
+
+// `mb` as the person runs it: their config home, no Metabase in the environment, no token.
+async function mbCli(args: string[]): Promise<MbEnvResult> {
+  const { [TOKEN_VARIABLE]: _token, ...env } = mbEnvEnvironment({});
+  const { exitCode, stdout, stderr } = await execa("node", [MB_CLI, ...args], {
+    cwd: workspace.root,
+    env,
+    extendEnv: false,
+    reject: false,
+    timeout: RUN_TIMEOUT_MS,
+  });
+  return { exitCode, stdout, stderr };
+}
+
+// A profile the person saved before `up`, which `up` must leave alone. Its server refuses at once.
+const NEIGHBOUR = "neighbour";
+
+async function saveNeighbour(): Promise<void> {
+  const { [TOKEN_VARIABLE]: _token, ...env } = mbEnvEnvironment({});
+  const { exitCode, stderr } = await execa(
+    "node",
+    [
+      MB_CLI,
+      "auth",
+      "login",
+      "--url",
+      "http://127.0.0.1:9",
+      "-p",
+      NEIGHBOUR,
+      "--api-key",
+      "-",
+      "--skip-verify",
+    ],
+    {
+      cwd: workspace.root,
+      env: { ...env, MB_CLI_DISABLE_KEYRING: "1" },
+      extendEnv: false,
+      reject: false,
+      input: "mb_neighbour",
+    },
+  );
+  if (exitCode !== 0) {
+    throw new Error(`mb auth login -p ${NEIGHBOUR} exited ${String(exitCode)}:\n${stderr}`);
+  }
+}
+
+async function transformNames(profile: string): Promise<string[]> {
+  const listed = await mbCli(["-p", profile, "transform", "list", "--json"]);
+  if (listed.exitCode !== 0) {
+    throw new Error(
+      `mb -p ${profile} transform list exited ${String(listed.exitCode)}:\n${listed.stderr}`,
+    );
+  }
+  return parseJson(listed.stdout, TransformListEnvelope).data.map(({ name }) => name);
+}
+
+async function savedProfiles(): Promise<string[]> {
+  const listed = await mbCli(["auth", "list", "--json"]);
+  return parseJson(listed.stdout, AuthProfileListEnvelope).data.map(({ profile }) => profile);
+}
+
+// The exit code of a keychain lookup for the API key `mb` would keep for the profile. It reads the
+// item's attributes only, never its secret.
+async function keychainLookup(profile: string): Promise<number | undefined> {
+  const { exitCode } = await execa(
+    "security",
+    ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", `profile:${profile}:apiKey`],
+    { reject: false, stdout: "ignore", stderr: "ignore" },
+  );
+  return exitCode;
+}
+
+async function rename(repo: string, name: string): Promise<void> {
+  const file = join(repo, TRANSFORM_FILE);
+  const text = await readFile(file, "utf8");
+  await writeFile(file, text.replace(/^name: .*$/m, `name: ${name}`));
+}
+
+interface StoppedUp {
+  exitCode: number | undefined;
+  stderr: string;
+  profiles: string[];
+  left: Left;
+}
+
+async function stopUp(session: UpSession, signal: NodeJS.Signals): Promise<StoppedUp> {
+  process.kill(session.pid, signal);
+  const { exitCode, stderr } = await session.child;
+  return { exitCode, stderr, profiles: await savedProfiles(), left: await left(session.jvm) };
+}
+
+describe("mb-env up --save-profile with file: content, reloaded and stopped by SIGTERM", () => {
+  const profile = "wt-a";
+  let repo: string;
+  let session: UpSession;
+  let whileUp: {
+    pidIsMbEnv: boolean;
+    names: string[];
+    status: z.infer<typeof AuthStatus>;
+    keychain: number | undefined;
+  };
+  let second: MbEnvResult & { profilesUnchanged: boolean };
+  let reloads: {
+    edited: string[];
+    editedNames: string[];
+    broken: string[];
+    aliveAfterBroken: boolean;
+    namesAfterBroken: string[];
+    fixed: string[];
+    fixedNames: string[];
+    burst: string[];
+    burstNames: string[];
+  };
+  let stopped: StoppedUp;
+  let keychainAfter: number | undefined;
+  let profilesBefore: string[];
+
+  beforeAll(async () => {
+    repo = join(workspace.root, "up-files");
+    await cp(workspace.repo, repo, { recursive: true });
+    await saveNeighbour();
+    profilesBefore = await savedProfiles();
+    session = await startUp(profile, ["--content", "file:."], repo);
+    try {
+      const status = await mbCli(["auth", "status", "-p", profile, "--json"]);
+      whileUp = {
+        pidIsMbEnv: session.pid === session.child.pid,
+        names: await transformNames(profile),
+        status: parseJson(status.stdout, AuthStatus),
+        keychain: process.platform === "darwin" ? await keychainLookup(profile) : undefined,
+      };
+
+      const profilesFileBefore = await readFile(profilesFile(workspace.configHome));
+      const collision = await runMbEnv(
+        [
+          MB_ENV,
+          "up",
+          "--jar",
+          prerequisites.jar,
+          "--sha256",
+          prerequisites.sha256,
+          "--save-profile",
+          profile,
+        ],
+        {},
+        repo,
+      );
+      second = {
+        ...collision,
+        profilesUnchanged: (await readFile(profilesFile(workspace.configHome))).equals(
+          profilesFileBefore,
+        ),
+      };
+
+      await rename(repo, "Order totals, reloaded");
+      const edited = await reload(session);
+      const editedNames = await transformNames(profile);
+      await writeFile(join(repo, BROKEN_FILE), "name: [unclosed\n");
+      const broken = await reload(session);
+      const aliveAfterBroken = isAlive(session.pid);
+      const namesAfterBroken = await transformNames(profile);
+      await rm(join(repo, BROKEN_FILE));
+      await rename(repo, "Order totals, fixed");
+      const fixed = await reload(session);
+      const fixedNames = await transformNames(profile);
+      await rename(repo, "Order totals, burst");
+      const burstStart = reloadLines(session.stderr()).length;
+      process.kill(session.pid, "SIGUSR1");
+      process.kill(session.pid, "SIGUSR1");
+      process.kill(session.pid, "SIGUSR1");
+      const burstNames = await pollUntil(
+        async () => transformNames(profile),
+        (names) => names.includes("Order totals, burst"),
+        { intervalMs: 1_000, timeoutMs: RUN_TIMEOUT_MS },
+      );
+      const burst = await pollUntil(
+        async () => reloadLines(session.stderr()).slice(burstStart),
+        (lines) => lines.at(-1) !== RELOADING,
+        { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
+      );
+      reloads = {
+        edited,
+        editedNames,
+        broken,
+        aliveAfterBroken,
+        namesAfterBroken,
+        fixed,
+        fixedNames,
+        burst,
+        burstNames,
+      };
+
+      stopped = await stopUp(session, "SIGTERM");
+      keychainAfter = process.platform === "darwin" ? await keychainLookup(profile) : undefined;
+    } finally {
+      signalGroup(session.child.pid ?? session.pid, "SIGKILL");
+    }
+  }, RUN_TIMEOUT_MS * 2);
+
+  it("serves the content to mb -p <name> while it runs, and names its own pid", () => {
+    expect({
+      pidIsMbEnv: whileUp.pidIsMbEnv,
+      names: whileUp.names,
+      profile: whileUp.status.profile,
+      present: whileUp.status.present,
+      url: whileUp.status.url,
+      method: whileUp.status.method,
+    }).toEqual({
+      pidIsMbEnv: true,
+      names: ["Order totals"],
+      profile,
+      present: true,
+      url: session.url,
+      method: "apiKey",
+    });
+  });
+
+  it("exits 2 before it boots when another up names the same profile, leaving the profile as it was", () => {
+    expect({
+      exitCode: second.exitCode,
+      booted: second.stderr.includes("Metabase is starting"),
+      profilesUnchanged: second.profilesUnchanged,
+    }).toEqual({ exitCode: 2, booted: false, profilesUnchanged: true });
+    expect(second.stderr).toContain(
+      `mb-env: usage failed: the mb profile ${profile} exists already, and up never overwrites one. If an up that could not clean up left it, remove it with: mb auth logout -p ${profile} --yes`,
+    );
+  });
+
+  it("loads an edit on SIGUSR1", () => {
+    expect({ lines: reloads.edited, names: reloads.editedNames }).toEqual({
+      lines: [RELOADING, expect.stringMatching(/^mb-env: reloaded file:\. \([0-9a-f]{12}\)$/)],
+      names: ["Order totals, reloaded"],
+    });
+  });
+
+  it("keeps serving the last content when a reload fails, and loads the fix on the next SIGUSR1", () => {
+    expect({
+      broken: reloads.broken,
+      alive: reloads.aliveAfterBroken,
+      namesAfterBroken: reloads.namesAfterBroken,
+      fixed: reloads.fixed,
+      fixedNames: reloads.fixedNames,
+    }).toEqual({
+      broken: [
+        RELOADING,
+        expect.stringMatching(
+          /^mb-env: reload failed, still serving the last content: the import ended errored: /,
+        ),
+      ],
+      alive: true,
+      namesAfterBroken: ["Order totals, reloaded"],
+      fixed: [RELOADING, expect.stringMatching(/^mb-env: reloaded file:\. /)],
+      fixedNames: ["Order totals, fixed"],
+    });
+  });
+
+  it("never runs two reloads at once when SIGUSR1 comes in a burst, and loads the last edit", () => {
+    const pairs = reloads.burst.filter((_, index) => index % 2 === 0);
+    const ends = reloads.burst.filter((_, index) => index % 2 === 1);
+    expect({
+      starts: pairs.every((line) => line === RELOADING),
+      ends: ends.every((line) => line.startsWith("mb-env: reloaded file:. ")),
+      balanced: pairs.length === ends.length,
+      names: reloads.burstNames,
+    }).toEqual({ starts: true, ends: true, balanced: true, names: ["Order totals, burst"] });
+  });
+
+  it("exits 0 on SIGTERM, removing its profile, the JVM and the run folder, and no other profile", () => {
+    expect({
+      before: profilesBefore,
+      exitCode: stopped.exitCode,
+      profiles: stopped.profiles,
+      left: stopped.left,
+    }).toEqual({
+      before: [NEIGHBOUR],
+      exitCode: 0,
+      profiles: [NEIGHBOUR],
+      left: { jvmAlive: false, runFolderLeft: false },
+    });
+    expect(stopped.stderr).toContain(`mb-env: removed the mb profile ${profile}\n`);
+  });
+
+  it.runIf(process.platform === "darwin")("writes no keychain item for the profile", () => {
+    expect([whileUp.keychain, keychainAfter]).toEqual([
+      KEYCHAIN_ITEM_NOT_FOUND,
+      KEYCHAIN_ITEM_NOT_FOUND,
+    ]);
+  });
+});
+
+describe("mb-env up stopped by SIGINT", () => {
+  it("exits 0, removing the profile, the JVM and the run folder", async () => {
+    const before = await savedProfiles();
+    const session = await startUp("wt-int", [], workspace.repo);
+    try {
+      const names = await transformNames("wt-int");
+
+      const stopped = await stopUp(session, "SIGINT");
+
+      expect({
+        names,
+        exitCode: stopped.exitCode,
+        profiles: stopped.profiles,
+        left: stopped.left,
+      }).toEqual({
+        names: [],
+        exitCode: 0,
+        profiles: before,
+        left: { jvmAlive: false, runFolderLeft: false },
+      });
+    } finally {
+      signalGroup(session.child.pid ?? session.pid, "SIGKILL");
+    }
+  });
+});
+
+describe("mb-env up with git: content, reloaded and stopped by SIGHUP", () => {
+  it("loads the commit the ref names after it moves, then exits 0 on SIGHUP, removing the profile", async () => {
+    const clone = join(workspace.root, "up-git");
+    await execFileAsync("git", ["clone", "--quiet", `file://${workspace.repo}`, clone]);
+    const profilesBefore = await savedProfiles();
+    const session = await startUp("wt-hup", ["--content", "git:HEAD"], clone);
+    try {
+      const before = await transformNames("wt-hup");
+      await rename(clone, "Order totals, committed");
+      await git(clone, ["commit", "--quiet", "--all", "--message", "rename"]);
+      const commit = (
+        await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: clone })
+      ).stdout.trim();
+
+      const lines = await reload(session);
+      const after = await transformNames("wt-hup");
+      const stopped = await stopUp(session, "SIGHUP");
+
+      expect({
+        before,
+        lines,
+        after,
+        exitCode: stopped.exitCode,
+        profiles: stopped.profiles,
+        left: stopped.left,
+      }).toEqual({
+        before: ["Order totals"],
+        lines: [RELOADING, `mb-env: reloaded git:HEAD (${commit.slice(0, 12)})`],
+        after: ["Order totals, committed"],
+        exitCode: 0,
+        profiles: profilesBefore,
+        left: { jvmAlive: false, runFolderLeft: false },
+      });
+    } finally {
+      signalGroup(session.child.pid ?? session.pid, "SIGKILL");
+    }
+  });
+});
+
+describe("mb-env up killed with kill -9", () => {
+  it("leaves no JVM and no run folder, and the next up names the logout for the profile it left", async () => {
+    const profile = "wt-kill";
+    const before = await savedProfiles();
+    const session = await startUp(profile, [], workspace.repo);
+    try {
+      session.child.kill("SIGKILL");
+      await session.child;
+      const gone = await left(session.jvm);
+      const profilesLeft = await savedProfiles();
+
+      const next = await runMbEnv([
+        MB_ENV,
+        "up",
+        "--jar",
+        prerequisites.jar,
+        "--sha256",
+        prerequisites.sha256,
+        "--save-profile",
+        profile,
+      ]);
+      const logout = await mbCli(["auth", "logout", "-p", profile, "--yes"]);
+
+      expect({
+        gone,
+        profilesLeft,
+        exitCode: next.exitCode,
+        logout: logout.exitCode,
+        profiles: await savedProfiles(),
+      }).toEqual({
+        gone: { jvmAlive: false, runFolderLeft: false },
+        profilesLeft: [...before, profile],
+        exitCode: 2,
+        logout: 0,
+        profiles: before,
+      });
+      expect(next.stderr).toContain(`remove it with: mb auth logout -p ${profile} --yes`);
+    } finally {
+      signalGroup(session.child.pid ?? session.pid, "SIGKILL");
+    }
   });
 });

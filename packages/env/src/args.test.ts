@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_BOOT_TIMEOUT_MS, parseInvocation, USAGE } from "./args";
@@ -146,7 +147,26 @@ describe("parseInvocation", () => {
   it.each([
     [["--", "mb", "transform", "list"], 'missing "run" before "--"'],
     [["--"], 'missing "run" before "--"'],
-    [["up", ...JAR_FLAGS, "--", "true"], 'unknown command "up"; mb-env has one: run'],
+    [["down", ...JAR_FLAGS, "--", "true"], 'unknown command "down"; mb-env has two: run and up'],
+    [
+      ["up", ...JAR_FLAGS, "--save-profile", "wt-a", "--", "true"],
+      "up runs no command: it serves until a signal stops it; run takes -- <command>",
+    ],
+    [["up", ...JAR_FLAGS], "--save-profile is required"],
+    [["up", ...JAR_FLAGS, "--save-profile="], "--save-profile is required"],
+    [["up", "--save-profile", "wt-a", "--sha256", SHA256], "--jar is required"],
+    [
+      ["up", ...JAR_FLAGS, "--save-profile", "wt a"],
+      '--save-profile takes up to 64 letters, digits, ".", "_" and "-", starting with a letter or digit, not "wt a"',
+    ],
+    [
+      ["up", ...JAR_FLAGS, "--save-profile=--yes"],
+      '--save-profile takes up to 64 letters, digits, ".", "_" and "-", starting with a letter or digit, not "--yes"',
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--save-profile", "wt-a", "--", "true"],
+      "--save-profile is for up only; run hands its Metabase to <command>",
+    ],
     [["run", ...JAR_FLAGS], "missing -- <command> after the options"],
     [["run", ...JAR_FLAGS, "--"], "missing -- <command> after the options"],
     [["run", "--sha256", SHA256, "--", "true"], "--jar is required"],
@@ -214,5 +234,112 @@ describe("parseInvocation", () => {
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(message);
     expect(error.message.endsWith(`\n\n${USAGE}`)).toBe(true);
+  });
+});
+
+describe("parseInvocation for up", () => {
+  it("parses up with the options run takes and the profile to save", () => {
+    expect(
+      parseInvocation([
+        "up",
+        ...JAR_FLAGS,
+        "--content",
+        "file:.",
+        "--db",
+        "Warehouse=env:WAREHOUSE_URL",
+        "--boot-timeout",
+        "2m",
+        "--save-profile",
+        "wt-a",
+      ]),
+    ).toEqual({
+      kind: "up",
+      options: {
+        jar: "metabase.jar",
+        sha256: SHA256.toLowerCase(),
+        content: { kind: "file", path: "." },
+        databases: [{ name: "Warehouse", ref: { kind: "env", variable: "WAREHOUSE_URL" } }],
+        bootTimeoutMs: 120_000,
+        profile: "wt-a",
+      },
+    });
+  });
+
+  it("answers help for up --help", () => {
+    expect(parseInvocation(["up", "--help"])).toEqual({ kind: "help" });
+  });
+});
+
+const NAME_START = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"];
+const NAME_REST = [...NAME_START, ".", "_", "-"];
+const MAX_PROFILE_NAME = 64;
+
+// A name `up` takes: a letter or digit, then up to 63 of those or ".", "_" and "-".
+const profileName = fc
+  .tuple(
+    fc.constantFrom(...NAME_START),
+    fc.array(fc.constantFrom(...NAME_REST), { maxLength: MAX_PROFILE_NAME - 1 }),
+  )
+  .map(([first, rest]) => [first, ...rest].join(""));
+
+function savedProfile(argv: string[]): string | null {
+  try {
+    const invocation = parseInvocation(argv);
+    return invocation.kind === "up" ? invocation.options.profile : null;
+  } catch (error) {
+    if (error instanceof StageError && error.stage === "usage") {
+      return null;
+    }
+    throw error;
+  }
+}
+
+describe("--save-profile", () => {
+  it("takes every well-formed name as it is, given as one argument or two", () => {
+    fc.assert(
+      fc.property(profileName, (name) => {
+        expect([
+          savedProfile(["up", ...JAR_FLAGS, "--save-profile", name]),
+          savedProfile(["up", ...JAR_FLAGS, `--save-profile=${name}`]),
+        ]).toEqual([name, name]);
+      }),
+    );
+  });
+
+  it("refuses as usage any name longer than 64 characters", () => {
+    fc.assert(
+      fc.property(profileName, fc.constantFrom(...NAME_REST), (name, extra) => {
+        const long = name.padEnd(MAX_PROFILE_NAME + 1, extra);
+        expect(savedProfile(["up", ...JAR_FLAGS, `--save-profile=${long}`])).toBeNull();
+      }),
+    );
+  });
+
+  it("answers, for any string at all, either usage or a name mb can never read as a flag", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "binary" }), (text) => {
+        const saved = savedProfile(["up", ...JAR_FLAGS, `--save-profile=${text}`]);
+        expect(
+          saved === null || (saved === text && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(saved)),
+        ).toBe(true);
+      }),
+    );
+  });
+
+  it("refuses as usage a name holding any other character", () => {
+    fc.assert(
+      fc.property(
+        profileName,
+        fc
+          .string({ unit: "binary", minLength: 1, maxLength: 1 })
+          .filter((character) => !NAME_REST.includes(character)),
+        fc.nat(),
+        (name, character, at) => {
+          const index = at % (name.length + 1);
+          const tainted = `${name.slice(0, index)}${character}${name.slice(index)}`;
+          expect(savedProfile(["up", ...JAR_FLAGS, `--save-profile=${tainted}`])).toBeNull();
+        },
+      ),
+    );
   });
 });

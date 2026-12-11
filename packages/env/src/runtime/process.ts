@@ -56,16 +56,7 @@ export async function captureOutput(
   cwd: string,
   env: Environment,
 ): Promise<Output> {
-  return new Promise((resolve, reject) => {
-    execFile(file, args, { cwd, env, encoding: "utf8" }, (error, stdout, stderr) => {
-      if (error === null) {
-        resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
-        return;
-      }
-      const said = stderr.trim();
-      reject(new ProcessFailure(said === "" ? error.message.trim() : said));
-    });
-  });
+  return execute(file, args, cwd, env, null);
 }
 
 // `captureOutput`'s stdout.
@@ -76,6 +67,44 @@ export async function capture(
   env: Environment,
 ): Promise<string> {
   return (await captureOutput(file, args, cwd, env)).stdout;
+}
+
+// `capture`, with `input` written to the program's stdin and stdin closed: a secret goes through
+// the pipe, never the program's arguments.
+export async function captureFed(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+  input: string,
+): Promise<string> {
+  return (await execute(file, args, cwd, env, input)).stdout;
+}
+
+// With null `input`, stdin stays an open pipe nothing writes to, as the programs that take none
+// have always had it.
+async function execute(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+  input: string | null,
+): Promise<Output> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(file, args, { cwd, env, encoding: "utf8" }, (error, stdout, stderr) => {
+      if (error === null) {
+        resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
+        return;
+      }
+      const said = stderr.trim();
+      reject(new ProcessFailure(said === "" ? error.message.trim() : said));
+    });
+    if (input !== null) {
+      // A program that exits without reading its stdin closes the pipe; its exit says why.
+      child.stdin?.on("error", () => undefined);
+      child.stdin?.end(input);
+    }
+  });
 }
 
 interface Command {
