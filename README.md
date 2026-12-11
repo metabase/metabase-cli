@@ -76,6 +76,8 @@ mb card --help
 mb skills list
 ```
 
+[Get common tasks done](packages/cli/guides/common-tasks.md) walks through logging in from CI or to several instances, setting up an AI agent to build content, saving query results to a file, running a transform and its tests, syncing content with git, and checking a branch before merging. Syncing content with git and checking a branch need a paid plan, and so do a transform's tests. On GitHub, the guide's links to command pages don't work: run `mb <command> --help` instead.
+
 The command sections below aren't kept up to date. For a command's arguments, flags and examples,
 run `mb <command> --help`.
 
