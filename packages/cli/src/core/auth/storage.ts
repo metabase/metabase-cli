@@ -75,7 +75,6 @@ export type CredentialLocation = KeyringLocation | FileLocation | UnsavedCredent
 export interface KeyringUnavailable {
   reason: string;
   path: string;
-  fileBacked: boolean;
 }
 
 export type PlaintextConsent = (unavailable: KeyringUnavailable) => Promise<boolean>;
@@ -98,11 +97,6 @@ interface KeyringFailed {
 }
 
 type KeyringCall = KeyringReached | KeyringDisabled | KeyringFailed;
-
-interface PlaintextPolicy {
-  consent: PlaintextConsent;
-  fileBacked: boolean;
-}
 
 export interface Profile {
   url: string;
@@ -357,21 +351,20 @@ export function keyringFallbackWarning(location: FileLocation): string {
   return `warning: ${cause}; credentials stored as plaintext at ${location.path}`;
 }
 
+// A profile already in the plaintext file was stored there with the user's agreement, so it is
+// re-saved there without asking.
 async function persistSecret(
   key: CredentialAccount,
   value: string,
-  policy: PlaintextPolicy,
+  consent: PlaintextConsent,
+  fileBacked: boolean,
 ): Promise<CredentialLocation> {
   const write = callKeyring(key, (entry) => entry.setPassword(value));
   if (write.kind === "reached") {
     return { backend: "keyring", service: KEYRING_SERVICE, account: key };
   }
-  if (write.kind === "failed") {
-    const agreed = await policy.consent({
-      reason: write.reason,
-      path: profilesFilePath(),
-      fileBacked: policy.fileBacked,
-    });
+  if (write.kind === "failed" && !fileBacked) {
+    const agreed = await consent({ reason: write.reason, path: profilesFilePath() });
     if (!agreed) {
       return { backend: "unsaved", reason: write.reason };
     }
@@ -466,10 +459,12 @@ export async function writeProfile(
 ): Promise<CredentialLocation> {
   return exclusively(async () => {
     const fileBacked = isFileBacked(await readProfileRecord(name));
-    const location = await persistSecret(account.profileApiKey(name), profile.apiKey, {
+    const location = await persistSecret(
+      account.profileApiKey(name),
+      profile.apiKey,
       consent,
       fileBacked,
-    });
+    );
     if (location.backend === "unsaved") {
       return location;
     }
@@ -514,12 +509,16 @@ export async function writeOAuthProfile(
 ): Promise<CredentialLocation> {
   return exclusively(async () => {
     const fileBacked = isFileBacked(await readProfileRecord(name));
-    const policy = { consent, fileBacked };
     const accessKey = account.profileOAuthAccess(name);
     const refreshKey = account.profileOAuthRefresh(name);
     const previousAccess = tryReadKeyring(accessKey);
     const previousRefresh = tryReadKeyring(refreshKey);
-    const accessLocation = await persistSecret(accessKey, credential.accessToken, policy);
+    const accessLocation = await persistSecret(
+      accessKey,
+      credential.accessToken,
+      consent,
+      fileBacked,
+    );
     if (accessLocation.backend === "unsaved") {
       return accessLocation;
     }
@@ -528,7 +527,7 @@ export async function writeOAuthProfile(
     const refreshLocation =
       accessLocation.backend === "file"
         ? fileLocation(refreshKey)
-        : await persistSecret(refreshKey, credential.refreshToken, policy);
+        : await persistSecret(refreshKey, credential.refreshToken, consent, fileBacked);
     if (refreshLocation.backend === "unsaved") {
       // The new access token must not stay paired with the old refresh token and the old expiry.
       restoreKeyringEntry(accessKey, previousAccess);

@@ -15,7 +15,6 @@ import { STDIN_ARG } from "../runtime/input";
 import { USER_AGENT } from "./user-agent";
 import { DEFAULT_PROFILE } from "./auth/default-profile";
 import {
-  type PlaintextConsent,
   readProfileCredential,
   readProfileRecord,
   resolveRecordCredential,
@@ -75,7 +74,7 @@ const unsavedRefreshByProfile = new Map<string, UnsavedRefresh>();
 export function consumeUnsavedRefreshWarnings(): string[] {
   const messages = [...unsavedRefreshByProfile].map(
     ([profile, { reason }]) =>
-      `warning: OS keychain unavailable (${reason}); the refreshed login for profile "${profile}" could not be saved, so the next command may need \`mb auth login --profile ${profile}\``,
+      `warning: OS keychain unavailable (${reason}); the refreshed login for profile "${profile}" could not be saved, so the next command will need \`mb auth login --profile ${profile}\``,
   );
   unsavedRefreshByProfile.clear();
   return messages;
@@ -252,8 +251,8 @@ async function ensureFreshCredential(
     return credential;
   }
   // The rotated refresh token now in hand is the only valid copy — the server has consumed the old
-  // one. A persist failure must surface, not be swallowed: silently returning the old credential
-  // would leave the consumed token stored and brick the grant on the next refresh.
+  // one. A persist failure must surface, and a keychain that refuses the rotated tokens is reported
+  // as a warning, so a grant stranded by the consumed token is never hidden.
   await persistRefreshed(profile, issuerUrl, refreshed);
   return refreshed;
 }
@@ -268,16 +267,14 @@ async function refreshAndPersist(
   return refreshed;
 }
 
-// A refresh has nobody to ask, so only a profile already in the plaintext file keeps its rotated
-// tokens there.
-const keepFileBacked: PlaintextConsent = ({ fileBacked }) => Promise.resolve(fileBacked);
-
 async function persistRefreshed(
   profile: string,
   issuerUrl: string,
   refreshed: OAuthCredential,
 ): Promise<void> {
-  const location = await writeOAuthProfile(issuerUrl, refreshed, profile, keepFileBacked);
+  // A refresh has nobody to ask, so only a profile already in the plaintext file keeps its rotated
+  // tokens there.
+  const location = await writeOAuthProfile(issuerUrl, refreshed, profile);
   if (location.backend === "unsaved") {
     unsavedRefreshByProfile.set(profile, {
       issuerUrl,

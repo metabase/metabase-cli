@@ -92,7 +92,7 @@ async function plaintextConsent(profile: string): Promise<PlaintextConsent> {
   }
   const path = profilesFilePath();
   const agreed = await askForPlaintext(
-    { reason, path, fileBacked: false },
+    { reason, path },
     `the OS keychain is unavailable (${reason}); no API key was created. Set ${ENV_DISABLE_KEYRING}=1 to store it in plaintext at ${path}`,
   );
   if (!agreed) {
