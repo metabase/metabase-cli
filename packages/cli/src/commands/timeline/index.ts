@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "timeline",
-  description: "Manage Metabase timelines (event annotations for time-series charts)",
+  description: "Manage timelines (events annotating time-series charts)",
   skills: [
     {
       skill: "core",

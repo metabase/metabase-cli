@@ -9,7 +9,7 @@ import { defineMetabaseCommand } from "./runtime";
 export default defineMetabaseCommand({
   meta: {
     name: "setup",
-    description: "Complete the initial Metabase setup wizard with a default user",
+    description: "Complete the initial setup wizard with a default user",
   },
   details:
     "Like every command that reaches a server, `setup` needs a URL and a credential (`--url` and `--api-key`, `$MB_URL` and `$MB_API_KEY`, or a profile), and exits 2 without one, though an instance that isn't set up has no API key yet.",

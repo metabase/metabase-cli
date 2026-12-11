@@ -17,7 +17,7 @@ import { defineMetabaseCommand } from "./runtime";
 export default defineMetabaseCommand({
   meta: {
     name: "eid",
-    description: "Translate Metabase entity ids (string EIDs) to numeric ids",
+    description: "Translate entity ids (string EIDs) to numeric ids",
   },
   details:
     "Entity ids are NanoIDs that can start with `-`; pass those via `--body` so the positional parser doesn't read them as a flag.",

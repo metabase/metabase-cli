@@ -31,7 +31,7 @@ export const SearchListEnvelope = listEnvelopeSchema(SearchResultCompact);
 export default defineMetabaseCommand({
   meta: {
     name: "search",
-    description: "Search Metabase content (cards, dashboards, collections, …)",
+    description: "Search content (cards, dashboards, collections, …)",
   },
   details:
     "Ranks content against a query string. To simply enumerate a resource, prefer its `… list` verb.",
