@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   Database,
+  type DatabaseCreateInput,
   databaseSchema,
   type DatabaseGetInclude,
   type DatabaseListInclude,
@@ -86,6 +87,21 @@ export function databaseResource(transport: Transport) {
     return transport.requestParsed(databaseSchema(features), `/api/database/${id}`, {
       ...options,
       query: { include: params.include },
+    });
+  }
+
+  /**
+   * Add a database connection. Admins only. The server tests the connection first and refuses one
+   * it cannot open; once saved, the database starts its first sync.
+   */
+  async function create(
+    params: DatabaseCreateInput,
+    options: RequestOptions = {},
+  ): Promise<Database> {
+    return transport.requestParsed(Database, "/api/database", {
+      ...options,
+      method: "POST",
+      body: params,
     });
   }
 
@@ -186,6 +202,7 @@ export function databaseResource(transport: Transport) {
   return {
     list,
     get,
+    create,
     update,
     schemas,
     schemaTables,

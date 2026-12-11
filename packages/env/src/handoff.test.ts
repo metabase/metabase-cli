@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { childEnv, secretValues, withoutSecrets } from "./handoff";
+import { childEnv, forSecretManager, secretValues, withoutSecrets } from "./handoff";
 
-const HANDOFF = { url: "http://127.0.0.1:53804", apiKey: "mb_throwaway", runId: "ab12cd34" };
+const HANDOFF = {
+  url: "http://127.0.0.1:53804",
+  apiKey: "mb_throwaway",
+  runId: "ab12cd34",
+  secretVariables: [],
+};
 
 describe("childEnv", () => {
   it("points mb at the throwaway and removes the worktree and the secrets", () => {
@@ -18,6 +23,9 @@ describe("childEnv", () => {
           METABASE_WORKTREE_ID: "8",
           MB_PREMIUM_EMBEDDING_TOKEN: "license",
           OP_SERVICE_ACCOUNT_TOKEN: "ops",
+          OP_CONNECT_TOKEN: "connect",
+          OP_CONNECT_HOST: "https://connect.example.com",
+          OP_SESSION_my: "session",
           METASTORE_DEV_SERVER_URL: "https://store.example.com",
           MB_RUN_MODE: "dev",
         },
@@ -26,7 +34,24 @@ describe("childEnv", () => {
     ).toEqual({
       PATH: "/usr/bin",
       HOME: "/home/person",
+      OP_CONNECT_HOST: "https://connect.example.com",
       MB_RUN_MODE: "dev",
+      MB_URL: "http://127.0.0.1:53804",
+      MB_API_KEY: "mb_throwaway",
+      MB_PROFILE: "env-ab12cd34",
+      MB_CLI_DISABLE_KEYRING: "1",
+    });
+  });
+
+  it("removes each variable --db read a secret from, and keeps the rest", () => {
+    expect(
+      childEnv(
+        { PATH: "/usr/bin", WAREHOUSE_URL: "postgres://u:p@h/db", OTHER_URL: "kept" },
+        { ...HANDOFF, secretVariables: ["WAREHOUSE_URL"] },
+      ),
+    ).toEqual({
+      PATH: "/usr/bin",
+      OTHER_URL: "kept",
       MB_URL: "http://127.0.0.1:53804",
       MB_API_KEY: "mb_throwaway",
       MB_PROFILE: "env-ab12cd34",
@@ -77,6 +102,26 @@ describe("withoutSecrets", () => {
         OP_SERVICE_ACCOUNT_TOKEN: "ops",
       }),
     ).toEqual({ PATH: "/usr/bin", GIT_DIR: "/repo/.git" });
+  });
+});
+
+describe("forSecretManager", () => {
+  it("keeps the 1Password tokens op signs in with, and drops the license token and the store URL", () => {
+    expect(
+      forSecretManager({
+        PATH: "/usr/bin",
+        MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        METASTORE_DEV_SERVER_URL: "https://store.example.com",
+        OP_SERVICE_ACCOUNT_TOKEN: "ops",
+        OP_SESSION_my: "session",
+        WAREHOUSE_URL: "postgres://u:p@h/db",
+      }),
+    ).toEqual({
+      PATH: "/usr/bin",
+      OP_SERVICE_ACCOUNT_TOKEN: "ops",
+      OP_SESSION_my: "session",
+      WAREHOUSE_URL: "postgres://u:p@h/db",
+    });
   });
 });
 

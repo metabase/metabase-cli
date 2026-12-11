@@ -2,6 +2,11 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- `database.create` adds a database connection from `DatabaseCreateInput` (`{name, engine, details}`), on the barrel. The server tests the connection before it saves one.
+- `SessionSettings` carries `analytics-uuid`, the instance's id, which an anonymous caller can read before setup and the API cannot change.
+
 ## 0.13.0
 
 - `dataTest` replaces `transformTest`, which is gone. `dataTest.list`, `get`, `create`, `update`, `delete` and `run` take the test's type first (`transform`, `card`, `segment`, `measure` or `action`) and reach that type's own routes, so `transformTest.get(id)` is `dataTest.get("transform", id)`. `create` takes the id of the entity tested and a `DataTestDefinition`, which names no `<type>_id`; an action test's definition also carries `parameters`. A type the server lacks is explained by its feature: `cardTests`, `segmentTests`, `measureTests` or `actionTests`, each from Metabase 66.

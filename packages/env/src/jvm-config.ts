@@ -44,12 +44,17 @@ export function jvmEnvironment(
     MB_ANON_TRACKING_ENABLED: "false",
     MB_INSTALL_ANALYTICS_DATABASE: "false",
     MB_COLORIZE_LOGS: "false",
+    // Metabase refuses a warehouse on this machine under a license for hosting, and a database a run
+    // connects is usually one. Only the environment can set this, so `<command>` cannot loosen it.
+    MB_WAREHOUSE_ALLOWED_NETWORKS: "allow-all",
     ...Object.fromEntries(forwarded),
   };
 }
 
 interface JvmPropertiesInput {
   token: string | null;
+  // A random id the JVM reports as `analytics-uuid`, which proves the port is its own.
+  instanceId: string;
   encryptionKey: string;
   // The run's content repository, or null for a Metabase that starts empty.
   contentRepo: string | null;
@@ -69,7 +74,12 @@ export function jvmProperties(input: JvmPropertiesInput): Record<string, string>
           "mb.git.sync.type": READ_ONLY,
           "mb.git.sync.auto.import": "false",
         };
-  return { "mb.encryption.secret.key": input.encryptionKey, ...token, ...gitSync };
+  return {
+    "mb.encryption.secret.key": input.encryptionKey,
+    "mb.analytics.uuid": input.instanceId,
+    ...token,
+    ...gitSync,
+  };
 }
 
 // The Java launcher's option file: one quoted `-D` system property per line, with the escapes the

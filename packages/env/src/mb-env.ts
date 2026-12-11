@@ -38,6 +38,7 @@ async function runTimed(options: RunOptions): Promise<number> {
       options,
       cwd: process.cwd(),
       env: process.env,
+      platform: process.platform,
       signal: interrupt.signal,
       say,
     });

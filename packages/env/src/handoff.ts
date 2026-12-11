@@ -24,13 +24,23 @@ const SELECTION = [
 
 // `<command>` may be an agent, whose environment reaches its inference provider, so it gets none of
 // the secrets, nor the caller's own selection: a `METABASE_API_KEY` for production is a secret too,
-// and `mb` applies a worktree id to any URL.
-const REMOVED: ReadonlySet<string> = new Set([...SECRET_VARIABLES, ...SELECTION]);
+// and `mb` applies a worktree id to any URL. A 1Password Connect token opens a vault as the service
+// account token does.
+const REMOVED: ReadonlySet<string> = new Set([
+  ...SECRET_VARIABLES,
+  ...SELECTION,
+  "OP_CONNECT_TOKEN",
+]);
+// `op signin` exports one session token per account, `OP_SESSION_<account>`: with it, `op read`
+// opens the vault as the service account token does.
+const OP_SESSION_PREFIX = "OP_SESSION_";
 
 interface Handoff {
   url: string;
   apiKey: string;
   runId: string;
+  // The variables `--db` read secrets from.
+  secretVariables: readonly string[];
 }
 
 export type Environment = Record<string, string | undefined>;
@@ -39,6 +49,14 @@ export type Environment = Record<string, string | undefined>;
 // variable but the secrets, which none of them, nor a hook they run, needs.
 export function withoutSecrets(env: Environment): Environment {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !SECRETS.has(name)));
+}
+
+// The caller's environment for a secret manager (`op`, `security`, `secret-tool`): every variable but
+// the license token and the token store's URL. A 1Password token stays: `op` signs in with it.
+export function forSecretManager(env: Environment): Environment {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => name !== TOKEN_VARIABLE && name !== STORE_URL_VARIABLE),
+  );
 }
 
 // The values of the secrets the caller set, which no line mb-env prints may carry.
@@ -57,8 +75,16 @@ export function runProfile(runId: string): string {
 
 // `<command>`'s environment: the caller's, pointed at the throwaway Metabase. With `MB_URL` and
 // `MB_API_KEY` both set, `mb` reads no stored profile, so even `mb -p prod` reaches the throwaway.
+function isSecretVariable(name: string, handoff: Handoff): boolean {
+  return (
+    REMOVED.has(name) ||
+    name.startsWith(OP_SESSION_PREFIX) ||
+    handoff.secretVariables.includes(name)
+  );
+}
+
 export function childEnv(parent: Environment, handoff: Handoff): Environment {
-  const kept = Object.entries(parent).filter(([name]) => !REMOVED.has(name));
+  const kept = Object.entries(parent).filter(([name]) => !isSecretVariable(name, handoff));
   return {
     ...Object.fromEntries(kept),
     MB_URL: handoff.url,

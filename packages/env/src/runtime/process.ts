@@ -9,6 +9,7 @@ import type { Environment } from "../handoff";
 import type { ChildExit } from "../stage";
 
 const PATH_SEPARATOR = ":";
+const NUL = "\0";
 
 export function isErrno(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
@@ -59,11 +60,13 @@ export interface CaptureLimits {
 }
 
 const GROUP_POLL_MS = 100;
+// execFile's default of 1 MiB is too little for `git ls-files` on a repository of many files.
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 
-// Runs a program to its end with its output captured, trimmed. A non-zero exit throws
+// Runs a program to its end with its output captured as it came. A non-zero exit throws
 // `ProcessFailure` with its stderr; an interrupt throws its reason, and a program out of time is
 // killed and throws `ProcessFailure`.
-export async function captureOutput(
+async function execute(
   file: string,
   args: readonly string[],
   cwd: string,
@@ -75,10 +78,10 @@ export async function captureOutput(
     execFile(
       file,
       args,
-      { cwd, env, encoding: "utf8", signal, timeout: timeoutMs },
+      { cwd, env, encoding: "utf8", signal, timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES },
       (error, stdout, stderr) => {
         if (error === null) {
-          resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
+          resolve({ stdout, stderr });
           return;
         }
         if (signal?.aborted === true) {
@@ -94,6 +97,31 @@ export async function captureOutput(
       },
     );
   });
+}
+
+// Runs a program to its end with its output captured, trimmed.
+export async function captureOutput(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+  limits: CaptureLimits,
+): Promise<Output> {
+  const { stdout, stderr } = await execute(file, args, cwd, env, limits);
+  return { stdout: stdout.trim(), stderr: stderr.trim() };
+}
+
+// The stdout of a program whose output is a NUL-separated list, untrimmed: its first entry may begin
+// with a space.
+export async function captureList(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+  limits: CaptureLimits,
+): Promise<string[]> {
+  const { stdout } = await execute(file, args, cwd, env, limits);
+  return stdout.split(NUL).filter((entry) => entry !== "");
 }
 
 // `captureOutput`'s stdout.

@@ -67,10 +67,26 @@ jobs:
           path: metabase-${{ matrix.stack }}.log
           if-no-files-found: ignore
 
-  # mb-env boots Metabase as a plain JVM from a pinned jar, with an H2 app database: no Docker.
+  # mb-env boots Metabase as a plain JVM from a pinned jar, with an H2 app database. The postgres
+  # beside it is the database `--db` connects; its password is the canary the tests look for.
   env:
     runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
     timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: mbenv
+          POSTGRES_PASSWORD: mb-env-canary-5d1f0c7a9e3b
+          POSTGRES_DB: mbenv
+        # A port of the runner's choosing, so jobs sharing a runner cannot collide.
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U mbenv"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       MB_PREMIUM_EMBEDDING_TOKEN: ${{ secrets.MB_PREMIUM_EMBEDDING_TOKEN }}
       METASTORE_DEV_SERVER_URL: ${{ secrets.METASTORE_DEV_SERVER_URL }}
@@ -110,3 +126,6 @@ jobs:
 
       - name: Run mb-env against the jar
         run: bunx vitest run --project env-e2e
+        # The `job` context, which names the service's host port, exists in a step, not in the job's env.
+        env:
+          MB_ENV_E2E_POSTGRES_URL: postgres://mbenv:mb-env-canary-5d1f0c7a9e3b@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/mbenv

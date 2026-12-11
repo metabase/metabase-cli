@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { isFileNotFoundError, pollUntil } from "@metabase/client";
+import { isFileNotFoundError, parseJson, pollUntil } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 
-import { DEFAULT_BOOT_TIMEOUT_MS } from "./args";
+import { type DatabaseFlag, DEFAULT_BOOT_TIMEOUT_MS } from "./args";
 import type { Environment } from "./handoff";
 import { run } from "./run";
 import { isErrno } from "./runtime/process";
@@ -34,10 +35,18 @@ const GONE_WITHIN_MS = 10_000;
 const TOKEN = "license-canary";
 const STORE_URL = "https://store-canary.example.com";
 const STARTED_LINE = /Metabase is starting \(pid (\d+), run folder (.+)\)/;
+const HEALTHY_LINE = /^Metabase is healthy at http:\/\/127\.0\.0\.1:(\d+),/;
 const LOG_ENDS = "\nMetabase's log ends:\n";
+const CANARY = "canary-7f3k9q2x";
+const WAREHOUSE_URL = `postgres://warehouse:${CANARY}@127.0.0.1:5432/warehouse`;
+const WAREHOUSE: DatabaseFlag = {
+  name: "Warehouse",
+  ref: { kind: "env", variable: "WAREHOUSE_URL" },
+};
 
 // What a fake Metabase answers, by method and path: a status and a JSON body, or an exit, as a JVM
-// that dies answers.
+// that dies answers. Its session properties report the instance id it got on stdin, as the JVM
+// mb-env started does, unless the body names another. It logs each request it gets to a file.
 interface FakeAnswer {
   status: number;
   body: unknown;
@@ -53,28 +62,60 @@ const PROPERTIES = {
   "ai-features-enabled?": false,
 };
 const NOT_SET_UP = { ...PROPERTIES, "has-user-setup": false, "setup-token": "setup-token" };
+// Setup and the API key answered, as a Metabase with no user yet answers them.
+const SETS_UP: FakeRoutes = {
+  "POST /api/setup": { status: 200, body: { id: "session-id" } },
+  "GET /api/permissions/group": {
+    status: 200,
+    body: [{ id: 2, name: "Administrators", magic_group_type: "admin", member_count: 1 }],
+  },
+  "POST /api/api-key": {
+    status: 200,
+    body: {
+      id: 1,
+      name: "mb-env",
+      masked_key: "mb_****",
+      group: { id: 2, name: "Administrators" },
+      created_at: "2026-12-10T00:00:00Z",
+      updated_at: "2026-12-10T00:00:00Z",
+      unmasked_key: "mb_fake",
+    },
+  },
+};
+const PROPERTIES_ROUTE = "GET /api/session/properties";
+const RecordedRequest = z.object({ method: z.string(), path: z.string(), body: z.string() });
 
-function fakeMetabase(routes: FakeRoutes): string {
+function fakeMetabase(routes: FakeRoutes, requests: string): string {
   return `
+import { appendFileSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 const routes = ${JSON.stringify(routes)};
+const options = readFileSync("/dev/stdin", "utf8");
+const instanceId = /-Dmb\\.analytics\\.uuid=([0-9a-f-]+)/.exec(options)?.[1] ?? null;
 const answered = new Set();
 const server = createServer((request, response) => {
-  const key = request.method + " " + request.url.split("?")[0];
-  const route = routes[key];
-  if (route === "exit") {
-    process.exit(3);
-  }
-  if (route === undefined) {
-    response.writeHead(404);
-    return response.end();
-  }
-  const delay = answered.has(key) ? 0 : (route.firstDelayMs ?? 0);
-  answered.add(key);
-  setTimeout(() => {
-    response.writeHead(route.status, { "content-type": "application/json" });
-    response.end(JSON.stringify(route.body));
-  }, delay);
+  let sent = "";
+  request.on("data", (chunk) => { sent += chunk; });
+  request.on("end", () => {
+    const path = request.url.split("?")[0];
+    appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ method: request.method, path, body: sent }) + "\\n");
+    const key = request.method + " " + path;
+    const route = routes[key];
+    if (route === "exit") {
+      process.exit(3);
+    }
+    if (route === undefined) {
+      response.writeHead(404);
+      return response.end();
+    }
+    const body = key === ${JSON.stringify(PROPERTIES_ROUTE)} ? { "analytics-uuid": instanceId, ...route.body } : route.body;
+    const delay = answered.has(key) ? 0 : (route.firstDelayMs ?? 0);
+    answered.add(key);
+    setTimeout(() => {
+      response.writeHead(route.status, { "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    }, delay);
+  });
 });
 server.listen(0, "127.0.0.1", () => {
   console.log("Started oejs.ServerConnector@1{HTTP/1.1, (http/1.1)}{127.0.0.1:" + server.address().port + "}");
@@ -108,6 +149,7 @@ interface RunSetup {
   command?: string;
   cwd?: string;
   contentRef?: string;
+  databases?: DatabaseFlag[];
   env?: Environment;
   // Aborted as soon as the JVM is started, as a Ctrl-C during the boot would.
   interruptOnStart?: AbortController;
@@ -140,8 +182,24 @@ async function javaHome(name: string, script: string): Promise<string> {
 
 async function fakeMetabaseHome(name: string, routes: FakeRoutes): Promise<string> {
   const script = join(scratch, `${name}.mjs`);
-  await writeFile(script, fakeMetabase(routes));
+  await writeFile(requestsOf(name), "");
+  await writeFile(script, fakeMetabase(routes, requestsOf(name)));
   return javaHome(name, `exec "${process.execPath}" "${script}"`);
+}
+
+function requestsOf(name: string): string {
+  return join(scratch, `${name}.requests`);
+}
+
+// Each request the fake Metabase `name` got, as `METHOD /path`, in order.
+async function recorded(name: string): Promise<string[]> {
+  const lines = (await readFile(requestsOf(name), "utf8"))
+    .split("\n")
+    .filter((line) => line !== "");
+  return lines.map((line) => {
+    const { method, path } = parseJson(line, RecordedRequest);
+    return `${method} ${path}`;
+  });
 }
 
 // Runs the command (`true` unless named) against the fake `java`, and answers how the run failed.
@@ -159,13 +217,15 @@ async function attempt(setup: RunSetup): Promise<Attempt> {
       options: {
         jar,
         sha256: jarSha256,
-        contentRef: setup.contentRef ?? null,
+        content: setup.contentRef === undefined ? null : { kind: "git", ref: setup.contentRef },
+        databases: setup.databases ?? [],
         bootTimeoutMs: setup.bootTimeoutMs ?? DEFAULT_BOOT_TIMEOUT_MS,
         command: setup.command ?? "true",
         commandArgs: [],
       },
       cwd: setup.cwd ?? scratch,
       env: { JAVA_HOME: setup.home, PATH: process.env["PATH"], ...setup.env },
+      platform: process.platform,
       signal: interrupt.signal,
       say,
     });
@@ -173,6 +233,17 @@ async function attempt(setup: RunSetup): Promise<Attempt> {
     return { error, lines };
   }
   throw new Error(`the run succeeded:\n${lines.join("\n")}`);
+}
+
+// The port the run found Metabase healthy on, as it said.
+function healthyPort(lines: readonly string[]): string {
+  for (const line of lines) {
+    const port = HEALTHY_LINE.exec(line)?.[1];
+    if (port !== undefined) {
+      return port;
+    }
+  }
+  throw new Error(`run found no healthy Metabase:\n${lines.join("\n")}`);
 }
 
 function startedJvm(lines: readonly string[]): StartedJvm {
@@ -310,15 +381,19 @@ describe("run against a JVM that never becomes healthy", () => {
       env: { MB_PREMIUM_EMBEDDING_TOKEN: TOKEN, METASTORE_DEV_SERVER_URL: STORE_URL },
     });
 
-    expect(stageAndMessage(error)).toEqual({
+    const { stage, message } = stageAndMessage(error);
+    expect({ stage, lines: message.split("\n") }).toEqual({
       stage: "metabase",
-      message: [
-        `Metabase exited 1 before it was healthy${LOG_ENDS}"-Dmb.encryption.secret.key=<redacted>"`,
+      lines: [
+        "Metabase exited 1 before it was healthy",
+        "Metabase's log ends:",
+        '"-Dmb.encryption.secret.key=<redacted>"',
+        expect.stringMatching(/^"-Dmb\.analytics\.uuid=[0-9a-f-]{36}"$/),
         '"-Dmb.premium.embedding.token=<redacted>"',
         "store at <redacted>",
         "git sync read-only, auto import false",
         "",
-      ].join("\n"),
+      ],
     });
   });
 
@@ -374,7 +449,7 @@ describe("run against a Metabase that answers", () => {
   });
 
   it("asks for health again when one request stalls, and goes on to setup", async () => {
-    const { error } = await attempt({
+    const { error, lines } = await attempt({
       home: await fakeMetabaseHome("stalls-once", {
         "GET /api/health": { status: 200, body: { status: "ok" }, firstDelayMs: 3_000 },
         "GET /api/session/properties": {
@@ -386,9 +461,7 @@ describe("run against a Metabase that answers", () => {
 
     expect(stageAndMessage(error)).toEqual({
       stage: "setup",
-      message: expect.stringMatching(
-        /^Metabase has no setup token, so it was set up already\nMetabase's log ends:\nStarted oejs\.ServerConnector@1\{HTTP\/1\.1, \(http\/1\.1\)\}\{127\.0\.0\.1:\d+\}\n$/,
-      ),
+      message: `Metabase has no setup token, so it was set up already${LOG_ENDS}Started oejs.ServerConnector@1{HTTP/1.1, (http/1.1)}{127.0.0.1:${healthyPort(lines)}}\n`,
     });
   });
 
@@ -415,7 +488,8 @@ describe("run against a Metabase that answers", () => {
     const { error, lines } = await attempt({
       home: await fakeMetabaseHome("dies-during-setup", {
         ...HEALTHY,
-        "GET /api/session/properties": "exit",
+        [PROPERTIES_ROUTE]: { status: 200, body: NOT_SET_UP },
+        "POST /api/setup": "exit",
       }),
     });
 
@@ -469,6 +543,58 @@ describe("run against a Metabase that answers", () => {
       reason:
         'remote sync reads back as {"configured":true,"sync_type":"read-only","branch":"other"}, not read-only on branch mb-env',
     });
+    expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
+});
+
+describe("run against a listener that is not the Metabase it started", () => {
+  it("fails the Metabase stage before it sends setup or a database a single request", async () => {
+    const { error, lines } = await attempt({
+      home: await fakeMetabaseHome("squatter", {
+        ...HEALTHY,
+        [PROPERTIES_ROUTE]: {
+          status: 200,
+          body: { ...NOT_SET_UP, "analytics-uuid": "a-squatter" },
+        },
+        ...SETS_UP,
+      }),
+      databases: [WAREHOUSE],
+      env: { WAREHOUSE_URL },
+    });
+
+    const { stage, message } = stageAndMessage(error);
+    expect(stage).toBe("metabase");
+    expect(message).toContain(
+      `is not the Metabase mb-env started: it reports another instance id${LOG_ENDS}`,
+    );
+    const sent = await recorded("squatter");
+    expect([...new Set(sent)]).toEqual(["GET /api/health", PROPERTIES_ROUTE]);
+    expect(JSON.stringify({ lines, message }).includes(CANARY)).toBe(false);
+    expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
+});
+
+describe("run against a Metabase that refuses a database", () => {
+  it("fails the setup stage with the connection's secrets masked", async () => {
+    const { error, lines } = await attempt({
+      home: await fakeMetabaseHome("refuses-database", {
+        ...HEALTHY,
+        [PROPERTIES_ROUTE]: { status: 200, body: NOT_SET_UP },
+        ...SETS_UP,
+        "POST /api/database": {
+          status: 400,
+          body: { message: `could not open ${WAREHOUSE_URL}: password ${CANARY} rejected` },
+        },
+      }),
+      databases: [WAREHOUSE],
+      env: { WAREHOUSE_URL },
+    });
+
+    const { stage, message } = stageAndMessage(error);
+    expect(stage).toBe("setup");
+    expect(message).toContain("could not connect Warehouse: ");
+    expect(message).toContain("could not open <redacted>: password <redacted> rejected");
+    expect(JSON.stringify({ lines, message }).includes(CANARY)).toBe(false);
     expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 });
