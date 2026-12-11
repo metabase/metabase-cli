@@ -1,11 +1,12 @@
 import { z } from "zod";
 
+import type { CardType } from "@metabase/client/domain/card";
+
 export const OpenType = z.enum([
   "card",
   "dashboard",
   "collection",
   "document",
-  "db",
   "database",
   "table",
   "transform",
@@ -13,10 +14,7 @@ export const OpenType = z.enum([
 ]);
 export type OpenType = z.infer<typeof OpenType>;
 
-type ItemType = Exclude<OpenType, "collection" | "table">;
-
-export const CollectionLiteral = z.enum(["root", "trash"]);
-export type CollectionRef = number | z.infer<typeof CollectionLiteral>;
+type ItemType = Exclude<OpenType, "card" | "table">;
 
 interface HomeTarget {
   readonly kind: "home";
@@ -28,9 +26,9 @@ interface ItemTarget {
   readonly id: number;
 }
 
-interface CollectionTarget {
-  readonly kind: "collection";
-  readonly ref: CollectionRef;
+interface CardTarget {
+  readonly kind: "card";
+  readonly id: number;
 }
 
 interface TableTarget {
@@ -38,41 +36,39 @@ interface TableTarget {
   readonly id: number;
 }
 
-// A page at the same path on every supported server.
-type LinkTarget = HomeTarget | ItemTarget | CollectionTarget;
-export type OpenTarget = LinkTarget | TableTarget;
+// A page at the same path on every supported server, whatever the item is.
+type LinkTarget = HomeTarget | ItemTarget;
+export type OpenTarget = LinkTarget | CardTarget | TableTarget;
 
 const HOME_PATH = "/";
-const TRASH_PATH = "/trash";
 const TABLE_ROUTE = "/table/";
 // The hash holds an ad-hoc question, here one on a table named with its database.
 const AD_HOC_QUESTION_ROUTE = "/question#";
 
-// `/question/<id>` serves questions, models and metrics alike: the app loads the card by id and
-// moves to its type's own path.
 const ID_ROUTES = {
-  card: "/question/",
   dashboard: "/dashboard/",
   collection: "/collection/",
   document: "/document/",
-  db: "/browse/databases/",
   database: "/browse/databases/",
   transform: "/data-studio/transforms/",
   "transform-job": "/data-studio/transforms/jobs/",
-} as const satisfies Record<Exclude<OpenType, "table">, string>;
+} as const satisfies Record<ItemType, string>;
+
+const CARD_ROUTES = {
+  question: "/question/",
+  model: "/model/",
+  metric: "/metric/",
+} as const satisfies Record<CardType, string>;
 
 export function linkPath(target: LinkTarget): string {
   if (target.kind === "home") {
     return HOME_PATH;
   }
-  if (target.kind === "collection") {
-    return collectionPath(target.ref);
-  }
   return `${ID_ROUTES[target.type]}${target.id}`;
 }
 
-function collectionPath(ref: CollectionRef): string {
-  return ref === "trash" ? TRASH_PATH : `${ID_ROUTES.collection}${ref}`;
+export function cardPath(type: CardType, id: number): string {
+  return `${CARD_ROUTES[type]}${id}`;
 }
 
 export function tablePagePath(id: number): string {

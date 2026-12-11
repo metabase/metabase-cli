@@ -1,14 +1,13 @@
 import { z } from "zod";
 
-import type { MetabaseClient } from "@metabase/client/client";
 import { ConfigError } from "@metabase/client/errors";
+import { createServerProfile } from "@metabase/client/version/profile";
 
-import { readCachedServerProfile } from "../core/auth/cached-server";
-import { resolveProfileName, resolveServerUrl } from "../core/config";
+import { readCachedProbe } from "../core/auth/cached-server";
+import { resolveServerUrl, type ResolvedServerUrl } from "../core/config";
 import {
   appUrl,
-  CollectionLiteral,
-  type CollectionRef,
+  cardPath,
   linkPath,
   OpenType,
   type OpenTarget,
@@ -18,19 +17,13 @@ import {
 import { warn } from "../output/notice";
 import { writeJson, writeText } from "../output/render";
 import { openBrowser } from "../runtime/process";
-import type { CommonContext } from "./context";
 import { connectionFlags, formatFlags, profileFlag } from "./flags";
 import { parseEnumFlag } from "./parse-enum";
 import { parseId } from "./parse-id";
-import { parseInteger } from "./parse-integer";
-import { defineMetabaseCommand } from "./runtime";
+import { type ClientGetter, defineMetabaseCommand } from "./runtime";
 
-export const OpenResult = z.object({ url: z.string(), opened: z.boolean() });
+export const OpenResult = z.object({ url: z.string() });
 type OpenResultJson = z.infer<typeof OpenResult>;
-
-type ClientGetter = () => Promise<MetabaseClient>;
-
-const COLLECTION_NAMES = CollectionLiteral.options.map((name) => `"${name}"`).join(" or ");
 
 export default defineMetabaseCommand({
   meta: {
@@ -38,9 +31,9 @@ export default defineMetabaseCommand({
     description: "Open Metabase content in the browser, or print its URL",
   },
   details:
-    "With no type, opens the instance's home page. A browser launches when stdout is a terminal, or under --browser; in a pipe, a script or an agent, or under --no-browser, the URL is only printed. The URL is built from --url, MB_URL or the profile's stored URL, with no credential and no request, except for a table on a server without tablePageById, or one the profile holds no probe of, whose database is read from the server.",
+    "With no type, opens the instance's home page. On a terminal the URL opens in a browser and is printed; under --no-browser, or in a pipe, a script or an agent, it is only printed. The URL is built from --url, MB_URL or the profile's stored URL. A card's path depends on its type, so the card is read from the server. A table's path depends on the server: one whose cached probe has tablePageById needs no request, and any other, or one the profile holds no probe of, has the table's database read from the server. Every other type needs no credential and no request.",
   skills: [{ skill: "core", purpose: "handing a link back to the user" }],
-  requires: ["table.get"],
+  requires: ["card.get", "table.get"],
   args: {
     ...formatFlags,
     ...profileFlag,
@@ -48,7 +41,7 @@ export default defineMetabaseCommand({
     browser: {
       type: "boolean",
       description:
-        "Launch the browser even when stdout is not a terminal; --no-browser prints the URL only",
+        "Open the URL in a browser when stdout is a terminal (the default); --no-browser only prints it",
     },
     type: {
       type: "positional",
@@ -58,28 +51,25 @@ export default defineMetabaseCommand({
     id: {
       type: "positional",
       required: false,
-      description: `Its id; a collection also takes ${COLLECTION_NAMES}`,
+      description: "Its id",
     },
   },
   outputSchema: OpenResult,
   examples: [
     "mb open",
     "mb open dashboard 12",
-    "mb open collection root",
-    "mb open table 7 --no-browser",
-    "URL=$(mb open card 3 --format text)",
+    "mb open card 3 --no-browser",
+    "URL=$(mb open table 7 --format text)",
   ],
   async run({ args, ctx, getClient }) {
     const target = parseOpenTarget(args.type, args.id);
-    const baseUrl = await resolveServerUrl(ctx);
-    const path =
-      target.kind === "table" ? await tablePath(target.id, ctx, getClient) : linkPath(target);
-    const url = appUrl(baseUrl, path);
-    // Left unset, the flag follows the terminal, so a pipe, a script or an agent gets the URL alone.
-    const launch = args.browser ?? process.stdout.isTTY === true;
-    const opened = launch ? await launchBrowser(url) : false;
+    const server = await resolveServerUrl(ctx);
+    const url = appUrl(server.url, await targetPath(target, server, getClient));
+    if (args.browser !== false && process.stdout.isTTY === true) {
+      await launchBrowser(url);
+    }
     if (ctx.format === "json") {
-      const result: OpenResultJson = { url, opened };
+      const result: OpenResultJson = { url };
       writeJson(result);
       return;
     }
@@ -95,28 +85,38 @@ export function parseOpenTarget(type: string | undefined, id: string | undefined
   if (id === undefined) {
     throw new ConfigError(`missing argument: <id> (usage: mb open ${openType} <id>)`);
   }
-  if (openType === "table") {
-    return { kind: "table", id: parseId(id) };
+  const parsedId = parseId(id);
+  if (openType === "card" || openType === "table") {
+    return { kind: openType, id: parsedId };
   }
-  if (openType === "collection") {
-    return { kind: "collection", ref: parseCollectionRef(id) };
-  }
-  return { kind: "item", type: openType, id: parseId(id) };
+  return { kind: "item", type: openType, id: parsedId };
 }
 
-function parseCollectionRef(value: string): CollectionRef {
-  const literal = CollectionLiteral.safeParse(value);
-  if (literal.success) {
-    return literal.data;
+async function targetPath(
+  target: OpenTarget,
+  server: ResolvedServerUrl,
+  getClient: ClientGetter,
+): Promise<string> {
+  if (target.kind === "card") {
+    const client = await getClient();
+    const card = await client.card.get(target.id);
+    return cardPath(card.type, target.id);
   }
-  return parseInteger(value, { name: "id", min: 1, expected: `integer, ${COLLECTION_NAMES}` });
+  if (target.kind === "table") {
+    return tablePath(target.id, server, getClient);
+  }
+  return linkPath(target);
 }
 
 // A server with `tablePageById` names a table's page by its id alone. Any other, or one the profile
 // holds no probe of, takes the table's database id too, which only the server can say.
-async function tablePath(id: number, ctx: CommonContext, getClient: ClientGetter): Promise<string> {
-  const cached = await readCachedServerProfile(resolveProfileName(ctx.profile), ctx.url);
-  if (cached.kind === "found" && cached.profile.features.tablePageById) {
+async function tablePath(
+  id: number,
+  server: ResolvedServerUrl,
+  getClient: ClientGetter,
+): Promise<string> {
+  const probe = await readCachedProbe(server.profile, server.url);
+  if (probe !== null && createServerProfile(probe).features.tablePageById) {
     return tablePagePath(id);
   }
   const client = await getClient();
@@ -124,10 +124,9 @@ async function tablePath(id: number, ctx: CommonContext, getClient: ClientGetter
   return tableQuestionPath(table.db_id, id);
 }
 
-async function launchBrowser(url: string): Promise<boolean> {
+async function launchBrowser(url: string): Promise<void> {
   const opened = await openBrowser(url);
   if (!opened) {
     warn(`Could not open a browser; open ${url} yourself.`);
   }
-  return opened;
 }

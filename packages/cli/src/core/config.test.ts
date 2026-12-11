@@ -306,34 +306,41 @@ describe("resolveServerUrl", () => {
   it("prefers --url over MB_URL and the stored URL", async () => {
     await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" });
     process.env["MB_URL"] = "https://env.example.com";
-    const url = await resolveServerUrl({ profile: undefined, url: "https://flag.example.com" });
-    expect(url).toBe("https://flag.example.com");
+    const server = await resolveServerUrl({ profile: undefined, url: "https://flag.example.com" });
+    expect(server).toEqual({ url: "https://flag.example.com", profile: "default" });
   });
 
   it("prefers MB_URL over the stored URL", async () => {
     await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" });
     process.env["MB_URL"] = "https://env.example.com";
-    const url = await resolveServerUrl({ profile: undefined, url: undefined });
-    expect(url).toBe("https://env.example.com");
+    const server = await resolveServerUrl({ profile: undefined, url: undefined });
+    expect(server).toEqual({ url: "https://env.example.com", profile: "default" });
   });
 
   it("falls back to the named profile's stored URL", async () => {
     await writeProfile({ url: "https://default.example.com", apiKey: "default-key" });
     await writeProfile({ url: "https://staging.example.com", apiKey: "staging-key" }, "staging");
-    const url = await resolveServerUrl({ profile: "staging", url: undefined });
-    expect(url).toBe("https://staging.example.com");
+    const server = await resolveServerUrl({ profile: "staging", url: undefined });
+    expect(server).toEqual({ url: "https://staging.example.com", profile: "staging" });
   });
 
   it("reads the stored URL of a profile whose credential is gone", async () => {
     await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" }, "lost");
     hoisted.store.delete("metabase-cli:profile:lost:apiKey");
-    const url = await resolveServerUrl({ profile: "lost", url: undefined });
-    expect(url).toBe("https://saved.example.com");
+    const server = await resolveServerUrl({ profile: "lost", url: undefined });
+    expect(server).toEqual({ url: "https://saved.example.com", profile: "lost" });
+  });
+
+  it("reads an empty --url and an empty MB_URL as unset, falling back to the stored URL", async () => {
+    await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" });
+    process.env["MB_URL"] = "";
+    const server = await resolveServerUrl({ profile: undefined, url: "" });
+    expect(server).toEqual({ url: "https://saved.example.com", profile: "default" });
   });
 
   it("keeps a subpath and trims the trailing slash", async () => {
-    const url = await resolveServerUrl({ profile: undefined, url: "https://my.org/metabase/" });
-    expect(url).toBe("https://my.org/metabase");
+    const server = await resolveServerUrl({ profile: undefined, url: "https://my.org/metabase/" });
+    expect(server).toEqual({ url: "https://my.org/metabase", profile: "default" });
   });
 
   it("throws NotAuthenticatedError naming only the URL when none resolves", async () => {
