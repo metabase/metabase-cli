@@ -56,13 +56,16 @@ const SEEDED_PROFILES = `${JSON.stringify(ProfilesFile.parse({ profiles: [PROD_P
 // Logs in as the run's own profile with the handed-over key, then prints the profiles file.
 const LOGS_IN =
   'mb auth login --json </dev/null >/dev/null && cat "$XDG_CONFIG_HOME/metabase-cli/profiles.json"';
-// Ignores both SIGTERM and the Ctrl-C, as a stuck command may: only SIGKILL ends it.
-const IGNORES_INTERRUPTS = 'trap "" TERM INT; exec sleep 600 </dev/null >/dev/null 2>&1';
+// Ignores both SIGTERM and the Ctrl-C, as a stuck command may: only SIGKILL ends it. It touches
+// `$READY` once the trap is set, so no signal arrives before it.
+const IGNORES_INTERRUPTS =
+  'trap "" TERM INT; : > "$READY"; exec sleep 600 </dev/null >/dev/null 2>&1';
 const EXIT_LINE = /mb-env: exit \d+ after /;
 const STARTED_LINE = /Metabase is starting \(pid (\d+), run folder (.+)\)/;
 // A command that outlives mb-env lets go of the pipes it inherited, or the run would not end until
-// it does.
-const LINGERING_COMMAND = "exec sleep 60 </dev/null >/dev/null 2>&1";
+// it does. Given `$COMMAND_PID`, it writes its pid, which leads its process group, there.
+const LINGERING_COMMAND =
+  '[ -z "$COMMAND_PID" ] || echo $$ > "$COMMAND_PID"; exec sleep 60 </dev/null >/dev/null 2>&1';
 const ORDER_TOTALS = {
   returned: 1,
   offset: 0,
@@ -520,7 +523,7 @@ describe("mb-env fails by stage", () => {
     ]);
     expect(mismatch.exitCode).toBe(3);
     expect(mismatch.stderr).toContain(
-      `mb-env: check failed: ${prerequisites.jar} has SHA-256 ${prerequisites.sha256}, not ${wrong}`,
+      `mb-env: check failed: ${resolve(prerequisites.jar)} has SHA-256 ${prerequisites.sha256}, not ${wrong}`,
     );
   });
 
@@ -554,7 +557,8 @@ describe("mb-env interrupted", () => {
   });
 
   it("exits 130 on a Ctrl-C the command ignores, ending it with SIGKILL after the grace period", async () => {
-    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", IGNORES_INTERRUPTS]));
+    const ready = join(workspace.root, "interrupts-ignored");
+    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", IGNORES_INTERRUPTS]), { READY: ready });
     let stderr = "";
     run.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString("utf8");
@@ -565,6 +569,11 @@ describe("mb-env interrupted", () => {
     }
     try {
       const jvm = await startedJvm(() => stderr, `sh -c ${IGNORES_INTERRUPTS}`);
+      await pollUntil(
+        async () => exists(ready),
+        (found) => found,
+        { intervalMs: 100, timeoutMs: GONE_WITHIN_MS },
+      );
 
       signalGroup(group, "SIGINT");
       const { exitCode } = await run;
@@ -633,7 +642,10 @@ describe("mb-env interrupted", () => {
   });
 
   it("leaves no JVM and no run folder after kill -9 of mb-env", async () => {
-    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", LINGERING_COMMAND]));
+    const commandPid = join(workspace.root, "lingering-command.pid");
+    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", LINGERING_COMMAND]), {
+      COMMAND_PID: commandPid,
+    });
     let stderr = "";
     run.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString("utf8");
@@ -654,8 +666,11 @@ describe("mb-env interrupted", () => {
 
       expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
     } finally {
-      // The command shares mb-env's process group and outlives it.
       signalGroup(group, "SIGKILL");
+      // The command, in a process group of its own, outlives mb-env's SIGKILL.
+      if (await exists(commandPid)) {
+        signalGroup(Number((await readFile(commandPid, "utf8")).trim()), "SIGKILL");
+      }
     }
   });
 });

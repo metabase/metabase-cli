@@ -10,7 +10,7 @@ mb-env run --jar ./metabase.jar --sha256 <hex> --content git:HEAD -- mb transfor
 - `--content git:<ref>` loads the commit `<ref>` names in the current directory's repository through remote sync, read-only, on a branch `<command>` cannot repoint. A shallow clone works. Without `--content`, Metabase starts empty.
 - `--boot-timeout` takes a time such as `90s`, `5m` or `1h` (default `5m`).
 - Requirements: Java (`$JAVA_HOME/bin/java`, else `java` on `PATH`, which may be a version manager's shim), an Enterprise jar, git, and, with `--content`, a license token with `remote_sync` in `MB_PREMIUM_EMBEDDING_TOKEN`. A staging token also needs `MB_RUN_MODE=dev`, which opens `/api/testing` without sign-in on loopback; `mb-env` passes `MB_RUN_MODE` and `METASTORE_DEV_SERVER_URL` on to Metabase and warns about a run mode other than `prod`.
-- An interrupt (Ctrl-C, SIGTERM, SIGHUP) stops `<command>` with SIGTERM, then SIGKILL 10 s later if it is still running, then stops Metabase and deletes its folder. A second interrupt ends `mb-env` at once.
+- `<command>` shares `mb-env`'s stdin, stdout and stderr, in a process group and session of its own, so it has no controlling terminal: a program that opens `/dev/tty` itself, such as a password prompt, cannot. An interrupt (Ctrl-C, SIGTERM, SIGHUP) reaches it through `mb-env`: SIGTERM to its whole process group, then SIGKILL 10 s later to whatever is left, then `mb-env` stops Metabase and deletes its folder. A second interrupt ends `mb-env` at once.
 - Even after `kill -9` of `mb-env`, a lifeline stops Metabase and deletes its folder.
 - macOS and Linux only.
 

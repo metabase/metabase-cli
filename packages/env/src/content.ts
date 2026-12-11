@@ -7,6 +7,7 @@ import { StageError } from "./stage";
 
 const GIT = "git";
 const GIT_VARIABLE_PREFIX = "GIT_";
+const NO_HOOKS = "/dev/null";
 
 // The commit `--content git:<ref>` names.
 export interface Content {
@@ -23,13 +24,19 @@ function runRepoGitEnv(env: Environment): Environment {
   );
 }
 
-export async function resolveContent(cwd: string, ref: string, env: Environment): Promise<Content> {
+export async function resolveContent(
+  cwd: string,
+  ref: string,
+  env: Environment,
+  signal: AbortSignal,
+): Promise<Content> {
   try {
     const commit = await capture(
       GIT,
       ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`],
       cwd,
       withoutSecrets(env),
+      { signal },
     );
     return { ref, commit };
   } catch (error) {
@@ -49,8 +56,10 @@ export async function createContentRepo(
   commit: string,
   repo: string,
   env: Environment,
+  signal: AbortSignal,
 ): Promise<void> {
   const runRepoEnv = runRepoGitEnv(env);
+  const limits = { signal };
   try {
     await capture(
       GIT,
@@ -58,9 +67,13 @@ export async function createContentRepo(
       ["init", "--quiet", "--bare", "--template=", `--initial-branch=${CONTENT_BRANCH}`, repo],
       dirname(repo),
       runRepoEnv,
+      limits,
     );
+    // A `core.hooksPath` in the person's global config would run their hooks on this repository
+    // as the push updates it; the repository's own setting wins over it.
+    await capture(GIT, ["config", "core.hooksPath", NO_HOOKS], repo, runRepoEnv, limits);
     // A shallow clone, which CI checks out, pushes only to a repository that takes shallow history.
-    await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, runRepoEnv);
+    await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, runRepoEnv, limits);
     // `--no-verify`: the person's pre-push hook is for their remotes, not for this one. The push
     // reads the caller's repository, as `resolveContent` did; git clears the caller's `GIT_DIR`
     // for the receiving side.
@@ -77,6 +90,7 @@ export async function createContentRepo(
       ],
       source,
       withoutSecrets(env),
+      limits,
     );
   } catch (error) {
     if (error instanceof ProcessFailure) {
