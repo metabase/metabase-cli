@@ -1,5 +1,6 @@
 import { DatabaseSyncResult } from "@metabase/client/domain/database";
 
+import { withProgress } from "../../output/progress";
 import { renderSummary } from "../../output/render";
 import { databaseSyncResultView } from "../../output/views/database";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -29,9 +30,16 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const wait = parseWaitFlags(args);
     const client = await getClient();
-    const result = await client.database.syncSchema(id, {
-      wait: wait.enabled ? wait.schedule : undefined,
-    });
+    const result = wait.enabled
+      ? await withProgress(ctx.format, `Syncing the schema of database ${id}`, (report) =>
+          client.database.syncSchema(id, {
+            wait: {
+              ...wait.schedule,
+              onPoll: ({ value }) => report(value.initial_sync_status ?? null),
+            },
+          }),
+        )
+      : await client.database.syncSchema(id);
 
     const summary = wait.enabled
       ? `Schema sync for database ${id} complete.`

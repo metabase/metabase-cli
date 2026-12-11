@@ -2,6 +2,7 @@ import { SyncStashResult } from "@metabase/client/domain/git-sync";
 import { ConfigError } from "@metabase/client/errors";
 import type { SyncStashParams } from "@metabase/client/resources/git-sync";
 
+import { withProgress } from "../../output/progress";
 import { renderSummary } from "../../output/render";
 import { syncStashView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -57,12 +58,13 @@ export default defineMetabaseCommand({
     const wait = parseWaitFlags(args);
 
     const params: SyncStashParams = { new_branch: newBranch, message };
-    if (wait.enabled) {
-      params.wait = taskPollOptions(wait.schedule);
-    }
 
     const mb = await getClient();
-    const result = await mb.gitSync.stash(params);
+    const result = wait.enabled
+      ? await withProgress(ctx.format, `Stashing to branch "${newBranch}"`, (report) =>
+          mb.gitSync.stash({ ...params, wait: taskPollOptions(wait.schedule, report) }),
+        )
+      : await mb.gitSync.stash(params);
 
     if (!wait.enabled) {
       renderSummary(

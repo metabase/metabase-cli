@@ -1,6 +1,7 @@
 import { isTransformRunFailed, TransformRunResult } from "@metabase/client/domain/transform";
 import { FailedResultError } from "@metabase/client/errors";
 
+import { withProgress } from "../../output/progress";
 import { renderSummary } from "../../output/render";
 import type { ResourceView } from "../../output/view";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -48,10 +49,14 @@ export default defineMetabaseCommand({
     const wait = parseWaitFlags(args);
     const waitForRun = wait.enabled || syncTarget;
     const client = await getClient();
-    const result = await client.transform.run(id, {
-      ...(waitForRun && { wait: wait.schedule }),
-      syncTarget,
-    });
+    const result = waitForRun
+      ? await withProgress(ctx.format, `Running transform ${id}`, (report) =>
+          client.transform.run(id, {
+            wait: { ...wait.schedule, onPoll: ({ value }) => report(value.status) },
+            syncTarget,
+          }),
+        )
+      : await client.transform.run(id);
 
     if (!waitForRun) {
       const started =
