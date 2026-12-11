@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
 const SRC = fileURLToPath(new URL(".", import.meta.url));
+const PACKAGE = resolve(SRC, "..");
 // A static `import … from "x"`, a side-effect `import "x"`, an `export … from "x"` and a dynamic
 // `import("x")` all name their module the same way.
 const IMPORT_SPECIFIER = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
@@ -21,6 +22,15 @@ function offenders(test: (file: string, text: string) => boolean): string[] {
     .filter((file) => test(relative(SRC, file), readFileSync(file, "utf8")))
     .map((file) => relative(SRC, file))
     .toSorted();
+}
+
+// Whether a relative import from `file` (relative to `src/`) reaches outside this package, as one
+// into another package's source would.
+function leavesPackage(file: string, specifier: string): boolean {
+  return (
+    specifier.startsWith(".") &&
+    relative(PACKAGE, resolve(SRC, dirname(file), specifier)).startsWith("..")
+  );
 }
 
 function specifiers(text: string): string[] {
@@ -50,14 +60,22 @@ describe("packages/env stands alone", () => {
     ]);
   });
 
+  it("tells a relative import that leaves the package from one that stays", () => {
+    expect([
+      leavesPackage("metabase.ts", "../package.json"),
+      leavesPackage("runtime/jvm.ts", "../jvm-config"),
+      leavesPackage("run.ts", "../../cli/src/commands/transform/list"),
+      leavesPackage("runtime/jvm.ts", "../../../cli/src/main"),
+    ]).toEqual([false, false, true, true]);
+  });
+
   it("imports @metabase/client through its root entry only, and no other package", () => {
     expect(
-      offenders((_, text) =>
+      offenders((file, text) =>
         specifiers(text).some(
           (specifier) =>
             (specifier.startsWith("@metabase/") && specifier !== "@metabase/client") ||
-            specifier.includes("packages/") ||
-            specifier.startsWith("../../"),
+            leavesPackage(file, specifier),
         ),
       ),
     ).toEqual([]);

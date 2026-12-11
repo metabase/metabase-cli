@@ -115,8 +115,12 @@ describe("parseInvocation", () => {
       '--boot-timeout takes a time such as 90s, 5m or 1h, not "0s"',
     ],
     [
+      ["run", ...JAR_FLAGS, "--boot-timeout", "25h", "--", "true"],
+      '--boot-timeout is at most 24h, not "25h"',
+    ],
+    [
       ["run", ...JAR_FLAGS, "--boot-timeout", "36000m", "--", "true"],
-      "--boot-timeout 36000m is longer than a timer can wait",
+      '--boot-timeout is at most 24h, not "36000m"',
     ],
     [["run", ...JAR_FLAGS, "--db", "x", "--", "true"], "Unknown option '--db'"],
     [["run", ...JAR_FLAGS, "stray", "--", "true"], "Unexpected argument 'stray'"],

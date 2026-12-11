@@ -43,27 +43,42 @@ export async function isExecutable(path: string): Promise<boolean> {
 
 export class ProcessFailure extends Error {}
 
-// Runs a program to its end with its output captured, and answers its stdout, trimmed. A non-zero
-// exit throws `ProcessFailure` with its stderr.
+interface Output {
+  stdout: string;
+  stderr: string;
+}
+
+// Runs a program to its end with its output captured, trimmed. A non-zero exit throws
+// `ProcessFailure` with its stderr.
+export async function captureOutput(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+): Promise<Output> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { cwd, env, encoding: "utf8" }, (error, stdout, stderr) => {
+      if (error === null) {
+        resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
+        return;
+      }
+      const said = stderr.trim();
+      reject(new ProcessFailure(said === "" ? error.message.trim() : said));
+    });
+  });
+}
+
+// `captureOutput`'s stdout.
 export async function capture(
   file: string,
   args: readonly string[],
   cwd: string,
   env: Environment,
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(file, args, { cwd, env, encoding: "utf8" }, (error, stdout, stderr) => {
-      if (error === null) {
-        resolve(stdout.trim());
-        return;
-      }
-      const said = stderr.trim();
-      reject(new ProcessFailure(said === "" ? error.message : said));
-    });
-  });
+  return (await captureOutput(file, args, cwd, env)).stdout;
 }
 
-export interface Command {
+interface Command {
   exited: Promise<ChildExit>;
   terminate(): void;
 }

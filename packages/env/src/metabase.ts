@@ -31,7 +31,7 @@ const ADMIN_GROUP = "admin";
 const READ_ONLY = "read-only";
 const IMPORT_SUCCEEDED = "successful";
 
-export interface SetUp {
+interface SetUp {
   admin: MetabaseClient;
   apiKey: string;
 }

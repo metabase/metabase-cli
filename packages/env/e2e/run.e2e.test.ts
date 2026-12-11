@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -10,6 +11,7 @@ import { execa } from "execa";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { SyncStatus } from "../../cli/src/commands/git-sync/status";
 import { TransformListEnvelope } from "../../cli/src/commands/transform/list";
 
 // Each run boots a Metabase from the jar these name: a 1.66 Enterprise jar and its SHA-256. A
@@ -68,6 +70,30 @@ const ORDER_TOTALS = {
 };
 
 const ChildEnvironment = z.record(z.string(), z.string());
+const ProbeReport = z.object({ putExit: z.number().nullable(), status: z.string() });
+
+// With the key mb-env hands over, points git-sync at another branch and reads the status back,
+// then runs `mb` with the rest of its arguments.
+const REPOINT_PROBE = `
+import { writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+const [, , reportFile, ...listArgs] = process.argv;
+const mb = (args, stdio) => spawnSync("mb", args, { stdio, encoding: "utf8" });
+const put = mb(["setting", "set", "git-sync-branch", JSON.stringify("other")], "ignore");
+const status = mb(["git-sync", "status", "--json"], ["ignore", "pipe", "inherit"]);
+writeFileSync(reportFile, JSON.stringify({ putExit: put.status, status: status.stdout }));
+process.exit(spawnSync("mb", listArgs, { stdio: "inherit" }).status ?? 1);
+`;
+// A JVM stuck in its shutdown: it ignores SIGTERM. Asked for its settings, it names its own home.
+function stuckJava(home: string): string {
+  return [
+    "#!/bin/sh",
+    `if [ "$1" = "-XshowSettings:properties" ]; then echo "    java.home = ${home}" >&2; exit 0; fi`,
+    'trap "" TERM',
+    "exec /bin/sleep 600",
+    "",
+  ].join("\n");
+}
 
 interface Prerequisites {
   jar: string;
@@ -219,11 +245,15 @@ async function startedJvm(stderr: () => string, commandLine: string): Promise<St
     (text) => text.includes(`mb-env: running ${commandLine}`),
     { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
   );
+  return jvmNamedIn(said);
+}
+
+function jvmNamedIn(said: string): StartedJvm {
   const match = STARTED_LINE.exec(said);
   const pid = match?.[1];
   const runFolder = match?.[2];
   if (pid === undefined || runFolder === undefined) {
-    throw new Error(`mb-env named no JVM before it ran the command:\n${said}`);
+    throw new Error(`mb-env named no JVM:\n${said}`);
   }
   return { pid: Number(pid), runFolder };
 }
@@ -258,6 +288,10 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
       throw error;
     }
   }
+}
+
+function sha256Of(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -310,8 +344,13 @@ describe("mb-env run with git: content", () => {
     expect(result.stderr).not.toContain("mb auth logout");
     expect(await readFile(profilesFile(workspace.configHome))).toEqual(profilesBefore);
   });
+});
 
-  it("loads the same commit from a shallow clone, as CI checks one out", async () => {
+describe("mb-env run from a shallow checkout, whose command tries to repoint remote sync", () => {
+  let result: MbEnvResult;
+  let report: z.infer<typeof ProbeReport>;
+
+  beforeAll(async () => {
     const shallow = join(workspace.root, "shallow");
     await execFileAsync("git", [
       "clone",
@@ -321,15 +360,33 @@ describe("mb-env run with git: content", () => {
       `file://${workspace.repo}`,
       shallow,
     ]);
-
-    const fromShallow = await runMbEnv(
-      mbEnvArgs(["--content", "git:HEAD"], ["mb", "transform", "list", "--json"]),
+    const probe = join(workspace.root, "repoint-probe.mjs");
+    const reportFile = join(workspace.root, "repoint-report.json");
+    await writeFile(probe, REPOINT_PROBE);
+    result = await runMbEnv(
+      mbEnvArgs(
+        ["--content", "git:HEAD"],
+        ["node", probe, reportFile, "transform", "list", "--json"],
+      ),
       {},
       shallow,
     );
+    report = parseJson(await readFile(reportFile, "utf8"), ProbeReport);
+  }, RUN_TIMEOUT_MS);
 
-    expect(fromShallow.exitCode).toBe(0);
-    expect(parseJson(fromShallow.stdout, TransformListEnvelope)).toEqual(ORDER_TOTALS);
+  it("loads the commit a depth-1 clone holds, as CI checks one out", () => {
+    expect(result.exitCode).toBe(0);
+    expect(parseJson(result.stdout, TransformListEnvelope)).toEqual(ORDER_TOTALS);
+  });
+
+  it("keeps remote sync read-only on its own branch after the handed-over key stores another", () => {
+    const status = parseJson(report.status, SyncStatus);
+    expect({
+      putExit: report.putExit,
+      remote_configured: status.remote_configured,
+      sync_type: status.sync_type,
+      branch: status.branch,
+    }).toEqual({ putExit: 0, remote_configured: true, sync_type: "read-only", branch: "mb-env" });
   });
 });
 
@@ -423,6 +480,67 @@ describe("mb-env interrupted", () => {
 
     expect(exitCode).toBe(130);
     expect(stderr).toContain("mb-env: interrupted");
+    expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
+
+  it("exits 5 when Metabase dies while the command runs", async () => {
+    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", LINGERING_COMMAND]));
+    let stderr = "";
+    run.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    const group = run.pid;
+    if (group === undefined) {
+      throw new Error("mb-env did not start");
+    }
+    try {
+      const jvm = await startedJvm(() => stderr, `sh -c ${LINGERING_COMMAND}`);
+
+      process.kill(jvm.pid, "SIGKILL");
+      const { exitCode } = await run;
+
+      expect(exitCode).toBe(5);
+      expect(stderr).toContain(
+        "mb-env: metabase failed: Metabase was killed by SIGKILL while sh ran",
+      );
+      expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
+    } finally {
+      signalGroup(group, "SIGKILL");
+    }
+  });
+
+  it("kills a JVM stuck on SIGTERM and deletes its folder after kill -9 of mb-env", async () => {
+    const home = join(workspace.root, "stuck-java");
+    const jar = join(workspace.root, "stuck.jar");
+    await mkdir(join(home, "bin"), { recursive: true });
+    await writeFile(join(home, "bin", "java"), stuckJava(home));
+    await chmod(join(home, "bin", "java"), 0o755);
+    await writeFile(jar, "not a jar");
+    const run = execa(
+      "node",
+      [MB_ENV, "run", "--jar", jar, "--sha256", sha256Of("not a jar"), "--", "true"],
+      {
+        cwd: workspace.repo,
+        env: mbEnvEnvironment({ JAVA_HOME: home }),
+        extendEnv: false,
+        reject: false,
+        detached: true,
+      },
+    );
+    let stderr = "";
+    run.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    const said = await pollUntil(
+      async () => stderr,
+      (text) => STARTED_LINE.test(text),
+      { intervalMs: 200, timeoutMs: RUN_TIMEOUT_MS },
+    );
+    const jvm = jvmNamedIn(said);
+
+    run.kill("SIGKILL");
+    await run;
+
     expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 

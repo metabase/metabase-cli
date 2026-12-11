@@ -1,14 +1,26 @@
+import { dirname } from "node:path";
+
 import { CONTENT_BRANCH } from "./jvm-config";
-import type { Environment } from "./handoff";
+import { type Environment, withoutToken } from "./handoff";
 import { capture, ProcessFailure } from "./runtime/process";
 import { StageError } from "./stage";
 
 const GIT = "git";
+const GIT_VARIABLE_PREFIX = "GIT_";
 
 // The commit `--content git:<ref>` names.
 export interface Content {
   ref: string;
   commit: string;
+}
+
+// For a git call on the run's own repository, which is git's only subject: a `GIT_DIR` the caller
+// exports, as a hook does, would otherwise send the call to the caller's repository. A call on the
+// caller's repository keeps its `GIT_*` variables, which name the repository the caller means.
+function runRepoGitEnv(env: Environment): Environment {
+  return Object.fromEntries(
+    Object.entries(withoutToken(env)).filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX)),
+  );
 }
 
 export async function resolveContent(cwd: string, ref: string, env: Environment): Promise<Content> {
@@ -17,7 +29,7 @@ export async function resolveContent(cwd: string, ref: string, env: Environment)
       GIT,
       ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`],
       cwd,
-      env,
+      withoutToken(env),
     );
     return { ref, commit };
   } catch (error) {
@@ -30,7 +42,7 @@ export async function resolveContent(cwd: string, ref: string, env: Environment)
 
 // A bare repository holding the commit on the branch remote sync tracks, so the person's
 // repository gains no branch and no remote. It holds the commit before Metabase boots: with
-// auto-import off nothing imports it until `mb-env` asks, after setup. Its HEAD names the branch,
+// auto-import off nothing imports it until mb-env asks, after setup. Its HEAD names the branch,
 // without which JGit cannot clone it.
 export async function createContentRepo(
   source: string,
@@ -38,21 +50,24 @@ export async function createContentRepo(
   repo: string,
   env: Environment,
 ): Promise<void> {
+  const runRepoEnv = runRepoGitEnv(env);
   try {
     await capture(
       GIT,
       ["init", "--quiet", "--bare", `--initial-branch=${CONTENT_BRANCH}`, repo],
-      source,
-      env,
+      dirname(repo),
+      runRepoEnv,
     );
     // A shallow clone, which CI checks out, pushes only to a repository that takes shallow history.
-    await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, env);
-    // `--no-verify`: the person's pre-push hook is for their remotes, not for this one.
+    await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, runRepoEnv);
+    // `--no-verify`: the person's pre-push hook is for their remotes, not for this one. The push
+    // reads the caller's repository, as `resolveContent` did; git clears the caller's `GIT_DIR`
+    // for the receiving side.
     await capture(
       GIT,
       ["push", "--quiet", "--no-verify", repo, `${commit}:refs/heads/${CONTENT_BRANCH}`],
       source,
-      env,
+      withoutToken(env),
     );
   } catch (error) {
     if (error instanceof ProcessFailure) {
