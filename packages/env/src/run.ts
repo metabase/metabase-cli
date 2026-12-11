@@ -43,6 +43,7 @@ const PROD_RUN_MODE = "prod";
 const JVM_EXIT_GRACE_MS = 1_000;
 // How long an interrupted or orphaned `<command>` may take to end on SIGTERM before SIGKILL.
 const COMMAND_STOP_GRACE_MS = 10_000;
+const LOGOUT_TIMEOUT_MS = 10_000;
 
 interface RunContext {
   options: RunOptions;
@@ -167,7 +168,7 @@ function ensureRunning(jvm: Jvm): void {
 
 // The cheap checks run first: hashing the jar takes seconds, and a secret manager may ask the
 // person to unlock it.
-async function check({ options, cwd, env, platform }: RunContext): Promise<Checked> {
+async function check({ options, cwd, env, platform, signal }: RunContext): Promise<Checked> {
   const setToken = env[TOKEN_VARIABLE];
   const token = setToken === undefined || setToken === "" ? null : setToken;
   if (options.content !== null && token === null) {
@@ -177,9 +178,10 @@ async function check({ options, cwd, env, platform }: RunContext): Promise<Check
     );
   }
   const callerEnv = withoutSecrets(env);
-  const java = await findJava(cwd, callerEnv);
+  const java = await findJava(cwd, callerEnv, signal);
   await findCommand(options.command, cwd, env["PATH"]);
-  const content = options.content === null ? null : await resolveContent(cwd, options.content, env);
+  const content =
+    options.content === null ? null : await resolveContent(cwd, options.content, env, signal);
   const jar = resolve(cwd, options.jar);
   const actual = await sha256Of(jar);
   if (actual !== options.sha256) {
@@ -187,7 +189,7 @@ async function check({ options, cwd, env, platform }: RunContext): Promise<Check
   }
   const connections: Connection[] = [];
   for (const { name, ref } of options.databases) {
-    const url = await resolveSecret(ref, { cwd, env: forSecretManager(env), platform });
+    const url = await resolveSecret(ref, { cwd, env: forSecretManager(env), platform, signal });
     connections.push(connectionOf(name, url, describeSecretRef(ref)));
   }
   const secretVariables = options.databases.flatMap(({ ref }) =>
@@ -199,7 +201,7 @@ async function check({ options, cwd, env, platform }: RunContext): Promise<Check
 // `$JAVA_HOME/bin/java` first, as `actions/setup-java` and version managers set it, then `java` on
 // `PATH`, run once in the caller's environment to name the binary it is: the JVM's own environment
 // carries no `PATH`, in which a version manager's shim would not resolve.
-async function findJava(cwd: string, env: Environment): Promise<string> {
+async function findJava(cwd: string, env: Environment, signal: AbortSignal): Promise<string> {
   const home = env["JAVA_HOME"];
   const fromHome =
     home !== undefined && home !== "" && (await isExecutable(join(home, "bin", "java")))
@@ -209,7 +211,7 @@ async function findJava(cwd: string, env: Environment): Promise<string> {
   if (java === null) {
     throw new StageError("check", "no java: set JAVA_HOME or put java on PATH");
   }
-  const binary = await javaBinary(java, cwd, env);
+  const binary = await javaBinary(java, cwd, env, signal);
   if (binary === null) {
     throw new StageError("check", `${java} does not run, or names no java.home`);
   }
@@ -247,7 +249,7 @@ async function sha256Of(jar: string): Promise<string> {
 
 // The run's own repository holding the content, or null for a Metabase that starts empty.
 async function prepareContent(
-  { env, say }: RunContext,
+  { env, say, signal }: RunContext,
   content: Content | null,
   runDir: string,
 ): Promise<Prepared | null> {
@@ -255,7 +257,7 @@ async function prepareContent(
     return null;
   }
   const repo = join(runDir, CONTENT_REPO);
-  const commit = await createContentRepo(content, runDir, repo, env);
+  const commit = await createContentRepo(content, runDir, repo, env, signal);
   const source = describeContent(content);
   if (content.kind === "file") {
     say(`snapshotted ${source} as ${commit.slice(0, SHORT_COMMIT)}`);
@@ -388,7 +390,10 @@ async function logOut(
     return;
   }
   try {
-    await capture(mb, ["auth", "logout", "-p", profile, "--yes"], tmpdir(), handoff);
+    // A bounded wait, not the run's signal: the logout runs after an interrupt too.
+    await capture(mb, ["auth", "logout", "-p", profile, "--yes"], tmpdir(), handoff, {
+      timeoutMs: LOGOUT_TIMEOUT_MS,
+    });
   } catch (error) {
     say(`warning: mb auth logout -p ${profile} failed: ${errorMessage(error)}`);
   }

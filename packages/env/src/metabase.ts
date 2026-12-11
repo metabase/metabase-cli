@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import {
   createClient,
   type MetabaseClient,
+  type SyncTask,
   NetworkError,
   pollUntil,
   TimeoutError,
@@ -219,15 +220,20 @@ export async function importCommit(
         `remote sync reads back as ${JSON.stringify(remote)}, not ${READ_ONLY} on branch ${CONTENT_BRANCH}`,
       );
     }
-    const { final: task, message } = await admin.gitSync.import({
+    const { final, message } = await admin.gitSync.import({
       force: true,
       wait: { intervalMs: POLL_INTERVAL_MS, timeoutMs: IMPORT_TIMEOUT_MS, signal },
     });
-    if (task === undefined || task === null) {
-      throw new StageError(
-        "import",
-        `Metabase started no import: ${message ?? "it gave no reason"}`,
-      );
+    const noImport = new StageError(
+      "import",
+      `Metabase started no import: ${message ?? "it gave no reason"}`,
+    );
+    if (final === null) {
+      throw noImport;
+    }
+    const task = final ?? (await alreadyImported(admin, commit, signal));
+    if (task === null) {
+      throw noImport;
     }
     if (task.status !== IMPORT_SUCCEEDED) {
       throw new StageError(
@@ -242,4 +248,17 @@ export async function importCommit(
       );
     }
   });
+}
+
+// A Metabase already at the branch's tip starts no import; its last task, when it imported
+// `commit` successfully, says the content is there.
+async function alreadyImported(
+  admin: MetabaseClient,
+  commit: string,
+  signal: AbortSignal,
+): Promise<SyncTask | null> {
+  const latest = await admin.gitSync.currentTask({ signal });
+  return latest !== null && latest.status === IMPORT_SUCCEEDED && latest.version === commit
+    ? latest
+    : null;
 }

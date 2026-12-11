@@ -59,6 +59,29 @@ describe("childEnv", () => {
     });
   });
 
+  it("removes every selection the caller made under the deprecated METABASE_ names", () => {
+    expect(
+      childEnv(
+        {
+          PATH: "/usr/bin",
+          METABASE_URL: "https://prod.example.com",
+          METABASE_API_KEY: "mb_prod",
+          METABASE_PROFILE: "prod",
+          METABASE_WORKTREE_ID: "8",
+          METABASE_VERBOSE: "1",
+        },
+        HANDOFF,
+      ),
+    ).toEqual({
+      PATH: "/usr/bin",
+      METABASE_VERBOSE: "1",
+      MB_URL: "http://127.0.0.1:53804",
+      MB_API_KEY: "mb_throwaway",
+      MB_PROFILE: "env-ab12cd34",
+      MB_CLI_DISABLE_KEYRING: "1",
+    });
+  });
+
   it("leaves the caller's environment as it was", () => {
     const parent = { MB_WORKTREE_ID: "7" };
 

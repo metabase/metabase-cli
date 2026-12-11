@@ -9,6 +9,9 @@ import { parseSecretRef, resolveSecret, type SecretRef } from "./secret-ref";
 import { StageError } from "./stage";
 
 const SECRET = "postgres://warehouse:canary-7f3k9q2x@127.0.0.1:5432/warehouse";
+const NO_INTERRUPT = new AbortController().signal;
+const INTERRUPT_AFTER_MS = 200;
+const STOPPED_WITHIN_MS = 5_000;
 const OP_REF: SecretRef = { kind: "op", reference: "op://Engineering/warehouse/url" };
 const KEYCHAIN_REF: SecretRef = {
   kind: "keychain",
@@ -48,7 +51,7 @@ fi
 
 async function failure(ref: SecretRef, path: string, platform: NodeJS.Platform): Promise<string> {
   try {
-    await resolveSecret(ref, { cwd: scratch, env: { PATH: path }, platform });
+    await resolveSecret(ref, { cwd: scratch, env: { PATH: path }, platform, signal: NO_INTERRUPT });
   } catch (error) {
     if (error instanceof StageError && error.stage === "check") {
       return error.message;
@@ -63,7 +66,7 @@ describe("resolveSecret", () => {
     expect(
       await resolveSecret(
         { kind: "env", variable: "WAREHOUSE_URL" },
-        { cwd: scratch, env: { WAREHOUSE_URL: SECRET }, platform: "linux" },
+        { cwd: scratch, env: { WAREHOUSE_URL: SECRET }, platform: "linux", signal: NO_INTERRUPT },
       ),
     ).toBe(SECRET);
   });
@@ -84,6 +87,7 @@ describe("resolveSecret", () => {
         cwd: scratch,
         env: { PATH: `${bin}:/bin:/usr/bin` },
         platform: "darwin",
+        signal: NO_INTERRUPT,
       }),
     ).toBe(SECRET);
   });
@@ -94,6 +98,31 @@ describe("resolveSecret", () => {
     expect(await failure(OP_REF, `${bin}:/bin:/usr/bin`, "darwin")).toBe(
       "op://Engineering/warehouse/url did not resolve: op: [ERROR] no item matches read op://Engineering/warehouse/url",
     );
+  });
+
+  it("stops op on the run's interrupt, as a person may leave it waiting for an unlock", async () => {
+    const bin = join(scratch, "hangs");
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, "op"), "#!/bin/sh\nexec /bin/sleep 600\n");
+    await chmod(join(bin, "op"), 0o755);
+    const interrupt = new AbortController();
+    const started = performance.now();
+    setTimeout(() => interrupt.abort(new Error("interrupted")), INTERRUPT_AFTER_MS);
+
+    const outcome = await resolveSecret(OP_REF, {
+      cwd: scratch,
+      env: { PATH: `${bin}:/bin:/usr/bin` },
+      platform: "darwin",
+      signal: interrupt.signal,
+    }).then(
+      () => "resolved",
+      (error: unknown) => (error instanceof Error ? error.message : "a non-error"),
+    );
+
+    expect({ outcome, quickly: performance.now() - started < STOPPED_WITHIN_MS }).toEqual({
+      outcome: "interrupted",
+      quickly: true,
+    });
   });
 
   it("fails the check stage when op is not installed", async () => {
@@ -117,6 +146,7 @@ describe("resolveSecret", () => {
         cwd: scratch,
         env: { PATH: `${bin}:/bin:/usr/bin` },
         platform: "darwin",
+        signal: NO_INTERRUPT,
       }),
     ).toBe(SECRET);
   });
@@ -135,6 +165,7 @@ describe("resolveSecret", () => {
         cwd: scratch,
         env: { PATH: `${bin}:/bin:/usr/bin` },
         platform: "linux",
+        signal: NO_INTERRUPT,
       }),
     ).toBe(SECRET);
   });
