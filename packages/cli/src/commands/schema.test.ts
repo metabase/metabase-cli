@@ -10,7 +10,7 @@ import { createServerProfile, type ServerProfile } from "@metabase/client/versio
 
 import { profilesFilePath } from "../core/auth/storage";
 import { probeAt, setupTempConfigHome, type TempConfigHome } from "../core/auth/temp-config-home";
-import type { ErrorCode } from "../core/error-code";
+import type { ErrorCode } from "../runtime/coded-config-error";
 import { getQuerySchemaBundle } from "../core/schema/validate";
 import main from "../main";
 import { getMetabaseAugment } from "../runtime/command-augment";
