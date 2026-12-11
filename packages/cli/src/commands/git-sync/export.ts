@@ -125,7 +125,7 @@ export default defineMetabaseCommand({
 
 function missingBranchError(branch: string): ConfigError {
   return new ConfigError(
-    `branch "${branch}" does not exist on the remote; to create it at the last synced commit, export to it and switch git-sync to it, run \`mb git-sync create-branch ${branch}\` then \`mb git-sync export\` on Metabase 58 to 65, or \`mb git-sync stash --new-branch ${branch}\` on Metabase 66 and newer`,
+    `branch "${branch}" does not exist on the remote; to create it at the last synced commit, export to it and switch git-sync to it, run \`mb git-sync create-branch ${branch}\` then \`mb git-sync export\` on a server with ${featureMention("remoteSyncCreateBranchSwitchesBranch")}, or \`mb git-sync stash --new-branch ${branch}\` on one with ${featureMention("remoteSyncStashFromLastSync")}`,
   );
 }
 
