@@ -23,6 +23,7 @@ import {
   systemOf,
 } from "./design-rules";
 import type { Finding } from "./design-rules";
+import { LOOK_FILE, checkLook } from "./look-rules";
 
 const SOURCE_DIR = "src";
 const BRIEF_FILE = "BRIEF.md";
@@ -60,6 +61,7 @@ function manifestError(): string | null {
 
 const findings = [
   ...checkManifest(manifestError()),
+  ...checkLook(look, readFileSync(LOOK_FILE, "utf8")),
   ...checkBrief(brief, look),
   ...checkSystem(system, code),
   ...checkApp(code, playbook, system),

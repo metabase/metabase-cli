@@ -1,7 +1,7 @@
 // What every look shares: the seeds src/look.ts holds, and the state, identity and category hues
 // no look changes. The agent composes its own seeds in src/look.ts; src/tokens.ts derives the
 // grounds, every text level, tint, chart color and story ground from them, and
-// `src/tokens.test.ts` checks that they read and that no ground is cream.
+// `npm run check:design` checks that they read and that no ground is cream.
 
 // A light or mid ground carries dark text; a dark one carries light text. A white band lays white
 // cards on a white page and tints only the fills inside them, the selected row and a tinted bar:

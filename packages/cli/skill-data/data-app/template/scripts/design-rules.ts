@@ -13,6 +13,7 @@ import {
 import type { PlaybookName } from "./brief";
 
 export const FIX = {
+  look: "change the seeds in src/look.ts within the rolled candidate, never src/tokens.ts (`visual-design.md`, section 2)",
   manifest:
     "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
   "color-literal":
