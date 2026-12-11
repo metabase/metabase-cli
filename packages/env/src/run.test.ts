@@ -42,6 +42,7 @@ const ECHOES_ITS_SECRETS = [
 const BOOT_TIMEOUT_MS = 1_500;
 const TOKEN = "license-canary";
 const STORE_URL = "https://store-canary.example.com";
+const HEALTHY_LINE = /^Metabase is healthy at http:\/\/127\.0\.0\.1:(\d+),/;
 const LOG_ENDS = "\nMetabase's log ends:\n";
 const CANARY = "canary-7f3k9q2x";
 const WAREHOUSE_URL = `postgres://warehouse:${CANARY}@127.0.0.1:5432/warehouse`;
@@ -118,6 +119,17 @@ async function attempt(setup: RunSetup): Promise<Attempt> {
     return { error, lines };
   }
   throw new Error(`the run succeeded:\n${lines.join("\n")}`);
+}
+
+// The port the run found Metabase healthy on, as it said.
+function healthyPort(lines: readonly string[]): string {
+  for (const line of lines) {
+    const port = HEALTHY_LINE.exec(line)?.[1];
+    if (port !== undefined) {
+      return port;
+    }
+  }
+  throw new Error(`run found no healthy Metabase:\n${lines.join("\n")}`);
 }
 
 function stageAndMessage(error: unknown): StageFailure {
@@ -280,7 +292,7 @@ describe("run against a Metabase that answers", () => {
   });
 
   it("asks for health again when one request stalls, and goes on to setup", async () => {
-    const { error } = await attempt({
+    const { error, lines } = await attempt({
       home: await fakeMetabaseHome(scratch, "stalls-once", {
         "GET /api/health": { status: 200, body: { status: "ok" }, firstDelayMs: 3_000 },
         "GET /api/session/properties": {
@@ -292,9 +304,7 @@ describe("run against a Metabase that answers", () => {
 
     expect(stageAndMessage(error)).toEqual({
       stage: "setup",
-      message: expect.stringMatching(
-        /^Metabase has no setup token, so it was set up already\nMetabase's log ends:\nStarted oejs\.ServerConnector@1\{HTTP\/1\.1, \(http\/1\.1\)\}\{127\.0\.0\.1:\d+\}\n$/,
-      ),
+      message: `Metabase has no setup token, so it was set up already${LOG_ENDS}Started oejs.ServerConnector@1{HTTP/1.1, (http/1.1)}{127.0.0.1:${healthyPort(lines)}}\n`,
     });
   });
 
