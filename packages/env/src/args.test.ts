@@ -269,15 +269,15 @@ describe("parseInvocation", () => {
 // password can hold the `=` the name is split at and the `:`, `/` and `@` a URL is built from.
 const PASSWORD_CHARACTERS = [
   ..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-  ..."!$&*+-._~=:/@%?#",
+  ..."!$&*+-._=:/@%?#",
 ];
-const PASSWORD = fc.string({
-  unit: fc.constantFrom(...PASSWORD_CHARACTERS),
-  minLength: 8,
-  maxLength: 24,
-});
-// The longest prefix of a password a refusal may share with it by chance is shorter than this.
-const LEAK_LENGTH = 8;
+// Marks both ends of every generated password. No refusal's own wording holds it, so a refusal
+// that does quotes the password, or a part of it reaching either end. Comparing a prefix instead
+// fails on a password that starts as the wording does ("argument...").
+const MARK = "~";
+const PASSWORD = fc
+  .string({ unit: fc.constantFrom(...PASSWORD_CHARACTERS), minLength: 6, maxLength: 22 })
+  .map((core) => `${MARK}${core}${MARK}`);
 
 // The arguments after `--db`, up to `--`, of a password typed where a reference belongs.
 type Mistype = (password: string) => string[];
@@ -327,11 +327,15 @@ function dbRefusal(args: readonly string[]): string | null {
 }
 
 function quotes(refusal: string, password: string): boolean {
-  return refusal.includes(password) || refusal.includes(password.slice(0, LEAK_LENGTH));
+  return refusal.includes(password) || refusal.includes(MARK);
 }
 
 describe("parseInvocation refusing a --db that holds a password", () => {
-  it("refuses every shape that holds a connection URL, quoting neither the password nor its start", () => {
+  it("words no refusal with the mark that brackets each password", () => {
+    expect(USAGE.includes(MARK)).toBe(false);
+  });
+
+  it("refuses every shape that holds a connection URL, quoting no part of the password", () => {
     fc.assert(
       fc.property(PASSWORD, fc.constantFrom(...URL_MISTYPES), (password, mistype) => {
         const refusal = dbRefusal(mistype(password));
@@ -340,7 +344,7 @@ describe("parseInvocation refusing a --db that holds a password", () => {
     );
   });
 
-  it("quotes neither the password nor its start when it refuses the password alone", () => {
+  it("quotes no part of the password when it refuses the password alone", () => {
     fc.assert(
       fc.property(PASSWORD, fc.constantFrom(...BARE_MISTYPES), (password, mistype) => {
         const refusal = dbRefusal(mistype(password));
