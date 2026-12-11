@@ -384,7 +384,7 @@ async function stop(jvm: Jvm | null, runDir: string, say: (line: string) => void
 }
 
 // A logout of an absent profile changes nothing, and says nothing here.
-async function logOut(profile: string, { env, say }: InstanceContext): Promise<void> {
+async function logOut(profile: string, { cwd, env, say }: InstanceContext): Promise<void> {
   const mb = await findOnPath(MB, env["PATH"]);
   if (mb === null) {
     return;
@@ -393,7 +393,7 @@ async function logOut(profile: string, { env, say }: InstanceContext): Promise<v
     const said = await capture(
       mb,
       ["auth", "logout", "-p", profile, "--yes", "--json"],
-      tmpdir(),
+      cwd,
       mbEnv(env),
     );
     if (parseJson(said, ProfileCleared).cleared) {

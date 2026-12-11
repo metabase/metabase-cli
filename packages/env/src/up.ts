@@ -1,11 +1,10 @@
 import { once } from "node:events";
-import { tmpdir } from "node:os";
 
 import { errorMessage, parseJson } from "@metabase/client";
 import { z } from "zod";
 
 import type { UpOptions } from "./args";
-import { type Environment, MB, mbEnv } from "./handoff";
+import { MB, mbEnv } from "./handoff";
 import { checkInstance, type Instance, type InstanceContext, withInstance } from "./instance";
 import { capture, captureFed, findOnPath } from "./runtime/process";
 import { describeExit, EXIT_CODES, inStage, StageError } from "./stage";
@@ -44,18 +43,18 @@ export interface Coalesced {
 // profile its own login wrote.
 export async function up(context: UpContext): Promise<number> {
   const { options, env, signal } = context;
-  const mb = await findMb(env);
-  await refuseExistingProfile(mb, options.profile, env, signal);
+  const mb = await findMb(context);
+  await refuseExistingProfile(mb, context);
   const checked = await checkInstance(context);
   return withInstance(context, checked, async (instance) => {
     // Again, just before the login: another `up` naming the profile may have saved it during the
     // boot, and the login would overwrite it without asking.
-    await refuseExistingProfile(mb, options.profile, env, signal);
+    await refuseExistingProfile(mb, context);
     await inStage("setup", `mb auth login -p ${options.profile} failed`, signal, async () => {
       await captureFed(
         mb,
         ["auth", "login", "--url", instance.url, "-p", options.profile, "--api-key", "-"],
-        tmpdir(),
+        context.cwd,
         mbEnv(env),
         instance.apiKey,
       );
@@ -107,15 +106,16 @@ export function coalesced(work: () => Promise<void>): Coalesced {
   };
 }
 
-// `up` reaches `mb` only through its CLI, so the `mb` on PATH must take the key on stdin.
-async function findMb(env: Environment): Promise<string> {
+// `up` reaches `mb` only through its CLI, so the `mb` on PATH must take the key on stdin. Every `mb`
+// call runs in the caller's directory, as the person would run it, never a shared one.
+async function findMb({ cwd, env }: UpContext): Promise<string> {
   const mb = await findOnPath(MB, env["PATH"]);
   if (mb === null) {
     throw new StageError("check", `no ${MB} on PATH: up saves its profile through mb auth login`);
   }
   let said: string;
   try {
-    said = await capture(mb, ["--version"], tmpdir(), mbEnv(env));
+    said = await capture(mb, ["--version"], cwd, mbEnv(env));
   } catch (error) {
     throw new StageError("check", `${mb} --version failed: ${errorMessage(error)}`);
   }
@@ -132,17 +132,16 @@ async function findMb(env: Environment): Promise<string> {
 // After a `kill -9` the profile stays, pointing at a dead port, and the next `up` names the logout.
 async function refuseExistingProfile(
   mb: string,
-  profile: string,
-  env: Environment,
-  signal: AbortSignal,
+  { options, cwd, env, signal }: UpContext,
 ): Promise<void> {
+  const { profile } = options;
   const { present } = await inStage(
     "check",
     `mb auth status -p ${profile} failed`,
     signal,
     async () =>
       parseJson(
-        await capture(mb, ["auth", "status", "-p", profile, "--json"], tmpdir(), mbEnv(env)),
+        await capture(mb, ["auth", "status", "-p", profile, "--json"], cwd, mbEnv(env)),
         ProfilePresence,
       ),
   );

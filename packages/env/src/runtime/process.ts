@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { resolve } from "node:path";
 
 import type { Environment } from "../handoff";
 import type { ChildExit } from "../stage";
@@ -13,7 +13,9 @@ export function isErrno(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-// The executable `name` in the first PATH folder that holds one, or null.
+// The executable `name` in the first PATH folder that holds one, as an absolute path, or null. A
+// relative folder is resolved against mb-env's working directory, where it was checked, so running
+// the answer from any other directory runs the same file.
 export async function findOnPath(name: string, path: string | undefined): Promise<string | null> {
   if (path === undefined) {
     return null;
@@ -22,7 +24,7 @@ export async function findOnPath(name: string, path: string | undefined): Promis
     if (folder === "") {
       continue;
     }
-    const candidate = join(folder, name);
+    const candidate = resolve(folder, name);
     if (await isExecutable(candidate)) {
       return candidate;
     }
@@ -63,18 +65,18 @@ async function execute(
   env: Environment,
   input: string | null,
 ): Promise<Output> {
-  return new Promise((resolve, reject) => {
+  return new Promise((settle, fail) => {
     const child = execFile(
       file,
       args,
       { cwd, env, encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES },
       (error, stdout, stderr) => {
         if (error === null) {
-          resolve({ stdout, stderr });
+          settle({ stdout, stderr });
           return;
         }
         const said = stderr.trim();
-        reject(new ProcessFailure(said === "" ? error.message.trim() : said));
+        fail(new ProcessFailure(said === "" ? error.message.trim() : said));
       },
     );
     if (input !== null) {
@@ -152,15 +154,15 @@ export function startCommand(
 ): Command {
   const child = spawn(file, args, { env, stdio: "inherit" });
   let escalation: NodeJS.Timeout | null = null;
-  const exited = new Promise<ChildExit>((resolve, reject) => {
+  const exited = new Promise<ChildExit>((settle, fail) => {
     child.once("exit", (code, signal) => {
       if (escalation !== null) {
         clearTimeout(escalation);
       }
-      resolve({ code, signal });
+      settle({ code, signal });
     });
     // A command that cannot start (ENOENT, EACCES) never exits.
-    child.once("error", reject);
+    child.once("error", fail);
   });
   const running = (): boolean => child.exitCode === null && child.signalCode === null;
   return {
