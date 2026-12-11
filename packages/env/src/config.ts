@@ -22,6 +22,8 @@ export const Settings = z.strictObject({
 });
 export type Settings = z.infer<typeof Settings>;
 
+const PROTO_KEY = "__proto__";
+
 // The settings that name a jar. A flag naming one replaces all of the file's, so `--jar` with
 // `--sha256` overrides a file's `metabase`.
 const JAR_SETTINGS = ["metabase", "jar", "sha256"] as const;
@@ -73,6 +75,13 @@ export function parseConfig(text: string, file: string): Settings {
     raw = parse(text, { prettyErrors: false, lineCounter, logLevel: "error" });
   } catch (error) {
     throw new StageError("usage", `${file} is not YAML: ${yamlFault(error, lineCounter)}`);
+  }
+  // Zod's strict check passes a `__proto__` key over, and YAML reads it as a key like any other.
+  if (typeof raw === "object" && raw !== null && Object.hasOwn(raw, PROTO_KEY)) {
+    throw new StageError(
+      "usage",
+      `${file} is not an mb-env config:\n✖ Unrecognized key: "${PROTO_KEY}"`,
+    );
   }
   const parsed = Settings.safeParse(raw);
   if (!parsed.success) {

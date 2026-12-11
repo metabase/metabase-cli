@@ -133,6 +133,12 @@ describe("withConfig", () => {
 });
 
 describe("parseConfig", () => {
+  it("refuses a __proto__ field, which Zod's strict check passes over", () => {
+    expect(refusal("__proto__:\n  metabase: 1.64.11\n").message).toBe(
+      `${FILE} is not an mb-env config:\n✖ Unrecognized key: "__proto__"`,
+    );
+  });
+
   it("names an alias without an anchor by its kind, since the parser's message quotes it", () => {
     expect(refusal("content: *hunter2\n").message).toBe(`${FILE} is not YAML: ReferenceError`);
   });
