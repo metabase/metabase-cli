@@ -83,6 +83,22 @@ expect(updateOrderMock.lastCall()?.parameters).toEqual({ id: 1, status: "refunde
 
 The response is what the action's kind answers (`data-app-actions`): `created-row` for an insert, `rows-updated` for an update, `rows-deleted` for a delete. `calls()` lists every call, `lastCall()` the latest. A parameter that isn't a column of the action's table, or whose value doesn't match the column's `jsType`, fails the call instead of reaching the mock.
 
+<!-- requires: dataAppHttpActions -->
+
+An HTTP action is mocked the same way, from its export in `src/metabase.http-actions.ts`, with the fields of its definition's `response.result`. A non-admin's preview runs no HTTP action, and an admin's calls the real service, so the unit tests are where each one's result, error and no-access states are checked:
+
+```tsx
+import { mockDataAppAction } from "@metabase/embedding-sdk-react/testing";
+
+import { postSupportMessage } from "../metabase.http-actions";
+
+const postMock = mockDataAppAction(postSupportMessage, { ts: "1712345678.000100" });
+
+renderWithProviders(<SupportForm />, { dataAppActions: [postMock] });
+```
+
+<!-- /requires -->
+
 ## End-to-end tests
 
 The specs in `e2e/` are Playwright tests against the dev preview (`data-app`, _Dev preview_) and the instance's real data: they check that the pieces fit — every page opens, its questions return rows, its actions exist — not that the numbers are right. `npm run test:e2e` starts the preview, or reuses one already running, so it needs `<repo>/.env.local` like `npm run dev`; the first run on a machine needs `npx playwright install chromium`.

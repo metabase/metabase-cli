@@ -188,7 +188,7 @@ This file is enough for any single-command task. For anything deeper, load the r
 - **`data-action`** — writes, as table actions or SQL query actions: enabling, body, parameters, running.
   <!-- /requires -->
   <!-- requires: dataAppHttpActions -->
-- **`http-action`** - HTTP action files for outside services (Slack, Linear, in-house APIs).
+- **`http-action`** - HTTP actions for outside services (Slack, Linear, in-house APIs).
   <!-- /requires -->
   <!-- requires: remoteSync -->
 - **`git-sync`** — round-tripping content to/from a git remote.

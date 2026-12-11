@@ -18,7 +18,7 @@ A variable takes `--variable <name>` in place of `--secret <name>`. A secret is 
 
 Whichever way the values were entered, and however many services the work uses, check that every one is set before going on, from what `mb` says and never from a value:
 
-- For each action file, `mb http-action generate <file> --profile <name>` ends with `It can run on this instance.` Otherwise it names the secrets and variables that aren't set: enter them (_Enter a value_) and check again. When the service sends the identity (`sign_identity`), it also says when JWT SSO isn't set up, which the user sets up in Metabase's admin settings.
+- `mb http-action generate --profile <name>` follows each file it writes with `It can run on this instance.` Otherwise it names the secrets and variables that aren't set, and exits 1: enter them (_Enter a value_) and run it again. When the service sends the identity (`sign_identity`), it also says when JWT SSO isn't set up, which the user sets up in Metabase's admin settings.
 - For a new service that no action calls yet, `values` shows `set: true` for each secret, and for each variable without a `default`.
 
 ## Change a value

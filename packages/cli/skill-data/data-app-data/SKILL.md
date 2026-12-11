@@ -15,6 +15,12 @@ A data app runs only the questions and actions it defines; its viewers can read 
 2. Define a question in `src/metabase.queries.ts` (below) or an action in `src/metabase.actions.ts` (`data-app-actions`).
 3. Pass the export to a hook. The dev preview runs it at once; Metabase runs it once the app is released (`data-app`, _Release_).
 
+<!-- requires: dataAppHttpActions -->
+
+Data from a service outside Metabase comes through an HTTP action, whose definition the app imports in `src/metabase.http-actions.ts`: use skill discovery.
+
+<!-- /requires -->
+
 ## Sources: the semantic layer only
 
 An app reads only what the user curated in the Library, and `src/metabase.schema.ts` holds exactly that. Metabase refuses a question that breaks these rules:

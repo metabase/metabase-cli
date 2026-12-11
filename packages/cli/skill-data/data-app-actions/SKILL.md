@@ -1,6 +1,6 @@
 ---
 name: data-app-actions
-description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row of a published table, defined with `defineAction` in `src/metabase.actions.ts`, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with inputs typed from each parameter, the server's error shown as it comes, every affected query refreshed, and an HTTP action (a call to an outside service such as Slack) run from the generated schema. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app", "post to Slack from the app", "call an HTTP action". Reads are `data-app-data`; tests are `data-app-testing`.
+description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row of a published table, defined with `defineAction` in `src/metabase.actions.ts`, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with inputs typed from each parameter, the server's error shown as it comes, every affected query refreshed, and an HTTP action (a call to an outside service such as Slack) run from its definition. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app", "post to Slack from the app", "call an HTTP action". Reads are `data-app-data`; tests are `data-app-testing`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataApps]
 ---
@@ -119,31 +119,33 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 
 <!-- requires: dataAppHttpActions -->
 
-An **HTTP action** (Metabase 67 and later) calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions and their custom services are defined only as files in the synced repository, which an import brings to the instance: actions as YAML files under `collections/data_actions/`, never in the app. There is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. A service's definition can't change on the instance, but its secrets and variables are set on the instance, in Data Studio. An action runs only when the app lists it, and only for a viewer one of whose groups can read the action's folder in Data actions.
+An **HTTP action** (Metabase 67 and later) calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions and their custom services are defined only as files in the synced repository, which an import brings to the instance: each action as a definition in the `metabase.http-actions.ts` of its folder under `collections/data_actions/`, from which its YAML file is generated, never in the app's own code. There is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. Neither an action nor its service can change on the instance, only the service's values: its secrets and variables are set on the instance, in Data Studio. An action runs only when the app lists it, and only for a viewer one of whose groups can read the action's folder in Data actions.
 
 **Use one.**
 
-1. The action must exist on the dev instance first: its types come from the instance, never from a local YAML file. A missing action is data-engineering work, found through skill discovery. The app builder doesn't write action files.
-2. List its entity ID (the `entity_id` of its file under `collections/data_actions/` in the synced repository) under `allowed_http_actions` in the app's `data_app.yaml`, one per line and sorted in byte order, as the file is exported:
+1. The action's definition must exist in its folder's `metabase.http-actions.ts`: writing or changing one is data-engineering work, found through skill discovery, and ships in the same commit as the app.
+2. Import each action the app runs in its `src/metabase.http-actions.ts` through `defineHttpAction`, and export it. That file is the app's list of HTTP actions:
 
-   ```yaml
-   allowed_http_actions:
-     - 4kQ9mWx2Lb7TnRcJd0YpE
-     - Zr3vNf8sHq1UaXeKo5GwM
+   ```ts
+   import { defineHttpAction } from "@metabase/embedding-sdk-react/data-app";
+
+   import { postSupportMessage as postSupportMessageDefinition } from "../../../collections/data_actions/support/metabase.http-actions";
+
+   export const postSupportMessage = defineHttpAction(postSupportMessageDefinition);
    ```
 
-3. Run `mb data-app generate-schema <slug> --profile <name>` again. Metabase types each listed action under `httpActions` in `src/metabase.schema.ts`, with its parameters and result; an action that isn't listed isn't there, and a listed ID that names no HTTP action is skipped. On a Metabase that predates HTTP actions the command says so and generates the schema without them.
-4. Pass the schema's export to `useAction`, imported from `/data-app` like any action:
+3. `mb data-app generate-actions <slug> --profile <name>` lists their entity IDs under `allowed_http_actions` in the app's `data_app.yaml`, the only HTTP actions the app runs, at release with its table actions. Never edit that list by hand.
+4. Pass the export to `useAction`, imported from `/data-app` like any action:
 
 ```tsx
 import { useAction } from "@metabase/embedding-sdk-react/data-app";
-import { postMessage } from "./metabase.schema"; // or schema.httpActions.postMessage
+import { postSupportMessage } from "../metabase.http-actions";
 
-const { execute, isExecuting, result, error, reset } = useAction(postMessage);
+const { execute, isExecuting, result, error, reset } = useAction(postSupportMessage);
 await execute({ text: "Order 42 shipped" }); // the action fixes the channel; the app can't send one
 ```
 
-- `execute`'s keys are the action's parameter slugs: a required parameter is a required key, the rest are optional, and each is typed from its `jsType` or its `values`. A list parameter's key takes an array of its item type (`readonly T[]`); the server checks each item, and an error names it (`Item 3: ...`). `result` holds the fields the action reads from the service's response, each optional, `null` before the first call.
+- `execute`'s keys are the slugs of the definition's `parameters`, but hidden ones: a parameter with `required: true` is a required key, the rest are optional. Each is typed from its `type`: a string for `string`, `date` and `datetime`, a number for `integer` and `number`, a boolean, `unknown` for `json`, the union of its `values` for `enum`. A list parameter's key takes an array of its item type (`readonly T[]`); the server checks each item, and an error names it (`Item 3: ...`). `result` holds the fields of its `response.result`, each optional, `null` before the first call.
 - A form is the same as for a table action: `isExecuting` disables the submit, `error` is shown as it comes, and `reset()` clears both. The SDK sends one request ID per submission, so a double click or a retry after a network error isn't sent twice as a new request; only pass your own `execute(params, { requestId })`, a UUID the app stored, to resubmit after a reload.
 - **Errors.** Show `error.data.message` as it comes, in a `white-space: pre-wrap` element, with `error.data.errors?.[slug]` beside its field. `error.data.errorCode` names the failure (`invalid-parameters`, `upstream-rejected`, `upstream-unavailable`, `upstream-timeout`, `upstream-response-too-large`, `upstream-invalid-response`, `too-many-requests`, `not-allowed`, `no-access`, `action-missing`, `not-configured`, `host-not-allowed`, `not-cacheable`) and `error.data.upstreamStatus` is the status the service answered with, when it did. Branch on `errorCode` to decide what to offer (retry on `upstream-unavailable` or `upstream-timeout`, a fix of the input on `invalid-parameters`), never on the message text.
 - **Limits.** Each viewer may make 120 HTTP-action calls a minute, cached answers included, and 60 that reach the service. Past either, or when the service itself asks to slow down, the call fails with `errorCode` `too-many-requests` and `error.retryAfter`, the seconds to wait. Show the message and leave the next call to the viewer: never retry a 429 in a loop. A page that calls an action per row runs out.
@@ -152,20 +154,22 @@ await execute({ text: "Order 42 shipped" }); // the action fixes the channel; th
 - To see the request and the raw response behind an error, an admin runs `mb http-action test <entity_id> --params '<json>'`. It calls the service, secrets masked. Fixing the action is separate work: use skill discovery.
 - Refresh as for any write only when the call changed data the app reads; most HTTP actions don't.
 
+**In the dev preview.** The dev preview runs the definition the app imports, not the saved action, so a new or changed action runs before its import, for an admin. A non-admin's preview runs no HTTP action: each call ends with no result and no error, and the diagnostics feed says so once. Check every HTTP action's result and error states in unit tests, which mock them: `mockDataAppAction(postSupportMessage, { ts: "1712345678.000100" })`.
+
 **Viewers who can't run it.** Who can run an action is set on each instance, so the app must work for a viewer who can't.
 
 - For each HTTP action the app uses, ask the user what a viewer who can't run it should see: the control hidden, the control disabled with a reason, or another view. Skip the question only when the user says every viewer can run them all.
 - `useAction`, `useActionQuery` and `useActionInfiniteQuery` return `canExecute`: whether this viewer can run the action. Build the answer on it, never on group names, which the app can't see. A read hook with `canExecute` false reads nothing and isn't loading.
 - A call can still fail with `no-access`, when a grant is taken away while the app is open: every hook of that action then turns `canExecute` false, so the same branch shows.
-- The dev preview runs every action the app lists, so it never shows that branch. Prove it with a unit test that mocks the action with `mockDataAppActionNoAccess`.
+- An admin's dev preview runs every action the app imports, so it never shows that branch. Prove it with a unit test that mocks the action with `mockDataAppActionNoAccess`.
 
-**When the action changes.** A change to an action's parameters or result takes two imports. First the action's file is committed and imported, so the instance has the new definition. Then run `mb data-app generate-schema <slug> --profile <name>` again, fix what the new types break, rebuild, and commit and import the app again. The app's bundle is built from the schema, so it sees the change only after that second import.
+**When the action changes.** A change to an action's parameters or result changes the app's types at once, as the app imports its definition: fix what they break, run `mb http-action generate`, and rebuild. Then the definition, its YAML file and the app go in one commit and one import.
 
-**Read with a cache.** A read keeps its result when its service caches (Linear's does, Slack's doesn't): the action takes the service's TTL, and can only lower it (`cache: { ttl_seconds: 60 }`) or keep none (`cache: false`), in its YAML. Its schema entry then has `cache: { ttlSeconds }`, and the app reads it with `useActionQuery` or `useActionInfiniteQuery`, imported from `/data-app` like `useAction`, so the read runs on render and keeps its result for the TTL. The types refuse an entry without `cache`, so a write can't run on render: a cache is refused on PUT, PATCH, DELETE, a GraphQL mutation, and a request that uses `{{request.id}}`.
+**Read with a cache.** A read keeps its result when its service caches (Linear's does, Slack's doesn't): the action takes the service's TTL, and can only lower it (`cache: { ttl_seconds: 60 }`) or keep none (`cache: false`), in its definition. The app reads such an action with `useActionQuery` or `useActionInfiniteQuery`, imported from `/data-app` like `useAction`, so the read runs on render and keeps its result for the TTL. Use them only for a read whose definition keeps a result: a cache is refused on PUT, PATCH, DELETE, a GraphQL mutation, and a request that uses `{{request.id}}`, and a read hook on an action that keeps none fails with `not-cacheable`.
 
 ```tsx
 import { useActionInfiniteQuery, useActionQuery } from "@metabase/embedding-sdk-react/data-app";
-import { listIssues, listProjects, projectDetail } from "./metabase.schema"; // reads of the Linear service
+import { listIssues, listProjects, projectDetail } from "../metabase.http-actions"; // reads of the Linear service
 
 // One read. `enabled: false` holds it back until the parameters are known.
 const { data, error, isLoading, isFetching, fetchedAt, refetch } = useActionQuery(
@@ -210,10 +214,10 @@ const loadMore = issues.hasNextPage && (
 - Viewers share one cached result, unless the action's request names the viewer (`{{user.*}}`) or its service signs their identity (`sign_identity`): then each viewer has their own.
 - There is no read-your-writes. A viewer's own change made through a write action may show in a read only after the TTL, so say so where it matters ("Updates can take up to 5 minutes to show").
 - With `useActionInfiniteQuery`, a later page can be older than the first, so an item that moved can show twice or not at all until the TTL ends. Dedupe by id when that matters.
-- If an admin turns the action's cache off, a read hook gets `error.data.errorCode` `not-cacheable` until the app is rebuilt: regenerate the schema and call the action with `useAction` from an event handler. An app that must stay nearly fresh asks the admin for `ttl_seconds: 1` instead.
+- If the action's cache is turned off, a read hook gets `error.data.errorCode` `not-cacheable`: call the action with `useAction` from an event handler instead. An app that must stay nearly fresh asks for `ttl_seconds: 1` instead.
 - Test a read with `mockDataAppAction(definition, result)`; `result` can be a function of the parameters, which is how a test serves one page per cursor: `mockDataAppAction(listProjects, ({ after }) => (after === undefined ? firstPage : lastPage))`. `mockDataAppActionError(definition, { status: 429, errorCode: "too-many-requests", retryAfter: 30 })` checks the error state.
 
-**Services.** Every HTTP action calls a service, which holds the root of its URL, its credentials and how its answers read: Metabase ships Slack (with a bot), Slack incoming webhook (one channel, no result) and Linear, and an admin adds others. A service holds no calls: each action writes its own request and result, so a paged read returns the fields its action declares, here `nodes`, `has_next_page` and `end_cursor`. Read an action's parameters and result from its entry in `src/metabase.schema.ts`, never from its service's name.
+**Services.** Every HTTP action calls a service, which holds the root of its URL, its credentials and how its answers read: Metabase ships Slack (with a bot), Slack incoming webhook (one channel, no result) and Linear, and an admin adds others. A service holds no calls: each action writes its own request and result, so a paged read returns the fields its action declares, here `nodes`, `has_next_page` and `end_cursor`. Read an action's parameters and result from its definition, never from its service's name.
 
 <!-- /requires -->
 

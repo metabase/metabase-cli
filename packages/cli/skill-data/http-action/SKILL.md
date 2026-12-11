@@ -1,6 +1,6 @@
 ---
 name: http-action
-description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a YAML file under the synced repository's `collections/data_actions/`, in the folder the user chooses. Each action calls a service - built-in (Slack, Linear) or written under `services/` - and adds its call (parameters, a path, a GraphQL body, result fields, failure conditions, a cache). Covers paged reads, the rules that refuse a file, the import, `allowed_http_actions`, who can run it, and setting and changing the service's values with the user. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "a GraphQL action", "add a service", "set an API key".
+description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a TypeScript definition in a folder's `metabase.http-actions.ts` under the synced repository's `collections/data_actions/`, its YAML file generated from it. Each action calls a service - built-in (Slack, Linear) or a file under `services/`, changed in a commit of its own - and adds its call (parameters, a path, a GraphQL body, result fields, failure conditions, a cache). Covers paged reads, refused definitions, the commit with the app, who can run it, and the service's values. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "a GraphQL action", "add a service", "set an API key".
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataAppHttpActions]
 ---
@@ -9,20 +9,48 @@ requires: [dataAppHttpActions]
 
 An **HTTP action** (Metabase 67 and later) is a call to an outside service that Metabase sends for a data app: post a Slack message, read a page of Linear projects, call the company's own API. Metabase holds the URL, the credentials and the request. The app sends parameters and gets back only the fields the action declares.
 
-Every action calls a **service**, the setup that every call to one backend shares: the root of its URL, its headers (the credentials), how its actions read the response, and its secrets and variables. The action adds its method, a path after the service's URL, its query, body, parameters and result.
+Every action calls a **service**, the setup shared by every call to one backend: its root URL, headers (the credentials), response handling, secrets and variables. The action adds its method, path, query, body, parameters and result.
 
-Actions and services are content of the instance: YAML files in the synced repository, imported with `mb git-sync import`. Using an action in an app's code is separate work: use skill discovery. Pass `--profile <name>` to every `mb` command.
+Actions and services are files in the synced repository, read-only on the instance, which an import (`mb git-sync import`) brings in. An action is a TypeScript definition, its YAML file generated from it. Using an action in an app's code is separate work: use skill discovery. Pass `--profile <name>` to every `mb` command.
 
 ## When to write one
 
 - The app must reach a service outside Metabase: send something to it, or read data that must be minutes old at most.
 - A write to a database Metabase connects to is a data action instead. Data that can be an hour old belongs in the warehouse, synced there and read with a query. For both, use skill discovery.
-- **One action serves every app.** It belongs to the instance, and every app that calls it lists its entity ID. Reuse one that already makes the call; never write a copy for a second app.
+- **One action serves every app.** It belongs to the instance, and every app that runs it imports its definition. Reuse one that already makes the call; never write a copy for a second app.
 - **One service serves every action of a backend**: a built-in one, or a file under `services/` (_Services_).
 
-## The file
+## The definition
 
-Write each new folder's file, `collections/data_actions/<folder>.yaml`, exactly as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces:
+Each Data actions folder defines its actions in one file beside them, `collections/data_actions/<folder>/metabase.http-actions.ts` (at the root, `collections/data_actions/metabase.http-actions.ts`), an export each:
+
+```ts
+import { slack } from "../../../services/metabase.services";
+
+export const postSupportMessage = {
+  entity_id: "9aKt2LqWm4XzRb7NcV0pE",
+  name: "postSupportMessage",
+  description: "Post a message to the support channel",
+  type: "http_action",
+  http_action: {
+    service: slack.entityId,
+    parameters: [{ slug: "text", type: "string", required: true, max_length: 40000 }],
+    request: {
+      method: "POST",
+      path: "/chat.postMessage",
+      body: { type: "json", content: { channel: "C0123456789", text: "{{params.text}}" } },
+    },
+    response: { result: { ts: "string" } },
+  },
+} as const;
+```
+
+- It holds the keys of the action's YAML file, placeholders as written: `entity_id`, `name`, `description`, `type: "http_action"` and the `http_action` map. No `collection_id` (the folder gives it), `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`. End it with `as const`: an app types its parameters and result from it.
+- The file imports only `services/metabase.services.ts`, by relative path (_Services_).
+- Each `entity_id` comes from `mb nano-id`, never invented. Keep the action's when editing: apps list the action by it. An ID can start with `-`: put `--` before it where a command takes it as an argument.
+- `name`, the export's name, is camelCase: a letter, then letters, digits and underscores.
+
+Write each new folder's file, `collections/data_actions/<folder>.yaml`, exactly as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces. Its `entity_id` becomes its actions' `collection_id`; it needs no import before them:
 
 ```
 name: Post support message
@@ -33,40 +61,15 @@ serdes/meta:
 - model: Collection
 ```
 
-and each action in its folder's directory, `collections/data_actions/<folder>/<name in lowercase>.yaml` (at the root, `collections/data_actions/<name in lowercase>.yaml`):
+Then run `mb http-action generate` from the repository's root. A data app's Vite loads the definitions: run `npm install` in one first. It writes each action's YAML file beside its definition file as Metabase writes it, `collections/data_actions/<folder>/<name in lowercase>.yaml` (at the root, `collections/data_actions/<name in lowercase>.yaml`), and removes those no definition holds. Never write or edit an action's YAML file by hand: remote sync compares exact text, and `generate` writes over it.
 
-```yaml
-name: postSupportMessage
-description: Post a message to the support channel
-entity_id: 9aKt2LqWm4XzRb7NcV0pE
-collection_id: Hq3vN8sLk2WpZ6tRm9YcB
-type: http_action
-http_action:
-  service: IV7OKnQHmFV6Q2_ugBPA_ # Slack
-  parameters:
-    - { slug: text, type: string, required: true, max_length: 40000 }
-  request:
-    method: POST
-    path: /chat.postMessage
-    body:
-      type: json
-      content: { channel: C0123456789, text: "{{params.text}}" }
-  response:
-    result:
-      ts: string
-serdes/meta:
-  - model: Action
-```
-
-- Each `entity_id` comes from `mb nano-id`, never invented. Keep the action's when editing: apps list the action by it. An ID can start with `-`: put `--` before it where a command takes it as an argument.
-- `name` starts with a letter and holds only letters, digits and underscores. It is unique on the instance, ignoring case, and is the action's key in each app's generated schema: write it in camelCase.
-- `type` is `http_action`, and the file holds only the `http_action` map. Its `service` is the entity ID of the service it calls.
-- `collection_id` is the folder's `entity_id`, none at the root. No `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`: Metabase computes the parameters from the definition.
-- Then run `mb http-action generate <file>` from the repository's root. It checks the file as an import does and rewrites it as Metabase writes it, at its path above: remote sync compares exact text, so a hand-written file reads as changed and later edits conflict. Comments go: keep notes in `description`. It needs the folder and the service on the instance: until it is imported, the collection "isn't on this instance yet", and a service is "missing".
+`generate` refuses a folder of action YAML files without a `metabase.http-actions.ts`: paste into it the definition `mb http-action definition <file>` prints for each, once.
 
 ## Services
 
-`mb http-service list` lists the services on the instance with their entity IDs, `status` and `status_reasons`: `needs-setup` while a value they use isn't set, or while the service sends the user's identity and the instance can't sign it. That last is no value to enter: tell the user to set up JWT SSO in the admin settings. A service's secrets and variables are set on each instance, never in a file, and its actions share them. Every `{{secrets.<name>}}` and `{{variables.<name>}}` in the service or its actions names one of the service's: a name used for the first time is a new one, not set. A secret is sent only to the origins allowed for it.
+`mb http-service list` lists the services on the instance with their entity IDs, `status` and `status_reasons`: `needs-setup` while a value they use isn't set, or while the service sends the user's identity and the instance can't sign it. That last is no value to enter: tell the user to set up JWT SSO in the admin settings. Its secrets and variables, shared by its actions, are set on each instance, never in a file. Each `{{secrets.<name>}}` or `{{variables.<name>}}` in the service or its actions names one of them, and a new name starts unset. A secret goes only to the origins allowed for it.
+
+`mb http-service generate-schema` writes `services/metabase.services.ts`, an export of each service on the instance (`slack`, `linear`, `crm`) holding its `entityId`: run it again once a new service is imported, and commit it.
 
 ### The built-in services
 
@@ -74,80 +77,65 @@ Every instance has these, with fixed entity IDs. Never write a file for one: an 
 
 **Slack** (`IV7OKnQHmFV6Q2_ugBPA_`), the Web API with a bot. Secret `slack_bot_token`: a bot token (`xoxb-`) with the `chat:write` scope, from a bot that is a member of the channel, allowed origin `https://slack.com`. Variable `slack_api_url`, default `https://slack.com/api`, is the URL, so an action's `path` is the method (`/chat.postMessage`) and its body is `json`. Slack's `ok: false` fails the call with Slack's `error` as its message. No cache.
 
-**Slack incoming webhook** (`m6fW85CzwlYizI8R_xgke`), which posts to the one channel the webhook was made for. Secret `slack_webhook`: the webhook URL's part after `https://hooks.slack.com/services/` (`T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX`), allowed origin `https://hooks.slack.com`. Variable `slack_webhook_url`, default `https://hooks.slack.com/services`. The URL is the whole webhook, so an action has no `path`; its body is `{ type: json, content: { text: "{{params.text}}" } }`. No result and no cache. A refusal fails with Slack's status (404) and a message naming only it; the reason (`channel_not_found`) shows only in a test.
+**Slack incoming webhook** (`m6fW85CzwlYizI8R_xgke`) posts to its webhook's one channel. Secret `slack_webhook`: the webhook URL's part after `https://hooks.slack.com/services/` (`T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX`), allowed origin `https://hooks.slack.com`. Variable `slack_webhook_url`, default `https://hooks.slack.com/services`. The URL is the whole webhook, so an action has no `path`; its body is `{ type: "json", content: { text: "{{params.text}}" } }`. No result and no cache. A refusal fails with Slack's status (404) and a message naming only it; the reason (`channel_not_found`) shows only in a test.
 
 **Linear** (`912P1K0v8o8pu4tx42FtX`), the GraphQL API. Secret `linear_api_key`: a personal API key with Read permission (Settings > Account > Security & Access in Linear), sent with no `Bearer`, allowed origin `https://api.linear.app`; calls see what its user can see. Variable `linear_api_url`, default `https://api.linear.app`. The URL ends in `/graphql`, so an action has no `path` and a `graphql` body. Its actions keep a result for 300 seconds; a `mutation` sets `cache: false`. A read takes one page, filtered by arguments of the query (`filter: { status: { type: { eq: $statusType } } }`).
 
 ### A service of its own
 
-When neither a built-in nor a file under `services/` is for the backend, write `services/<name in lowercase>.yaml` (`_` for spaces) at the repository's root, before its actions:
+When neither a built-in nor a file under `services/` is for the backend, write `services/<name in lowercase>.yaml` (`_` for spaces) at the repository's root, as `references/services.md` says: one service per backend and credential, so a second Linear workspace is a second service. Then run `mb http-service generate services/<name>.yaml` from the repository's root, which checks the file as an import does and rewrites it as Metabase writes it.
 
-```yaml
-name: CRM
-description: The CRM's REST API, called with an API token
-entity_id: cRmSeRvIcE0ExAmPlE0x1
-secrets:
-  - name: crm_api_token
-    description: An API token, from the CRM's admin settings
-    allowed_hosts: [https://crm.example.com]
-variables:
-  - name: crm_base_url
-    description: The CRM's root URL
-    default: https://crm.example.com
-request:
-  url: "{{variables.crm_base_url}}/api/v2"
-  headers:
-    Authorization: "Bearer {{secrets.crm_api_token}}"
-response:
-  error_message: error.message
-  cache: { ttl_seconds: 300 } # its reads may keep a result; leave it out for a service that only writes
-serdes/meta:
-  - model: HttpService
-```
+### Change a service
 
-- `entity_id` comes from `mb nano-id`; `name` is unique on the instance, ignoring case.
-- `secrets` lists each secret the service and its actions use: `name`, a `description` saying where the user gets it, and `allowed_hosts`, the origins (`scheme://host[:port]`) it may be sent to, that of `request.url`. `variables` gives each variable a `description` and maybe a `default`. The lists only add details.
-- `request.url` is the root each action's `path` follows: scheme and host literal or from `{{variables.*}}`, no query or fragment. `headers` holds what every call sends; `timeout_ms` applies to actions that don't set their own (_The action_). No `{{params.*}}`: parameters belong to actions.
-- `sign_identity: true` sends `X-Metabase-Identity` with every call of its actions, which can't turn it off or on: a JWT about the viewer signed with the instance's JWT SSO secret (JWT SSO must be on). The service verifies it with that secret and checks its `aud`, `htm` and `htu` claims against the request. Any holder of the secret can sign in to Metabase as anyone: send it only to a service that already holds it.
-- `response` holds the defaults of its actions (_The response_). `cache: {ttl_seconds}` (1 to 3600) lets them keep a result: without it, none can. A service that caches can't use `{{request.id}}`.
-- One service per backend and credential: a second Linear workspace is a second service. A change reaches its actions at the next import.
+A service change is its own commit, imported before the actions and apps that need it, and never breaks its actions:
+
+- List them first: `grep -rl <service entity_id> collections/data_actions --include='*.yaml'`.
+- `mb http-service generate services/<name>.yaml` refuses a change that breaks an action of the service on the instance, naming each (a cache turned on while a write uses it). No check sees another host, API version or auth scheme, other response handling or a lower timeout: test each action after the import (`mb http-action test <entity_id>`).
+- A breaking change is a new service: one commit adds it; the next moves the actions and their apps to it and deletes the old service's file.
+- After the import, set its new values with the user (step 5 of _Write, generate, commit_).
 
 ## The action
 
-```yaml
-name: liveProjectLinks
-description: A page of planned and started Linear projects with their external links
-entity_id: Tg7pW2nKx9LcQ4vRb1ZsM
-type: http_action
-http_action:
-  service: 912P1K0v8o8pu4tx42FtX # Linear
-  parameters:
-    - { slug: first, type: integer, default: 50, min: 1, max: 50 }
-    - { slug: after, type: string }
-  request:
-    method: POST
-    body:
-      type: graphql
-      query: |
-        query LiveProjectLinks($first: Int!, $after: String) {
+```ts
+import { linear } from "../../../services/metabase.services";
+
+export const liveProjectLinks = {
+  entity_id: "Tg7pW2nKx9LcQ4vRb1ZsM",
+  name: "liveProjectLinks",
+  description: "A page of planned and started Linear projects with their external links",
+  type: "http_action",
+  http_action: {
+    service: linear.entityId,
+    parameters: [
+      { slug: "first", type: "integer", default: 50, min: 1, max: 50 },
+      { slug: "after", type: "string" },
+    ],
+    request: {
+      method: "POST",
+      body: {
+        type: "graphql",
+        query: `query LiveProjectLinks($first: Int!, $after: String) {
           projects(first: $first, after: $after, filter: { status: { type: { in: ["planned", "started"] } } }) {
             pageInfo { hasNextPage endCursor }
             nodes { id externalLinks(first: 50) { nodes { label url } } }
           }
-        }
-      variables:
-        first: "{{params.first}}"
-        after: "{{params.after}}" # left out when the app sends none
-  response:
-    result:
-      nodes: { path: data.projects.nodes, type: json }
-      has_next_page: { path: data.projects.pageInfo.hasNextPage, type: boolean }
-      end_cursor: { path: data.projects.pageInfo.endCursor, type: string }
-serdes/meta:
-  - model: Action
+        }`,
+        // `after` is left out when the app sends none
+        variables: { first: "{{params.first}}", after: "{{params.after}}" },
+      },
+    },
+    response: {
+      result: {
+        nodes: { path: "data.projects.nodes", type: "json" },
+        has_next_page: { path: "data.projects.pageInfo.hasNextPage", type: "boolean" },
+        end_cursor: { path: "data.projects.pageInfo.endCursor", type: "string" },
+      },
+    },
+  },
+} as const;
 ```
 
-**`parameters`**, a list. Each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601), `enum` with `values`, or `list` with `items: {type, <that type's limits>}`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings (65536 characters without it). A list's items take any type but `boolean` and `list`; `min_items` and `max_items` bound its length, at most 100 without `max_items`. A list sends an array as a whole JSON value (a `json` body value or a `graphql` variable, e.g. `variables: { ids: "{{params.ids}}" }` with `$ids: [String!]` for an `in:` filter), and repeats the key as a whole query or form value. Metabase checks every value before the call, so put the service's limits here.
+**`parameters`**: each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601), `enum` with `values`, or `list` with `items: {type, <that type's limits>}`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings (65536 characters without it). A list's items take any type but `boolean` and `list`; `min_items` and `max_items` bound its length, at most 100 without `max_items`. A list is one JSON array in a `json` body or a `graphql` variable (`variables: { ids: "{{params.ids}}" }` with `$ids: [String!]` for an `in:` filter), and repeats its key as a whole query or form value. Metabase checks every value before the call, so put the service's limits here.
 
 **`request`:**
 
@@ -155,7 +143,7 @@ serdes/meta:
 - `path`: what follows the service's URL, empty or a single `/` and more, with no `?` or `#`: `/deals/{{params.deal_id}}`. A value in the path can't be empty.
 - `headers`: a map of name to value (placeholders allowed), added to the service's; one with the name of a service header, ignoring case, replaces it. Names that differ only in case are refused.
 - `query`: a map of name to value (placeholders allowed). A missing optional value drops its name.
-- `body`: `{ type: json, content: <any JSON> }`, `{ type: form, content: { <name>: <text> } }`, `{ type: text, content: <text> }`, `{ type: graphql, query, variables }` (_GraphQL_), or `{ type: none }`, the default. A GET has no body. `Content-Type` follows the type unless a header sets it.
+- `body`: `{ type: "json", content: <any JSON> }`, `{ type: "form", content: { <name>: <text> } }`, `{ type: "text", content: <text> }`, `{ type: "graphql", query, variables }` (_GraphQL_), or `{ type: "none" }`, the default. A GET has no body. `Content-Type` follows the type unless a header sets it.
 - `timeout_ms` (1 to 30000) replaces the service's.
 
 ### Placeholders
@@ -173,19 +161,21 @@ Rules:
 - Values in the URL and `query` are URL-encoded, except variables and secrets before the URL's first `?`, which go in as they are, for a base URL or a secret path.
 - In a `json` body or GraphQL `variables`, a string that is one placeholder alone (`"{{params.count}}"`) keeps the value's type, and a missing optional value drops its key. In longer text, a list such as `user.groups` is joined with commas.
 - A value is never read for placeholders: a viewer who sends `{{secrets.x}}` sends that text.
-- **Literal braces.** `\{{` is the text `{{`, and `\[[` is `[[`; `\\{{params.n}}` is a backslash, then the value. A lone `}}` or `]]` is text already; a lone `{{` or `[[` is refused. In YAML, plain, single-quoted and block (`|`) strings keep the backslash (`text: 'Use \{{name}} as is'`); a double-quoted one needs `"\\{{"`.
+- **Literal braces.** `\{{` is the text `{{`, and `\[[` is `[[`; `\\{{params.n}}` is a backslash, then the value. A lone `}}` or `]]` is text already; a lone `{{` or `[[` is refused. A TypeScript string writes each backslash twice: `text: "Use \\{{name}} as is"`.
 
 ### The response
 
-```yaml
-response:
-  success_status: [200, 201] # default: any 2xx
-  error_message: error.message # the message's path in an error body
-  failure_when: [{ path: ok, equals: false }]
-  result:
-    id: string # the top-level field `id`
-    stage: { path: deal.stage.name, type: string }
-  cache: { ttl_seconds: 60 }
+```ts
+response: {
+  success_status: [200, 201], // default: any 2xx
+  error_message: "error.message", // the message's path in an error body
+  failure_when: [{ path: "ok", equals: false }],
+  result: {
+    id: "string", // the top-level field `id`
+    stage: { path: "deal.stage.name", type: "string" },
+  },
+  cache: { ttl_seconds: 60 },
+},
 ```
 
 - Each key the action sets replaces its service's, but `cache` (below).
@@ -199,50 +189,44 @@ response:
 
 ### GraphQL
 
-- `body: { type: graphql, query, variables }` sends `{"query": ..., "variables": ...}` as JSON.
-- `query` is sent as written: nothing in it is a placeholder or needs a backslash, and a `{{params.x}}` in it is refused. Values go in as GraphQL variables (`$first`), filled from the body's `variables` as a `json` body is.
+- `body: { type: "graphql", query, variables }` sends `{"query": ..., "variables": ...}` as JSON.
+- `query` is sent as written, a template literal for one over several lines: nothing in it is a placeholder or needs a backslash, and a `{{params.x}}` in it is refused. Values go in as GraphQL variables (`$first`), filled from the body's `variables` as a `json` body is.
 - An optional parameter with no value drops its variable, and GraphQL then leaves out the argument or input field that reads it: `filter: { project: { id: { eq: $projectId } } }` filters nothing without a `project_id`.
-- By default a response with `errors` fails, partial `data` included, with `errors[0].message` as the message. To take partial data, set `failure_when: [{ path: data.projects, absent: true }]` (the query's root field) and add `errors: { path: errors, type: json }` to `result`. An action's own `failure_when`, or its service's, replaces the default, so list `{ path: errors }` in it beside other conditions.
+- By default a response with `errors` fails, partial `data` included, with `errors[0].message` as the message. To take partial data, set `failure_when: [{ path: "data.projects", absent: true }]` (the query's root field) and add `errors: { path: "errors", type: "json" }` to `result`. An action's own `failure_when`, or its service's, replaces the default, so list `{ path: "errors" }` in it beside other conditions.
 
 **Check a query** without a key (optional), and size its pages for its cost, as `references/paged-reads.md` says (_Check a query_, _Cost_).
 
-## What an import refuses
+## What generate refuses
 
-A file that breaks a rule fails its import, named: `The HTTP action "<name>" is invalid: <path>: <message>; ...` (`The HTTP service "<name>" ...` for a service). `mb http-action generate`, and `mb http-action test --file` without the name rules, answer an action's with the same messages before an import, and also refuse a missing service, which an import keeps as broken; `generate` refuses a key an import would drop. Every message you can meet: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
+`mb http-action generate` refuses a definition that breaks a rule, keeping its files, with the message its import would give: `The HTTP action "<name>" is invalid: <path>: <message>; ...` (`The HTTP service "<name>" ...` from `mb http-service generate`). It also refuses a key an import would drop and a missing service, as `mb http-action test --file` does. Every message: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
 
 ## Paged reads
 
 Before writing an action that reads page by page, read `references/paged-reads.md`: a full load must fit the per-user and the service's limits.
 
-## Write, import, hand over
+## Write, generate, commit
 
-1. Look under `collections/data_actions/` for an action that already makes the call: `grep -rl "type: http_action" collections/data_actions`. Pick its service: a built-in, a file under `services/`, or a new one (_Services_).
-2. Ask how to group the actions (_Who can run it_). Mint the IDs with `mb nano-id` (_The file_). For a new folder or a new service, write its file and import it alone first (steps 6 and 7); then set a new service's values (step 4).
-3. Write the action, and run `mb http-action generate` on the action's file until it passes. It ends by saying whether the action could run on the instance: a secret or variable it says isn't set, such as a new one the action uses, goes to step 4.
-4. **Set the values with the user** before the import: ask how they want to enter each secret and variable that isn't set, then check that every one is set before going on, as `references/values.md` says (_Enter a value_, _Check before going on_). Each other instance the app runs on gets its values the same way, after its import.
-5. Optionally, check a GraphQL query without a key (_GraphQL_), or run the file before an import with `mb http-action test --file collections/data_actions/<folder>/<name>.yaml --params '<json>' --profile <name>`: it calls the service with the values of step 4, and a write writes (step 9).
-6. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
-7. Commit the files to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import with its message: fix it, commit, push, import again. Then `is-dirty` reports nothing; if it lists files you wrote, such as a service's, Metabase writes them otherwise: export them and pull, or the next import refuses.
-8. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` shows the definition and its `status`: `ok`, `needs-setup` with the names not set yet, or `broken`.
-9. Test it with an admin's profile: `mb http-action test <entity_id> --params '<json>' --profile <name>`, or the user runs its Test tab. An app gets only the error's code and one message (`errors[0].message` for GraphQL); a test shows the whole failure, secrets masked: the request sent, the response's status and headers (Linear's `X-Complexity`) and what the app gets; `--json` adds the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call. A test always calls the service, cache or not: test a write only when the user agrees, with values they chose.
-10. Have the user grant read on each new folder (_Who can run it_).
-11. For each app that calls it, add its `entity_id` to `allowed_http_actions` in `data_apps/<slug>/data_app.yaml`, one per line, sorted in byte order (as `LC_ALL=C sort` sorts), then commit, push and import:
-
-    ```yaml
-    allowed_http_actions:
-      - 9aKt2LqWm4XzRb7NcV0pE
-      - Tg7pW2nKx9LcQ4vRb1ZsM
-    ```
+1. Look in the folders' `metabase.http-actions.ts` files for an action that already makes the call. Pick its service: a built-in, a file under `services/`, or a new one, imported first on its own (_Change a service_). Run `mb http-service generate-schema` when `services/metabase.services.ts` lacks it.
+2. Ask how to group the actions (_Who can run it_). Mint the IDs with `mb nano-id`, and write a new folder's file (_The definition_).
+3. Write each new or changed action in its folder's `metabase.http-actions.ts`. An app runs the ones its `src/metabase.http-actions.ts` imports, which `mb data-app generate-actions <slug>` lists in its `data_app.yaml` (the app's code: use skill discovery).
+4. Run `mb http-action generate` until it exits 0: it names each definition Metabase refuses. It ends each file it writes with whether the action could run on the instance: a secret or variable it says isn't set goes to step 5.
+5. **Set the values with the user** before the commit: ask how they want to enter each secret and variable that isn't set, then check that every one is set before going on, as `references/values.md` says (_Enter a value_, _Check before going on_). Each other instance the app runs on gets its values the same way, after its import.
+6. Optionally, check a GraphQL query without a key (_GraphQL_), or run a generated file before an import with `mb http-action test --file collections/data_actions/<folder>/<name>.yaml --params '<json>' --profile <name>`: it calls the service with the values of step 5, and a write writes (step 10).
+7. Build and test the apps that run the actions (use skill discovery).
+8. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
+9. Commit the definitions, the files `generate` wrote and removed, and the apps together to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import: fix it, commit, push, import again. Then `is-dirty` reports nothing; if it lists files you wrote, Metabase writes them otherwise: export them and pull, or the next import refuses.
+10. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` its definition and `status`: `ok`, `needs-setup` with the names not set, or `broken`. Test it with an admin's profile, `mb http-action test <entity_id> --params '<json>' --profile <name>`, or in its Test tab. An app gets only the error's code and one message; a test shows the whole failure, secrets masked: the request, the response's status and headers (Linear's `X-Complexity`) and what the app gets, and `--json` the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call. A test always calls the service: test a write only when the user agrees, with values they chose.
+11. Have the user grant read on each new folder whose viewers need it (_Who can run it_).
 
 ## Who can run it
 
-An app runs an action for a viewer only when it lists the action and one of the viewer's groups can read the action's folder, or the Data actions root for an action there. So before writing any action, ask the user how to group the actions, once for all of them, naming each and what it reads or changes. Offer **Each action in a folder of its own**, named after it, so each one's access is its own, or a rule of their own, such as the root for actions every viewer may run (it often grants All Users), a folder per audience (Sales, Support), or an existing folder (its file gives its `entity_id`). Ask about any action their rule leaves unclear. Never choose the grouping yourself: whoever reads a folder runs every action in it.
+An app runs an action for a viewer only when it lists the action and one of the viewer's groups can read the action's folder (the Data actions root for an action there). So before writing any action, ask the user how to group the actions, once for all, naming each and what it reads or changes. Offer **Each action in a folder of its own**, named after it, so each one's access is its own, or a rule of their own, such as the root for actions every viewer may run (it often grants All Users), a folder per audience (Sales, Support), or an existing folder (its file gives its `entity_id`). Ask about any action their rule leaves unclear. Never choose the grouping yourself: whoever reads a folder runs every action in it.
 
-Grants aren't in git. Once the actions are imported, tell the user which groups to give read on each new folder (Data Studio > Data actions, the folder's menu, Change permissions) on every instance the app runs on, such as dev and production. Until then a new folder has the root's access; an action at the root or in an existing folder runs at once for whoever reads it. Other viewers still open the app; its Permissions tab names the groups that can't run what it lists.
+An imported folder starts with its parent's grants (the Data actions root's at the top), so put the actions in a folder whose readers, or whose parent's readers, include the app's viewers. Grants aren't in git: after the import, tell the user which groups to give read on a new folder whose parent's readers aren't the right ones (Data Studio > Data actions, the folder's menu, Change permissions) on every instance the app runs on, such as dev and production. Other viewers still open the app; its Permissions tab names the groups that can't run what it lists.
 
 ## Change or remove
 
-- Edit the file, rerun `mb http-action generate`, and import; keep its `entity_id`. A new `name` renames the action's key in each app's generated schema, and new parameters or result fields change what apps send and read: tell whoever builds the apps. Each app sees the change only after an import of its own (use skill discovery).
-- To delete an action, delete its file, and its folder's file and directory if they hold nothing else, then import. The apps that list it keep opening, and no viewer can run it there: leave their `allowed_http_actions` as they are, but name them to the user (`grep -l <entity_id> data_apps/*/data_app.yaml`).
+- Edit the definition, keeping its `entity_id`, run `mb http-action generate`, and commit it with its file and the apps that run it, whose code typechecks against it: fix and rebuild each (use skill discovery).
+- To delete an action, delete its definition and run `mb http-action generate`, which removes its file; the import deletes the action. Delete an emptied folder's `metabase.http-actions.ts`, file and directory. An app that imports it fails its typecheck: drop it there and run `mb data-app generate-actions <slug>`. The apps that list it keep opening, and no viewer can run it there: name them to the user (`grep -l <entity_id> data_apps/*/data_app.yaml`).
 - To change a value (`set-value --overwrite`, `rename-value`, `unset-value`, `delete-value`) or delete a service, follow `references/values.md` (_Change a value_).
-- Never write a secret, token or password in a file: name it in the service and set its value with the user (step 4).
+- Never write a secret, token or password in a file: name it in the service and set its value with the user (step 5).

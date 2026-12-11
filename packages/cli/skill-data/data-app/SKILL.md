@@ -146,6 +146,12 @@ Build the bundle last, test it in the dev preview, then push it with the source 
 5. Commit `data_apps/<slug>/` — the source, `package.json`, `package-lock.json`, `data_app.yaml` and `dist/index.js` — and `collections/data_apps/` together, and push.
 6. `mb git-sync import --profile <name>`, whatever a cached `has-remote-changes` says. The bundle, questions and actions are live at once.
 
+<!-- requires: dataAppHttpActions -->
+
+An app that runs HTTP actions releases the ones it imports in `src/metabase.http-actions.ts` in the same commit. Run `mb http-action generate` from the repository's root before step 2: it writes the YAML file of each definition under `collections/data_actions/`, and step 2's `generate-actions` lists the app's HTTP actions in `data_app.yaml`. It also says whether each action could run on the instance: go on only once it exits 0, every secret and variable they use set. A service they need comes first, in an import of its own. Then commit `collections/data_actions/` with the app in step 5.
+
+<!-- /requires -->
+
 A production build runs the question or action each `entityId` names, so a bundle pushed without its collection's files fails where they're missing.
 
 The first import creates the app on, open to admins until a group is assigned; later imports keep its on/off state. `mb data-app set-enabled <slug> false` turns it off, which only the user decides. An app turned off opens only in Data Studio → Data apps → the app → Overview; `/apps/<slug>` says "not found", for admins too. Give the user `<metabase-url>/apps/<slug>`.

@@ -3,7 +3,6 @@
 Each message follows `The HTTP action "<name>" is invalid: <path>: ` (`The HTTP action is invalid: <path>: ` in a draft test, `mb http-action test --file`), or `The HTTP service "<name>" is invalid: <path>: ` for a service. They are in the Metabase source, under `enterprise/backend/src/metabase_enterprise/`: `http_actions/definition.clj`, `resolve.clj` and `parameter.clj`, and `http_request/render.clj` and `service.clj`; each map's fields, in `http_actions/schema.clj` and `http_request/schema.clj`. The ones you can meet:
 
 - `must start with a letter and hold only letters, digits and underscores` (a name or slug)
-- `An HTTP action named <name> already exists.` (on its own, without the prefix)
 - `These placeholders aren't declared in parameters: {{params.<slug>}}.`; `Unknown placeholder {{user.name}}.`
 - `min_items can't be more than max_items.` (or `than 100 without max_items`); `Each parameter needs its own slug: <slug>.`; `A hidden parameter needs a default.`
 - `must be empty or start with a single /, and hold no ? or #` (the `path`); `A path segment of the URL can't be . or ..`
@@ -14,5 +13,5 @@ Each message follows `The HTTP action "<name>" is invalid: <path>: ` (`The HTTP 
 - `ttl_seconds can only lower the service's 300.`; `The service doesn't cache its result, so its actions can't.`
 - `An HTTP action computes its parameters from its definition.` (top-level `parameters`); `An HTTP action has no model.`; `An HTTP action can't be made public.`
 - `mb http-action generate` and a draft test only: `The service of this HTTP action is missing.` (`http_action.service`), which an import takes, keeping the action broken until the service comes.
-- `mb http-action generate` only: `An HTTP action file has no <key>.` (a key an import would drop), `An HTTP action file needs an entity_id.`, `Collection "<entity_id>" isn't on this instance yet. Import the repository with it first: the file's path depends on it.`
+- `mb http-action generate` only: `An HTTP action definition has no <key>.` (a key an import would drop) and `An HTTP action definition needs an entity_id.`
 - A service: `A service can't use {{params.*}}: only its actions can.`; `The scheme and host of the URL must be literal or come from variables.`; `The URL must be an http or https URL with a host.`; `The URL of a service has no query or fragment: its actions add them.`; `Each name is listed once, ignoring case: <name>.` (`secrets` or `variables`); `must be an origin, scheme://host[:port], with scheme http or https and no path` (an `allowed_hosts` entry); `A service named <name> already exists.` and `The built-in service "<name>" can't be changed.` (a file with a built-in's entity ID), each on its own.
