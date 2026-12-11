@@ -2,8 +2,9 @@
 
 Notable changes to `@metabase/client`.
 
-## Unreleased
+## 0.14.0
 
+- `PollOptions.onPoll` is shown every poll of a wait, the last one included, as a `PollProgress`: the polled `value` and the `elapsedMs` since the wait started. What it throws ends the wait with that error. `PollOptions` and `PollSchedule` take the polled type as a parameter, `unknown` when it is left out. `gitSync.import`, `gitSync.export`, `gitSync.stash` and `gitSync.waitForTask` show it the current `SyncTask` or `null`, `transform.run` the `TransformRun`, and not the `Transform` its `syncTarget` wait polls after the run, and `database.syncSchema` the `Database`. `checkSchedule` and `startDeadline` take the schedule of any `PollOptions`.
 - `openDownload(url, { signal })`, on the barrel, opens a GET of a file served outside any Metabase API, such as a release jar, and answers its body as a stream. A server that does not answer is a `NetworkError`; one that answers other than 2xx is an `HttpError` worded as a download's answer.
 - `database.create` adds a database connection from `DatabaseCreateInput` (`{name, engine, details}`), on the barrel. The server tests the connection before it saves one.
 - `SessionSettings` carries `analytics-uuid`, the instance's id, which an anonymous caller can read before setup and the API cannot change.

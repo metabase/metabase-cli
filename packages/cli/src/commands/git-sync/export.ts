@@ -4,6 +4,7 @@ import type { SyncExportParams } from "@metabase/client/resources/git-sync";
 import { featureAvailability, type FeatureName } from "@metabase/client/version/features";
 
 import { warn } from "../../output/notice";
+import { withProgress } from "../../output/progress";
 import { renderSummary } from "../../output/render";
 import { syncExportView } from "../../output/views/git-sync";
 import type { CommonContext } from "../context";
@@ -89,9 +90,6 @@ export default defineMetabaseCommand({
     if (args.merge) {
       params.merge = true;
     }
-    if (wait.enabled) {
-      params.wait = taskPollOptions(wait.schedule);
-    }
 
     const mb = await getClient();
     // A guarded server answers an export to a branch missing from the remote with a 409 about the
@@ -102,7 +100,11 @@ export default defineMetabaseCommand({
         throw missingBranchError(branch);
       }
     }
-    const result = await mb.gitSync.export(params);
+    const result = wait.enabled
+      ? await withProgress(ctx.format, "Exporting to git", (report) =>
+          mb.gitSync.export({ ...params, wait: taskPollOptions(wait.schedule, report) }),
+        )
+      : await mb.gitSync.export(params);
 
     const target = result.branch === null ? "" : ` Branch: ${result.branch}.`;
     if (!wait.enabled) {

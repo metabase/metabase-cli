@@ -1,7 +1,9 @@
 import { maskUrlUserinfo } from "../core/userinfo";
+import { clearProgressLine } from "./progress";
 import { escapeRunnerCommands } from "./table";
 
 export function warn(message: string): void {
+  clearProgressLine();
   process.stderr.write(escapeRunnerCommands(maskUrlUserinfo(message)) + "\n");
 }
 

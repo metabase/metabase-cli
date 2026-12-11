@@ -1,5 +1,6 @@
 import { DEFAULT_INTERVAL_MS, DEFAULT_TIMEOUT_MS } from "@metabase/client/poll";
 
+import { withProgress } from "../../output/progress";
 import { renderSummary } from "../../output/render";
 import { syncTaskView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -45,7 +46,9 @@ export default defineMetabaseCommand({
   async run({ args, ctx, getClient }) {
     const schedule = parseWaitSchedule(args);
     const mb = await getClient();
-    const final = await mb.gitSync.waitForTask(taskPollOptions(schedule));
+    const final = await withProgress(ctx.format, "Waiting for the git-sync task", (report) =>
+      mb.gitSync.waitForTask(taskPollOptions(schedule, report)),
+    );
 
     if (final === null) {
       const idle: SyncTaskIdle = { status: "idle" };

@@ -50,7 +50,7 @@ run `mb <command> --help`.
 
 Every `list` and `get` verb takes the same output flags (`--json`, `--format`, `--full`, `--fields` and `--max-bytes`), and every `list` verb also takes a window (`--limit` and `--offset`). `mb <command> --help` explains them, and the per-command flag tables below list only what is specific to that command.
 
-[Read and page through output](packages/cli/guides/output.md) explains how to choose the format and the fields, cap the output, and read a list one window at a time.
+[Read and page through output](packages/cli/guides/output.md) explains how to choose the format and the fields, cap the output, read a list one window at a time, and tell a slow command from a hung one.
 
 ## Authentication
 

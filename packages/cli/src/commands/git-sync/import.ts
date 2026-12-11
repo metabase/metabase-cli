@@ -2,6 +2,7 @@ import { SyncImportResult } from "@metabase/client/domain/git-sync";
 import { ConfigError } from "@metabase/client/errors";
 import type { SyncImportParams } from "@metabase/client/resources/git-sync";
 
+import { withProgress } from "../../output/progress";
 import { renderSummary } from "../../output/render";
 import { syncImportView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -73,12 +74,13 @@ export default defineMetabaseCommand({
     if (args.merge) {
       params.merge = true;
     }
-    if (wait.enabled) {
-      params.wait = taskPollOptions(wait.schedule);
-    }
 
     const mb = await getClient();
-    const result = await mb.gitSync.import(params);
+    const result = wait.enabled
+      ? await withProgress(ctx.format, "Importing from git", (report) =>
+          mb.gitSync.import({ ...params, wait: taskPollOptions(wait.schedule, report) }),
+        )
+      : await mb.gitSync.import(params);
 
     if (!wait.enabled || result.task_id === null) {
       const text =

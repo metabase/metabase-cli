@@ -1,7 +1,8 @@
 import { LintReport } from "@metabase/client/domain/lint";
 
 import { pluralize } from "../output/pluralize";
-import { lintReportLines } from "../output/lint";
+import { LINT_REPORT_PROGRESS, lintReportLines } from "../output/lint";
+import { withProgress } from "../output/progress";
 import { renderVerdict, type VerdictFailure } from "../output/render";
 import { lintReportView } from "../output/views/lint";
 import { interruptSignal } from "../runtime/interrupt";
@@ -25,7 +26,9 @@ export default defineMetabaseCommand({
   examples: ["mb lint", "mb lint --json", "mb lint --json --fields status,summary"],
   async run({ ctx, getClient }) {
     const client = await getClient();
-    const report = await client.lint.report({ signal: interruptSignal });
+    const report = await withProgress(ctx.format, LINT_REPORT_PROGRESS, () =>
+      client.lint.report({ signal: interruptSignal }),
+    );
     const text = () => lintReportLines(report).join("\n");
     const failed = `lint failed: ${pluralize(report.summary.errors, "error", "errors")}`;
     const failure: VerdictFailure = (oversize) =>

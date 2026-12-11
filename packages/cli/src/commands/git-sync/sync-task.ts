@@ -4,6 +4,7 @@ import { isSyncTaskFailed, SyncTask } from "@metabase/client/domain/git-sync";
 import { FailedResultError } from "@metabase/client/errors";
 import type { PollOptions } from "@metabase/client/poll";
 
+import type { ProgressReport } from "../../output/progress";
 import type { ResourceView } from "../../output/view";
 import type { WaitSchedule } from "../wait-flags";
 
@@ -18,14 +19,29 @@ export const syncTaskIdleView: ResourceView<SyncTaskIdle> = {
   tableColumns: [{ key: "status", label: "Status" }],
 };
 
-// A sync of a large instance runs for minutes and reports the same status for most of them, so the
-// wait backs off rather than spending a request per interval on an answer that will not have moved.
 // What the help of each command that waits for its task says of its exit.
 export const WAITS_FOR_TASK =
   "The command waits for its task and exits as `mb git-sync wait` does; --no-wait returns once the task starts.";
 
-export function taskPollOptions(schedule: WaitSchedule): PollOptions {
-  return { ...schedule, backoff: "exponential" };
+// A sync of a large instance runs for minutes and reports the same status for most of them, so the
+// wait backs off rather than spending a request per interval on an answer that will not have moved.
+export function taskPollOptions(
+  schedule: WaitSchedule,
+  report: ProgressReport,
+): PollOptions<SyncTask | null> {
+  return {
+    ...schedule,
+    backoff: "exponential",
+    onPoll: ({ value }) => report(value === null ? null : taskState(value)),
+  };
+}
+
+function taskState(task: SyncTask): string {
+  return taskPercent(task) ?? task.status;
+}
+
+function taskPercent(task: SyncTask): string | null {
+  return task.progress === null ? null : `${Math.round(task.progress * 100)}%`;
 }
 
 // Some servers record the remote commit a conflicted task saw as the last sync, and no feature rule
@@ -79,8 +95,8 @@ export function formatSyncTask(task: SyncTask): string {
   const detail = taskDetail(task);
   switch (task.status) {
     case "running": {
-      const percent = task.progress === null ? "" : ` (${Math.round(task.progress * 100)}%)`;
-      return `${label} is running${percent}.`;
+      const percent = taskPercent(task);
+      return percent === null ? `${label} is running.` : `${label} is running (${percent}).`;
     }
     case "successful": {
       return `${label} succeeded.`;

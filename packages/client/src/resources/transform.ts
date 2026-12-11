@@ -25,7 +25,13 @@ import { TimeoutError } from "../errors";
 import type { RequestOptions, Transport, TransportRequestOptions } from "../http/transport";
 import type { ListResult } from "../list";
 import { type Page, type PaginateOptions, paginatePages } from "../paginate";
-import { type Deadline, type PollOptions, pollWithin, startDeadline } from "../poll";
+import {
+  type Deadline,
+  type PollOptions,
+  type PollSchedule,
+  pollWithin,
+  startDeadline,
+} from "../poll";
 import { combineAborts } from "../signal";
 import type { Features } from "../version/features";
 import { explainer } from "../version/refusal";
@@ -44,8 +50,11 @@ const TransformRunKickoff = z.object({
 });
 
 export interface TransformRunParams {
-  /** Poll the run to a terminal status. Without it the call returns once the run is queued. */
-  wait?: PollOptions | undefined;
+  /**
+   * Poll the run to a terminal status. Without it the call returns once the run is queued. Its
+   * `onPoll` is shown the run, and not the transform the `syncTarget` wait polls after it.
+   */
+  wait?: PollOptions<TransformRun> | undefined;
   /**
    * After a successful run, additionally poll until the run's output table is registered and
    * report its id. Implies waiting for the run itself.
@@ -307,7 +316,10 @@ export function transformResource(transport: Transport) {
     }
 
     const failed = isTransformRunFailed(final.status);
-    const targetTableId = failed ? null : await awaitTargetTableId(id, deadline, schedule, options);
+    const { onPoll: _runObserver, ...tableWait } = schedule;
+    const targetTableId = failed
+      ? null
+      : await awaitTargetTableId(id, deadline, tableWait, options);
     return { message: kickoff.message, run_id: runId, final, target_table_id: targetTableId };
   }
 
@@ -318,7 +330,7 @@ export function transformResource(transport: Transport) {
   async function awaitTargetTableId(
     id: number,
     deadline: Deadline | null,
-    wait: PollOptions,
+    wait: PollSchedule<Transform>,
     options: RequestOptions,
   ): Promise<number | null> {
     try {
@@ -339,7 +351,10 @@ export function transformResource(transport: Transport) {
 
   // A wait run for a call ends with its own signal, the call's or the client's, whichever aborts
   // first, and each read in it carries the call's options under that signal.
-  function callWait(wait: PollOptions, options: RequestOptions): PollOptions {
+  function callWait(
+    wait: PollOptions<TransformRun>,
+    options: RequestOptions,
+  ): PollOptions<TransformRun> {
     return { ...wait, signal: combineAborts(wait.signal, options.signal, transport.signal) };
   }
 

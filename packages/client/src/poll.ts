@@ -1,3 +1,4 @@
+import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { ConfigError, TimeoutError } from "./errors";
@@ -6,7 +7,13 @@ import { combineAborts, throwIfAborted } from "./signal";
 
 export type Backoff = "fixed" | "exponential";
 
-export interface PollOptions {
+// What one poll of a wait read, and how long the wait has run.
+export interface PollProgress<T> {
+  value: T;
+  elapsedMs: number;
+}
+
+export interface PollOptions<T = unknown> {
   intervalMs?: number;
   maxIntervalMs?: number;
   // How long the whole wait may run, `DEFAULT_TIMEOUT_MS` when left out; `null` waits for as long
@@ -14,10 +21,13 @@ export interface PollOptions {
   timeoutMs?: number | null;
   backoff?: Backoff;
   signal?: AbortSignal;
+  // Shown the value of every poll, the last one included, with the time since the wait started.
+  // What it throws ends the wait with that error.
+  onPoll?: (progress: PollProgress<T>) => void;
 }
 
 // A wait run under a deadline started before it, which sets how long it may run.
-export type PollSchedule = Omit<PollOptions, "timeoutMs">;
+export type PollSchedule<T = unknown> = Omit<PollOptions<T>, "timeoutMs">;
 
 export const DEFAULT_INTERVAL_MS = 2_000;
 export const DEFAULT_MAX_INTERVAL_MS = 30_000;
@@ -34,9 +44,11 @@ export interface Deadline {
 const SCHEDULE_DELAYS = ["timeoutMs", "intervalMs", "maxIntervalMs"] as const;
 type ScheduleDelay = (typeof SCHEDULE_DELAYS)[number];
 
+type ScheduleDelays = Pick<PollOptions, ScheduleDelay>;
+
 // Refuses a schedule no timer can keep, naming the field, so a call that starts work and then
 // waits on it refuses before it starts anything. `undefined` is a call that runs no wait.
-export function checkSchedule(schedule: PollOptions | undefined): void {
+export function checkSchedule(schedule: ScheduleDelays | undefined): void {
   if (schedule === undefined) {
     return;
   }
@@ -47,7 +59,7 @@ export function checkSchedule(schedule: PollOptions | undefined): void {
 
 // The deadline the schedule's `timeoutMs` sets from now, or `null` for a wait without one. The
 // whole schedule is checked first, so no wait run under the deadline fails on it later.
-export function startDeadline(schedule: PollOptions): Deadline | null {
+export function startDeadline(schedule: ScheduleDelays): Deadline | null {
   checkSchedule(schedule);
   if (schedule.timeoutMs === null) {
     return null;
@@ -59,7 +71,7 @@ export function startDeadline(schedule: PollOptions): Deadline | null {
 export async function pollUntil<T>(
   fn: (signal: AbortSignal) => Promise<T>,
   done: (value: T) => boolean,
-  opts: PollOptions = {},
+  opts: PollOptions<T> = {},
 ): Promise<T> {
   return pollWithin(startDeadline(opts), fn, done, opts);
 }
@@ -69,9 +81,10 @@ export async function pollWithin<T>(
   deadline: Deadline | null,
   fn: (signal: AbortSignal) => Promise<T>,
   done: (value: T) => boolean,
-  opts: PollSchedule = {},
+  opts: PollSchedule<T> = {},
 ): Promise<T> {
   checkSchedule(opts);
+  const startedMs = performance.now();
   const maxIntervalMs = opts.maxIntervalMs ?? DEFAULT_MAX_INTERVAL_MS;
   const backoff = opts.backoff ?? "fixed";
 
@@ -97,6 +110,7 @@ export async function pollWithin<T>(
       throw error;
     }
     attempts += 1;
+    opts.onPoll?.({ value, elapsedMs: performance.now() - startedMs });
     if (done(value)) {
       return value;
     }
