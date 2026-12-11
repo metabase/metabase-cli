@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "skills",
-  description: "Read CLI-bundled skills",
+  description: "Read bundled skills; consult the matching one first",
   defaultCommand: "list",
   details:
     "Always consult the matching skill before acting on a task: the skills are the source of truth for every workflow.",
