@@ -38,7 +38,7 @@ export function renderRows(
 export function formatCell<T>(row: T, column: ColumnDef<T>): string {
   const value = column.value === undefined ? row[column.key] : column.value(row);
   if (column.format !== undefined) {
-    return column.format(value);
+    return printable(column.format(value));
   }
   return printable(formatScalar(value));
 }
@@ -56,10 +56,10 @@ const DEL_C1_AND_BIDI = "\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069";
 const CONTROL = new RegExp(`[${C0}${DEL_C1_AND_BIDI}]`, "g");
 const CONTROL_BEYOND_C0 = new RegExp(`[${DEL_C1_AND_BIDI}]`, "g");
 
-const LINE_START_COMMAND = /^([^\S\r\n\u2028\u2029]*)::/gm;
+const LINE_START_COMMAND = /^((?:[^\S\r\n\u2028\u2029]|\u0085)*)::/gm;
 
 // GitHub Actions runs a `##[command]` found anywhere in a log line, and a `::command` that only
-// whitespace precedes. The escapes are JSON's own, so a JSON line still parses to the text it held.
+// whitespace precedes, as .NET trims it, which counts NEXT LINE (U+0085) as whitespace too. The escapes are JSON's own, so a JSON line still parses to the text it held.
 export function escapeRunnerCommands(text: string): string {
   return text.replaceAll("##[", "##\\u005b").replace(LINE_START_COMMAND, "$1\\u003a:");
 }

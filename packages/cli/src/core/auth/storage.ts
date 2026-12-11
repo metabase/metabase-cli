@@ -9,6 +9,7 @@ import type { ServerInfo } from "@metabase/client/version/probe";
 
 import { ENV_DISABLE_KEYRING, readEnv } from "../env";
 import { configDir } from "../paths";
+import { maskUrlUserinfo } from "../userinfo";
 import {
   ProfileLastFailure,
   ProfileLastProbe,
@@ -513,10 +514,11 @@ export async function writeProbeFailure(
   input: ProbeFailureInput,
 ): Promise<ProfileLastFailure | null> {
   return exclusively(async () => {
+    // A reason quotes the failed request, whose URL can hold a password.
     const failure = ProfileLastFailure.parse({
       at: new Date().toISOString(),
       kind: input.kind,
-      reason: input.reason,
+      reason: maskUrlUserinfo(input.reason),
     });
     const file = await readProfilesFile();
     const existing = findRecord(file, name);

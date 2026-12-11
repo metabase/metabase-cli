@@ -4,7 +4,7 @@ import { SessionProperties } from "../domain/session-properties";
 import { JSON_CONTENT_TYPE, parseJsonResult } from "../json";
 import { ConfigError, errorMessage, TimeoutError } from "../errors";
 import { combineAborts, throwIfAborted } from "../signal";
-import { assertEndpointOrigin } from "../url";
+import { assertEndpointOrigin, requestBase } from "../url";
 import { PROBE_PATH, serverInfoFromProperties } from "../version/probe";
 import { createServerProfile } from "../version/profile";
 
@@ -223,7 +223,7 @@ async function fetchMetadata(
   userAgent: string,
   signal?: AbortSignal,
 ): Promise<OAuthServerMetadata | null> {
-  const url = `${baseUrl}${DISCOVERY_PATH}`;
+  const url = `${requestBase(baseUrl)}${DISCOVERY_PATH}`;
   const response = await oauthFetch({
     url,
     method: "GET",
@@ -270,7 +270,7 @@ async function grantsFullAccessScope(
     return true;
   }
   const request: OAuthRequest = {
-    url: `${baseUrl}${PROBE_PATH}`,
+    url: `${requestBase(baseUrl)}${PROBE_PATH}`,
     method: "GET",
     userAgent,
     headers: { accept: JSON_CONTENT_TYPE },

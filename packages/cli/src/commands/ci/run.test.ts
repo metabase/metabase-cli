@@ -346,7 +346,7 @@ const BROKEN_LINT_REPORT = {
   },
   results: [
     {
-      ruleId: "missing-column",
+      rule_id: "missing-column",
       entity_id: BROKEN_CARD_ID,
       message: 'Column TOTAL is not on transform "Alpha"',
       detail: "TOTAL",

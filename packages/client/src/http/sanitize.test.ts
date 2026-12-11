@@ -57,3 +57,27 @@ describe("redactBody", () => {
     expect(redactBody("real value here", ctx)).toBe("[REDACTED] value here");
   });
 });
+
+describe("redactBody, a secret echoed more than once", () => {
+  it("redacts the echo as written where an encoded echo overlaps it", () => {
+    expect(redactBody("1x%61xa", { knownSecrets: new Set(["1xa"]) })).toBe("1x%6[REDACTED]");
+  });
+});
+
+describe("redactBody, a secret holding the start of an escape", () => {
+  const backslashes = "\\".repeat(32);
+
+  it("answers at once for a secret of backslashes the body does not hold", () => {
+    const body = `x${"\\".repeat(63)}y`;
+
+    expect(redactBody(body, { knownSecrets: new Set([`${backslashes}z`]) })).toBe(body);
+  });
+
+  it("redacts a secret of backslashes that a JSON body escapes", () => {
+    expect(
+      redactBody(JSON.stringify({ message: backslashes }), {
+        knownSecrets: new Set([backslashes]),
+      }),
+    ).toBe('{"message":"[REDACTED]"}');
+  });
+});

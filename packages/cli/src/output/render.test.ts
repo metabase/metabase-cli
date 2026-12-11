@@ -240,6 +240,18 @@ describe("renderSummary", () => {
     });
     expect(parseJson(streams.stdout, CardProjected)).toEqual({ id: 1, archived: false });
   });
+
+  it("breaks a CI runner's command that server text in the summary carries, as key/value lines do", () => {
+    const item: Card = { id: 1, name: "Orders\n::error title=X::Y", archived: false };
+    const textOpts: RenderOptions = { ...baseOpts, format: "text" };
+    renderItem(item, cardView, textOpts);
+    expect(streams.stdout).toBe("ID    1\nName  Orders\\u000a::error title=X::Y\n");
+    streams.stdout = "";
+
+    renderSummary(item, cardView, `Archived card 1 "${item.name}".`, textOpts);
+
+    expect(streams.stdout).toBe('Archived card 1 "Orders\n\\u003a:error title=X::Y".\n');
+  });
 });
 
 describe("renderSaved", () => {
@@ -253,6 +265,17 @@ describe("renderSaved", () => {
       id: 1,
       truncated: { reason: "max_bytes", bytes: fullBytes, omitted: ["name", "archived"] },
     });
+  });
+
+  it("breaks a CI runner's command in the summary it prints for a saved write over the cap", () => {
+    renderSaved({ id: 1, name: "Sales", archived: false }, cardView, "::error title=X::Y", {
+      ...baseOpts,
+      format: "text",
+      full: true,
+      maxBytes: 20,
+    });
+
+    expect(streams.stdout).toBe("\\u003a:error title=X::Y\n");
   });
 
   it("prints the default fields of a saved write whose --fields names a path it lacks, and warns", () => {

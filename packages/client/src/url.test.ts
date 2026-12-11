@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import { assert, describe, expect, it } from "vitest";
 
 import { ConfigError } from "./errors";
-import { assertEndpointOrigin, displayUrl, isLoopbackHost, normalizeUrl } from "./url";
+import { assertEndpointOrigin, displayUrl, isLoopbackHost, normalizeUrl, requestBase } from "./url";
 
 describe("normalizeUrl", () => {
   it("strips a single trailing slash", () => {
@@ -341,5 +341,26 @@ describe("displayUrl property tests", () => {
         },
       ),
     );
+  });
+});
+
+describe("requestBase", () => {
+  it("leaves out the query and the fragment, and keeps the userinfo and the path", () => {
+    expect(requestBase("https://u:p@mb.example.com/metabase/?token=FAKEQTOKEN#frag")).toBe(
+      "https://u:p@mb.example.com/metabase",
+    );
+  });
+
+  it("refuses a URL it cannot parse without quoting it", () => {
+    const error = (() => {
+      try {
+        return requestBase("https://u:pa ss@[bad");
+      } catch (caught) {
+        return caught;
+      }
+    })();
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("the Metabase URL is not a valid URL");
   });
 });

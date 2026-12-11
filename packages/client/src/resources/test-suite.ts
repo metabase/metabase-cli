@@ -88,11 +88,11 @@ export function testSuiteResource(transport: Transport) {
   /**
    * Run the members of a test suite, in order, within the request, and record the run. Each member
    * reports its `status`: `passed` or `failed` with its `result`; `refused` with the `error` its run
-   * endpoint would have returned; `error` when loading the test's subject, checking the caller's
-   * permission, or the run failed otherwise; `forbidden` when the caller may not run it; `missing`
-   * when this instance has no such test, or the thing the test tests is gone. The suite's `status`
-   * is `timeout` when the server timed the run out while it ran, `passed` when every member passed,
-   * and `failed` otherwise.
+   * endpoint would have returned; `error` when loading the test's subject or checking the caller's
+   * permission failed, or the run failed for another reason; `forbidden` when the caller may not
+   * run it; `missing` when this instance has no such test, or the thing the test tests is gone. The
+   * suite's `status` is `timeout` when the server timed the run out while it ran, `passed` when
+   * every member passed, and `failed` otherwise.
    */
   async function run(id: number, options: RequestOptions = {}): Promise<TestSuiteRun> {
     return transport.requestParsed(TestSuiteRun, `${TEST_SUITE_PATH}/${id}/run`, {

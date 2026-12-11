@@ -12,7 +12,7 @@ import {
 import { JSON_CONTENT_TYPE, JsonText } from "../json";
 import { isThenable } from "../predicates";
 import { combineAborts, throwIfAborted, untilAborted } from "../signal";
-import { normalizeUrl } from "../url";
+import { normalizeUrl, requestBase } from "../url";
 import type { FeatureName } from "../version/features";
 import { CapabilityError } from "../version/capability-error";
 import {
@@ -322,7 +322,7 @@ export type DerivedClientOptions = Partial<
 >;
 
 export function createTransport(config: ClientCredentials, options: TransportOptions): Transport {
-  const baseUrl = normalizeUrl(config.url);
+  const baseUrl = requestBase(normalizeUrl(config.url));
   const basePath = pathOfBase(baseUrl);
   assertCredentialHeaderSafe(config.credential);
   const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);

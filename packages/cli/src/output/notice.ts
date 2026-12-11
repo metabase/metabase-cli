@@ -1,14 +1,5 @@
-import { maskUserinfo } from "../core/config";
+import { maskUrlUserinfo } from "../core/userinfo";
 import { escapeRunnerCommands } from "./table";
-
-// A URL quoted in a message runs from `//` to the next space or quote; the quote keeps a match inside
-// one JSON string.
-const QUOTED_URL = /\/\/[^\s"]*/g;
-
-// The message with the userinfo, a password, of every URL it quotes masked.
-export function maskUrlUserinfo(text: string): string {
-  return text.replace(QUOTED_URL, (url) => maskUserinfo(url));
-}
 
 export function warn(message: string): void {
   process.stderr.write(escapeRunnerCommands(maskUrlUserinfo(message)) + "\n");

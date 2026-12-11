@@ -38,7 +38,7 @@ export const testListItemView: ResourceView<ListedTest> = {
   tableColumns: [
     { key: "test_type", label: "Type" },
     { key: "id", label: "ID" },
-    { key: "target_id", label: "Tests" },
+    { key: "target_id", label: "Entity" },
     { key: "name", label: "Name" },
     { key: "description", label: "Description" },
   ],

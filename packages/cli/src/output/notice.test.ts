@@ -47,6 +47,26 @@ describe("warn", () => {
     expect(stderr).toBe(printed);
   });
 
+  it("breaks a CI runner's command that a NEXT LINE (U+0085) begins on a line", () => {
+    warn("x\n ::error::G");
+    expect(stderr).toBe("x\n \\u003a:error::G\n");
+    stderr = "";
+
+    warn("x\n\u0085::error::G");
+
+    expect(stderr).toBe("x\n\u0085\\u003a:error::G\n");
+  });
+
+  it("never prints any part of a quoted URL's password that holds a space", () => {
+    warn("could not reach http://user:FAKEPWA@host.example");
+    expect(stderr).toBe("could not reach http://***@host.example\n");
+    stderr = "";
+
+    warn("could not reach http://user:FAKE PW7@host.example");
+
+    expect(stderr).toBe("could not reach http://***@host.example\n");
+  });
+
   it("keeps whole a quoted URL with no password, whose query holds an `@`", () => {
     warn('could not read "http://mb.example.com/api/user?email=a@b.com"');
     expect(stderr).toBe('could not read "http://mb.example.com/api/user?email=a@b.com"\n');
