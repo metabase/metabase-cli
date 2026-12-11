@@ -28,7 +28,15 @@ const HELPER_NAMES = [
   "cardOf",
   "clipOf",
   "drawsSomething",
+  "channelsOf",
+  "composite",
+  "hexOf",
+  "groundOf",
+  "opacityOf",
+  "tableCardOf",
   "shownLoaders",
+  "pickerGroupOf",
+  "fillBehind",
   "chevronOf",
   "inTopBand",
 ];
@@ -75,6 +83,8 @@ describe("collectFacts", () => {
       bubbles: [],
       periodNamed: null,
       periodControl: false,
+      textPairs: [],
+      looseTables: [],
     });
   });
 });

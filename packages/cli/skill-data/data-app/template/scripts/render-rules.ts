@@ -1,4 +1,4 @@
-import { toOklch } from "../src/tokens";
+import { contrast, toOklch } from "../src/tokens";
 import { INTERNAL_PLAYBOOKS } from "./brief";
 import type { PlaybookName } from "./brief";
 
@@ -31,7 +31,9 @@ export type RenderRule =
   | "bare-picker"
   | "blank-mark"
   | "crowded-bubbles"
-  | "missing-picker";
+  | "missing-picker"
+  | "low-contrast"
+  | "table-outside-card";
 
 export interface ChartFacts {
   // The panel the chart sits in, to name it in a finding; null for a chart outside a panel.
@@ -152,6 +154,15 @@ export interface PickerFacts {
 
 // A small filled square in the top bar's left, the app's mark: the text beside it, its fill, and
 // whether it draws a glyph.
+// Text of the app's own on the fill it reads against, both composited to `#rrggbb`, and whether
+// its size makes it large text.
+export interface TextPairFacts {
+  label: string;
+  color: string;
+  background: string;
+  large: boolean;
+}
+
 export interface MarkFacts {
   label: string;
   color: string;
@@ -213,6 +224,9 @@ export interface ViewFacts {
   periodNamed: string | null;
   // Whether the head of the page holds a control that picks the period.
   periodControl: boolean;
+  textPairs: TextPairFacts[];
+  // The tables, the app's or Metabase's, that no card holds.
+  looseTables: string[];
 }
 
 export interface RenderFinding {
@@ -265,6 +279,10 @@ const FIX: Record<RenderRule, string> = {
     "fill the 26px mark with `var(--app-mark)`, the accent or, for an ink accent, the second hue, and draw a 14px glyph from the data inside it in `var(--app-on-mark)` as inline SVG",
   "missing-picker":
     "add the period picker to the top bar's right (_A period picker_ in `layout-blocks.md`)",
+  "low-contrast":
+    "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
+  "table-outside-card":
+    "put the table in a card like the other panes (`layout-blocks.md`, the table block)",
   "crowded-bubbles":
     "drop the dot size, or keep the size only for 15 points or fewer, such as the top 10",
   "blank-icon-button":
@@ -583,6 +601,106 @@ function checkSurfaces(
   }
 }
 
+// WCAG 2's floors: 4.5:1 for text, 3:1 for large text.
+const TEXT_CONTRAST_MIN = 4.5;
+const LARGE_TEXT_CONTRAST_MIN = 3;
+// APCA's floor for any text, Lc 45. WCAG 2's ratio passes dark text on a mid-tone fill, black on a
+// mid purple at 4.6:1, that reads as mud; APCA's lightness contrast, at Lc 33 there, does not.
+const APCA_LC_MIN = 45;
+// SAPC-APCA 0.0.98G's constants: the screen luminance, the soft clamp near black, the exponents
+// for each polarity, the scale and the offset.
+const APCA = {
+  gamma: 2.4,
+  coefficients: [0.2126729, 0.7151522, 0.072175],
+  blackThreshold: 0.022,
+  blackClamp: Math.SQRT2,
+  deltaMin: 0.0005,
+  normalBackground: 0.56,
+  normalText: 0.57,
+  reverseBackground: 0.65,
+  reverseText: 0.62,
+  scale: 1.14,
+  offset: 0.027,
+  clip: 0.1,
+} as const;
+
+function apcaLuminance(color: string): number | null {
+  const rgb = parseHex(color);
+  if (rgb === null) {
+    return null;
+  }
+  const [red, green, blue] = APCA.coefficients;
+  const y =
+    red * (rgb.r / 255) ** APCA.gamma +
+    green * (rgb.g / 255) ** APCA.gamma +
+    blue * (rgb.b / 255) ** APCA.gamma;
+  return y < APCA.blackThreshold ? y + (APCA.blackThreshold - y) ** APCA.blackClamp : y;
+}
+
+// APCA's lightness contrast of text on a background, as an unsigned Lc from 0 to about 106.
+function apcaContrast(text: string, background: string): number | null {
+  const textY = apcaLuminance(text);
+  const backgroundY = apcaLuminance(background);
+  if (textY === null || backgroundY === null) {
+    return null;
+  }
+  if (Math.abs(backgroundY - textY) < APCA.deltaMin) {
+    return 0;
+  }
+  const darkText = backgroundY > textY;
+  const raw = darkText
+    ? (backgroundY ** APCA.normalBackground - textY ** APCA.normalText) * APCA.scale
+    : (textY ** APCA.reverseText - backgroundY ** APCA.reverseBackground) * APCA.scale;
+  return raw < APCA.clip ? 0 : (raw - APCA.offset) * 100;
+}
+
+// Why a text's color pair fails, or null when it reads.
+function contrastShortfall(pair: TextPairFacts): string | null {
+  const ratio = contrast(pair.color, pair.background);
+  const floor = pair.large ? LARGE_TEXT_CONTRAST_MIN : TEXT_CONTRAST_MIN;
+  const shown = Math.floor(ratio * 10) / 10;
+  if (ratio < floor) {
+    return `${shown}:1, under ${floor}:1`;
+  }
+  const lightness = apcaContrast(pair.color, pair.background);
+  if (lightness !== null && lightness < APCA_LC_MIN) {
+    const passing = Math.round(ratio * 10) / 10;
+    return `${passing}:1, but its lightness contrast is Lc ${Math.round(lightness)}, under Lc ${APCA_LC_MIN}`;
+  }
+  return null;
+}
+
+function checkContrast(facts: ViewFacts, add: (rule: RenderRule, message: string) => void): void {
+  const groups = new Map<string, TextPairFacts[]>();
+  for (const pair of facts.textPairs) {
+    if (contrastShortfall(pair) !== null) {
+      const floor = pair.large ? LARGE_TEXT_CONTRAST_MIN : TEXT_CONTRAST_MIN;
+      const key = `${pair.color} ${pair.background} ${floor}`;
+      const group = groups.get(key);
+      if (group === undefined) {
+        groups.set(key, [pair]);
+      } else {
+        group.push(pair);
+      }
+    }
+  }
+  for (const pairs of groups.values()) {
+    const [first] = pairs;
+    const shortfall = first === undefined ? null : contrastShortfall(first);
+    if (first === undefined || shortfall === null) {
+      continue;
+    }
+    const count = pairs.length > 1 ? ` (×${pairs.length})` : "";
+    add(
+      "low-contrast",
+      `${quoted(first.label)}${count} is ${first.color} on ${first.background}: ${shortfall}.`,
+    );
+  }
+  for (const table of facts.looseTables) {
+    add("table-outside-card", `${quoted(table)} sits on the page, in no card.`);
+  }
+}
+
 function checkChrome(
   facts: ViewFacts,
   monitor: boolean,
@@ -849,6 +967,7 @@ function checkView(
   checkColour(facts, add);
   checkSurfaces(facts, playbook !== null && FILLED_PLAYBOOKS.has(playbook), add);
   checkChrome(facts, playbook === "monitor", add);
+  checkContrast(facts, add);
   if (facts.view === "desktop") {
     checkPairHeights(facts.regions, playbook === "monitor", add);
   }

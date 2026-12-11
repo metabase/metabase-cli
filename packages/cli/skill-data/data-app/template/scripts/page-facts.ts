@@ -14,6 +14,7 @@ import type {
   MetabaseTableFacts,
   PanelFacts,
   PickerFacts,
+  TextPairFacts,
   RegionFacts,
   RowFacts,
   RowListFacts,
@@ -178,6 +179,106 @@ function clipOf(row: Element): number {
 
 // A button draws something: its text, an image, a painted svg shape, a filled child, or a
 // pseudo-element's content.
+// A color's channels and alpha, 0 to 255 and 0 to 1; null for a color it can't read.
+function channelsOf(color: string): number[] | null {
+  const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(color);
+  const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
+  const scale = rgb === null ? 255 : 1;
+  const match = rgb ?? srgb;
+  if (match === null) {
+    return null;
+  }
+  const [red, green, blue] = [match[1], match[2], match[3]].map((part) => Number(part) * scale);
+  return [red, green, blue, Number(match[4] ?? "1")];
+}
+
+// `top` laid over the opaque `under` at its alpha times `opacity`: an opaque color.
+function composite(top: number[], under: number[], opacity: number): number[] {
+  const alpha = top[3] * opacity;
+  const mixed = [0, 1, 2].map((at) => Math.round(top[at] * alpha + under[at] * (1 - alpha)));
+  return [...mixed, 1];
+}
+
+function hexOf(channels: number[]): string {
+  return `#${channels
+    .slice(0, 3)
+    .map((part) => part.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+// The fill text reads against: the fills of `el` and its parents, translucent ones laid over the
+// first opaque one (white past the page). Null over an image or a gradient, which it can't judge.
+function groundOf(el: Element): number[] | null {
+  const layers: number[][] = [];
+  for (let at: Element | null = el; at !== null; at = at.parentElement) {
+    const style = getComputedStyle(at);
+    if (style.backgroundImage !== "none") {
+      return null;
+    }
+    const fill = channelsOf(style.backgroundColor);
+    if (fill !== null && fill[3] > 0) {
+      layers.push(fill);
+      if (fill[3] >= 1) {
+        break;
+      }
+    }
+  }
+  return layers.reduceRight((under, layer) => composite(layer, under, 1), [255, 255, 255, 1]);
+}
+
+// The element's opacity times every parent's.
+function opacityOf(el: Element): number {
+  let opacity = 1;
+  for (let at: Element | null = el; at !== null; at = at.parentElement) {
+    opacity *= Number(getComputedStyle(at).opacity);
+  }
+  return opacity;
+}
+
+// The box around a table that reads as a card: its own opaque fill, apart from what's behind it,
+// and a border, a shadow or a radius of 8px or more. Null when none up to the page holds it.
+function tableCardOf(table: Element): Element | null {
+  const CARD_RADIUS_MIN = 8;
+  const start = table.closest(".mb-wrapper") ?? table;
+  for (let at = start.parentElement; at !== null && at !== document.body; at = at.parentElement) {
+    const style = getComputedStyle(at);
+    const fill = toHex(style.backgroundColor);
+    const rounded = Number.parseFloat(style.borderTopLeftRadius) >= CARD_RADIUS_MIN;
+    const own = fill !== null && isOpaque(style.backgroundColor) && fill !== backdropOf(at);
+    if (own && (isFramed(at) || rounded)) {
+      return at;
+    }
+  }
+  return null;
+}
+
+// The control group a `<select>` sits in with its steps: the nearest `role="group"` or framed box
+// within a few levels, else its parent.
+function pickerGroupOf(select: Element): Element | null {
+  const GROUP_DEPTH = 3;
+  let at = select.parentElement;
+  for (let depth = 0; at !== null && depth < GROUP_DEPTH; depth += 1) {
+    if (at.matches("[role='group']") || isFramed(at)) {
+      return at;
+    }
+    at = at.parentElement;
+  }
+  return select.parentElement;
+}
+
+// The nearest opaque fill behind an element, as `#rrggbb`; null when nothing behind it is filled,
+// as for the page's own ground.
+function fillBehind(el: Element): string | null {
+  for (let at = el.parentElement; at !== null; at = at.parentElement) {
+    const color = getComputedStyle(at).backgroundColor;
+    const hex = toHex(color);
+    if (hex !== null && isOpaque(color)) {
+      return hex;
+    }
+  }
+  return null;
+}
+
 // Whether something draws a `<select>`'s chevron: the browser, its own background image, or a
 // painted svg or a pseudo-element beside it that is not a button's.
 function chevronOf(select: Element): boolean {
@@ -185,14 +286,23 @@ function chevronOf(select: Element): boolean {
   if (style.appearance !== "none" || style.backgroundImage !== "none") {
     return true;
   }
-  const holder = select.parentElement;
+  const holder = pickerGroupOf(select);
   if (holder === null) {
     return false;
   }
-  const pseudo = ["::before", "::after"].some((part) => {
-    const content = getComputedStyle(holder, part).content;
-    return content !== "none" && content !== "normal";
-  });
+  const wrappers: Element[] = [];
+  for (let at = select.parentElement; at !== null; at = at.parentElement) {
+    wrappers.push(at);
+    if (at === holder) {
+      break;
+    }
+  }
+  const pseudo = wrappers.some((wrapper) =>
+    ["::before", "::after"].some((part) => {
+      const content = getComputedStyle(wrapper, part).content;
+      return content !== "none" && content !== "normal";
+    }),
+  );
   const icons = [...holder.querySelectorAll("svg")].filter(
     (svg) => svg.closest("button") === null && isShown(svg),
   );
@@ -372,7 +482,15 @@ const PAGE_HELPERS = [
   cardOf,
   clipOf,
   drawsSomething,
+  channelsOf,
+  composite,
+  hexOf,
+  groundOf,
+  opacityOf,
+  tableCardOf,
   shownLoaders,
+  pickerGroupOf,
+  fillBehind,
   chevronOf,
   inTopBand,
 ];
@@ -636,12 +754,15 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
 
   const pickers: PickerFacts[] = [...document.querySelectorAll("select")]
     .filter((select) => isShown(select) && !inMetabase(select) && select.closest(FRAME) === null)
-    .map((select) => ({
-      label: select.selectedOptions[0]?.textContent?.trim() ?? textOf(select),
-      chevron: chevronOf(select),
-      inBar: inTopBand(select),
-      steps: select.parentElement !== null && select.parentElement.querySelector("button") !== null,
-    }));
+    .map((select) => {
+      const group = pickerGroupOf(select);
+      return {
+        label: select.selectedOptions[0]?.textContent?.trim() ?? textOf(select),
+        chevron: chevronOf(select),
+        inBar: inTopBand(select),
+        steps: group !== null && group.querySelector("button") !== null,
+      };
+    });
 
   const MARK_SIZE = { min: 20, max: 40 };
   const marks: MarkFacts[] = [...document.querySelectorAll("#root *")].flatMap((el) => {
@@ -699,6 +820,52 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     return !control.matches("button") || PERIOD_WORD.test(label);
   });
 
+  const LARGE_PX = 24;
+  const LARGE_BOLD_PX = 18.66;
+  const BOLD = 600;
+  const textPairs: TextPairFacts[] = [...document.querySelectorAll("#root *")].flatMap((el) => {
+    const skipped = "svg, option, textarea, input, [disabled], [aria-disabled='true']";
+    if (
+      !hasOwnText(el) ||
+      inMetabase(el) ||
+      el.closest(FRAME) !== null ||
+      el.closest(skipped) !== null
+    ) {
+      return [];
+    }
+    if (!isShown(el)) {
+      return [];
+    }
+    const style = getComputedStyle(el);
+    const ink = channelsOf(style.color);
+    const under = groundOf(el);
+    if (ink === null || under === null) {
+      return [];
+    }
+    const size = Number.parseFloat(style.fontSize);
+    const large = size >= LARGE_PX || (size >= LARGE_BOLD_PX && Number(style.fontWeight) >= BOLD);
+    return [
+      {
+        label: textOf(el).slice(0, 40),
+        color: hexOf(composite(ink, under, opacityOf(el))),
+        background: hexOf(under),
+        large,
+      },
+    ];
+  });
+
+  const looseTables = [
+    ...document.querySelectorAll(
+      "table, [role='table'], [role='grid'], [data-testid='table-root']",
+    ),
+  ]
+    .filter((table) => {
+      const metabase = table.matches("[data-testid='table-root']");
+      return isShown(table) && (metabase || !inMetabase(table)) && table.closest(FRAME) === null;
+    })
+    .filter((table) => tableCardOf(table) === null)
+    .map(cardLabel);
+
   const PANEL_MIN = { width: 240, height: 160 };
   const CHROME = "header, nav, button, [role='banner']";
   const panels: PanelFacts[] = [...document.querySelectorAll("body *")]
@@ -713,9 +880,13 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
       if (color === null || !isOpaque(fill)) {
         return [];
       }
+      const backdrop = fillBehind(el);
+      if (backdrop === null) {
+        return [];
+      }
       const heading = el.querySelector("h1, h2, h3, h4");
       const label = heading === null ? textOf(el).slice(0, 40) : textOf(heading);
-      return [{ label, color, backdrop: backdropOf(el) }];
+      return [{ label, color, backdrop }];
     });
 
   const ROW_MIN_HEIGHT = 40;
@@ -828,5 +999,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     bubbles,
     periodNamed: named.length === 0 ? null : named[0],
     periodControl,
+    textPairs,
+    looseTables,
   };
 }

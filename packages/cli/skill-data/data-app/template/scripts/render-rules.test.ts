@@ -41,6 +41,8 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     bubbles: [],
     periodNamed: null,
     periodControl: false,
+    textPairs: [],
+    looseTables: [],
     ...facts,
   };
 }
@@ -553,5 +555,45 @@ describe("checkRender", () => {
       ...checkRender([view({})], TOKENS, "monitor"),
       ...checkRender([view({ periodNamed: "Apr 2026" })], TOKENS, "desk"),
     ]).toEqual([]);
+  });
+
+  it("flags text under its contrast floor once per color pair, with a count", () => {
+    const approve = { label: "Approve", color: "#111111", background: "#7c4ddb", large: false };
+    const page = view({
+      textPairs: [
+        approve,
+        { ...approve, label: "Approve" },
+        { label: "Revenue", color: "#1c1b1a", background: "#ffffff", large: false },
+        { label: "How the chain did", color: "#8a8784", background: "#ffffff", large: true },
+        { label: "Updated daily", color: "#8a8784", background: "#ffffff", large: false },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
+      'FAIL low-contrast desktop "Approve" (×2) is #111111 on #7c4ddb: 3.5:1, under 4.5:1. Fix: a filled button\'s label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface.',
+      'FAIL low-contrast desktop "Updated daily" is #8a8784 on #ffffff: 3.5:1, under 4.5:1. Fix: a filled button\'s label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface.',
+    ]);
+  });
+
+  it("flags dark text on a mid-tone fill that WCAG 2's ratio passes, by its lightness contrast", () => {
+    const page = view({
+      textPairs: [
+        { label: "Approve", color: "#000000", background: "#9257d9", large: false },
+        { label: "Approve", color: "#ffffff", background: "#9257d9", large: false },
+        { label: "Updated daily", color: "#6b6b6b", background: "#ffffff", large: false },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
+      '"Approve" is #000000 on #9257d9: 4.6:1, but its lightness contrast is Lc 33, under Lc 45.',
+    ]);
+  });
+
+  it("flags a table that sits on the page, in no card", () => {
+    expect(
+      checkRender([view({ looseTables: ["Reorder queue"] })], TOKENS, "monitor").map(
+        formatRenderFinding,
+      ),
+    ).toEqual([
+      'FAIL table-outside-card desktop "Reorder queue" sits on the page, in no card. Fix: put the table in a card like the other panes (`layout-blocks.md`, the table block).',
+    ]);
   });
 });
