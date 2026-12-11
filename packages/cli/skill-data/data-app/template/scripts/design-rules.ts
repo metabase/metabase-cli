@@ -68,8 +68,6 @@ function byLine(findings: Finding[]): Finding[] {
   return sorted;
 }
 
-// `FAIL <rule> <file>:<line> <what> Fix: <fix>.`, one line each, so a runner can hand every FAIL
-// line back to the agent.
 const MANIFEST_FILE = "data_app.yaml";
 
 // The error the SDK's dev config throws reading data_app.yaml, as the one finding it makes: its
@@ -94,6 +92,8 @@ export function checkManifest(error: string | null): Finding[] {
   ];
 }
 
+// `FAIL <rule> <file>:<line> <what> Fix: <fix>.`, one line each, so a runner can hand every FAIL
+// line back to the agent.
 export function formatFinding({ file, line, rule, message }: Finding): string {
   return `FAIL ${rule} ${file}:${line} ${message} Fix: ${FIX[rule]}.`;
 }
@@ -199,6 +199,10 @@ const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
 const CSS_WIDTH = /(?<![-\w])(width|min-width|flex-basis)\s*:\s*(\d+(?:\.\d+)?)px/g;
 const STYLE_WIDTH_KEYS = new Set(["width", "minWidth", "flexBasis"]);
 
+function parse(file: string, text: string): ts.SourceFile {
+  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+}
+
 function lineOf(source: ts.SourceFile, node: ts.Node): number {
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }
@@ -299,39 +303,25 @@ function accessName(node: ts.Node): string | null {
 }
 
 function textOf(node: ts.Node): string | null {
-  if (ts.isJsxText(node)) {
-    return node.text;
-  }
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    return node.text;
-  }
-  if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-    return node.text;
-  }
-  return null;
-}
-
-// The expression a piece of literal text belongs to: a template's parts belong to the template.
-function literalOwner(node: ts.Node): ts.Node {
-  if (ts.isTemplateHead(node)) {
-    return node.parent;
-  }
-  if (ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-    return node.parent.parent;
-  }
-  return node;
+  const literal =
+    ts.isJsxText(node) ||
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isTemplateHead(node) ||
+    ts.isTemplateMiddle(node) ||
+    ts.isTemplateTail(node);
+  return literal ? node.text : null;
 }
 
 // The text a node puts on the page, or `null` when it is code: a class name, a key, an argument.
+// A template's parts belong to the template.
 function renderedText(node: ts.Node): string | null {
-  const text = textOf(node);
-  if (text === null) {
-    return null;
-  }
-  if (ts.isJsxText(node) || isRendered(literalOwner(node))) {
-    return text;
-  }
-  return null;
+  const owner = ts.isTemplateHead(node)
+    ? node.parent
+    : ts.isTemplateMiddle(node) || ts.isTemplateTail(node)
+      ? node.parent.parent
+      : node;
+  return ts.isJsxText(node) || isRendered(owner) ? textOf(node) : null;
 }
 
 // A style value in pixels: `960` or `"960px"`.
@@ -343,15 +333,19 @@ function stylePixels(value: ts.Expression): number | null {
   return match ? Number(match[1]) : null;
 }
 
+// The values a card's `visualization: …` can take; null for any other node.
+function visualizationsOf(node: ts.Node): string[] | null {
+  return ts.isPropertyAssignment(node) && propertyKey(node) === "visualization"
+    ? literalValues(node.initializer)
+    : null;
+}
+
 // A card's `visualization: "<chart>"` whose card sets no `visualizationSettings`.
 function isDefaultChart(node: ts.Node): boolean {
-  if (!ts.isPropertyAssignment(node) || propertyKey(node) !== "visualization") {
-    return false;
-  }
-  const isChart = literalValues(node.initializer).some((value) => CHART_VISUALIZATIONS.has(value));
+  const isChart = visualizationsOf(node)?.some((value) => CHART_VISUALIZATIONS.has(value));
   const card = node.parent;
   return (
-    isChart &&
+    isChart === true &&
     ts.isObjectLiteralExpression(card) &&
     !card.properties.some((property) => propertyKey(property) === "visualizationSettings")
   );
@@ -359,11 +353,8 @@ function isDefaultChart(node: ts.Node): boolean {
 
 // A card that is a pie at every width: on a phone Metabase clips its legend to bare percentages.
 function isPieOnPhones(node: ts.Node): boolean {
-  if (!ts.isPropertyAssignment(node) || propertyKey(node) !== "visualization") {
-    return false;
-  }
-  const values = literalValues(node.initializer);
-  return values.includes("pie") && !values.includes("row");
+  const values = visualizationsOf(node);
+  return values !== null && values.includes("pie") && !values.includes("row");
 }
 
 function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
@@ -446,15 +437,10 @@ function mappedList(list: ts.Expression, source: ts.SourceFile): ts.ArrayLiteral
 }
 
 function navItemTotal(nodes: readonly ts.Node[], source: ts.SourceFile): number | null {
-  let total = 0;
-  for (const node of nodes) {
+  return nodes.reduce<number | null>((total, node) => {
     const count = navItemCount(node, source);
-    if (count === null) {
-      return null;
-    }
-    total += count;
-  }
-  return total;
+    return total === null || count === null ? null : total + count;
+  }, 0);
 }
 
 // How many items a nav holds, or `null` when the file can't say: its links and buttons, and the
@@ -505,7 +491,7 @@ interface Region {
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const isTokenFile = TOKEN_FILES.has(file);
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const source = parse(file, text);
   const regions: Region[] = [];
   const add = (node: ts.Node, rule: RuleName, message: string) =>
     findings.push({ file, line: lineOf(source, node), rule, message });
@@ -682,12 +668,9 @@ function literalValues(node: ts.Node): string[] {
 // Every `visualization` a card or a chart component is given, the questions drawn, the forms and
 // actions, and every component drawn.
 function sourceFacts(file: string, text: string): SourceFacts {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const source = parse(file, text);
   const facts: PageFacts = { ...NO_FACTS, tags: [] };
   const imports: string[] = [];
-  const count = (values: string[]) => {
-    facts.charts += values.filter((value) => CHART_VISUALIZATIONS.has(value)).length;
-  };
   const visit = (node: ts.Node) => {
     if (
       ts.isImportDeclaration(node) &&
@@ -704,14 +687,12 @@ function sourceFacts(file: string, text: string): SourceFacts {
     ) {
       facts.actions += 1;
     }
-    if (
-      ts.isPropertyAssignment(node) &&
-      node.name.getText().replace(/["']/g, "") === "visualization"
-    ) {
-      count(literalValues(node.initializer));
-    }
-    if (ts.isJsxAttribute(node) && node.name.getText() === "visualization" && node.initializer) {
-      count(literalValues(node.initializer));
+    const visualizations =
+      ts.isJsxAttribute(node) && node.name.getText() === "visualization" && node.initializer
+        ? literalValues(node.initializer)
+        : visualizationsOf(node);
+    if (visualizations !== null) {
+      facts.charts += visualizations.filter((value) => CHART_VISUALIZATIONS.has(value)).length;
     }
     if (isJsxNode(node)) {
       const tag = tagNameOf(node);
@@ -782,35 +763,35 @@ function isInternal(playbook: PlaybookName | null): boolean {
   return playbook !== null && INTERNAL_PLAYBOOKS.includes(playbook);
 }
 
-// What an internal app holds whatever its playbook: the record a decision is about, drawn by the
-// System's `(record)` component, and an action.
-function internalGaps(app: PageFacts, system: SystemFacts | null): string[] {
-  const drawn = new Set(app.tags);
-  const records = system?.components.filter((component) => component.record) ?? [];
-  const record = records.some((component) => drawn.has(component.name));
-  return [
-    ...(record
-      ? []
-      : ["no record: a component BRIEF.md's System marks `(record)`, drawn on a page"]),
-    ...(app.actions > 0 ? [] : ["no action: `useAction` run from a button (`data-app-actions`)"]),
-  ];
-}
-
-// What each app playbook's page is known by, missing from the app.
+// What each app playbook's page is known by, missing from the app. An internal app holds, whatever
+// its playbook, the record a decision is about, drawn by the System's `(record)` component, and an
+// action.
 function signatureGaps(
   playbook: PlaybookName,
   app: PageFacts,
   system: SystemFacts | null,
 ): string[] {
-  const internal = isInternal(playbook) ? internalGaps(app, system) : [];
-  const gaps: Partial<Record<PlaybookName, string[]>> = {
-    monitor:
-      app.charts >= MONITOR_MIN_CHARTS
-        ? []
-        : [`${plural(app.charts, "chart")}, under the ${MONITOR_MIN_CHARTS} a monitor shows`],
-    "form-tool": app.form ? [] : ["no form: a `<form>` the entry is saved from"],
-  };
-  return [...(gaps[playbook] ?? []), ...internal];
+  const drawn = new Set(app.tags);
+  const record = (system?.components ?? []).some(
+    (component) => component.record && drawn.has(component.name),
+  );
+  const internal = isInternal(playbook);
+  const gaps: [boolean, string][] = [
+    [
+      playbook === "monitor" && app.charts < MONITOR_MIN_CHARTS,
+      `${plural(app.charts, "chart")}, under the ${MONITOR_MIN_CHARTS} a monitor shows`,
+    ],
+    [playbook === "form-tool" && !app.form, "no form: a `<form>` the entry is saved from"],
+    [
+      internal && !record,
+      "no record: a component BRIEF.md's System marks `(record)`, drawn on a page",
+    ],
+    [
+      internal && app.actions === 0,
+      "no action: `useAction` run from a button (`data-app-actions`)",
+    ],
+  ];
+  return gaps.flatMap(([missing, gap]) => (missing ? [gap] : []));
 }
 
 // The floor and the signature, read across the app's files: a dashboard's every page draws two

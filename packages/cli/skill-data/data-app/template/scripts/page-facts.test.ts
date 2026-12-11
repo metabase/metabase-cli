@@ -1,45 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { collectFacts, pageScript } from "./page-facts";
+import { PAGE_HELPERS, collectFacts, pageScript } from "./page-facts";
 import type { CollectArgs } from "./page-facts";
 
 // The names `pageScript` sets on the global, removed after each test.
-const HELPER_NAMES = [
-  "__name",
-  "isShown",
-  "toHex",
-  "panelOf",
-  "textOf",
-  "isBigSvg",
-  "scrollsOrFixed",
-  "inMetabase",
-  "lineCount",
-  "cellFacts",
-  "cellOf",
-  "sectionOf",
-  "metabaseRowCount",
-  "isFramed",
-  "isRuled",
-  "backdropOf",
-  "isOpaque",
-  "itemOf",
-  "hasOwnText",
-  "cardLabel",
-  "cardOf",
-  "clipOf",
-  "drawsSomething",
-  "channelsOf",
-  "composite",
-  "hexOf",
-  "groundOf",
-  "opacityOf",
-  "tableCardOf",
-  "shownLoaders",
-  "pickerGroupOf",
-  "fillBehind",
-  "chevronOf",
-  "inTopBand",
-];
+const HELPER_NAMES = ["__name", ...PAGE_HELPERS.map((helper) => helper.name)];
 
 // Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
 // so a helper the page never receives fails here as it would there.

@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import type { ViewFacts } from "./page-facts";
 import { checkRender, formatRenderFinding, tokenPalette } from "./render-rules";
-import type {
-  ButtonFacts,
-  CellFacts,
-  RegionFacts,
-  RowFacts,
-  TableFacts,
-  ViewFacts,
-} from "./render-rules";
+
+type TableFacts = ViewFacts["tables"][number];
+type RowFacts = TableFacts["rows"][number];
+type CellFacts = RowFacts["cells"][number];
+type RegionFacts = ViewFacts["regions"][number];
+type ButtonFacts = ViewFacts["buttons"][number];
 
 // A blue the app's own UI paints, such as its filled button.
 const ACCENT_UI = "#2f6fd0";

@@ -12,8 +12,8 @@ import type { Browser, Page } from "@playwright/test";
 import { tokens } from "../src/tokens";
 import { briefPlaybook } from "./design-rules";
 import { LIST_PAGE_MAX, checkRender, formatRenderFinding } from "./render-rules";
-import type { ViewFacts, ViewName } from "./render-rules";
 import { collectFacts, loaderCount, pageScript } from "./page-facts";
+import type { ViewFacts, ViewName } from "./page-facts";
 
 const DEFAULT_URL = "http://localhost:5174/";
 const OUT_DIR = ".render";

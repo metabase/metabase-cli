@@ -1,32 +1,13 @@
 // What `npm run check:render` reads in the page: `collectFacts` runs there, through Playwright,
-// with the helpers `pageScript` installs first.
-import type {
-  BarFacts,
-  BubbleFacts,
-  ButtonFacts,
-  ButtonFillFacts,
-  CellFacts,
-  ClipFacts,
-  ChartFacts,
-  LegendFacts,
-  ListFacts,
-  MarkFacts,
-  MetabaseTableFacts,
-  PanelFacts,
-  PickerFacts,
-  TextPairFacts,
-  RegionFacts,
-  RowFacts,
-  RowListFacts,
-  TableFacts,
-  ViewFacts,
-  ViewName,
-} from "./render-rules";
+// with the helpers `pageScript` installs first. Every judgement is in scripts/render-rules.ts.
+export type ViewName = "desktop" | "mobile";
 
 export interface CollectArgs {
   view: ViewName;
   listMax: number;
 }
+
+export type ViewFacts = ReturnType<typeof collectFacts>;
 
 // The helpers `collectFacts` calls in the page. They run there, installed by `pageScript`, so each
 // reaches nothing outside its own body.
@@ -39,21 +20,80 @@ function isShown(el: Element): boolean {
   );
 }
 
-// `rgb()` and `rgba()`, or `color(srgb …)` for a `color-mix()`, as `#rrggbb`; null when transparent.
-function toHex(color: string): string | null {
+// Inside one of Metabase's own components, which the app's rules don't hold.
+function inMetabase(el: Element): boolean {
+  return el.closest(".mb-wrapper") !== null;
+}
+
+function inFrame(el: Element): boolean {
+  return el.closest('[class*="chartFrame"]') !== null;
+}
+
+// The app's own: on screen, outside Metabase's components and the chart frames.
+function isOwn(el: Element): boolean {
+  return isShown(el) && !inMetabase(el) && !inFrame(el);
+}
+
+function ownAll(selector: string): Element[] {
+  return [...document.querySelectorAll(selector)].filter(isOwn);
+}
+
+// A color's channels and alpha, 0 to 255 and 0 to 1, from `rgb()`, `rgba()` or the
+// `color(srgb …)` of a `color-mix()`; null for a color it can't read.
+function channelsOf(color: string): number[] | null {
   const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(color);
   const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
   const scale = rgb === null ? 255 : 1;
   const match = rgb ?? srgb;
-  if (match === null || Number(match[4] ?? "1") === 0) {
+  if (match === null) {
     return null;
   }
-  const channels = [match[1], match[2], match[3]].map((channel) =>
-    Math.round(Number(channel) * scale)
-      .toString(16)
-      .padStart(2, "0"),
-  );
-  return `#${channels.join("")}`;
+  const [red, green, blue] = [match[1], match[2], match[3]].map((part) => Number(part) * scale);
+  return [red, green, blue, Number(match[4] ?? "1")];
+}
+
+function hexOf(channels: number[]): string {
+  return `#${channels
+    .slice(0, 3)
+    .map((part) => part.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+// A color as `#rrggbb`; null when transparent or unreadable.
+function toHex(color: string): string | null {
+  const channels = channelsOf(color);
+  return channels === null || channels[3] === 0 ? null : hexOf(channels.map(Math.round));
+}
+
+// `rgba()`'s fourth channel or `color()`'s `/ alpha`; a color without one is opaque.
+function isOpaque(color: string): boolean {
+  const alpha =
+    /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(color) ?? /\/\s*([\d.]+)\)$/.exec(color);
+  return alpha === null || Number(alpha[1]) >= 1;
+}
+
+// An element's own opaque fill as `#rrggbb`; null when it has none.
+function opaqueFill(el: Element): string | null {
+  const fill = getComputedStyle(el).backgroundColor;
+  const hex = toHex(fill);
+  return hex !== null && isOpaque(fill) ? hex : null;
+}
+
+// The nearest opaque fill behind an element; null when nothing behind it is filled, as for the
+// page's own ground.
+function fillBehind(el: Element): string | null {
+  for (let at = el.parentElement; at !== null; at = at.parentElement) {
+    const fill = opaqueFill(at);
+    if (fill !== null) {
+      return fill;
+    }
+  }
+  return null;
+}
+
+// The nearest opaque fill behind an element, or the canvas's white.
+function backdropOf(el: Element): string {
+  return fillBehind(el) ?? "#ffffff";
 }
 
 function panelOf(el: Element): string | null {
@@ -67,6 +107,16 @@ function textOf(el: Element): string {
   return text === "" ? `<${el.tagName.toLowerCase()}>` : text;
 }
 
+function labelOf(el: Element): string {
+  return textOf(el).slice(0, 40);
+}
+
+// The text of the first heading inside `el`; null when it holds none.
+function headingIn(el: Element): string | null {
+  const heading = el.querySelector("h1, h2, h3, h4");
+  return heading === null ? null : textOf(heading);
+}
+
 // Smaller than 120 by 80, an svg is an icon, not a chart.
 function isBigSvg(svg: Element): boolean {
   const rect = svg.getBoundingClientRect();
@@ -78,45 +128,24 @@ function scrollsOrFixed(el: Element): boolean {
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
 }
 
-// A border with a color on any side, or a shadow.
-function isFramed(el: Element): boolean {
+// A border with a color on any of `sides`.
+function edged(el: Element, sides: string[]): boolean {
   const style = getComputedStyle(el);
-  const edge = ["top", "right", "bottom", "left"].some(
+  return sides.some(
     (side) =>
       Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
       toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
   );
-  return edge || style.boxShadow !== "none";
+}
+
+// A border with a color on any side, or a shadow.
+function isFramed(el: Element): boolean {
+  return edged(el, ["top", "right", "bottom", "left"]) || getComputedStyle(el).boxShadow !== "none";
 }
 
 // A border with a color above or below, as a hairline between rows draws.
 function isRuled(el: Element): boolean {
-  const style = getComputedStyle(el);
-  return ["top", "bottom"].some(
-    (side) =>
-      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
-      toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
-  );
-}
-
-// The nearest opaque fill behind an element: an ancestor's, or the canvas's white.
-function backdropOf(el: Element): string {
-  const CANVAS = "#ffffff";
-  for (let at = el.parentElement; at !== null; at = at.parentElement) {
-    const color = getComputedStyle(at).backgroundColor;
-    const hex = toHex(color);
-    if (hex !== null && isOpaque(color)) {
-      return hex;
-    }
-  }
-  return CANVAS;
-}
-
-// `rgba()`'s fourth channel or `color()`'s `/ alpha`; a color without one is opaque.
-function isOpaque(color: string): boolean {
-  const alpha =
-    /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(color) ?? /\/\s*([\d.]+)\)$/.exec(color);
-  return alpha === null || Number(alpha[1]) >= 1;
+  return edged(el, ["top", "bottom"]);
 }
 
 // The box a row sits in: its parents up to the first that holds more than it, as a list item does.
@@ -142,27 +171,41 @@ function cardLabel(el: Element): string {
     return panel;
   }
   for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-    const heading = at.querySelector("h1, h2, h3, h4");
+    const heading = headingIn(at);
     if (heading !== null) {
-      return textOf(heading);
+      return heading;
     }
   }
-  return textOf(el).slice(0, 40);
+  return labelOf(el);
 }
 
 // The nearest box around `el` drawn as a card: a border, a shadow, or a fill of its own.
 function cardOf(el: Element): Element | null {
   for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-    const fill = getComputedStyle(at).backgroundColor;
-    const hex = toHex(fill);
-    if (isFramed(at) || (hex !== null && isOpaque(fill) && hex !== backdropOf(at))) {
+    const fill = opaqueFill(at);
+    if (isFramed(at) || (fill !== null && fill !== backdropOf(at))) {
       return at;
     }
   }
   return null;
 }
 
-// How far a row's bottom runs past the first box around it that clips, or how far that box
+// The box around a table that reads as a card: its own fill, apart from what's behind it, and a
+// border, a shadow or a radius of 8px or more. Null when none up to the page holds it.
+function tableCardOf(table: Element): Element | null {
+  const CARD_RADIUS_MIN = 8;
+  const start = table.closest(".mb-wrapper") ?? table;
+  for (let at = start.parentElement; at !== null && at !== document.body; at = at.parentElement) {
+    const fill = opaqueFill(at);
+    const rounded = Number.parseFloat(getComputedStyle(at).borderTopLeftRadius) >= CARD_RADIUS_MIN;
+    if (fill !== null && fill !== backdropOf(at) && (isFramed(at) || rounded)) {
+      return at;
+    }
+  }
+  return null;
+}
+
+// How far a table's last row runs past the first box around it that clips, or how far that box
 // scrolls; 0 when nothing around it clips.
 function clipOf(row: Element): number {
   const bottom = row.getBoundingClientRect().bottom;
@@ -177,33 +220,11 @@ function clipOf(row: Element): number {
   return 0;
 }
 
-// A button draws something: its text, an image, a painted svg shape, a filled child, or a
-// pseudo-element's content.
-// A color's channels and alpha, 0 to 255 and 0 to 1; null for a color it can't read.
-function channelsOf(color: string): number[] | null {
-  const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(color);
-  const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
-  const scale = rgb === null ? 255 : 1;
-  const match = rgb ?? srgb;
-  if (match === null) {
-    return null;
-  }
-  const [red, green, blue] = [match[1], match[2], match[3]].map((part) => Number(part) * scale);
-  return [red, green, blue, Number(match[4] ?? "1")];
-}
-
 // `top` laid over the opaque `under` at its alpha times `opacity`: an opaque color.
 function composite(top: number[], under: number[], opacity: number): number[] {
   const alpha = top[3] * opacity;
   const mixed = [0, 1, 2].map((at) => Math.round(top[at] * alpha + under[at] * (1 - alpha)));
   return [...mixed, 1];
-}
-
-function hexOf(channels: number[]): string {
-  return `#${channels
-    .slice(0, 3)
-    .map((part) => part.toString(16).padStart(2, "0"))
-    .join("")}`;
 }
 
 // The fill text reads against: the fills of `el` and its parents, translucent ones laid over the
@@ -235,23 +256,6 @@ function opacityOf(el: Element): number {
   return opacity;
 }
 
-// The box around a table that reads as a card: its own opaque fill, apart from what's behind it,
-// and a border, a shadow or a radius of 8px or more. Null when none up to the page holds it.
-function tableCardOf(table: Element): Element | null {
-  const CARD_RADIUS_MIN = 8;
-  const start = table.closest(".mb-wrapper") ?? table;
-  for (let at = start.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-    const style = getComputedStyle(at);
-    const fill = toHex(style.backgroundColor);
-    const rounded = Number.parseFloat(style.borderTopLeftRadius) >= CARD_RADIUS_MIN;
-    const own = fill !== null && isOpaque(style.backgroundColor) && fill !== backdropOf(at);
-    if (own && (isFramed(at) || rounded)) {
-      return at;
-    }
-  }
-  return null;
-}
-
 // The control group a `<select>` sits in with its steps: the nearest `role="group"` or framed box
 // within a few levels, else its parent.
 function pickerGroupOf(select: Element): Element | null {
@@ -264,19 +268,6 @@ function pickerGroupOf(select: Element): Element | null {
     at = at.parentElement;
   }
   return select.parentElement;
-}
-
-// The nearest opaque fill behind an element, as `#rrggbb`; null when nothing behind it is filled,
-// as for the page's own ground.
-function fillBehind(el: Element): string | null {
-  for (let at = el.parentElement; at !== null; at = at.parentElement) {
-    const color = getComputedStyle(at).backgroundColor;
-    const hex = toHex(color);
-    if (hex !== null && isOpaque(color)) {
-      return hex;
-    }
-  }
-  return null;
 }
 
 // Whether something draws a `<select>`'s chevron: the browser, its own background image, or a
@@ -315,6 +306,8 @@ function inTopBand(el: Element): boolean {
   return el.getBoundingClientRect().top + window.scrollY < TOP_BAND;
 }
 
+// A button draws something: its text, an image, a painted svg shape, a filled child, or a
+// pseudo-element's content.
 function drawsSomething(button: Element): boolean {
   if (button instanceof HTMLElement && button.innerText.trim() !== "") {
     return true;
@@ -363,11 +356,6 @@ export function loaderCount(): number {
   return shownLoaders().length;
 }
 
-// Inside one of Metabase's own components, which the app's rules don't hold.
-function inMetabase(el: Element): boolean {
-  return el.closest(".mb-wrapper") !== null;
-}
-
 // The lines an element's shown text runs over: text boxes that start below the line before them.
 function lineCount(el: Element): number {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -395,7 +383,9 @@ function lineCount(el: Element): number {
   return lines;
 }
 
-function cellFacts(cell: Element): CellFacts {
+// A table cell: its text, the lines it runs over, the lines its longest `<time>` or `<data>` runs
+// over (0 with none), and whether it holds controls and no text of its own.
+function cellFacts(cell: Element) {
   const CONTROL = "button, a, input, select, label, [role='button'], [role='checkbox']";
   const stamps = [...cell.querySelectorAll("time, data")].map(lineCount);
   const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
@@ -433,9 +423,9 @@ function cellOf(el: Element, others: Element[]): Element {
 function sectionOf(cell: Element): string | null {
   let label: string | null = null;
   for (let at = cell.parentElement; at !== null; at = at.parentElement) {
-    const heading = at.matches("section") ? at.querySelector("h1, h2, h3, h4") : null;
+    const heading = at.matches("section") ? headingIn(at) : null;
     if (heading !== null) {
-      label = textOf(heading);
+      label = heading;
     }
   }
   return label;
@@ -459,40 +449,47 @@ function metabaseRowCount(root: Element): number {
   return Math.max(drawn.length, Math.round((scroller.scrollHeight - headerHeight) / rowHeight));
 }
 
-const PAGE_HELPERS = [
+export const PAGE_HELPERS = [
   isShown,
+  inMetabase,
+  inFrame,
+  isOwn,
+  ownAll,
+  channelsOf,
+  hexOf,
   toHex,
+  isOpaque,
+  opaqueFill,
+  fillBehind,
+  backdropOf,
   panelOf,
   textOf,
+  labelOf,
+  headingIn,
   isBigSvg,
   scrollsOrFixed,
-  inMetabase,
+  edged,
+  isFramed,
+  isRuled,
+  itemOf,
+  hasOwnText,
+  cardLabel,
+  cardOf,
+  tableCardOf,
+  clipOf,
+  composite,
+  groundOf,
+  opacityOf,
+  pickerGroupOf,
+  chevronOf,
+  inTopBand,
+  drawsSomething,
+  shownLoaders,
   lineCount,
   cellFacts,
   cellOf,
   sectionOf,
   metabaseRowCount,
-  isFramed,
-  isRuled,
-  backdropOf,
-  isOpaque,
-  itemOf,
-  hasOwnText,
-  cardLabel,
-  cardOf,
-  clipOf,
-  drawsSomething,
-  channelsOf,
-  composite,
-  hexOf,
-  groundOf,
-  opacityOf,
-  tableCardOf,
-  shownLoaders,
-  pickerGroupOf,
-  fillBehind,
-  chevronOf,
-  inTopBand,
 ];
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
@@ -503,18 +500,20 @@ export function pageScript(): string {
   return ["globalThis.__name = (target) => target;", ...helpers].join("\n");
 }
 
-// Runs in the page, so it reaches only its own body and the helpers above.
-export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
+// Runs in the page, so it reaches only its own body and the helpers above. Positions are from the
+// page's top; colors are `#rrggbb`.
+export function collectFacts({ view, listMax }: CollectArgs) {
   const FRAME = '[class*="chartFrame"]';
   const viewportWidth = window.innerWidth;
   const frames = [...document.querySelectorAll(FRAME)];
   const looseSvgs = [...document.querySelectorAll("svg")].filter(
-    (svg) =>
-      svg.closest(FRAME) === null &&
-      (svg.parentElement?.closest("svg") ?? null) === null &&
-      isBigSvg(svg),
+    (svg) => !inFrame(svg) && (svg.parentElement?.closest("svg") ?? null) === null && isBigSvg(svg),
   );
-  const charts: ChartFacts[] = [...frames, ...looseSvgs].flatMap((root) => {
+  const chartRoots = [...frames, ...looseSvgs];
+
+  // Each chart: the panel it sits in (null outside one), its marks' fills and strokes, and every
+  // text it draws.
+  const charts = chartRoots.flatMap((root) => {
     const svgs = (root.matches("svg") ? [root] : [...root.querySelectorAll("svg")]).filter(
       isBigSvg,
     );
@@ -528,8 +527,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
         "path, rect, circle, ellipse, polygon, polyline, line",
       )) {
         const style = getComputedStyle(shape);
-        for (const paint of [style.fill, style.stroke]) {
-          const hex = toHex(paint);
+        for (const hex of [toHex(style.fill), toHex(style.stroke)]) {
           if (hex !== null) {
             colors.add(hex);
           }
@@ -545,11 +543,11 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     return [{ title: panelOf(root), colors: [...colors], texts }];
   });
 
-  // The SDK draws each point of a scatter as a square path: a plain dot about 15px, a line's marker
-  // 6px, and a bubble sized by a column wider than a dot.
+  // A chart that sizes its points by a column. The SDK draws each point of a scatter as a square
+  // path: a plain dot about 15px, a line's marker 6px, and a bubble wider than a dot.
   const POINT_MIN = 8;
   const DOT_MAX = 24;
-  const bubbles: BubbleFacts[] = [...frames, ...looseSvgs].flatMap((root) => {
+  const bubbles = chartRoots.flatMap((root) => {
     const sides = [...root.querySelectorAll("svg path")].flatMap((path) => {
       const svg = path.closest("svg");
       if (svg === null || !isBigSvg(svg)) {
@@ -563,8 +561,9 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
       : [];
   });
 
+  // The text of elements outside a horizontal scroll area whose right edge passes the viewport's.
   const past = [...document.body.querySelectorAll("*")].filter((el) => {
-    if (el.closest(FRAME) !== null || (el.parentElement?.closest("svg") ?? null) !== null) {
+    if (inFrame(el) || (el.parentElement?.closest("svg") ?? null) !== null) {
       return false;
     }
     if (el.getBoundingClientRect().right <= viewportWidth + 1 || !isShown(el)) {
@@ -581,12 +580,12 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     .filter((el) => !past.some((other) => other !== el && el.contains(other)))
     .map(textOf);
 
-  const loading = shownLoaders().length;
-
-  const lists: ListFacts[] = [
+  // Lists and tables of the app's own longer than `listMax`, and whether a pager or a "show more"
+  // sits by them.
+  const lists = [
     ...document.querySelectorAll("table, ul, ol, [role='list'], [role='table'], [role='grid']"),
   ].flatMap((el) => {
-    if (el.closest(FRAME) !== null || el.closest("nav") !== null || inMetabase(el)) {
+    if (inFrame(el) || el.closest("nav") !== null || inMetabase(el)) {
       return [];
     }
     const rows = el.matches("table")
@@ -607,54 +606,57 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     return [{ label, rows, paged: pager || more }];
   });
 
+  // The `<table>`s the app draws itself, up to `listMax` rows each.
   const shownCells = (row: Element) => [...row.children].filter(isShown).map(cellFacts);
-  const tables: TableFacts[] = [...document.querySelectorAll("table")]
-    .filter((table) => isShown(table) && !inMetabase(table) && table.closest(FRAME) === null)
-    .map((table) => {
-      const headRow = table.querySelector("thead tr");
-      const rows: RowFacts[] = [...table.querySelectorAll("tbody tr")]
-        .filter(isShown)
-        .slice(0, listMax)
-        .map((row) => ({ height: row.getBoundingClientRect().height, cells: shownCells(row) }));
-      const caption = table.querySelector("caption");
-      const label =
-        panelOf(table) ??
-        table.getAttribute("aria-label") ??
-        (caption === null ? null : textOf(caption)) ??
-        "A table";
-      return { label, headers: headRow === null ? [] : shownCells(headRow), rows };
-    });
+  const tables = ownAll("table").map((table) => {
+    const headRow = table.querySelector("thead tr");
+    const rows = [...table.querySelectorAll("tbody tr")]
+      .filter(isShown)
+      .slice(0, listMax)
+      .map((row) => ({ height: row.getBoundingClientRect().height, cells: shownCells(row) }));
+    const caption = table.querySelector("caption");
+    const label =
+      panelOf(table) ??
+      table.getAttribute("aria-label") ??
+      (caption === null ? null : textOf(caption)) ??
+      "A table";
+    return { label, headers: headRow === null ? [] : shownCells(headRow), rows };
+  });
 
-  const metabaseTables: MetabaseTableFacts[] = [
-    ...document.querySelectorAll("[data-testid='table-root']"),
-  ]
-    .filter(isShown)
-    .map((root) => {
-      const heading = root.closest("section")?.querySelector("h1, h2, h3, h4") ?? null;
-      return {
-        label: heading === null ? (panelOf(root) ?? "A table") : textOf(heading),
-        columns: [...root.querySelectorAll("[data-testid='header-cell']")].filter(isShown).length,
-        rows: metabaseRowCount(root),
-      };
-    });
+  // Metabase's tables: their header cells on screen, and their body rows.
+  const metabaseRoots = [...document.querySelectorAll("[data-testid='table-root']")].filter(
+    isShown,
+  );
+  const metabaseTables = metabaseRoots.map((root) => {
+    const section = root.closest("section");
+    return {
+      label: (section === null ? null : headingIn(section)) ?? panelOf(root) ?? "A table",
+      columns: [...root.querySelectorAll("[data-testid='header-cell']")].filter(isShown).length,
+      rows: metabaseRowCount(root),
+    };
+  });
 
-  const buttons: ButtonFacts[] = [...document.querySelectorAll("button")]
-    .filter((button) => isShown(button) && !inMetabase(button) && button.closest(FRAME) === null)
-    .map((button) => {
-      const style = getComputedStyle(button);
-      const text = button.innerText.trim();
-      return {
-        label: text === "" ? (button.getAttribute("aria-label") ?? textOf(button)) : text,
-        color: toHex(style.color),
-        framed: isFramed(button),
-        filled: toHex(style.backgroundColor) !== null || style.backgroundImage !== "none",
-      };
-    });
+  // The app's own buttons: the label's color (null when transparent), whether a border or a ring
+  // draws its edge, whether a fill or an image fills it.
+  const ownButtons = ownAll("button");
+  const buttons = ownButtons.map((button) => {
+    const style = getComputedStyle(button);
+    const text = button instanceof HTMLElement ? button.innerText.trim() : "";
+    return {
+      label: text === "" ? (button.getAttribute("aria-label") ?? textOf(button)) : text,
+      color: toHex(style.color),
+      framed: isFramed(button),
+      filled: toHex(style.backgroundColor) !== null || style.backgroundImage !== "none",
+    };
+  });
 
+  // Each chart and table, placed by its own box and by its cell: the largest box around it that
+  // holds no other chart or table, such as its card. `section` is the heading of the outermost
+  // `section` around the cell.
   const SDK_TABLE = "table, [role='grid'], [role='table'], [data-testid='table-root']";
   const sdkRoots = [...document.querySelectorAll(".mb-wrapper")].filter(
     (root) =>
-      root.closest(FRAME) === null &&
+      !inFrame(root) &&
       (root.parentElement?.closest(".mb-wrapper") ?? null) === null &&
       root.querySelector(`${FRAME}, h1`) === null,
   );
@@ -662,17 +664,17 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     (el, index, all) =>
       isShown(el) &&
       all.indexOf(el) === index &&
-      !(el.matches("table") && (inMetabase(el) || el.closest(FRAME) !== null)) &&
+      !(el.matches("table") && (inMetabase(el) || inFrame(el))) &&
       (el.matches("table") || isBigSvg(el)),
   );
-  const regions: RegionFacts[] = regionEls.map((el) => {
+  const regions = regionEls.map((el) => {
     const box = el.getBoundingClientRect();
     const cell = cellOf(el, regionEls);
     const cellBox = cell.getBoundingClientRect();
-    const heading = cell.querySelector("h1, h2, h3, h4");
+    const isTable = el.matches(SDK_TABLE) || el.querySelector(SDK_TABLE) !== null;
     return {
-      kind: el.matches(SDK_TABLE) || el.querySelector(SDK_TABLE) !== null ? "table" : "chart",
-      label: heading === null ? (panelOf(el) ?? `A ${el.tagName.toLowerCase()}`) : textOf(heading),
+      kind: isTable ? ("table" as const) : ("chart" as const),
+      label: headingIn(cell) ?? panelOf(el) ?? `A ${el.tagName.toLowerCase()}`,
       top: box.top + window.scrollY,
       bottom: box.bottom + window.scrollY,
       cellTop: cellBox.top + window.scrollY,
@@ -683,24 +685,22 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     };
   });
 
-  const clips: ClipFacts[] = [
-    ...[...document.querySelectorAll("[data-testid='table-root']")]
-      .filter(isShown)
-      .flatMap((root) => {
-        const rows = [...root.querySelectorAll("[data-testid='table-body'] [role='row']")];
-        const last = rows[rows.length - 1];
-        return last === undefined ? [] : [{ label: cardLabel(root), hidden: clipOf(last) }];
-      }),
+  // How far each table's rows, Metabase's or the app's, run past what its card shows.
+  const clipped = (holder: Element, rows: Element[]) => {
+    const last = rows[rows.length - 1];
+    return last === undefined ? [] : [{ label: cardLabel(holder), hidden: clipOf(last) }];
+  };
+  const clips = [
+    ...metabaseRoots.flatMap((root) =>
+      clipped(root, [...root.querySelectorAll("[data-testid='table-body'] [role='row']")]),
+    ),
     ...[...document.querySelectorAll("table")]
       .filter((table) => isShown(table) && !inMetabase(table))
-      .flatMap((table) => {
-        const rows = [...table.querySelectorAll("tbody tr")].filter(isShown);
-        const last = rows[rows.length - 1];
-        return last === undefined ? [] : [{ label: cardLabel(table), hidden: clipOf(last) }];
-      }),
+      .flatMap((table) => clipped(table, [...table.querySelectorAll("tbody tr")].filter(isShown))),
   ];
 
-  const legends: LegendFacts[] = [...document.querySelectorAll("[data-testid='chart-legend']")]
+  // A chart legend's labels that end in an ellipsis.
+  const legends = [...document.querySelectorAll("[data-testid='chart-legend']")]
     .filter(isShown)
     .map((legend) => ({
       chart: cardLabel(legend),
@@ -712,60 +712,48 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
         .map(textOf),
     }));
 
-  const bars: BarFacts[] = [...document.querySelectorAll("header, [role='banner']")]
+  // The app's `<header>`s and banners with an opaque fill.
+  const bars = [...document.querySelectorAll("header, [role='banner']")]
     .filter((bar) => isShown(bar) && !inMetabase(bar))
     .flatMap((bar) => {
-      const fill = getComputedStyle(bar).backgroundColor;
-      const color = toHex(fill);
-      return color === null || !isOpaque(fill)
+      const color = opaqueFill(bar);
+      return color === null
         ? []
-        : [
-            {
-              label: textOf(bar).slice(0, 40),
-              width: Math.round(bar.getBoundingClientRect().width),
-              color,
-            },
-          ];
+        : [{ label: labelOf(bar), width: Math.round(bar.getBoundingClientRect().width), color }];
     });
 
-  const ownButtons = [...document.querySelectorAll("button")].filter(
-    (button) => isShown(button) && !inMetabase(button) && button.closest(FRAME) === null,
-  );
-  const buttonFills: ButtonFillFacts[] = ownButtons.flatMap((button) => {
-    const style = getComputedStyle(button);
-    const fill = toHex(style.backgroundColor);
-    if (fill === null || !isOpaque(style.backgroundColor)) {
+  // Buttons with an opaque fill, in the region they act in: their table, their card, or the page.
+  const buttonFills = ownButtons.flatMap((button) => {
+    const fill = opaqueFill(button);
+    if (fill === null) {
       return [];
     }
-    const table = button.closest("table, [role='table'], [role='grid']");
-    const card = table ?? cardOf(button);
-    return [
-      {
-        label: textOf(button),
-        region: card === null ? "the page" : cardLabel(card),
-        fill,
-        backdrop: backdropOf(button),
-      },
-    ];
+    const card = button.closest("table, [role='table'], [role='grid']") ?? cardOf(button);
+    const region = card === null ? "the page" : cardLabel(card);
+    return [{ label: textOf(button), region, fill, backdrop: backdropOf(button) }];
   });
+  // The names of buttons that show no text, no drawn icon and no image.
   const blankButtons = ownButtons
     .filter((button) => !drawsSomething(button))
     .map((button) => button.getAttribute("aria-label") ?? "an unnamed button");
 
-  const pickers: PickerFacts[] = [...document.querySelectorAll("select")]
-    .filter((select) => isShown(select) && !inMetabase(select) && select.closest(FRAME) === null)
-    .map((select) => {
-      const group = pickerGroupOf(select);
-      return {
-        label: select.selectedOptions[0]?.textContent?.trim() ?? textOf(select),
-        chevron: chevronOf(select),
-        inBar: inTopBand(select),
-        steps: group !== null && group.querySelector("button") !== null,
-      };
-    });
+  // The app's `<select>`s: the option shown, whether anything draws a chevron, whether it sits in
+  // the top bar, and whether step buttons sit beside it.
+  const pickers = ownAll("select").map((select) => {
+    const group = pickerGroupOf(select);
+    const shown = select instanceof HTMLSelectElement ? select.selectedOptions[0] : undefined;
+    return {
+      label: shown?.textContent?.trim() ?? textOf(select),
+      chevron: chevronOf(select),
+      inBar: inTopBand(select),
+      steps: group !== null && group.querySelector("button") !== null,
+    };
+  });
 
+  // The app's mark: a small filled square in the top bar's left, the text beside it, its fill, and
+  // whether it draws a glyph.
   const MARK_SIZE = { min: 20, max: 40 };
-  const marks: MarkFacts[] = [...document.querySelectorAll("#root *")].flatMap((el) => {
+  const marks = [...document.querySelectorAll("#root *")].flatMap((el) => {
     const box = el.getBoundingClientRect();
     const square = Math.abs(box.width - box.height) <= 2;
     const sized = box.width >= MARK_SIZE.min && box.width <= MARK_SIZE.max;
@@ -774,18 +762,13 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     if (!square || !sized || !left || control || !inTopBand(el) || inMetabase(el) || !isShown(el)) {
       return [];
     }
-    const fill = getComputedStyle(el).backgroundColor;
-    const color = toHex(fill);
-    if (color === null || !isOpaque(fill) || color === backdropOf(el)) {
+    const color = opaqueFill(el);
+    if (color === null || color === backdropOf(el)) {
       return [];
     }
     const holder = el.parentElement;
     return [
-      {
-        label: holder === null ? textOf(el) : textOf(holder).slice(0, 40),
-        color,
-        draws: drawsSomething(el),
-      },
+      { label: holder === null ? textOf(el) : labelOf(holder), color, draws: drawsSomething(el) },
     ];
   });
 
@@ -820,20 +803,14 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     return !control.matches("button") || PERIOD_WORD.test(label);
   });
 
+  // The app's own text on the fill it reads against, both composited, and whether its size makes
+  // it large text.
   const LARGE_PX = 24;
   const LARGE_BOLD_PX = 18.66;
   const BOLD = 600;
-  const textPairs: TextPairFacts[] = [...document.querySelectorAll("#root *")].flatMap((el) => {
-    const skipped = "svg, option, textarea, input, [disabled], [aria-disabled='true']";
-    if (
-      !hasOwnText(el) ||
-      inMetabase(el) ||
-      el.closest(FRAME) !== null ||
-      el.closest(skipped) !== null
-    ) {
-      return [];
-    }
-    if (!isShown(el)) {
+  const SKIPPED = "svg, option, textarea, input, [disabled], [aria-disabled='true']";
+  const textPairs = [...document.querySelectorAll("#root *")].flatMap((el) => {
+    if (!hasOwnText(el) || el.closest(SKIPPED) !== null || !isOwn(el)) {
       return [];
     }
     const style = getComputedStyle(el);
@@ -846,7 +823,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     const large = size >= LARGE_PX || (size >= LARGE_BOLD_PX && Number(style.fontWeight) >= BOLD);
     return [
       {
-        label: textOf(el).slice(0, 40),
+        label: labelOf(el),
         color: hexOf(composite(ink, under, opacityOf(el))),
         background: hexOf(under),
         large,
@@ -854,6 +831,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     ];
   });
 
+  // The tables, the app's or Metabase's, that no card holds.
   const looseTables = [
     ...document.querySelectorAll(
       "table, [role='table'], [role='grid'], [data-testid='table-root']",
@@ -861,34 +839,33 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
   ]
     .filter((table) => {
       const metabase = table.matches("[data-testid='table-root']");
-      return isShown(table) && (metabase || !inMetabase(table)) && table.closest(FRAME) === null;
+      return isShown(table) && (metabase || !inMetabase(table)) && !inFrame(table);
     })
     .filter((table) => tableCardOf(table) === null)
     .map(cardLabel);
 
+  // Boxes of 240 by 160 or more the app fills with an opaque color, outside Metabase's components,
+  // the top bar, the nav and the buttons, with the nearest fill behind them.
   const PANEL_MIN = { width: 240, height: 160 };
   const CHROME = "header, nav, button, [role='banner']";
-  const panels: PanelFacts[] = [...document.querySelectorAll("body *")]
+  const panels = [...document.querySelectorAll("body *")]
     .filter((el) => !inMetabase(el) && el.closest(CHROME) === null)
     .flatMap((el) => {
       const box = el.getBoundingClientRect();
       if (box.width < PANEL_MIN.width || box.height < PANEL_MIN.height || !isShown(el)) {
         return [];
       }
-      const fill = getComputedStyle(el).backgroundColor;
-      const color = toHex(fill);
-      if (color === null || !isOpaque(fill)) {
+      const color = opaqueFill(el);
+      const backdrop = color === null ? null : fillBehind(el);
+      if (color === null || backdrop === null) {
         return [];
       }
-      const backdrop = fillBehind(el);
-      if (backdrop === null) {
-        return [];
-      }
-      const heading = el.querySelector("h1, h2, h3, h4");
-      const label = heading === null ? textOf(el).slice(0, 40) : textOf(heading);
-      return [{ label, color, backdrop }];
+      return [{ label: headingIn(el) ?? labelOf(el), color, backdrop }];
     });
 
+  // Three or more clickable rows of 40px or more stacked under one parent, outside Metabase's
+  // components, the top bar and the nav: whether a border or a shadow frames them, a border
+  // separates them, and most carry a fill of their own.
   const ROW_MIN_HEIGHT = 40;
   const ROWS_MIN = 3;
   const CLICKABLE = "button, a[href], [role='option'], [aria-current]";
@@ -905,7 +882,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
         .map(itemOf),
     ),
   ];
-  const rowLists: RowListFacts[] = [
+  const rowLists = [
     ...new Set(
       rowItems.flatMap((item) => (item.parentElement === null ? [] : [item.parentElement])),
     ),
@@ -936,7 +913,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     );
     return [
       {
-        label: textOf(rows[0] ?? parent).slice(0, 40),
+        label: labelOf(rows[0] ?? parent),
         rows: rows.length,
         framed: holders.some(isFramed),
         separated: rows.some((row) => parts(row).some(isRuled)),
@@ -945,16 +922,13 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     ];
   });
 
-  // The preview mounts the app in `#root`, beside the SDK's own dev overlay, which paints its blue.
+  // Every color the app's own UI paints in an opaque background, a border or its own text,
+  // outside Metabase's components, the charts and the svg icons. The preview mounts the app in
+  // `#root`, beside the SDK's own dev overlay, which paints its blue.
   const appRoot = document.querySelector("#root") ?? document.body;
   const uiColors = new Set<string>();
   for (const el of appRoot.querySelectorAll("*")) {
-    if (
-      inMetabase(el) ||
-      el.closest(FRAME) !== null ||
-      el.closest("svg") !== null ||
-      !isShown(el)
-    ) {
+    if (!isOwn(el) || el.closest("svg") !== null) {
       continue;
     }
     const style = getComputedStyle(el);
@@ -965,8 +939,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
         .map((side) => style.getPropertyValue(`border-${side}-color`)),
       hasOwnText(el) ? style.color : "transparent",
     ];
-    for (const paint of paints) {
-      const hex = toHex(paint);
+    for (const hex of paints.map(toHex)) {
       if (hex !== null) {
         uiColors.add(hex);
       }
@@ -980,7 +953,8 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     overflowing,
     charts,
     bodyText: document.body.innerText,
-    loading,
+    // Skeletons and loaders still on screen once the page stopped changing.
+    loading: shownLoaders().length,
     lists,
     tables,
     metabaseTables,
@@ -997,6 +971,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     pickers,
     marks,
     bubbles,
+    // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.
     periodNamed: named.length === 0 ? null : named[0],
     periodControl,
     textPairs,
