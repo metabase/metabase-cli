@@ -12,6 +12,19 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* The theme has no key for a Metabase table's column header, which the SDK draws as a pill in the
+   brand color, so this one rule outweighs the SDK's: the header reads as plain secondary ink,
+   lined up with its column's values. */
+.root [data-testid="header-cell"] [data-grid-header-cell-content],
+.root [data-testid="header-cell"] [data-grid-header-cell-content]:hover {
+  padding-inline: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 :where(.root) :where(*, *::before, *::after) {
   box-sizing: border-box;
 }

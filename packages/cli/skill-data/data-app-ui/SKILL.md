@@ -105,16 +105,16 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Theme
 
-`src/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components, one theme for the whole app; it never styles your own UI (inline styles or CSS modules). The template builds it from `src/tokens.ts`, which derives every color from the look in `src/look.ts`: change the look, not the theme.
+`src/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from `src/tokens.ts`, which derives every color from the look in `src/look.ts`: change the look, not the theme.
 
-| Key                                                    | Rule                                                                                                                                     |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `colors.brand`                                         | The app's accent.                                                                                                                        |
-| `colors["brand-hover"]`, `colors["brand-hover-light"]` | A light tint (`#EAF4FF` for a blue brand), never the saturated brand.                                                                    |
-| `colors.charts`                                        | All 8 slots, starting with `brand`, vivid and distinct — never pale tints, which can color labels. An empty slot keeps Metabase's color. |
-| `colors.background`, `colors["background-secondary"]`  | The color of the SDK component's own container: `white` inside a white card.                                                             |
-| `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                          |
-| `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus.          |
+| Key                                                    | Rule                                                                                                                            |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `colors.brand`                                         | The app's accent.                                                                                                               |
+| `colors["brand-hover"]`, `colors["brand-hover-light"]` | A light tint (`#EAF4FF` for a blue brand), never the saturated brand.                                                           |
+| `colors.charts`                                        | All 8 slots, starting with `brand`, vivid and distinct, never pale tints (they color labels). An empty slot keeps Metabase's.   |
+| `colors.background`, `colors["background-secondary"]`  | The color of the SDK component's own container: `white` inside a white card.                                                    |
+| `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                 |
+| `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus. |
 
 **Error state.** A question that can't load shows `AppError` from `src/ui.tsx`, which the template's `src/index.tsx` passes as `providerProps.errorComponent`: it replaces every SDK error, "Question not found" included: keep it generic, render its `message` as it is, and use no data hooks.
 
