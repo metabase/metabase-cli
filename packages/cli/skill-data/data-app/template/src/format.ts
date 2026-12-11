@@ -129,9 +129,10 @@ export function formatBucket(bucket: string, unit: PeriodUnit): string {
   }
 }
 
-// The window a period picker covers, said on the page: "Whole months, Dec 2024 to Apr 2026".
+// The window a period picker covers, for the header sentence: "Charts by month cover every whole
+// month from Dec 2024 to Apr 2026".
 export function formatSpan(first: string, last: string, unit: PeriodUnit): string {
-  return `Whole ${unit}s, ${formatBucket(first, unit)} to ${formatBucket(last, unit)}`;
+  return `every whole ${unit} from ${formatBucket(first, unit)} to ${formatBucket(last, unit)}`;
 }
 
 export const HOURS_PER_DAY = 24;

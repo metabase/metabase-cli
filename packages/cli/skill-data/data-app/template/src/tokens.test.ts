@@ -25,6 +25,8 @@ const DARK_PAGE_LIGHTNESS = { min: 10, max: 25 };
 const LIGHT_GROUND_MIN_L = 0.94;
 // A ground leans warm or cool, never takes the accent's color: OKLCH chroma, with rounding slack.
 const MAX_GROUND_CHROMA = 0.007;
+// The near-white page of Metabase's own sample data app, which a light neutral look lays.
+const PAPER = "#F4F4F2";
 // A muddy mid-tone (taupe, mushroom, dusty grey) reads as weak: OKLCH lightness in this band with
 // chroma under the floor. The bounds are Impeccable's palette rule.
 const MUDDY = { minL: 0.45, maxL: 0.72, maxChroma: 0.1 };
@@ -369,6 +371,10 @@ describe("tokens.ts, for any composed look", () => {
       }))
       .filter((entry) => entry.problems.length > 0);
     expect([GROUND_CHROMA <= MAX_GROUND_CHROMA, failing]).toEqual([true, []]);
+  });
+
+  it("lays a light neutral look on paper, #F4F4F2", () => {
+    expect(deriveTokens(probe("light", "neutral", "quiet", 250, "sans")).bg).toBe(PAPER);
   });
 
   it("finds a light look leaning warm cream", () => {

@@ -73,8 +73,16 @@
   min-width: 0;
 }
 
-.search {
+/* The bar's right side: a search field, the period */
+.barEnd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
   margin-left: auto;
+}
+
+.search {
   width: 280px;
   max-width: 100%;
 }
@@ -121,8 +129,13 @@
   order: 1;
 }
 
-.shell[data-layout="sidebar"] .search {
+.shell[data-layout="sidebar"] .barEnd {
+  flex-direction: column;
+  align-items: stretch;
   margin-left: 0;
+}
+
+.shell[data-layout="sidebar"] .search {
   width: auto;
 }
 
@@ -163,10 +176,6 @@
   background: color-mix(in srgb, var(--app-on-shell) 10%, var(--app-shell));
   color: var(--app-on-shell);
   font-weight: 600;
-}
-
-.shell[data-layout="topbar"] .navItem[aria-current="page"] {
-  box-shadow: inset 0 -2px 0 var(--app-mark);
 }
 
 .shell[data-layout="sidebar"] .navItem {
@@ -356,33 +365,26 @@
   color: var(--app-text-secondary);
 }
 
-/* A period picked one at a time, and the window it steps through */
+/* A period picked one at a time: quiet steps either side of the period's own chip */
 
 .periodStepper {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-
-.periodControls {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .periodStep,
 .periodSelect {
   box-sizing: border-box;
   min-height: 36px;
-  border: 1px solid var(--app-border);
-  background: var(--app-surface);
-  color: var(--app-text);
+  border-radius: var(--radius-control);
   font: inherit;
   cursor: pointer;
   transition:
     background-color 150ms ease,
-    border-color 150ms ease;
+    border-color 150ms ease,
+    color 150ms ease;
 }
 
 .periodStep {
@@ -391,20 +393,37 @@
   justify-content: center;
   width: 36px;
   padding: 0;
-  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--app-text-secondary);
+}
+
+.bar .periodStep {
+  color: var(--app-on-shell-muted);
 }
 
 .periodSelect {
+  min-width: 132px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.periodStep:hover:not(:disabled),
+.periodStep:hover:not(:disabled) {
+  background: var(--app-surface-hover);
+  color: var(--app-text);
+}
+
+.bar .periodStep:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--app-on-shell) 8%, var(--app-shell));
+  color: var(--app-on-shell);
+}
+
 .periodSelect:hover {
   border-color: var(--app-border-strong);
-  background: var(--app-surface-hover);
 }
 
 .periodStep:disabled {
@@ -1770,12 +1789,18 @@ button.leadRow:hover {
     overflow-x: auto;
   }
 
-  .shell[data-layout] .search {
+  .shell[data-layout] .barEnd {
     order: 1;
+    flex: 1;
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+
+  .shell[data-layout] .search {
     flex: 1;
     width: auto;
     min-width: 140px;
-    margin-left: auto;
   }
 
   .shell[data-layout] .main {

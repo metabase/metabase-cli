@@ -48,8 +48,9 @@ const SERIES_STEPS: readonly SeriesStep[] = [
 const STORY_GROUND_COUNT = 5;
 
 // The page and the fill inside cards (hover, skeleton, empty), as OKLCH lightness, and the white
-// cards on them. Every ground stays near-neutral, so the color is in the content: the darkest light
-// ground sits at L 0.94, as on Metabase's own data app demos. A dark look's cards are a lifted step.
+// cards on them. Every ground stays near-neutral, so the color is in the content: a light page sits
+// at L 0.967, where a neutral ground is #F4F4F2, and the darkest light ground at L 0.94, as on
+// Metabase's own data app demos. A dark look's cards are a lifted step.
 interface GroundSteps {
   page: number;
   fill: number;
@@ -57,13 +58,22 @@ interface GroundSteps {
 }
 
 const GROUND_STEPS: Record<Band, GroundSteps> = {
-  light: { page: 0.97, fill: 0.95, card: 1 },
+  light: { page: 0.967, fill: 0.95, card: 1 },
   mid: { page: 0.945, fill: 0.955, card: 1 },
   dark: { page: 0.262, fill: 0.28, card: 0.31 },
 };
-// A near-neutral ground's OKLCH chroma, and the hue it leans toward.
+// How far a ground leans warm or cool, as OKLCH chroma and hue. Neutral is paper, a trace of
+// yellow that keeps the page from reading as a screen's grey.
 export const GROUND_CHROMA = 0.006;
-const GROUND_HUES: Record<GroundTone, number | null> = { warm: 75, cool: 255, neutral: null };
+interface GroundLean {
+  c: number;
+  h: number;
+}
+const GROUND_LEANS: Record<GroundTone, GroundLean> = {
+  warm: { c: GROUND_CHROMA, h: 75 },
+  cool: { c: GROUND_CHROMA, h: 255 },
+  neutral: { c: 0.0026, h: 106 },
+};
 // How much of the accent tints a "tint" top bar.
 const TINT_SHELL = { light: 0.1, dark: 0.2 };
 
@@ -234,11 +244,11 @@ export interface Grounds {
   card: string;
 }
 
-// The look's page, the fill inside its cards, and the cards, leaning warm or cool at one low chroma.
+// The look's page, the fill inside its cards, and the cards, each leaning as the look's ground does.
 export function deriveGrounds(seeds: LookSeeds): Grounds {
   const steps = GROUND_STEPS[seeds.band];
-  const h = GROUND_HUES[seeds.ground];
-  const at = (l: number) => fromOklch(h === null ? { l, c: 0, h: 0 } : { l, c: GROUND_CHROMA, h });
+  const lean = GROUND_LEANS[seeds.ground];
+  const at = (l: number) => fromOklch({ l, ...lean });
   const light = modeOf(seeds.band) === "light";
   return {
     page: at(steps.page),

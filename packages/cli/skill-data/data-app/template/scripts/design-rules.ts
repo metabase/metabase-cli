@@ -45,6 +45,8 @@ export const FIX = {
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
   "state-color":
     "fill a chart's series and steps from the look (`tokens.charts`, or `series` names for the hues a category's own name implies), and set a state's words in its ink (`tokens.negativeInk`); a state's fill marks only a `Pill`, a `StatusDot`, a `Delta` or an `InlineBar`",
+  "lone-nav":
+    "drop the nav: an app of one page has none, so `AppShell` takes no `nav` and the page builds no `<nav>`. A nav earns its place from two pages, a `NavItem` each",
   brief:
     "run `npm run brief -- --playbook <name>` to start BRIEF.md, write the Rut line and five candidate palettes, `npm run roll`, put the rolled palette's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
 } as const;
@@ -94,6 +96,10 @@ const PAGE_LIMIT = 10;
 const SHOW_MORE_LIMIT = 12;
 // The parts file holds the parts' defaults, which are caps for every playbook at once.
 const PARTS_FILE = "src/ui.tsx";
+// A nav lists two pages or more; one page needs none.
+const NAV_MIN_PAGES = 2;
+// What a nav's items are: the template's part, a link, a button.
+const NAV_ITEM_TAGS = new Set(["NavItem", "a", "button", "Link", "NavLink", "DataAppLink"]);
 // A key that sets a color (`color`, `"waterfall.increase_color"`, `"pie.colors"`), and a state's
 // fill given to it: green, amber and red fill only small marks, never a chart or a word.
 const COLOR_KEY = /colou?rs?$/i;
@@ -407,6 +413,80 @@ function declarationOf(source: ts.SourceFile, name: string): ts.Expression | nul
   return found;
 }
 
+function unwrapped(node: ts.Expression): ts.Expression {
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node)
+  ) {
+    return unwrapped(node.expression);
+  }
+  return node;
+}
+
+// The array literal a `.map` runs over, written in place or held in a const in this file.
+function mappedList(list: ts.Expression, source: ts.SourceFile): ts.ArrayLiteralExpression | null {
+  const named = ts.isIdentifier(list) ? declarationOf(source, list.text) : list;
+  const literal = named === null ? null : unwrapped(named);
+  return literal !== null && ts.isArrayLiteralExpression(literal) ? literal : null;
+}
+
+function navItemTotal(nodes: readonly ts.Node[], source: ts.SourceFile): number | null {
+  let total = 0;
+  for (const node of nodes) {
+    const count = navItemCount(node, source);
+    if (count === null) {
+      return null;
+    }
+    total += count;
+  }
+  return total;
+}
+
+// How many items a nav holds, or `null` when the file can't say: its links and buttons, and the
+// length of each array literal it maps.
+function navItemCount(node: ts.Node, source: ts.SourceFile): number | null {
+  if (isJsxNode(node)) {
+    if (NAV_ITEM_TAGS.has(tagNameOf(node))) {
+      return 1;
+    }
+    return navItemTotal(ts.isJsxElement(node) ? node.children : [], source);
+  }
+  if (ts.isJsxFragment(node)) {
+    return navItemTotal(node.children, source);
+  }
+  if (ts.isJsxText(node)) {
+    return 0;
+  }
+  if (ts.isJsxExpression(node)) {
+    return node.expression === undefined ? 0 : navItemCount(node.expression, source);
+  }
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) {
+    return navItemCount(node.expression, source);
+  }
+  if (ts.isArrayLiteralExpression(node)) {
+    return navItemTotal(node.elements, source);
+  }
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === "map"
+  ) {
+    return mappedList(node.expression.expression, source)?.elements.length ?? null;
+  }
+  return null;
+}
+
+// The items of a `<nav>`, or of the `nav` an `AppShell` is given; `null` for any other element.
+function navItemsOf(node: JsxNode, source: ts.SourceFile): number | null {
+  const tag = tagNameOf(node);
+  if (tag === "nav") {
+    return navItemCount(node, source);
+  }
+  const nav = tag === "AppShell" ? attribute(node, "nav")?.initializer : undefined;
+  return nav === undefined ? null : navItemCount(nav, source);
+}
+
 function drawsPart(node: ts.Node, parts: Set<string>): boolean {
   if (isJsxNode(node) && parts.has(tagNameOf(node))) {
     return true;
@@ -526,6 +606,10 @@ export function checkSource(file: string, text: string): Finding[] {
         "read-only-table",
         "An <ActionTable> with no decision and no cell Metabase can't draw.",
       );
+    }
+    const navItems = file === PARTS_FILE ? null : navItemsOf(node, source);
+    if (navItems !== null && navItems < NAV_MIN_PAGES) {
+      add(node, "lone-nav", `A nav of ${plural(navItems, "page")}, under ${NAV_MIN_PAGES}.`);
     }
     const cardLike = isCardLike(node);
     if (cardLike && cardDepthOwner !== null) {

@@ -315,6 +315,36 @@ describe("state-color", () => {
   });
 });
 
+describe("lone-nav", () => {
+  it("flags an AppShell nav mapped from one page, and a hand-built nav of one link", () => {
+    const code = [
+      'const PAGES = [{ id: "overview", label: "Overview" }] as const;',
+      "export const App = () => (",
+      '  <AppShell name="Boba" nav={PAGES.map((page) => <NavItem key={page.id} label={page.label} onSelect={go} />)}>',
+      "    <nav>",
+      '      <a href="/">Overview</a>',
+      "    </nav>",
+      "  </AppShell>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([
+      { file: APP, line: 3, rule: "lone-nav", message: "A nav of 1 page, under 2." },
+      { file: APP, line: 4, rule: "lone-nav", message: "A nav of 1 page, under 2." },
+    ]);
+  });
+
+  it("passes a nav of two pages, and one whose pages this file can't count", () => {
+    const code = [
+      "export const App = () => (",
+      '  <AppShell name="Boba" nav={<><NavItem label="Overview" onSelect={go} /><NavItem label="Stores" onSelect={go} /></>}>',
+      "    <nav>{pages.map((page) => <a key={page.path} href={page.path}>{page.label}</a>)}</nav>",
+      "  </AppShell>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([]);
+  });
+});
+
 describe("read-only-table", () => {
   it("flags an ActionTable of plain text cells with no decision, not one with a decision or a custom cell", () => {
     const code = [

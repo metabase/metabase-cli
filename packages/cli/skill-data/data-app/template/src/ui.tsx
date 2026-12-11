@@ -33,7 +33,7 @@ import type {
   ReactNode,
 } from "react";
 
-import { MISSING, formatBucket, formatNumber, formatSigned, formatSpan } from "./format";
+import { MISSING, formatBucket, formatNumber, formatSigned } from "./format";
 import type { PeriodUnit } from "./periods";
 import { changeTone, identityColor } from "./tones";
 import type { Tone } from "./tones";
@@ -54,15 +54,28 @@ function cx(...names: (string | false | undefined)[]): string {
 
 interface AppShellProps {
   name: string;
-  nav: ReactNode;
+  // A `NavItem` per page. One page has no nav: the shell draws it from two pages on.
+  nav?: ReactNode;
   search?: ReactNode;
+  // The page's period, a `PeriodStepper`, on the bar's right.
+  period?: ReactNode;
   layout?: "sidebar" | "topbar";
   children: ReactNode;
 }
 
+const NAV_MIN_PAGES = 2;
+
 // A top bar with text tabs by default; a left sidebar with counts only past about seven pages.
 // The bar takes `tokens.shell`, the look's wells, tint, accent or deep band.
-export function AppShell({ name, nav, search, layout = "topbar", children }: AppShellProps) {
+export function AppShell({
+  name,
+  nav,
+  search,
+  period,
+  layout = "topbar",
+  children,
+}: AppShellProps) {
+  const hasNav = Children.toArray(nav).length >= NAV_MIN_PAGES;
   return (
     <div className={styles.shell} data-layout={layout}>
       <header className={styles.bar}>
@@ -72,10 +85,17 @@ export function AppShell({ name, nav, search, layout = "topbar", children }: App
           </span>
           <span className={styles.appName}>{name}</span>
         </div>
-        <nav className={styles.nav} aria-label="Pages">
-          {nav}
-        </nav>
-        {search && <div className={styles.search}>{search}</div>}
+        {hasNav && (
+          <nav className={styles.nav} aria-label="Pages">
+            {nav}
+          </nav>
+        )}
+        {(search || period) && (
+          <div className={styles.barEnd}>
+            {search && <div className={styles.search}>{search}</div>}
+            {period}
+          </div>
+        )}
       </header>
       <main className={styles.main}>{children}</main>
     </div>
@@ -945,57 +965,51 @@ interface PeriodStepperProps {
   onChange: (bucket: string) => void;
 }
 
-// One period at a time: a step back, a list of every whole period, a step on, and the window the
-// data covers under them, so a partial last period never reads as a collapse.
+// One period at a time: a step back, a list of every whole period, a step on. It sits in the
+// `AppShell`'s `period`, and the page's header sentence names the period and the window the data
+// covers.
 export function PeriodStepper({ unit, buckets, value, onChange }: PeriodStepperProps) {
   const index = buckets.indexOf(value);
   const previous = index > 0 ? buckets[index - 1] : undefined;
   const next = index >= 0 && index < buckets.length - 1 ? buckets[index + 1] : undefined;
-  const first = buckets[0];
-  const last = buckets[buckets.length - 1];
   return (
-    <div className={styles.periodStepper}>
-      <div className={styles.periodControls} role="group" aria-label={`Pick a ${unit}`}>
-        <button
-          type="button"
-          className={styles.periodStep}
-          disabled={previous === undefined}
-          aria-label={
-            previous === undefined
-              ? `No earlier ${unit}`
-              : `Previous ${unit}, ${formatBucket(previous, unit)}`
-          }
-          onClick={() => previous !== undefined && onChange(previous)}
-        >
-          <Chevron points="10 4 6 8 10 12" />
-        </button>
-        <select
-          className={styles.periodSelect}
-          aria-label={unit}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          {buckets.map((bucket) => (
-            <option key={bucket} value={bucket}>
-              {formatBucket(bucket, unit)}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className={styles.periodStep}
-          disabled={next === undefined}
-          aria-label={
-            next === undefined ? `No later ${unit}` : `Next ${unit}, ${formatBucket(next, unit)}`
-          }
-          onClick={() => next !== undefined && onChange(next)}
-        >
-          <Chevron points="6 4 10 8 6 12" />
-        </button>
-      </div>
-      {first !== undefined && last !== undefined && (
-        <span className={styles.muted}>{formatSpan(first, last, unit)}</span>
-      )}
+    <div className={styles.periodStepper} role="group" aria-label={`Pick a ${unit}`}>
+      <button
+        type="button"
+        className={styles.periodStep}
+        disabled={previous === undefined}
+        aria-label={
+          previous === undefined
+            ? `No earlier ${unit}`
+            : `Previous ${unit}, ${formatBucket(previous, unit)}`
+        }
+        onClick={() => previous !== undefined && onChange(previous)}
+      >
+        <Chevron points="10 4 6 8 10 12" />
+      </button>
+      <select
+        className={styles.periodSelect}
+        aria-label={unit}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {buckets.map((bucket) => (
+          <option key={bucket} value={bucket}>
+            {formatBucket(bucket, unit)}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        className={styles.periodStep}
+        disabled={next === undefined}
+        aria-label={
+          next === undefined ? `No later ${unit}` : `Next ${unit}, ${formatBucket(next, unit)}`
+        }
+        onClick={() => next !== undefined && onChange(next)}
+      >
+        <Chevron points="6 4 10 8 6 12" />
+      </button>
     </div>
   );
 }

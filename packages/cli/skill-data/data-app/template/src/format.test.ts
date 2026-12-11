@@ -154,7 +154,7 @@ describe("formatBucket", () => {
 describe("formatSpan", () => {
   it("states the whole periods a picker steps through", () => {
     expect(formatSpan("2024-12-01", "2026-04-01", "month")).toBe(
-      "Whole months, Dec 2024 to Apr 2026",
+      "every whole month from Dec 2024 to Apr 2026",
     );
   });
 });

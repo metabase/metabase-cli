@@ -7,7 +7,7 @@ import type { LookSeeds } from "./palette";
 export const look: LookSeeds = {
   name: "starter",
   band: "light",
-  ground: "cool",
+  ground: "neutral",
   accent: "#2F6FD0",
   second: "#E39A1C",
   shell: "quiet",

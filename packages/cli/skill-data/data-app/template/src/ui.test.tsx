@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { formatMoney } from "./format";
 import {
   ActionTable,
+  AppShell,
   Button,
   ChartFrame,
   Delta,
@@ -15,6 +16,7 @@ import {
   LaneCard,
   LeadPanel,
   ListPane,
+  NavItem,
   PageNotice,
   Panel,
   PanelGrid,
@@ -213,13 +215,40 @@ describe("PageNotice", () => {
   });
 });
 
+function page(label: string) {
+  return <NavItem key={label} label={label} onSelect={() => {}} />;
+}
+
+describe("AppShell", () => {
+  it("draws no nav for an app of one page", () => {
+    render(
+      <AppShell name="Boba" nav={[page("Overview")]}>
+        <p>Body</p>
+      </AppShell>,
+    );
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("draws a nav of every page from two pages on", () => {
+    render(
+      <AppShell name="Boba" nav={[page("Overview"), page("Stores")]}>
+        <p>Body</p>
+      </AppShell>,
+    );
+    expect(
+      within(screen.getByRole("navigation", { name: "Pages" }))
+        .getAllByRole("button")
+        .map((item) => item.textContent),
+    ).toEqual(["Overview", "Stores"]);
+  });
+});
+
 describe("PeriodStepper", () => {
   const months = ["2026-02-01", "2026-03-01", "2026-04-01"];
 
-  it("steps to the previous period, names it, and states the window", async () => {
+  it("steps to the previous period and names it", async () => {
     const onChange = vi.fn();
     render(<PeriodStepper unit="month" buckets={months} value="2026-04-01" onChange={onChange} />);
-    expect(screen.getByText("Whole months, Feb 2026 to Apr 2026")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "No later month" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Previous month, Mar 2026" }));
     expect(onChange).toHaveBeenCalledWith("2026-03-01");
