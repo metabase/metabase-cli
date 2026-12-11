@@ -288,8 +288,9 @@ interface CommandRow {
   lines: string[];
 }
 
-// Citty right-aligns the names, so every row's name cell ends at the same column. A line of a
-// multi-line description does not, and continues the row above it.
+// Citty right-aligns the names, so every row's name cell ends at the same column. A line whose
+// first two-space gap, or whose end, falls on another column is read as the next line of the
+// description above it; a description line that falls on that column is read as a row.
 function commandRows(lines: readonly string[]): CommandRow[] {
   const [first] = lines;
   if (first === undefined) {
@@ -308,7 +309,6 @@ function commandRows(lines: readonly string[]): CommandRow[] {
   return rows;
 }
 
-// Where a row's names end: at the gap before its description, or at the end of a row without one.
 function nameCellEnd(line: string): number {
   const namesStart = line.search(/\S/);
   const gap = line.indexOf(COLUMN_GAP, namesStart);

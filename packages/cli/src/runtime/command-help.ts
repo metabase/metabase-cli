@@ -181,7 +181,8 @@ export async function findSubCommand(
   return null;
 }
 
-// `group` is what the nearest ancestor declaring `subCommandGroups` assigned to this branch.
+// `group` is the task group from the nearest ancestor whose `subCommandGroups` names the branch
+// this command sits in, or `null` when none does.
 async function walk<T extends ArgsDef>(
   cmd: CommandDef<T>,
   path: string[],
