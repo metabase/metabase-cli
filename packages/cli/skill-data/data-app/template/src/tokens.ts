@@ -67,17 +67,17 @@ const ACCENT_TINT = { light: 0.12, dark: 0.2 };
 const SECOND_WASH = 0.1;
 const INK_WASH = 0.05;
 
+interface Oklch {
+  l: number;
+  c: number;
+  h: number;
+}
+
 // The page and the fill inside cards (hover, skeleton, empty), as OKLCH lightness, and the white
 // cards on them. Every ground stays near-neutral, so the color is in the content: a light page sits
 // at L 0.967, where a neutral ground is #F4F4F2, and the darkest light ground at L 0.94, as on
 // Metabase's own data app demos. A dark look's cards are a lifted step.
-interface GroundSteps {
-  page: number;
-  fill: number;
-  card: number;
-}
-
-const GROUND_STEPS: Record<Band, GroundSteps> = {
+const GROUND_STEPS: Record<Band, Record<"page" | "fill" | "card", number>> = {
   light: { page: 0.967, fill: 0.95, card: 1 },
   mid: { page: 0.945, fill: 0.955, card: 1 },
   white: { page: 1, fill: 0.97, card: 1 },
@@ -86,11 +86,7 @@ const GROUND_STEPS: Record<Band, GroundSteps> = {
 // How far a ground leans warm or cool, as OKLCH chroma and hue. Neutral is paper, a trace of
 // yellow that keeps the page from reading as a screen's grey.
 export const GROUND_CHROMA = 0.006;
-interface GroundLean {
-  c: number;
-  h: number;
-}
-const GROUND_LEANS: Record<GroundTone, GroundLean> = {
+const GROUND_LEANS: Record<GroundTone, Pick<Oklch, "c" | "h">> = {
   warm: { c: GROUND_CHROMA, h: 75 },
   cool: { c: GROUND_CHROMA, h: 255 },
   neutral: { c: 0.0026, h: 106 },
@@ -106,78 +102,41 @@ const HUMANIST = '"Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", system-ui
 const ROUNDED = 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
+// A type set's body and display faces (a story's headlines and reading column take the display
+// face), and its display weight and tracking.
 interface TypeSet {
   body: string;
   display: string;
-  // A long read's and a deck's headlines and reading column.
-  story: string;
-  displayWeight: string;
-  displayTracking: string;
+  weight: string;
+  tracking: string;
 }
 
 const TYPE_SETS: Record<TypeName, TypeSet> = {
-  sans: {
-    body: SANS,
-    display: SANS,
-    story: SANS,
-    displayWeight: "700",
-    displayTracking: "-0.01em",
-  },
-  grotesk: {
-    body: SANS,
-    display: SANS,
-    story: SANS,
-    displayWeight: "800",
-    displayTracking: "-0.025em",
-  },
-  humanist: {
-    body: HUMANIST,
-    display: HUMANIST,
-    story: HUMANIST,
-    displayWeight: "700",
-    displayTracking: "-0.005em",
-  },
-  editorial: {
-    body: SANS,
-    display: SERIF,
-    story: SERIF,
-    displayWeight: "600",
-    displayTracking: "0",
-  },
-  serif: { body: SERIF, display: SERIF, story: SERIF, displayWeight: "600", displayTracking: "0" },
-  rounded: {
-    body: ROUNDED,
-    display: ROUNDED,
-    story: ROUNDED,
-    displayWeight: "800",
-    displayTracking: "-0.01em",
-  },
+  sans: { body: SANS, display: SANS, weight: "700", tracking: "-0.01em" },
+  grotesk: { body: SANS, display: SANS, weight: "800", tracking: "-0.025em" },
+  humanist: { body: HUMANIST, display: HUMANIST, weight: "700", tracking: "-0.005em" },
+  editorial: { body: SANS, display: SERIF, weight: "600", tracking: "0" },
+  serif: { body: SERIF, display: SERIF, weight: "600", tracking: "0" },
+  rounded: { body: ROUNDED, display: ROUNDED, weight: "800", tracking: "-0.01em" },
 };
 
-type Rgb = [number, number, number];
-
-function parseHex(hex: string): Rgb {
+function parseHex(hex: string): number[] {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!match) {
     throw new Error(`Write ${hex} as #RRGGBB`);
   }
-  return [
-    Number.parseInt(match[1], 16),
-    Number.parseInt(match[2], 16),
-    Number.parseInt(match[3], 16),
-  ];
+  return [match[1], match[2], match[3]].map((pair) => Number.parseInt(pair, 16));
 }
 
-function toHex(rgb: Rgb): string {
+function toHex(rgb: number[]): string {
   const pairs = rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0"));
   return `#${pairs.join("")}`.toUpperCase();
 }
 
 // `amount` 0 is `from`, 1 is `to`, mixed channel by channel.
-export function mix(from: string, to: string, amount: number): string {
-  const [a, b] = [parseHex(from), parseHex(to)];
-  const channel = (index: number) => a[index] + (b[index] - a[index]) * amount;
-  return toHex([channel(0), channel(1), channel(2)]);
+function mix(from: string, to: string, amount: number): string {
+  const to255 = parseHex(to);
+  return toHex(parseHex(from).map((channel, index) => channel + (to255[index] - channel) * amount));
 }
 
 function luminance(hex: string): number {
@@ -240,29 +199,6 @@ export function lightness(hex: string): number {
   return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (24389 / 27) * y;
 }
 
-// The HSL hue, 0 to 360.
-export function hue(hex: string): number {
-  const [red, green, blue] = parseHex(hex).map((channel) => channel / 255);
-  const max = Math.max(red, green, blue);
-  const chroma = max - Math.min(red, green, blue);
-  if (chroma === 0) {
-    return 0;
-  }
-  if (max === red) {
-    return (((green - blue) / chroma + 6) % 6) * 60;
-  }
-  if (max === green) {
-    return ((blue - red) / chroma + 2) * 60;
-  }
-  return ((red - green) / chroma + 4) * 60;
-}
-
-interface Oklch {
-  l: number;
-  c: number;
-  h: number;
-}
-
 const toLinear = (value: number) =>
   value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 const fromLinear = (value: number) =>
@@ -298,25 +234,6 @@ export function fromOklch({ l, c, h }: Oklch): string {
     (value) => Math.min(1, Math.max(0, fromLinear(value))) * 255,
   );
   return toHex([red, green, blue]);
-}
-
-export interface Grounds {
-  page: string;
-  fill: string;
-  card: string;
-}
-
-// The look's page, the fill inside its cards, and the cards, each leaning as the look's ground does.
-function deriveGrounds(seeds: LookSeeds): Grounds {
-  const steps = GROUND_STEPS[seeds.band];
-  const lean = GROUND_LEANS[seeds.ground];
-  const at = (l: number) => (l >= 1 ? WHITE : fromOklch({ l, ...lean }));
-  const light = modeOf(seeds.band) === "light";
-  return {
-    page: at(steps.page),
-    fill: at(steps.fill),
-    card: light ? WHITE : at(steps.card),
-  };
 }
 
 // The first mix from `from` toward `to` that reaches `ratio` on every ground: the color closest to
@@ -375,14 +292,14 @@ function labelledFill(fill: string, candidates: string[], light: boolean): strin
   return fill;
 }
 
-interface SeriesSeeds {
+interface Hues {
   accent: string;
   second: string;
 }
 
 // A near-black or grey accent has no hue to turn round, so its neighbours come off the second, and
 // a shade that would pass black or white steps the other way.
-function seriesColor({ from, shade, turn }: SeriesStep, seeds: SeriesSeeds, mode: Mode): string {
+function seriesColor({ from, shade, turn }: SeriesStep, seeds: Hues, mode: Mode): string {
   const greyAccent = toOklch(seeds.accent).c < GREY_ACCENT_CHROMA;
   const { l, c, h } = toOklch(seeds[turn !== 0 && greyAccent ? "second" : from]);
   const toward = mode === "light" ? -1 : 1;
@@ -403,18 +320,9 @@ function storyGround(name: string, ground: string, inks: string[]): StoryGround 
   return { name, ground, ink, inkMuted: reach(ground, ink, [ground], TEXT_TARGET) };
 }
 
-interface PrimarySeeds {
-  accent: string;
-  second: string;
-}
-
 // The one filled button's color: the accent, or for an ink accent the second hue, or the accent
 // lifted to a mid-tone; each moved only as far as it needs to show on the grounds.
-function primaryFill(
-  { accent, second }: PrimarySeeds,
-  contrastEnd: string,
-  grounds: string[],
-): string {
+function primaryFill({ accent, second }: Hues, contrastEnd: string, grounds: string[]): string {
   if (toOklch(accent).l >= INK_ACCENT_LIGHTNESS) {
     return accent;
   }
@@ -425,9 +333,7 @@ function primaryFill(
   return reach(lifted, contrastEnd, grounds, NON_TEXT_TARGET);
 }
 
-interface TintSeeds {
-  accent: string;
-  second: string;
+interface TintSeeds extends Hues {
   surface: string;
   light: boolean;
 }
@@ -448,8 +354,14 @@ export function deriveTokens(seeds: LookSeeds) {
   const contrastEnd = light ? NEAR_BLACK : WHITE;
   const ink = light ? mix(NEAR_BLACK, seeds.accent, 0.1) : mix(NEAR_WHITE, seeds.accent, 0.06);
 
-  // A near-neutral page, white cards lifted on a soft shadow, and the fill inside a card.
-  const { page: ground, fill: surfaceSubtle, card: surface } = deriveGrounds(seeds);
+  // A near-neutral page, white cards lifted on a soft shadow, and the fill inside a card, each
+  // leaning as the look's ground does.
+  const steps = GROUND_STEPS[seeds.band];
+  const groundAt = (l: number) =>
+    l >= 1 ? WHITE : fromOklch({ l, ...GROUND_LEANS[seeds.ground] });
+  const ground = groundAt(steps.page);
+  const surfaceSubtle = groundAt(steps.fill);
+  const surface = light ? WHITE : groundAt(steps.card);
   const surfaceHover = mix(surfaceSubtle, surface, 0.5);
   const border = mix(surface, ink, light ? 0.1 : 0.16);
   const borderStrong = reach(border, ink, [surface, surfaceSubtle], NON_TEXT_TARGET);
@@ -556,10 +468,10 @@ export function deriveTokens(seeds: LookSeeds) {
 
     fontSans: type.body,
     fontDisplay: type.display,
-    fontStory: type.story,
+    fontStory: type.display,
     fontMono: MONO,
-    displayWeight: type.displayWeight,
-    displayTracking: type.displayTracking,
+    displayWeight: type.weight,
+    displayTracking: type.tracking,
     radiusControl: "8px",
     radiusPanel: "16px",
 
@@ -616,52 +528,20 @@ export type Tokens = ReturnType<typeof deriveTokens>;
 
 type TokenStyle = CSSProperties & Record<`--${string}`, string>;
 
+// Each string token as a CSS variable, its key in kebab case: `--font-*`, `--display-*`,
+// `--radius-*` and `--story-*` under their own names, the rest as `--app-*` (`onPrimary` is
+// `--app-on-primary`). The mode sets the color scheme, and the look's name stays out.
+const OWN_PREFIX = /^(?:font|display|radius|story)[A-Z]/;
+
 function rootStyle(tokens: Tokens): TokenStyle {
-  return {
-    colorScheme: tokens.mode,
-    "--font-sans": tokens.fontSans,
-    "--font-display": tokens.fontDisplay,
-    "--font-story": tokens.fontStory,
-    "--font-mono": tokens.fontMono,
-    "--display-weight": tokens.displayWeight,
-    "--display-tracking": tokens.displayTracking,
-    "--radius-control": tokens.radiusControl,
-    "--radius-panel": tokens.radiusPanel,
-    "--app-bg": tokens.bg,
-    "--app-surface": tokens.surface,
-    "--app-surface-subtle": tokens.surfaceSubtle,
-    "--app-surface-hover": tokens.surfaceHover,
-    "--app-border": tokens.border,
-    "--app-border-strong": tokens.borderStrong,
-    "--app-shadow-ink": tokens.shadowInk,
-    "--app-shell": tokens.shell,
-    "--app-on-shell": tokens.onShell,
-    "--app-on-shell-muted": tokens.onShellMuted,
-    "--app-mark": tokens.mark,
-    "--app-on-mark": tokens.onMark,
-    "--app-text": tokens.text,
-    "--app-text-secondary": tokens.textSecondary,
-    "--app-primary": tokens.primary,
-    "--app-primary-hover": tokens.primaryHover,
-    "--app-on-primary": tokens.onPrimary,
-    "--app-accent": tokens.accent,
-    "--app-accent-subtle": tokens.accentSubtle,
-    "--app-accent-ink": tokens.accentInk,
-    "--app-on-accent": tokens.onAccent,
-    "--app-positive": tokens.positive,
-    "--app-positive-subtle": tokens.positiveSubtle,
-    "--app-positive-ink": tokens.positiveInk,
-    "--app-warning": tokens.warning,
-    "--app-warning-subtle": tokens.warningSubtle,
-    "--app-warning-ink": tokens.warningInk,
-    "--app-negative": tokens.negative,
-    "--app-negative-subtle": tokens.negativeSubtle,
-    "--app-negative-ink": tokens.negativeInk,
-    "--app-on-identity": tokens.onIdentity,
-    "--story-paper": tokens.storyPaper,
-    "--story-ink": tokens.storyInk,
-    "--story-ink-muted": tokens.storyInkMuted,
-  };
+  const style: TokenStyle = { colorScheme: tokens.mode };
+  for (const [key, value] of Object.entries(tokens)) {
+    if (typeof value === "string" && key !== "look" && key !== "mode") {
+      const name = key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+      style[`--${OWN_PREFIX.test(key) ? "" : "app-"}${name}`] = value;
+    }
+  }
+  return style;
 }
 
 export const tokens = deriveTokens(look);
