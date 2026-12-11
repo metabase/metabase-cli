@@ -11,7 +11,7 @@ import {
 } from "../errors";
 import { JSON_CONTENT_TYPE, JsonText } from "../json";
 import { isThenable } from "../predicates";
-import { combineAborts, throwIfAborted, untilAborted } from "../signal";
+import { abortReason, combineAborts, throwIfAborted, untilAborted } from "../signal";
 import { normalizeUrl, requestBase } from "../url";
 import type { FeatureName } from "../version/features";
 import { CapabilityError } from "../version/capability-error";
@@ -34,7 +34,12 @@ import {
 } from "../auth/credential";
 
 import { HttpError, isRetryableStatus, UNAUTHORIZED_STATUS } from "./errors";
-import { buildNetworkError, isConnectionClosed, networkErrorKind } from "./network-error";
+import {
+  buildNetworkError,
+  isConnectionClosed,
+  isTimeoutAbort,
+  networkErrorKind,
+} from "./network-error";
 import { parseJsonResponse, type ResponseContext } from "./response-shape";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries, type RetryOutcome } from "./retry";
 import type { RedactionContext } from "./sanitize";
@@ -53,6 +58,8 @@ const TEXT_CONTENT_TYPE_PREFIX = "text/";
 // straddling the cut leaves no prefix behind.
 const ERROR_BODY_READ_BYTE_CAP = 8 * 1024 * 1024;
 
+// The statuses a `Response` refuses to be built with a body for.
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([101, 103, 204, 205, 304]);
 const IDEMPOTENT_METHODS: ReadonlySet<HttpMethod> = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export type QueryPrimitive = string | number | boolean;
@@ -410,12 +417,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         return { kind: "retry", delayMs: backoffDelay({ attempt }) };
       }
       if (timeoutSignal.aborted) {
-        throw new TimeoutError(`Request timed out after ${prepared.timeoutMs}ms`, {
-          kind: "http",
-          method: prepared.method,
-          url: prepared.url,
-          timeoutMs: prepared.timeoutMs,
-        });
+        throw requestTimedOut(prepared);
       }
       throw buildNetworkError(error, prepared.method, prepared.url);
     }
@@ -561,7 +563,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       scope,
     );
     return {
-      text: await response.text(),
+      text: await readBodyText(response, prepared),
       context: {
         method: prepared.method,
         url: prepared.url,
@@ -754,7 +756,8 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         if (namesWorktreeId) {
           await refuseOutsideWorktrees(opts);
         }
-        return (await executeWithAuthRefresh(path, opts ?? {}, scope)).response;
+        const { response, prepared } = await executeWithAuthRefresh(path, opts ?? {}, scope);
+        return withClassifiedBody(response, prepared);
       },
       async requestParsed(schema, path, opts) {
         if (namesWorktreeId) {
@@ -788,12 +791,81 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
             value: null,
           });
         }
-        return response.body;
+        return classifyBodyFailure(response.body, prepared);
       },
     };
   }
 
   return scoped(rootScope);
+}
+
+function requestTimedOut(prepared: PreparedRequest): TimeoutError {
+  return new TimeoutError(`Request timed out after ${prepared.timeoutMs}ms`, {
+    kind: "http",
+    method: prepared.method,
+    url: prepared.url,
+    timeoutMs: prepared.timeoutMs,
+  });
+}
+
+// A body that fails after the headers fails with the reason the request's signal aborted with, or
+// with the socket's error, and is coded as the same failure before the headers would be.
+function bodyFailure(error: unknown, prepared: PreparedRequest): MetabaseError {
+  if (prepared.cancelSignal.aborted) {
+    return abortReason(prepared.cancelSignal);
+  }
+  if (isTimeoutAbort(error)) {
+    return requestTimedOut(prepared);
+  }
+  return buildNetworkError(error, prepared.method, prepared.url);
+}
+
+async function readBodyText(response: Response, prepared: PreparedRequest): Promise<string> {
+  try {
+    return await response.text();
+  } catch (error) {
+    throw bodyFailure(error, prepared);
+  }
+}
+
+// The caller reads the body after the request has answered, so its failure is classified as
+// `requestStream`'s is. A response built around another body takes no `url`, so the sent one is
+// kept, and a status that carries no body is handed back as it is.
+function withClassifiedBody(response: Response, prepared: PreparedRequest): Response {
+  if (response.body === null || NULL_BODY_STATUSES.has(response.status)) {
+    return response;
+  }
+  const classified = new Response(classifyBodyFailure(response.body, prepared), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+  Object.defineProperty(classified, "url", { value: response.url });
+  return classified;
+}
+
+function classifyBodyFailure(
+  body: ReadableStream<Uint8Array>,
+  prepared: PreparedRequest,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      let chunk: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        controller.error(bodyFailure(error, prepared));
+        return;
+      }
+      if (chunk.done) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(chunk.value);
+    },
+    cancel: async (reason) => reader.cancel(reason),
+  });
 }
 
 function derivedScope(parent: ClientScope, derived: DerivedTransportOptions): ClientScope {

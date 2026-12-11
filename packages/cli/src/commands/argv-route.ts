@@ -1,10 +1,9 @@
 import { parseArgs } from "citty";
 import type { CommandDef } from "citty";
 
-import { ConfigError } from "@metabase/client/errors";
-
 import { breadcrumbOf, HELP_FLAGS, walkCommandPath } from "../output/help";
-import { isFlagToken, parseFlagToken } from "../runtime/citty";
+import { isFlagToken, parseFlagToken, resolveCitty } from "../runtime/citty";
+import { CodedConfigError } from "../runtime/coded-config-error";
 
 import { formatFlags } from "./flags";
 import { GLOBAL_FLAG_ARGS, GLOBAL_FLAG_SPELLINGS, hoistGlobalFlags } from "./global-flags";
@@ -24,14 +23,20 @@ interface HelpRoute {
 
 interface UnknownCommandRoute {
   kind: "unknown-command";
-  error: ConfigError;
+  error: CodedConfigError;
+}
+
+// A command group named without one of its commands, which citty answers with the group's help.
+interface GroupRoute {
+  kind: "group";
+  error: CodedConfigError;
 }
 
 interface RunRoute {
   kind: "run";
 }
 
-type ArgvRoute = HelpRoute | UnknownCommandRoute | RunRoute;
+type ArgvRoute = HelpRoute | UnknownCommandRoute | GroupRoute | RunRoute;
 
 // What the entry does with the argv as typed, before citty reads it. Under help a global flag can
 // sit anywhere in the verb chain, such as `mb card --format json --help`, so the walk skips global
@@ -50,14 +55,29 @@ export async function routeArgv(root: CommandDef, argv: readonly string[]): Prom
   if (unknown !== null) {
     const successor = path.command === root ? REMOVED_COMMANDS.get(unknown) : undefined;
     const message = `unknown command: ${unknown}`;
-    const error = new ConfigError(successor === undefined ? message : `${message} (${successor})`);
+    const error = new CodedConfigError(
+      "usage.unknown-command",
+      successor === undefined ? message : `${message} (${successor})`,
+    );
     return { kind: "unknown-command", error };
   }
-  if (!wantsHelp) {
-    return { kind: "run" };
-  }
   const { command, parent, segments } = path;
+  if (!wantsHelp) {
+    const subCommands = command === root ? undefined : await resolveCitty(command.subCommands);
+    if (subCommands === undefined) {
+      return { kind: "run" };
+    }
+    const named = segments.slice(1).join(" ");
+    return { kind: "group", error: commandGroupError(named, Object.keys(subCommands)) };
+  }
   return { kind: "help", command, parent, breadcrumb: breadcrumbOf(segments) };
+}
+
+export function commandGroupError(named: string, commands: readonly string[]): CodedConfigError {
+  return new CodedConfigError(
+    "usage.missing-argument",
+    `${named} is a command group; name one of its commands: ${commands.join(", ")}`,
+  );
 }
 
 // Whether the token at `index` is a flag that may take the token after it as a value. A flag that

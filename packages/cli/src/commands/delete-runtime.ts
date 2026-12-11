@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { ConfigError } from "@metabase/client/errors";
 import type { ResourceView } from "../output/view";
 import { promptConfirm } from "../output/prompt";
 import { renderSummary } from "../output/render";
+import { CodedConfigError } from "../runtime/coded-config-error";
 
 import type { CommonContext } from "./context";
 
@@ -63,7 +63,8 @@ export async function confirmDestructive(args: ConfirmArgs): Promise<boolean> {
     return true;
   }
   if (process.stdin.isTTY !== true) {
-    throw new ConfigError(
+    throw new CodedConfigError(
+      "usage.missing-argument",
       `refusing to ${args.action} without confirmation — pass --yes to proceed non-interactively`,
     );
   }

@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 
-import { NetworkError, TimeoutError, ValidationError } from "@metabase/client/errors";
+import { NetworkError, ResponseShapeError, TimeoutError } from "@metabase/client/errors";
 
 import { fetchNpmDistTags, NpmRegistryError } from "./npm-registry";
 
@@ -191,7 +191,7 @@ describe("fetchNpmDistTags", () => {
     );
   });
 
-  it("throws ValidationError when a dist-tag names no version", async () => {
+  it("throws ResponseShapeError when a dist-tag names no version", async () => {
     const { fetchImpl } = makeFetch(
       new Response(JSON.stringify({ latest: "1.2.3", beta: "not-a-version" }), {
         status: 200,
@@ -200,10 +200,10 @@ describe("fetchNpmDistTags", () => {
     );
     await expect(
       fetchNpmDistTags("@metabase/cli", { fetchImpl, userAgent: CALLER_USER_AGENT }),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toBeInstanceOf(ResponseShapeError);
   });
 
-  it("throws ValidationError when the registry omits `latest`", async () => {
+  it("throws ResponseShapeError when the registry omits `latest`", async () => {
     const { fetchImpl } = makeFetch(
       new Response(JSON.stringify({ beta: "1.0.0" }), {
         status: 200,
@@ -212,6 +212,6 @@ describe("fetchNpmDistTags", () => {
     );
     await expect(
       fetchNpmDistTags("@metabase/cli", { fetchImpl, userAgent: CALLER_USER_AGENT }),
-    ).rejects.toBeInstanceOf(ValidationError);
+    ).rejects.toBeInstanceOf(ResponseShapeError);
   });
 });

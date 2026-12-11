@@ -58,6 +58,12 @@ export function networkErrorKind(error: unknown): NetworkErrorKind {
   return code !== null && TLS_ERROR_CODES.has(code) ? "tls" : "unreachable";
 }
 
+// A read cut off by the request's own `AbortSignal.timeout` rejects with the DOMException that
+// signal aborts with.
+export function isTimeoutAbort(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "TimeoutError";
+}
+
 export function isConnectionClosed(error: unknown): boolean {
   const code = failureCode(error);
   return code !== null && CONNECTION_CLOSED_CODES.has(code);

@@ -6,6 +6,7 @@ import { featureAvailability, type FeatureName } from "@metabase/client/version/
 import { warn } from "../../output/notice";
 import { renderSummary } from "../../output/render";
 import { syncExportView } from "../../output/views/git-sync";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import type { CommonContext } from "../context";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -73,7 +74,10 @@ export default defineMetabaseCommand({
   async run({ args, ctx, getClient }) {
     const wait = parseWaitFlags(args);
     if (args.merge && args.force) {
-      throw new ConfigError("--merge cannot be combined with --force");
+      throw new CodedConfigError(
+        "usage.conflicting-flags",
+        "--merge cannot be combined with --force",
+      );
     }
     const branch = branchFlag(args.branch);
     const params: SyncExportParams = {};

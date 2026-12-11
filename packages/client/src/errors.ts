@@ -65,7 +65,19 @@ export interface DecodedResponseShapeDetail {
   value: string | null;
 }
 
-export type ResponseShapeErrorDetail = ZodResponseShapeDetail | DecodedResponseShapeDetail;
+// A 2xx answer whose body is not JSON at all. Only its length is kept: the text can be a user's data.
+export interface UnparseableResponseShapeDetail {
+  kind: "unparseable";
+  method: string;
+  url: string;
+  status: number;
+  length: number;
+}
+
+export type ResponseShapeErrorDetail =
+  | ZodResponseShapeDetail
+  | DecodedResponseShapeDetail
+  | UnparseableResponseShapeDetail;
 
 export interface UnknownErrorDetail {
   originalMessage: string;
@@ -216,6 +228,15 @@ export class ConfigError extends MetabaseError {
   constructor(message: string) {
     super(message);
     this.name = "ConfigError";
+  }
+}
+
+// A call refused before it is sent because the caller may not read what it needs, such as a
+// setting only admins see.
+export class PermissionError extends ConfigError {
+  constructor(message: string) {
+    super(message);
+    this.name = "PermissionError";
   }
 }
 

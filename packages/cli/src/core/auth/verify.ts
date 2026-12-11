@@ -1,6 +1,12 @@
 import type { Credential, CredentialRefresher } from "@metabase/client/auth/credential";
 import { createClient } from "@metabase/client/client";
-import { errorMessage, MetabaseError, NetworkError, TimeoutError } from "@metabase/client/errors";
+import {
+  errorMessage,
+  MetabaseError,
+  NetworkError,
+  type NetworkErrorKind,
+  TimeoutError,
+} from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
 import { probeServer, type ServerInfo } from "@metabase/client/version/probe";
 
@@ -17,10 +23,9 @@ interface VerifySuccess {
   server: ServerInfo;
 }
 
-export interface VerifyFailure {
+interface VerifyFailureBase {
   ok: false;
   which: VerifyWhich;
-  kind: ProfileFailureKind;
   status?: number;
   // The request that failed. A proxy or gateway in front of Metabase typically blocks one route
   // rather than the host, and neither a server's own message nor a transport failure names it.
@@ -28,6 +33,20 @@ export interface VerifyFailure {
   endpoint?: string;
   message: string;
 }
+
+// Separate from the persisted `kind`, which folds these into `network`.
+export type VerifyNetworkCause = NetworkErrorKind | "timeout";
+
+interface VerifyNetworkFailure extends VerifyFailureBase {
+  kind: "network";
+  cause: VerifyNetworkCause;
+}
+
+interface VerifyAnswerFailure extends VerifyFailureBase {
+  kind: Exclude<ProfileFailureKind, "network">;
+}
+
+export type VerifyFailure = VerifyNetworkFailure | VerifyAnswerFailure;
 
 export type Verification = VerifySuccess | VerifyFailure;
 
@@ -90,6 +109,7 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       ok: false,
       which,
       kind: "network",
+      cause: error.kind,
       endpoint: error.developerDetail.url,
       message: error.userMessage,
     };
@@ -100,6 +120,7 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       ok: false,
       which,
       kind: "network",
+      cause: "timeout",
       ...(detail.kind === "http" && { endpoint: detail.url }),
       message: error.userMessage,
     };

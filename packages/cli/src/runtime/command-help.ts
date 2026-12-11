@@ -1,7 +1,6 @@
 import type { ArgDef, ArgsDef, CommandDef, CommandMeta, SubCommandsDef } from "citty";
 import { z } from "zod";
 
-import { ConfigError } from "@metabase/client/errors";
 import {
   FEATURE_NAMES,
   featureAvailability,
@@ -10,6 +9,7 @@ import {
 import { METHOD_KEYS } from "@metabase/client/version/requirements";
 
 import { resolveCitty, toAliasArray } from "./citty";
+import { CodedConfigError } from "./coded-config-error";
 import {
   type CommandRequirements,
   getMetabaseAugment,
@@ -138,7 +138,10 @@ export async function resolveCommandPath(
     const subCommands = await resolveCitty(current.subCommands);
     const match = subCommands === undefined ? null : await findSubCommand(subCommands, segment);
     if (match === null) {
-      throw new ConfigError(`unknown command: ${segments.slice(0, index + 1).join(" ")}`);
+      throw new CodedConfigError(
+        "usage.unknown-command",
+        `unknown command: ${segments.slice(0, index + 1).join(" ")}`,
+      );
     }
     current = match.command;
   }

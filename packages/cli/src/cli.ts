@@ -47,6 +47,11 @@ async function run(): Promise<void> {
     reportError(route.error, wantsJson ? "json" : undefined);
     return;
   }
+  // Help on stdout would read as a success to a caller that asked for JSON and named no command.
+  if (route.kind === "group" && wantsJson) {
+    reportError(route.error, "json");
+    return;
+  }
   if (route.kind === "help") {
     await showHelp(route.command, route.parent, route.breadcrumb);
     return;

@@ -161,7 +161,7 @@ for await (const page of mb.collection.itemPages("root")) {
 
 The walk behind them is `paginatePages` at `@metabase/client/paginate`, for an endpoint no resource
 method covers. It requires one that both wraps its rows and honors `offset`: pointed at a bare array
-it throws `ResponseShapeError`, and at an endpoint that ignores `offset` it throws `ConfigError`
+it throws `ResponseShapeError`, and at an endpoint that ignores `offset` it throws the same
 rather than looping forever.
 
 ### Writing
@@ -397,20 +397,22 @@ Types: `MetabaseClient`, `Transport`, `ClientCredentials`, `ClientOptions`, `Req
 ### Errors
 
 `MetabaseError` is the abstract root of the taxonomy: `NetworkError`, `TimeoutError`,
-`ValidationError`, `ResponseShapeError`, `ConfigError`, `InternalError`, `FailedResultError`,
+`ValidationError`, `ResponseShapeError`, `ConfigError`, `PermissionError`, `InternalError`, `FailedResultError`,
 `AbortError`, `ChainedRequestError`, `UnknownError`, `PartialWriteError`, `CapabilityError`, and `HttpError`. Every one carries a `category`
 (`ErrorCategory`), an `isRetryable`, a `userMessage`, and a `developerDetail` typed per class —
 `NetworkErrorDetail`, `TimeoutErrorDetail` (the `HttpTimeoutDetail | PollingTimeoutDetail` union),
 `ValidationErrorDetail`, `ResponseShapeErrorDetail` (the
-`ZodResponseShapeDetail | DecodedResponseShapeDetail` union), `UnknownErrorDetail`,
+`ZodResponseShapeDetail | DecodedResponseShapeDetail | UnparseableResponseShapeDetail` union), `UnknownErrorDetail`,
 `HttpErrorDetail`, `PartialWriteDetail`, `RequirementFailure`, and `null` where the class has nothing to add.
 
 `ResponseShapeError` covers every 2xx whose payload the client cannot read: a schema parse failure
 carries the request context and the Zod issues, and a hand-decoded body or header — a bare scalar, a
-`metabase-…` response header — carries the source it was read from and the raw value.
+`metabase-…` response header — carries the source it was read from and the raw value. A body that is not JSON at all carries the request context and the body's length, never its text.
 
 `ConfigError` and `InternalError` split blame: the first is input a caller could correct, the second
 is a caller that violated a function's contract, which is a bug in the calling code.
+`PermissionError` is a `ConfigError` for a call refused before it is sent because the caller may
+not read what it needs, such as git-sync's tracked branch, which only admins see.
 `FailedResultError` is neither: the operation ran and its result is a failure — a test that did not
 pass, a run that ended errored — with nothing to debug beyond the result itself. `HttpError`
 carries the status and response body, redacted of known secrets at construction, plus a `kind`
@@ -419,7 +421,7 @@ carries the status and response body, redacted of known secrets at construction,
 status 404. `ChainedRequestError` wraps a cause and delegates its category and retryability to it.
 `toMetabaseError(unknown)` normalizes a thrown value into the taxonomy.
 
-A `NetworkError` carries a `kind` (`NetworkErrorKind`): `tls` for a connection the client refused to trust or could not negotiate, such as an untrusted or expired certificate, and `unreachable` for every other transport failure. A `tls` failure is not retryable (`isRetryable` is `false`), since a certificate the client will not trust fails the same way on every attempt. The constructor takes it as its second argument: `new NetworkError(message, kind, developerDetail)`. For a `fetch` the caller makes itself, `networkErrorKind(error)` from `@metabase/client/http/errors` answers the kind the client would give the failure.
+A `NetworkError` carries a `kind` (`NetworkErrorKind`): `tls` for a connection the client refused to trust or could not negotiate, such as an untrusted or expired certificate, and `unreachable` for every other transport failure. A `tls` failure is not retryable (`isRetryable` is `false`), since a certificate the client will not trust fails the same way on every attempt. The constructor takes it as its second argument: `new NetworkError(message, kind, developerDetail)`. A response body that fails after the headers fails as the request would have before them: a `TimeoutError` when the request's own timeout cut it off, a `NetworkError` when the connection dropped, and the signal's reason when the caller cancelled it. For a `fetch` the caller makes itself, `networkErrorKind(error)` from `@metabase/client/http/errors` answers the kind the client would give the failure.
 
 An `HttpError`'s `serverMessage` is what the server itself said about the failure — its envelope's message or field errors, or a plain-text body — and `null` when it said nothing and the message is the client's own.
 
@@ -445,7 +447,7 @@ revocation endpoint. Types: `Credential` (the `ApiKeyCredential | OAuthCredentia
 
 `OAuthLoginInput.signal` cancels a login at any point: before it starts, during discovery, client registration or the token exchange, or while it waits for the browser's redirect. The request in flight is cancelled, the loopback callback port is freed at once, and the login rejects with the signal's reason when that is a `MetabaseError`, else with an `AbortError` carrying its message.
 
-Unless the caller passes `metadata` from `tryDiscoverMetadata`, which makes the same check, `oauthLogin` checks that the server grants the full-access scope the REST API needs: a discovery document that lists it in `scopes_supported` settles it (Metabase v62 from the patch that introduced the scope, and v63), and otherwise the server's version does (`oauthFullAccessScopeUnadvertised`), because v64 and newer grant the scope without advertising it; a server that cannot is refused with a `ConfigError`. `tryDiscoverMetadata` takes a signal as well.
+Unless the caller passes `metadata` from `tryDiscoverMetadata`, which makes the same check, `oauthLogin` checks that the server grants the full-access scope the REST API needs: a discovery document that lists it in `scopes_supported` settles it (Metabase v62 from the patch that introduced the scope, and v63), and otherwise the server's version does (`oauthFullAccessScopeUnadvertised`), because v64 and newer grant the scope without advertising it; a server that cannot is refused with a `ConfigError`. `tryDiscoverMetadata` takes a signal as well. A discovery endpoint answering 5xx, 429 or 408 is an `HttpError`, and one whose body drops is a `NetworkError` or `TimeoutError`, never a server without OAuth: an outage says nothing about what the server supports.
 
 ### Versions and requirements
 

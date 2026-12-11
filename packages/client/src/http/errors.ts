@@ -33,6 +33,7 @@ export const UNAUTHORIZED_STATUS = 401;
 export const PAYMENT_REQUIRED_STATUS = 402;
 export const FORBIDDEN_STATUS = 403;
 export const NOT_FOUND_STATUS = 404;
+export const REQUEST_TIMEOUT_STATUS = 408;
 export const CONFLICT_STATUS = 409;
 export const TOO_MANY_REQUESTS_STATUS = 429;
 export const INTERNAL_SERVER_ERROR_STATUS = 500;

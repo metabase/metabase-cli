@@ -1,9 +1,9 @@
 import { SEARCH_MODELS, SearchModel, SearchResultCompact } from "@metabase/client/domain/search";
-import { ConfigError } from "@metabase/client/errors";
 import { searchResultView } from "../output/views/search";
 import { renderList } from "../output/render";
 import { listEnvelopeSchema } from "../output/types";
 import { windowServerPage } from "../output/window";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { LIST_SEPARATOR, parseEnumCsv } from "../runtime/csv";
 
 import type { CommonContext } from "./context";
@@ -111,7 +111,8 @@ export default defineMetabaseCommand({
       createdByRaw === undefined ? undefined : parseIdCsv(createdByRaw, "--created-by");
     const includeMetadata = args["include-metadata"] === true;
     if (includeMetadata && !printsResultMetadata(ctx)) {
-      throw new ConfigError(
+      throw new CodedConfigError(
+        "usage.missing-argument",
         "--include-metadata needs --json --full, or --fields naming result_metadata: every other output drops it",
       );
     }

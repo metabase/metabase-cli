@@ -7,6 +7,7 @@ import {
 import { FEATURE_RULES, type FeatureName, ruleGap } from "@metabase/client/version/features";
 import { parseTag } from "@metabase/client/version/tag";
 
+import { type ErrorCode, errorCodeFor } from "../core/error-code";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
 import { maskUrlUserinfo } from "../core/userinfo";
@@ -64,7 +65,9 @@ export function exitCodeFor(category: ErrorCategory): number {
 
 interface JsonErrorPayload {
   category: ErrorCategory;
+  code: ErrorCode;
   message: string;
+  remedies: readonly string[];
   exitCode: number;
   detail?: unknown;
 }
@@ -120,9 +123,15 @@ function runsTests(serverVersion: string): boolean {
 }
 
 // A refusal the client made before the wire carries no server answer as its cause. One the server
-// answered does, and no flag gets a call past the server's own refusal.
+// answered does, and no flag gets a call past the server's own refusal. A superseded value is refused
+// on a server that holds the feature, so skipping the check sends the old value for the server to
+// remap without a word.
 function isRefusedBeforeSending(handled: MetabaseError): boolean {
-  return handled instanceof CapabilityError && handled.cause === undefined;
+  return (
+    handled instanceof CapabilityError &&
+    handled.cause === undefined &&
+    handled.developerDetail.reason !== "superseded-by-feature"
+  );
 }
 
 // What the CLI adds to a message the client had to phrase without knowing who would print it. Both
@@ -160,9 +169,12 @@ function stderrPretty(): boolean {
 }
 
 function writeJsonError(handled: MetabaseError, exitCode: number, verbose: boolean): void {
+  const remedies = remediesFor(handled);
   const payload: JsonErrorPayload = {
     category: handled.category,
-    message: maskUrlUserinfo([handled.userMessage, ...remediesFor(handled)].join("\n")),
+    code: errorCodeFor(handled),
+    message: maskUrlUserinfo([handled.userMessage, ...remedies].join("\n")),
+    remedies,
     exitCode,
   };
   if (verbose && handled.developerDetail !== null) {

@@ -303,6 +303,7 @@ describe("auth list command", () => {
       ok: false,
       which: "server",
       kind: "network",
+      cause: "unreachable",
       message: "Could not reach Metabase: getaddrinfo ENOTFOUND",
     });
     await runCommand(authListCommand, { rawArgs: ["--json"] });

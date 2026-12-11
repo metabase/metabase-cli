@@ -13,7 +13,7 @@ import {
   probeResponse,
 } from "@metabase/client/testing/fetch-capture";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
-import { PROBE_PATH } from "@metabase/client/version/probe";
+import { PROBE_PATH, PROBE_TIMEOUT_MS } from "@metabase/client/version/probe";
 import { createServerProfile } from "@metabase/client/version/profile";
 
 const hoisted = vi.hoisted(() => ({
@@ -300,7 +300,7 @@ describe("the skills probe", () => {
     const run = await runSkills(skillsGetCommand, ["gamma", "--json"]);
 
     expect(run.stderr.text()).toBe(
-      `${UNFILTERED_PREFIX}https://stalls.example.com did not answer the probe: The operation was aborted due to timeout\n`,
+      `${UNFILTERED_PREFIX}https://stalls.example.com did not answer the probe: Request timed out after ${PROBE_TIMEOUT_MS}ms\n`,
     );
     expect(run.exitCode).toBe(0);
     expect(run.stdout.parse(SkillGetEnvelope)).toEqual(UNFILTERED_GAMMA);
