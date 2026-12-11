@@ -292,3 +292,46 @@ export async function replaceHttpActionFiles<T extends GeneratedHttpActionFile>(
       .map((file) => file.path),
   };
 }
+
+const ActionFileKeys = z.record(z.string(), z.unknown());
+
+const ActionFileNamed = z.object({ type: HttpActionType, name: z.string() }).loose();
+
+// The folder gives an action its collection, and serdes/meta is the export's own.
+const KEYS_NOT_DEFINED = new Set(["collection_id", "serdes/meta"]);
+
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+function exportNameOf(name: string): string {
+  if (IDENTIFIER.test(name)) {
+    return name;
+  }
+  const words = name.split(/[^A-Za-z0-9]+/).filter((word) => word !== "");
+  const camel = words
+    .map((word, index) =>
+      index === 0
+        ? word.charAt(0).toLowerCase() + word.slice(1)
+        : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join("");
+  return IDENTIFIER.test(camel) ? camel : `_${camel}`;
+}
+
+/**
+ * The HTTP action file `text`, read from `source`, as an export of its folder's
+ * `metabase.http-actions.ts`: the file's keys in its order but `collection_id` and `serdes/meta`,
+ * named after the action.
+ */
+export function definitionSource(text: string, source: string): string {
+  const keys = parseYaml(text, ActionFileKeys, { source });
+  const named = ActionFileNamed.safeParse(keys);
+  if (!named.success) {
+    throw new ConfigError(
+      `${source} isn't an HTTP action's file: it has no type http_action and name.`,
+    );
+  }
+  const definition = Object.fromEntries(
+    Object.entries(keys).filter(([key]) => !KEYS_NOT_DEFINED.has(key)),
+  );
+  return `export const ${exportNameOf(named.data.name)} = ${JSON.stringify(definition, null, 2)} as const;`;
+}

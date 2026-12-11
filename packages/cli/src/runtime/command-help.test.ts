@@ -338,6 +338,7 @@ const ALL_COMMANDS = [
   "data-app generate-queries",
   "data-app generate-actions",
   "data-app set-enabled",
+  "http-action definition",
   "http-action generate",
   "http-action test",
   "http-service list",
@@ -715,6 +716,7 @@ describe("command tree contract", () => {
     expect(local.toSorted()).toEqual([
       "auth status",
       "data-app scaffold",
+      "http-action definition",
       "nano-id",
       "schema",
       "skills get",
