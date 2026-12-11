@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 import { errorMessage } from "@metabase/client";
 
-import { parseInvocation, type RunOptions, USAGE } from "./args";
+import { MS_PER_SECOND, parseInvocation, type RunOptions, USAGE } from "./args";
 import { run } from "./run";
 import { EXIT_CODES, exitCodeFor, StageError } from "./stage";
 
 const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-const MS_PER_SECOND = 1_000;
 
 // Status goes to stderr, so `<command>` keeps stdout.
 function say(line: string): void {
@@ -22,10 +21,16 @@ function report(error: unknown): number {
 async function runTimed(options: RunOptions): Promise<number> {
   const started = performance.now();
   const interrupt = new AbortController();
-  // The first interrupt stops `<command>` and Metabase cleanly. With the handler gone, a second
-  // one ends mb-env at once, and the lifeline stops Metabase.
+  // The first interrupt, of any kind, stops `<command>` and Metabase cleanly. With every handler
+  // gone, a second one ends mb-env at once, and the lifeline stops Metabase.
+  const onInterrupt = (): void => {
+    for (const signal of INTERRUPTS) {
+      process.removeListener(signal, onInterrupt);
+    }
+    interrupt.abort();
+  };
   for (const signal of INTERRUPTS) {
-    process.once(signal, () => interrupt.abort());
+    process.on(signal, onInterrupt);
   }
   let code: number;
   try {

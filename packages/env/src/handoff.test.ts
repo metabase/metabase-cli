@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { childEnv } from "./handoff";
+import { childEnv, forSecretManager, secretValues, withoutSecrets } from "./handoff";
 
 const HANDOFF = {
   url: "http://127.0.0.1:53804",
@@ -65,5 +65,52 @@ describe("childEnv", () => {
     childEnv(parent, HANDOFF);
 
     expect(parent).toEqual({ MB_WORKTREE_ID: "7" });
+  });
+});
+
+describe("withoutSecrets", () => {
+  it("keeps every variable but the secrets, for git, java and mb", () => {
+    expect(
+      withoutSecrets({
+        PATH: "/usr/bin",
+        GIT_DIR: "/repo/.git",
+        MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        METASTORE_DEV_SERVER_URL: "https://store.example.com",
+        OP_SERVICE_ACCOUNT_TOKEN: "ops",
+      }),
+    ).toEqual({ PATH: "/usr/bin", GIT_DIR: "/repo/.git" });
+  });
+});
+
+describe("forSecretManager", () => {
+  it("keeps the 1Password tokens op signs in with, and drops the license token and the store URL", () => {
+    expect(
+      forSecretManager({
+        PATH: "/usr/bin",
+        MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        METASTORE_DEV_SERVER_URL: "https://store.example.com",
+        OP_SERVICE_ACCOUNT_TOKEN: "ops",
+        OP_SESSION_my: "session",
+        WAREHOUSE_URL: "postgres://u:p@h/db",
+      }),
+    ).toEqual({
+      PATH: "/usr/bin",
+      OP_SERVICE_ACCOUNT_TOKEN: "ops",
+      OP_SESSION_my: "session",
+      WAREHOUSE_URL: "postgres://u:p@h/db",
+    });
+  });
+});
+
+describe("secretValues", () => {
+  it("answers the values of the secrets that are set", () => {
+    expect(
+      secretValues({
+        PATH: "/usr/bin",
+        MB_PREMIUM_EMBEDDING_TOKEN: "license",
+        METASTORE_DEV_SERVER_URL: "https://store.example.com",
+        OP_SERVICE_ACCOUNT_TOKEN: "",
+      }),
+    ).toEqual(["license", "https://store.example.com"]);
   });
 });

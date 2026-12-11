@@ -1,13 +1,19 @@
 export const TOKEN_VARIABLE = "MB_PREMIUM_EMBEDDING_TOKEN";
+export const RUN_MODE_VARIABLE = "MB_RUN_MODE";
+export const STORE_URL_VARIABLE = "METASTORE_DEV_SERVER_URL";
+const OP_TOKEN_VARIABLE = "OP_SERVICE_ACCOUNT_TOKEN";
 
-// `<command>` may be an agent, whose environment reaches its inference provider, so it gets no
-// secret `mb-env` was started with; the token store's URL is a CI secret too. `MB_WORKTREE_ID` is no
-// secret, but `mb` applies it to any URL, and reads its `METABASE_` alias as well.
+// The secrets mb-env may be started with: the license token, the token store's URL, which CI keeps
+// as a secret, and a 1Password service account's token.
+const SECRET_VARIABLES = [TOKEN_VARIABLE, STORE_URL_VARIABLE, OP_TOKEN_VARIABLE] as const;
+const SECRETS: ReadonlySet<string> = new Set(SECRET_VARIABLES);
+
+// `<command>` may be an agent, whose environment reaches its inference provider, so it gets none of
+// the secrets. `MB_WORKTREE_ID` is no secret, but `mb` applies it to any URL, and reads its
+// `METABASE_` alias as well.
 const REMOVED: ReadonlySet<string> = new Set([
-  TOKEN_VARIABLE,
-  "OP_SERVICE_ACCOUNT_TOKEN",
+  ...SECRET_VARIABLES,
   "OP_CONNECT_TOKEN",
-  "METASTORE_DEV_SERVER_URL",
   "MB_WORKTREE_ID",
   "METABASE_WORKTREE_ID",
 ]);
@@ -26,9 +32,25 @@ interface Handoff {
 export type Environment = Record<string, string | undefined>;
 
 // The caller's environment for a program mb-env runs on its own behalf (git, java, mb): every
-// variable but the license token, which none of them, nor a hook they run, needs.
-export function withoutToken(env: Environment): Environment {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => name !== TOKEN_VARIABLE));
+// variable but the secrets, which none of them, nor a hook they run, needs.
+export function withoutSecrets(env: Environment): Environment {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !SECRETS.has(name)));
+}
+
+// The caller's environment for a secret manager (`op`, `security`, `secret-tool`): every variable but
+// the license token and the token store's URL. A 1Password token stays: `op` signs in with it.
+export function forSecretManager(env: Environment): Environment {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => name !== TOKEN_VARIABLE && name !== STORE_URL_VARIABLE),
+  );
+}
+
+// The values of the secrets the caller set, which no line mb-env prints may carry.
+export function secretValues(env: Environment): string[] {
+  return SECRET_VARIABLES.flatMap((name) => {
+    const value = env[name];
+    return value === undefined || value === "" ? [] : [value];
+  });
 }
 
 // A login inside `<command>` writes this profile, never `default`, and keeps it out of the

@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { boundPort, jvmEnvironment, jvmProperties, optionsFile } from "./jvm-config";
@@ -85,6 +86,42 @@ describe("optionsFile", () => {
   it("quotes each property and escapes what the launcher reads inside quotes", () => {
     expect(optionsFile({ "mb.a": "plain", "mb.b": 'a "quoted" \\ value\nwith\rbreaks' })).toBe(
       '"-Dmb.a=plain"\n"-Dmb.b=a \\"quoted\\" \\\\ value\\nwith\\rbreaks"\n',
+    );
+  });
+});
+
+// The Java launcher's reading of a quoted option-file token: a backslash escapes the character
+// after it, and `\n` and `\r` stand for a newline and a carriage return.
+const LAUNCHER_ESCAPES: Readonly<Record<string, string>> = { n: "\n", r: "\r" };
+
+function launcherReads(line: string): string {
+  const quoted = /^"(.*)"\n$/s.exec(line)?.[1];
+  if (quoted === undefined) {
+    throw new Error(`not one quoted line: ${JSON.stringify(line)}`);
+  }
+  let read = "";
+  for (let at = 0; at < quoted.length; at += 1) {
+    const char = quoted.charAt(at);
+    if (char === '"' || char === "\n" || char === "\r") {
+      throw new Error(`a raw ${JSON.stringify(char)} ends the token early`);
+    }
+    if (char !== "\\") {
+      read += char;
+      continue;
+    }
+    at += 1;
+    const escaped = quoted.charAt(at);
+    read += LAUNCHER_ESCAPES[escaped] ?? escaped;
+  }
+  return read;
+}
+
+describe("optionsFile, for any value", () => {
+  it("writes one line the launcher reads back as the value given", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "binary" }), (value) => {
+        expect(launcherReads(optionsFile({ "mb.secret": value }))).toBe(`-Dmb.secret=${value}`);
+      }),
     );
   });
 });

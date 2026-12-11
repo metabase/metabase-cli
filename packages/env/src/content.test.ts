@@ -31,8 +31,16 @@ afterAll(async () => {
 async function git(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync(
     "git",
-    ["-c", "user.name=fixture", "-c", "user.email=f@example.com", ...args],
-    { cwd },
+    [
+      "-c",
+      "user.name=fixture",
+      "-c",
+      "user.email=f@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    { cwd, encoding: "utf8" },
   );
   return stdout.trim();
 }
@@ -94,6 +102,7 @@ describe("createContentRepo with git: content", () => {
     const repo = join(runDir, "content.git");
     await mkdir(runDir);
 
+    // The caller works outside the repository its `GIT_DIR` names, as a hook may.
     const commit = await createContentRepo(content, runDir, repo, env);
 
     expect({

@@ -11,7 +11,16 @@ import { errorMessage, isFileNotFoundError } from "@metabase/client";
 import type { RunOptions } from "./args";
 import { type Connection, connectionOf } from "./connection";
 import { type Content, createContentRepo, describeContent, resolveContent } from "./content";
-import { childEnv, type Environment, runProfile, TOKEN_VARIABLE, withoutToken } from "./handoff";
+import {
+  childEnv,
+  type Environment,
+  forSecretManager,
+  RUN_MODE_VARIABLE,
+  runProfile,
+  secretValues,
+  TOKEN_VARIABLE,
+  withoutSecrets,
+} from "./handoff";
 import { jvmEnvironment, jvmProperties } from "./jvm-config";
 import { connectDatabases, importCommit, proveOwnership, setUp, waitHealthy } from "./metabase";
 import { type Redactor, redactError, redactorFor } from "./redact";
@@ -32,8 +41,10 @@ const PROD_RUN_MODE = "prod";
 // How long a failed setup or import waits for a JVM that is going down, so its death, not the
 // request that noticed it, names the failure.
 const JVM_EXIT_GRACE_MS = 1_000;
+// How long an interrupted or orphaned `<command>` may take to end on SIGTERM before SIGKILL.
+const COMMAND_STOP_GRACE_MS = 10_000;
 
-export interface RunContext {
+interface RunContext {
   options: RunOptions;
   cwd: string;
   env: Environment;
@@ -68,7 +79,7 @@ export async function run(context: RunContext): Promise<number> {
   const encryptionKey = randomBytes(ENCRYPTION_KEY_BYTES).toString("base64");
   const redact = redactorFor([
     encryptionKey,
-    ...(checked.token === null ? [] : [checked.token]),
+    ...secretValues(context.env),
     ...checked.connections.flatMap(({ secrets }) => secrets),
   ]);
   const redacting = { ...context, say: (line: string) => context.say(redact(line)) };
@@ -105,7 +116,7 @@ async function boot(
       java: checked.java,
       jar: checked.jar,
       runDir,
-      env: jvmEnvironment(runDir, homedir(), context.env),
+      env: jvmEnvironment(runDir, homeOf(context.env), context.env),
       properties,
     });
     jvm = started;
@@ -165,8 +176,8 @@ async function check({ options, cwd, env, platform }: RunContext): Promise<Check
       `${TOKEN_VARIABLE} is not set; --content needs an Enterprise license token with remote sync`,
     );
   }
-  const callerEnv = withoutToken(env);
-  const java = await findJava(callerEnv);
+  const callerEnv = withoutSecrets(env);
+  const java = await findJava(cwd, callerEnv);
   await findCommand(options.command, cwd, env["PATH"]);
   const content = options.content === null ? null : await resolveContent(cwd, options.content, env);
   const jar = resolve(cwd, options.jar);
@@ -176,7 +187,7 @@ async function check({ options, cwd, env, platform }: RunContext): Promise<Check
   }
   const connections: Connection[] = [];
   for (const { name, ref } of options.databases) {
-    const url = await resolveSecret(ref, { cwd, env: callerEnv, platform });
+    const url = await resolveSecret(ref, { cwd, env: forSecretManager(env), platform });
     connections.push(connectionOf(name, url, describeSecretRef(ref)));
   }
   const secretVariables = options.databases.flatMap(({ ref }) =>
@@ -188,7 +199,7 @@ async function check({ options, cwd, env, platform }: RunContext): Promise<Check
 // `$JAVA_HOME/bin/java` first, as `actions/setup-java` and version managers set it, then `java` on
 // `PATH`, run once in the caller's environment to name the binary it is: the JVM's own environment
 // carries no `PATH`, in which a version manager's shim would not resolve.
-async function findJava(env: Environment): Promise<string> {
+async function findJava(cwd: string, env: Environment): Promise<string> {
   const home = env["JAVA_HOME"];
   const fromHome =
     home !== undefined && home !== "" && (await isExecutable(join(home, "bin", "java")))
@@ -198,7 +209,7 @@ async function findJava(env: Environment): Promise<string> {
   if (java === null) {
     throw new StageError("check", "no java: set JAVA_HOME or put java on PATH");
   }
-  const binary = await javaBinary(java, env);
+  const binary = await javaBinary(java, cwd, env);
   if (binary === null) {
     throw new StageError("check", `${java} does not run, or names no java.home`);
   }
@@ -223,7 +234,8 @@ async function sha256Of(jar: string): Promise<string> {
   try {
     await pipeline(createReadStream(jar), hash);
   } catch (error) {
-    if (isFileNotFoundError(error) || isErrno(error, "EISDIR") || isErrno(error, "EACCES")) {
+    const unreadable = ["EISDIR", "EACCES", "ENOTDIR"].some((code) => isErrno(error, code));
+    if (isFileNotFoundError(error) || unreadable) {
       throw new StageError("check", `cannot read a jar at ${jar}: ${errorMessage(error)}`, {
         cause: error,
       });
@@ -254,10 +266,16 @@ async function prepareContent(
 // A run mode other than `prod` lets a staging token work, and opens `/api/testing` without
 // sign-in on loopback.
 function warnOnRunMode({ env, say }: RunContext): void {
-  const runMode = env["MB_RUN_MODE"];
+  const runMode = env[RUN_MODE_VARIABLE];
   if (runMode !== undefined && runMode !== "" && runMode !== PROD_RUN_MODE) {
-    say(`warning: MB_RUN_MODE=${runMode} opens /api/testing without sign-in on loopback`);
+    say(`warning: ${RUN_MODE_VARIABLE}=${runMode} opens /api/testing without sign-in on loopback`);
   }
+}
+
+// The caller's home, where the JVM looks for nothing but the person's own settings.
+function homeOf(env: Environment): string {
+  const home = env["HOME"];
+  return home === undefined || home === "" ? homedir() : home;
 }
 
 // A failed stage names Metabase's own reason, which is in its log, and the run folder's deletion
@@ -284,7 +302,9 @@ async function explained<T>(
         { cause: error },
       );
     }
-    throw new StageError(error.stage, `${error.message}\nMetabase's log ends:\n${tail}`, {
+    // Metabase's answer, quoted in the message, may echo a value it was given.
+    const message = redact(error.message);
+    throw new StageError(error.stage, `${message}\nMetabase's log ends:\n${tail}`, {
       cause: error,
     });
   }
@@ -310,7 +330,7 @@ async function runCommand(
   jvm: Jvm,
 ): Promise<number> {
   signal.throwIfAborted();
-  const command = startCommand(options.command, options.commandArgs, env);
+  const command = startCommand(options.command, options.commandArgs, env, COMMAND_STOP_GRACE_MS);
   const stopCommand = (): void => command.terminate();
   signal.addEventListener("abort", stopCommand, { once: true });
   void jvm.exited.then(stopCommand, stopCommand);
@@ -326,7 +346,8 @@ async function runCommand(
     signal.removeEventListener("abort", stopCommand);
   }
   signal.throwIfAborted();
-  const jvmExit = jvm.exit();
+  // A command that fails because the JVM died may exit before mb-env hears of the death.
+  const jvmExit = exit.code === 0 ? jvm.exit() : await exitWithin(jvm, JVM_EXIT_GRACE_MS);
   if (jvmExit !== null) {
     throw new StageError(
       "metabase",
@@ -349,7 +370,7 @@ async function stop(
     await jvm.stop();
   }
   await rm(runDir, { recursive: true, force: true });
-  say(`stopped Metabase and deleted ${runDir}`);
+  say(jvm === null ? `deleted ${runDir}` : `stopped Metabase and deleted ${runDir}`);
   if (handoff !== null) {
     await logOut(handoff, profile, env, say);
   }

@@ -11,16 +11,17 @@ import {
 
 import packageJson from "../package.json" with { type: "json" };
 
+import { MS_PER_SECOND } from "./args";
 import type { Connection } from "./connection";
-import { boundPort, CONTENT_BRANCH } from "./jvm-config";
+import { boundPort, CONTENT_BRANCH, LOOPBACK, READ_ONLY } from "./jvm-config";
 import type { Jvm } from "./runtime/jvm";
 import { describeExit, inStage, StageError } from "./stage";
 
 const USER_AGENT = `metabase-env/${packageJson.version}`;
-const LOOPBACK = "127.0.0.1";
 const POLL_INTERVAL_MS = 500;
+// One health request may stall while the JVM boots; it is asked again, until --boot-timeout.
+const HEALTH_REQUEST_TIMEOUT_MS = 2_000;
 const IMPORT_TIMEOUT_MS = 10 * 60_000;
-const MS_PER_SECOND = 1_000;
 const HEALTHY = "ok";
 const ADMIN_EMAIL = "mb-env@localhost.localdomain";
 // 64 hex digits: the server's default password rules want a digit, which this lacks with odds of
@@ -29,7 +30,6 @@ const ADMIN_PASSWORD_BYTES = 32;
 const SITE_NAME = "mb-env";
 const API_KEY_NAME = "mb-env";
 const ADMIN_GROUP = "admin";
-const READ_ONLY = "read-only";
 const IMPORT_SUCCEEDED = "successful";
 const SYNC_TIMEOUT_MS = 10 * 60_000;
 const SYNC_COMPLETE = "complete";
@@ -49,12 +49,18 @@ function clientFor(
 }
 
 // The JVM's URL once it answers healthy: first its port, from the line its log names it in, then
-// its health. The wait ends as soon as the JVM exits.
+// its health. The wait ends as soon as the JVM exits, and any other failure is the boot's.
 export async function waitHealthy(
   jvm: Jvm,
   timeoutMs: number,
   signal: AbortSignal,
 ): Promise<string> {
+  return inStage("metabase", "the health check failed", signal, () =>
+    healthyUrl(jvm, timeoutMs, signal),
+  );
+}
+
+async function healthyUrl(jvm: Jvm, timeoutMs: number, signal: AbortSignal): Promise<string> {
   let url: string | null = null;
   try {
     await pollUntil(
@@ -76,7 +82,8 @@ export async function waitHealthy(
       { intervalMs: POLL_INTERVAL_MS, timeoutMs, signal },
     );
   } catch (error) {
-    if (error instanceof TimeoutError) {
+    // The wait's own deadline: one slow request is answered in `healthStatus`.
+    if (error instanceof TimeoutError && error.developerDetail.kind === "polling") {
       throw new StageError(
         "metabase",
         `Metabase was not healthy within ${String(timeoutMs / MS_PER_SECOND)}s`,
@@ -91,16 +98,22 @@ export async function waitHealthy(
   return url;
 }
 
-// A server not yet accepting connections has no status to report.
+// A server not yet accepting connections, or too busy booting to answer one request in time, has
+// no status to report yet; the wait's deadline decides when to give up.
 async function healthStatus(client: MetabaseClient, signal: AbortSignal): Promise<string | null> {
   try {
-    return (await client.health.get({ signal })).status;
+    return (await client.health.get({ signal, timeoutMs: HEALTH_REQUEST_TIMEOUT_MS })).status;
   } catch (error) {
-    if (error instanceof NetworkError) {
+    if (error instanceof NetworkError || isHttpTimeout(error)) {
       return null;
     }
     throw error;
   }
+}
+
+// One request that ran out of time, as against the whole wait's deadline.
+function isHttpTimeout(error: unknown): boolean {
+  return error instanceof TimeoutError && error.developerDetail.kind === "http";
 }
 
 // `/api/health` answering ok proves nothing about who answers. Before any credential goes out, the
