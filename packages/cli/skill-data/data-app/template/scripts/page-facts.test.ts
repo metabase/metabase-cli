@@ -1,0 +1,86 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { PAGE_HELPERS, collectFacts, pageScript } from "./page-facts";
+import type { CollectArgs } from "./page-facts";
+
+// The names `pageScript` sets on the global, removed after each test.
+const HELPER_NAMES = ["__name", ...PAGE_HELPERS.map((helper) => helper.name)];
+
+// Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
+// so a helper the page never receives fails here as it would there.
+function runInPage(args: CollectArgs): unknown {
+  new Function(pageScript())();
+  return new Function("args", `return (${String(collectFacts)})(args);`)(args);
+}
+
+// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, and every
+// element shows.
+function layOut(): void {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function box(this: Element) {
+      const [width, height] = (this.getAttribute("data-box") ?? "0 0").split(" ").map(Number);
+      return DOMRect.fromRect({ width, height });
+    },
+  );
+  Object.defineProperty(Element.prototype, "checkVisibility", {
+    configurable: true,
+    value: () => true,
+  });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(Element.prototype, "checkVisibility");
+  for (const name of HELPER_NAMES) {
+    Reflect.deleteProperty(globalThis, name);
+  }
+  document.body.innerHTML = "";
+});
+
+describe("collectFacts", () => {
+  it("runs from its source with only the helpers the page script installs", () => {
+    const items = Array.from({ length: 30 }, (_, index) => `<li>Store ${index + 1}</li>`).join("");
+    document.body.innerHTML = `<section aria-label="Stores"><ul>${items}</ul></section><table><tbody><tr><td>Store 1</td><td><button>Open</button></td></tr></tbody></table>`;
+    const facts = runInPage({ view: "mobile", listMax: 25 });
+    expect(facts).toMatchObject({
+      view: "mobile",
+      charts: [],
+      overflowing: [],
+      loading: 0,
+      lists: [{ label: "Stores", rows: 30, paged: false }],
+      tables: [],
+      metabaseTables: [],
+      buttons: [],
+      regions: [],
+      panels: [],
+      rowLists: [],
+      uiColors: [],
+      clips: [],
+      legends: [],
+      bars: [],
+      buttonFills: [],
+      blankButtons: [],
+      pickers: [],
+      marks: [],
+      bubbles: [],
+      periodNamed: null,
+      periodControl: false,
+      textPairs: [],
+      looseTables: [],
+    });
+  });
+
+  it("reads a chart's colors from the shapes that paint", () => {
+    layOut();
+    document.body.innerHTML = `<div class="x_chartFrame"><svg data-box="560 244">
+      <path data-box="509 0" style="fill: none; stroke: #4d4c4f; stroke-width: 1px" />
+      <path data-box="66 5" style="fill: #ff5c8a; stroke: none" />
+      <path data-box="66 0" style="fill: #5070dd; stroke: none" />
+      <rect data-box="66 20" style="fill: #00ff00; fill-opacity: 0; stroke: none" />
+    </svg></div>`;
+    const facts = runInPage({ view: "desktop", listMax: 25 });
+    expect(facts).toMatchObject({
+      charts: [{ title: null, colors: ["#4d4c4f", "#ff5c8a"], texts: [] }],
+    });
+  });
+});

@@ -19,6 +19,10 @@ const PackageManifest = z.object({}).loose();
 // npm drops a `.gitignore` from a published package, so the template ships it under another name.
 const SHIPPED_GITIGNORE = "gitignore";
 
+// The template's own tests check the template, not the app made from it, so a new app starts
+// with none: its tests are the agent's.
+const TEMPLATE_TEST = /\.test\.tsx?$/;
+
 // The dev preview reads its URL and API key from this file at the repository root.
 const LOCAL_ENV_FILE = ".env.local";
 
@@ -94,7 +98,10 @@ export async function scaffoldDataAppProject({ dir, templateDir }: ScaffoldInput
   if (!(await isMissingOrEmpty(dir))) {
     throw new ConfigError(`${dir} is not empty — scaffold into a new or empty directory`);
   }
-  await cp(templateDir, dir, { recursive: true });
+  await cp(templateDir, dir, {
+    recursive: true,
+    filter: (source) => !TEMPLATE_TEST.test(source),
+  });
   await rename(join(dir, SHIPPED_GITIGNORE), join(dir, ".gitignore"));
   await renamePackage(dir, packageName);
 }

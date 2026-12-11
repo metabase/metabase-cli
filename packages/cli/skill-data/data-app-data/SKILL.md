@@ -48,6 +48,15 @@ The file runs to thousands of lines. Every table, field, segment, measure and me
 
 2. Read each table or metric the question uses from its line to the next line in the list: a table's fields, each with its metadata line, or a metric's dimensions.
 
+## Know the data first
+
+- Before planning, profile the tables with one read-only `mb query` of native SQL (`"stages":[{"lib/type":"mbql.stage/native","native":"SELECT …"}]`; the app itself uses only `defineQuery`): each date column's `min` and `max`, and each name column's `count(distinct …)` against `count(*)`.
+- Anchor every window to the data's last date with `completeWindow` from `src/periods.ts`, never to today: the data may end months ago, and `time-interval` or "last 30 days" then returns nothing.
+- Trends start and end at complete periods: a partial first or last month plots as a cliff.
+- When names repeat (`count(distinct name) < count(*)`), break out and list by id, and show a second identifier beside the name (city, region).
+- A headline number and the breakdown under it come from the same question or the same filters, so they reconcile.
+- A KPI that comes back `null` is a query to fix, not a "–" to ship.
+
 ## Questions
 
 `src/metabase.queries.ts` holds one export per question:
@@ -88,6 +97,23 @@ Plan the questions from what the app shows and picks from — each chart, KPI, t
 
 Also:
 
+- A grouped question sorts only by its own breakouts or aggregations: pass the aggregation or breakout object itself to `orderBy`, never a table field. A field there fails with "orderBys for grouped queries must use query breakouts or aggregations included in the query".
+
+  ```ts
+  const revenue = aggregations.sum(orders.fields.total, { name: "revenue" });
+
+  export const bestMonths = defineQuery({
+    entityId: "Qm2xT8vLc4RbN6sWp1HzJ",
+    source: orders,
+    aggregations: [revenue],
+    breakouts: [breakout(orders.fields.createdAt, { unit: "month" })],
+    orderBys: [orderBy(revenue, "desc")],
+    limit: 6,
+  });
+  ```
+
+- A list shows what fits a screen: sort it by what matters, `limit` it (10 to 25 rows) or page it, and say how many the rest are. Never list every row of a table.
+- Rows show an entity's name (an office's name and city), never its raw id (`office_154`): join or look up the name.
 - A question filtered at runtime has no `limit` of its own: it would apply before the filters. Put the limit in the hook. A question nothing filters, such as "the 20 latest reviews", keeps its sort and limit.
 - To drop a question, delete its export.
 
@@ -109,28 +135,7 @@ const rows = data?.rows ?? []; // row.CREATED_AT, row.revenue, typed from jsType
 
 - Rows are objects keyed by column `name`. Never index them by position or cast them, and guard `null` values.
 - `data` is `null` until the first answer, and stays `null` while the query is held back with `enabled: false` — show the before-a-choice state then. Otherwise `isLoading` is true while a run is in flight (it stays false while held back), and `data.rows.length === 0` is empty.
-- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. Read it with one helper, which narrows without a cast, and render its message in the panel as it comes:
-
-```ts
-export function errorMessage(error: unknown): string {
-  if (typeof error === "object" && error !== null && "data" in error) {
-    const { data } = error;
-    if (typeof data === "string") {
-      return data;
-    }
-    if (
-      typeof data === "object" &&
-      data !== null &&
-      "message" in data &&
-      typeof data.message === "string"
-    ) {
-      return data.message;
-    }
-  }
-  return error instanceof Error ? error.message : String(error);
-}
-```
-
+- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. `errorMessage` in `src/format.ts` reads it, and `QueryPanel` in `src/ui.tsx` renders a panel's loading, error and empty states from the hook's result, showing a plain error with "Try again" and leaving the server's message to the diagnostics feed: `<QueryPanel data={data?.rows} isLoading={isLoading} error={error} onRetry={refetch} height={240} emptyTitle="No orders this month">{(rows) => …}</QueryPanel>`. Format every value through `src/format.ts`.
 - Call each hook once, in the highest component that needs the data, and pass the result down. Never call a hook in a loop or a condition.
 
 ## Charts: `useMetabaseQueryObject`
@@ -142,17 +147,42 @@ import { StaticQuestion, type MetabaseCard } from "@metabase/embedding-sdk-react
 import { useMetabaseQueryObject } from "@metabase/embedding-sdk-react/data-app";
 import { useMemo } from "react";
 
-const { query, isLoading, error } = useMetabaseQueryObject(revenueByMonth);
-const card = useMemo(() => ({ query, visualization: "line" }) satisfies MetabaseCard, [query]);
+import { chartSettings } from "../charts";
+import { ChartFrame, QueryPanel } from "../ui";
 
-// PanelError and Spinner are the app's own components
-if (error) return <PanelError error={error} />;
-if (isLoading || !query) return <Spinner />;
-return <StaticQuestion card={card} height={360} />;
+const { query, isLoading, error } = useMetabaseQueryObject(revenueByMonth);
+const card = useMemo(
+  () =>
+    ({
+      query,
+      visualization: "line",
+      visualizationSettings: chartSettings({
+        measure: "sum",
+        xTitle: "",
+        yTitle: "Net revenue",
+        dates: true,
+      }),
+    }) satisfies MetabaseCard,
+  [query],
+);
+
+return (
+  <QueryPanel
+    data={query}
+    isLoading={isLoading}
+    error={error}
+    height={360}
+    emptyTitle="No revenue yet"
+  >
+    <ChartFrame height={360}>
+      {(width) => <StaticQuestion card={card} width={width} height={360} />}
+    </ChartFrame>
+  </QueryPanel>
+);
 ```
 
-- Always pass `visualization`: without one Metabase picks a default, often a table. Which chart, its settings and its size: `data-app-ui`.
-- Build `card` with `useMemo` keyed on `query`: a new object re-runs the question.
+- Always pass `visualization`: without one Metabase picks a default, often a table. A chart also takes `chartSettings` from `src/charts.ts`. Which chart, its settings and its size: `data-app-ui`.
+- Build `card` with `useMemo` keyed on `query`: a new object re-runs the question. When a click picks which question or chart shows, give `ChartFrame` `shows` too (`data-app-ui`, _Layout_).
 - Render `error` wherever this hook is used: reading only `query` makes a failed question look like endless loading.
 
 ## Runtime clauses

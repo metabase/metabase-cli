@@ -50,6 +50,18 @@ describe("data app project files", () => {
     );
   });
 
+  it("leaves the template's own tests out of a new app", async () => {
+    const dir = join(tempDir, "sales-overview");
+
+    await scaffoldDataAppProject({ dir, templateDir: TEMPLATE_DIR });
+
+    const testsIn = (root: string) =>
+      readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
+        (entry) => entry.includes(".test.") && !entry.includes("node_modules"),
+      );
+    expect([testsIn(TEMPLATE_DIR).length > 0, testsIn(dir)]).toEqual([true, []]);
+  });
+
   it("adds .env.local to a missing .gitignore, then to one without it, once", async () => {
     const gitignore = join(tempDir, ".gitignore");
 

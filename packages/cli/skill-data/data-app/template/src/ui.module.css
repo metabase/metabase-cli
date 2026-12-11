@@ -1,0 +1,153 @@
+/* Colors and fonts come only from the var(--app-*) and var(--font-*) tokens the root element sets
+   (src/tokens.ts, derived from the look in src/look.ts). Every rule under the root sits in
+   :where(), so it weighs nothing against the SDK's own styles or the app's components. */
+
+.root {
+  min-height: 100vh;
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The theme has no key for a Metabase table's column header, which the SDK draws as a pill in the
+   brand color, so this one rule outweighs the SDK's: the header reads as plain secondary ink,
+   lined up with its column's values. */
+.root [data-testid="header-cell"] [data-grid-header-cell-content],
+.root [data-testid="header-cell"] [data-grid-header-cell-content]:hover {
+  padding-inline: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:where(.root) :where(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+
+:where(.root) :where(h1, h2, h3, h4, h5, h6, p, figure, blockquote, ul, ol, dl, dd) {
+  margin: 0;
+}
+
+:where(.root) :where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+/* A figure or a date never wraps, and compared numbers line up: a table's cells, and any value
+   set in <data> or <time>. */
+:where(.root) :where(td, th, data, time, output) {
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.root) :where(data, time) {
+  white-space: nowrap;
+}
+
+:where(.root) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.root) :where(*, *::before, *::after) {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A data region's states: loading keeps its height, empty and error say which kind. */
+
+.skeleton {
+  display: block;
+  border-radius: var(--radius-control);
+  background: var(--app-surface-subtle);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--radius-control);
+  background: var(--app-surface-subtle);
+  text-align: center;
+}
+
+.stateTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.stateNote {
+  margin: 0;
+  color: var(--app-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.retry {
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.retry:hover {
+  background: var(--app-surface-hover);
+}
+
+.queryContent {
+  display: contents;
+}
+
+/* A failure every region shares, said once under the page's title. */
+.pageNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-control);
+  background: var(--app-surface-subtle);
+}
+
+.questionError {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+/* Metabase's charts stack their layers in the hundreds: kept in here, under a sticky head. */
+.chartFrame {
+  width: 100%;
+  min-width: 0;
+  isolation: isolate;
+}
