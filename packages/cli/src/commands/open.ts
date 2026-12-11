@@ -31,7 +31,7 @@ export default defineMetabaseCommand({
     description: "Open Metabase content in the browser, or print its URL",
   },
   details:
-    "With no type, opens the instance's home page. On a terminal the URL opens in a browser and is printed; under --no-browser, or in a pipe, a script or an agent, it is only printed. The URL is built from --url, MB_URL or the profile's stored URL. A card's path depends on its type, so the card is read from the server. A table's path depends on the server: one whose cached probe has tablePageById needs no request, and any other, or one the profile holds no probe of, has the table's database read from the server. Every other type needs no credential and no request.",
+    "With no type, opens the instance's home page. When stdout is a terminal the URL opens in a browser and is printed; under --no-browser, or when stdout is not a terminal, it is only printed. The URL is built from --url, MB_URL or the profile's stored URL. A card's path depends on its type, so the card is read from the server. A table's link is /table/<id>, with no request, when the profile's cached probe of the server has tablePageById; otherwise the table's database is read from the server and the link is /question#?db=<db-id>&table=<id>. Every other type needs no credential and no request.",
   skills: [{ skill: "core", purpose: "handing a link back to the user" }],
   requires: ["card.get", "table.get"],
   args: {
@@ -51,7 +51,7 @@ export default defineMetabaseCommand({
     id: {
       type: "positional",
       required: false,
-      description: "Its id",
+      description: "The item's id, a positive integer, required with a type",
     },
   },
   outputSchema: OpenResult,
@@ -108,8 +108,9 @@ async function targetPath(
   return linkPath(target);
 }
 
-// A server with `tablePageById` names a table's page by its id alone. Any other, or one the profile
-// holds no probe of, takes the table's database id too, which only the server can say.
+// `/table/<id>` needs a server with `tablePageById`, which only a cached probe can show without a
+// request. Without a cached probe that shows it, the link is the ad-hoc question, which every
+// supported server serves but which needs the table's database id, so the table is read.
 async function tablePath(
   id: number,
   server: ResolvedServerUrl,

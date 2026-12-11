@@ -172,7 +172,7 @@ export async function resolveServerUrl(flags: UrlFlags): Promise<ResolvedServerU
   const url = resolveUrl(flags.url, env.url, record?.url);
   if (url === null) {
     throw new NotAuthenticatedError(
-      `No Metabase URL for profile "${profile}". Run \`mb auth login\`, set ${ENV_URL}, or pass --url.`,
+      `No Metabase URL for profile "${profile}". Run \`mb auth login --profile ${profile}\`, set ${ENV_URL}, or pass --url.`,
     );
   }
   return { url: normalizeUrl(url.value), profile };

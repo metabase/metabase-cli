@@ -349,7 +349,7 @@ describe("resolveServerUrl", () => {
     );
     assert(error instanceof NotAuthenticatedError, "expected NotAuthenticatedError");
     expect(error.message).toBe(
-      'No Metabase URL for profile "default". Run `mb auth login`, set MB_URL, or pass --url.',
+      'No Metabase URL for profile "default". Run `mb auth login --profile default`, set MB_URL, or pass --url.',
     );
   });
 });
