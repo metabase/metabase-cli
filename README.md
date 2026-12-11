@@ -2918,6 +2918,10 @@ mb schema card create                             # the JSON body it validates
 
 The entry and index schemas (`CommandHelpEntry`, `CommandHelpIndex`) are exported from `packages/cli/src/runtime/command-help.ts`.
 
+### Giving an agent limited access
+
+[Give an agent limited access](packages/cli/guides/limited-agent-access.md) explains how to give an agent an API key that reaches only what it needs, and why All Users has to be restricted too.
+
 ## Exit codes
 
 | Code  | Meaning                                                                                         |
