@@ -2948,7 +2948,7 @@ When output is JSON, under `--json` or `--format json`, or with neither when std
 | `result.failed`                        | The operation ran and reported a failure, such as a failing test or run.                                                                                                                                                                              | `1`                                             |
 | `internal`                             | A CLI bug.                                                                                                                                                                                                                                            | `1`                                             |
 
-`mb auth login` exits `2` when it cannot reach the server or its credential check fails, whatever the `code`.
+`mb auth login` exits `2` when it cannot reach the server or its credential check fails, whatever the `code`, and also when Ctrl+C interrupts that check (`code` is `interrupted`).
 
 ## Working in the repo
 
