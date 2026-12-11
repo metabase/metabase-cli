@@ -1,6 +1,8 @@
 import { runCommand } from "citty";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as fc from "fast-check";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CardType } from "@metabase/client/domain/card";
 import { ConfigError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 import {
@@ -13,6 +15,7 @@ import { FEATURE_RULES } from "@metabase/client/version/features";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import { createServerProfile } from "@metabase/client/version/profile";
 
+import { writeProfile } from "../core/auth/storage";
 import {
   probeAt,
   type SeedTarget,
@@ -20,6 +23,7 @@ import {
   setupTempConfigHome,
   type TempConfigHome,
 } from "../core/auth/temp-config-home";
+import { OpenType } from "../core/open-target";
 
 interface BrowserStub {
   launched: string[];
@@ -42,6 +46,10 @@ vi.mock("../runtime/process", async (importOriginal) => {
 
 const { default: openCommand, OpenResult, parseOpenTarget } = await import("./open");
 
+const TYPES_MESSAGE =
+  "expected one of: card, dashboard, collection, document, database, table, transform, transform-job";
+const HUGE_ID = "99999999999999999999999";
+
 function refusal(type: string | undefined, id: string | undefined): string {
   try {
     parseOpenTarget(type, id);
@@ -63,22 +71,28 @@ describe("parseOpenTarget", () => {
     expect(parseOpenTarget("dashboard", "12")).toEqual({ kind: "item", type: "dashboard", id: 12 });
   });
 
+  it("reads a collection by its id like any other item", () => {
+    expect(parseOpenTarget("collection", "12")).toEqual({
+      kind: "item",
+      type: "collection",
+      id: 12,
+    });
+  });
+
+  it("reads a card apart from the other items", () => {
+    expect(parseOpenTarget("card", "3")).toEqual({ kind: "card", id: 3 });
+  });
+
   it("reads a table apart from the other items", () => {
     expect(parseOpenTarget("table", "7")).toEqual({ kind: "table", id: 7 });
   });
 
-  it("reads a collection by its id", () => {
-    expect(parseOpenTarget("collection", "12")).toEqual({ kind: "collection", ref: 12 });
-  });
-
-  it.each(["root", "trash"] as const)("reads the %s collection by name", (name) => {
-    expect(parseOpenTarget("collection", name)).toEqual({ kind: "collection", ref: name });
-  });
-
   it("refuses an unknown type, listing the types", () => {
-    expect(refusal("widget", "1")).toBe(
-      'invalid type: "widget" (expected one of: card, dashboard, collection, document, db, database, table, transform, transform-job)',
-    );
+    expect(refusal("widget", "1")).toBe(`invalid type: "widget" (${TYPES_MESSAGE})`);
+  });
+
+  it("refuses db, which is not a type", () => {
+    expect(refusal("db", "1")).toBe(`invalid type: "db" (${TYPES_MESSAGE})`);
   });
 
   it("refuses a type without an id, naming the usage", () => {
@@ -91,9 +105,24 @@ describe("parseOpenTarget", () => {
     expect(refusal("dashboard", "abc")).toBe('invalid id: "abc" (expected integer)');
   });
 
-  it("refuses a collection's entity id, naming the names it takes", () => {
-    expect(refusal("collection", "voo1If9y8Sld0lXej6xl0")).toBe(
-      'invalid id: "voo1If9y8Sld0lXej6xl0" (expected integer, "root" or "trash")',
+  it("refuses a collection named rather than numbered", () => {
+    expect(refusal("collection", "root")).toBe('invalid id: "root" (expected integer)');
+  });
+
+  it("refuses an id past the largest safe integer rather than linking another number", () => {
+    expect(refusal("dashboard", HUGE_ID)).toBe(
+      `invalid id: "${HUGE_ID}" (must be ≤ 9007199254740991)`,
+    );
+  });
+
+  it("property: every positive safe integer id parses to itself, whatever the type", () => {
+    const id = fc.integer({ min: 1, max: Number.MAX_SAFE_INTEGER });
+    fc.assert(
+      fc.property(fc.constantFrom(...OpenType.options), id, (type, value) => {
+        const target = parseOpenTarget(type, String(value));
+        assert(target.kind !== "home", "a type with an id parses to the item it names");
+        expect(target.id).toBe(value);
+      }),
     );
   });
 });
@@ -122,6 +151,7 @@ beforeEach(() => {
     delete process.env[`MB_${name}`];
     delete process.env[`METABASE_${name}`];
   }
+  process.env["MB_CLI_DISABLE_KEYRING"] = "1";
   browser.launched = [];
   browser.available = true;
   process.exitCode = undefined;
@@ -155,14 +185,14 @@ async function run(rawArgs: string[], terminal: Terminal): Promise<OpenRun> {
   return { stdout, stderr, exitCode, launched: browser.launched };
 }
 
-describe("open command: launching a browser", () => {
+describe("open command: printing and launching", () => {
   const dashboardUrl = "https://mb.example.com/metabase/dashboard/12";
 
   beforeEach(() => {
     process.env["MB_URL"] = "https://mb.example.com/metabase/";
   });
 
-  it("launches the browser on a terminal when neither --browser nor --no-browser is given", async () => {
+  it("launches the browser on a terminal and still prints the URL", async () => {
     expect(await run(["dashboard", "12"], ON_A_TERMINAL)).toEqual({
       stdout: `${dashboardUrl}\n`,
       stderr: "",
@@ -171,7 +201,7 @@ describe("open command: launching a browser", () => {
     });
   });
 
-  it("prints the URL and launches nothing off a terminal when neither is given", async () => {
+  it("prints the URL and launches nothing off a terminal", async () => {
     expect(await run(["dashboard", "12", "--format", "text"], OFF_A_TERMINAL)).toEqual({
       stdout: `${dashboardUrl}\n`,
       stderr: "",
@@ -189,33 +219,156 @@ describe("open command: launching a browser", () => {
     });
   });
 
-  it("launches the browser off a terminal under --browser and reports it opened", async () => {
-    const result = await run(["dashboard", "12", "--browser", "--json"], OFF_A_TERMINAL);
-    expect({ ...result, stdout: parseJson(result.stdout, OpenResult) }).toEqual({
-      stdout: { url: dashboardUrl, opened: true },
+  it("launches nothing off a terminal under --browser, which cannot force a launch", async () => {
+    expect(await run(["dashboard", "12", "--browser", "--format", "text"], OFF_A_TERMINAL)).toEqual(
+      {
+        stdout: `${dashboardUrl}\n`,
+        stderr: "",
+        exitCode: 0,
+        launched: [],
+      },
+    );
+  });
+
+  it("prints exactly the URL as JSON under --json", async () => {
+    expect(await run(["dashboard", "12", "--json"], OFF_A_TERMINAL)).toEqual({
+      stdout: `{"url":"${dashboardUrl}"}\n`,
       stderr: "",
       exitCode: 0,
-      launched: [dashboardUrl],
+      launched: [],
     });
   });
 
-  it("warns, reports it did not open and exits 0 when no browser can be launched", async () => {
+  it("warns, prints the URL and exits 0 when no browser can be launched", async () => {
     browser.available = false;
-    const result = await run(["dashboard", "12", "--browser", "--json"], OFF_A_TERMINAL);
-    expect({ ...result, stdout: parseJson(result.stdout, OpenResult) }).toEqual({
-      stdout: { url: dashboardUrl, opened: false },
+    expect(await run(["dashboard", "12"], ON_A_TERMINAL)).toEqual({
+      stdout: `${dashboardUrl}\n`,
       stderr: `Could not open a browser; open ${dashboardUrl} yourself.\n`,
       exitCode: 0,
       launched: [dashboardUrl],
     });
   });
+
+  it("links the home page with no type", async () => {
+    expect(await run(["--format", "text"], OFF_A_TERMINAL)).toEqual({
+      stdout: "https://mb.example.com/metabase/\n",
+      stderr: "",
+      exitCode: 0,
+      launched: [],
+    });
+  });
+
+  it("links a database's page by its id", async () => {
+    expect(await run(["database", "2", "--format", "text"], OFF_A_TERMINAL)).toEqual({
+      stdout: "https://mb.example.com/metabase/browse/databases/2\n",
+      stderr: "",
+      exitCode: 0,
+      launched: [],
+    });
+  });
 });
 
-interface TableOpen {
+describe("open command: refusing what it cannot link", () => {
+  beforeEach(() => {
+    process.env["MB_URL"] = "https://mb.example.com";
+  });
+
+  it("exits 2 on an unknown type, launching nothing", async () => {
+    expect(await run(["widget", "1", "--format", "text"], ON_A_TERMINAL)).toEqual({
+      stdout: "",
+      stderr: `invalid type: "widget" (${TYPES_MESSAGE})\n`,
+      exitCode: 2,
+      launched: [],
+    });
+  });
+
+  it("exits 2 on a type without an id, launching nothing", async () => {
+    expect(await run(["dashboard", "--format", "text"], ON_A_TERMINAL)).toEqual({
+      stdout: "",
+      stderr: "missing argument: <id> (usage: mb open dashboard <id>)\n",
+      exitCode: 2,
+      launched: [],
+    });
+  });
+
+  it("exits 2 on an id past the largest safe integer, launching nothing", async () => {
+    expect(await run(["dashboard", HUGE_ID, "--format", "text"], ON_A_TERMINAL)).toEqual({
+      stdout: "",
+      stderr: `invalid id: "${HUGE_ID}" (must be ≤ 9007199254740991)\n`,
+      exitCode: 2,
+      launched: [],
+    });
+  });
+});
+
+describe("open command: a named profile", () => {
+  it("links to the URL stored in the profile -p names", async () => {
+    await writeProfile({ url: "https://staging.example.com/", apiKey: "staging-key" }, "staging");
+    expect(
+      await run(["dashboard", "12", "-p", "staging", "--format", "text"], OFF_A_TERMINAL),
+    ).toEqual({
+      stdout: "https://staging.example.com/dashboard/12\n",
+      stderr: "",
+      exitCode: 0,
+      launched: [],
+    });
+  });
+});
+
+interface ReadOpen {
   url: string;
   stderr: string;
   requests: string[];
 }
+
+async function openRead(args: string[], script: FetchScript): Promise<ReadOpen> {
+  const capture = captureFetch(script);
+  vi.stubGlobal("fetch", capture.fetch);
+  const result = await run([...args, "--json"], OFF_A_TERMINAL);
+  const { url } = parseJson(result.stdout, OpenResult);
+  return { url, stderr: result.stderr, requests: capture.calls.map((call) => call.url) };
+}
+
+function cardOfType(type: CardType): unknown {
+  return {
+    id: 3,
+    name: "Orders",
+    type,
+    display: "table",
+    description: null,
+    archived: false,
+    query_type: "query",
+    database_id: 1,
+    table_id: null,
+    collection_id: null,
+    entity_id: null,
+    creator_id: 1,
+    dataset_query: {},
+    visualization_settings: {},
+    collection_position: null,
+    parameters: [],
+    result_metadata: null,
+  };
+}
+
+describe("open command: a card", () => {
+  beforeEach(() => {
+    process.env["MB_URL"] = "https://mb.example.com/metabase";
+    process.env["MB_API_KEY"] = "secret-key";
+  });
+
+  it.each([
+    ["question", "/question/3"],
+    ["model", "/model/3"],
+    ["metric", "/metric/3"],
+  ] as const)("reads the card and links a %s to %s", async (type, path) => {
+    expect(await openRead(["card", "3"], [jsonResponse(cardOfType(type))])).toEqual({
+      url: `https://mb.example.com/metabase${path}`,
+      stderr: "",
+      requests: ["https://mb.example.com/metabase/api/card/3"],
+    });
+  });
+});
 
 // A table as the server answers it, readable both with and without `tableVisibilityType`.
 const ORDERS_TABLE = {
@@ -236,21 +389,9 @@ const ORDERS_TABLE = {
 const PROFILE_TARGET: SeedTarget = { url: "https://m.example.com", apiKey: "secret-key" };
 
 describe("open command: a table", () => {
-  beforeEach(() => {
-    process.env["MB_CLI_DISABLE_KEYRING"] = "1";
-  });
-
-  async function openTable(script: FetchScript): Promise<TableOpen> {
-    const capture = captureFetch(script);
-    vi.stubGlobal("fetch", capture.fetch);
-    const result = await run(["table", "7", "--json"], OFF_A_TERMINAL);
-    const { url } = parseJson(result.stdout, OpenResult);
-    return { url, stderr: result.stderr, requests: capture.calls.map((call) => call.url) };
-  }
-
   it("links a table by its id alone, sending no request, when the cached probe has tablePageById", async () => {
     await seedProbedProfile("default", probeAt(FEATURE_RULES.tablePageById.since), PROFILE_TARGET);
-    expect(await openTable([])).toEqual({
+    expect(await openRead(["table", "7"], [])).toEqual({
       url: "https://m.example.com/table/7",
       stderr: "",
       requests: [],
@@ -263,18 +404,42 @@ describe("open command: a table", () => {
       probeAt(FEATURE_RULES.tablePageById.since - 1),
       PROFILE_TARGET,
     );
-    expect(await openTable([jsonResponse(ORDERS_TABLE)])).toEqual({
+    expect(await openRead(["table", "7"], [jsonResponse(ORDERS_TABLE)])).toEqual({
       url: "https://m.example.com/question#?db=3&table=7",
       stderr: "",
       requests: ["https://m.example.com/api/table/7"],
     });
   });
 
+  it.each([
+    ["an empty MB_URL", [], ""],
+    ["an empty --url", ["--url", ""], undefined],
+  ] as const)(
+    "reads the profile's cached probe under %s, as it reads the profile's URL",
+    async (_case, flags, envUrl) => {
+      if (envUrl !== undefined) {
+        process.env["MB_URL"] = envUrl;
+      }
+      await seedProbedProfile(
+        "default",
+        probeAt(FEATURE_RULES.tablePageById.since),
+        PROFILE_TARGET,
+      );
+      expect(await openRead(["table", "7", ...flags], [])).toEqual({
+        url: "https://m.example.com/table/7",
+        stderr: "",
+        requests: [],
+      });
+    },
+  );
+
   it("probes the server, then reads the table's database, when no probe of it is cached", async () => {
     process.env["MB_URL"] = "https://mb.example.com/metabase";
     process.env["MB_API_KEY"] = "secret-key";
     const server = createServerProfile(probeAt(KNOWN_RANGE.max));
-    expect(await openTable([probeResponse(server), jsonResponse(ORDERS_TABLE)])).toEqual({
+    expect(
+      await openRead(["table", "7"], [probeResponse(server), jsonResponse(ORDERS_TABLE)]),
+    ).toEqual({
       url: "https://mb.example.com/metabase/question#?db=3&table=7",
       stderr: "",
       requests: [

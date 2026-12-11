@@ -52,10 +52,12 @@ import {
 } from "./context";
 import { assertArgv, givenFlagKeys } from "./argv";
 
+export type ClientGetter = () => Promise<MetabaseClient>;
+
 interface MetabaseCommandContext<A extends ArgsDef> {
   args: ParsedArgs<A>;
   ctx: CommonContext;
-  getClient: () => Promise<MetabaseClient>;
+  getClient: ClientGetter;
   getResolvedConfig: () => Promise<ResolvedConfig>;
 }
 
@@ -141,7 +143,7 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
         // `createClient` composes — and the whole `domain/` layer behind them — stay off the chunk
         // every command loads, including `--help`, a flag error, and the commands that open no
         // socket at all.
-        const getClient = async (): Promise<MetabaseClient> => {
+        const getClient: ClientGetter = async () => {
           if (run.server !== null) {
             return run.server.client;
           }
