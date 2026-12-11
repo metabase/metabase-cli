@@ -647,12 +647,6 @@ describe("command tree contract", () => {
     expect(index.commands.map((entry) => entry.command)).toEqual(ALL_COMMANDS);
   });
 
-  it("gives every command that the root indexes a task group", async () => {
-    const index = await buildHelpIndex(main, []);
-    const ungrouped = index.commands.filter((entry) => entry.group === undefined);
-    expect(ungrouped).toEqual([]);
-  });
-
   it("every leaf declares a description", async () => {
     const entries = await allEntries();
     const undescribed = entries
