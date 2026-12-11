@@ -2894,7 +2894,7 @@ The former `METABASE_`-prefixed names (`METABASE_URL`, `METABASE_API_KEY`, `META
 Every node of the command tree answers `--help --json` with machine-readable help, mirroring what text help shows at that level:
 
 - A leaf command emits its full entry — name, description, `details`, examples, citty args with types/defaults/enums, and `requires` (the client methods the command calls and the server features they need). The body schema is `mb schema <command>`, the output schema `mb schema <command> --output`.
-- A command group (and the root) emits `{ description, details, skills, commands }` — its own sentence (`null` when it declares none), its `details` (left out when it declares none), its own agent-skill pointers, and a flat `commands: [{ command, description }]` index of every leaf in its subtree, with full-path names.
+- A command group (and the root) emits `{ description, details, skills, commands }` — its own sentence (`null` when it declares none), its `details` (left out when it declares none), its own agent-skill pointers, and a flat `commands: [{ command, description }]` index of every leaf in its subtree, with full-path names. At the root, each entry also carries `group`, the key of its task group (`connect`, `data-model`, …); the entries keep the order in which the commands are registered.
 
 ```sh
 mb --help --json | jq -r '.commands[].command'    # every command
