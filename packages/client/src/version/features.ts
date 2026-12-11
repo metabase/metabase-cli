@@ -197,6 +197,10 @@ export const FEATURE_RULES = {
   metricDefinitionQuery: { since: 60 },
   metricDimensionListing: { since: 64 },
   oauthFullAccessScopeUnadvertised: { since: 64 },
+  // An older server has no MCP server at `/api/metabase-mcp`.
+  mcpServer: { since: 60 },
+  // The MCP server takes only OAuth tokens; an older one also takes an API key.
+  mcpServerOAuthOnly: { since: 65 },
   exportCsvByteOrderMark: { since: 63 },
   // A timeline or timeline event takes the icons mail_at, info, note and event.
   timelineExtendedIcons: { since: 64 },

@@ -1387,7 +1387,7 @@ mb nano-id --count 5 --json
 
 ## API keys
 
-CRUD on `/api/api-key`. An API key acts as a member of one group. Only admins manage API keys.
+CRUD on `/api/api-key`. An API key acts as a member of its group and of All Users, and gets the more permissive access of the two (see [Give an agent limited access](packages/cli/guides/limited-agent-access.md)). Only admins manage API keys.
 
 ### `mb api-key list`
 
