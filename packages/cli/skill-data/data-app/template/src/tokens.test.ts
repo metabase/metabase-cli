@@ -34,6 +34,19 @@ const MIN_LOOKS_PER_BAND = 4;
 // at least 209, its green sits between blue and red, and red exceeds blue by 6 or more. Its engine
 // ships compiled, so these are the bounds that reproduce its verdict on every 8-bit ground probed.
 const CREAM = { minBlue: 209, minWarmth: 6 };
+// The warning fill reads as amber, never ochre or brown: its OKLCH hue and a floor on its chroma.
+const AMBER = { minHue: 65, maxHue: 85, minChroma: 0.12 };
+// OKLCH lightness between any two state fills, so they part in a grey print and without hue.
+const MIN_TONE_LIGHTNESS_GAP = 0.1;
+// OKLab distance between any two state fills as a deuteranope sees them.
+const MIN_DEUTERANOPIA_GAP = 0.1;
+// Machado, Oliveira and Fernandes (2009), deuteranopia at severity 1, on linear sRGB.
+const DEUTERANOPIA = [
+  [0.367322, 0.860646, -0.227968],
+  [0.280085, 0.672501, 0.047413],
+  [-0.01182, 0.04294, 0.968881],
+] as const;
+const TONES = ["positive", "warning", "negative"] as const;
 
 type ColorName = {
   [K in keyof Tokens]: Tokens[K] extends string ? K : never;
@@ -57,15 +70,18 @@ const TEXT_PAIRS: [ColorName, ColorName][] = [
   ["accentInk", "surface"],
   ["accentInk", "surfaceSubtle"],
   ["accentInk", "accentSubtle"],
-  ["positive", "positiveSubtle"],
-  ["positive", "surface"],
-  ["positive", "surfaceSubtle"],
-  ["warning", "warningSubtle"],
-  ["warning", "surface"],
-  ["warning", "surfaceSubtle"],
-  ["negative", "negativeSubtle"],
-  ["negative", "surface"],
-  ["negative", "surfaceSubtle"],
+  ["positiveInk", "positiveSubtle"],
+  ["positiveInk", "bg"],
+  ["positiveInk", "surface"],
+  ["positiveInk", "surfaceSubtle"],
+  ["warningInk", "warningSubtle"],
+  ["warningInk", "bg"],
+  ["warningInk", "surface"],
+  ["warningInk", "surfaceSubtle"],
+  ["negativeInk", "negativeSubtle"],
+  ["negativeInk", "bg"],
+  ["negativeInk", "surface"],
+  ["negativeInk", "surfaceSubtle"],
   ["storyInk", "storyPaper"],
   ["storyInkMuted", "storyPaper"],
 ];
@@ -77,6 +93,15 @@ const NON_TEXT_PAIRS: [ColorName, ColorName][] = [
   ["accent", "surface"],
   ["borderStrong", "surface"],
   ["borderStrong", "surfaceSubtle"],
+  ["positive", "bg"],
+  ["positive", "surface"],
+  ["positive", "surfaceSubtle"],
+  ["warning", "bg"],
+  ["warning", "surface"],
+  ["warning", "surfaceSubtle"],
+  ["negative", "bg"],
+  ["negative", "surface"],
+  ["negative", "surfaceSubtle"],
 ];
 
 // Every way the look's tokens can fail to read, empty when they all do.
@@ -148,6 +173,52 @@ function creamGrounds(seeds: LookSeeds): string[] {
   const tokens = deriveTokens(seeds);
   return [tokens.bg, tokens.surfaceSubtle, tokens.surface].filter(isCream);
 }
+
+const toLinear = (channel: number) =>
+  channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+const fromLinear = (channel: number) =>
+  channel <= 0.0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - 0.055;
+
+function asDeuteranope(hex: string): string {
+  const linear = [1, 3, 5].map((start) =>
+    toLinear(Number.parseInt(hex.slice(start, start + 2), 16) / 255),
+  );
+  const seen = DEUTERANOPIA.map((row) =>
+    Math.min(1, Math.max(0, row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2])),
+  );
+  const pairs = seen.map((channel) =>
+    Math.round(fromLinear(channel) * 255)
+      .toString(16)
+      .padStart(2, "0"),
+  );
+  return `#${pairs.join("")}`;
+}
+
+interface Oklab {
+  l: number;
+  a: number;
+  b: number;
+}
+
+function toOklab(hex: string): Oklab {
+  const { l, c, h } = toOklch(hex);
+  const radians = (h * Math.PI) / 180;
+  return { l, a: c * Math.cos(radians), b: c * Math.sin(radians) };
+}
+
+function oklabDistance(first: string, second: string): number {
+  const [x, y] = [toOklab(first), toOklab(second)];
+  return Math.hypot(x.l - y.l, x.a - y.a, x.b - y.b);
+}
+
+interface TonePair {
+  first: (typeof TONES)[number];
+  second: (typeof TONES)[number];
+}
+
+const TONE_PAIRS: TonePair[] = TONES.flatMap((first, index) =>
+  TONES.slice(index + 1).map((second) => ({ first, second })),
+);
 
 describe("the look in src/look.ts", () => {
   const tokens = deriveTokens(look);
@@ -229,6 +300,39 @@ describe("the catalogue", () => {
           entry.lightness < DARK_PAGE_LIGHTNESS.min || entry.lightness > DARK_PAGE_LIGHTNESS.max,
       );
     expect(outside).toEqual([]);
+  });
+
+  it("fills the warning with a clear amber", () => {
+    const off = LOOKS.map((seeds) => ({
+      name: seeds.name,
+      ...toOklch(deriveTokens(seeds).warning),
+    }))
+      .filter(({ h, c }) => h < AMBER.minHue || h > AMBER.maxHue || c < AMBER.minChroma)
+      .map(({ name }) => name);
+    expect(off).toEqual([]);
+  });
+
+  it("sets the state fills a tenth of lightness apart", () => {
+    const close = LOOKS.flatMap((seeds) => {
+      const tokens = deriveTokens(seeds);
+      return TONE_PAIRS.filter(
+        ({ first, second }) =>
+          Math.abs(toOklch(tokens[first]).l - toOklch(tokens[second]).l) < MIN_TONE_LIGHTNESS_GAP,
+      ).map(({ first, second }) => `${seeds.name} ${first} and ${second}`);
+    });
+    expect(close).toEqual([]);
+  });
+
+  it("keeps the state fills apart for a deuteranope", () => {
+    const close = LOOKS.flatMap((seeds) => {
+      const tokens = deriveTokens(seeds);
+      return TONE_PAIRS.filter(
+        ({ first, second }) =>
+          oklabDistance(asDeuteranope(tokens[first]), asDeuteranope(tokens[second])) <
+          MIN_DEUTERANOPIA_GAP,
+      ).map(({ first, second }) => `${seeds.name} ${first} and ${second}`);
+    });
+    expect(close).toEqual([]);
   });
 
   it("spreads the light accents round the wheel rather than bunching them in one hue", () => {

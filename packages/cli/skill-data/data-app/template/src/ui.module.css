@@ -281,7 +281,7 @@
 }
 
 .statNote {
-  color: var(--tone);
+  color: var(--tone-ink);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -710,7 +710,7 @@
 /* A decision's own tone on a quiet button, in its label only: Approve reads positive, Reject
    negative, and a column of them stays quiet. */
 .button[data-tone]:not([data-variant="primary"]) {
-  color: var(--tone);
+  color: var(--tone-ink);
 }
 
 .button:active {
@@ -734,7 +734,8 @@
   box-shadow: var(--focus-ring);
 }
 
-/* Tones: a state color and its tint, read by pills, deltas, status dots, stat notes and sparklines */
+/* Tones: a state's ink for its words (pills, deltas, stat notes, lead counts, decision labels), its
+   fill for its marks (dots, sparklines, inline bars), and its tint under a chip */
 
 :is(
   .button,
@@ -748,7 +749,8 @@
   .leadCount,
   .inlineBarFill
 )[data-tone] {
-  --tone: var(--app-text-secondary);
+  --tone-ink: var(--app-text-secondary);
+  --tone-fill: var(--app-text-secondary);
   --tone-subtle: var(--app-border);
 }
 
@@ -764,7 +766,8 @@
   .leadCount,
   .inlineBarFill
 )[data-tone="positive"] {
-  --tone: var(--app-positive);
+  --tone-ink: var(--app-positive-ink);
+  --tone-fill: var(--app-positive);
   --tone-subtle: var(--app-positive-subtle);
 }
 
@@ -780,7 +783,8 @@
   .leadCount,
   .inlineBarFill
 )[data-tone="warning"] {
-  --tone: var(--app-warning);
+  --tone-ink: var(--app-warning-ink);
+  --tone-fill: var(--app-warning);
   --tone-subtle: var(--app-warning-subtle);
 }
 
@@ -796,7 +800,8 @@
   .leadCount,
   .inlineBarFill
 )[data-tone="negative"] {
-  --tone: var(--app-negative);
+  --tone-ink: var(--app-negative-ink);
+  --tone-fill: var(--app-negative);
   --tone-subtle: var(--app-negative-subtle);
 }
 
@@ -812,7 +817,8 @@
   .leadCount,
   .inlineBarFill
 )[data-tone="info"] {
-  --tone: var(--app-accent-ink);
+  --tone-ink: var(--app-accent-ink);
+  --tone-fill: var(--app-accent);
   --tone-subtle: var(--app-accent-subtle);
 }
 
@@ -823,7 +829,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--tone-subtle);
-  color: var(--tone);
+  color: var(--tone-ink);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -831,7 +837,7 @@
 }
 
 .delta {
-  color: var(--tone);
+  color: var(--tone-ink);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
@@ -853,7 +859,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--tone);
+  background: var(--tone-fill);
   transform: translateY(-1px);
 }
 
@@ -882,7 +888,7 @@
 .sparkline {
   display: block;
   width: 100%;
-  color: var(--tone);
+  color: var(--tone-fill);
   overflow: visible;
 }
 
@@ -1336,7 +1342,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: inherit;
-  background: var(--tone);
+  background: var(--tone-fill);
 }
 
 .inlineBarFill[data-tone="neutral"] {
@@ -1464,7 +1470,7 @@
 }
 
 .leadCount {
-  color: var(--tone);
+  color: var(--tone-ink);
   font-weight: 600;
 }
 
@@ -1719,7 +1725,7 @@ button.leadRow:hover {
 }
 
 .fieldError {
-  color: var(--app-negative);
+  color: var(--app-negative-ink);
   font-weight: 600;
 }
 

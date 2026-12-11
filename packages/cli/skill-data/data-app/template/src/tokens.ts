@@ -316,12 +316,15 @@ export function deriveTokens(seeds: LookSeeds) {
   const mark = shellIsColored ? onShell : accent;
   const onMark = shellIsColored ? shell : onAccent;
 
-  // A status is dark ink on a pale chip of its own hue.
+  // A state splits as the accent does: its fill draws dots, bars and chart series, moved only as
+  // far as a mark needs to show on the grounds, and its text takes the ink, on a pale chip of the
+  // fill's hue.
   const toneSeeds = TONE_SEEDS[mode];
   const chipTint = light ? 0.16 : 0.22;
   function tone(seed: string) {
-    const subtle = mix(surface, seed, chipTint);
-    return { base: reach(seed, contrastEnd, [...grounds, subtle], TEXT_TARGET), subtle };
+    const fill = reach(seed, contrastEnd, grounds, NON_TEXT_TARGET);
+    const subtle = mix(surface, fill, chipTint);
+    return { fill, ink: reach(fill, contrastEnd, [...grounds, subtle], TEXT_TARGET), subtle };
   }
   const positive = tone(toneSeeds.positive);
   const warning = tone(toneSeeds.warning);
@@ -397,12 +400,15 @@ export function deriveTokens(seeds: LookSeeds) {
     accentInk,
     onAccent,
 
-    positive: positive.base,
+    positive: positive.fill,
     positiveSubtle: positive.subtle,
-    warning: warning.base,
+    positiveInk: positive.ink,
+    warning: warning.fill,
     warningSubtle: warning.subtle,
-    negative: negative.base,
+    warningInk: warning.ink,
+    negative: negative.fill,
     negativeSubtle: negative.subtle,
+    negativeInk: negative.ink,
 
     identity,
     onIdentity,
@@ -453,10 +459,13 @@ export function rootStyle(tokens: Tokens): TokenStyle {
     "--app-on-accent": tokens.onAccent,
     "--app-positive": tokens.positive,
     "--app-positive-subtle": tokens.positiveSubtle,
+    "--app-positive-ink": tokens.positiveInk,
     "--app-warning": tokens.warning,
     "--app-warning-subtle": tokens.warningSubtle,
+    "--app-warning-ink": tokens.warningInk,
     "--app-negative": tokens.negative,
     "--app-negative-subtle": tokens.negativeSubtle,
+    "--app-negative-ink": tokens.negativeInk,
     "--app-on-identity": tokens.onIdentity,
     "--story-paper": tokens.storyPaper,
     "--story-ink": tokens.storyInk,

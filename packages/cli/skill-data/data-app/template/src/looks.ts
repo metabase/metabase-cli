@@ -266,20 +266,23 @@ export const LOOKS: readonly CatalogueLook[] = [
   {
     name: "Aubergine",
     band: "dark",
-    ground: "warm",
+    ground: "cool",
     accent: "#F783AC",
     second: "#63E6BE",
     shell: "deep",
     type: "rounded",
     keywords: ["campaign", "launch", "stream", "media", "music", "party", "social"],
-    material: "plum black, pink and mint, rounded type",
+    material: "cool black, a deep aubergine bar, pink and mint, rounded type",
   },
 ];
 
-// State colors per mode, before tokens.ts deepens or lightens them to read on the look's grounds.
+// State fills per mode, for dots, bars and chart series: an amber warning, then the negative, then
+// the positive, each a tenth of OKLCH lightness from the next, so the three part without hue.
+// tokens.ts moves each only as far as a mark needs to show on the look's grounds, and derives the
+// ink its text takes.
 export const TONE_SEEDS: Record<Mode, Record<"positive" | "warning" | "negative", string>> = {
-  light: { positive: "#2B7038", warning: "#8F5A00", negative: "#B0402C" },
-  dark: { positive: "#5CC77A", warning: "#E5B045", negative: "#F5917C" },
+  light: { positive: "#0C5823", warning: "#B47800", negative: "#B82A24" },
+  dark: { positive: "#30A054", warning: "#FFC358", negative: "#F6857A" },
 };
 
 // A hue per person, company or store. A light look puts white initials on them; a dark look puts
