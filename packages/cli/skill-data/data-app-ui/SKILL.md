@@ -66,7 +66,7 @@ A data app is an app people do a job in, or a story people read: not a dashboard
 1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`.
 2. `npm run brief -- --playbook <name>` starts `BRIEF.md`. Write five candidate palettes, `npm run roll`, and build the rolled one in `src/look.ts` (`references/visual-design.md`, section 2).
 3. Fill in every line of `BRIEF.md`: the compositions and the pick, the mirror test, the signature, the look, and the System, the app's own small design system (`references/visual-design.md`, section 3).
-4. Build the System's components in `src/components/`, then the page, Metabase charts first; `src/ui.tsx` is plumbing only. A story builds from `src/story.tsx`.
+4. Build the System's components in `src/components/`, then the page, Metabase charts first; `src/ui.tsx` is plumbing only. A story builds its own from _Story parts_ (`references/layout-blocks.md`).
 5. Pass `npm run check:design`, then polish the page (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: the playbook you built and why.
 

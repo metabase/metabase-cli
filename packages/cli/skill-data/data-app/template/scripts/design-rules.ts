@@ -170,9 +170,8 @@ const STORY_PLAYBOOKS = new Set<PlaybookName>(["story-cards", "deck", "long-read
 // Charts every app page shows, and the more a monitor's page needs.
 const MIN_CHARTS = 2;
 const MONITOR_MIN_CHARTS = 3;
-// The template's plumbing and story parts: what they could render counts for no page until a page
-// renders them.
-const PART_FILES = new Set(["src/ui.tsx", "src/story.tsx"]);
+// The template's plumbing: what it could render counts for no page until a page renders it.
+const PART_FILES = new Set(["src/ui.tsx"]);
 const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
 const APP_FILE = "src/App.tsx";
 

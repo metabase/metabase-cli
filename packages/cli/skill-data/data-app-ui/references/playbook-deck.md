@@ -25,7 +25,13 @@ Sketch two or three for this request in `BRIEF.md`, adapting these, then pick th
 - **Number, then why.** A big-number slide, then a chart slide that explains it, in pairs. Wins for a short deck of 3 or 4 headline results.
 - **Section openers.** A title slide on a story ground for each area (sales, regions, products), then two or three chart slides under it. Wins for a long deck that covers several areas.
 
-**Start from:** `Slides` of `Slide` (`headline`, `figure`, `notes`, `ground`); `Figure` with a `StoryChart` inside (a `StaticQuestion` in it), or with `value` for a number slide; `Ranking`; `Num`; `formatWindow(completeWindow(…))`. A story has no top bar. Name in the System the story parts you use and each component of your own (a progress mark, the plate a figure sits on): the stories that read best draw their own, from one object of their subject.
+**Build it from** _Story parts_ in `layout-blocks.md` (the deck bar and its keys, a figure on each slide, the story grounds for title and section slides) and this anatomy:
+
+- **Stage.** The page is the paper with the ink at 6% mixed in. Under the deck bar, a column centred 16px apart, `padding: 8px 24px 32px`, with the slide width `min(100%, calc((100vh - 140px) * 16 / 9))`. Only the current slide is mounted.
+- **Slide.** 16:9, `padding: 4.5% 5.5% 3%`, a 12px radius, the paper or its ground, `box-shadow: 0 16px 40px -24px` in the ink at 50%, a column 2.5% apart, `container-type: inline-size`. The headline in the story face at `max(18px, 3.8cqi)`/700, `line-height: 1.1`, at most 28ch; the figure fills the middle (`flex: 1`, centred), its label at `max(14px, 2.2cqi)`, note at `max(13px, 1.7cqi)` and meta at `max(11px, 1.2cqi)`; one line under it at `max(14px, 1.8cqi)`, at most 60ch, in `--ink-muted`. A footer with the deck's name and the slide's number, `space-between`, a hairline (the ink at 16%) above, at `max(11px, 1.2cqi)` tabular. Under 720px, `aspect-ratio: auto` and `min-height: 60vh`, the stage `padding: 8px 16px 24px`.
+- **Speaker notes.** Under the slide at its width: `padding: 16px 20px`, a hairline, a 12px radius, the paper, 15px/1.55, under a "Speaker notes" label at 12px/700, `0.08em`, uppercase, muted. A "Speaker notes" text button in the deck bar (36px, `padding: 0 14px`, `aria-pressed`, filled in the ink while on) shows and hides them; they start shown.
+
+Name in the System each part you build (a progress mark, the plate a figure sits on): the stories that read best draw their own, from one object of their subject.
 
 ## Aesthetic direction
 

@@ -92,7 +92,7 @@ export function formatMonth(value: DateValue): string {
   return formatDate(value, monthFormat);
 }
 
-// "Jan 1 – Dec 31, 2025": the days a `completeWindow` covers, for a story `Figure`'s `period`.
+// "Jan 1 – Dec 31, 2025": the days a `completeWindow` covers, for a story figure's period.
 export function formatWindow(window: CompleteWindow | null | undefined): string {
   if (window === null || window === undefined) {
     return MISSING;
