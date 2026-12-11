@@ -27,7 +27,7 @@ export async function openDownload(
   }
   if (!response.ok || response.body === null) {
     await response.body?.cancel();
-    throw new HttpError({
+    const answer = new HttpError({
       status: response.status,
       statusText: response.statusText,
       method: METHOD,
@@ -35,6 +35,11 @@ export async function openDownload(
       responseHeaders: response.headers,
       rawBody: null,
     });
+    // `HttpError` words a status as a Metabase endpoint's answer, and a download is no endpoint.
+    throw new HttpError(
+      answer,
+      `the download answered ${String(response.status)} ${response.statusText}`,
+    );
   }
   return response.body;
 }

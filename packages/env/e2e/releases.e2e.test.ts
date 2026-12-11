@@ -281,8 +281,10 @@ describe("mb-env run --metabase on the lane's release", () => {
       at: expect.any(String),
     });
   });
+});
 
-  it("refuses a floating release with exit 2", async () => {
+describe("mb-env fetch --metabase on a floating release", () => {
+  it("refuses it with exit 2", async () => {
     const floating = await mbEnv(["fetch", "--metabase", "1.65"]);
 
     expect(floating.exitCode).toBe(2);

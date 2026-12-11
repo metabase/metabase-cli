@@ -33,8 +33,19 @@ describe("openDownload", () => {
     );
 
     assert(error instanceof HttpError, "expected HttpError");
-    expect(error.status).toBe(404);
-    expect(error.developerDetail.url).toBe(JAR_URL);
+    expect({
+      message: error.message,
+      status: error.status,
+      kind: error.kind,
+      method: error.developerDetail.method,
+      url: error.developerDetail.url,
+    }).toEqual({
+      message: "the download answered 404 Not Found",
+      status: 404,
+      kind: "route-missing",
+      method: "GET",
+      url: JAR_URL,
+    });
   });
 
   it("maps a server that does not answer to a host-aware NetworkError", async () => {

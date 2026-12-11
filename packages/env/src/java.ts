@@ -7,8 +7,8 @@ import { capture, findOnPath, isExecutable } from "./runtime/process";
 import { StageError } from "./stage";
 
 // The first line `java --version` prints, such as `openjdk 21.0.2 2024-01-16 LTS`. Java 8 has no
-// `--version` and exits non-zero.
-const VERSION_LINE = /^\S+ (\d+)(?:[.\s+-]|$)/;
+// `--version` and exits non-zero. A feature release has at most four digits.
+const VERSION_LINE = /^\S+ (\d{1,4})(?:[.\s+-]|$)/;
 
 // `$JAVA_HOME/bin/java` first, as `actions/setup-java` and version managers set it, then `java` on
 // `PATH`, run once in the caller's environment to name the binary it is: the JVM's own environment
@@ -32,7 +32,11 @@ export async function findJava(env: Environment): Promise<string> {
 
 // The Java feature release `java` runs, such as 21, or null when its version line names none.
 export async function javaMajor(java: string, env: Environment): Promise<number | null> {
-  const printed = await capture(java, ["--version"], tmpdir(), env);
+  return parseJavaMajor(await capture(java, ["--version"], tmpdir(), env));
+}
+
+// The feature release the first line of `java --version` names.
+export function parseJavaMajor(printed: string): number | null {
   const major = VERSION_LINE.exec(printed)?.[1];
   return major === undefined ? null : Number(major);
 }

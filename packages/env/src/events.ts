@@ -1,7 +1,7 @@
 import { InternalError } from "@metabase/client";
 import { z } from "zod";
 
-import { STAGES } from "./stage";
+import { type ChildExit, STAGES } from "./stage";
 
 export const ENV_EVENT_VERSION = 1;
 
@@ -81,13 +81,19 @@ const CommandStart = z.strictObject({
   argv: z.array(z.string()),
 });
 
-// Exactly one of `code` and `signal` is set.
 const CommandExit = z.strictObject({
   ...envelope,
   type: z.literal("env.command.exit"),
   command: z.string(),
-  code: z.number().int().nullable(),
-  signal: z.string().nullable(),
+  code: z.number().int(),
+});
+
+// A command a signal ended has no exit code.
+const CommandKilled = z.strictObject({
+  ...envelope,
+  type: z.literal("env.command.killed"),
+  command: z.string(),
+  signal: z.string(),
 });
 
 const Stopped = z.strictObject({
@@ -124,6 +130,7 @@ export const EnvEvent = z.discriminatedUnion("type", [
   Imported,
   CommandStart,
   CommandExit,
+  CommandKilled,
   Stopped,
   Failure,
   Interrupted,
@@ -135,6 +142,19 @@ type EnvelopeKey = keyof typeof envelope;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type EnvEventBody = DistributiveOmit<EnvEvent, EnvelopeKey>;
 export type Emit = (body: EnvEventBody) => void;
+
+type CommandEnd = Extract<EnvEventBody, { type: "env.command.exit" | "env.command.killed" }>;
+
+// How `command` ended, as Node reports exactly one of an exit code and a signal.
+export function commandEnd(command: string, exit: ChildExit): CommandEnd {
+  if (exit.signal !== null) {
+    return { type: "env.command.killed", command, signal: exit.signal };
+  }
+  if (exit.code !== null) {
+    return { type: "env.command.exit", command, code: exit.code };
+  }
+  throw new InternalError(`${command} ended with neither an exit code nor a signal`);
+}
 
 export interface EmitterOptions {
   job: string;
@@ -194,9 +214,10 @@ export function eventText(event: EnvEvent): string | null {
       return `running ${event.argv.join(" ")}`;
     }
     case "env.command.exit": {
-      const how =
-        event.signal === null ? `exited ${String(event.code)}` : `was killed by ${event.signal}`;
-      return `${event.command} ${how}`;
+      return `${event.command} exited ${String(event.code)}`;
+    }
+    case "env.command.killed": {
+      return `${event.command} was killed by ${event.signal}`;
     }
     case "env.stopped": {
       return `stopped Metabase and deleted ${event.run_dir}`;

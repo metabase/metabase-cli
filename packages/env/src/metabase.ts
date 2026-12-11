@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import {
   createClient,
+  isSyncTaskTerminal,
   type MetabaseClient,
   NetworkError,
   pollUntil,
@@ -153,6 +154,7 @@ export async function importCommit(
         );
       }
     }
+    await waitForIdleRemoteSync(admin, signal);
     const { final: task, message } = await admin.gitSync.import({
       force: true,
       wait: { intervalMs: POLL_INTERVAL_MS, timeoutMs: IMPORT_TIMEOUT_MS, signal },
@@ -176,4 +178,28 @@ export async function importCommit(
       );
     }
   });
+}
+
+// Until Metabase runs no sync task. 1.64 and 1.65 import the tracked branch as they boot, and while
+// that import runs a server refuses another with 400 "Remote sync in progress".
+export async function waitForIdleRemoteSync(
+  admin: MetabaseClient,
+  signal: AbortSignal,
+): Promise<void> {
+  try {
+    await pollUntil(
+      (polling) => admin.gitSync.currentTask({ signal: polling }),
+      (task) => task === null || isSyncTaskTerminal(task.status),
+      { intervalMs: POLL_INTERVAL_MS, timeoutMs: IMPORT_TIMEOUT_MS, signal },
+    );
+  } catch (error) {
+    if (error instanceof TimeoutError) {
+      throw new StageError(
+        "import",
+        `Metabase's own sync task still ran after ${String(IMPORT_TIMEOUT_MS / MS_PER_SECOND)}s`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
 }

@@ -1,7 +1,7 @@
 import { InternalError } from "@metabase/client";
 import { describe, expect, it } from "vitest";
 
-import { createEmitter, type Emit, type EnvEvent, eventText } from "./events";
+import { commandEnd, createEmitter, type Emit, type EnvEvent, eventText } from "./events";
 
 const AT = new Date("2026-12-10T12:00:00.000Z");
 
@@ -61,8 +61,8 @@ describe("eventText", () => {
       { ...envelope, type: "env.start", v: 1, command: "run" },
       { ...envelope, type: "env.jvm.start", pid: 42, run_dir: "/tmp/mb-env-a" },
       { ...envelope, type: "env.imported", ref: "HEAD", commit: "0123456789abcdef0123" },
-      { ...envelope, type: "env.command.exit", command: "sh", code: 1, signal: null },
-      { ...envelope, type: "env.command.exit", command: "sh", code: null, signal: "SIGKILL" },
+      { ...envelope, type: "env.command.exit", command: "sh", code: 1 },
+      { ...envelope, type: "env.command.killed", command: "sh", signal: "SIGKILL" },
       { ...envelope, type: "env.doctor.check", check: "mb", status: "warn", detail: "no mb" },
       { ...envelope, type: "env.error", stage: "fetch", message: "it answered 404 Not Found" },
       { ...envelope, type: "env.error", stage: null, message: "could not start sh" },
@@ -80,5 +80,23 @@ describe("eventText", () => {
       "could not start sh",
       "exit 130 after 2.3s",
     ]);
+  });
+});
+
+describe("commandEnd", () => {
+  it("reports an exit code or a signal, whichever Node set", () => {
+    expect([
+      commandEnd("sh", { code: 0, signal: null }),
+      commandEnd("sh", { code: null, signal: "SIGTERM" }),
+    ]).toEqual([
+      { type: "env.command.exit", command: "sh", code: 0 },
+      { type: "env.command.killed", command: "sh", signal: "SIGTERM" },
+    ]);
+  });
+
+  it("refuses an end with neither, as a bug", () => {
+    expect(() => commandEnd("sh", { code: null, signal: null })).toThrow(
+      new InternalError("sh ended with neither an exit code nor a signal"),
+    );
   });
 });

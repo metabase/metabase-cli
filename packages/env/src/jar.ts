@@ -28,7 +28,6 @@ function isUnreadable(error: unknown): boolean {
   return isFileNotFoundError(error) || isErrno(error, "EISDIR") || isErrno(error, "EACCES");
 }
 
-// Hashing a jar takes seconds.
 async function sha256Of(path: string): Promise<string> {
   const hash = createHash("sha256");
   await pipeline(createReadStream(path), hash);

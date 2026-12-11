@@ -2,10 +2,25 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { stringify } from "yaml";
 
-import { withConfig } from "./config";
+import { parseConfig, Settings, withConfig } from "./config";
 import { StageError } from "./stage";
+
+const FILE = "/repo/mb-env.config.yml";
+// A secret no refusal could hold unless it quoted the file.
+const CANARY = "hunter2-";
+const SECRET = fc.stringMatching(/^[A-Za-z0-9._@:/-]{0,30}$/).map((tail) => `${CANARY}${tail}`);
+// Lines the parser cannot read, each with the secret where a person would type a value.
+const MALFORMED = [
+  (secret: string) => `db: [warehouse=postgres://admin:${secret}@db.internal/prod\n`,
+  (secret: string) => `password: ${secret}: oops\n`,
+  (secret: string) => `token: "${secret}\n`,
+  (secret: string) => `metabase: 1.65.9\n\tpassword: ${secret}\n`,
+  (secret: string) => `content: *${secret}\n`,
+];
 
 let scratch: string;
 
@@ -21,6 +36,18 @@ async function configFile(name: string, text: string): Promise<string> {
   const file = join(scratch, name);
   await writeFile(file, text);
   return file;
+}
+
+function refusal(text: string): StageError {
+  try {
+    parseConfig(text, FILE);
+  } catch (error) {
+    if (error instanceof StageError) {
+      return error;
+    }
+    throw error;
+  }
+  throw new Error(`the config was accepted:\n${text}`);
 }
 
 async function usageFailure(work: () => Promise<unknown>): Promise<StageError> {
@@ -88,7 +115,10 @@ describe("withConfig", () => {
   });
 
   it("refuses a file that is not YAML, and a file that is not there", async () => {
-    const broken = await configFile("broken.yml", "metabase: [unclosed\n");
+    const broken = await configFile(
+      "broken.yml",
+      "db: [warehouse=postgres://admin:hunter2@db.internal/prod\n",
+    );
     const absent = join(scratch, "absent.yml");
 
     const errors = await Promise.all([
@@ -97,7 +127,37 @@ describe("withConfig", () => {
     ]);
 
     expect(errors.map((error) => error.stage)).toEqual(["usage", "usage"]);
-    expect(errors[0]?.message).toContain(`${broken} is not YAML: `);
+    expect(errors[0]?.message).toBe(`${broken} is not YAML: BAD_INDENT at line 2, column 1`);
     expect(errors[1]?.message).toBe(`no config file at ${absent}`);
+  });
+});
+
+describe("parseConfig", () => {
+  it("names an alias without an anchor by its kind, since the parser's message quotes it", () => {
+    expect(refusal("content: *hunter2\n").message).toBe(`${FILE} is not YAML: ReferenceError`);
+  });
+
+  it("refuses any field it does not know without repeating its value", () => {
+    fc.assert(
+      fc.property(
+        fc
+          .string()
+          .filter((field) => !Object.hasOwn(Settings.shape, field) && !field.includes(CANARY)),
+        SECRET,
+        (field, secret) => {
+          const error = refusal(stringify({ [field]: secret }));
+          expect([error.stage, error.message.includes(secret)]).toEqual(["usage", false]);
+        },
+      ),
+    );
+  });
+
+  it("refuses a malformed line without repeating the secret on it", () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...MALFORMED), SECRET, (line, secret) => {
+        const error = refusal(line(secret));
+        expect([error.stage, error.message.includes(secret)]).toEqual(["usage", false]);
+      }),
+    );
   });
 });

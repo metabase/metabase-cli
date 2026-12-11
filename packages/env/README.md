@@ -44,7 +44,7 @@ mb-env run --jar ./metabase.jar --sha256 <hex> --content git:HEAD -- mb transfor
 | `mb`    |                                                                            | No `mb` on `PATH`  |
 | `op`    | The config names an `op://` reference and no `op` is on `PATH`             |                    |
 
-`doctor` checks that the token is set, not what it grants: Metabase checks its features when it boots.
+`doctor` checks for what `run --content` needs, so a missing token fails it even though a run without `--content` needs none. It checks that the token is set, not what it grants: Metabase checks its features when it boots.
 
 ## `--config <file>`
 
@@ -60,22 +60,23 @@ boot-timeout: 10m
 
 `--json` writes one JSON object per line to stderr instead of text, so `<command>` keeps stdout. `<command>`'s own stderr goes to the same stream. Each event carries `mb ci run`'s envelope: `type`, `seq` (from 0), `job` (one id per invocation) and `at`. The first event, `env.start`, carries `"v": 1`. No event carries an API key. An error in the arguments comes before `--json` is read, so it is text.
 
-| Event               | Fields                                             |
-| ------------------- | -------------------------------------------------- |
-| `env.start`         | `v`, `command` (`run`, `fetch`, `doctor`)          |
-| `env.warning`       | `message`                                          |
-| `env.fetch.start`   | `release`, `url`, `path`                           |
-| `env.fetched`       | `release`, `path`, `sha256`, `downloaded`          |
-| `env.doctor.check`  | `check`, `status` (`ok`, `warn`, `fail`), `detail` |
-| `env.jvm.start`     | `pid`, `run_dir`                                   |
-| `env.healthy`       | `url`                                              |
-| `env.imported`      | `ref`, `commit`                                    |
-| `env.command.start` | `argv`                                             |
-| `env.command.exit`  | `command`, `code`, `signal`                        |
-| `env.stopped`       | `run_dir`                                          |
-| `env.error`         | `stage` (null when no stage claims it), `message`  |
-| `env.interrupted`   |                                                    |
-| `env.end`           | `exit_code`, `ms`                                  |
+| Event                | Fields                                             |
+| -------------------- | -------------------------------------------------- |
+| `env.start`          | `v`, `command` (`run`, `fetch`, `doctor`)          |
+| `env.warning`        | `message`                                          |
+| `env.fetch.start`    | `release`, `url`, `path`                           |
+| `env.fetched`        | `release`, `path`, `sha256`, `downloaded`          |
+| `env.doctor.check`   | `check`, `status` (`ok`, `warn`, `fail`), `detail` |
+| `env.jvm.start`      | `pid`, `run_dir`                                   |
+| `env.healthy`        | `url`                                              |
+| `env.imported`       | `ref`, `commit`                                    |
+| `env.command.start`  | `argv`                                             |
+| `env.command.exit`   | `command`, `code`                                  |
+| `env.command.killed` | `command`, `signal`                                |
+| `env.stopped`        | `run_dir`                                          |
+| `env.error`          | `stage` (null when no stage claims it), `message`  |
+| `env.interrupted`    |                                                    |
+| `env.end`            | `exit_code`, `ms`                                  |
 
 ## Exit codes
 

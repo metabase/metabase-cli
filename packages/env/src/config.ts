@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import { errorMessage, isFileNotFoundError } from "@metabase/client";
-import { parse } from "yaml";
+import { isFileNotFoundError } from "@metabase/client";
+import { LineCounter, parse, YAMLParseError } from "yaml";
 import { z } from "zod";
 
 import { StageError } from "./stage";
@@ -58,11 +58,21 @@ async function readConfig(file: string): Promise<Settings> {
     }
     throw error;
   }
+  return parseConfig(text, file);
+}
+
+// The settings `text`, the contents of `file`, holds. A refusal names fields and places, never the
+// file's text, which may hold a secret on the very line that broke.
+export function parseConfig(text: string, file: string): Settings {
+  const lineCounter = new LineCounter();
   let raw: unknown;
   try {
-    raw = parse(text);
+    // The parser's messages quote the source unless `prettyErrors` is off, and some quote it even
+    // then; at its default log level it writes its warnings, an unknown tag's name among them, to
+    // stderr.
+    raw = parse(text, { prettyErrors: false, lineCounter, logLevel: "error" });
   } catch (error) {
-    throw new StageError("usage", `${file} is not YAML: ${errorMessage(error)}`, { cause: error });
+    throw new StageError("usage", `${file} is not YAML: ${yamlFault(error, lineCounter)}`);
   }
   const parsed = Settings.safeParse(raw);
   if (!parsed.success) {
@@ -73,4 +83,14 @@ async function readConfig(file: string): Promise<Settings> {
   }
   const { jar } = parsed.data;
   return jar === undefined ? parsed.data : { ...parsed.data, jar: resolve(dirname(file), jar) };
+}
+
+// What broke and where. An error the parser does not place, such as an alias that names no anchor,
+// is named by its kind alone: its message quotes the file.
+function yamlFault(error: unknown, lineCounter: LineCounter): string {
+  if (error instanceof YAMLParseError) {
+    const { line, col } = lineCounter.linePos(error.pos[0]);
+    return `${error.code} at line ${String(line)}, column ${String(col)}`;
+  }
+  return error instanceof Error ? error.name : "an error mb-env does not name";
 }

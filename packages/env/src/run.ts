@@ -8,7 +8,7 @@ import { errorMessage } from "@metabase/client";
 
 import type { RunOptions } from "./args";
 import { type Content, createContentRepo, pushContent, resolveContent } from "./content";
-import type { Emit } from "./events";
+import { commandEnd, type Emit } from "./events";
 import { childEnv, type Environment, runProfile, TOKEN_VARIABLE, withoutToken } from "./handoff";
 import { checkJar } from "./jar";
 import { findJava } from "./java";
@@ -242,7 +242,7 @@ async function runCommand(
       `Metabase ${describeExit(jvmExit)} while ${options.command} ran`,
     );
   }
-  emit({ type: "env.command.exit", command: options.command, ...exit });
+  emit(commandEnd(options.command, exit));
   return commandExitCode(exit);
 }
 

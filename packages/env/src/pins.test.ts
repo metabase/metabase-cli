@@ -1,6 +1,8 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { cachedJar, cacheDir, jarUrl } from "./pins";
+import { cachedJar, cacheDir, jarUrl, parseRelease, RELEASES } from "./pins";
+import { StageError } from "./stage";
 
 describe("cacheDir", () => {
   it("takes an absolute XDG_CACHE_HOME on every platform", () => {
@@ -29,5 +31,28 @@ describe("where a release's jar comes from and goes", () => {
       "https://downloads.metabase.com/enterprise/v1.66.0.7-beta/metabase.jar",
       "/c/mb-env/jars/metabase-1.66.0.7-beta.jar",
     ]);
+  });
+});
+
+describe("parseRelease", () => {
+  it("answers each pinned release as itself", () => {
+    expect(RELEASES.map(parseRelease)).toEqual(RELEASES);
+  });
+
+  it("refuses any other text as usage", () => {
+    fc.assert(
+      fc.property(
+        fc.string().filter((text) => !RELEASES.includes(text)),
+        (text) => {
+          let thrown: unknown = null;
+          try {
+            parseRelease(text);
+          } catch (error) {
+            thrown = error;
+          }
+          expect(thrown instanceof StageError && thrown.stage).toBe("usage");
+        },
+      ),
+    );
   });
 });
