@@ -9,6 +9,9 @@ import type { SyncRefusal } from "../domain/git-sync";
 import { ERROR_BODY_BYTE_CAP, errorBodyJson, keepErrorBodyJson } from "./error-body";
 import { redactBody, redactHeaders, type RedactionContext } from "./sanitize";
 
+// Public beside the classification of an HTTP answer, for a caller that runs its own fetch.
+export { networkErrorKind } from "./network-error";
+
 export type HttpErrorKind =
   | "redirect"
   | "route-missing"

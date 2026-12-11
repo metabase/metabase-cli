@@ -609,6 +609,7 @@ describe("reportError and the password a URL carries", () => {
     reportError(
       new NetworkError(
         `Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: ${url}`,
+        "unreachable",
         { method: "GET", url, cause: "TypeError" },
       ),
       "json",

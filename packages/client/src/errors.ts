@@ -18,6 +18,8 @@ export type ErrorCategory =
   | "failed"
   | "unknown";
 
+export type NetworkErrorKind = "tls" | "unreachable";
+
 export interface NetworkErrorDetail {
   method: string;
   url: string;
@@ -82,13 +84,19 @@ export abstract class MetabaseError extends Error {
 
 export class NetworkError extends MetabaseError {
   readonly category = "network";
-  readonly isRetryable = true;
+  readonly kind: NetworkErrorKind;
   readonly developerDetail: NetworkErrorDetail;
 
-  constructor(message: string, developerDetail: NetworkErrorDetail) {
+  constructor(message: string, kind: NetworkErrorKind, developerDetail: NetworkErrorDetail) {
     super(message);
     this.name = "NetworkError";
+    this.kind = kind;
     this.developerDetail = developerDetail;
+  }
+
+  // A certificate the client will not trust fails the same way on every attempt.
+  override get isRetryable(): boolean {
+    return this.kind !== "tls";
   }
 }
 

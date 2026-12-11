@@ -6,7 +6,7 @@ import {
   errorMessage,
   isNonInterruptFailure,
   type MetabaseError,
-  NetworkError,
+  ResponseShapeError,
   TimeoutError,
 } from "../errors";
 import { JSON_CONTENT_TYPE, JsonText } from "../json";
@@ -34,7 +34,7 @@ import {
 } from "../auth/credential";
 
 import { HttpError, isRetryableStatus, UNAUTHORIZED_STATUS } from "./errors";
-import { buildNetworkError, isConnectionClosed } from "./network-error";
+import { buildNetworkError, isConnectionClosed, networkErrorKind } from "./network-error";
 import { parseJsonResponse, type ResponseContext } from "./response-shape";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries, type RetryOutcome } from "./retry";
 import type { RedactionContext } from "./sanitize";
@@ -402,9 +402,11 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       // has no idempotency keys to tell a replay from a first delivery, so only a method safe to
       // repeat is resent (`idempotent: true` opts a write in). A pooled connection the peer reaped
       // between requests reports the socket's age, not the server's health, so it earns one attempt
-      // on a fresh socket even when the caller opted out of retries.
+      // on a fresh socket even when the caller opted out of retries. A certificate the client will
+      // not trust fails the same way on every attempt, so it is never resent.
       const isStaleSocketFirstTry = attempt === 0 && isConnectionClosed(error);
-      if (prepared.idempotent && (hasRetriesLeft || isStaleSocketFirstTry)) {
+      const isResendable = prepared.idempotent && networkErrorKind(error) !== "tls";
+      if (isResendable && (hasRetriesLeft || isStaleSocketFirstTry)) {
         return { kind: "retry", delayMs: backoffDelay({ attempt }) };
       }
       if (timeoutSignal.aborted) {
@@ -779,10 +781,11 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
           scope,
         );
         if (!response.body) {
-          throw new NetworkError("Response had no body to stream", {
-            method: prepared.method,
-            url: prepared.url,
-            cause: "missing body",
+          // The server answered, so nothing about the network failed.
+          throw new ResponseShapeError("Response had no body to stream", {
+            kind: "decoded",
+            source: prepared.url,
+            value: null,
           });
         }
         return response.body;

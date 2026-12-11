@@ -1,4 +1,4 @@
-import { errorMessage, NetworkError } from "../errors";
+import { errorMessage, NetworkError, type NetworkErrorKind } from "../errors";
 
 interface NetworkTarget {
   host: string;
@@ -43,11 +43,19 @@ export function buildNetworkError(error: unknown, method: string, url: string): 
   const fallback = errorMessage(error);
   const code = failureCode(error);
   const target = networkTarget(url);
-  return new NetworkError(networkMessage(code, target, fallback), {
+  const kind = networkErrorKind(error);
+  return new NetworkError(networkMessage(code, kind, target, fallback), kind, {
     method,
     url,
     cause: code ?? fallback,
   });
+}
+
+// Tells a TLS failure from an unreachable host for any fetch, so a caller that phrases its own
+// message for a host other than Metabase still reports the same kind.
+export function networkErrorKind(error: unknown): NetworkErrorKind {
+  const code = failureCode(error);
+  return code !== null && TLS_ERROR_CODES.has(code) ? "tls" : "unreachable";
 }
 
 export function isConnectionClosed(error: unknown): boolean {
@@ -55,11 +63,16 @@ export function isConnectionClosed(error: unknown): boolean {
   return code !== null && CONNECTION_CLOSED_CODES.has(code);
 }
 
-function networkMessage(code: string | null, target: NetworkTarget, fallback: string): string {
+function networkMessage(
+  code: string | null,
+  kind: NetworkErrorKind,
+  target: NetworkTarget,
+  fallback: string,
+): string {
   if (code === null) {
     return `Could not reach Metabase: ${fallback}`;
   }
-  if (TLS_ERROR_CODES.has(code)) {
+  if (kind === "tls") {
     return (
       `Could not reach Metabase: TLS error contacting ${target.host} (${code}) — ` +
       `the certificate could not be verified, or https:// was used against a plain-HTTP server. ` +

@@ -204,9 +204,7 @@ await mb.card.update(card.id, { description: "Order count, grouped by month." })
 await mb.card.archive(card.id);
 ```
 
-A write is never replayed on a failed status: the transport retries GET/HEAD/OPTIONS on a retryable
-status code, and every other method only on a network or timeout failure. Where the endpoint behind a
-write genuinely tolerates a resend, say so with `idempotent: true` in the trailing options.
+A write is sent once: the transport retries GET/HEAD/OPTIONS on a network failure, a timeout or a retryable status code, and never resends any other method, since a write whose answer was lost may have landed. Where the endpoint behind a write genuinely tolerates a resend, say so with `idempotent: true` in the trailing options. A TLS failure is never resent.
 
 ### Handling errors
 
@@ -385,8 +383,7 @@ interface, so it tracks the factory instead of freezing it.
 methods: `requestParsed(schema, path, opts)` (the only typed-JSON path), `requestRaw`, and
 `requestStream`, and a fourth, `requestJsonText(schema, path, opts)`, which answers the body as the text it
 arrived in once the schema accepts it. The caller supplies its own `userAgent`; the client never invents a wire identity.
-Retries are idempotency-aware — GET/HEAD/OPTIONS retry on retryable status codes, other methods only
-on network and timeout failures, and `RequestOptions.idempotent` overrides either default.
+Retries are idempotency-aware — GET/HEAD/OPTIONS retry on network failures, timeouts and retryable status codes, other methods are sent once, and `RequestOptions.idempotent` overrides either default. A TLS failure is never retried.
 
 `TransportRequestOptions` is the whole wire request these methods accept. `RequestOptions` is the
 `{ signal, timeoutMs, retries, idempotent }` subset a caller hands to a higher-level method, leaving
@@ -421,6 +418,8 @@ carries the status and response body, redacted of known secrets at construction,
 `isHttpNotFound(value)` answers the coarser question of whether a thrown value is an `HttpError` with
 status 404. `ChainedRequestError` wraps a cause and delegates its category and retryability to it.
 `toMetabaseError(unknown)` normalizes a thrown value into the taxonomy.
+
+A `NetworkError` carries a `kind` (`NetworkErrorKind`): `tls` for a connection the client refused to trust or could not negotiate, such as an untrusted or expired certificate, and `unreachable` for every other transport failure. A `tls` failure is not retryable (`isRetryable` is `false`), since a certificate the client will not trust fails the same way on every attempt. The constructor takes it as its second argument: `new NetworkError(message, kind, developerDetail)`. For a `fetch` the caller makes itself, `networkErrorKind(error)` from `@metabase/client/http/errors` answers the kind the client would give the failure.
 
 An `HttpError`'s `serverMessage` is what the server itself said about the failure — its envelope's message or field errors, or a plain-text body — and `null` when it said nothing and the message is the client's own.
 

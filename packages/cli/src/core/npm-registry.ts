@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { errorMessage, MetabaseError, NetworkError, TimeoutError } from "@metabase/client/errors";
+import { networkErrorKind } from "@metabase/client/http/errors";
 import { parseJson, parseJsonResult } from "@metabase/client/json";
 import { combineAborts, throwIfAborted } from "@metabase/client/signal";
 
@@ -87,7 +88,7 @@ export async function fetchNpmDistTags(
       });
     }
     const cause = errorMessage(error);
-    throw new NetworkError(`could not reach npm registry: ${cause}`, {
+    throw new NetworkError(`could not reach npm registry: ${cause}`, networkErrorKind(error), {
       method: "GET",
       url,
       cause,
