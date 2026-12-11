@@ -33,6 +33,7 @@ export function lintResource(transport: Transport) {
         return await transport.requestParsed(LintReport, "/api/ee/lint", {
           ...options,
           method: "POST",
+          readOnly: true,
           // Safe to resend: the POST changes nothing but the analysis the server's jobs would run anyway.
           idempotent: true,
           // This loop resends a timeout; transport retries would multiply its attempts. The transport

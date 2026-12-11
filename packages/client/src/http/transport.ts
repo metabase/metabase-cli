@@ -80,6 +80,9 @@ export interface TransportRequestOptions extends RequestOptions {
   query?: Record<string, QueryValue>;
   body?: unknown;
   expectContentType?: ExpectedContentType;
+  // The request changes nothing on the server whatever its method, as a query Metabase serves over
+  // POST does. It reaches a guard as `readOnly`; whether a failure is resent stays `idempotent`'s.
+  readOnly?: boolean;
 }
 
 export interface Transport {
@@ -149,11 +152,13 @@ export interface Transport {
 
 export type WaitOptions = Pick<RequestOptions, "signal">;
 
-// A request a guard is shown before it is sent: its method and the path it goes to below the
-// server's URL, with dot segments resolved and without the query string.
+// A request a guard is shown before it is sent: its method, the path it goes to below the
+// server's URL, with dot segments resolved and without the query string, and whether it changes
+// nothing on the server: a GET, HEAD or OPTIONS, or a request its resource method declares a read.
 export interface GuardedRequest {
   method: HttpMethod;
   path: string;
+  readOnly: boolean;
 }
 
 // Both answer `undefined`, not `void`, so an async function, whose promise nobody awaits, fails to
@@ -477,6 +482,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     const guarded: GuardedRequest = {
       method: prepared.method,
       path: sentPathBelow(basePath, prepared.url),
+      readOnly: opts.readOnly ?? IDEMPOTENT_METHODS.has(prepared.method),
     };
     for (const guard of scope.guards) {
       try {

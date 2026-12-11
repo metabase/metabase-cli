@@ -25,8 +25,11 @@ export function errorCodeFor(error: MetabaseError): ErrorCode {
   if (error instanceof ChainedRequestError) {
     return errorCodeFor(error.cause);
   }
-  if (error instanceof ProfileRefreshedError) {
-    return "auth.profile-refreshed";
+  // A profile the save could not update picks the same shape again, so a retry cannot help.
+  if (error instanceof ProfileRefreshedError && error.profile === "current") {
+    return error.retry === "safe"
+      ? "auth.profile-refreshed"
+      : "auth.profile-refreshed-maybe-applied";
   }
   switch (error.category) {
     case "config": {

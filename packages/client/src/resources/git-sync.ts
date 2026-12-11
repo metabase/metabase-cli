@@ -626,6 +626,7 @@ export function gitSyncResource(transport: Transport) {
     return transport.requestParsed(SyncConnectionTested, "/api/ee/remote-sync/test-connection", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: params,
     });
   }

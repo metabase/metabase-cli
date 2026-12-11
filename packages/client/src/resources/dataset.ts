@@ -31,6 +31,7 @@ export function datasetResource(transport: Transport) {
     return transport.requestParsed(CardQueryResult, "/api/dataset", {
       ...options,
       method: "POST",
+      readOnly: true,
       body,
     });
   }
@@ -47,6 +48,7 @@ export function datasetResource(transport: Transport) {
     return transport.requestParsed(CompiledQuery, "/api/dataset/native", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: { ...datasetQuery, pretty: params.pretty },
     });
   }
@@ -67,6 +69,7 @@ export function datasetResource(transport: Transport) {
     return transport.requestParsed(queryMetadataSchema(features), "/api/dataset/query_metadata", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: datasetQuery,
     });
   }
@@ -97,6 +100,7 @@ export function datasetResource(transport: Transport) {
     return transport.requestStream(`/api/dataset/${format}`, {
       ...options,
       method: "POST",
+      readOnly: true,
       body: {
         query: exported,
         visualization_settings: params.visualization_settings,

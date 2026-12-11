@@ -75,6 +75,7 @@ export function dataAppResource(transport: Transport) {
     return transport.requestParsed(DataAppGeneratedFiles, `${DATA_APPS_PATH}/generate/queries`, {
       ...options,
       method: "POST",
+      readOnly: true,
       body: params,
     });
   }
@@ -87,6 +88,7 @@ export function dataAppResource(transport: Transport) {
     return transport.requestParsed(DataAppGeneratedFiles, `${DATA_APPS_PATH}/generate/actions`, {
       ...options,
       method: "POST",
+      readOnly: true,
       body: params,
     });
   }

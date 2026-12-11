@@ -138,9 +138,9 @@ function isRefusedBeforeSending(handled: MetabaseError): boolean {
 // What the CLI adds to a message the client had to phrase without knowing who would print it. Both
 // output formats carry them, so an agent reading `--json` gets the same remediation a human does.
 function remediesFor(handled: MetabaseError): readonly string[] {
-  // The refresh note already says to retry; a remedy naming another release would contradict it.
+  // The refresh note says whether to retry; a remedy naming another release would contradict it.
   if (handled instanceof ProfileRefreshedError) {
-    return [];
+    return [handled.note];
   }
   const downgrade = isVersionTooOld(handled.developerDetail) ? [DOWNGRADE_REMEDY] : [];
   const runHistory = lacksRunHistory(handled) ? [RUN_HISTORY_REMEDY] : [];
@@ -152,7 +152,7 @@ function writeTextError(handled: MetabaseError, verbose: boolean): void {
   const message = maskUrlUserinfo(handled.userMessage);
   process.stderr.write(message.replace(MESSAGE_TEXT, printable) + "\n");
   for (const remedy of remediesFor(handled)) {
-    process.stderr.write(remedy + "\n");
+    process.stderr.write(maskUrlUserinfo(remedy).replace(MESSAGE_TEXT, printable) + "\n");
   }
   if (handled.developerDetail === null) {
     return;

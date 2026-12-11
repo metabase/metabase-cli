@@ -387,7 +387,7 @@ Retries are idempotency-aware — GET/HEAD/OPTIONS retry on network failures, ti
 
 `TransportRequestOptions` is the whole wire request these methods accept. `RequestOptions` is the
 `{ signal, timeoutMs, retries, idempotent }` subset a caller hands to a higher-level method, leaving
-`method`, `query`, `body` and `expectContentType` to that method. `ClientOptions.getServerTag` (a
+`method`, `query`, `body`, `expectContentType` and `readOnly` to that method. `readOnly` marks a request that changes nothing on the server whatever its method, such as a query Metabase serves over POST: a request guard sees it as `GuardedRequest.readOnly`, and it is still sent once. `ClientOptions.getServerTag` (a
 `ServerTagResolver`) lets the host name the Metabase version a `ResponseShapeError` reports; the error's `serverSkew` is the profile's `skew`, and a `newer-than-known` server is named as newer than the client supports in the message's lead line.
 
 Types: `MetabaseClient`, `Transport`, `ClientCredentials`, `ClientOptions`, `RequestOptions`,
