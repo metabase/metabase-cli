@@ -559,6 +559,16 @@ describe("checkCss", () => {
 });
 
 const INK = { name: "Ink", accent: "#4DABF7" };
+// The Rut, the five candidates and the roll, P2 holding the look's accent.
+const PALETTES = [
+  "Rut: Metabase blue on grey; my own first pick, a teal; both excluded",
+  "Palettes:",
+  "  P1. The drinks: light neutral ground, accent #B5179E, second #2A9D5C, rounded",
+  "  P2. The night shift: dark cool ground, accent #4DABF7, second #FFA94D, grotesk",
+  "  P3. The streets: light cool ground, accent #D1495B, second #2E86AB, humanist",
+  "  P4. The ops floor: mid neutral ground, accent #E07A1F, second #3D5A80, sans",
+  "  P5. The customers: light neutral ground, accent #7A3BD1, second #1E9E8F, editorial",
+];
 
 function briefWithIdeas(ideas: string[]): string {
   return [
@@ -572,7 +582,9 @@ function briefWithIdeas(ideas: string[]): string {
     "Pick: 1, because it is quickest.",
     "Mirror test: the pending reorders.",
     "Signature: the queue.",
-    "Look: Ink: night managers at a dim desk, so dark; Restrained; not Metabase blue; accent #4DABF7, the sky; second #FFA94D",
+    ...PALETTES,
+    "Roll: P2",
+    "Look: Ink, the rolled P2: night managers at a dim desk, so dark; Restrained; accent #4DABF7, the sky; second #FFA94D",
     "Waivers: none",
     "Tell the user: Built a Desk.",
   ].join("\n");
@@ -589,7 +601,7 @@ describe("checkBrief ideas", () => {
       [],
     );
     expect(checkBrief(two, INK).map(formatFinding)).toEqual([
-      `FAIL brief BRIEF.md:2 2 of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job. Fix: run \`npm run brief -- --playbook <name>\` to start BRIEF.md, compose the look's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.`,
+      `FAIL brief BRIEF.md:2 2 of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job. Fix: run \`npm run brief -- --playbook <name>\` to start BRIEF.md, write the Rut line and five candidate palettes, \`npm run roll\`, put the rolled palette's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.`,
     ]);
   });
 });
@@ -597,7 +609,7 @@ describe("checkBrief ideas", () => {
 describe("checkBrief", () => {
   const LOOK = INK;
   const FIX =
-    "Fix: run `npm run brief -- --playbook <name>` to start BRIEF.md, compose the look's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.";
+    "Fix: run `npm run brief -- --playbook <name>` to start BRIEF.md, write the Rut line and five candidate palettes, `npm run roll`, put the rolled palette's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.";
   const FILLED = [
     "# Brief",
     "",
@@ -611,7 +623,9 @@ describe("checkBrief", () => {
     "Pick: 1, because the few stores in trouble should be read first.",
     "Mirror test: the flag action and the out-of-stock threshold come from this request.",
     "Signature: the trouble list, worst store first.",
-    "Look: Ink: managers on a lit shop floor at 8am, so light; Restrained; not Metabase blue on grey; accent #4dabf7, the sky over the stores; second #FFA94D",
+    ...PALETTES,
+    "Roll: P2",
+    "Look: Ink, the rolled P2: night managers at a dim desk, so dark; Restrained; accent #4dabf7, the sky over the stores; second #FFA94D",
     "Waivers: none",
     "Tell the user: Built a Monitor: managers need the stores in trouble first, with a flag on each.",
   ].join("\n");
@@ -628,7 +642,7 @@ describe("checkBrief", () => {
       message: "The starter look: src/look.ts still holds the template's seeds.",
     };
     const missing = { file: "BRIEF.md", line: 1, rule: "brief", message: "BRIEF.md is missing." };
-    const STARTER = { name: "starter", accent: "#1C7ED6" };
+    const STARTER = { name: "starter", accent: "#2F6FD0" };
     expect([checkBrief(FILLED, STARTER), checkBrief(null, STARTER)]).toEqual([
       [starter],
       [starter, missing],
@@ -650,13 +664,35 @@ describe("checkBrief", () => {
       `FAIL brief BRIEF.md:1 No "Job:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Mirror test:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Signature:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 No "Rut:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 No "Palettes:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 No "Roll:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Waivers:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Tell the user:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 0 of 5 candidate palettes: write P1 to P5, each from its own reading of the subject. ${FIX}`,
       `FAIL brief BRIEF.md:2 An unfilled placeholder: <the user's request, in one line>. ${FIX}`,
       `FAIL brief BRIEF.md:3 The Playbook line isn't exactly one of desk, monitor, board, form-tool, story-cards, deck, long-read. ${FIX}`,
       `FAIL brief BRIEF.md:4 1 composition: sketch two or three. ${FIX}`,
       `FAIL brief BRIEF.md:7 The Look line doesn't name "Ink", the look in src/look.ts. ${FIX}`,
       `FAIL brief BRIEF.md:7 The Look line doesn't give the accent #4DABF7, the one in src/look.ts. ${FIX}`,
+    ]);
+  });
+
+  it("asks for the roll, then holds src/look.ts and the Look line to the rolled palette", () => {
+    const unrolled = FILLED.replace("Roll: P2", "Roll: <written by npm run roll>");
+    const other = FILLED.replace("Roll: P2", "Roll: P3");
+    expect([
+      checkBrief(unrolled, LOOK).map(formatFinding),
+      checkBrief(other, LOOK).map(formatFinding),
+    ]).toEqual([
+      [
+        `FAIL brief BRIEF.md:20 An unfilled placeholder: <written by npm run roll>. ${FIX}`,
+        `FAIL brief BRIEF.md:20 No roll: run \`npm run roll\` once the five candidates are written. ${FIX}`,
+      ],
+      [
+        `FAIL brief BRIEF.md:20 src/look.ts's accent #4DABF7 isn't in the rolled P3: build that palette. ${FIX}`,
+        `FAIL brief BRIEF.md:21 The Look line doesn't name the rolled P3. ${FIX}`,
+      ],
     ]);
   });
 });

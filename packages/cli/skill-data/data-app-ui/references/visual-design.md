@@ -47,17 +47,24 @@ mb skills get data-app-ui --full --max-bytes 0 --json \
 
 ## 2. Compose the look
 
-Compose this app's own palette in `src/look.ts`, by the rules below. A look lends the app its palette, its type and its top bar, never its layout or its controls. Decide in this order, and write each answer on `BRIEF.md`'s `Look:` line (section 3):
+Compose this app's own palette in `src/look.ts`, by the rules below. A look lends the app its palette, its type and its top bar, never its layout or its controls. Your first idea for a subject is the one every run lands on, so you write five candidates and a die picks the one you build:
 
-1. **Light or dark from the scene.** Write one sentence: who uses the app, where, under what light ("shift leads on a bright shop floor, on a tablet, between orders"). Let it set `band`: `light`, `mid` or `dark`. Never pick it from the category ("ops screens are dark") or by habit.
-2. **A strategy.** Restrained is the floor for an app: near-neutral grounds and one vivid accent, with color spent on real jobs (the series, the state, the selection, the primary action). Committed is one saturated color owning a whole region: the top bar, with `shell: "accent"` or `"deep"`. Name the strategy, and the region when it commits. A grey screen with one accent button is the category's default without its polish, not restraint.
-3. **Name the category's default palette, then leave it.** Write down what a dashboard of this kind would ship (Metabase's blue on grey, a SaaS indigo, an ops screen's navy with a neon) and don't use it. If someone could guess your palette from the category alone, or from the category plus what you avoided, compose again.
-4. **Hue from meaning.** Take the accent's hue from what this product means to the people who use it: its subject's own materials and colors, a brand, the thing it watches. Never from a category reflex: green for money, blue for trust, red for an alert. A subject with a color of its own (a drink, a material, a product line) can lend it, apart from the hues its categories take in charts.
-5. **The mood lives in the accent and the type, not the ground.** Grounds stay near white or near black: `ground` is `neutral` or `cool`, and only a dark band may lean `warm`. A light ground leaning warm is cream, and `npm run test:unit` fails it. `type` carries the voice: `sans`, `grotesk`, `humanist`, `editorial` (serif headlines), `serif` or `rounded`.
-6. **No muddy mid-tones.** A taupe, mushroom, dusty sage or slate accent reads weak: `npm run test:unit` fails an `accent` or `second` at OKLCH lightness 0.45 to 0.72 under chroma 0.10. `second` is a hue that contrasts with the accent's, as vivid.
-7. **Not an AI palette.** Cream with brown, forest green on cream, purple on white, navy and cream with an orange accent, and near-black with one neon accent are what generated apps land on whatever their subject. Use one only when the request names it.
+1. **Name the rut.** On `BRIEF.md`'s `Rut:` line, write the palette a dashboard of this category would ship (Metabase's blue on grey, a SaaS indigo, an ops screen's navy with a neon) and your own first instinct for this app. Both are out: no candidate may be either.
+2. **Write five candidates**, `P1` to `P5` under `Palettes:`, each from a different reading of the subject: the products themselves, the places and their streets, the city at night, the people at work, the brand or its customers. One line each: the reading, then its band and ground, its accent and second as hex, and its type. Each holds every rule below on its own, so any of the five could ship.
+3. **Roll.** `npm run roll` picks one at random and writes it on the `Roll:` line. Build that candidate as written, not a safer one or a blend, and never roll again. `npm run check:design` fails a `src/look.ts` whose accent isn't in the rolled line.
 
-Then write the seeds, every color as `#RRGGBB` (Metabase can't parse `oklch()`), and run `npm run test:unit`. It checks every text color against its ground and fails a cream ground or a muddy accent; fix the seeds, never `src/tokens.ts`.
+Every candidate holds these:
+
+1. **Light or dark from the scene.** Each reading has its own: who uses the app, where, under what light. Let it set `band`: `light`, `mid` or `dark`. Never pick it from the category ("ops screens are dark") or by habit.
+2. **A strategy.** Restrained is the floor for an app: near-neutral grounds and one vivid accent, with color spent on real jobs (the series, the state, the selection, the primary action). Committed is one saturated color owning a whole region: the top bar, with `shell: "accent"` or `"deep"`. A grey screen with one accent button is the category's default without its polish, not restraint.
+3. **Not guessable.** If someone could guess the palette from the category alone, or from the category plus what you avoided, it is the rut again.
+4. **Hue from the reading.** Take the accent's hue from what that reading of the product means to the people who use it. Never from a category reflex: green for money, blue for trust, red for an alert.
+5. **Tuned, never stock.** Set the hue, lightness and chroma for this reading. Never copy a swatch from a named palette (Open Color, Tailwind, Material): `npm run test:unit` fails an accent or second that is exactly one of theirs.
+6. **The mood lives in the accent and the type, not the ground.** Grounds stay near white or near black: `ground` is `neutral` or `cool`, and only a dark band may lean `warm`. A light ground leaning warm is cream, and `npm run test:unit` fails it. `type` carries the voice: `sans`, `grotesk`, `humanist`, `editorial` (serif headlines), `serif` or `rounded`.
+7. **No muddy mid-tones.** A taupe, mushroom, dusty sage or slate accent reads weak: `npm run test:unit` fails an `accent` or `second` at OKLCH lightness 0.45 to 0.72 under chroma 0.10. `second` is a hue that contrasts with the accent's, as vivid.
+8. **Not an AI palette.** Cream with brown, forest green on cream, purple on white, navy and cream with an orange accent, and near-black with one neon accent are what generated apps land on whatever their subject. Use one only when the request names it.
+
+Then write the seeds, every color as `#RRGGBB` (Metabase can't parse `oklch()`), and run `npm run test:unit`. It checks every text color against its ground and fails a cream ground, a stock swatch or a muddy accent; fix the seeds within the rolled candidate, never `src/tokens.ts`.
 
 ```ts
 export const look: LookSeeds = {
@@ -91,7 +98,10 @@ export const look: LookSeeds = {
 - `Pick:` the composition you build, and why it fits this job and this data best.
 - `Mirror test:` what in this request, not habit, decided the pick.
 - `Signature:` the one object the app is known by, from the playbook: the KPI row over the charts, the action table, the board by stage.
-- `Look:` the look's name from `src/look.ts`, then the scene sentence and the band it sets, the strategy and any committed region, the category's default palette you left, the accent's hex and what it means, and the second's hex. `npm run check:design` checks that it names the look and its accent.
+- `Rut:` the category's default palette and your own first instinct, both excluded (section 2).
+- `Palettes:` five candidates, `P1` to `P5`, one line each: the reading, its band and ground, its accent and second as hex, and its type.
+- `Roll:` written by `npm run roll`: the candidate you build.
+- `Look:` the look's name from `src/look.ts` and the rolled candidate (`P3`), then the scene that sets its band, the strategy and any committed region, the accent's hex and what it means, and the second's hex. `npm run check:design` checks that it names the look, its accent and the roll.
 - `Waivers:` each Reflex you waive and why (`data-app-ui`, _Floor_), or `none`.
 - `Tell the user:` the line your final message ends with: the playbook you built and why it fits.
 

@@ -2,7 +2,13 @@
 // renders the app. Each rule names what it found and the one-line fix.
 import ts from "typescript";
 
-import { PLAYBOOK_NAMES, isPlaybookName } from "./brief";
+import {
+  CANDIDATE_LABELS,
+  PLAYBOOK_NAMES,
+  candidatesOf,
+  isPlaybookName,
+  rolledLabel,
+} from "./brief";
 import type { PlaybookName } from "./brief";
 
 export const FIX = {
@@ -40,7 +46,7 @@ export const FIX = {
   "state-color":
     "fill a chart's series and steps from the look (`tokens.charts`, or `series` names for the hues a category's own name implies), and set a state's words in its ink (`tokens.negativeInk`); a state's fill marks only a `Pill`, a `StatusDot`, a `Delta` or an `InlineBar`",
   brief:
-    "run `npm run brief -- --playbook <name>` to start BRIEF.md, compose the look's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
+    "run `npm run brief -- --playbook <name>` to start BRIEF.md, write the Rut line and five candidate palettes, `npm run roll`, put the rolled palette's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
 } as const;
 
 export type RuleName = keyof typeof FIX;
@@ -952,6 +958,9 @@ const BRIEF_LABELS = [
   "Pick",
   "Mirror test",
   "Signature",
+  "Rut",
+  "Palettes",
+  "Roll",
   "Look",
   "Waivers",
   "Tell the user",
@@ -1032,6 +1041,28 @@ export function checkBrief(text: string | null, { name: lookName, accent }: Look
   }
   if (lookAt > 0 && !starter && !valueOf("Look").toUpperCase().includes(accent.toUpperCase())) {
     brief(lookAt, `The Look line doesn't give the accent ${accent}, the one in src/look.ts.`);
+  }
+  const candidates = candidatesOf(text);
+  if (candidates.length < CANDIDATE_LABELS.length) {
+    brief(
+      labelLine("Palettes") || 1,
+      `${candidates.length} of ${CANDIDATE_LABELS.length} candidate palettes: write P1 to P5, each from its own reading of the subject.`,
+    );
+  }
+  const rollAt = labelLine("Roll");
+  const rolled = rolledLabel(text);
+  const built = candidates.find((candidate) => candidate.label === rolled);
+  if (rollAt > 0 && rolled === null) {
+    brief(rollAt, "No roll: run `npm run roll` once the five candidates are written.");
+  }
+  if (built !== undefined && !starter && !built.line.toUpperCase().includes(accent.toUpperCase())) {
+    brief(
+      rollAt,
+      `src/look.ts's accent ${accent} isn't in the rolled ${built.label}: build that palette.`,
+    );
+  }
+  if (rolled !== null && lookAt > 0 && !valueOf("Look").includes(rolled)) {
+    brief(lookAt, `The Look line doesn't name the rolled ${rolled}.`);
   }
   return byLine(findings);
 }

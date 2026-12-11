@@ -36,7 +36,7 @@ function run(): string[] {
   return [
     guide,
     `Wrote ${BRIEF_FILE}: replace every <…> in it before writing UI code.`,
-    "Compose the look's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2) and name it on the Look line.",
+    "Write its Rut line and five candidate palettes, then `npm run roll`, and put the rolled palette's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2).",
   ];
 }
 

@@ -25,7 +25,8 @@ In the app:
 
 ```bash
 npm run brief -- --playbook <name>
-                    # starts BRIEF.md; compose the look's seeds in src/look.ts yourself
+                    # starts BRIEF.md
+npm run roll        # picks one of BRIEF.md's five candidate palettes at random
 npm run dev         # preview at http://localhost:5174, in the sandbox Metabase runs apps in
 npm run typecheck   # type-checks src/ and the configs
 npm run test:unit   # runs the unit tests next to the components

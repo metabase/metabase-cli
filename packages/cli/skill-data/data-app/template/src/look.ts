@@ -8,8 +8,8 @@ export const look: LookSeeds = {
   name: "starter",
   band: "light",
   ground: "cool",
-  accent: "#1C7ED6",
-  second: "#F59F00",
+  accent: "#2F6FD0",
+  second: "#E39A1C",
   shell: "quiet",
   type: "sans",
 };

@@ -8,6 +8,7 @@
     "build": "vite build --outDir dist",
     "typecheck": "tsc --noEmit",
     "brief": "tsx scripts/start-brief.ts",
+    "roll": "tsx scripts/roll.ts",
     "check:design": "tsx scripts/check-design.ts",
     "check:render": "tsx scripts/check-render.ts",
     "test:unit": "vitest run",

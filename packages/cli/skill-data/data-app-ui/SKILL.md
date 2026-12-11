@@ -63,8 +63,8 @@ These bind every app and story, even when nothing else in this skill is read.
 A data app is an app people do a job in, or a story people read: not a dashboard. Before you write the UI, read this skill's `references/visual-design.md` and follow it, in order:
 
 1. Pick the playbook the request's job fits, without stopping to ask: desk, monitor, board, form-tool, story-cards, deck or long-read. Read its `references/playbook-<name>.md`.
-2. In the app, `npm run brief -- --playbook <name>` starts `BRIEF.md`. Compose the app's own look in `src/look.ts` by the color rules of `references/visual-design.md`, section 2.
-3. Fill in `BRIEF.md`: the playbook's reference layout adapted to this request and a variation that keeps its signature, the one that fits the job best and why, the mirror test, the signature, and the look you composed and why.
+2. `npm run brief -- --playbook <name>` starts `BRIEF.md`. Write five candidate palettes, `npm run roll`, and build the rolled one in `src/look.ts` (`references/visual-design.md`, section 2).
+3. Fill in `BRIEF.md`: the playbook's reference layout adapted to this request and a variation that keeps its signature, the one that fits the job best and why, the mirror test, the signature, and the look and why.
 4. Build it from the parts in `src/ui.tsx`, Metabase charts first, or `src/story.tsx` for a story.
 5. Pass `npm run check:design`, then polish the page (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: the playbook you built and why.

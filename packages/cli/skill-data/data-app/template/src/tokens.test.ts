@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { look } from "./look";
+import { STOCK_SWATCHES } from "./test/stock-swatches";
 import { BANDS, GROUNDS, SHELLS, TYPES, modeOf } from "./palette";
 import type { Band, GroundTone, LookSeeds } from "./palette";
 import {
@@ -327,6 +328,12 @@ describe("the look in src/look.ts", () => {
 
   it("keeps its grounds near-neutral, its states apart, and its warning amber", () => {
     expect(groundAndToneProblems(look)).toEqual([]);
+  });
+
+  it("takes no accent or second hue copied from a stock palette", () => {
+    expect(
+      [look.accent, look.second].filter((hex) => STOCK_SWATCHES.has(hex.toUpperCase())),
+    ).toEqual([]);
   });
 
   it("takes no muddy mid-tone accent or second hue", () => {

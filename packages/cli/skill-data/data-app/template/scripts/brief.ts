@@ -1,4 +1,5 @@
-// What `npm run brief` writes: the playbooks an app is built from, and BRIEF.md's picks block.
+// What `npm run brief` writes: the playbooks an app is built from, and BRIEF.md's picks block; and
+// how `npm run roll` picks one of the brief's candidate palettes.
 // Each playbook is `references/playbook-<name>.md` in the `data-app-ui` skill.
 export const PLAYBOOKS = {
   desk: "Desk",
@@ -38,9 +39,79 @@ export function briefTemplate(playbook: PlaybookName | null): string {
     "Pick: <1, 2 or 3>, because <why it wins for this job and this data>",
     "Mirror test: <what in this request, not habit, decided the pick>",
     "Signature: <the one object this app is known by: the queue, the ledger, the board by day>",
-    "Look: <the name in src/look.ts>: <who uses it, where, under what light>, so <light or dark>; <Restrained, or Committed and the region it owns>; not <the category's default palette>; accent <#RRGGBB>, <what it means in this product>; second <#RRGGBB>",
+    "Rut: <the category's default palette>; <your own first instinct for this app>; both excluded",
+    "Palettes:",
+    ...CANDIDATE_LABELS.map(
+      (label) =>
+        `  ${label}. <a reading of the subject unlike the others>: <light, mid or dark> <neutral or cool> ground, accent <#RRGGBB>, second <#RRGGBB>, <type>`,
+    ),
+    `Roll: ${UNROLLED}`,
+    "Look: <the name in src/look.ts>, the rolled <P1 to P5>: <who uses it, where, under what light>, so <light or dark>; <Restrained, or Committed and the region it owns>; accent <#RRGGBB>, <what it means in this reading>; second <#RRGGBB>",
     "Waivers: none",
     "Tell the user: <one line: the playbook built, and why it fits the request>",
     "",
   ].join("\n");
+}
+
+// The brief's candidate palettes, one line each, and the roll that picks one by position.
+export const CANDIDATE_LABELS = ["P1", "P2", "P3", "P4", "P5"] as const;
+export type CandidateLabel = (typeof CANDIDATE_LABELS)[number];
+const UNROLLED = "<written by npm run roll>";
+const CANDIDATE_LINE = /^\s+(P[1-5])\.\s+(\S.*)$/;
+const PLACEHOLDER = /<[^>]+>/;
+
+export interface Candidate {
+  label: CandidateLabel;
+  line: string;
+}
+
+function isCandidateLabel(text: string): text is CandidateLabel {
+  return CANDIDATE_LABELS.some((label) => label === text);
+}
+
+// The brief's filled candidate palettes, in order.
+export function candidatesOf(brief: string): Candidate[] {
+  return brief.split("\n").flatMap((line) => {
+    const match = CANDIDATE_LINE.exec(line);
+    const label = match?.[1] ?? "";
+    const rest = match?.[2] ?? "";
+    return isCandidateLabel(label) && !PLACEHOLDER.test(rest) ? [{ label, line: rest }] : [];
+  });
+}
+
+// The candidate the brief's Roll line names, or null before the roll.
+export function rolledLabel(brief: string): CandidateLabel | null {
+  const line = brief.split("\n").find((candidate) => candidate.startsWith("Roll:")) ?? "";
+  const value = line.slice("Roll:".length).trim();
+  return isCandidateLabel(value) ? value : null;
+}
+
+export interface Rolled {
+  brief: string;
+  candidate: Candidate;
+}
+
+// Writes the roll into the brief: `index` 1 to 5 picks that candidate by position. A brief
+// without five filled candidates, a filled Rut line and an open Roll line answers why instead.
+export function applyRoll(brief: string, index: number): Rolled | string {
+  const candidates = candidatesOf(brief);
+  if (candidates.length !== CANDIDATE_LABELS.length) {
+    return `BRIEF.md has ${candidates.length} filled candidate palettes, not ${CANDIDATE_LABELS.length}: fill in P1 to P5 first.`;
+  }
+  const lines = brief.split("\n");
+  const rut = lines.find((line) => line.startsWith("Rut:")) ?? "";
+  if (rut === "" || PLACEHOLDER.test(rut)) {
+    return "BRIEF.md's Rut line is not filled in: name the category's default and your first instinct first.";
+  }
+  const rolled = rolledLabel(brief);
+  if (rolled !== null) {
+    return `BRIEF.md already rolled ${rolled}: build it.`;
+  }
+  const at = lines.findIndex((line) => line.startsWith("Roll:"));
+  const candidate = candidates[index - 1];
+  if (at === -1 || candidate === undefined) {
+    return "BRIEF.md has no Roll line.";
+  }
+  lines[at] = `Roll: ${candidate.label}`;
+  return { brief: lines.join("\n"), candidate };
 }
