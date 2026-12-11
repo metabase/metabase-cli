@@ -238,6 +238,48 @@ describe("createContentRepo with file: content", () => {
     });
   });
 
+  it("snapshots the repository holding the directory, not the one a GIT_DIR the caller exports names", async () => {
+    const repo = join(scratch, "hooked-caller");
+    const foreign = join(scratch, "foreign");
+    await mkdir(join(repo, "content"), { recursive: true });
+    await mkdir(foreign);
+    await git(foreign, ["init", "--quiet", "--initial-branch=main"]);
+    await writeFile(join(foreign, "foreign.yaml"), "name: foreign\n");
+    await git(foreign, ["add", "--all"]);
+    await git(foreign, ["commit", "--quiet", "--message", "foreign"]);
+    await git(repo, ["init", "--quiet", "--initial-branch=main"]);
+    await writeFile(join(repo, ".gitignore"), "*.log\n");
+    await writeFile(join(repo, "content", "a.yaml"), "name: inside\n");
+    await writeFile(join(repo, "content", "secret.log"), "ignored by the parent's .gitignore\n");
+
+    expect(
+      await snapshotOf(join(repo, "content"), ".", "foreign-git-dir", {
+        ...process.env,
+        GIT_DIR: join(foreign, ".git"),
+      }),
+    ).toEqual({ files: ["a.yaml"], edited: "name: inside" });
+  });
+
+  it("leaves out an ignored file inside a directory that replaced a tracked file", async () => {
+    const repo = join(scratch, "file-to-directory");
+    await mkdir(repo);
+    await git(repo, ["init", "--quiet", "--initial-branch=main"]);
+    await writeFile(join(repo, ".gitignore"), "*.log\n");
+    await writeFile(join(repo, "a.yaml"), "name: a\n");
+    await writeFile(join(repo, "x"), "a tracked file\n");
+    await git(repo, ["add", "--all"]);
+    await git(repo, ["commit", "--quiet", "--message", "fixture"]);
+    await rm(join(repo, "x"));
+    await mkdir(join(repo, "x"));
+    await writeFile(join(repo, "x", "secret.log"), "ignored\n");
+    await writeFile(join(repo, "x", "kept.yaml"), "name: kept\n");
+
+    expect(await snapshotOf(repo, ".", "file-to-directory")).toEqual({
+      files: [".gitignore", "a.yaml", "x/kept.yaml"],
+      edited: "name: a",
+    });
+  });
+
   it("fails the check stage for a directory inside a repository's .git, not its work tree", async () => {
     const repo = join(scratch, "inside-git");
     await mkdir(repo);

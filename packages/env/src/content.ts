@@ -1,4 +1,4 @@
-import { stat, writeFile } from "node:fs/promises";
+import { lstat, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { isFileNotFoundError } from "@metabase/client";
@@ -169,7 +169,9 @@ async function snapshot(
     // A path is a path, never pathspec magic such as `:(exclude)`.
     GIT_LITERAL_PATHSPECS: "1",
   };
-  const files = await workTreeFiles(directory, withoutSecrets(env), limits);
+  // Without the caller's `GIT_*` variables, as a hook exports them: git finds the repository that
+  // holds `directory`, not the one `GIT_DIR` names.
+  const files = await workTreeFiles(directory, runRepoGitEnv(env), limits);
   if (files === null) {
     await capture(GIT, ["add", "--all"], directory, own, limits);
   } else {
@@ -239,7 +241,25 @@ async function workTreeFiles(
   const deleted = new Set(
     await captureList(GIT, ["ls-files", "-z", "--deleted"], directory, env, limits),
   );
-  return [...new Set(listed)].filter((file) => !deleted.has(file));
+  const present = [...new Set(listed)].filter((file) => !deleted.has(file));
+  // A tracked file now a directory on disk: `--force` would add all it holds, ignored files too.
+  // What it holds that git does not ignore is listed among the untracked files already.
+  const directories = await Promise.all(
+    present.map(async (file) => isRealDirectory(join(directory, file))),
+  );
+  return present.filter((_, index) => directories[index] !== true);
+}
+
+// A directory itself, not a symbolic link to one, which git keeps as a link.
+async function isRealDirectory(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isDirectory();
+  } catch (error) {
+    if (isFileNotFoundError(error)) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 async function isDirectory(path: string): Promise<boolean> {

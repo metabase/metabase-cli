@@ -22,7 +22,14 @@ import {
   withoutSecrets,
 } from "./handoff";
 import { jvmEnvironment, jvmProperties } from "./jvm-config";
-import { connectDatabases, importCommit, proveOwnership, setUp, waitHealthy } from "./metabase";
+import {
+  connectDatabases,
+  importCommit,
+  proveOwnership,
+  setUp,
+  SYNC_SCHEDULE,
+  waitHealthy,
+} from "./metabase";
 import { type Redactor, redactError, redactorFor } from "./redact";
 import { javaBinary, type Jvm, startJvm } from "./runtime/jvm";
 import { capture, findOnPath, isErrno, isExecutable, startCommand } from "./runtime/process";
@@ -131,7 +138,10 @@ async function boot(
     const { apiKey } = await explained(started, redact, context.signal, async () => {
       const done = await setUp(url, context.signal);
       ensureRunning(started);
-      await connectDatabases(done.admin, checked.connections, context.signal);
+      await connectDatabases(done.admin, checked.connections, {
+        ...SYNC_SCHEDULE,
+        signal: context.signal,
+      });
       for (const { input } of checked.connections) {
         context.say(`connected ${input.name}`);
       }
