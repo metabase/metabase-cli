@@ -1,4 +1,4 @@
-import { lstat, stat, writeFile } from "node:fs/promises";
+import { lstat, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { isFileNotFoundError } from "@metabase/client";
@@ -85,6 +85,18 @@ export async function resolveContent(
   }
 }
 
+// The content as its source names it now: the commit the ref names now, which a reload loads; a
+// directory as it is.
+export async function refreshContent(
+  content: Content,
+  env: Environment,
+  signal: AbortSignal,
+): Promise<Content> {
+  return content.kind === "git"
+    ? resolveContent(content.cwd, { kind: "git", ref: content.ref }, env, signal)
+    : content;
+}
+
 export function describeContent(content: Content): string {
   return content.kind === "git" ? `git:${content.ref}` : `file:${content.path}`;
 }
@@ -102,7 +114,7 @@ export async function createContentRepo(
 ): Promise<string> {
   const runRepoEnv = runRepoGitEnv(env);
   const limits = { signal };
-  try {
+  await copying(content, async () => {
     await capture(
       GIT,
       // `--template=`: the person's template directory would copy their hooks into the run's repo.
@@ -114,14 +126,30 @@ export async function createContentRepo(
     // A `core.hooksPath` in the person's global config would run their hooks on this repository
     // as the push or the snapshot updates it; the repository's own setting wins over it.
     await capture(GIT, ["config", "core.hooksPath", NO_HOOKS], repo, runRepoEnv, limits);
-    if (content.kind === "file") {
-      return await snapshot(content.directory, runDir, repo, env, limits);
-    }
     // A shallow clone, which CI checks out, pushes only to a repository that takes shallow history.
     await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, runRepoEnv, limits);
-    // `--no-verify`: the person's pre-push hook is for their remotes, not for this one. The push
-    // reads the caller's repository, as `resolveContent` did; git clears the caller's `GIT_DIR`
-    // for the receiving side.
+  });
+  return fillContentRepo(content, runDir, repo, env, signal);
+}
+
+// Puts the content on the branch in place of what it held, for the first load and each reload.
+// Answers the commit.
+export async function fillContentRepo(
+  content: Content,
+  runDir: string,
+  repo: string,
+  env: Environment,
+  signal: AbortSignal,
+): Promise<string> {
+  const limits = { signal };
+  return copying(content, async () => {
+    if (content.kind === "file") {
+      return snapshot(content.directory, runDir, repo, env, limits);
+    }
+    // `--no-verify`: the person's pre-push hook is for their remotes, not for this one. `+`: a
+    // reload's commit need not descend from the last one, and Metabase fetches with a forced
+    // refspec. The push reads the caller's repository, as `resolveContent` did; git clears the
+    // caller's `GIT_DIR` for the receiving side.
     await capture(
       GIT,
       [
@@ -131,13 +159,19 @@ export async function createContentRepo(
         // A `push.gpgSign` the person set would ask this push to sign, and prompt for a key.
         "--no-signed",
         repo,
-        `${content.commit}:refs/heads/${CONTENT_BRANCH}`,
+        `+${content.commit}:refs/heads/${CONTENT_BRANCH}`,
       ],
       content.cwd,
       withoutSecrets(env),
       limits,
     );
     return content.commit;
+  });
+}
+
+async function copying<T>(content: Content, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
   } catch (error) {
     if (error instanceof ProcessFailure) {
       throw new StageError(
@@ -160,12 +194,15 @@ async function snapshot(
   env: Environment,
   limits: CaptureLimits,
 ): Promise<string> {
+  const index = join(runDir, SNAPSHOT_INDEX);
+  // A fresh index for each snapshot, so a file deleted since the last one is gone from the next.
+  await rm(index, { force: true });
   const own = {
     ...runRepoGitEnv(env),
     ...SNAPSHOT_IDENTITY,
     GIT_DIR: repo,
     GIT_WORK_TREE: directory,
-    GIT_INDEX_FILE: join(runDir, SNAPSHOT_INDEX),
+    GIT_INDEX_FILE: index,
     // A path is a path, never pathspec magic such as `:(exclude)`.
     GIT_LITERAL_PATHSPECS: "1",
   };

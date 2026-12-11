@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { isFileNotFoundError } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createContentRepo, resolveContent } from "./content";
+import { createContentRepo, fillContentRepo, refreshContent, resolveContent } from "./content";
 import { CONTENT_BRANCH } from "./jvm-config";
 import { StageError } from "./stage";
 
@@ -323,3 +323,89 @@ async function exists(path: string): Promise<boolean> {
     throw error;
   }
 }
+
+interface Reloaded {
+  branch: string;
+  files: string[];
+  edited: string;
+}
+
+async function branchTree(repo: string, file: string): Promise<Reloaded> {
+  const branch = await git(repo, ["rev-parse", CONTENT_BRANCH]);
+  return {
+    branch,
+    files: (await git(repo, ["ls-tree", "-r", "--name-only", branch])).split("\n"),
+    edited: await git(repo, ["show", `${branch}:${file}`]),
+  };
+}
+
+describe("fillContentRepo, as a reload runs it", () => {
+  it("snapshots the working tree as it is now, without a file deleted since the last snapshot", async () => {
+    const source = join(scratch, "reloaded-files");
+    await mkdir(source);
+    await git(source, ["init", "--quiet", "--initial-branch=main"]);
+    await writeFile(join(source, "a.yaml"), "name: first\n");
+    await writeFile(join(source, "gone.yaml"), "name: gone\n");
+    await git(source, ["add", "--all"]);
+    await git(source, ["commit", "--quiet", "--message", "fixture"]);
+    const runDir = join(scratch, "reloaded-files-run");
+    await mkdir(runDir);
+    const repo = join(runDir, "content.git");
+    const content = await resolveContent(
+      source,
+      { kind: "file", path: "." },
+      process.env,
+      NO_INTERRUPT,
+    );
+    const first = await createContentRepo(content, runDir, repo, process.env, NO_INTERRUPT);
+    await writeFile(join(source, "a.yaml"), "name: second\n");
+    await writeFile(join(source, "new.yaml"), "name: new\n");
+    await rm(join(source, "gone.yaml"));
+
+    const second = await fillContentRepo(
+      await refreshContent(content, process.env, NO_INTERRUPT),
+      runDir,
+      repo,
+      process.env,
+      NO_INTERRUPT,
+    );
+
+    expect({ changed: second !== first, ...(await branchTree(repo, "a.yaml")) }).toEqual({
+      changed: true,
+      branch: second,
+      files: ["a.yaml", "new.yaml"],
+      edited: "name: second",
+    });
+  });
+
+  it("loads the commit a ref names now, even one that does not descend from the last", async () => {
+    const source = join(scratch, "reloaded-ref");
+    await mkdir(source);
+    await git(source, ["init", "--quiet", "--initial-branch=main"]);
+    await writeFile(join(source, "a.yaml"), "name: first\n");
+    await git(source, ["add", "--all"]);
+    await git(source, ["commit", "--quiet", "--message", "first"]);
+    const runDir = join(scratch, "reloaded-ref-run");
+    await mkdir(runDir);
+    const repo = join(runDir, "content.git");
+    const content = await resolveContent(
+      source,
+      { kind: "git", ref: "main" },
+      process.env,
+      NO_INTERRUPT,
+    );
+    await createContentRepo(content, runDir, repo, process.env, NO_INTERRUPT);
+    await writeFile(join(source, "a.yaml"), "name: amended\n");
+    await git(source, ["commit", "--quiet", "--all", "--amend", "--message", "amended"]);
+
+    const refreshed = await refreshContent(content, process.env, NO_INTERRUPT);
+    const commit = await fillContentRepo(refreshed, runDir, repo, process.env, NO_INTERRUPT);
+
+    expect({ commit, ...(await branchTree(repo, "a.yaml")) }).toEqual({
+      commit: await git(source, ["rev-parse", "main"]),
+      branch: await git(source, ["rev-parse", "main"]),
+      files: ["a.yaml"],
+      edited: "name: amended",
+    });
+  });
+});

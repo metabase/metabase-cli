@@ -1,11 +1,18 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { isFileNotFoundError, pollUntil } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { capture, isErrno, isExecutable, ProcessFailure, startCommand } from "./process";
+import {
+  capture,
+  findOnPath,
+  isErrno,
+  isExecutable,
+  ProcessFailure,
+  startCommand,
+} from "./process";
 
 const STOP_GRACE_MS = 200;
 // Node's timers fire on whole milliseconds, so a wait measured with `performance.now()` can read a
@@ -161,5 +168,18 @@ describe("capture", () => {
 describe("isExecutable", () => {
   it("takes a directory for nothing a user can run", async () => {
     expect([await isExecutable(scratch), await isExecutable("/bin/sh")]).toEqual([false, true]);
+  });
+});
+
+describe("findOnPath", () => {
+  it("answers an absolute path for a relative PATH folder, so running it elsewhere runs the same file", async () => {
+    const bin = join(scratch, "relative-bin");
+    await mkdir(bin);
+    await writeFile(join(bin, "tool"), "#!/bin/sh\n");
+    await chmod(join(bin, "tool"), 0o755);
+
+    expect(await findOnPath("tool", ["", relative(process.cwd(), bin)].join(":"))).toBe(
+      join(bin, "tool"),
+    );
   });
 });

@@ -174,19 +174,17 @@ export const SYNC_SCHEDULE: Omit<SyncWait, "signal"> = {
   requestTimeoutMs: 30_000,
 };
 
-// Each database, connected and synced, so content that names its tables finds them. The server
+// One database, connected and synced, so content that names its tables finds them. The server
 // tests a connection before it saves it.
-export async function connectDatabases(
+export async function connectDatabase(
   admin: MetabaseClient,
-  connections: readonly Connection[],
+  { input }: Connection,
   wait: SyncWait,
 ): Promise<void> {
-  for (const { input } of connections) {
-    await inStage("setup", `could not connect ${input.name}`, wait.signal, async () => {
-      const { id } = await admin.database.create(input, { signal: wait.signal });
-      await waitSynced(admin, id, input.name, wait);
-    });
-  }
+  await inStage("setup", `could not connect ${input.name}`, wait.signal, async () => {
+    const { id } = await admin.database.create(input, { signal: wait.signal });
+    await waitSynced(admin, id, input.name, wait);
+  });
 }
 
 async function waitSynced(

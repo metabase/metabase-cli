@@ -3,11 +3,14 @@ import { parseArgs } from "node:util";
 import { parseSecretRef, type SecretRef } from "./secret-ref";
 import { StageError } from "./stage";
 
-export const USAGE = `Usage: mb-env run --jar <path> --sha256 <hex> [--content git:<ref> | --content file:<path>]
-                  [--db <name>=<reference>]... [--boot-timeout <time>] -- <command> [args...]
+export const USAGE = `Usage: mb-env run --jar <path> --sha256 <hex> [options] -- <command> [args...]
+       mb-env up  --jar <path> --sha256 <hex> [options] --save-profile <name>
 
-Boots a throwaway Enterprise Metabase from the jar, connects the databases, loads the content through
-remote sync, runs <command> with MB_URL and MB_API_KEY set to it, then stops it and deletes its folder.
+run boots a throwaway Enterprise Metabase from the jar, connects the databases, loads the content
+through remote sync, runs <command> with MB_URL and MB_API_KEY set to it, then stops it and deletes
+its folder.
+up boots the same Metabase and saves it as the mb profile <name>, through mb auth login, until
+SIGINT, SIGTERM or SIGHUP stops it and removes the profile. SIGUSR1 loads the content again.
 With --content, the license token is read from MB_PREMIUM_EMBEDDING_TOKEN.
 
   --jar <path>             A local Metabase Enterprise jar
@@ -19,8 +22,11 @@ With --content, the license token is read from MB_PREMIUM_EMBEDDING_TOKEN.
                            URL is kept, never the URL itself: env:<VAR>, op://<vault>/<item>/<field> or
                            keychain:<service>/<account>. Repeatable
   --boot-timeout <time>    How long Metabase may take to become healthy, as 90s, 5m or 1h (default 5m)
+  --save-profile <name>    up only, and required: the mb profile to save, which must not exist yet. Up to
+                           64 letters, digits, ".", "_" and "-", starting with a letter or digit
 
-Exit codes: 0 ok, 1 unclassified, 2 usage, 3 check, 5 Metabase, 6 setup, 7 import, 10 command failed, 130 interrupted.
+Exit codes: 0 ok (up: stopped by a signal), 1 unclassified, 2 usage (up: the profile exists), 3 check,
+5 Metabase, 6 setup, 7 import, 10 command failed, 130 interrupted.
 `;
 
 export const DEFAULT_BOOT_TIMEOUT_MS = 5 * 60_000;
@@ -36,10 +42,13 @@ export const MS_PER_SECOND = 1_000;
 const UNIT_MS = { s: MS_PER_SECOND, m: 60 * MS_PER_SECOND, h: 3_600 * MS_PER_SECOND } as const;
 // Within what a Node timer can wait, which a longer wait would overrun at once.
 const MAX_BOOT_TIMEOUT_MS = 24 * UNIT_MS.h;
+// Starting with a letter or digit, it never reads as a flag where `mb` is given it.
+const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const COMMAND_SEPARATOR = "--";
 // The place of the first option among mb-env's arguments, after `run`.
 const FIRST_FLAG_PLACE = 2;
 const RUN = "run";
+const UP = "up";
 const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
 
 interface GitContentSource {
@@ -60,15 +69,24 @@ export interface DatabaseFlag {
   ref: SecretRef;
 }
 
-export interface RunOptions {
+// What the throwaway Metabase is built from, the same for `run` and `up`.
+export interface MetabaseOptions {
   jar: string;
   sha256: string;
   // Null starts Metabase empty.
   content: ContentSource | null;
   databases: DatabaseFlag[];
   bootTimeoutMs: number;
+}
+
+export interface RunOptions extends MetabaseOptions {
   command: string;
   commandArgs: string[];
+}
+
+export interface UpOptions extends MetabaseOptions {
+  // The `mb` profile `up` saves, and removes when it stops.
+  profile: string;
 }
 
 interface HelpInvocation {
@@ -80,7 +98,12 @@ interface RunInvocation {
   options: RunOptions;
 }
 
-type Invocation = HelpInvocation | RunInvocation;
+interface UpInvocation {
+  kind: "up";
+  options: UpOptions;
+}
+
+type Invocation = HelpInvocation | RunInvocation | UpInvocation;
 
 const FLAGS = {
   jar: { type: "string" },
@@ -88,8 +111,11 @@ const FLAGS = {
   content: { type: "string" },
   db: { type: "string", multiple: true },
   "boot-timeout": { type: "string" },
+  "save-profile": { type: "string" },
   help: { type: "boolean", short: "h" },
 } as const;
+
+type FlagValues = ReturnType<typeof parseFlags>;
 
 export function parseInvocation(argv: readonly string[]): Invocation {
   const split = argv.indexOf(COMMAND_SEPARATOR);
@@ -105,31 +131,47 @@ export function parseInvocation(argv: readonly string[]): Invocation {
   if (HELP_FLAGS.has(subcommand)) {
     return { kind: "help" };
   }
-  if (subcommand !== RUN) {
-    throw usageError(`the first argument is not a command; mb-env has one: ${RUN}`);
+  if (subcommand !== RUN && subcommand !== UP) {
+    throw usageError(`the first argument is not a command; mb-env has two: ${RUN} and ${UP}`);
   }
   const values = parseFlags(flags);
   if (values.help === true) {
     return { kind: "help" };
   }
+  if (subcommand === UP) {
+    if (split !== -1) {
+      throw usageError(
+        `${UP} runs no command: it serves until a signal stops it; ${RUN} takes ${COMMAND_SEPARATOR} <command>`,
+      );
+    }
+    return {
+      kind: "up",
+      options: {
+        ...metabaseOptionsOf(values),
+        profile: profileNameOf(required(values["save-profile"], "--save-profile")),
+      },
+    };
+  }
+  if (values["save-profile"] !== undefined) {
+    throw usageError(`--save-profile is for ${UP} only; ${RUN} hands its Metabase to <command>`);
+  }
   const [command, ...commandArgs] = split === -1 ? [] : argv.slice(split + 1);
   if (command === undefined || command === "") {
     throw usageError(`missing ${COMMAND_SEPARATOR} <command> after the options`);
   }
+  return { kind: "run", options: { ...metabaseOptionsOf(values), command, commandArgs } };
+}
+
+function metabaseOptionsOf(values: FlagValues): MetabaseOptions {
   return {
-    kind: "run",
-    options: {
-      jar: required(values.jar, "--jar"),
-      sha256: sha256Of(required(values.sha256, "--sha256")),
-      content: values.content === undefined ? null : contentSourceOf(values.content),
-      databases: databasesOf(values.db ?? []),
-      bootTimeoutMs:
-        values["boot-timeout"] === undefined
-          ? DEFAULT_BOOT_TIMEOUT_MS
-          : durationMs(values["boot-timeout"]),
-      command,
-      commandArgs,
-    },
+    jar: required(values.jar, "--jar"),
+    sha256: sha256Of(required(values.sha256, "--sha256")),
+    content: values.content === undefined ? null : contentSourceOf(values.content),
+    databases: databasesOf(values.db ?? []),
+    bootTimeoutMs:
+      values["boot-timeout"] === undefined
+        ? DEFAULT_BOOT_TIMEOUT_MS
+        : durationMs(values["boot-timeout"]),
   };
 }
 
@@ -148,7 +190,7 @@ function parseFlags(flags: string[]) {
     const place = `argument ${String(token.index + FIRST_FLAG_PLACE)}`;
     if (token.kind === "positional") {
       throw usageError(
-        `${place} is not an option; mb-env run takes only options before ${COMMAND_SEPARATOR}`,
+        `${place} is not an option; mb-env takes only options before ${COMMAND_SEPARATOR}`,
       );
     }
     if (token.kind === "option") {
@@ -186,7 +228,7 @@ function refuseMisused(
   place: string,
 ): void {
   if (!isFlagName(name)) {
-    throw usageError(`${place} is not an option mb-env run takes`);
+    throw usageError(`${place} is not an option mb-env takes`);
   }
   const { type } = FLAGS[name];
   if (type === "string" && lacksValue(value, joined)) {
@@ -209,6 +251,15 @@ function sha256Of(text: string): string {
     throw usageError("--sha256 takes 64 hex digits");
   }
   return text.toLowerCase();
+}
+
+function profileNameOf(text: string): string {
+  if (!PROFILE_NAME.test(text)) {
+    throw usageError(
+      `--save-profile takes up to 64 letters, digits, ".", "_" and "-", starting with a letter or digit`,
+    );
+  }
+  return text;
 }
 
 function contentSourceOf(text: string): ContentSource {

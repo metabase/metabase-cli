@@ -11,10 +11,18 @@ const PACKAGE = resolve(SRC, "..");
 const IMPORT_SPECIFIER = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
 const CHILD_PROCESS: ReadonlySet<string> = new Set(["node:child_process", "child_process"]);
 
-function productionSources(): string[] {
+// Test support: the fakes the tests run, imported by tests alone, which nothing that ships may
+// import.
+const TESTING = "testing/";
+
+function sources(): string[] {
   return readdirSync(SRC, { recursive: true, encoding: "utf8" })
     .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
     .map((file) => join(SRC, file));
+}
+
+function productionSources(): string[] {
+  return sources().filter((file) => !relative(SRC, file).startsWith(TESTING));
 }
 
 function offenders(test: (file: string, text: string) => boolean): string[] {
@@ -79,6 +87,27 @@ describe("packages/env stands alone", () => {
         ),
       ),
     ).toEqual([]);
+  });
+
+  it("ships no test support: no production source imports testing/", () => {
+    expect(
+      offenders((file, text) =>
+        specifiers(text).some(
+          (specifier) =>
+            specifier.startsWith(".") &&
+            relative(SRC, resolve(SRC, dirname(file), specifier)).startsWith(TESTING),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("finds the test support it leaves out of the rules", () => {
+    expect(
+      sources()
+        .map((file) => relative(SRC, file))
+        .filter((file) => file.startsWith(TESTING))
+        .toSorted(),
+    ).toEqual(["testing/fake-mb.ts", "testing/fake-metabase.ts"]);
   });
 
   it("spawns processes only in runtime/", () => {

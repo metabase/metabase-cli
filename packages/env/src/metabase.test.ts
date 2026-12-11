@@ -4,7 +4,7 @@ import { createClient, type MetabaseClient } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Connection } from "./connection";
-import { connectDatabases, importCommit, type SyncWait } from "./metabase";
+import { connectDatabase, importCommit, type SyncWait } from "./metabase";
 import { StageError } from "./stage";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -144,7 +144,7 @@ describe("importCommit when Metabase starts no import", () => {
 
 async function connectFailure(wait: Omit<SyncWait, "signal">): Promise<StageFailure | null> {
   try {
-    await connectDatabases(admin, [WAREHOUSE], { ...wait, signal: NO_INTERRUPT });
+    await connectDatabase(admin, WAREHOUSE, { ...wait, signal: NO_INTERRUPT });
     return null;
   } catch (error) {
     if (error instanceof StageError) {
@@ -154,7 +154,7 @@ async function connectFailure(wait: Omit<SyncWait, "signal">): Promise<StageFail
   }
 }
 
-describe("connectDatabases waiting on a first sync that does not finish", () => {
+describe("connectDatabase waiting on a first sync that does not finish", () => {
   it("names the sync when the whole wait runs out", async () => {
     syncReadsLate = false;
 

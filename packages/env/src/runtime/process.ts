@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { resolve } from "node:path";
 
 import { pollUntil, TimeoutError } from "@metabase/client";
 
@@ -15,7 +15,9 @@ export function isErrno(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-// The executable `name` in the first PATH folder that holds one, or null.
+// The executable `name` in the first PATH folder that holds one, as an absolute path, or null. A
+// relative folder is resolved against mb-env's working directory, where it was checked, so running
+// the answer from any other directory runs the same file.
 export async function findOnPath(name: string, path: string | undefined): Promise<string | null> {
   if (path === undefined) {
     return null;
@@ -24,7 +26,7 @@ export async function findOnPath(name: string, path: string | undefined): Promis
     if (folder === "") {
       continue;
     }
-    const candidate = join(folder, name);
+    const candidate = resolve(folder, name);
     if (await isExecutable(candidate)) {
       return candidate;
     }
@@ -65,37 +67,48 @@ const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 
 // Runs a program to its end with its output captured as it came. A non-zero exit throws
 // `ProcessFailure` with its stderr; an interrupt throws its reason, and a program out of time is
-// killed and throws `ProcessFailure`.
+// killed and throws `ProcessFailure`. With null `input`, stdin stays an open pipe nothing writes
+// to, as the programs that take none have always had it.
 async function execute(
   file: string,
   args: readonly string[],
   cwd: string,
   env: Environment,
   limits: CaptureLimits,
+  input: string | null,
 ): Promise<Output> {
   const { signal, timeoutMs } = limits;
-  return new Promise((resolve, reject) => {
-    execFile(
+  return new Promise((settle, fail) => {
+    const child = execFile(
       file,
       args,
       { cwd, env, encoding: "utf8", signal, timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES },
       (error, stdout, stderr) => {
         if (error === null) {
-          resolve({ stdout, stderr });
+          settle({ stdout, stderr });
           return;
         }
         if (signal?.aborted === true) {
-          reject(signal.reason);
+          fail(signal.reason);
           return;
         }
         if (timeoutMs !== undefined && error.killed === true) {
-          reject(new ProcessFailure(`${file} did not finish within ${String(timeoutMs)} ms`));
+          fail(new ProcessFailure(`${file} did not finish within ${String(timeoutMs)} ms`));
           return;
         }
         const said = stderr.trim();
-        reject(new ProcessFailure(said === "" ? error.message.trim() : said));
+        fail(new ProcessFailure(said === "" ? error.message.trim() : said));
       },
     );
+    if (input !== null) {
+      // A program that exits without reading its stdin closes the pipe; its exit says why.
+      child.stdin?.on("error", (error) => {
+        if (!isErrno(error, "EPIPE")) {
+          throw error;
+        }
+      });
+      child.stdin?.end(input);
+    }
   });
 }
 
@@ -107,7 +120,7 @@ export async function captureOutput(
   env: Environment,
   limits: CaptureLimits,
 ): Promise<Output> {
-  const { stdout, stderr } = await execute(file, args, cwd, env, limits);
+  const { stdout, stderr } = await execute(file, args, cwd, env, limits, null);
   return { stdout: stdout.trim(), stderr: stderr.trim() };
 }
 
@@ -120,7 +133,7 @@ export async function captureList(
   env: Environment,
   limits: CaptureLimits,
 ): Promise<string[]> {
-  const { stdout } = await execute(file, args, cwd, env, limits);
+  const { stdout } = await execute(file, args, cwd, env, limits, null);
   return stdout.split(NUL).filter((entry) => entry !== "");
 }
 
@@ -133,6 +146,19 @@ export async function capture(
   limits: CaptureLimits,
 ): Promise<string> {
   return (await captureOutput(file, args, cwd, env, limits)).stdout;
+}
+
+// `capture`, with `input` written to the program's stdin and stdin closed: a secret goes through
+// the pipe, never the program's arguments.
+export async function captureFed(
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: Environment,
+  limits: CaptureLimits,
+  input: string,
+): Promise<string> {
+  return (await execute(file, args, cwd, env, limits, input)).stdout.trim();
 }
 
 // Signals every process of the group `pid` leads. A group already gone is left be: macOS answers
@@ -183,10 +209,10 @@ export function startCommand(
   stopGraceMs: number,
 ): Command {
   const child = spawn(file, args, { env, stdio: "inherit", detached: true });
-  const leaderExit = new Promise<ChildExit>((resolve, reject) => {
-    child.once("exit", (code, signal) => resolve({ code, signal }));
+  const leaderExit = new Promise<ChildExit>((settle, fail) => {
+    child.once("exit", (code, signal) => settle({ code, signal }));
     // A command that cannot start (ENOENT, EACCES) never exits.
-    child.once("error", reject);
+    child.once("error", fail);
   });
   let stopping: Promise<void> | null = null;
   const exited = leaderExit.then(async (exit) => {

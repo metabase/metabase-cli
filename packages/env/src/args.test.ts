@@ -163,20 +163,20 @@ describe("parseInvocation", () => {
     [["--", "mb", "transform", "list"], 'missing "run" before "--"'],
     [["--"], 'missing "run" before "--"'],
     [
-      ["up", ...JAR_FLAGS, "--", "true"],
-      "the first argument is not a command; mb-env has one: run",
+      ["down", ...JAR_FLAGS, "--", "true"],
+      "the first argument is not a command; mb-env has two: run and up",
     ],
     [
       ["postgres://u:canary@h/db", "--", "true"],
-      "the first argument is not a command; mb-env has one: run",
+      "the first argument is not a command; mb-env has two: run and up",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh", "postgres://u:canary@h/db", "--", "true"],
-      "argument 8 is not an option; mb-env run takes only options before --",
+      "argument 8 is not an option; mb-env takes only options before --",
     ],
     [
       ["run", ...JAR_FLAGS, "--postgres://u:canary@h/db", "--", "true"],
-      "argument 6 is not an option mb-env run takes",
+      "argument 6 is not an option mb-env takes",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "--canary=x", "--", "true"],
@@ -184,6 +184,25 @@ describe("parseInvocation", () => {
     ],
     [["run", "--jar"], "--jar needs a value; one starting with - goes as --jar=<value>"],
     [["run", "--help=canary", "--", "true"], "--help takes no value"],
+    [
+      ["up", ...JAR_FLAGS, "--save-profile", "wt-a", "--", "true"],
+      "up runs no command: it serves until a signal stops it; run takes -- <command>",
+    ],
+    [["up", ...JAR_FLAGS], "--save-profile is required"],
+    [["up", ...JAR_FLAGS, "--save-profile="], "--save-profile is required"],
+    [["up", "--save-profile", "wt-a", "--sha256", SHA256], "--jar is required"],
+    [
+      ["up", ...JAR_FLAGS, "--save-profile", "wt a"],
+      '--save-profile takes up to 64 letters, digits, ".", "_" and "-", starting with a letter or digit',
+    ],
+    [
+      ["up", ...JAR_FLAGS, "--save-profile=--yes"],
+      '--save-profile takes up to 64 letters, digits, ".", "_" and "-", starting with a letter or digit',
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--save-profile", "wt-a", "--", "true"],
+      "--save-profile is for up only; run hands its Metabase to <command>",
+    ],
     [["run", ...JAR_FLAGS], "missing -- <command> after the options"],
     [["run", ...JAR_FLAGS, "--"], "missing -- <command> after the options"],
     [["run", ...JAR_FLAGS, "--", ""], "missing -- <command> after the options"],
@@ -249,7 +268,7 @@ describe("parseInvocation", () => {
     ],
     [
       ["run", ...JAR_FLAGS, "stray", "--", "true"],
-      "argument 6 is not an option; mb-env run takes only options before --",
+      "argument 6 is not an option; mb-env takes only options before --",
     ],
   ])("refuses %j as usage: %s", (argv, message) => {
     const error = usageFailure(argv);
@@ -257,6 +276,113 @@ describe("parseInvocation", () => {
     expect(error.message).toContain(message);
     expect(error.message).not.toContain("canary");
     expect(error.message.endsWith(`\n\n${USAGE}`)).toBe(true);
+  });
+});
+
+describe("parseInvocation for up", () => {
+  it("parses up with the options run takes and the profile to save", () => {
+    expect(
+      parseInvocation([
+        "up",
+        ...JAR_FLAGS,
+        "--content",
+        "file:.",
+        "--db",
+        "Warehouse=env:WAREHOUSE_URL",
+        "--boot-timeout",
+        "2m",
+        "--save-profile",
+        "wt-a",
+      ]),
+    ).toEqual({
+      kind: "up",
+      options: {
+        jar: "metabase.jar",
+        sha256: SHA256.toLowerCase(),
+        content: { kind: "file", path: "." },
+        databases: [{ name: "Warehouse", ref: { kind: "env", variable: "WAREHOUSE_URL" } }],
+        bootTimeoutMs: 120_000,
+        profile: "wt-a",
+      },
+    });
+  });
+
+  it("answers help for up --help", () => {
+    expect(parseInvocation(["up", "--help"])).toEqual({ kind: "help" });
+  });
+});
+
+const NAME_START = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"];
+const NAME_REST = [...NAME_START, ".", "_", "-"];
+const MAX_PROFILE_NAME = 64;
+
+// A name `up` takes: a letter or digit, then up to 63 of those or ".", "_" and "-".
+const profileName = fc
+  .tuple(
+    fc.constantFrom(...NAME_START),
+    fc.array(fc.constantFrom(...NAME_REST), { maxLength: MAX_PROFILE_NAME - 1 }),
+  )
+  .map(([first, rest]) => [first, ...rest].join(""));
+
+function savedProfile(argv: string[]): string | null {
+  try {
+    const invocation = parseInvocation(argv);
+    return invocation.kind === "up" ? invocation.options.profile : null;
+  } catch (error) {
+    if (error instanceof StageError && error.stage === "usage") {
+      return null;
+    }
+    throw error;
+  }
+}
+
+describe("--save-profile", () => {
+  it("takes every well-formed name as it is, given as one argument or two", () => {
+    fc.assert(
+      fc.property(profileName, (name) => {
+        expect([
+          savedProfile(["up", ...JAR_FLAGS, "--save-profile", name]),
+          savedProfile(["up", ...JAR_FLAGS, `--save-profile=${name}`]),
+        ]).toEqual([name, name]);
+      }),
+    );
+  });
+
+  it("refuses as usage any name longer than 64 characters", () => {
+    fc.assert(
+      fc.property(profileName, fc.constantFrom(...NAME_REST), (name, extra) => {
+        const long = name.padEnd(MAX_PROFILE_NAME + 1, extra);
+        expect(savedProfile(["up", ...JAR_FLAGS, `--save-profile=${long}`])).toBeNull();
+      }),
+    );
+  });
+
+  it("answers, for any string at all, either usage or a name mb can never read as a flag", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "binary" }), (text) => {
+        const saved = savedProfile(["up", ...JAR_FLAGS, `--save-profile=${text}`]);
+        expect(
+          saved === null || (saved === text && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(saved)),
+        ).toBe(true);
+      }),
+    );
+  });
+
+  it("refuses as usage a name holding any other character", () => {
+    fc.assert(
+      fc.property(
+        profileName,
+        fc
+          .string({ unit: "binary", minLength: 1, maxLength: 1 })
+          .filter((character) => !NAME_REST.includes(character)),
+        fc.nat(),
+        (name, character, at) => {
+          const index = at % (name.length + 1);
+          const tainted = `${name.slice(0, index)}${character}${name.slice(index)}`;
+          expect(savedProfile(["up", ...JAR_FLAGS, `--save-profile=${tainted}`])).toBeNull();
+        },
+      ),
+    );
   });
 });
 
@@ -387,9 +513,18 @@ describe("parseInvocation, for any input", () => {
             "--",
             "true",
           ]);
-          expect(invocation.kind === "run" ? invocation.options.bootTimeoutMs : null).toBe(
-            amount * ms,
-          );
+          expect(invocation).toEqual({
+            kind: "run",
+            options: {
+              jar: "metabase.jar",
+              sha256: SHA256.toLowerCase(),
+              content: null,
+              databases: [],
+              bootTimeoutMs: amount * ms,
+              command: "true",
+              commandArgs: [],
+            },
+          });
         }),
       );
       fc.assert(
