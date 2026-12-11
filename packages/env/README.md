@@ -110,7 +110,7 @@ A field the file does not know, such as `password`, `token`, `api_key` or `url`,
 
 ## `--json`
 
-`--json` writes one JSON object per line to stderr instead of text. `<command>`'s own stderr goes to the same stream, so a reader skips lines that are not `mb-env`'s. Each event carries `mb ci run`'s envelope: `type`, `seq` (from 0), `job` (one id per invocation) and `at`. The first event, `env.start`, carries `"v": 1` and the command. Every string an event carries is masked as the text is. An error in the arguments comes before `--json` is read, so it is text.
+`--json` writes one JSON object per line to stderr instead of text. `<command>`'s own stderr goes to the same stream, so a reader skips lines that are not `mb-env`'s. Each event carries `mb ci run`'s envelope: `type`, `seq` (from 0), `job` (one id per invocation) and `at`. The first event, `env.start`, carries `"v": 1` and the command. Every string an event carries is masked as the text is. A refusal of the arguments themselves is events too when `--json` is among them, and text otherwise.
 
 | Event                 | Fields                                                                                | When                                          |
 | --------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------- |

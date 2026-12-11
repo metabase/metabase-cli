@@ -130,13 +130,10 @@ interface DoctorInvocation extends Requested {
   kind: "doctor";
 }
 
-export type Invocation =
-  | HelpInvocation
-  | VersionInvocation
-  | RunInvocation
-  | UpInvocation
-  | FetchInvocation
-  | DoctorInvocation;
+// A command mb-env carries out, rather than help or its version.
+export type CommandInvocation = RunInvocation | UpInvocation | FetchInvocation | DoctorInvocation;
+
+export type Invocation = HelpInvocation | VersionInvocation | CommandInvocation;
 
 function isSubcommand(text: string): text is Subcommand {
   return Object.hasOwn(SETTING_FLAGS, text);
@@ -221,9 +218,10 @@ export function parseInvocation(argv: readonly string[]): Invocation {
 }
 
 // `mb-env help [<command>]`.
+// `help --help`, `help -h` and `help help` ask for mb-env's own help, which lists `help`.
 function helpOf(args: readonly string[]): HelpInvocation {
   const [topic, ...rest] = args;
-  if (topic === undefined) {
+  if (topic === undefined || (rest.length === 0 && (topic === HELP || HELP_FLAGS.has(topic)))) {
     return { kind: "help", topic: null };
   }
   if (!isSubcommand(topic) || rest.length > 0) {

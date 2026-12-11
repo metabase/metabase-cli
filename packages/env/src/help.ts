@@ -22,10 +22,12 @@ function exitCodes(codes: readonly ExitCode[]): string {
   return `Exit codes:\n${codes.map((code) => `  ${EXIT_LINES[code]}`).join("\n")}\n`;
 }
 
-const CONFIG_EXAMPLE = `--config <file> reads the settings below from YAML, under the flags' names; a flag overrides the file.
-db is a YAML list of <name>=<reference> strings:
+const CONFIG_EXAMPLE = `--config <file> reads YAML with any of the keys metabase, jar, sha256, content, db and boot-timeout,
+each set as the flag of its name sets it; a flag overrides the file. db is a YAML list of
+<name>=<reference> strings:
   metabase: 1.66.0.7-beta
   content: git:HEAD
+  boot-timeout: 5m
   db:
     - Warehouse=env:WAREHOUSE_URL
 `;
@@ -151,12 +153,10 @@ const COMMANDS: Readonly<Record<Subcommand, string>> = {
   doctor: DOCTOR,
 };
 
-// The help for `command`, or mb-env's own for null.
 export function helpText(command: Subcommand | null): string {
   return command === null ? TOP : COMMANDS[command];
 }
 
-// The command that shows the help for `command`.
 export function helpCommand(command: Subcommand | null): string {
   return command === null ? "mb-env --help" : `mb-env ${command} --help`;
 }

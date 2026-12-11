@@ -227,6 +227,14 @@ describe("parseInvocation", () => {
     ]);
   });
 
+  it("answers mb-env's help, which lists help, for help --help, help -h and help help", () => {
+    expect([invoke(["help", "--help"]), invoke(["help", "-h"]), invoke(["help", "help"])]).toEqual([
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+    ]);
+  });
+
   it("answers the version for --version and -V", () => {
     expect([invoke(["--version"]), invoke(["-V"])]).toEqual([
       { kind: "version" },

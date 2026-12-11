@@ -4,8 +4,9 @@ import { helpCommand, helpText } from "./help";
 
 const COMMANDS = ["run", "up", "fetch", "doctor"] as const;
 const DB_LIST_EXAMPLE = "  db:\n    - Warehouse=env:WAREHOUSE_URL\n";
+const CONFIG_KEYS =
+  "any of the keys metabase, jar, sha256, content, db and boot-timeout,\neach set as the flag of its name sets it";
 
-// The page's exit codes, from their heading to its end.
 function exitCodes(text: string): string {
   return text.slice(text.indexOf("Exit codes:"));
 }
@@ -46,6 +47,21 @@ describe("helpText for mb-env itself", () => {
         "",
       ].join("\n"),
     );
+  });
+});
+
+describe("helpText's --config block", () => {
+  it("names every key a config may set, and shows one with boot-timeout and db's list, on each page", () => {
+    const topics = [null, "run", "up", "doctor"] as const;
+    const example =
+      "  metabase: 1.66.0.7-beta\n  content: git:HEAD\n  boot-timeout: 5m\n  db:\n    - Warehouse=env:WAREHOUSE_URL\n";
+
+    expect(
+      topics.map((topic) => [
+        helpText(topic).includes(CONFIG_KEYS),
+        helpText(topic).includes(example),
+      ]),
+    ).toEqual(topics.map(() => [true, true]));
   });
 });
 

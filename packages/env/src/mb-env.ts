@@ -7,6 +7,7 @@ import { errorMessage } from "@metabase/client";
 import packageJson from "../package.json" with { type: "json" };
 
 import {
+  type CommandInvocation,
   commandOf,
   doctorOptions,
   type Invocation,
@@ -35,8 +36,6 @@ const RELOAD_SIGNAL = "SIGUSR1";
 // the database secrets. Only `up` acts on it.
 const reloads = new EventTarget();
 process.on(RELOAD_SIGNAL, () => reloads.dispatchEvent(new Event(RELOAD)));
-
-type Command = Exclude<Invocation, { kind: "help" } | { kind: "version" }>;
 
 // mb-env's own output goes to stderr, text or JSON, so `<command>` keeps stdout.
 function writeText(event: EnvEvent): void {
@@ -68,7 +67,11 @@ function emitterFor(json: boolean): Emit {
   });
 }
 
-async function dispatch(invocation: Command, signal: AbortSignal, emit: Emit): Promise<number> {
+async function dispatch(
+  invocation: CommandInvocation,
+  signal: AbortSignal,
+  emit: Emit,
+): Promise<number> {
   const settings = await withConfig(invocation.config, invocation.settings);
   const env = process.env;
   const caller = {
@@ -97,7 +100,7 @@ async function dispatch(invocation: Command, signal: AbortSignal, emit: Emit): P
   }
 }
 
-async function execute(invocation: Command): Promise<number> {
+async function execute(invocation: CommandInvocation): Promise<number> {
   const started = performance.now();
   const emit = emitterFor(invocation.json);
   const interrupt = new AbortController();
