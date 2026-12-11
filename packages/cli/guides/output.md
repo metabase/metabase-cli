@@ -31,6 +31,7 @@ On a list, the paths you give `--fields` start at each item in `data`. On a sing
 
 - A list drops items from its end. JSON output sets `truncated`, and text output says so on stderr.
 - A command that prints one item fails with exit code `2`. Narrow it with `--fields`, or raise the limit.
+- A data test or test suite write ([`mb test create`](../test.md#mb-test-create), [`mb test update`](../test.md#mb-test-update), [`mb test-suite create`](../test-suite.md#mb-test-suite-create), [`mb test-suite update`](../test-suite.md#mb-test-suite-update)) has already saved what it prints, so it exits `0`. Its JSON keeps the fields that fit and names the others in `truncated.omitted`; read them back with `get`, and don't send the write again.
 
 ## Page through a list
 

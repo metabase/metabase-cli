@@ -30,6 +30,18 @@ function typeRequirements(type: DataTestType): readonly ParameterRequirement[] {
   return TYPE_REQUIREMENTS[DataTestType.parse(type)];
 }
 
+// A server without fixtures refuses an input that names one with a 400 on `inputs`.
+function writeRequirements(
+  type: DataTestType,
+  body: Pick<DataTestPatch, "inputs">,
+): readonly ParameterRequirement[] {
+  const namesFixture = body.inputs?.some((input) => input.format === "fixture") === true;
+  const fixtures: ParameterRequirement[] = namesFixture
+    ? [{ feature: "dataTestFixtures", fields: ["inputs"] }]
+    : [];
+  return [...fixtures, ...typeRequirements(type)];
+}
+
 // What a server needs to fix the clock of each type's tests, beyond serving the type: nothing where
 // every server with the type fixes its clock, and null where none does.
 const FIXED_CLOCK_FEATURES: Record<DataTestType, readonly FeatureName[] | null> = {
@@ -176,8 +188,10 @@ export function dataTestResource(transport: Transport) {
   return {
     list: explain("list", list, (type) => typeRequirements(type)),
     get: explain("get", get, (type) => typeRequirements(type)),
-    create: explain("create", create, (type) => typeRequirements(type)),
-    update: explain("update", update, (type) => typeRequirements(type)),
+    create: explain("create", create, (type, _entityId, definition) =>
+      writeRequirements(type, definition),
+    ),
+    update: explain("update", update, (type, _id, patch) => writeRequirements(type, patch)),
     delete: explain("delete", remove, (type) => typeRequirements(type)),
     run: explain("run", run, (type) => typeRequirements(type)),
   };

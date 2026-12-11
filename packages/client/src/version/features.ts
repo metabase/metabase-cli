@@ -124,6 +124,9 @@ export const FEATURE_RULES = {
   actionTests: { since: 66, tokenFeature: "transforms-testing" },
   dataTestFixedClock: { since: 66, tokenFeature: "transforms-testing" },
   dataTestRuns: { since: 66, tokenFeature: "transforms-testing" },
+  // An input may name a saved test fixture (`format: "fixture"`); a server without it refuses the
+  // format with a 400.
+  dataTestFixtures: { since: 66, tokenFeature: "transforms-testing" },
   testSuites: { since: 66, tokenFeature: "transforms-testing" },
   // A test whose transform does not run is refused with `transform-failed`; later servers say
   // `query-failed`.

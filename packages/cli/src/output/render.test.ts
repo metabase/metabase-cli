@@ -11,6 +11,7 @@ import {
   renderItem,
   renderList,
   renderListWithExtras,
+  renderSaved,
   renderSummary,
   renderVerdict,
   writeJson,
@@ -250,6 +251,61 @@ describe("renderSummary", () => {
     renderSummary(item, cardView, `Archived card 1 "${item.name}".`, textOpts);
 
     expect(streams.stdout).toBe('Archived card 1 "Orders\n\\u003a:error title=X::Y".\n');
+  });
+});
+
+describe("renderSaved", () => {
+  it("keeps the id of a saved write under a cap too small for any field, naming every other field omitted", () => {
+    const item = { id: 1, name: "Sales", archived: false };
+    const fullBytes = Buffer.byteLength(JSON.stringify(item) + "\n");
+
+    renderSaved(item, cardView, "Created card 1.", { ...baseOpts, full: true, maxBytes: 10 });
+
+    expect(parseJson(streams.stdout, z.unknown())).toEqual({
+      id: 1,
+      truncated: { reason: "max_bytes", bytes: fullBytes, omitted: ["name", "archived"] },
+    });
+  });
+
+  it("breaks a CI runner's command in the summary it prints for a saved write over the cap", () => {
+    renderSaved({ id: 1, name: "Sales", archived: false }, cardView, "::error title=X::Y", {
+      ...baseOpts,
+      format: "text",
+      full: true,
+      maxBytes: 20,
+    });
+
+    expect(streams.stdout).toBe("\\u003a:error title=X::Y\n");
+  });
+
+  it("prints the default fields of a saved write whose --fields names a path it lacks, and warns", () => {
+    renderSaved({ id: 1, name: "Sales", archived: false }, cardView, "Created card 1.", {
+      ...baseOpts,
+      fields: ["id", "nme"],
+    });
+
+    expect(streams).toEqual({
+      stdout: '{"id":1,"name":"Sales"}\n',
+      stderr:
+        'Saved, but unknown field path: "nme"; the output shows the default fields instead.\n',
+    });
+  });
+
+  it("prints the summary of a saved write whose fields are over the cap in text mode, and warns what it left out", () => {
+    const item = { id: 1, name: "Sales", archived: false };
+    const fullBytes = Buffer.byteLength("id        1\nname      Sales\narchived  false\n");
+
+    renderSaved(item, cardView, "Created card 1.", {
+      ...baseOpts,
+      format: "text",
+      full: true,
+      maxBytes: 20,
+    });
+
+    expect(streams).toEqual({
+      stdout: "Created card 1.\n",
+      stderr: `Saved. The response is ${fullBytes} bytes, over the 20-byte --max-bytes cap, so the output leaves out everything but this summary; read the saved record back with its get command, narrowed with --fields or under a larger --max-bytes (0 prints it whole)\n`,
+    });
   });
 });
 

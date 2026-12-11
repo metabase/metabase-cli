@@ -40,6 +40,13 @@ export function listTruncationNotice(
 
 const ITEM_OVERSIZE_REMEDY = "narrow with --fields or raise the cap with --max-bytes <n>";
 
+const SAVED_OVERSIZE_REMEDY =
+  "read the saved record back with its get command, narrowed with --fields or under a larger --max-bytes (0 prints it whole)";
+
+export function savedOversizeNotice(bytes: number, maxBytes: number, omitted: string): string {
+  return `Saved. The response is ${bytes} bytes, over the ${maxBytes}-byte --max-bytes cap, so the output leaves out ${omitted}; ${SAVED_OVERSIZE_REMEDY}`;
+}
+
 export function itemOversizeMessage(bytes: number, maxBytes: number, hint?: string): string {
   return `output is ${bytes} bytes, over the ${maxBytes}-byte --max-bytes cap; ${hint ?? ITEM_OVERSIZE_REMEDY}`;
 }
