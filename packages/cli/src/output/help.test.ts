@@ -8,7 +8,7 @@ import { parseJson } from "@metabase/client/json";
 import { connectionFlags, outputFlags, profileFlag } from "../commands/flags";
 import { defineCommandGroup } from "../commands/group";
 import { defineMetabaseCommand } from "../commands/runtime";
-import { type CommandGroup, setMetabaseAugment } from "../runtime/command-augment";
+import { type MetabaseAugment, setMetabaseAugment } from "../runtime/command-augment";
 import { CommandHelpIndex } from "../runtime/command-help";
 import { resolveBreadcrumb, showUsage, showUsageJson, walkCommandPath } from "./help";
 
@@ -526,7 +526,7 @@ describe("showUsage", () => {
       details: null,
       docs: null,
       skills: [{ skill: "core", purpose: "auth and conventions" }],
-      commandGroups: [],
+      subCommandGroups: null,
       input: null,
       outputSchema: null,
       requires: null,
@@ -582,7 +582,7 @@ describe("showUsage", () => {
     expect(leafOut).not.toContain("First time?");
   });
 
-  function groupedRoot(commandGroups: readonly CommandGroup[]): CommandDef {
+  function groupedRoot(subCommandGroups: MetabaseAugment["subCommandGroups"]): CommandDef {
     const root = defineCommand({
       meta: { name: "mb", description: "root cmd" },
       subCommands: {
@@ -603,7 +603,7 @@ describe("showUsage", () => {
       details: null,
       docs: null,
       skills: [],
-      commandGroups,
+      subCommandGroups,
       input: null,
       outputSchema: null,
       requires: null,
@@ -611,54 +611,48 @@ describe("showUsage", () => {
     return root;
   }
 
-  it("lists commands under their group headings, groups and rows in declared order", async () => {
-    const root = groupedRoot([
-      { title: "First", commands: ["gamma", "alpha"] },
-      { title: "Second", commands: ["beta"] },
-    ]);
+  it("lists sections in task-group order and each section's rows in the map's key order", async () => {
+    const root = groupedRoot({ gamma: "explore", alpha: "connect", beta: "explore" });
 
     await showUsage(root, undefined, "mb");
     expect(commandsSection(chunks.join(""))).toEqual([
       "COMMANDS",
       "",
-      "  First",
-      "    gamma    Gamma things",
+      "  Connect and set up",
       "    alpha    Alpha things",
       "",
-      "  Second",
+      "  Explore and query",
+      "    gamma    Gamma things",
       "  beta, b    Beta things",
       "",
     ]);
   });
 
   it("places an aliased row by its command's name", async () => {
-    const root = groupedRoot([
-      { title: "First", commands: ["beta"] },
-      { title: "Second", commands: ["alpha", "gamma"] },
-    ]);
+    const root = groupedRoot({ beta: "connect", alpha: "explore", gamma: "explore" });
 
     await showUsage(root, undefined, "mb");
     expect(commandsSection(chunks.join(""))).toEqual([
       "COMMANDS",
       "",
-      "  First",
+      "  Connect and set up",
       "  beta, b    Beta things",
       "",
-      "  Second",
+      "  Explore and query",
       "    alpha    Alpha things",
       "    gamma    Gamma things",
       "",
     ]);
   });
 
-  it("keeps a row no group names after the last group, under no heading", async () => {
-    const root = groupedRoot([{ title: "First", commands: ["gamma"] }]);
+  it("keeps a row the map does not name after the last group, under no heading", async () => {
+    const root = groupedRoot({ gamma: "connect" });
 
     await showUsage(root, undefined, "mb");
     expect(commandsSection(chunks.join(""))).toEqual([
       "COMMANDS",
       "",
-      "  First",
+      "  Connect and set up",
       "    gamma    Gamma things",
       "",
       "    alpha    Alpha things",
@@ -668,16 +662,18 @@ describe("showUsage", () => {
   });
 
   it("leaves out the heading of a group none of whose commands is listed", async () => {
-    const root = groupedRoot([
-      { title: "Hidden", commands: ["secret"] },
-      { title: "Listed", commands: ["alpha", "beta", "gamma"] },
-    ]);
+    const root = groupedRoot({
+      secret: "connect",
+      alpha: "explore",
+      beta: "explore",
+      gamma: "explore",
+    });
 
     await showUsage(root, undefined, "mb");
     expect(commandsSection(chunks.join(""))).toEqual([
       "COMMANDS",
       "",
-      "  Listed",
+      "  Explore and query",
       "    alpha    Alpha things",
       "  beta, b    Beta things",
       "    gamma    Gamma things",
@@ -685,8 +681,8 @@ describe("showUsage", () => {
     ]);
   });
 
-  it("lists commands without headings when no groups are declared", async () => {
-    const root = groupedRoot([]);
+  it("lists commands without headings when the subcommands are not grouped", async () => {
+    const root = groupedRoot(null);
 
     await showUsage(root, undefined, "mb");
     expect(commandsSection(chunks.join(""))).toEqual([

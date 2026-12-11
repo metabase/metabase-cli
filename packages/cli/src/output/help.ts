@@ -3,8 +3,8 @@ import type { ArgsDef, CommandDef } from "citty";
 
 import { flagSpellings, readArgv, resolveCitty } from "../runtime/citty";
 import {
-  type CommandGroup,
   getMetabaseAugment,
+  type MetabaseAugment,
   type SkillPointer,
 } from "../runtime/command-augment";
 import {
@@ -16,6 +16,7 @@ import {
   schemaCommand,
   skillCommand,
 } from "../runtime/command-help";
+import { TASK_GROUPS, type TaskGroupKey } from "../runtime/task-groups";
 import { jsonLine } from "./render";
 import { terminalWrapWidth, wrapText } from "./wrap";
 
@@ -77,14 +78,14 @@ export async function showUsage<T extends ArgsDef = ArgsDef>(
   const details = augment?.details ?? null;
   const examples = augment?.examples ?? [];
   const skills = augment?.skills ?? [];
-  const commandGroups = augment?.commandGroups ?? [];
+  const subCommandGroups = augment?.subCommandGroups ?? null;
 
   const rewritten = transformBody(lines, {
     cittyName,
     breadcrumb: breadcrumb ?? cittyName,
     hasSubCommands,
   });
-  const transformed = groupCommandRows(rewritten, commandGroups);
+  const transformed = groupCommandRows(rewritten, subCommandGroups);
   const body = withDetails(transformed, details).join("\n").trimEnd();
 
   const sections = [body];
@@ -239,17 +240,22 @@ function rowBlock(lines: readonly string[], header: string): RowBlock | null {
   return { start, end };
 }
 
-// A row no group names stays on the page, after the last group and under no heading.
-function groupCommandRows(lines: string[], groups: readonly CommandGroup[]): string[] {
-  const block = groups.length === 0 ? null : rowBlock(lines, COMMANDS_HEADER);
+type SubCommandGroups = MetabaseAugment["subCommandGroups"];
+
+// A row the map does not name stays on the page, after the last group and under no heading.
+function groupCommandRows(lines: string[], groups: SubCommandGroups): string[] {
+  if (groups === null) {
+    return lines;
+  }
+  const block = rowBlock(lines, COMMANDS_HEADER);
   if (block === null) {
     return lines;
   }
   const rows = lines.slice(block.start, block.end);
   const rowByCommand = new Map(rows.map((row) => [rowCommand(row), row]));
   const sections: string[][] = [];
-  for (const group of groups) {
-    const groupRows = group.commands.flatMap((command) => {
+  for (const group of TASK_GROUPS) {
+    const groupRows = commandsIn(groups, group.key).flatMap((command) => {
       const row = rowByCommand.get(command);
       return row === undefined ? [] : [row];
     });
@@ -257,8 +263,7 @@ function groupCommandRows(lines: string[], groups: readonly CommandGroup[]): str
       sections.push([`${LINE_PREFIX}${group.title}`, ...groupRows]);
     }
   }
-  const grouped = new Set(groups.flatMap((group) => group.commands));
-  const ungrouped = rows.filter((row) => !grouped.has(rowCommand(row)));
+  const ungrouped = rows.filter((row) => !Object.hasOwn(groups, rowCommand(row)));
   if (ungrouped.length > 0) {
     sections.push(ungrouped);
   }
@@ -270,6 +275,10 @@ function groupCommandRows(lines: string[], groups: readonly CommandGroup[]): str
     regrouped.push(...section);
   }
   return [...lines.slice(0, block.start), ...regrouped, ...lines.slice(block.end)];
+}
+
+function commandsIn(groups: NonNullable<SubCommandGroups>, key: TaskGroupKey): string[] {
+  return Object.entries(groups).flatMap(([command, group]) => (group === key ? [command] : []));
 }
 
 // A command row reads `<name>[, <alias>…]  <description>`, its names right-aligned in their column.
