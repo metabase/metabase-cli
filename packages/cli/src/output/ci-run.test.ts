@@ -40,6 +40,7 @@ function jobStart(checked: number): CiEventBody {
   return {
     type: "job.start",
     v: 3,
+    mode: "branch",
     snapshot: { base: BASE, head: HEAD },
     checked: Array.from({ length: checked }, (_, index) => ({
       type: "transform" as const,

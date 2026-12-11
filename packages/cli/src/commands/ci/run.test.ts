@@ -22,11 +22,16 @@ const stubbed = vi.hoisted((): StubbedState => ({ value: null, noStages: false }
 vi.mock("./job", async (importOriginal) => {
   const real = await importOriginal<typeof import("./job")>();
   return {
+    ...real,
     runJob: async (options: Parameters<typeof real.runJob>[0]) => {
       if (stubbed.value !== null) {
         return stubbed.value;
       }
-      return real.runJob(stubbed.noStages ? { ...options, stages: async () => [] } : options);
+      return real.runJob(
+        stubbed.noStages
+          ? { ...options, prepare: async () => ({ ...(await options.prepare()), stages: [] }) }
+          : options,
+      );
     },
   };
 });
@@ -119,8 +124,8 @@ describe("ci run: exit codes", () => {
 // The plan's part of `job.start`: the rest names the run, not what it found.
 function planOf(output: string) {
   const first = events(output)[0];
-  if (first?.type !== "job.start") {
-    throw new Error(`expected job.start first, got ${output}`);
+  if (first?.type !== "job.start" || first.mode !== "branch") {
+    throw new Error(`expected a branch job.start first, got ${output}`);
   }
   return { checked: first.checked, warnings: first.warnings };
 }
