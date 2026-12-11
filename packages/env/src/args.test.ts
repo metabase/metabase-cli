@@ -118,6 +118,21 @@ describe("parseInvocation", () => {
     expect(error.message).not.toContain("canary-password");
   });
 
+  it("keeps a name with spaces inside it as typed", () => {
+    const invocation = parseInvocation([
+      "run",
+      ...JAR_FLAGS,
+      "--db",
+      "Data Warehouse=env:WAREHOUSE_URL",
+      "--",
+      "true",
+    ]);
+
+    expect(invocation.kind === "run" ? invocation.options.databases : null).toEqual([
+      { name: "Data Warehouse", ref: { kind: "env", variable: "WAREHOUSE_URL" } },
+    ]);
+  });
+
   it("leaves a --help after -- to the command", () => {
     expect(
       parseInvocation(["run", ...JAR_FLAGS, "--boot-timeout", "1h", "--", "mb", "--help"]),
@@ -147,7 +162,28 @@ describe("parseInvocation", () => {
   it.each([
     [["--", "mb", "transform", "list"], 'missing "run" before "--"'],
     [["--"], 'missing "run" before "--"'],
-    [["up", ...JAR_FLAGS, "--", "true"], 'unknown command "up"; mb-env has one: run'],
+    [
+      ["up", ...JAR_FLAGS, "--", "true"],
+      "the first argument is not a command; mb-env has one: run",
+    ],
+    [
+      ["postgres://u:canary@h/db", "--", "true"],
+      "the first argument is not a command; mb-env has one: run",
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", "wh", "postgres://u:canary@h/db", "--", "true"],
+      "argument 8 is not an option; mb-env run takes only options before --",
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--postgres://u:canary@h/db", "--", "true"],
+      "argument 6 is not an option mb-env run takes",
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", "--canary=x", "--", "true"],
+      "--db needs a value; one starting with - goes as --db=<value>",
+    ],
+    [["run", "--jar"], "--jar needs a value; one starting with - goes as --jar=<value>"],
+    [["run", "--help=canary", "--", "true"], "--help takes no value"],
     [["run", ...JAR_FLAGS], "missing -- <command> after the options"],
     [["run", ...JAR_FLAGS, "--"], "missing -- <command> after the options"],
     [["run", "--sha256", SHA256, "--", "true"], "--jar is required"],
@@ -216,12 +252,15 @@ describe("parseInvocation", () => {
       ["run", ...JAR_FLAGS, "--db", "wh=env:A", "--db", "wh=env:B", "--", "true"],
       "--db 1 and 2 name the same database",
     ],
-    [["run", ...JAR_FLAGS, "stray", "--", "true"], "Unexpected argument 'stray'"],
+    [
+      ["run", ...JAR_FLAGS, "stray", "--", "true"],
+      "argument 6 is not an option; mb-env run takes only options before --",
+    ],
   ])("refuses %j as usage: %s", (argv, message) => {
     const error = usageFailure(argv);
-    // `parseArgs` words its own refusals, which differ between Node releases.
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(message);
+    expect(error.message).not.toContain("canary");
     expect(error.message.endsWith(`\n\n${USAGE}`)).toBe(true);
   });
 });
@@ -240,30 +279,44 @@ const PASSWORD = fc.string({
 // The longest prefix of a password a refusal may share with it by chance is shorter than this.
 const LEAK_LENGTH = 8;
 
-// Ways a password ends up typed where `--db` wants a reference: a URL with or without a name, a
-// query or base64 padding giving it an `=`, a known prefix in front of it.
-const MISTYPED: ReadonlyArray<(password: string) => string> = [
-  (password) => `postgres://u:${password}@h/db`,
-  (password) => `postgres://u:${password}@h/db?sslmode=require`,
-  (password) => `postgresql://u:${password}==@h/db`,
-  (password) => password,
-  (password) => `${password}==`,
-  (password) => `wh=${password}`,
-  (password) => `wh=postgres://u:${password}@h/db?sslmode=require`,
-  (password) => `wh=env:${password}`,
-  (password) => `wh=env:postgres://u:${password}@h/db`,
-  (password) => `wh=op://${password}`,
-  (password) => `wh=op://u:${password}@h/db/x`,
-  (password) => `wh=keychain:${password}`,
-  (password) => `wh=keychain:service/${password}`,
-  (password) => `wh=keychain:postgres://u:${password}@h/db`,
-  (password) => `${password}=env:WAREHOUSE_URL`,
+// The arguments after `--db`, up to `--`, of a password typed where a reference belongs.
+type Mistype = (password: string) => string[];
+
+// Shapes that hold a whole connection URL, which is always refused: with or without a name, a
+// query or base64 padding giving it an `=`, a known prefix in front of it, or the URL as an argument
+// of its own after the name.
+const URL_MISTYPES: readonly Mistype[] = [
+  (password) => [`postgres://u:${password}@h/db`],
+  (password) => [`postgres://u:${password}@h/db?sslmode=require`],
+  (password) => [`postgresql://u:${password}==@h/db`],
+  (password) => [`wh=postgres://u:${password}@h/db?sslmode=require`],
+  (password) => [`wh=env:postgres://u:${password}@h/db`],
+  (password) => [`wh=op://postgres://u:${password}@h/db`],
+  (password) => [`wh=op://u:${password}@h/db/x`],
+  (password) => [`wh=keychain:postgres://u:${password}@h/db`],
+  (password) => [`--url=postgres://u:${password}@h/db`],
+  (password) => ["wh", `postgres://u:${password}@h/db`],
+  (password) => ["wh=", `postgres://u:${password}@h/db`],
 ];
 
-// The usage refusal of `--db text`, or null for one parsed.
-function dbRefusal(text: string): string | null {
+// Shapes that hold the password alone, which a refusal must not quote either.
+const BARE_MISTYPES: readonly Mistype[] = [
+  (password) => [password],
+  (password) => [`${password}==`],
+  (password) => [`wh=${password}`],
+  (password) => [`wh=env:${password}`],
+  (password) => [`wh=op://${password}`],
+  (password) => [`wh=keychain:${password}`],
+  (password) => [`wh=keychain:service/${password}`],
+  (password) => [`${password}=env:WAREHOUSE_URL`],
+  (password) => ["wh=env:WAREHOUSE_URL", password],
+  (password) => ["wh=env:WAREHOUSE_URL", `--password=${password}`],
+];
+
+// The usage refusal of `--db args...`, or null for arguments that parse.
+function dbRefusal(args: readonly string[]): string | null {
   try {
-    parseInvocation(["run", ...JAR_FLAGS, "--db", text, "--", "true"]);
+    parseInvocation(["run", ...JAR_FLAGS, "--db", ...args, "--", "true"]);
     return null;
   } catch (error) {
     if (error instanceof StageError && error.stage === "usage") {
@@ -273,26 +326,26 @@ function dbRefusal(text: string): string | null {
   }
 }
 
+function quotes(refusal: string, password: string): boolean {
+  return refusal.includes(password) || refusal.includes(password.slice(0, LEAK_LENGTH));
+}
+
 describe("parseInvocation refusing a --db that holds a password", () => {
-  it("never quotes the password, nor its first characters", () => {
+  it("refuses every shape that holds a connection URL, quoting neither the password nor its start", () => {
     fc.assert(
-      fc.property(PASSWORD, fc.constantFrom(...MISTYPED), (password, mistype) => {
+      fc.property(PASSWORD, fc.constantFrom(...URL_MISTYPES), (password, mistype) => {
         const refusal = dbRefusal(mistype(password));
-        return (
-          refusal === null ||
-          (!refusal.includes(password) && !refusal.includes(password.slice(0, LEAK_LENGTH)))
-        );
+        return refusal !== null && !quotes(refusal, password);
       }),
     );
   });
 
-  it("refuses every connection URL, named or not, whatever its password", () => {
+  it("quotes neither the password nor its start when it refuses the password alone", () => {
     fc.assert(
-      fc.property(
-        PASSWORD,
-        fc.constantFrom("", "wh=", "wh=env:", "wh=op://", "wh=keychain:"),
-        (password, prefix) => dbRefusal(`${prefix}postgres://u:${password}@h/db`) !== null,
-      ),
+      fc.property(PASSWORD, fc.constantFrom(...BARE_MISTYPES), (password, mistype) => {
+        const refusal = dbRefusal(mistype(password));
+        return refusal === null || !quotes(refusal, password);
+      }),
     );
   });
 });
