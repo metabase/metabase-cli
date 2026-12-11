@@ -14,7 +14,9 @@ const BASE_ENVIRONMENT = {
   MB_ANON_TRACKING_ENABLED: "false",
   MB_INSTALL_ANALYTICS_DATABASE: "false",
   MB_COLORIZE_LOGS: "false",
+  MB_WAREHOUSE_ALLOWED_NETWORKS: "allow-all",
 };
+const INSTANCE_ID = "6f1c2b7e-0d4a-4b8e-9a51-3c2e7d9f0a11";
 
 describe("jvmEnvironment", () => {
   it("builds the environment from scratch, passing on only the token store's settings", () => {
@@ -50,10 +52,12 @@ describe("jvmProperties", () => {
       jvmProperties({
         token: "license",
         encryptionKey: "key",
+        instanceId: INSTANCE_ID,
         contentRepo: "/tmp/mb-env-abc/content.git",
       }),
     ).toEqual({
       "mb.encryption.secret.key": "key",
+      "mb.analytics.uuid": INSTANCE_ID,
       "mb.premium.embedding.token": "license",
       "mb.git.sync.url": "/tmp/mb-env-abc/content.git",
       "mb.git.sync.branch": "mb-env",
@@ -62,9 +66,17 @@ describe("jvmProperties", () => {
     });
   });
 
-  it("carries only the encryption key for an empty Metabase without a token", () => {
-    expect(jvmProperties({ token: null, encryptionKey: "key", contentRepo: null })).toEqual({
+  it("carries only the encryption key and the instance id for an empty Metabase without a token", () => {
+    expect(
+      jvmProperties({
+        token: null,
+        encryptionKey: "key",
+        instanceId: INSTANCE_ID,
+        contentRepo: null,
+      }),
+    ).toEqual({
       "mb.encryption.secret.key": "key",
+      "mb.analytics.uuid": INSTANCE_ID,
     });
   });
 });

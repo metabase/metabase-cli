@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createReadStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -9,12 +9,15 @@ import { pipeline } from "node:stream/promises";
 import { errorMessage, isFileNotFoundError } from "@metabase/client";
 
 import type { RunOptions } from "./args";
-import { type Content, createContentRepo, resolveContent } from "./content";
+import { type Connection, connectionOf } from "./connection";
+import { type Content, createContentRepo, describeContent, resolveContent } from "./content";
 import { childEnv, type Environment, runProfile, TOKEN_VARIABLE, withoutToken } from "./handoff";
 import { jvmEnvironment, jvmProperties } from "./jvm-config";
-import { importCommit, setUp, waitHealthy } from "./metabase";
+import { connectDatabases, importCommit, proveOwnership, setUp, waitHealthy } from "./metabase";
+import { type Redactor, redactError, redactorFor } from "./redact";
 import { javaBinary, type Jvm, startJvm } from "./runtime/jvm";
 import { capture, findOnPath, isErrno, isExecutable, startCommand } from "./runtime/process";
+import { describeSecretRef, resolveSecret } from "./secret-ref";
 import { type ChildExit, commandExitCode, describeExit, EXIT_CODES, StageError } from "./stage";
 
 const RUN_DIR_PREFIX = "mb-env-";
@@ -24,7 +27,6 @@ const ENCRYPTION_KEY_BYTES = 32;
 const LOG_TAIL_LINES = 30;
 // Metabase logs each request at DEBUG, which would push the reason out of the tail.
 const DEBUG_MARK = " DEBUG ";
-const REDACTED = "<redacted>";
 const SHORT_COMMIT = 12;
 const PROD_RUN_MODE = "prod";
 // How long a failed setup or import waits for a JVM that is going down, so its death, not the
@@ -35,6 +37,7 @@ export interface RunContext {
   options: RunOptions;
   cwd: string;
   env: Environment;
+  platform: NodeJS.Platform;
   signal: AbortSignal;
   say(line: string): void;
 }
@@ -45,19 +48,56 @@ interface Checked {
   jar: string;
   token: string | null;
   content: Content | null;
+  connections: Connection[];
+  // The variables `--db` read secrets from, which `<command>` does not get.
+  secretVariables: string[];
 }
 
+// The content's commit in the run's own repository.
+interface Prepared {
+  repo: string;
+  commit: string;
+  // `git:<ref>` or `file:<path>`, as the person named it.
+  source: string;
+}
+
+// Everything after the checks says and throws only redacted text: a database's secrets can come
+// back in Metabase's errors and its log.
 export async function run(context: RunContext): Promise<number> {
   const checked = await check(context);
+  const encryptionKey = randomBytes(ENCRYPTION_KEY_BYTES).toString("base64");
+  const redact = redactorFor([
+    encryptionKey,
+    ...(checked.token === null ? [] : [checked.token]),
+    ...checked.connections.flatMap(({ secrets }) => secrets),
+  ]);
+  const redacting = { ...context, say: (line: string) => context.say(redact(line)) };
+  try {
+    return await boot(redacting, checked, encryptionKey, redact);
+  } catch (error) {
+    throw redactError(error, redact);
+  }
+}
+
+async function boot(
+  context: RunContext,
+  checked: Checked,
+  encryptionKey: string,
+  redact: Redactor,
+): Promise<number> {
   const runDir = await mkdtemp(join(tmpdir(), RUN_DIR_PREFIX));
   const runId = randomBytes(RUN_ID_BYTES).toString("hex");
+  const instanceId = randomUUID();
   let jvm: Jvm | null = null;
   let handoff: Environment | null = null;
   try {
-    const contentRepo = await prepareContent(context, checked.content, runDir);
-    const encryptionKey = randomBytes(ENCRYPTION_KEY_BYTES).toString("base64");
-    const properties = jvmProperties({ token: checked.token, encryptionKey, contentRepo });
-    const secrets = checked.token === null ? [encryptionKey] : [encryptionKey, checked.token];
+    const prepared = await prepareContent(context, checked.content, runDir);
+    const properties = jvmProperties({
+      token: checked.token,
+      encryptionKey,
+      instanceId,
+      contentRepo: prepared?.repo ?? null,
+    });
     warnOnRunMode(context);
     // A Ctrl-C during the checks or the copy boots nothing.
     context.signal.throwIfAborted();
@@ -70,20 +110,30 @@ export async function run(context: RunContext): Promise<number> {
     });
     jvm = started;
     context.say(`Metabase is starting (pid ${String(started.pid)}, run folder ${runDir})`);
-    const url = await explained(started, secrets, context.signal, () =>
-      waitHealthy(started, context.options.bootTimeoutMs, context.signal),
-    );
-    context.say(`Metabase is healthy at ${url}`);
-    const { apiKey } = await explained(started, secrets, context.signal, async () => {
+    const url = await explained(started, redact, context.signal, async () => {
+      const healthy = await waitHealthy(started, context.options.bootTimeoutMs, context.signal);
+      await proveOwnership(healthy, instanceId, context.signal);
+      return healthy;
+    });
+    context.say(`Metabase is healthy at ${url}, and it is the one mb-env started`);
+    const { apiKey } = await explained(started, redact, context.signal, async () => {
       const done = await setUp(url, context.signal);
-      if (checked.content !== null) {
-        const { ref, commit } = checked.content;
-        await importCommit(done.admin, commit, context.signal);
-        context.say(`imported git:${ref} (${commit.slice(0, SHORT_COMMIT)})`);
+      await connectDatabases(done.admin, checked.connections, context.signal);
+      for (const { input } of checked.connections) {
+        context.say(`connected ${input.name}`);
+      }
+      if (prepared !== null) {
+        await importCommit(done.admin, prepared.commit, context.signal);
+        context.say(`imported ${prepared.source} (${prepared.commit.slice(0, SHORT_COMMIT)})`);
       }
       return done;
     });
-    handoff = childEnv(context.env, { url, apiKey, runId });
+    handoff = childEnv(context.env, {
+      url,
+      apiKey,
+      runId,
+      secretVariables: checked.secretVariables,
+    });
     context.say(`running ${[context.options.command, ...context.options.commandArgs].join(" ")}`);
     return await runCommand(context, handoff, started);
   } finally {
@@ -91,11 +141,12 @@ export async function run(context: RunContext): Promise<number> {
   }
 }
 
-// The cheap checks run first: hashing the jar takes seconds.
-async function check({ options, cwd, env }: RunContext): Promise<Checked> {
+// The cheap checks run first: hashing the jar takes seconds, and a secret manager may ask the
+// person to unlock it.
+async function check({ options, cwd, env, platform }: RunContext): Promise<Checked> {
   const setToken = env[TOKEN_VARIABLE];
   const token = setToken === undefined || setToken === "" ? null : setToken;
-  if (options.contentRef !== null && token === null) {
+  if (options.content !== null && token === null) {
     throw new StageError(
       "check",
       `${TOKEN_VARIABLE} is not set; --content needs an Enterprise license token with remote sync`,
@@ -104,14 +155,21 @@ async function check({ options, cwd, env }: RunContext): Promise<Checked> {
   const callerEnv = withoutToken(env);
   const java = await findJava(callerEnv);
   await findCommand(options.command, cwd, env["PATH"]);
-  const content =
-    options.contentRef === null ? null : await resolveContent(cwd, options.contentRef, env);
+  const content = options.content === null ? null : await resolveContent(cwd, options.content, env);
   const jar = resolve(cwd, options.jar);
   const actual = await sha256Of(jar);
   if (actual !== options.sha256) {
     throw new StageError("check", `${jar} has SHA-256 ${actual}, not ${options.sha256}`);
   }
-  return { java, jar, token, content };
+  const connections: Connection[] = [];
+  for (const { name, ref } of options.databases) {
+    const url = await resolveSecret(ref, { cwd, env: callerEnv, platform });
+    connections.push(connectionOf(name, url, describeSecretRef(ref)));
+  }
+  const secretVariables = options.databases.flatMap(({ ref }) =>
+    ref.kind === "env" ? [ref.variable] : [],
+  );
+  return { java, jar, token, content, connections, secretVariables };
 }
 
 // `$JAVA_HOME/bin/java` first, as `actions/setup-java` and version managers set it, then `java` on
@@ -162,18 +220,22 @@ async function sha256Of(jar: string): Promise<string> {
   return hash.digest("hex");
 }
 
-// The run's own repository holding the commit, or null for a Metabase that starts empty.
+// The run's own repository holding the content, or null for a Metabase that starts empty.
 async function prepareContent(
-  { cwd, env }: RunContext,
+  { env, say }: RunContext,
   content: Content | null,
   runDir: string,
-): Promise<string | null> {
+): Promise<Prepared | null> {
   if (content === null) {
     return null;
   }
   const repo = join(runDir, CONTENT_REPO);
-  await createContentRepo(cwd, content.commit, repo, env);
-  return repo;
+  const commit = await createContentRepo(content, runDir, repo, env);
+  const source = describeContent(content);
+  if (content.kind === "file") {
+    say(`snapshotted ${source} as ${commit.slice(0, SHORT_COMMIT)}`);
+  }
+  return { repo, commit, source };
 }
 
 // A run mode other than `prod` lets a staging token work, and opens `/api/testing` without
@@ -190,7 +252,7 @@ function warnOnRunMode({ env, say }: RunContext): void {
 // noticed said.
 async function explained<T>(
   jvm: Jvm,
-  secrets: readonly string[],
+  redact: Redactor,
   signal: AbortSignal,
   work: () => Promise<T>,
 ): Promise<T> {
@@ -201,7 +263,7 @@ async function explained<T>(
       throw error;
     }
     const exit = error.stage === "metabase" ? null : await exitWithin(jvm, JVM_EXIT_GRACE_MS);
-    const tail = await logTail(jvm, secrets);
+    const tail = await logTail(jvm, redact);
     if (exit !== null) {
       throw new StageError(
         "metabase",
@@ -222,10 +284,9 @@ async function exitWithin(jvm: Jvm, ms: number): Promise<ChildExit | null> {
   return jvm.exit();
 }
 
-async function logTail(jvm: Jvm, secrets: readonly string[]): Promise<string> {
+async function logTail(jvm: Jvm, redact: Redactor): Promise<string> {
   const lines = (await jvm.readLog()).split("\n").filter((line) => !line.includes(DEBUG_MARK));
-  const tail = lines.slice(-LOG_TAIL_LINES).join("\n");
-  return secrets.reduce((text, secret) => text.replaceAll(secret, REDACTED), tail);
+  return redact(lines.slice(-LOG_TAIL_LINES).join("\n"));
 }
 
 // The command's exit. The JVM dying stops it and fails the run; an interrupt stops it and wins

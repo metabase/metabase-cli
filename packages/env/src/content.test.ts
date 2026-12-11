@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -7,47 +8,81 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createContentRepo, resolveContent } from "./content";
+import { CONTENT_BRANCH } from "./jvm-config";
 
 const execFileAsync = promisify(execFile);
 
-let scratch: string;
-let source: string;
-
-async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync(
-    "git",
-    ["-c", "user.name=fixture", "-c", "user.email=f@example.com", ...args],
-    { cwd, encoding: "utf8" },
-  );
-  return stdout.trim();
+interface Snapshot {
+  files: string[];
+  edited: string;
 }
+
+let scratch: string;
 
 beforeAll(async () => {
   scratch = await mkdtemp(join(tmpdir(), "mb-env-content-test-"));
-  source = join(scratch, "source");
-  await execFileAsync("git", ["init", "--quiet", "--initial-branch=main", source]);
-  await writeFile(join(source, "content.yaml"), "name: content\n");
-  await git(source, ["add", "--all"]);
-  await git(source, ["commit", "--quiet", "--message", "content"]);
 });
 
 afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
-describe("createContentRepo", () => {
+async function git(cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync(
+    "git",
+    ["-c", "user.name=fixture", "-c", "user.email=f@example.com", ...args],
+    { cwd },
+  );
+  return stdout.trim();
+}
+
+// Every file under `root`, `.git` included, with its bytes and its modification time: a write
+// that leaves the bytes as they were still changes the digest.
+async function digest(root: string): Promise<string> {
+  const hash = createHash("sha256");
+  const files = (await readdir(root, { recursive: true, encoding: "utf8" })).toSorted();
+  for (const file of files) {
+    const path = join(root, file);
+    const info = await stat(path);
+    hash.update(`${file}\0${String(info.mtimeMs)}\0`);
+    if (info.isFile()) {
+      hash.update(await readFile(path));
+    }
+  }
+  return hash.digest("hex");
+}
+
+// The snapshot of `path` (relative to `cwd`) as the run's repository holds it.
+async function snapshotOf(cwd: string, path: string, name: string): Promise<Snapshot> {
+  const runDir = join(scratch, `${name}-run`);
+  await mkdir(runDir);
+  const repo = join(runDir, "content.git");
+  const content = await resolveContent(cwd, { kind: "file", path }, process.env);
+  const commit = await createContentRepo(content, runDir, repo, process.env);
+  expect(await git(repo, ["rev-parse", CONTENT_BRANCH])).toBe(commit);
+  const files = (await git(repo, ["ls-tree", "-r", "--name-only", commit])).split("\n");
+  return { files, edited: await git(repo, ["show", `${commit}:a.yaml`]) };
+}
+
+describe("createContentRepo with git: content", () => {
   it("builds the run's repository, not the caller's, when the caller exports GIT_DIR", async () => {
+    const source = join(scratch, "source");
+    await execFileAsync("git", ["init", "--quiet", "--initial-branch=main", source]);
+    await writeFile(join(source, "content.yaml"), "name: content\n");
+    await git(source, ["add", "--all"]);
+    await git(source, ["commit", "--quiet", "--message", "content"]);
     const env = {
       PATH: process.env["PATH"],
       GIT_DIR: join(source, ".git"),
       MB_PREMIUM_EMBEDDING_TOKEN: "license-canary",
     };
     const sourceConfig = await readFile(join(source, ".git", "config"), "utf8");
-    const { commit } = await resolveContent(scratch, "main", env);
-    const repo = join(scratch, "run", "content.git");
-    await mkdir(join(scratch, "run"));
+    const content = await resolveContent(scratch, { kind: "git", ref: "main" }, env);
+    const runDir = join(scratch, "run");
+    const repo = join(runDir, "content.git");
+    await mkdir(runDir);
 
-    await createContentRepo(source, commit, repo, env);
+    const commit = await createContentRepo(content, runDir, repo, env);
 
     expect({
       branch: await git(repo, ["rev-parse", "refs/heads/mb-env"]),
@@ -60,6 +95,59 @@ describe("createContentRepo", () => {
       head: "refs/heads/mb-env",
       shallowUpdate: "true",
       sourceConfigUnchanged: true,
+    });
+  });
+});
+
+describe("createContentRepo with file: content", () => {
+  it("snapshots tracked and untracked files as they are on disk, and leaves the repository alone", async () => {
+    const repo = join(scratch, "repo");
+    await mkdir(repo);
+    await git(repo, ["init", "--quiet", "--initial-branch=main"]);
+    await writeFile(join(repo, ".gitignore"), "*.log\n");
+    await writeFile(join(repo, "a.yaml"), "name: committed\n");
+    await writeFile(join(repo, "deleted.yaml"), "name: deleted\n");
+    await writeFile(join(repo, "tracked.log"), "tracked though ignored\n");
+    await git(repo, ["add", ".gitignore", "a.yaml", "deleted.yaml"]);
+    await git(repo, ["add", "--force", "tracked.log"]);
+    await git(repo, ["commit", "--quiet", "--message", "fixture"]);
+    await writeFile(join(repo, "a.yaml"), "name: edited, not committed\n");
+    await writeFile(join(repo, "untracked.yaml"), "name: new\n");
+    await writeFile(join(repo, "ignored.log"), "ignored\n");
+    await rm(join(repo, "deleted.yaml"));
+    const before = await digest(repo);
+
+    expect(await snapshotOf(repo, ".", "repo")).toEqual({
+      files: [".gitignore", "a.yaml", "tracked.log", "untracked.yaml"],
+      edited: "name: edited, not committed",
+    });
+    expect(await digest(repo)).toBe(before);
+  });
+
+  it("snapshots a subdirectory of a repository as the content's root", async () => {
+    const repo = join(scratch, "nested");
+    await mkdir(join(repo, "content"), { recursive: true });
+    await git(repo, ["init", "--quiet", "--initial-branch=main"]);
+    await writeFile(join(repo, "outside.yaml"), "name: outside\n");
+    await writeFile(join(repo, "content", "a.yaml"), "name: inside\n");
+
+    expect(await snapshotOf(join(repo, "content"), ".", "nested")).toEqual({
+      files: ["a.yaml"],
+      edited: "name: inside",
+    });
+  });
+
+  it("snapshots a directory outside any repository, leaving out what a .gitignore excludes", async () => {
+    const plain = join(scratch, "plain");
+    await mkdir(join(plain, "sub"), { recursive: true });
+    await writeFile(join(plain, ".gitignore"), "*.log\n");
+    await writeFile(join(plain, "a.yaml"), "name: plain\n");
+    await writeFile(join(plain, "sub", "b.yaml"), "name: b\n");
+    await writeFile(join(plain, "build.log"), "ignored\n");
+
+    expect(await snapshotOf(scratch, "plain", "plain")).toEqual({
+      files: [".gitignore", "a.yaml", "sub/b.yaml"],
+      edited: "name: plain",
     });
   });
 });

@@ -2,18 +2,24 @@ import { parseArgs } from "node:util";
 
 import { errorMessage } from "@metabase/client";
 
+import { parseSecretRef, SECRET_REF_FORMS, type SecretRef } from "./secret-ref";
 import { StageError } from "./stage";
 
-export const USAGE = `Usage: mb-env run --jar <path> --sha256 <hex> [--content git:<ref>] [--boot-timeout <time>] -- <command> [args...]
+export const USAGE = `Usage: mb-env run --jar <path> --sha256 <hex> [--content git:<ref> | --content file:<path>]
+                  [--db <name>=<reference>]... [--boot-timeout <time>] -- <command> [args...]
 
-Boots a throwaway Enterprise Metabase from the jar, loads the commit <ref> names through remote sync,
-runs <command> with MB_URL and MB_API_KEY set to it, then stops it and deletes its folder.
+Boots a throwaway Enterprise Metabase from the jar, connects the databases, loads the content through
+remote sync, runs <command> with MB_URL and MB_API_KEY set to it, then stops it and deletes its folder.
 With --content, the license token is read from MB_PREMIUM_EMBEDDING_TOKEN.
 
-  --jar <path>           A local Metabase Enterprise jar
-  --sha256 <hex>         The jar's SHA-256; a mismatch exits 3
-  --content git:<ref>    One commit of the content repo in the working directory; without it, Metabase starts empty
-  --boot-timeout <time>  How long Metabase may take to become healthy, as 90s, 5m or 1h (default 5m)
+  --jar <path>             A local Metabase Enterprise jar
+  --sha256 <hex>           The jar's SHA-256; a mismatch exits 3
+  --content git:<ref>      One commit of the content repo in the working directory
+  --content file:<path>    The directory as it is on disk, uncommitted edits included; without --content,
+                           Metabase starts empty
+  --db <name>=<reference>  Connect a postgres database named <name>, whose connection URL is the secret
+                           ${SECRET_REF_FORMS} holds; never the URL itself. Repeatable
+  --boot-timeout <time>    How long Metabase may take to become healthy, as 90s, 5m or 1h (default 5m)
 
 Exit codes: 0 ok, 1 unclassified, 2 usage, 3 check, 5 Metabase, 6 setup, 7 import, 10 command failed, 130 interrupted.
 `;
@@ -21,6 +27,8 @@ Exit codes: 0 ok, 1 unclassified, 2 usage, 3 check, 5 Metabase, 6 setup, 7 impor
 export const DEFAULT_BOOT_TIMEOUT_MS = 5 * 60_000;
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
 const GIT_PREFIX = "git:";
+const FILE_PREFIX = "file:";
+const NAME_SEPARATOR = "=";
 const DURATION = /^([1-9][0-9]*)(s|m|h)$/;
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
 // Within what a Node timer can wait, which a longer wait would overrun at once.
@@ -29,11 +37,30 @@ const COMMAND_SEPARATOR = "--";
 const RUN = "run";
 const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
 
+interface GitContentSource {
+  kind: "git";
+  // A git revision in the working directory's repository.
+  ref: string;
+}
+
+interface FileContentSource {
+  kind: "file";
+  path: string;
+}
+
+export type ContentSource = GitContentSource | FileContentSource;
+
+export interface DatabaseFlag {
+  name: string;
+  ref: SecretRef;
+}
+
 export interface RunOptions {
   jar: string;
   sha256: string;
-  // A git revision in the working directory's repository; null starts Metabase empty.
-  contentRef: string | null;
+  // Null starts Metabase empty.
+  content: ContentSource | null;
+  databases: DatabaseFlag[];
   bootTimeoutMs: number;
   command: string;
   commandArgs: string[];
@@ -54,6 +81,7 @@ const FLAGS = {
   jar: { type: "string" },
   sha256: { type: "string" },
   content: { type: "string" },
+  db: { type: "string", multiple: true },
   "boot-timeout": { type: "string" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -88,7 +116,8 @@ export function parseInvocation(argv: readonly string[]): Invocation {
     options: {
       jar: required(values.jar, "--jar"),
       sha256: sha256Of(required(values.sha256, "--sha256")),
-      contentRef: values.content === undefined ? null : contentRefOf(values.content),
+      content: values.content === undefined ? null : contentSourceOf(values.content),
+      databases: databasesOf(values.db ?? []),
       bootTimeoutMs:
         values["boot-timeout"] === undefined
           ? DEFAULT_BOOT_TIMEOUT_MS
@@ -122,12 +151,38 @@ function sha256Of(text: string): string {
   return text.toLowerCase();
 }
 
-function contentRefOf(text: string): string {
+function contentSourceOf(text: string): ContentSource {
   const ref = text.startsWith(GIT_PREFIX) ? text.slice(GIT_PREFIX.length) : "";
-  if (ref === "") {
-    throw usageError(`--content takes git:<ref>, not "${text}"`);
+  if (ref !== "") {
+    return { kind: "git", ref };
   }
-  return ref;
+  const path = text.startsWith(FILE_PREFIX) ? text.slice(FILE_PREFIX.length) : "";
+  if (path !== "") {
+    return { kind: "file", path };
+  }
+  throw usageError(`--content takes git:<ref> or file:<path>, not "${text}"`);
+}
+
+// No message quotes a `--db` value whose reference it could not read: it may be the secret itself.
+function databasesOf(flags: readonly string[]): DatabaseFlag[] {
+  const databases = flags.map((text) => {
+    const split = text.indexOf(NAME_SEPARATOR);
+    const name = text.slice(0, split).trim();
+    if (split === -1 || name === "") {
+      throw usageError(`--db takes <name>=<reference>, a secret reference (${SECRET_REF_FORMS})`);
+    }
+    const ref = parseSecretRef(text.slice(split + 1));
+    if (ref.kind === "refused") {
+      throw usageError(`--db ${name}: ${ref.reason}`);
+    }
+    return { name, ref };
+  });
+  const names = databases.map(({ name }) => name);
+  const repeated = names.find((name, index) => names.indexOf(name) !== index);
+  if (repeated !== undefined) {
+    throw usageError(`--db names ${repeated} twice`);
+  }
+  return databases;
 }
 
 function durationMs(text: string): number {

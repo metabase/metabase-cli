@@ -39,7 +39,8 @@ describe("parseInvocation", () => {
       options: {
         jar: "metabase.jar",
         sha256: SHA256.toLowerCase(),
-        contentRef: "origin/main",
+        content: { kind: "git", ref: "origin/main" },
+        databases: [],
         bootTimeoutMs: 90_000,
         command: "mb",
         commandArgs: ["transform", "list", "--json"],
@@ -53,12 +54,67 @@ describe("parseInvocation", () => {
       options: {
         jar: "metabase.jar",
         sha256: SHA256.toLowerCase(),
-        contentRef: null,
+        content: null,
+        databases: [],
         bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
         command: "true",
         commandArgs: [],
       },
     });
+  });
+
+  it("parses file: content and each --db with its secret reference", () => {
+    expect(
+      parseInvocation([
+        "run",
+        ...JAR_FLAGS,
+        "--content",
+        "file:.",
+        "--db",
+        "Warehouse=env:WAREHOUSE_URL",
+        "--db",
+        "Sales=op://Engineering/sales-db/url",
+        "--db",
+        "Events=keychain:metabase-warehouses/events",
+        "--",
+        "true",
+      ]),
+    ).toEqual({
+      kind: "run",
+      options: {
+        jar: "metabase.jar",
+        sha256: SHA256.toLowerCase(),
+        content: { kind: "file", path: "." },
+        databases: [
+          { name: "Warehouse", ref: { kind: "env", variable: "WAREHOUSE_URL" } },
+          { name: "Sales", ref: { kind: "op", reference: "op://Engineering/sales-db/url" } },
+          {
+            name: "Events",
+            ref: { kind: "keychain", service: "metabase-warehouses", account: "events" },
+          },
+        ],
+        bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
+        command: "true",
+        commandArgs: [],
+      },
+    });
+  });
+
+  it("refuses a literal connection URL without quoting it", () => {
+    const error = usageFailure([
+      "run",
+      ...JAR_FLAGS,
+      "--db",
+      "wh=postgres://u:canary-password@h/db",
+      "--",
+      "true",
+    ]);
+
+    expect(error.stage).toBe("usage");
+    expect(error.message).toContain(
+      "--db wh: not a secret reference (env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>); --db never takes the secret itself",
+    );
+    expect(error.message).not.toContain("canary-password");
   });
 
   it("leaves a --help after -- to the command", () => {
@@ -69,7 +125,8 @@ describe("parseInvocation", () => {
       options: {
         jar: "metabase.jar",
         sha256: SHA256.toLowerCase(),
-        contentRef: null,
+        content: null,
+        databases: [],
         bootTimeoutMs: 3_600_000,
         command: "mb",
         commandArgs: ["--help"],
@@ -99,12 +156,12 @@ describe("parseInvocation", () => {
       '--sha256 takes 64 hex digits, not "abc"',
     ],
     [
-      ["run", ...JAR_FLAGS, "--content", "file:.", "--", "true"],
-      '--content takes git:<ref>, not "file:."',
+      ["run", ...JAR_FLAGS, "--content", "git:", "--", "true"],
+      '--content takes git:<ref> or file:<path>, not "git:"',
     ],
     [
-      ["run", ...JAR_FLAGS, "--content", "git:", "--", "true"],
-      '--content takes git:<ref>, not "git:"',
+      ["run", ...JAR_FLAGS, "--content", "file:", "--", "true"],
+      '--content takes git:<ref> or file:<path>, not "file:"',
     ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "300", "--", "true"],
@@ -122,7 +179,34 @@ describe("parseInvocation", () => {
       ["run", ...JAR_FLAGS, "--boot-timeout", "36000m", "--", "true"],
       '--boot-timeout is at most 24h, not "36000m"',
     ],
-    [["run", ...JAR_FLAGS, "--db", "x", "--", "true"], "Unknown option '--db'"],
+    [
+      ["run", ...JAR_FLAGS, "--db", "env:WAREHOUSE_URL", "--", "true"],
+      "--db takes <name>=<reference>, a secret reference",
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", "=env:WAREHOUSE_URL", "--", "true"],
+      "--db takes <name>=<reference>, a secret reference",
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", "wh=env:", "--", "true"],
+      '--db wh: "env:" names no environment variable',
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", "wh=env:MB_API_KEY", "--", "true"],
+      '--db wh: "env:MB_API_KEY" names one of mb\'s own variables',
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", "wh=op://Engineering/item", "--", "true"],
+      '--db wh: "op://Engineering/item" is not op://<vault>/<item>/<field>',
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", "wh=keychain:service", "--", "true"],
+      '--db wh: "keychain:service" is not keychain:<service>/<account>',
+    ],
+    [
+      ["run", ...JAR_FLAGS, "--db", "wh=env:A", "--db", "wh=env:B", "--", "true"],
+      "--db names wh twice",
+    ],
     [["run", ...JAR_FLAGS, "stray", "--", "true"], "Unexpected argument 'stray'"],
   ])("refuses %j as usage: %s", (argv, message) => {
     const error = usageFailure(argv);

@@ -1,6 +1,16 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +21,7 @@ import { execa } from "execa";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { DatabaseListEnvelope } from "../../cli/src/commands/db/list";
 import { SyncStatus } from "../../cli/src/commands/git-sync/status";
 import { TransformListEnvelope } from "../../cli/src/commands/transform/list";
 
@@ -20,6 +31,10 @@ const JAR_VARIABLE = "MB_ENV_E2E_JAR";
 const SHA256_VARIABLE = "MB_ENV_E2E_JAR_SHA256";
 const TOKEN_VARIABLE = "MB_PREMIUM_EMBEDDING_TOKEN";
 const STORE_URL_VARIABLE = "METASTORE_DEV_SERVER_URL";
+// A postgres the run connects with `--db`, as a URL whose password is long enough to serve as the
+// canary that must reach no output and no environment of the command.
+const POSTGRES_VARIABLE = "MB_ENV_E2E_POSTGRES_URL";
+const MIN_CANARY_LENGTH = 16;
 // macOS sets `__CF_USER_TEXT_ENCODING` in every process, so it is passed on to keep the command's
 // environment comparable.
 const PASSED_ON = [
@@ -99,6 +114,8 @@ interface Prerequisites {
   jar: string;
   sha256: string;
   path: string;
+  postgresUrl: string;
+  canary: string;
 }
 
 interface Workspace {
@@ -132,16 +149,30 @@ function readPrerequisites(): Prerequisites {
   const jar = process.env[JAR_VARIABLE];
   const sha256 = process.env[SHA256_VARIABLE];
   const path = process.env["PATH"];
+  const postgresUrl = process.env[POSTGRES_VARIABLE];
   const missing = [
     ...(jar === undefined ? [JAR_VARIABLE] : []),
     ...(sha256 === undefined ? [SHA256_VARIABLE] : []),
     ...(path === undefined ? ["PATH"] : []),
+    ...(postgresUrl === undefined ? [POSTGRES_VARIABLE] : []),
     ...(process.env[TOKEN_VARIABLE] === undefined ? [TOKEN_VARIABLE] : []),
   ];
-  if (jar === undefined || sha256 === undefined || path === undefined || missing.length > 0) {
+  if (
+    jar === undefined ||
+    sha256 === undefined ||
+    path === undefined ||
+    postgresUrl === undefined ||
+    missing.length > 0
+  ) {
     throw new Error(`env-e2e needs ${missing.join(", ")} set`);
   }
-  return { jar, sha256, path };
+  const canary = decodeURIComponent(new URL(postgresUrl).password);
+  if (canary.length < MIN_CANARY_LENGTH) {
+    throw new Error(
+      `${POSTGRES_VARIABLE} needs a password of ${String(MIN_CANARY_LENGTH)} characters or more`,
+    );
+  }
+  return { jar, sha256, path, postgresUrl, canary };
 }
 
 async function git(cwd: string, args: string[]): Promise<void> {
@@ -569,5 +600,226 @@ describe("mb-env interrupted", () => {
       // The command shares mb-env's process group and outlives it.
       signalGroup(group, "SIGKILL");
     }
+  });
+});
+
+// A fake secret manager on PATH that prints the postgres URL for exactly one reference, as the real
+// one does, and fails for any other. `op` and the keychains are not available here, so their
+// lookups are faked; mb-env's handling of what they print is not.
+async function fakeSecretManager(program: string, args: string): Promise<void> {
+  const file = join(workspace.bin, program);
+  await writeFile(
+    file,
+    `#!/bin/sh\nif [ "$*" = '${args}' ]; then printf '%s\\n' '${prerequisites.postgresUrl}'; else exit 1; fi\n`,
+  );
+  await chmod(file, 0o755);
+}
+
+// Every file under `root`, `.git` included, by its bytes and modification time.
+async function digest(root: string): Promise<string> {
+  const hash = createHash("sha256");
+  for (const file of (await readdir(root, { recursive: true, encoding: "utf8" })).toSorted()) {
+    const info = await stat(join(root, file));
+    hash.update(`${file}\0${String(info.mtimeMs)}\0`);
+    if (info.isFile()) {
+      hash.update(await readFile(join(root, file)));
+    }
+  }
+  return hash.digest("hex");
+}
+
+function hasCanary(text: string): boolean {
+  return text.includes(prerequisites.canary);
+}
+
+describe("mb-env run --db", () => {
+  let result: MbEnvResult;
+  let out: string;
+
+  beforeAll(async () => {
+    out = join(workspace.root, "db-run");
+    await mkdir(out);
+    await fakeSecretManager("op", "read op://Engineering/warehouse/url");
+    await fakeSecretManager("security", "find-generic-password -s mb-env-e2e -a warehouse -w");
+    await fakeSecretManager("secret-tool", "lookup service mb-env-e2e account warehouse");
+    result = await runMbEnv(
+      mbEnvArgs(
+        [
+          "--content",
+          "git:HEAD",
+          "--db",
+          "Warehouse=env:WAREHOUSE_URL",
+          "--db",
+          "Warehouse (op)=op://Engineering/warehouse/url",
+          "--db",
+          "Warehouse (keychain)=keychain:mb-env-e2e/warehouse",
+        ],
+        [
+          "sh",
+          "-c",
+          'mb db list --json > "$1" && mb transform list --json > "$2" && node -e "process.stdout.write(JSON.stringify(process.env))" > "$3"',
+          "sh",
+          join(out, "databases.json"),
+          join(out, "transforms.json"),
+          join(out, "env.json"),
+        ],
+      ),
+      { WAREHOUSE_URL: prerequisites.postgresUrl },
+    );
+  }, RUN_TIMEOUT_MS);
+
+  it("connects a database through each kind of secret reference", async () => {
+    expect(result.exitCode).toBe(0);
+    const databases = parseJson(
+      await readFile(join(out, "databases.json"), "utf8"),
+      DatabaseListEnvelope,
+    );
+    expect(databases).toEqual({
+      data: [
+        { id: expect.any(Number), name: "Warehouse", engine: "postgres" },
+        { id: expect.any(Number), name: "Warehouse (keychain)", engine: "postgres" },
+        { id: expect.any(Number), name: "Warehouse (op)", engine: "postgres" },
+      ],
+      returned: 3,
+      offset: 0,
+      total: 3,
+      has_more: false,
+      next_offset: null,
+    });
+  });
+
+  it("connects the databases before the import, so content finds its database by name", async () => {
+    const databases = parseJson(
+      await readFile(join(out, "databases.json"), "utf8"),
+      DatabaseListEnvelope,
+    );
+    const transforms = parseJson(
+      await readFile(join(out, "transforms.json"), "utf8"),
+      TransformListEnvelope,
+    );
+    const warehouse = databases.data.find(({ name }) => name === "Warehouse");
+    expect(transforms.data.map(({ target_db_id }) => target_db_id)).toEqual([warehouse?.id]);
+  });
+
+  it("keeps the canary password out of the output and the command's environment", async () => {
+    const env = parseJson(await readFile(join(out, "env.json"), "utf8"), ChildEnvironment);
+    expect({
+      stderr: hasCanary(result.stderr),
+      stdout: hasCanary(result.stdout),
+      variables: Object.entries(env)
+        .filter(([, value]) => hasCanary(value))
+        .map(([name]) => name),
+      referencedVariable: "WAREHOUSE_URL" in env,
+    }).toEqual({ stderr: false, stdout: false, variables: [], referencedVariable: false });
+  });
+
+  it("exits 2 for a literal connection URL, quoting none of it and booting nothing", async () => {
+    const literal = await runMbEnv(
+      mbEnvArgs(["--db", `Warehouse=${prerequisites.postgresUrl}`], ["true"]),
+    );
+
+    expect(literal.exitCode).toBe(2);
+    expect(literal.stderr).toContain(
+      "mb-env: usage failed: --db Warehouse: not a secret reference (",
+    );
+    expect([hasCanary(literal.stderr), literal.stderr.includes("Metabase is starting")]).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it("exits 6 when the database refuses the connection, with its secrets masked", async () => {
+    const wrong = new URL(prerequisites.postgresUrl);
+    wrong.pathname = "/no_such_database";
+    const refused = await runMbEnv(mbEnvArgs(["--db", "Warehouse=env:WAREHOUSE_URL"], ["true"]), {
+      WAREHOUSE_URL: wrong.href,
+    });
+
+    expect(refused.exitCode).toBe(6);
+    expect(refused.stderr).toContain("mb-env: setup failed: could not connect Warehouse: ");
+    expect(hasCanary(refused.stderr)).toBe(false);
+  });
+});
+
+// mb-env reads the port from its JVM's log, and here the "JVM" is a listener that is not Metabase:
+// it answers health and the session properties, setup token included, as Metabase does.
+const SQUATTER = `
+import { appendFileSync } from "node:fs";
+import { createServer } from "node:http";
+const requests = process.argv.at(-1);
+const server = createServer((request, response) => {
+  let body = "";
+  request.on("data", (chunk) => { body += chunk; });
+  request.on("end", () => {
+    appendFileSync(requests, JSON.stringify({ method: request.method, url: request.url, body }) + "\\n");
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify(request.url.startsWith("/api/health") ? { status: "ok" } : {
+      version: { tag: "v1.66.0" }, "has-user-setup": false, "setup-token": "squatted",
+      "analytics-uuid": "a-squatter", "mcp-enabled?": false, "ai-features-enabled?": false,
+    }));
+  });
+});
+server.listen(0, "127.0.0.1", () => {
+  console.log("Started oejs.ServerConnector@1{HTTP/1.1, (http/1.1)}{127.0.0.1:" + server.address().port + "}");
+});
+`;
+
+describe("mb-env run against a port another listener answers", () => {
+  it("exits 5 before it sends setup or a database a single request", async () => {
+    const home = join(workspace.root, "squatter-java");
+    const requests = join(workspace.root, "squatter.requests");
+    const script = join(workspace.root, "squatter.mjs");
+    await mkdir(join(home, "bin"), { recursive: true });
+    await writeFile(script, SQUATTER);
+    await writeFile(requests, "");
+    await writeFile(
+      join(home, "bin", "java"),
+      `#!/bin/sh\nexec "${process.execPath}" "${script}" "${requests}"\n`,
+    );
+    await chmod(join(home, "bin", "java"), 0o755);
+
+    const squatted = await runMbEnv(mbEnvArgs(["--db", "Warehouse=env:WAREHOUSE_URL"], ["true"]), {
+      JAVA_HOME: home,
+      WAREHOUSE_URL: prerequisites.postgresUrl,
+    });
+
+    expect(squatted.exitCode).toBe(5);
+    expect(squatted.stderr).toContain(
+      "is not the Metabase mb-env started: it reports another instance id",
+    );
+    const sent = (await readFile(requests, "utf8")).split("\n").filter((line) => line !== "");
+    const routes = sent.map((line) => {
+      const { method, url } = z
+        .object({ method: z.string(), url: z.string() })
+        .parse(JSON.parse(line));
+      return `${method} ${url}`;
+    });
+    expect([...new Set(routes)]).toEqual(["GET /api/health", "GET /api/session/properties"]);
+    expect([hasCanary(squatted.stderr), sent.some(hasCanary)]).toEqual([false, false]);
+  });
+});
+
+describe("mb-env run with file: content", () => {
+  it("loads an uncommitted edit and leaves the repository untouched", async () => {
+    const edited = join(workspace.root, "edited");
+    await cp(workspace.repo, edited, { recursive: true });
+    const transform = join(edited, "collections/transforms/transforms/order_totals.yaml");
+    const text = await readFile(transform, "utf8");
+    await writeFile(transform, text.replace("name: Order totals", "name: Order totals, edited"));
+    const before = await digest(edited);
+
+    const fromFiles = await runMbEnv(
+      mbEnvArgs(["--content", "file:."], ["mb", "transform", "list", "--json"]),
+      {},
+      edited,
+    );
+
+    expect(fromFiles.exitCode).toBe(0);
+    expect(fromFiles.stderr).toContain("mb-env: snapshotted file:. as ");
+    expect(parseJson(fromFiles.stdout, TransformListEnvelope)).toEqual({
+      ...ORDER_TOTALS,
+      data: [{ ...ORDER_TOTALS.data[0], name: "Order totals, edited" }],
+    });
+    expect(await digest(edited)).toBe(before);
   });
 });
