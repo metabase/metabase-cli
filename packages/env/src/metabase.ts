@@ -100,14 +100,16 @@ async function healthStatus(client: MetabaseClient, signal: AbortSignal): Promis
   try {
     return (await client.health.get({ signal, timeoutMs: HEALTH_REQUEST_TIMEOUT_MS })).status;
   } catch (error) {
-    if (
-      error instanceof NetworkError ||
-      (error instanceof TimeoutError && error.developerDetail.kind === "http")
-    ) {
+    if (error instanceof NetworkError || isHttpTimeout(error)) {
       return null;
     }
     throw error;
   }
+}
+
+// One request that ran out of time, as against the whole wait's deadline.
+function isHttpTimeout(error: unknown): boolean {
+  return error instanceof TimeoutError && error.developerDetail.kind === "http";
 }
 
 // The first admin, through the setup token, whose password nobody keeps, and an admin API key for

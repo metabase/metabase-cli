@@ -1,4 +1,3 @@
-// The variables mb-env reads or hands on by name.
 export const TOKEN_VARIABLE = "MB_PREMIUM_EMBEDDING_TOKEN";
 export const RUN_MODE_VARIABLE = "MB_RUN_MODE";
 export const STORE_URL_VARIABLE = "METASTORE_DEV_SERVER_URL";

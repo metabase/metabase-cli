@@ -384,7 +384,12 @@ describe("run against a Metabase that answers", () => {
       }),
     });
 
-    expect(stageAndMessage(error).stage).toBe("setup");
+    expect(stageAndMessage(error)).toEqual({
+      stage: "setup",
+      message: expect.stringMatching(
+        /^Metabase has no setup token, so it was set up already\nMetabase's log ends:\nStarted oejs\.ServerConnector@1\{HTTP\/1\.1, \(http\/1\.1\)\}\{127\.0\.0\.1:\d+\}\n$/,
+      ),
+    });
   });
 
   it("redacts a secret Metabase's answer echoes into the failure", async () => {

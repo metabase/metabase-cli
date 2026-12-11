@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_BOOT_TIMEOUT_MS, parseInvocation, USAGE } from "./args";
+import { DEFAULT_BOOT_TIMEOUT_MS, MS_PER_SECOND, parseInvocation, USAGE } from "./args";
 import { StageError } from "./stage";
 
 const SHA256 = "C9EA1D2A8E00A95FCF44EEFE8A734B4B4BDACEB83EC2721EDDFB2ED235423684";
@@ -157,9 +157,9 @@ describe("parseInvocation, for any input", () => {
 
   it("reads a --boot-timeout of up to 24h in seconds, minutes or hours", () => {
     const units = [
-      { unit: "s", ms: 1_000, most: 86_400 },
-      { unit: "m", ms: 60_000, most: 1_440 },
-      { unit: "h", ms: 3_600_000, most: 24 },
+      { unit: "s", ms: MS_PER_SECOND, most: 86_400 },
+      { unit: "m", ms: 60 * MS_PER_SECOND, most: 1_440 },
+      { unit: "h", ms: 3_600 * MS_PER_SECOND, most: 24 },
     ];
     for (const { unit, ms, most } of units) {
       fc.assert(
