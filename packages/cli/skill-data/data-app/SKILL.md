@@ -17,7 +17,7 @@ The work, in order:
 4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`), and pass `npm run check:design`, then `npm run check:render` on the running preview.
 5. Pass the tests, then generate the collection, build, push and import (_Release_).
 
-For every later change: first pass the checks in _An existing project_ (_Scaffold and install_), then change the source, then release (_Release_). The live app changes only through the import.
+For every later change: first pass the checks in _An existing project_ (_Scaffold and install_), then change the source, then release (_Release_). Steps 3 and 4's brief, roll and design checks apply to an app whose `package.json` has those scripts (_An existing project_). The live app changes only through the import.
 
 ## Before you start
 
@@ -65,6 +65,8 @@ The template is the bundle contract. Don't edit `package.json` by hand, and neve
 - `npm ls @metabase/embedding-sdk-react` exits 0 and reports a version on the same `0.<major>` line, with the same pre-release label (`-beta`, `-alpha` or none), as the `version` in `mb data-app sdk-version --profile <name> --registry "$(npm config get registry)" --json`: for `0.65.1`, any `0.65.x` with no label passes and `0.65.0-beta.1` fails. Skip the check when `package.json` points the SDK at a local build (`file:` or `link:`), or `sdk-version` fails on a development build; on any other `sdk-version` failure, stop and tell the user what it says.
 
 Fix a failed React or SDK check yourself, before any other change: for React, upgrade `react`, `react-dom`, `@types/react` and `@types/react-dom` to 19; for the SDK, run the install block in _Scaffold and install_. Go on until `npm run typecheck` passes and the diagnostics feed is clean (_Dev preview_); then release (_Release_). If either of the first two checks fails, stop: tell the user the project differs from the template, and ask whether to scaffold a fresh project and port the code over, or go on at their own risk.
+
+The brief, roll and design checks (`npm run brief`, `roll`, `check:design`, `check:render`) apply to an app whose `package.json` has those scripts. An app without them keeps its own look: follow its existing patterns, add no brief, look or tokens, and pass its own tests and typecheck. Move it onto the current template only when the user asks.
 
 ## Dev preview
 
@@ -142,7 +144,7 @@ Build the bundle last, test it in the dev preview, then push it with the source 
 
 1. On a read-write instance, `mb git-sync is-dirty --profile <name> --json`: when it reports unexported changes (a table just published to the Library, say), export them first (`git-sync`, its branch guard included), or the import refuses; then `git pull --ff-only` in `<repo>`.
 2. In `<repo>`, `mb data-app generate-queries <slug> --profile <name>` and `mb data-app generate-actions <slug> --profile <name>`. They load the exports of `src/metabase.queries.ts` and of `src/metabase.actions.ts` with the app's Vite, so `npm install` runs in the app first, and each replaces its kind of file in `collections/data_apps/data_app__<slug>/`: one YAML file per question or action, named after its export in lowercase and carrying its `entityId`. A generated question shows as a table in Metabase whatever the app makes of it. Nothing changes in Metabase.
-3. In the app, pass the tests (`data-app-testing`, _Before handoff_) and `npm run check:design`, then `npm run typecheck && npm run build`, which writes `dist/index.js`.
+3. In the app, pass the tests (`data-app-testing`, _Before handoff_) and `npm run check:design` where `package.json` has it, then `npm run typecheck && npm run build`, which writes `dist/index.js`.
 4. With `npm run dev` running, run `npm run test:e2e` (`data-app-testing`), which reuses that preview, then read the diagnostics feed (_Dev preview_): the run mounted every page, and the feed keeps what they reported after its tabs close. Fix what it reports, then generate and build again.
 5. Commit `data_apps/<slug>/` — the source, `package.json`, `package-lock.json`, `data_app.yaml` and `dist/index.js` — and `collections/data_apps/` together, and push.
 6. `mb git-sync import --profile <name>`, whatever a cached `has-remote-changes` says. The bundle, questions and actions are live at once.

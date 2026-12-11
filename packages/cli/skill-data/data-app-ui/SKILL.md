@@ -13,7 +13,7 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Floor
 
-These bind every app and story, even when nothing else in this skill is read.
+These bind every app and story, even when nothing else in this skill is read. Items 12 and 13 and _Visual design_ apply where `package.json` has `brief`, `roll` and `check:design`; an app without them keeps its own look and patterns and passes its own tests and typecheck. Move it onto the current template only when the user asks.
 
 **Floor**, never waived:
 
@@ -61,16 +61,14 @@ These bind every app and story, even when nothing else in this skill is read.
 
 ## Visual design
 
-A data app is an app people do a job in, or a story people read: not a dashboard. Before you write the UI, read this skill's `references/visual-design.md` and follow it, in order:
+A data app is an app people do a job in, or a story people read: not a dashboard. Where its scripts exist (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
 
 1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`.
 2. `npm run brief -- --playbook <name>` starts `BRIEF.md`. Write five candidate palettes, `npm run roll`, and build the rolled one in `src/look.ts` (`references/visual-design.md`, section 2).
-3. Fill in `BRIEF.md`: the playbook's reference layout adapted to this request and a variation that keeps its signature, the one that fits the job best and why, the mirror test, the signature, the look and why, and the System, the app's own small design system (`references/visual-design.md`, section 3).
+3. Fill in every line of `BRIEF.md`: the compositions and the pick, the mirror test, the signature, the look, and the System, the app's own small design system (`references/visual-design.md`, section 3).
 4. Build the System's components in `src/components/`, then the page, Metabase charts first; `src/ui.tsx` is plumbing only. A story builds from `src/story.tsx`.
 5. Pass `npm run check:design`, then polish the page (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: the playbook you built and why.
-
-A dataviz or frontend design skill in your harness may set direction; Metabase charts, this guide's data rules and its floor win.
 
 ```bash
 mb skills get data-app-ui --full --max-bytes 0 --json \
