@@ -3,7 +3,13 @@ import { z } from "zod";
 import type { Credential } from "@metabase/client/auth/credential";
 import { oauthLogin } from "@metabase/client/auth/oauth-login";
 import { revokeOAuthCredential } from "@metabase/client/auth/oauth-session";
-import { ConfigError, errorMessage, NetworkError, TimeoutError } from "@metabase/client/errors";
+import {
+  AbortError,
+  ConfigError,
+  errorMessage,
+  NetworkError,
+  TimeoutError,
+} from "@metabase/client/errors";
 import {
   OAUTH_MINIMUM_RELEASE,
   OAUTH_UNSUPPORTED_MESSAGE,
@@ -14,6 +20,7 @@ import { normalizeUrl } from "@metabase/client/url";
 
 import { DEFAULT_PROFILE } from "../../core/auth/default-profile";
 import {
+  type KeyringUnavailable,
   writeOAuthProfile,
   writeProbeFailure,
   writeProbeResult,
@@ -23,6 +30,7 @@ import {
 import { verifyAndProbe, type VerifyFailure, type VerifyWhich } from "../../core/auth/verify";
 import { chosenWorktree, explicitProfileName, readEnvCredentials } from "../../core/config";
 import { maskUserinfo } from "../../core/userinfo";
+import { ENV_API_KEY, ENV_DISABLE_KEYRING } from "../../core/env";
 import { ProbedUser } from "../../core/auth/profile-record";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
 import { OAUTH_CLIENT_NAME, USER_AGENT } from "../../core/user-agent";
@@ -37,7 +45,7 @@ import { readInput, STDIN_ARG } from "../../runtime/input";
 import type { CommonContext } from "../context";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
-import { persistWithWarning, type PersistCredential } from "./persist";
+import { confirmPlaintext, persistWithWarning, type PersistCredential } from "./persist";
 import { renderSkew, renderUserName, renderUserRole, renderVersionTag } from "./render";
 
 export const LoginResult = z.object({
@@ -116,7 +124,9 @@ export default defineMetabaseCommand({
       (write: PersistCredential): PersistCredential =>
       async () => {
         const location = await write();
-        await writeProfileWorktree(profileName, storedWorktree);
+        if (location.backend !== "unsaved") {
+          await writeProfileWorktree(profileName, storedWorktree);
+        }
         return location;
       };
 
@@ -136,7 +146,7 @@ export default defineMetabaseCommand({
         { kind: "apiKey", apiKey },
         args["skip-verify"],
         ctx,
-        persisting(() => writeProfile({ url, apiKey }, profileName)),
+        persisting(() => writeProfile({ url, apiKey }, profileName, consentToPlaintext)),
       );
       return;
     }
@@ -158,7 +168,9 @@ export default defineMetabaseCommand({
         { kind: "apiKey", apiKey: promptedKey },
         args["skip-verify"],
         ctx,
-        persisting(() => writeProfile({ url, apiKey: promptedKey }, profileName)),
+        persisting(() =>
+          writeProfile({ url, apiKey: promptedKey }, profileName, consentToPlaintext),
+        ),
       );
       return;
     }
@@ -179,7 +191,7 @@ export default defineMetabaseCommand({
       credential,
       args["skip-verify"],
       ctx,
-      persisting(() => writeOAuthProfile(url, credential, profileName)),
+      persisting(() => writeOAuthProfile(url, credential, profileName, consentToPlaintext)),
     );
   },
 });
@@ -262,7 +274,7 @@ async function completeLogin(
   // A URL's userinfo is a password, which the summary never shows.
   const shownUrl = maskUserinfo(url);
   if (skipVerify) {
-    await persistWithWarning(persist);
+    await persistLogin(persist, profileName, url, credential);
     renderSummary(
       {
         profile: profileName,
@@ -285,7 +297,7 @@ async function completeLogin(
     throw new ConfigError(formatVerifyFailureMessage(profileName, result));
   }
 
-  await persistWithWarning(persist);
+  await persistLogin(persist, profileName, url, credential);
   await writeProbeResult(profileName, { user: result.user, server: result.server });
 
   const who = renderUserName(result.user);
@@ -306,9 +318,9 @@ async function completeLogin(
   );
 }
 
-// The browser consent already minted live tokens; failing verify means they will never be saved,
-// so release the grant server-side rather than leaving it registered with no holder. Best-effort,
-// mirroring logout — the verify failure is what the user needs to see.
+// The browser consent already minted live tokens; a failed verify or a declined plaintext store
+// means they will never be saved, so release the grant server-side rather than leaving it
+// registered with no holder. Best-effort, mirroring logout — the failure is what the user needs to see.
 async function revokeUnsavedOAuthCredential(url: string, credential: Credential): Promise<void> {
   if (credential.kind !== "oauth") {
     return;
@@ -322,6 +334,29 @@ async function revokeUnsavedOAuthCredential(url: string, credential: Credential)
     }
   } catch (error) {
     warn(`could not revoke the unsaved tokens server-side: ${errorMessage(error)}`);
+  }
+}
+
+// Cancelling the question is a no, so the minted OAuth tokens are revoked either way.
+async function consentToPlaintext(unavailable: KeyringUnavailable): Promise<boolean> {
+  if (!process.stdin.isTTY) {
+    throw new ConfigError(
+      `the OS keychain is unavailable (${unavailable.reason}); the profile was not saved or updated. Set ${ENV_DISABLE_KEYRING}=1 to store the credential in plaintext at ${unavailable.path}, or skip login and pass the key through ${ENV_API_KEY}`,
+    );
+  }
+  return confirmPlaintext(unavailable);
+}
+
+async function persistLogin(
+  persist: PersistCredential,
+  profileName: string,
+  url: string,
+  credential: Credential,
+): Promise<void> {
+  const location = await persistWithWarning(persist);
+  if (location.backend === "unsaved") {
+    await revokeUnsavedOAuthCredential(url, credential);
+    throw new AbortError(`login cancelled; profile "${profileName}" was not saved or updated`);
   }
 }
 

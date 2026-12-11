@@ -14,6 +14,7 @@ import { STDIN_ARG } from "../runtime/input";
 import { USER_AGENT } from "./user-agent";
 import { DEFAULT_PROFILE } from "./auth/default-profile";
 import {
+  type PlaintextConsent,
   readProfileCredential,
   readProfileRecord,
   resolveRecordCredential,
@@ -52,6 +53,14 @@ interface UrlResolution {
 interface CredentialResolution {
   credential: Credential;
   source: "flag" | "env" | "stored";
+}
+
+const unsavedRefreshWarningByProfile = new Map<string, string>();
+
+export function consumeUnsavedRefreshWarnings(): string[] {
+  const messages = [...unsavedRefreshWarningByProfile.values()];
+  unsavedRefreshWarningByProfile.clear();
+  return messages;
 }
 
 export function resolveProfileName(profileFlag: string | undefined): string {
@@ -217,15 +226,22 @@ async function refreshAndPersist(
   return refreshed;
 }
 
-// Persist rotated tokens. writeOAuthProfile flags a pending warning when the keychain was
-// unavailable and the tokens had to land in the plaintext file — the command shell surfaces it so
-// a background refresh can't silently downgrade keyring-backed credentials to disk.
+// A refresh has nobody to ask, so only a profile already in the plaintext file keeps its rotated
+// tokens there.
+const keepFileBacked: PlaintextConsent = ({ fileBacked }) => Promise.resolve(fileBacked);
+
 async function persistRefreshed(
   profile: string,
   issuerUrl: string,
   refreshed: OAuthCredential,
 ): Promise<void> {
-  await writeOAuthProfile(issuerUrl, refreshed, profile);
+  const location = await writeOAuthProfile(issuerUrl, refreshed, profile, keepFileBacked);
+  if (location.backend === "unsaved") {
+    unsavedRefreshWarningByProfile.set(
+      profile,
+      `warning: OS keychain unavailable (${location.reason}); the refreshed login for profile "${profile}" could not be saved, so the next command may need \`mb auth login --profile ${profile}\``,
+    );
+  }
 }
 
 // Reactive refresher handed to the HTTP client: on a 401 it reloads the stored OAuth credential

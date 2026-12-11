@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { Credential, OAuthCredential } from "@metabase/client/auth/credential";
-import { isFileNotFoundError, ValidationError } from "@metabase/client/errors";
+import { errorMessage, isFileNotFoundError, ValidationError } from "@metabase/client/errors";
 import { parseJsonResult } from "@metabase/client/json";
 import type { ServerInfo } from "@metabase/client/version/probe";
 
@@ -65,7 +65,42 @@ export interface FileLocation {
   reason: KeyringFallbackReason;
 }
 
-export type CredentialLocation = KeyringLocation | FileLocation;
+interface UnsavedCredential {
+  backend: "unsaved";
+  reason: string;
+}
+
+export type CredentialLocation = KeyringLocation | FileLocation | UnsavedCredential;
+
+export interface KeyringUnavailable {
+  reason: string;
+  path: string;
+  fileBacked: boolean;
+}
+
+export type PlaintextConsent = (unavailable: KeyringUnavailable) => Promise<boolean>;
+
+const withoutConsent: PlaintextConsent = () => Promise.resolve(false);
+
+interface KeyringStored {
+  kind: "stored";
+}
+
+interface KeyringDisabled {
+  kind: "disabled";
+}
+
+interface KeyringFailed {
+  kind: "failed";
+  reason: string;
+}
+
+type KeyringWrite = KeyringStored | KeyringDisabled | KeyringFailed;
+
+interface PlaintextPolicy {
+  consent: PlaintextConsent;
+  fileBacked: boolean;
+}
 
 export interface Profile {
   url: string;
@@ -84,7 +119,6 @@ interface ProbeWriteInput {
 
 let legacyWarningPending = false;
 let keychainResidualPending = false;
-let keyringDowngradeNotice: string | null = null;
 
 export function profilesFilePath(): string {
   return join(configDir(), PROFILES_FILE);
@@ -109,34 +143,23 @@ export function consumeKeychainResidualWarning(): string | null {
   return KEYCHAIN_RESIDUAL_NOTICE;
 }
 
-// Surfaced after an automatic token refresh had to fall back to the plaintext file because the OS
-// keychain was unavailable, silently moving a previously keyring-backed credential onto disk. The
-// command shell consumes it so the downgrade can't go unnoticed. Cleared on read.
-export function consumeKeyringDowngradeWarning(): string | null {
-  const message = keyringDowngradeNotice;
-  keyringDowngradeNotice = null;
-  return message;
-}
-
 function keyringEnabled(): boolean {
   return readEnv(ENV_DISABLE_KEYRING) !== "1";
 }
 
 // @napi-rs/keyring surfaces every backend failure (no service, locked vault,
 // permission denied, ambiguous entry, programming-side `Invalid`) as a plain
-// Error with a human message and no machine-readable discriminator. We can't
-// tell a recoverable backend issue from a real bug, and the design choice is
-// graceful degradation to the file backend either way — so every throw routes
-// to the fallback, deliberately.
-function trySetKeyring(key: CredentialAccount, value: string): boolean {
+// Error with a human message and no machine-readable discriminator, so every
+// throw counts as an unavailable keychain.
+function trySetKeyring(key: CredentialAccount, value: string): KeyringWrite {
   if (!keyringEnabled()) {
-    return false;
+    return { kind: "disabled" };
   }
   try {
     new Entry(KEYRING_SERVICE, key).setPassword(value);
-    return true;
-  } catch {
-    return false;
+    return { kind: "stored" };
+  } catch (error) {
+    return { kind: "failed", reason: errorMessage(error) };
   }
 }
 
@@ -270,6 +293,15 @@ function sideIsKeyringBacked(record: ProfileRecord, side: "apiKey" | "oauth"): b
     : record.oauth === null && record.apiKey === null;
 }
 
+function sideIsFileBacked(record: ProfileRecord | null, side: "apiKey" | "oauth"): boolean {
+  if (record === null) {
+    return false;
+  }
+  return side === "oauth"
+    ? record.oauth !== null && record.oauth.accessToken !== null
+    : record.oauth === null && record.apiKey !== null;
+}
+
 // Flag a residual-secret warning only when a keyring delete failed for a side that was actually
 // keyring-backed. Inline secrets are dropped with the record, so a failed delete there is harmless —
 // warning on it would be a false positive on every login on a keyring-less host.
@@ -303,12 +335,31 @@ export function keyringFallbackWarning(location: FileLocation): string {
   return `warning: ${cause}; credentials stored as plaintext at ${location.path}`;
 }
 
-function persistSecret(key: CredentialAccount, value: string): CredentialLocation {
-  if (trySetKeyring(key, value)) {
+async function persistSecret(
+  key: CredentialAccount,
+  value: string,
+  policy: PlaintextPolicy,
+): Promise<CredentialLocation> {
+  const write = trySetKeyring(key, value);
+  if (write.kind === "stored") {
     return { backend: "keyring", service: KEYRING_SERVICE, account: key };
   }
-  // Falling back to the plaintext file (keyring unavailable): drop any stale keyring entry so a
-  // recovered vault can't later shadow the file copy with an out-of-date secret.
+  if (write.kind === "failed") {
+    const agreed = await policy.consent({
+      reason: write.reason,
+      path: profilesFilePath(),
+      fileBacked: policy.fileBacked,
+    });
+    if (!agreed) {
+      return { backend: "unsaved", reason: write.reason };
+    }
+  }
+  return fallBackToFile(key);
+}
+
+// Drop any stale keyring entry so a recovered vault can't later shadow the file copy with an
+// out-of-date secret.
+function fallBackToFile(key: CredentialAccount): FileLocation {
   removeKeyringEntry(key);
   return fileLocation(key);
 }
@@ -396,13 +447,21 @@ async function upsertRecord(
 export async function writeProfile(
   profile: Profile,
   name: string = DEFAULT_PROFILE,
+  consent: PlaintextConsent = withoutConsent,
 ): Promise<CredentialLocation> {
   return exclusively(async () => {
-    const location = persistSecret(account.profileApiKey(name), profile.apiKey);
-    const inlineApiKey = location.backend === "file" ? profile.apiKey : null;
-
+    const fileBacked = sideIsFileBacked(await readProfileRecord(name), "apiKey");
+    const location = await persistSecret(account.profileApiKey(name), profile.apiKey, {
+      consent,
+      fileBacked,
+    });
+    if (location.backend === "unsaved") {
+      return location;
+    }
+    // Read after the consent prompt, which can wait on a human while another process writes the file.
     const file = await readProfilesFile();
     const existing = findRecord(file, name);
+    const inlineApiKey = location.backend === "file" ? profile.apiKey : null;
     // Switching a profile to an API key clears any prior OAuth credential it held.
     flagResidualIfUnconfirmed(existing, "oauth", [
       removeKeyringEntry(account.profileOAuthAccess(name)),
@@ -429,13 +488,30 @@ export async function writeOAuthProfile(
   url: string,
   credential: OAuthCredential,
   name: string = DEFAULT_PROFILE,
+  consent: PlaintextConsent = withoutConsent,
 ): Promise<CredentialLocation> {
   return exclusively(async () => {
+    const fileBacked = sideIsFileBacked(await readProfileRecord(name), "oauth");
+    const policy = { consent, fileBacked };
     const accessKey = account.profileOAuthAccess(name);
     const refreshKey = account.profileOAuthRefresh(name);
-    const accessLocation = persistSecret(accessKey, credential.accessToken);
-    const refreshLocation = persistSecret(refreshKey, credential.refreshToken);
+    const accessLocation = await persistSecret(accessKey, credential.accessToken, policy);
+    if (accessLocation.backend === "unsaved") {
+      return accessLocation;
+    }
+    // Both tokens share one backend, so the file the access token landed in takes the refresh token
+    // without a second keychain attempt or a second question.
+    const refreshLocation =
+      accessLocation.backend === "file"
+        ? fallBackToFile(refreshKey)
+        : await persistSecret(refreshKey, credential.refreshToken, policy);
+    if (refreshLocation.backend === "unsaved") {
+      return refreshLocation;
+    }
     const onFile = accessLocation.backend === "file" || refreshLocation.backend === "file";
+    // Read after the consent prompt, which can wait on a human while another process writes the file.
+    const file = await readProfilesFile();
+    const existing = findRecord(file, name);
 
     const oauth: ProfileOAuth = {
       accessToken: onFile ? credential.accessToken : null,
@@ -443,13 +519,6 @@ export async function writeOAuthProfile(
       expiresAt: credential.expiresAt,
       clientId: credential.clientId,
     };
-    const file = await readProfilesFile();
-    const existing = findRecord(file, name);
-    // A credential that was keyring-backed but now lands on file (keychain hiccup during refresh) is
-    // a silent downgrade to plaintext — flag it so the command shell can warn.
-    if (onFile && existing !== null && sideIsKeyringBacked(existing, "oauth")) {
-      keyringDowngradeNotice = keyringFallbackWarning(fileLocation(accessKey));
-    }
     // Switching a profile to OAuth clears any prior API key it held.
     flagResidualIfUnconfirmed(existing, "apiKey", [
       removeKeyringEntry(account.profileApiKey(name)),
