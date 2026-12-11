@@ -30,7 +30,8 @@ export type RenderRule =
   | "blank-icon-button"
   | "bare-picker"
   | "blank-mark"
-  | "crowded-bubbles";
+  | "crowded-bubbles"
+  | "missing-picker";
 
 export interface ChartFacts {
   // The panel the chart sits in, to name it in a finding; null for a chart outside a panel.
@@ -208,6 +209,10 @@ export interface ViewFacts {
   pickers: PickerFacts[];
   marks: MarkFacts[];
   bubbles: BubbleFacts[];
+  // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.
+  periodNamed: string | null;
+  // Whether the head of the page holds a control that picks the period.
+  periodControl: boolean;
 }
 
 export interface RenderFinding {
@@ -258,6 +263,8 @@ const FIX: Record<RenderRule, string> = {
     "build the period picker of `layout-blocks.md`: a back and a next chevron icon button around the label, 32px tall in one hairline frame; a native `<select>` takes `appearance: none`, the frame's font and a chevron of its own",
   "blank-mark":
     "fill the 26px mark with `var(--app-mark)`, the accent or, for an ink accent, the second hue, and draw a 14px glyph from the data inside it in `var(--app-on-mark)` as inline SVG",
+  "missing-picker":
+    "add the period picker to the top bar's right (_A period picker_ in `layout-blocks.md`)",
   "crowded-bubbles":
     "drop the dot size, or keep the size only for 15 points or fewer, such as the top 10",
   "blank-icon-button":
@@ -595,6 +602,12 @@ function checkChrome(
     add(
       "crowded-bubbles",
       `${chartName(chart)} sizes ${chart.points} points by a column, so the bubbles cover each other.`,
+    );
+  }
+  if (monitor && facts.periodNamed !== null && !facts.periodControl) {
+    add(
+      "missing-picker",
+      `The figures are for ${quoted(facts.periodNamed)}, but the top bar holds no period picker.`,
     );
   }
   for (const mark of facts.marks) {

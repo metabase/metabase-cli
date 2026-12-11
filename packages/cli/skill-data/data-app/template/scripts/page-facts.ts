@@ -668,6 +668,37 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     ];
   });
 
+  // The head of the page: the header and the KPI row name the period, and the top bar or the
+  // header's first line holds its picker.
+  const NAMED_BAND = 480;
+  const CONTROL_BAND = 160;
+  const MONTH_YEAR = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}\b/;
+  const PERIOD_WORD = /month|period|week|quarter|year/i;
+  const named: string[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const holder = node.parentElement;
+    const match = MONTH_YEAR.exec(node.textContent ?? "");
+    if (holder === null || match === null || inMetabase(holder) || holder.closest("svg") !== null) {
+      continue;
+    }
+    if (holder.getBoundingClientRect().top + window.scrollY < NAMED_BAND && isShown(holder)) {
+      named.push(match[0]);
+    }
+  }
+  const periodControl = [
+    ...document.querySelectorAll("select, [role='listbox'], [role='combobox'], button"),
+  ].some((control) => {
+    const top = control.getBoundingClientRect().top + window.scrollY;
+    if (top >= CONTROL_BAND || inMetabase(control) || !isShown(control)) {
+      return false;
+    }
+    const label = [control.getAttribute("aria-label"), textOf(control)]
+      .filter((part) => part !== null)
+      .join(" ");
+    return !control.matches("button") || PERIOD_WORD.test(label);
+  });
+
   const PANEL_MIN = { width: 240, height: 160 };
   const CHROME = "header, nav, button, [role='banner']";
   const panels: PanelFacts[] = [...document.querySelectorAll("body *")]
@@ -795,5 +826,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     pickers,
     marks,
     bubbles,
+    periodNamed: named.length === 0 ? null : named[0],
+    periodControl,
   };
 }

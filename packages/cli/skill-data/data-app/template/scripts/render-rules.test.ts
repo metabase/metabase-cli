@@ -39,6 +39,8 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     pickers: [],
     marks: [],
     bubbles: [],
+    periodNamed: null,
+    periodControl: false,
     ...facts,
   };
 }
@@ -536,5 +538,20 @@ describe("checkRender", () => {
     expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
       'FAIL crowded-bubbles desktop "Franchises by revenue" sizes 40 points by a column, so the bubbles cover each other. Fix: drop the dot size, or keep the size only for 15 points or fewer, such as the top 10.',
     ]);
+  });
+
+  it("flags a monitor whose figures name a month with no period picker at its head", () => {
+    const page = view({ periodNamed: "Apr 2026" });
+    expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
+      'FAIL missing-picker desktop The figures are for "Apr 2026", but the top bar holds no period picker. Fix: add the period picker to the top bar\'s right (_A period picker_ in `layout-blocks.md`).',
+    ]);
+  });
+
+  it("passes a monitor with a picker, one naming no month, and a desk naming one", () => {
+    expect([
+      ...checkRender([view({ periodNamed: "Apr 2026", periodControl: true })], TOKENS, "monitor"),
+      ...checkRender([view({})], TOKENS, "monitor"),
+      ...checkRender([view({ periodNamed: "Apr 2026" })], TOKENS, "desk"),
+    ]).toEqual([]);
   });
 });

@@ -73,6 +73,8 @@ describe("collectFacts", () => {
       pickers: [],
       marks: [],
       bubbles: [],
+      periodNamed: null,
+      periodControl: false,
     });
   });
 });
