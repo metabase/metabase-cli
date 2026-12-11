@@ -513,9 +513,18 @@ describe("parseInvocation, for any input", () => {
             "--",
             "true",
           ]);
-          expect(invocation.kind === "run" ? invocation.options.bootTimeoutMs : null).toBe(
-            amount * ms,
-          );
+          expect(invocation).toEqual({
+            kind: "run",
+            options: {
+              jar: "metabase.jar",
+              sha256: SHA256.toLowerCase(),
+              content: null,
+              databases: [],
+              bootTimeoutMs: amount * ms,
+              command: "true",
+              commandArgs: [],
+            },
+          });
         }),
       );
       fc.assert(
