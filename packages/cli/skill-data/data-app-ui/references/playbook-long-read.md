@@ -19,7 +19,7 @@ A report read from top to bottom that builds one argument from the data: how the
 
 ## Reference layout
 
-Sketch two or three for this request in `BRIEF.md`, adapting these, then pick the one that fits the job best and run the mirror test on it. For example:
+Compositions to adapt, for example:
 
 - **Column and rail.** A 65-character column, the contents rail on the left at desktop width, each figure in the column after its paragraphs. Wins for four or more chapters.
 - **Figures in the margin.** The prose column with each figure beside its paragraph at desktop width, and inline on a phone. Wins when every chapter has a small chart the prose points at.
@@ -33,8 +33,6 @@ Sketch two or three for this request in `BRIEF.md`, adapting these, then pick th
 - **Column.** The story face at 18px/1.65. The title at `clamp(36px, 5vw, 56px)`/700, `line-height: 1.05`, `-0.015em`, balanced; the standfirst 16px under it at 21px/1.5 in `--ink-muted`, then 24px before the first chapter.
 - **Chapter.** `padding-top: 48px`, `scroll-margin-top: 72px`. A kicker "Chapter 2 · The hotels" at 12px/700, `0.1em`, uppercase, in the emphasis color (a CSS counter numbers it); the headline at `clamp(28px, 4vw, 40px)`/700, `line-height: 1.12`, 20px over the body; paragraphs 24px apart. A figure in the column takes a 2px rule in the ink above it, 16px over its value.
 - **Reading position.** The chapter being read is the last whose top has passed 30% of the viewport's height; the progress is `-top / (height - innerHeight)` of the read, clamped to 0 to 1 (1 when it fits). Update both on `window.addEventListener("scroll", update, { capture: true, passive: true })` and on `resize`: a scroll event doesn't bubble, and the window sees it while capturing whichever element scrolls. The reading time is the words outside `<figure>` over 230 a minute, at least 1: a chart's labels are text in the page, and counted they make a long read of charts hundreds of minutes long.
-
-Name in the System each part you build (a progress mark, the plate a figure sits on): the stories that read best draw their own, from one object of their subject.
 
 ## Aesthetic direction
 

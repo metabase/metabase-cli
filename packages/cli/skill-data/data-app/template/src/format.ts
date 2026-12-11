@@ -133,17 +133,6 @@ export function formatHour(hour: NumberValue): string {
   return `${clock} ${hour < HOURS_PER_HALF_DAY ? "am" : "pm"}`;
 }
 
-// "net_amount", "netAmount" and "NET_AMOUNT" are "Net amount"; "account_id" is "Account ID".
-export function humanize(columnName: string): string {
-  const sentence = columnName
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .split(/[\s_-]+/)
-    .filter((word) => word.length > 0)
-    .map((word) => (word.toLowerCase() === "id" ? "ID" : word.toLowerCase()))
-    .join(" ");
-  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
-}
-
 interface EntityFallback {
   // What the entity is, such as "Account", for a row whose name field is empty.
   noun: string;
@@ -173,24 +162,4 @@ export function summarySentence(clauses: (string | false | null | undefined)[]):
     .map((clause) => clause.charAt(0).toUpperCase() + clause.slice(1))
     .map((clause) => (/[.!?]$/.test(clause) ? clause : `${clause}.`));
   return sentences.length > 0 ? sentences.join(" ") : null;
-}
-
-// A hook's `error`: a refused or failed query is the response, `{ status, data }`, whose `data` is
-// the server's message or an object with a `message`; anything else is an `Error`.
-export function errorMessage(error: unknown): string {
-  if (typeof error === "object" && error !== null && "data" in error) {
-    const { data } = error;
-    if (typeof data === "string") {
-      return data;
-    }
-    if (
-      typeof data === "object" &&
-      data !== null &&
-      "message" in data &&
-      typeof data.message === "string"
-    ) {
-      return data.message;
-    }
-  }
-  return error instanceof Error ? error.message : String(error);
 }

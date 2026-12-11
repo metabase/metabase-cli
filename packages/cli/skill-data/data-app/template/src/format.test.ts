@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   displayName,
-  errorMessage,
   formatBucket,
   formatDay,
   formatHour,
@@ -12,7 +11,6 @@ import {
   formatSigned,
   formatSpan,
   formatWindow,
-  humanize,
   summarySentence,
 } from "./format";
 
@@ -69,24 +67,6 @@ it("writes an hour of the day on a 12-hour clock", () => {
     "11 pm",
     "–",
   ]);
-});
-
-it("humanizes column names", () => {
-  expect(["net_amount", "NET_AMOUNT", "netAmount", "store_id", "count"].map(humanize)).toEqual([
-    "Net amount",
-    "Net amount",
-    "Net amount",
-    "Store ID",
-    "Count",
-  ]);
-});
-
-it("reads a hook's error as the server's message", () => {
-  expect([
-    errorMessage({ status: 400, data: "Unknown column" }),
-    errorMessage({ status: 500, data: { message: "Query timed out" } }),
-    errorMessage(new Error("Network error")),
-  ]).toEqual(["Unknown column", "Query timed out", "Network error"]);
 });
 
 describe("formatSigned", () => {

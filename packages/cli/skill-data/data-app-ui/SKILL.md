@@ -13,19 +13,19 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Floor
 
-These bind every app and story, even when nothing else in this skill is read. Items 12 and 13 and _Visual design_ apply where `package.json` has `brief`, `roll` and `check:design`; an app without them keeps its own look and patterns and passes its own tests and typecheck. Move it onto the current template only when the user asks.
+These bind every app and story, even when nothing else in this skill is read. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief`, `roll` and `check:design` (`data-app`, _An existing project_).
 
 **Floor**, never waived:
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
-2. Every color and font goes through the look's tokens (`var(--app-*)`, `var(--font-*)`, `tokens`); no color literal outside `src/palette.ts`, `src/look.ts` and `src/tokens.ts`, and no font from another site.
-3. No card inside a card, no emoji or glyph as an icon, no `transition: all`.
+2. Every color and font goes through the look's tokens: `var(--app-*)`, `var(--font-*)` and `var(--story-*)` in CSS modules, `tokens` in code; no color literal outside `src/palette.ts`, `src/look.ts` and `src/tokens.ts`, and no font from another site.
+3. No card inside a card, no emoji or glyph as an icon (draw it as inline SVG), no `transition: all`.
 4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code), or are grouped under it; rows that repeat one another merge into one with a count. Every quantity carries its unit.
-5. Every region that loads data has its loading, empty, error and full states (`QueryPanel`).
+5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value (`QueryPanel`, whose `emptyTitle` says which kind of empty: "No orders this week").
 6. Widths from `fr`, `%`, `minmax(0, …)` and `max-width`: at 390px wide nothing overflows the page.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
 8. Every dashboard page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object. An internal app shows a record and runs an action instead; a story is exempt.
-9. A table of decisions (`layout-blocks.md`): at most 4 data columns at 1440px, 2 at 390px, checkbox and buttons aside; identity in one two-line cell; rows about 56px; 10 a page with a count and pager. A report's tables come after its charts.
+9. A table of decisions (`layout-blocks.md`): at most 4 data columns at 1440px, 2 at 390px, checkbox and buttons aside; identity in one two-line cell; rows about 56px. A list the app draws needs a pager past 25 rows (page it at 10 to 25 rows with its count, or `limit` the question), and a Metabase table on a page that reports shows at most 10 rows. A report's tables come after its charts.
 10. An action looks like a button: framed or filled, labelled with what happens. One filled button per region, the decision; the rest framed or ghost in neutral ink. Never a green or red label: state colors mark the record, not its buttons.
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 12. A playbook, a look composed in `src/look.ts` (or the one the request names), and a filled `BRIEF.md`, its System included, before any UI code.
@@ -56,7 +56,6 @@ These bind every app and story, even when nothing else in this skill is read. It
 
 - Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semanticType` in `src/metabase.schema.ts`, or the user, says so.
-- Every panel has a loading state, its error, and an empty state for no rows — never an empty slot or a stale value. Wrap each query's region in `QueryPanel` from `src/ui.tsx`, which renders all three; its `emptyTitle` says which kind of empty ("No orders this week", "No accounts match these filters").
 - Label with names joined in the query, not ids (`displayName` in `src/format.ts` falls back to "Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists (floor 9).
 
 ## Visual design
@@ -148,10 +147,10 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; Metabase otherwise colors a series by a hash of its column's name, a different hue on each chart.
 - `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it. Metabase's own read "Ordered At: Day" and "Sum of Net Revenue".
 - `dates: true` on a time axis shortens month and day names, so more ticks fit.
-- A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. Values whose names imply a hue take it: `series: { lime: "green", grape: "purple" }`. Every other value keeps the look's chart colors, statuses included: green, amber and red mark a chip or a dot, never a chart's series, and the legend names which value is which.
+- A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. Values whose names imply a hue take it, muted under the accent: `series: { lime: "green", grape: "purple" }`, hue names from `CATEGORY_SEEDS` (`src/palette.ts`). Every other value keeps the look's chart colors, statuses included: green, amber and red mark a chip or a dot, never a chart's series, and the legend names which value is which.
 - Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
 - A chart by hour of day breaks out by the `hour-of-day` extraction, never the `hour` bucket, and adds `"graph.x_axis.scale": "ordinal"` and `column_settings: { '["name","<column>"]': { time_style: "h A" } }`: one labelled bar per hour, "10 AM". An `hour` bucket draws a time axis that labels a bar or two with a full timestamp.
-- A money measure takes `currency: "USD"`.
+- A money measure takes `currency: "USD"`, the data's currency.
 - `dimensions` names the result columns it's drawn by (`["month", "status"]`): a released app doesn't guess them.
 
 **Other visualization settings.** Add other keys only for a change the user asked for, to undo a default Metabase gets wrong (`visual-design.md`, _Chart defaults_), or `scalar.field` on a KPI whose first column isn't the number. The installed types decide what's legal: `rg -n "<key>|declare type .*VisualizationSettings" node_modules/@metabase/embedding-sdk-react/dist/index.d.ts`, never from memory.
@@ -194,4 +193,4 @@ Needs Metabase 66 or later, with the SDK on `0.66` or later. `window.print()` an
 
 ## Before handoff
 
-`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Run `npm run check:design` and fix every FAIL. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).
+`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Run `npm run check:design` and fix every FAIL. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Then release the app (`data-app`, _Release_), which passes the tests and reads the diagnostics feed after the e2e run.

@@ -21,12 +21,9 @@ type TableColumnSettings = NonNullable<
 // series follows the look's accent.
 const ACCENT_SERIES = "accent0";
 
-// Each value's color by the hue its own name implies (`"green"` for lime), for a breakout's
-// `series_settings` or a pie's `"pie.colors"`:
-// `{ ...pieLook, "pie.colors": seriesColors({ cherry: "red", lime: "green" }) }`.
 // A state never fills a series: values that mean good, bad or waiting (approved, pending,
 // rejected) keep the look's own series, and their name in the legend says which is which.
-export function seriesColors(series: Readonly<Record<string, HueName>>): Record<string, string> {
+function seriesColors(series: Readonly<Record<string, HueName>>): Record<string, string> {
   return Object.fromEntries(
     Object.entries(series).map(([value, color]) => [value, tokens.hues[color]]),
   );

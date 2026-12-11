@@ -19,7 +19,7 @@ Full-height cards tapped, swiped or arrowed through one at a time, each one clai
 
 ## Reference layout
 
-Sketch two or three for this request in `BRIEF.md`, adapting these, then pick the one that fits the job best and run the mirror test on it. For example:
+Compositions to adapt, for example:
 
 - **One claim per card.** An opening total, then when, what, where and who, and a closing card that adds it up, each card on the next story ground. Wins for a recap people tap through.
 - **Number, then picture.** Pairs of cards: one with the big number, the next with the chart or the clock that explains it. Wins when 3 or 4 strong facts each have a shape (hours, months, hotels).
@@ -32,8 +32,6 @@ Sketch two or three for this request in `BRIEF.md`, adapting these, then pick th
 - **Card.** `padding: 24px 28px 32px`, a 28px radius, a column 20px apart, `container-type: inline-size`, filled with its ground. Along its top a tick per card, 4px tall, 6px apart, 2px radius, the ink at 28%, the ones read in full ink. The headline in the display face at `clamp(24px, 9cqi, 40px)`/800, `line-height: 1.05`, `-0.02em`, balanced; the figure fills the middle (`flex: 1`, centred), its label at `clamp(18px, 6cqi, 26px)`/700; a sentence under it at 17px/1.45 in `--ink-muted`.
 - **Pointer.** On the stage's pointer-up, unless it started on a button or a link: a swipe of 40px or more goes the way the card is pulled, and a tap goes back on the left third and on anywhere else.
 - **An hour clock**, what Metabase can't draw: 24 bars round a circle, midnight at the top, each from radius 34 out toward 92 by its share of the busiest hour, `stroke-width: 5` with round caps, over a track at 14%; bars at 55% and the busiest at 100%, in the ink; 0, 6, 12 and 18 at radius 108 in 11px `--ink-muted`; the busiest hour named in the middle at 26px/800. An hour with no row draws an empty bar.
-
-Name in the System each part you build (a progress mark, the plate a figure sits on): the stories that read best draw their own, from one object of their subject.
 
 ## Aesthetic direction
 

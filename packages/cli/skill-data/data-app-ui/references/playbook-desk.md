@@ -48,7 +48,7 @@ Phone      the list; choosing a row opens its record and decision, with a way ba
 
 ## Aesthetic direction
 
-An internal tool, quiet and exact: the neutral look (`visual-design.md`, section 2) on a white page, columns split by hairlines rather than shadows, the list a card of two-line rows, each with a marker in the category's chart color, the picked one on the tint inset from the card's edges, the record set like the paper it stands for (monospace figures between dashed rules for a receipt, the title in the display face), the decision pane a card on the page's surface like the other panes, its one filled primary button in the look's second hue at the foot. Color only on state: a rule not met, an amount over its threshold, the difference in a comparison, and the one highlight the look keeps. The desks that read best carry one domain object all the way through: the slip, the receipt, the ledger.
+An internal tool, quiet and exact: the neutral look (`visual-design.md`, section 2) on a white page, columns split by hairlines rather than shadows, the record set like the paper it stands for (monospace figures between dashed rules for a receipt, the title in the display face). Color only on state: a rule not met, an amount over its threshold, the difference in a comparison, and the one highlight the look keeps. The desks that read best carry one domain object all the way through: the slip, the receipt, the ledger.
 
 ## Signature
 
@@ -56,9 +56,4 @@ A list, the picked item's record as its document, and a decision that runs an ac
 
 - The first rows are the ones that matter most, and each says why it is in the queue and how long it has waited.
 - Every rule in the checklist comes from the request or the data's meaning, worked out from the record, never typed in.
-- The decision buttons read as buttons at a glance, framed or filled, and neither is green or red: Approve and Reject in colored text is the category's failure.
-- A table of rows holds three to five columns, the row's identity in one cell; no date or figure wraps onto a second line.
 - A decision runs an action and the item leaves the list or changes status; nothing changes only in local state.
-- After a decision, the status line (`role="status"`) says what was decided, in words ("Approved $412.50 of travel for the Lisbon office"), with an Undo that runs the action back; the next item is picked, and the decided ones stay one click away.
-- The list shows 10 rows a page with its count; rows that share a name say what tells them apart.
-- At 390px the list comes first, a row opens its record and decision full width, and nothing overflows the page.

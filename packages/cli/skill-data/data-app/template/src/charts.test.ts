@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  boxplotSettings,
-  chartSettings,
-  scatterSettings,
-  seriesColors,
-  tableColumns,
-} from "./charts";
+import { boxplotSettings, chartSettings, scatterSettings, tableColumns } from "./charts";
 import { tokens } from "./tokens";
 
 describe("chartSettings", () => {
@@ -146,15 +140,6 @@ describe("chartSettings for Metabase's wrong defaults", () => {
         currency_style: "symbol",
         decimals: 0,
       },
-    });
-  });
-});
-
-describe("seriesColors", () => {
-  it("colors a value by the hue its name implies", () => {
-    expect(seriesColors({ taro: "purple", matcha: "green" })).toEqual({
-      taro: tokens.hues.purple,
-      matcha: tokens.hues.green,
     });
   });
 });

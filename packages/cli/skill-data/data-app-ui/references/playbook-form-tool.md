@@ -38,7 +38,7 @@ Phone     the table as a list; choosing a row opens its record and the form
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Header | The title and one sentence from the data (`summarySentence`): the count and the headline.                                                                                                                                                         | Left out while loading.                                                        |
 | Stats  | Optional: 3 or 4 tiles about what the entries change, one with a small chart inside when the flow matters (`layout-blocks.md`).                                                                                                                   | A skeleton at its height.                                                      |
-| List   | List and detail (`layout-blocks.md`), or a compact table whose picked row sits on the tint: the name and its context in one cell, a toned score, the signal in words, the amount right-aligned. Three to five columns; no date or figure wraps.   | "Nothing to propose this week" as good news.                                   |
+| List   | List and detail (`layout-blocks.md`), or a compact table whose picked row sits on the tint: the name and its context in one cell, a toned score, the signal in words, the amount right-aligned. At most 4 data columns; no date or figure wraps.  | "Nothing to propose this week" as good news.                                   |
 | Record | The PRIMARY region with the form: the picked item's profile, its status chip, its meta line, the measure the entry changes as a small trend, and its reasons as lines each with a toned dot (`layout-blocks.md`, _The record as a document_).     | A skeleton while the picked row's detail loads.                                |
 | Form   | A `<form onSubmit>` under the record: sections of labelled fields when the entry has more than a few, choices from queries (`data-app-filters`), one filled button named for what it saves, and a caption naming the action (`data-app-actions`). | Choices loading; each field's error says how to fix it; pending, done, failed. |
 
@@ -48,13 +48,12 @@ Phone     the table as a list; choosing a row opens its record and the form
 
 ## Aesthetic direction
 
-An internal tool, focused and roomy: the neutral look (`visual-design.md`, section 2), white cards on a white page with the tint for the stat tiles, the list's well and the picked row. Labels above fields, the one filled primary button, in the look's second hue, full width at the foot of the form. Color only on scores and state, and the one highlight the look keeps.
+An internal tool, focused and roomy: the neutral look (`visual-design.md`, section 2), white cards on a white page with the tint for the stat tiles, the list's well and the picked row. Labels above fields, the one filled primary button full width at the foot of the form. Color only on scores and state, and the one highlight the look keeps.
 
 ## Signature
 
 A list, the picked item's record, and the form that saves an entry about it. `npm run check:design` fails a form-led tool without a `<form>`, without the System's `(record)` component on its page, or without an action it runs; charts are optional. Also check:
 
 - Choices come from queries, never a hard-coded list; every field has a label and an error that says how to fix it.
-- The button reads as a button at a glance and says what happens, and the caption names the action it runs and what it saves.
 - After a save: the result in words in a status line (`role="status"`), the form ready for the next entry, and the saved entry where the list or the log shows it.
 - At 390px the list comes first, a row opens its record and form full width, and nothing overflows the page.
