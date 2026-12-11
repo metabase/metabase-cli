@@ -26,7 +26,7 @@ import {
 } from "./content";
 import { type Environment, MB, mbEnv, TOKEN_VARIABLE, withoutToken } from "./handoff";
 import { jvmEnvironment, jvmProperties } from "./jvm-config";
-import { connectDatabases, importCommit, proveOwnership, setUp, waitHealthy } from "./metabase";
+import { connectDatabase, importCommit, proveOwnership, setUp, waitHealthy } from "./metabase";
 import { type Redactor, redactError, redactorFor } from "./redact";
 import { javaBinary, type Jvm, startJvm } from "./runtime/jvm";
 import { capture, findOnPath, isErrno, isExecutable } from "./runtime/process";
@@ -186,10 +186,12 @@ async function boot<T>(
     context.say(`Metabase is healthy at ${url}, and it is the one mb-env started`);
     const { admin, apiKey } = await explained(started, redact, context.signal, async () => {
       const done = await setUp(url, context.signal);
-      ensureRunning(started);
-      await connectDatabases(done.admin, checked.connections, context.signal);
-      for (const { input } of checked.connections) {
-        context.say(`connected ${input.name}`);
+      // Each database's first sync can take minutes, so the check runs before every database's
+      // credentials go out, not once before the first.
+      for (const connection of checked.connections) {
+        ensureRunning(started, connection.input.name);
+        await connectDatabase(done.admin, connection, context.signal);
+        context.say(`connected ${connection.input.name}`);
       }
       if (prepared !== null) {
         await importCommit(done.admin, prepared.commit, context.signal);
@@ -220,12 +222,12 @@ async function boot<T>(
 
 // A JVM that died after the port proof may have left its port to another listener, which must not
 // get a database's credentials.
-function ensureRunning(jvm: Jvm): void {
+function ensureRunning(jvm: Jvm, database: string): void {
   const exit = jvm.exit();
   if (exit !== null) {
     throw new StageError(
       "metabase",
-      `Metabase ${describeExit(exit)} before its databases were connected`,
+      `Metabase ${describeExit(exit)} before ${database} was connected`,
     );
   }
 }

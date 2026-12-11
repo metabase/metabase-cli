@@ -147,19 +147,17 @@ export async function setUp(url: string, signal: AbortSignal): Promise<SetUp> {
   });
 }
 
-// Each database, connected and synced, so content that names its tables finds them. The server
+// One database, connected and synced, so content that names its tables finds them. The server
 // tests a connection before it saves it.
-export async function connectDatabases(
+export async function connectDatabase(
   admin: MetabaseClient,
-  connections: readonly Connection[],
+  { input }: Connection,
   signal: AbortSignal,
 ): Promise<void> {
-  for (const { input } of connections) {
-    await inStage("setup", `could not connect ${input.name}`, signal, async () => {
-      const { id } = await admin.database.create(input);
-      await waitSynced(admin, id, input.name, signal);
-    });
-  }
+  await inStage("setup", `could not connect ${input.name}`, signal, async () => {
+    const { id } = await admin.database.create(input);
+    await waitSynced(admin, id, input.name, signal);
+  });
 }
 
 async function waitSynced(
