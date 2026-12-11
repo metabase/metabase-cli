@@ -27,6 +27,9 @@ export const Settings = z.strictObject({
 export type Settings = z.infer<typeof Settings>;
 
 const PROTO_KEY = "__proto__";
+const NOT_YAML = "the --config file is not YAML";
+const NOT_A_CONFIG = "the --config file is not an mb-env config";
+const UNKNOWN_KEY = `it has a key mb-env does not read; the keys are ${Object.keys(Settings.shape).join(", ")}`;
 
 // The settings that name a jar. A flag naming one replaces all of the file's, so `--jar` with
 // `--sha256` overrides a file's `metabase`.
@@ -60,15 +63,20 @@ async function readConfig(file: string): Promise<Settings> {
     text = await readFile(file, "utf8");
   } catch (error) {
     if (isFileNotFoundError(error)) {
-      throw new StageError("usage", `no config file at ${file}`, { cause: error });
+      throw new StageError("usage", "the --config file does not exist");
+    }
+    const code = error instanceof Error && "code" in error ? String(error.code) : null;
+    if (code !== null) {
+      throw new StageError("usage", `cannot read the --config file: ${code}`);
     }
     throw error;
   }
   return parseConfig(text, file);
 }
 
-// The settings `text`, the contents of `file`, holds. A refusal names fields and places, never the
-// file's text, which may hold a secret on the very line that broke.
+// The settings `text`, the contents of `file`, holds. A refusal names no path, key or value the
+// person wrote, any of which may be a secret typed in the wrong place: a mistyped `--config
+// postgres://...`, or a URL written as a key.
 export function parseConfig(text: string, file: string): Settings {
   const lineCounter = new LineCounter();
   let raw: unknown;
@@ -78,20 +86,17 @@ export function parseConfig(text: string, file: string): Settings {
     // stderr.
     raw = parse(text, { prettyErrors: false, lineCounter, logLevel: "error" });
   } catch (error) {
-    throw new StageError("usage", `${file} is not YAML: ${yamlFault(error, lineCounter)}`);
+    throw new StageError("usage", `${NOT_YAML}: ${yamlFault(error, lineCounter)}`);
   }
   // Zod's strict check passes a `__proto__` key over, and YAML reads it as a key like any other.
   if (typeof raw === "object" && raw !== null && Object.hasOwn(raw, PROTO_KEY)) {
-    throw new StageError(
-      "usage",
-      `${file} is not an mb-env config: ✖ Unrecognized key: "${PROTO_KEY}"`,
-    );
+    throw new StageError("usage", `${NOT_A_CONFIG}: ${UNKNOWN_KEY}`);
   }
   const parsed = Settings.safeParse(raw);
   if (!parsed.success) {
     throw new StageError(
       "usage",
-      `${file} is not an mb-env config: ${oneLine(z.prettifyError(parsed.error))}`,
+      `${NOT_A_CONFIG}: ${parsed.error.issues.map(issueText).join("; ")}`,
     );
   }
   const { jar } = parsed.data;
@@ -108,11 +113,19 @@ function yamlFault(error: unknown, lineCounter: LineCounter): string {
   return error instanceof Error ? error.name : "an error mb-env does not name";
 }
 
-// Zod's account of the issues, which names fields and never values, on the one line a usage error
-// takes.
-function oneLine(text: string): string {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .join(" ");
+// One issue in words of mb-env's own and the schema's. An unknown key is not named, since Zod's
+// message quotes it; every other issue is at a key the schema knows.
+function issueText(issue: z.core.$ZodIssue): string {
+  if (issue.code === "unrecognized_keys") {
+    return UNKNOWN_KEY;
+  }
+  return issue.path.length === 0 ? issue.message : `${issue.message} (at ${pathText(issue.path)})`;
+}
+
+function pathText(path: readonly PropertyKey[]): string {
+  return path
+    .map((part, index) =>
+      typeof part === "number" ? `[${String(part)}]` : `${index === 0 ? "" : "."}${String(part)}`,
+    )
+    .join("");
 }

@@ -10,14 +10,28 @@ export const MB = "mb";
 const SECRET_VARIABLES = [TOKEN_VARIABLE, STORE_URL_VARIABLE, OP_TOKEN_VARIABLE] as const;
 const SECRETS: ReadonlySet<string> = new Set(SECRET_VARIABLES);
 
+// What picks a Metabase, a credential, a profile or a worktree for `mb`, under its `MB_` name and
+// the deprecated `METABASE_` alias `mb` still reads. `childEnv` sets the run's own URL, key and
+// profile in their place.
+const SELECTION = [
+  "MB_URL",
+  "MB_API_KEY",
+  "MB_PROFILE",
+  "MB_WORKTREE_ID",
+  "METABASE_URL",
+  "METABASE_API_KEY",
+  "METABASE_PROFILE",
+  "METABASE_WORKTREE_ID",
+] as const;
+
 // `<command>` may be an agent, whose environment reaches its inference provider, so it gets none of
-// the secrets. `MB_WORKTREE_ID` is no secret, but `mb` applies it to any URL, and reads its
-// `METABASE_` alias as well.
+// the secrets, nor the caller's own selection: a `METABASE_API_KEY` for production is a secret too,
+// and `mb` applies a worktree id to any URL. A 1Password Connect token opens a vault as the service
+// account token does.
 const REMOVED: ReadonlySet<string> = new Set([
   ...SECRET_VARIABLES,
+  ...SELECTION,
   "OP_CONNECT_TOKEN",
-  "MB_WORKTREE_ID",
-  "METABASE_WORKTREE_ID",
 ]);
 // `op signin` exports one session token per account, `OP_SESSION_<account>`: with it, `op read`
 // opens the vault as the service account token does.

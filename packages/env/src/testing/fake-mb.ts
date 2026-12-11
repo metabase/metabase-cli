@@ -16,8 +16,11 @@ export interface FakeMbBehaviour {
   presentFromStatusCall: number | null;
   // What `auth login` says on stderr as it exits 1, or null for a login that succeeds.
   loginRefusal: string | null;
-  // How long `auth login` takes once it has read the key.
+  // How long `auth login` takes once it has read the key and saved the profile.
   loginDelayMs: number;
+  // The URL `auth status` reports for a profile a login saved, as if another process saved it again
+  // for another server; null reports the URL the login saved.
+  rewrittenUrl: string | null;
 }
 
 export const MbCall = z.object({
@@ -29,17 +32,21 @@ export const MbCall = z.object({
 });
 export type MbCall = z.infer<typeof MbCall>;
 
-// An `mb` in `bin` that records each call to `bin/mb.calls` and answers as `mb` 0.5 does.
+// An `mb` in `bin` that records each call to `bin/mb.calls` and answers as `mb` 0.5 does: a login
+// saves the profile's URL, `auth status` reports it, and a logout removes it.
 export async function fakeMb(bin: string, behaviour: FakeMbBehaviour): Promise<string> {
   const calls = join(bin, "mb.calls");
+  // The URL of the profile a login saved, until a logout removes it.
+  const saved = join(bin, "mb.saved");
   const script = join(bin, "mb.mjs");
   await writeFile(calls, "");
   await writeFile(
     script,
     `
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 const behaviour = ${JSON.stringify(behaviour)};
 const callsFile = ${JSON.stringify(calls)};
+const savedFile = ${JSON.stringify(saved)};
 const args = process.argv.slice(2);
 const [noun, verb] = args;
 const stdin = noun === "auth" && verb === "login" ? readFileSync(0, "utf8") : null;
@@ -51,14 +58,18 @@ appendFileSync(callsFile, JSON.stringify({ args, stdin, env, tokenPresent }) + "
 if (noun === "--version") {
   console.log(behaviour.version);
 } else if (verb === "status") {
-  const present = behaviour.presentFromStatusCall !== null && statusCall >= behaviour.presentFromStatusCall;
-  console.log(JSON.stringify({ profile: args[3], present, url: null }));
+  const savedUrl = existsSync(savedFile) ? readFileSync(savedFile, "utf8") : null;
+  const raced = behaviour.presentFromStatusCall !== null && statusCall >= behaviour.presentFromStatusCall;
+  const url = savedUrl === null ? null : (behaviour.rewrittenUrl ?? savedUrl);
+  console.log(JSON.stringify({ profile: args[3], present: raced || savedUrl !== null, url }));
 } else if (verb === "login" && behaviour.loginRefusal !== null) {
   console.error(behaviour.loginRefusal);
   process.exitCode = 1;
 } else if (verb === "login") {
+  writeFileSync(savedFile, args[args.indexOf("--url") + 1]);
   await new Promise((resolve) => setTimeout(resolve, behaviour.loginDelayMs));
 } else if (verb === "logout") {
+  rmSync(savedFile, { force: true });
   console.log(JSON.stringify({ profile: args[3], cleared: true, aborted: false }));
 }
 `,

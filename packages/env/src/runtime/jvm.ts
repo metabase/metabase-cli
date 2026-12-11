@@ -8,7 +8,7 @@ import type { Environment } from "../handoff";
 import { optionsFile, PORT_LOG_CONFIG } from "../jvm-config";
 import type { ChildExit } from "../stage";
 
-import { captureOutput, isErrno, ProcessFailure } from "./process";
+import { captureOutput, isErrno, ProcessFailure, signalGroup } from "./process";
 
 const BASH = "/bin/bash";
 // Bash reads ~/.bashrc when its stdin is a socket, as Node's pipe is, taking it for a remote shell;
@@ -61,9 +61,10 @@ export async function javaBinary(
   java: string,
   cwd: string,
   env: Environment,
+  signal: AbortSignal,
 ): Promise<string | null> {
   try {
-    const { stderr } = await captureOutput(java, SHOW_PROPERTIES, cwd, env);
+    const { stderr } = await captureOutput(java, SHOW_PROPERTIES, cwd, env, { signal });
     const home = JAVA_HOME_LINE.exec(stderr)?.[1];
     return home === undefined ? null : join(home.trim(), "bin", "java");
   } catch (error) {
@@ -152,15 +153,4 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
   }
 
   return { pid, exited, exit: () => ended, readLog: () => readFile(log, "utf8"), stop };
-}
-
-function signalGroup(pid: number, signal: NodeJS.Signals): void {
-  try {
-    process.kill(-pid, signal);
-  } catch (error) {
-    // EPERM: macOS answers so for a group whose processes exited but are not reaped yet.
-    if (!isErrno(error, "ESRCH") && !isErrno(error, "EPERM")) {
-      throw error;
-    }
-  }
 }

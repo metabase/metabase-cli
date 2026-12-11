@@ -52,7 +52,7 @@ describe("helpText for mb-env itself", () => {
 
 describe("helpText's --config block", () => {
   it("names every key a config may set, and shows one with boot-timeout and db's list, on each page", () => {
-    const topics = [null, "run", "up", "doctor"] as const;
+    const topics = [null, "run", "up", "fetch", "doctor"] as const;
     const example =
       "  metabase: 1.66.0.7-beta\n  content: git:HEAD\n  boot-timeout: 5m\n  db:\n    - Warehouse=env:WAREHOUSE_URL\n";
 
@@ -145,8 +145,8 @@ describe("helpText for each command", () => {
     expect(codes).toEqual([
       ["0", "1", "2", "3", "5", "6", "7", "10", "130"],
       ["0", "1", "2", "3", "5", "6", "7", "130"],
-      ["0", "2", "4", "130"],
-      ["0", "2", "3"],
+      ["0", "1", "2", "4", "130"],
+      ["0", "1", "2", "3", "130"],
     ]);
   });
 });

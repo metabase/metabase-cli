@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -105,7 +105,9 @@ describe("withConfig", () => {
     const error = await usageFailure(() => withConfig(file, {}));
 
     expect(error.stage).toBe("usage");
-    expect(error.message).toBe(`${file} is not an mb-env config: ✖ Unrecognized key: "password"`);
+    expect(error.message).toBe(
+      "the --config file is not an mb-env config: it has a key mb-env does not read; the keys are metabase, jar, sha256, content, boot-timeout, db",
+    );
   });
 
   it("reads a release YAML takes for a number as the text written", async () => {
@@ -127,8 +129,45 @@ describe("withConfig", () => {
     ]);
 
     expect(errors.map((error) => error.stage)).toEqual(["usage", "usage"]);
-    expect(errors[0]?.message).toBe(`${broken} is not YAML: BAD_INDENT at line 2, column 1`);
-    expect(errors[1]?.message).toBe(`no config file at ${absent}`);
+    expect(errors[0]?.message).toBe(
+      "the --config file is not YAML: BAD_INDENT at line 2, column 1",
+    );
+    expect(errors[1]?.message).toBe("the --config file does not exist");
+  });
+});
+
+describe("withConfig refusing what may be a secret typed in place", () => {
+  const canary = "postgres://admin:hunter2-config-canary@db.internal/prod";
+
+  it("refuses a --config path that names no file, without quoting the path", async () => {
+    const error = await usageFailure(() => withConfig(canary, {}));
+
+    expect([error.stage, error.message]).toEqual(["usage", "the --config file does not exist"]);
+  });
+
+  it("refuses a key it does not read, naming the keys it does and not the one it got", async () => {
+    const file = await configFile("url-key.yml", `"${canary}": x\nmetabase: 1.66.0.7-beta\n`);
+
+    const error = await usageFailure(() => withConfig(file, {}));
+
+    expect([error.stage, error.message, error.message.includes("hunter2")]).toEqual([
+      "usage",
+      "the --config file is not an mb-env config: it has a key mb-env does not read; the keys are metabase, jar, sha256, content, boot-timeout, db",
+      false,
+    ]);
+  });
+
+  it("refuses a --config path it cannot read, by the reason's code, without quoting the path", async () => {
+    const directory = join(scratch, canary.replaceAll("/", "_"));
+    await mkdir(directory);
+
+    const error = await usageFailure(() => withConfig(directory, {}));
+
+    expect([error.stage, error.message, error.message.includes("hunter2")]).toEqual([
+      "usage",
+      "cannot read the --config file: EISDIR",
+      false,
+    ]);
   });
 });
 
@@ -141,20 +180,22 @@ describe("parseConfig", () => {
     ].map((text) => refusal(text).message);
 
     expect(refusals).toEqual([
-      `${FILE} is not an mb-env config: ✖ db must be a list of "<name>=<reference>" strings (for example: db: ["Warehouse=env:WAREHOUSE_URL"]) → at db`,
-      `${FILE} is not an mb-env config: ✖ db must be a list of "<name>=<reference>" strings (for example: db: ["Warehouse=env:WAREHOUSE_URL"]) → at db[0]`,
+      'the --config file is not an mb-env config: db must be a list of "<name>=<reference>" strings (for example: db: ["Warehouse=env:WAREHOUSE_URL"]) (at db)',
+      'the --config file is not an mb-env config: db must be a list of "<name>=<reference>" strings (for example: db: ["Warehouse=env:WAREHOUSE_URL"]) (at db[0])',
     ]);
     expect(refusals.some((message) => message.includes(password))).toBe(false);
   });
 
   it("refuses a __proto__ field, which Zod's strict check passes over", () => {
     expect(refusal("__proto__:\n  metabase: 1.64.11\n").message).toBe(
-      `${FILE} is not an mb-env config: ✖ Unrecognized key: "__proto__"`,
+      "the --config file is not an mb-env config: it has a key mb-env does not read; the keys are metabase, jar, sha256, content, boot-timeout, db",
     );
   });
 
   it("names an alias without an anchor by its kind, since the parser's message quotes it", () => {
-    expect(refusal("content: *hunter2\n").message).toBe(`${FILE} is not YAML: ReferenceError`);
+    expect(refusal("content: *hunter2\n").message).toBe(
+      "the --config file is not YAML: ReferenceError",
+    );
   });
 
   it("refuses any field it does not know without repeating its value", () => {

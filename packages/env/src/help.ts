@@ -121,10 +121,11 @@ ${OUTPUT_OPTIONS}
 The cache is $XDG_CACHE_HOME/mb-env, else $HOME/Library/Caches/mb-env on macOS and $HOME/.cache/mb-env
 elsewhere.
 
+${CONFIG_EXAMPLE}
 --json events, on stderr: env.start, env.fetch.start, env.fetched, env.end; env.error before a
 failing exit.
 
-${exitCodes([0, 2, 4, 130])}`;
+${exitCodes([0, 1, 2, 4, 130])}`;
 
 const DOCTOR = `Usage: mb-env doctor [--metabase <release> | --jar <path> --sha256 <hex>] [--db <name>=<reference> ...]
                      [--config <file>] [--json]
@@ -144,7 +145,7 @@ ${OUTPUT_OPTIONS}
 ${CONFIG_EXAMPLE}
 --json writes NDJSON events to stderr: env.start, one env.doctor.check per check, env.end.
 
-${exitCodes([0, 2, 3])}`;
+${exitCodes([0, 1, 2, 3, 130])}`;
 
 const COMMANDS: Readonly<Record<Subcommand, string>> = {
   run: RUN,

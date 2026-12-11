@@ -60,6 +60,10 @@ export const SETS_UP: FakeRoutes = {
   },
 };
 export const PROPERTIES_ROUTE = "GET /api/session/properties";
+// No sync task running, nor any run before: what a Metabase answers before its first import.
+export const NO_SYNC_TASK: FakeRoutes = {
+  "GET /api/ee/remote-sync/current-task": { status: 204, body: null },
+};
 const RecordedRequest = z.object({ method: z.string(), path: z.string(), body: z.string() });
 
 function fakeMetabase(routes: FakeRoutes, requests: string): string {

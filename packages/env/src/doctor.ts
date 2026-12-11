@@ -1,5 +1,5 @@
 import type { Emit, EnvEventBody } from "./events";
-import { type Environment, TOKEN_VARIABLE, withoutSecrets } from "./handoff";
+import { type Environment, MB, TOKEN_VARIABLE, withoutSecrets } from "./handoff";
 import { checkJar, type JarChoice } from "./jar";
 import { findJava, javaMajor } from "./java";
 import { findOnPath, ProcessFailure } from "./runtime/process";
@@ -22,6 +22,7 @@ export interface DoctorContext {
   cwd: string;
   env: Environment;
   cache: string;
+  signal: AbortSignal;
   emit: Emit;
 }
 
@@ -29,30 +30,44 @@ type Finding = Omit<Extract<EnvEventBody, { type: "env.doctor.check" }>, "type">
 
 // Reports each check as it finishes, and answers 3 when one failed, so a CI step fails before it
 // boots anything.
-export async function doctor({ options, cwd, env, cache, emit }: DoctorContext): Promise<number> {
+// An interrupt stops it between checks, so it never ends as though every check had run.
+export async function doctor({
+  options,
+  cwd,
+  env,
+  cache,
+  signal,
+  emit,
+}: DoctorContext): Promise<number> {
   const { jar, usesOp } = options;
   const checks: Array<() => Promise<Finding>> = [
-    () => javaCheck(cwd, env),
+    () => javaCheck(cwd, env, signal),
     async () => tokenCheck(env),
-    ...(jar === null ? [] : [() => jarCheck(jar, cwd, cache)]),
+    ...(jar === null ? [] : [() => jarCheck(jar, cwd, cache, signal)]),
     () => mbCheck(env),
     ...(usesOp ? [() => opCheck(env)] : []),
   ];
   let failed = false;
   for (const check of checks) {
+    signal.throwIfAborted();
     const finding = await check();
     failed ||= finding.status === "fail";
     emit({ type: "env.doctor.check", ...finding });
   }
+  signal.throwIfAborted();
   return failed ? EXIT_CODES.check : EXIT_CODES.ok;
 }
 
 // java runs in the caller's environment, as a run resolves it, but without the license token.
-async function javaCheck(cwd: string, callerEnv: Environment): Promise<Finding> {
+async function javaCheck(
+  cwd: string,
+  callerEnv: Environment,
+  signal: AbortSignal,
+): Promise<Finding> {
   const env = withoutSecrets(callerEnv);
   let java: string;
   try {
-    java = await findJava(cwd, env);
+    java = await findJava(cwd, env, signal);
   } catch (error) {
     if (error instanceof StageError) {
       return { check: "java", status: "fail", detail: error.message };
@@ -60,7 +75,7 @@ async function javaCheck(cwd: string, callerEnv: Environment): Promise<Finding> 
     throw error;
   }
   try {
-    return javaFinding(java, await javaMajor(java, env));
+    return javaFinding(java, await javaMajor(java, env, signal));
   } catch (error) {
     if (error instanceof ProcessFailure) {
       return {
@@ -108,9 +123,14 @@ export function tokenCheck(env: Environment): Finding {
   return { check: "token", status: "ok", detail: `${TOKEN_VARIABLE} is set` };
 }
 
-async function jarCheck(choice: JarChoice, cwd: string, cache: string): Promise<Finding> {
+async function jarCheck(
+  choice: JarChoice,
+  cwd: string,
+  cache: string,
+  signal: AbortSignal,
+): Promise<Finding> {
   try {
-    const path = await checkJar(choice, cwd, cache);
+    const path = await checkJar(choice, cwd, cache, signal);
     return { check: "jar", status: "ok", detail: `${path} has the SHA-256 it must have` };
   } catch (error) {
     if (error instanceof StageError) {
@@ -121,7 +141,7 @@ async function jarCheck(choice: JarChoice, cwd: string, cache: string): Promise<
 }
 
 async function mbCheck(env: Environment): Promise<Finding> {
-  const mb = await findOnPath("mb", env["PATH"]);
+  const mb = await findOnPath(MB, env["PATH"]);
   if (mb === null) {
     return {
       check: "mb",

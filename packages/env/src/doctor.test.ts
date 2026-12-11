@@ -58,7 +58,14 @@ async function diagnose(options: DoctorOptions, env: Environment): Promise<Diagn
       }
     },
   });
-  const code = await doctor({ options, cwd: scratch, env, cache: join(scratch, "cache"), emit });
+  const code = await doctor({
+    options,
+    cwd: scratch,
+    env,
+    cache: join(scratch, "cache"),
+    signal: new AbortController().signal,
+    emit,
+  });
   return { code, checks };
 }
 
@@ -115,6 +122,39 @@ describe("doctor", () => {
         },
       ],
     });
+  });
+});
+
+describe("doctor interrupted", () => {
+  it("stops between checks, so it never ends as though every check ran", async () => {
+    const interrupt = new AbortController();
+    const checked: string[] = [];
+    const emit = createEmitter({
+      job: "doctor-test",
+      now: () => new Date(),
+      write: (event) => {
+        if (event.type === "env.doctor.check") {
+          checked.push(event.check);
+          interrupt.abort();
+        }
+      },
+    });
+    let thrown: unknown = null;
+
+    try {
+      await doctor({
+        options: { jar: null, usesOp: false },
+        cwd: scratch,
+        env: { JAVA_HOME: javaHome, PATH: bin, MB_PREMIUM_EMBEDDING_TOKEN: "license" },
+        cache: join(scratch, "cache"),
+        signal: interrupt.signal,
+        emit,
+      });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect([thrown instanceof Error && thrown.name, checked]).toEqual(["AbortError", ["java"]]);
   });
 });
 

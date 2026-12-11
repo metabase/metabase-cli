@@ -17,6 +17,7 @@ import {
   fakeMetabaseHome,
   HEALTHY,
   left,
+  NO_SYNC_TASK,
   NOT_SET_UP,
   PROPERTIES,
   PROPERTIES_ROUTE,
@@ -347,6 +348,7 @@ describe("run against a Metabase that answers", () => {
     const { error, lines } = await attempt({
       home: await fakeMetabaseHome(scratch, "reads-back-another-branch", {
         ...HEALTHY,
+        ...NO_SYNC_TASK,
         "GET /api/session/properties": {
           status: 200,
           body: {

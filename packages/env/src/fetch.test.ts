@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import { createEmitter, type EnvEvent } from "./events";
 import { fetchJar } from "./fetch";
-import { jarUrl, PINNED_JARS } from "./pins";
+import { cachedJar, jarUrl, PINNED_JARS } from "./pins";
 import { StageError } from "./stage";
 
 const RELEASE = "1.65.9";
@@ -112,6 +112,33 @@ describe("fetchJar", () => {
       `could not fetch ${JAR_URL}: the download answered 404 Not Found`,
     ]);
     expect({ types, left }).toEqual({ types: ["env.fetch.start"], left: [] });
+  });
+
+  it("stops on an interrupt while it checks a cached jar, saying nothing it found", async () => {
+    const cache = join(scratch, "cached");
+    await mkdir(join(cache, "jars"), { recursive: true });
+    await writeFile(cachedJar(cache, RELEASE), "a jar already in the cache");
+    const interrupt = new AbortController();
+    interrupt.abort();
+    const types: Array<EnvEvent["type"]> = [];
+    let thrown: unknown = null;
+
+    try {
+      await fetchJar({
+        release: RELEASE,
+        cache,
+        signal: interrupt.signal,
+        emit: createEmitter({
+          job: "fetch-test",
+          now: () => new Date(),
+          write: (event) => types.push(event.type),
+        }),
+      });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect([thrown instanceof Error && thrown.name, types]).toEqual(["AbortError", []]);
   });
 
   it("leaves no partial file when interrupted mid-download", async () => {

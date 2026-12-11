@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +10,9 @@ import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DEFAULT_BOOT_TIMEOUT_MS } from "./args";
-import { StageError } from "./stage";
+import type { Instance } from "./instance";
+import type { Jvm } from "./runtime/jvm";
+import { type ChildExit, StageError } from "./stage";
 import { emitLines } from "./testing/emit-lines";
 import { type FakeMbBehaviour, fakeMb, type MbCall, mbCalls } from "./testing/fake-mb";
 import {
@@ -21,7 +24,7 @@ import {
   SETS_UP,
   startedJvm,
 } from "./testing/fake-metabase";
-import { coalesced, isOlder, parseVersion, RELOAD, up, type Version } from "./up";
+import { coalesced, isOlder, parseVersion, RELOAD, serve, up, type Version } from "./up";
 
 const PROFILE = "wt-a";
 const EXISTS =
@@ -37,6 +40,7 @@ const CURRENT_MB: FakeMbBehaviour = {
   presentFromStatusCall: null,
   loginRefusal: null,
   loginDelayMs: 0,
+  rewrittenUrl: null,
 };
 // Long enough for the test to see the login start and interrupt it.
 const SLOW_LOGIN_MS = 2_000;
@@ -99,7 +103,7 @@ function call(args: string[], stdin: string | null = null): MbCall {
 }
 
 // `up` against the fake Metabase, with a fake `mb` first on PATH, doing `act` to it.
-async function serve(name: string, mb: FakeMbBehaviour, act: Act): Promise<Served> {
+async function runUp(name: string, mb: FakeMbBehaviour, act: Act): Promise<Served> {
   const bin = join(scratch, `${name}-bin`);
   await mkdir(bin);
   const calls = await fakeMb(bin, mb);
@@ -190,7 +194,7 @@ function urlFrom(lines: readonly string[]): string {
 
 describe("up before the boot", () => {
   it("refuses a profile that exists already as usage, naming its logout and booting nothing", async () => {
-    const served = await serve("exists", { ...CURRENT_MB, presentFromStatusCall: 1 }, "interrupt");
+    const served = await runUp("exists", { ...CURRENT_MB, presentFromStatusCall: 1 }, "interrupt");
 
     expect({ ...stageError(served.outcome), lines: served.lines, calls: served.calls }).toEqual({
       stage: "usage",
@@ -201,7 +205,7 @@ describe("up before the boot", () => {
   });
 
   it("refuses an mb whose login cannot read the key from stdin, booting nothing", async () => {
-    const served = await serve("old-mb", { ...CURRENT_MB, version: "0.3.1" }, "interrupt");
+    const served = await runUp("old-mb", { ...CURRENT_MB, version: "0.3.1" }, "interrupt");
 
     expect({ ...stageError(served.outcome), lines: served.lines, calls: served.calls }).toEqual({
       stage: "check",
@@ -214,7 +218,7 @@ describe("up before the boot", () => {
 
 describe("up against a Metabase that answers", () => {
   it("saves the profile with the key on stdin, serves until a signal, then stops Metabase and removes the profile", async () => {
-    const served = await serve("serves", CURRENT_MB, "interrupt");
+    const served = await runUp("serves", CURRENT_MB, "interrupt");
 
     const url = urlFrom(served.lines);
     expect({ outcome: served.outcome, calls: served.calls }).toEqual({
@@ -224,6 +228,7 @@ describe("up against a Metabase that answers", () => {
         call(STATUS_ARGS),
         call(STATUS_ARGS),
         call(["auth", "login", "--url", url, "-p", "wt-a", "--api-key", "-"], "mb_fake"),
+        call(STATUS_ARGS),
         call(LOGOUT_ARGS),
       ],
     });
@@ -235,7 +240,7 @@ describe("up against a Metabase that answers", () => {
   });
 
   it("says a reload has nothing to load without --content, and keeps serving", async () => {
-    const served = await serve("no-content", CURRENT_MB, "reload-then-interrupt");
+    const served = await runUp("no-content", CURRENT_MB, "reload-then-interrupt");
 
     expect({
       outcome: served.outcome,
@@ -250,7 +255,7 @@ describe("up against a Metabase that answers", () => {
   });
 
   it("fails the Metabase stage when the JVM dies while it serves, and still removes the profile", async () => {
-    const served = await serve("jvm-dies", CURRENT_MB, "kill-jvm");
+    const served = await runUp("jvm-dies", CURRENT_MB, "kill-jvm");
 
     expect({
       ...stageError(served.outcome),
@@ -263,8 +268,36 @@ describe("up against a Metabase that answers", () => {
     expect(await left(served.lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 
+  it("leaves the profile alone, with a warning, when it points at another server by the stop", async () => {
+    const elsewhere = "https://elsewhere.example.com";
+    const served = await runUp(
+      "rewritten",
+      { ...CURRENT_MB, rewrittenUrl: elsewhere },
+      "interrupt",
+    );
+
+    expect({
+      outcome: served.outcome,
+      lastCalls: served.calls.slice(-2),
+      lastLines: served.lines.slice(-2),
+    }).toEqual({
+      outcome: 0,
+      lastCalls: [
+        call(
+          ["auth", "login", "--url", urlFrom(served.lines), "-p", "wt-a", "--api-key", "-"],
+          "mb_fake",
+        ),
+        call(STATUS_ARGS),
+      ],
+      lastLines: [
+        `stopped Metabase and deleted ${startedJvm(served.lines).runFolder}`,
+        `warning: left the mb profile wt-a alone: it points at ${elsewhere}, not ${urlFrom(served.lines)}`,
+      ],
+    });
+  });
+
   it("fails the setup stage when mb auth login fails, and removes no profile it did not write", async () => {
-    const served = await serve(
+    const served = await runUp(
       "login-fails",
       { ...CURRENT_MB, loginRefusal: "verification failed (user): 401" },
       "interrupt",
@@ -273,6 +306,7 @@ describe("up against a Metabase that answers", () => {
     expect({ ...stageError(served.outcome), calls: served.calls }).toEqual({
       stage: "setup",
       message: "mb auth login -p wt-a failed: verification failed (user): 401",
+      // The status after the stop finds no profile, so nothing is logged out.
       calls: [
         call(["--version"]),
         call(STATUS_ARGS),
@@ -281,6 +315,7 @@ describe("up against a Metabase that answers", () => {
           ["auth", "login", "--url", urlOfHealthy(served.lines), "-p", "wt-a", "--api-key", "-"],
           "mb_fake",
         ),
+        call(STATUS_ARGS),
       ],
     });
     expect(await left(served.lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
@@ -289,7 +324,7 @@ describe("up against a Metabase that answers", () => {
 
 describe("up when its login is raced or interrupted", () => {
   it("refuses as usage a profile saved during its boot, logging nothing in or out", async () => {
-    const served = await serve("raced", { ...CURRENT_MB, presentFromStatusCall: 2 }, "interrupt");
+    const served = await runUp("raced", { ...CURRENT_MB, presentFromStatusCall: 2 }, "interrupt");
 
     expect({
       ...stageError(served.outcome),
@@ -307,7 +342,7 @@ describe("up when its login is raced or interrupted", () => {
   });
 
   it("ends as an interrupt that arrives during the login, never ready, and removes the profile the login wrote", async () => {
-    const served = await serve(
+    const served = await runUp(
       "interrupted-login",
       { ...CURRENT_MB, loginDelayMs: SLOW_LOGIN_MS },
       "interrupt-during-login",
@@ -331,6 +366,7 @@ describe("up when its login is raced or interrupted", () => {
           ["auth", "login", "--url", urlOfHealthy(served.lines), "-p", "wt-a", "--api-key", "-"],
           "mb_fake",
         ),
+        call(STATUS_ARGS),
         call(LOGOUT_ARGS),
       ],
       ready: false,
@@ -340,6 +376,72 @@ describe("up when its login is raced or interrupted", () => {
       ],
     });
     expect(await left(served.lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
+});
+
+// A JVM that runs until the test ends.
+const RUNNING_JVM: Jvm = {
+  pid: 0,
+  exited: new Promise<ChildExit>(() => undefined),
+  exit: () => null,
+  readLog: async () => "",
+  stop: async () => undefined,
+};
+
+describe("serve", () => {
+  it("runs no reload queued behind one in flight once the stop begins", async () => {
+    const interrupt = new AbortController();
+    const reloads = new EventTarget();
+    const lines: string[] = [];
+    let loads = 0;
+    const say = (line: string): void => {
+      lines.push(line);
+    };
+    // Holds the content load in flight until the stop aborts it.
+    const instance: Instance = {
+      url: "http://127.0.0.1:1",
+      apiKey: "mb_fake",
+      jvm: RUNNING_JVM,
+      emit: emitLines(say),
+      reloadContent: async (signal) => {
+        loads += 1;
+        if (!signal.aborted) {
+          await once(signal, "abort");
+        }
+        throw signal.reason;
+      },
+      logOutAtStop: () => undefined,
+    };
+    const served = serve(
+      {
+        options: {
+          jar: { kind: "file", path: jar, sha256: jarSha256 },
+          content: { kind: "file", path: "." },
+          databases: [],
+          bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
+          profile: PROFILE,
+        },
+        cwd: scratch,
+        env: {},
+        platform: process.platform,
+        cache: join(scratch, "cache"),
+        signal: interrupt.signal,
+        emit: emitLines(say),
+        pid: PID,
+        reloads,
+      },
+      instance,
+    );
+
+    reloads.dispatchEvent(new Event(RELOAD));
+    reloads.dispatchEvent(new Event(RELOAD));
+    interrupt.abort();
+
+    expect({
+      outcome: await served,
+      loads,
+      reloadLines: lines.filter((line) => line.startsWith("reload")),
+    }).toEqual({ outcome: 0, loads: 1, reloadLines: ["reloading the content"] });
   });
 });
 

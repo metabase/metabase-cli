@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_BOOT_TIMEOUT_MS,
   doctorOptions,
+  type Invocation,
   MS_PER_SECOND,
   parseInvocation,
   releaseToFetch,
@@ -19,14 +20,9 @@ const SHA256 = "C9EA1D2A8E00A95FCF44EEFE8A734B4B4BDACEB83EC2721EDDFB2ED235423684
 const JAR_FLAGS = ["--jar", "metabase.jar", "--sha256", SHA256];
 const JAR = { kind: "file", path: "metabase.jar", sha256: SHA256.toLowerCase() } as const;
 
-interface HelpInvoked {
-  kind: "help";
-  topic: "run" | "up" | "fetch" | "doctor" | null;
-}
+type HelpInvoked = Extract<Invocation, { kind: "help" }>;
 
-interface VersionInvoked {
-  kind: "version";
-}
+type VersionInvoked = Extract<Invocation, { kind: "version" }>;
 
 interface RunInvoked {
   kind: "run";

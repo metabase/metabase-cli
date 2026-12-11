@@ -31,16 +31,16 @@ function isUnreadable(error: unknown): boolean {
   );
 }
 
-async function sha256Of(path: string): Promise<string> {
+async function sha256Of(path: string, signal: AbortSignal): Promise<string> {
   const hash = createHash("sha256");
-  await pipeline(createReadStream(path), hash);
+  await pipeline(createReadStream(path), hash, { signal });
   return hash.digest("hex");
 }
 
 // A file's SHA-256, or null when there is no file at `path` to read.
-export async function fileSha256(path: string): Promise<string | null> {
+export async function fileSha256(path: string, signal: AbortSignal): Promise<string | null> {
   try {
-    return await sha256Of(path);
+    return await sha256Of(path, signal);
   } catch (error) {
     if (isUnreadable(error)) {
       return null;
@@ -50,12 +50,17 @@ export async function fileSha256(path: string): Promise<string | null> {
 }
 
 // The path of the jar `choice` names, once its SHA-256 is the one it must have.
-export async function checkJar(choice: JarChoice, cwd: string, cache: string): Promise<string> {
+export async function checkJar(
+  choice: JarChoice,
+  cwd: string,
+  cache: string,
+  signal: AbortSignal,
+): Promise<string> {
   if (choice.kind === "file") {
     const path = resolve(cwd, choice.path);
     let actual: string;
     try {
-      actual = await sha256Of(path);
+      actual = await sha256Of(path, signal);
     } catch (error) {
       if (isUnreadable(error)) {
         throw new StageError("check", `cannot read a jar at ${path}: ${errorMessage(error)}`, {
@@ -71,7 +76,7 @@ export async function checkJar(choice: JarChoice, cwd: string, cache: string): P
   }
   const path = cachedJar(cache, choice.release);
   const pinned = PINNED_JARS[choice.release];
-  const actual = await fileSha256(path);
+  const actual = await fileSha256(path, signal);
   const fetchCommand = `mb-env fetch --metabase ${choice.release}`;
   if (actual === null) {
     throw new StageError(

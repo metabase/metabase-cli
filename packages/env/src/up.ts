@@ -1,11 +1,16 @@
 import { once } from "node:events";
 
 import { errorMessage, parseJson } from "@metabase/client";
-import { z } from "zod";
 
 import type { UpOptions } from "./args";
 import { MB, mbEnv } from "./handoff";
-import { checkInstance, type Instance, type InstanceContext, withInstance } from "./instance";
+import {
+  checkInstance,
+  type Instance,
+  type InstanceContext,
+  ProfileStatus,
+  withInstance,
+} from "./instance";
 import { capture, captureFed, findOnPath } from "./runtime/process";
 import { describeExit, EXIT_CODES, inStage, StageError } from "./stage";
 
@@ -15,8 +20,6 @@ const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:[-+]|$)/;
 // The first `mb` whose `auth login --api-key -` reads the key from stdin; an older one takes "-"
 // for the key itself.
 const MIN_MB_VERSION: Version = [0, 5, 2];
-// The one field of `mb auth status --json` mb-env reads.
-const ProfilePresence = z.object({ present: z.boolean() });
 
 export type Version = readonly [number, number, number];
 
@@ -47,19 +50,25 @@ export async function up(context: UpContext): Promise<number> {
   await refuseExistingProfile(mb, context);
   const checked = await checkInstance(context);
   return withInstance(context, checked, async (instance) => {
+    // An interrupt during the boot writes no profile at all.
+    signal.throwIfAborted();
     // Again, just before the login: another `up` naming the profile may have saved it during the
     // boot, and the login would overwrite it without asking.
     await refuseExistingProfile(mb, context);
+    signal.throwIfAborted();
+    // Before the login, which an interrupt may cut short after it wrote the profile. The logout
+    // removes the profile only if it points at this Metabase, so one saved for another is kept.
+    instance.logOutAtStop(options.profile);
     await inStage("setup", `mb auth login -p ${options.profile} failed`, signal, async () => {
       await captureFed(
         mb,
         ["auth", "login", "--url", instance.url, "-p", options.profile, "--api-key", "-"],
         context.cwd,
         mbEnv(env),
+        { signal },
         instance.apiKey,
       );
     });
-    instance.logOutAtStop(options.profile);
     // An interrupt during the login stops a Metabase that never got ready.
     signal.throwIfAborted();
     return serve(context, instance);
@@ -108,14 +117,14 @@ export function coalesced(work: () => Promise<void>): Coalesced {
 
 // `up` reaches `mb` only through its CLI, so the `mb` on PATH must take the key on stdin. Every `mb`
 // call runs in the caller's directory, as the person would run it, never a shared one.
-async function findMb({ cwd, env }: UpContext): Promise<string> {
+async function findMb({ cwd, env, signal }: UpContext): Promise<string> {
   const mb = await findOnPath(MB, env["PATH"]);
   if (mb === null) {
     throw new StageError("check", `no ${MB} on PATH: up saves its profile through mb auth login`);
   }
   let said: string;
   try {
-    said = await capture(mb, ["--version"], cwd, mbEnv(env));
+    said = await capture(mb, ["--version"], cwd, mbEnv(env), { signal });
   } catch (error) {
     throw new StageError("check", `${mb} --version failed: ${errorMessage(error)}`);
   }
@@ -141,8 +150,10 @@ async function refuseExistingProfile(
     signal,
     async () =>
       parseJson(
-        await capture(mb, ["auth", "status", "-p", profile, "--json"], cwd, mbEnv(env)),
-        ProfilePresence,
+        await capture(mb, ["auth", "status", "-p", profile, "--json"], cwd, mbEnv(env), {
+          signal,
+        }),
+        ProfileStatus,
       ),
   );
   if (present) {
@@ -155,7 +166,7 @@ async function refuseExistingProfile(
 
 // Until a signal or the JVM's exit, loading the content again on each reload request, one load at a
 // time. A load in flight when it ends is abandoned with Metabase.
-async function serve(context: UpContext, instance: Instance): Promise<number> {
+export async function serve(context: UpContext, instance: Instance): Promise<number> {
   const stopping = new AbortController();
   const reloads = coalesced(() => reloadOnce(instance, stopping.signal));
   context.reloads.addEventListener(RELOAD, reloads.request);
@@ -189,6 +200,10 @@ async function aborted(signal: AbortSignal): Promise<null> {
 // A failed load keeps `up` serving what it last loaded, so the person can fix the content and ask
 // again.
 async function reloadOnce(instance: Instance, signal: AbortSignal): Promise<void> {
+  // A reload queued behind one in flight when the stop began: the content is going anyway.
+  if (signal.aborted) {
+    return;
+  }
   if (instance.reloadContent === null) {
     instance.emit({ type: "env.reload.none" });
     return;

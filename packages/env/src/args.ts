@@ -217,17 +217,23 @@ export function parseInvocation(argv: readonly string[]): Invocation {
   return { kind: "run", ...requested, command, commandArgs };
 }
 
-// `mb-env help [<command>]`.
-// `help --help`, `help -h` and `help help` ask for mb-env's own help, which lists `help`.
 function helpOf(args: readonly string[]): HelpInvocation {
   const [topic, ...rest] = args;
-  if (topic === undefined || (rest.length === 0 && (topic === HELP || HELP_FLAGS.has(topic)))) {
+  if (topic === undefined) {
+    return { kind: "help", topic: null };
+  }
+  if (rest.length === 0 && asksForOwnHelp(topic)) {
     return { kind: "help", topic: null };
   }
   if (!isSubcommand(topic) || rest.length > 0) {
     throw usageError(`help takes one command: ${Object.keys(SETTING_FLAGS).join(", ")}`);
   }
   return { kind: "help", topic };
+}
+
+// `help --help`, `help -h` and `help help`: mb-env's own help is the page that lists `help`.
+function asksForOwnHelp(topic: string): boolean {
+  return topic === HELP || HELP_FLAGS.has(topic);
 }
 
 // The run the settings describe, flags and config file together.

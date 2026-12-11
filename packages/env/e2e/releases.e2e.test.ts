@@ -318,6 +318,9 @@ describe("mb-env up --config --json on the lane's release", () => {
         (text) => text.includes(READY_EVENT) || up.exitCode !== null,
         { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
       );
+      if (!stderr.includes(READY_EVENT)) {
+        throw new Error(`mb-env up ended before it was ready:\n${stderr}`);
+      }
       const listed = await execa(
         "node",
         [MB_CLI, "-p", UP_PROFILE, "dashboard", "list", "--json"],

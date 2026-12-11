@@ -37,16 +37,29 @@ const RELOAD_SIGNAL = "SIGUSR1";
 const reloads = new EventTarget();
 process.on(RELOAD_SIGNAL, () => reloads.dispatchEvent(new Event(RELOAD)));
 
+// A reader that closes stderr early, as `| head` does, ends mb-env's output but not mb-env: an
+// EPIPE left unhandled would crash it before its stop and logout ran.
+let stderrOpen = true;
+process.stderr.on("error", () => {
+  stderrOpen = false;
+});
+
 // mb-env's own output goes to stderr, text or JSON, so `<command>` keeps stdout.
+function writeStderr(line: string): void {
+  if (stderrOpen) {
+    process.stderr.write(line);
+  }
+}
+
 function writeText(event: EnvEvent): void {
   const text = eventText(event);
   if (text !== null) {
-    process.stderr.write(`mb-env: ${text}\n`);
+    writeStderr(`mb-env: ${text}\n`);
   }
 }
 
 function writeJson(event: EnvEvent): void {
-  process.stderr.write(`${JSON.stringify(event)}\n`);
+  writeStderr(`${JSON.stringify(event)}\n`);
 }
 
 // A usage error is one line, and the next names the help that explains it.

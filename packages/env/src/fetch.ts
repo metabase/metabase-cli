@@ -30,7 +30,9 @@ export async function fetchJar({ release, cache, signal, emit }: FetchContext): 
   const pinned = PINNED_JARS[release];
   const url = jarUrl(release);
   await inStage("fetch", `could not fetch ${url}`, signal, async () => {
-    if ((await fileSha256(path)) === pinned) {
+    if ((await fileSha256(path, signal)) === pinned) {
+      // An interrupt during the check stops the fetch, which then says nothing it found.
+      signal.throwIfAborted();
       emit({ type: "env.fetched", release, path, sha256: pinned, downloaded: false });
       return;
     }
