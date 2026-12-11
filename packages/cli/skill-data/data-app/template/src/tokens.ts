@@ -23,6 +23,9 @@ export const NON_TEXT_CONTRAST = 3;
 // A little over each floor, so a rounding step in a mix never lands a color under it.
 const TEXT_TARGET = 4.6;
 const NON_TEXT_TARGET = 3.1;
+// How far a filled control's OKLCH lightness moves, a step at a time, for its label to read.
+const LABEL_FILL_STEP = 0.01;
+const LABEL_FILL_DRIFT_MAX = 0.15;
 const MIX_STEP = 0.01;
 // The chart series, all from the look's two hues: the accent, the second, then shades of each
 // (a step of OKLCH lightness away from the page) and neighbours of the accent's hue, so a chart
@@ -190,6 +193,47 @@ export function contrast(foreground: string, background: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
+// APCA's floor for any text, Lc 45. WCAG 2's ratio passes dark text on a mid-tone fill (black on a
+// mid purple at 4.6:1) that reads as mud; APCA's lightness contrast, Lc 33 there, does not.
+export const APCA_TEXT_MIN = 45;
+// SAPC-APCA 0.0.98G's constants: the screen luminance, the soft clamp near black, the exponents
+// for each polarity, the scale and the offset.
+const APCA = {
+  gamma: 2.4,
+  coefficients: [0.2126729, 0.7151522, 0.072175],
+  blackThreshold: 0.022,
+  blackClamp: Math.SQRT2,
+  deltaMin: 0.0005,
+  normalBackground: 0.56,
+  normalText: 0.57,
+  reverseBackground: 0.65,
+  reverseText: 0.62,
+  scale: 1.14,
+  offset: 0.027,
+  clip: 0.1,
+} as const;
+
+function apcaLuminance(hex: string): number {
+  const [red, green, blue] = parseHex(hex).map((channel) => (channel / 255) ** APCA.gamma);
+  const [kRed, kGreen, kBlue] = APCA.coefficients;
+  const y = kRed * red + kGreen * green + kBlue * blue;
+  return y < APCA.blackThreshold ? y + (APCA.blackThreshold - y) ** APCA.blackClamp : y;
+}
+
+// APCA's lightness contrast of text on a background, as an unsigned Lc from 0 to about 106.
+export function apcaContrast(text: string, background: string): number {
+  const textY = apcaLuminance(text);
+  const backgroundY = apcaLuminance(background);
+  if (Math.abs(backgroundY - textY) < APCA.deltaMin) {
+    return 0;
+  }
+  const raw =
+    backgroundY > textY
+      ? (backgroundY ** APCA.normalBackground - textY ** APCA.normalText) * APCA.scale
+      : (textY ** APCA.reverseText - backgroundY ** APCA.reverseBackground) * APCA.scale;
+  return raw < APCA.clip ? 0 : (raw - APCA.offset) * 100;
+}
+
 // CIE L*, 0 to 100: how far apart two grounds read.
 export function lightness(hex: string): number {
   const y = luminance(hex);
@@ -287,16 +331,48 @@ function reach(from: string, to: string, grounds: string[], ratio: number): stri
   return to;
 }
 
-// The first candidate that reads on `ground`, so the look's own ink wins over pure white; the most
-// readable one when none does.
+// Whether text in `color` reads on `ground` by both floors `check:render` holds it to: WCAG 2's
+// ratio and APCA's lightness contrast.
+function reads(color: string, ground: string): boolean {
+  return contrast(color, ground) >= TEXT_TARGET && apcaContrast(color, ground) >= APCA_TEXT_MIN;
+}
+
+// The first candidate that reads on `ground` by both floors, so the look's own ink wins over pure
+// white. When none does, WCAG 2's ratio holds: the one with the most lightness contrast among
+// those that clear it, else the one with the highest ratio.
 function readableOn(ground: string, candidates: string[]): string {
-  const first = candidates.find((candidate) => contrast(candidate, ground) >= TEXT_TARGET);
+  const first = candidates.find((candidate) => reads(candidate, ground));
   if (first) {
     return first;
+  }
+  const clearing = candidates.filter((candidate) => contrast(candidate, ground) >= TEXT_TARGET);
+  if (clearing.length > 0) {
+    return clearing.reduce((best, candidate) =>
+      apcaContrast(candidate, ground) > apcaContrast(best, ground) ? candidate : best,
+    );
   }
   return candidates.reduce((best, candidate) =>
     contrast(candidate, ground) > contrast(best, ground) ? candidate : best,
   );
+}
+
+// A filled control's fill, moved in OKLCH lightness at its own hue and chroma until one of its
+// label candidates reads on it: deeper on a light look, so a mid orange takes a white label
+// rather than black mud, lighter on a dark one. It stays put where a candidate already reads, and
+// past a drift that would cost the hue its identity.
+function labelledFill(fill: string, candidates: string[], light: boolean): string {
+  if (candidates.some((candidate) => reads(candidate, fill))) {
+    return fill;
+  }
+  const start = toOklch(fill);
+  const direction = light ? -1 : 1;
+  for (let drift = LABEL_FILL_STEP; drift <= LABEL_FILL_DRIFT_MAX; drift += LABEL_FILL_STEP) {
+    const moved = fromOklch({ ...start, l: start.l + direction * drift });
+    if (candidates.some((candidate) => reads(candidate, moved))) {
+      return moved;
+    }
+  }
+  return fill;
 }
 
 interface SeriesSeeds {
@@ -394,9 +470,14 @@ export function deriveTokens(seeds: LookSeeds) {
   );
   const accentSubtle = accentTint({ accent, second: seeds.second, surface, light });
   const accentInk = reach(accent, contrastEnd, [...grounds, accentSubtle], TEXT_TARGET);
-  const onAccent = readableOn(accent, [WHITE, surface, ink, BLACK]);
-  const primary = primaryFill({ accent, second: seeds.second }, contrastEnd, grounds);
-  const onPrimary = readableOn(primary, [WHITE, surface, ink, BLACK]);
+  const labels = [WHITE, surface, ink, BLACK];
+  const onAccent = readableOn(accent, labels);
+  const primary = labelledFill(
+    primaryFill({ accent, second: seeds.second }, contrastEnd, grounds),
+    labels,
+    light,
+  );
+  const onPrimary = readableOn(primary, labels);
   // A primary button's hover lifts toward its card while its label still reads, and otherwise
   // deepens toward the contrast end.
   const lifted = mix(primary, surface, PRIMARY_HOVER);

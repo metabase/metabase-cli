@@ -5,9 +5,11 @@ import { STOCK_SWATCHES } from "./test/stock-swatches";
 import { BANDS, GROUNDS, SHELLS, TYPES, modeOf } from "./palette";
 import type { Band, GroundTone, LookSeeds } from "./palette";
 import {
+  APCA_TEXT_MIN,
   GROUND_CHROMA,
   NON_TEXT_CONTRAST,
   TEXT_CONTRAST,
+  apcaContrast,
   contrast,
   deriveTokens,
   fromOklch,
@@ -416,6 +418,18 @@ describe("tokens.ts, for any composed look", () => {
       .filter((tokens) => toOklch(tokens.primary).l < INK_ACCENT_MAX_L)
       .map((tokens) => tokens.look);
     expect(heavy).toEqual([]);
+  });
+
+  it("labels every primary button by both of check:render's floors, WCAG 2's ratio and APCA's", () => {
+    const muddy = [...PROBES, ...NEUTRAL_PROBES]
+      .map((seeds) => deriveTokens(seeds))
+      .filter(
+        (tokens) =>
+          contrast(tokens.onPrimary, tokens.primary) < TEXT_CONTRAST ||
+          apcaContrast(tokens.onPrimary, tokens.primary) < APCA_TEXT_MIN,
+      )
+      .map((tokens) => `${tokens.look}: ${tokens.onPrimary} on ${tokens.primary}`);
+    expect(muddy).toEqual([]);
   });
 
   it("draws an ink accent's mark on a quiet bar in a hue, never a near-black square", () => {

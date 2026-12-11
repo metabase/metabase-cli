@@ -1,4 +1,4 @@
-import { contrast, toOklch } from "../src/tokens";
+import { APCA_TEXT_MIN, apcaContrast, contrast, toOklch } from "../src/tokens";
 import { INTERNAL_PLAYBOOKS } from "./brief";
 import type { PlaybookName } from "./brief";
 
@@ -604,56 +604,6 @@ function checkSurfaces(
 // WCAG 2's floors: 4.5:1 for text, 3:1 for large text.
 const TEXT_CONTRAST_MIN = 4.5;
 const LARGE_TEXT_CONTRAST_MIN = 3;
-// APCA's floor for any text, Lc 45. WCAG 2's ratio passes dark text on a mid-tone fill, black on a
-// mid purple at 4.6:1, that reads as mud; APCA's lightness contrast, at Lc 33 there, does not.
-const APCA_LC_MIN = 45;
-// SAPC-APCA 0.0.98G's constants: the screen luminance, the soft clamp near black, the exponents
-// for each polarity, the scale and the offset.
-const APCA = {
-  gamma: 2.4,
-  coefficients: [0.2126729, 0.7151522, 0.072175],
-  blackThreshold: 0.022,
-  blackClamp: Math.SQRT2,
-  deltaMin: 0.0005,
-  normalBackground: 0.56,
-  normalText: 0.57,
-  reverseBackground: 0.65,
-  reverseText: 0.62,
-  scale: 1.14,
-  offset: 0.027,
-  clip: 0.1,
-} as const;
-
-function apcaLuminance(color: string): number | null {
-  const rgb = parseHex(color);
-  if (rgb === null) {
-    return null;
-  }
-  const [red, green, blue] = APCA.coefficients;
-  const y =
-    red * (rgb.r / 255) ** APCA.gamma +
-    green * (rgb.g / 255) ** APCA.gamma +
-    blue * (rgb.b / 255) ** APCA.gamma;
-  return y < APCA.blackThreshold ? y + (APCA.blackThreshold - y) ** APCA.blackClamp : y;
-}
-
-// APCA's lightness contrast of text on a background, as an unsigned Lc from 0 to about 106.
-function apcaContrast(text: string, background: string): number | null {
-  const textY = apcaLuminance(text);
-  const backgroundY = apcaLuminance(background);
-  if (textY === null || backgroundY === null) {
-    return null;
-  }
-  if (Math.abs(backgroundY - textY) < APCA.deltaMin) {
-    return 0;
-  }
-  const darkText = backgroundY > textY;
-  const raw = darkText
-    ? (backgroundY ** APCA.normalBackground - textY ** APCA.normalText) * APCA.scale
-    : (textY ** APCA.reverseText - backgroundY ** APCA.reverseBackground) * APCA.scale;
-  return raw < APCA.clip ? 0 : (raw - APCA.offset) * 100;
-}
-
 // Why a text's color pair fails, or null when it reads.
 function contrastShortfall(pair: TextPairFacts): string | null {
   const ratio = contrast(pair.color, pair.background);
@@ -663,9 +613,9 @@ function contrastShortfall(pair: TextPairFacts): string | null {
     return `${shown}:1, under ${floor}:1`;
   }
   const lightness = apcaContrast(pair.color, pair.background);
-  if (lightness !== null && lightness < APCA_LC_MIN) {
+  if (lightness < APCA_TEXT_MIN) {
     const passing = Math.round(ratio * 10) / 10;
-    return `${passing}:1, but its lightness contrast is Lc ${Math.round(lightness)}, under Lc ${APCA_LC_MIN}`;
+    return `${passing}:1, but its lightness contrast is Lc ${Math.round(lightness)}, under Lc ${APCA_TEXT_MIN}`;
   }
   return null;
 }
