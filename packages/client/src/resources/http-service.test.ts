@@ -298,28 +298,6 @@ describe("HTTP service resource wire requests", () => {
     ]);
   });
 
-  it("reads the services file Metabase generates", async () => {
-    const files = [
-      {
-        path: "metabase.services.ts",
-        contents: 'export const linear = { entityId: "912P1K0v8o8pu4tx42FtX" } as const;\n',
-      },
-    ];
-    const { mb, capture } = clientOver([jsonResponse(files)]);
-
-    const result = await mb.httpService.generateSchema();
-
-    expect(result).toEqual(files);
-    expect(capture.calls).toEqual([
-      {
-        url: "https://mb.example.com/metabase/api/ee/apps/generate/services",
-        method: "GET",
-        headers: JSON_READ_HEADERS,
-        body: null,
-      },
-    ]);
-  });
-
   it("explains a missing route on a server older than HTTP actions as the feature it lacks", async () => {
     const { mb, capture } = clientOver(
       [routeMissingResponse(), probeResponse(SERVER_BEFORE_HTTP_ACTIONS)],

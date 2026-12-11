@@ -2,13 +2,14 @@ import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:
 import type { Stats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { isMap, isScalar, type Node as YamlNode, parseDocument } from "yaml";
 import { z } from "zod";
 
 import {
   DataAppActionDefinition,
   type DataAppGeneratedFile,
+  DataAppHttpActionDefinition,
 } from "@metabase/client/domain/data-app";
+import { HttpActionType } from "@metabase/client/domain/http-action";
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
@@ -42,7 +43,7 @@ export async function writeProjectFile(path: string, text: string): Promise<void
   await writeFile(path, text, "utf8");
 }
 
-export async function statOrNull(path: string): Promise<Stats | null> {
+async function statOrNull(path: string): Promise<Stats | null> {
   try {
     return await stat(path);
   } catch (error) {
@@ -180,42 +181,6 @@ export async function readDataAppCollectionEntityId(slug: string): Promise<strin
   return collection;
 }
 
-const ALLOWED_HTTP_ACTIONS = "allowed_http_actions";
-
-/**
- * Lists `ids`, the HTTP actions the app runs, in its `data_app.yaml` as an export does: once each,
- * in byte order, the key among the others in alphabetical order, and none without one. The file's
- * other keys, their order and its comments stay.
- */
-export async function writeDataAppAllowedHttpActions(
-  slug: string,
-  ids: readonly string[],
-): Promise<void> {
-  const path = join(dataAppDir(slug), "data_app.yaml");
-  // Not the parsed document's types: the list goes in as a new node.
-  const document = parseDocument<YamlNode, false>(await readFile(path, "utf8"));
-  const manifest = document.contents;
-  if (document.errors.length > 0 || !isMap(manifest)) {
-    throw new ConfigError(`${path} isn't a data app's manifest`);
-  }
-  const sorted = [...new Set(ids)].toSorted();
-  if (sorted.length === 0) {
-    manifest.delete(ALLOWED_HTTP_ACTIONS);
-  } else if (manifest.has(ALLOWED_HTTP_ACTIONS)) {
-    manifest.set(ALLOWED_HTTP_ACTIONS, document.createNode(sorted));
-  } else {
-    const next = manifest.items.findIndex(
-      ({ key }) => isScalar(key) && String(key.value) > ALLOWED_HTTP_ACTIONS,
-    );
-    manifest.items.splice(
-      next === -1 ? manifest.items.length : next,
-      0,
-      document.createPair(ALLOWED_HTTP_ACTIONS, sorted),
-    );
-  }
-  await writeFile(path, document.toString({ indentSeq: false, lineWidth: 0 }), "utf8");
-}
-
 /** The model of the content a generated collection file holds. */
 export type DataAppContentModel = "Card" | "Action";
 
@@ -255,49 +220,27 @@ export async function writeDataAppCollectionFiles(
   return dir;
 }
 
-const modulesLoader = (paths: readonly string[]): string =>
+const definitionsLoader = (path: string): string =>
   [
     'import { runnerImport } from "vite";',
-    "const modules = [];",
-    `for (const path of ${JSON.stringify(paths)}) {`,
-    '  const { module } = await runnerImport(path, { configFile: false, logLevel: "silent" });',
-    "  modules.push({ path, exports: { ...module } });",
-    "}",
-    "console.log(JSON.stringify(modules));",
+    `const { module } = await runnerImport(${JSON.stringify(path)}, { configFile: false, logLevel: "silent" });`,
+    "console.log(JSON.stringify({ ...module }));",
   ].join("\n");
-
-/** A module as `loadModules` answers it: its path as given and its exports. */
-export function loadedModule<T>(exports: z.ZodType<T>) {
-  return z.object({ path: z.string(), exports }).strict();
-}
-
-/**
- * The modules at `paths`, in order, each read by `schema` as `loadedModule` describes it. They load
- * with the Vite of the data app in `dir`, which reads TypeScript on any Node the CLI runs on.
- */
-export async function loadModules<T>(
-  dir: string,
-  paths: readonly string[],
-  schema: z.ZodType<T>,
-): Promise<T> {
-  const source = paths.join(", ");
-  const result = await runProcess("node", ["--input-type=module", "-e", modulesLoader(paths)], {
-    cwd: dir,
-  });
-  if (result.exitCode !== 0) {
-    throw new ConfigError(
-      `could not load ${source} with the Vite of ${dir} (run \`npm install\` there first): ${result.stderr.trim()}`,
-    );
-  }
-  return parseJson(result.stdout, schema, { source });
-}
 
 const DataAppQueryDefinitions = z.record(z.string(), z.object({ entityId: z.string() }).loose());
 const DataAppActionDefinitions = z.record(z.string(), DataAppActionDefinition);
 
 async function loadDefinitions<T>(slug: string, file: string, schema: z.ZodType<T>): Promise<T> {
-  const [module] = await loadModules(dataAppDir(slug), [file], z.tuple([loadedModule(schema)]));
-  return module.exports;
+  const dir = dataAppDir(slug);
+  const result = await runProcess("node", ["--input-type=module", "-e", definitionsLoader(file)], {
+    cwd: dir,
+  });
+  if (result.exitCode !== 0) {
+    throw new ConfigError(
+      `could not load ${join(dir, file)} (run \`npm install\` there first): ${result.stderr.trim()}`,
+    );
+  }
+  return parseJson(result.stdout, schema, { source: join(dir, file) });
 }
 
 /** The `defineQuery` exports of the app's `src/metabase.queries.ts`, loaded with the app's own Vite. */
@@ -310,4 +253,47 @@ export function loadDataAppActions(
   slug: string,
 ): Promise<z.infer<typeof DataAppActionDefinitions>> {
   return loadDefinitions(slug, "./src/metabase.actions.ts", DataAppActionDefinitions);
+}
+
+const HTTP_ACTIONS_FILE = "./src/metabase.http-actions.ts";
+
+const HttpActionExport = z.object({ type: HttpActionType }).loose();
+
+function httpActionOf(
+  file: string,
+  exportName: string,
+  value: unknown,
+): DataAppHttpActionDefinition {
+  if (!HttpActionExport.safeParse(value).success) {
+    throw new ConfigError(
+      `${file}: the export ${exportName} is not an HTTP action: export only \`defineHttpAction\` definitions from this file.`,
+    );
+  }
+  const parsed = DataAppHttpActionDefinition.safeParse(value);
+  if (!parsed.success) {
+    throw new ConfigError(
+      `${file}: the export ${exportName} has no entity_id: give it a fresh one from \`mb nano-id\`.`,
+    );
+  }
+  return parsed.data;
+}
+
+/**
+ * The \`defineHttpAction\` exports of the app's \`src/metabase.http-actions.ts\` by export name,
+ * loaded with the app's own Vite; none for an app without that file.
+ */
+export async function loadDataAppHttpActions(
+  slug: string,
+): Promise<Record<string, DataAppHttpActionDefinition>> {
+  const file = join(dataAppDir(slug), HTTP_ACTIONS_FILE);
+  if ((await statOrNull(file)) === null) {
+    return {};
+  }
+  const exports = await loadDefinitions(slug, HTTP_ACTIONS_FILE, z.record(z.string(), z.unknown()));
+  return Object.fromEntries(
+    Object.entries(exports).map(([exportName, value]) => [
+      exportName,
+      httpActionOf(file, exportName, value),
+    ]),
+  );
 }

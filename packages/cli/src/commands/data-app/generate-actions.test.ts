@@ -59,9 +59,35 @@ const CREATE_ORDER_FILE = {
   contents: "entity_id: CrEaTeOrDeR0EnTiTy012\nname: createOrder\ntype: implicit\n",
 };
 
+const REQUEST_DISCOUNT = {
+  entity_id: "ReQuEsTdIsCoUnT0EnTi1",
+  name: "requestDiscount",
+  type: "http_action",
+  http_action: {
+    service: "CrMsErViCe0EnTiTy0123",
+    request: { method: "POST", path: "/discounts" },
+  },
+};
+
+const OK = { status: "ok", reasons: [] };
+
+const REQUEST_DISCOUNT_FILE = {
+  path: "requestdiscount.yaml",
+  contents: `collection_id: ${COLLECTION_ID}\nentity_id: ReQuEsTdIsCoUnT0EnTi1\nname: requestDiscount\ntype: http_action\nserdes/meta:\n- model: Action\n`,
+  status: OK,
+};
+
+const OLD_ACTION_TEXT =
+  "entity_id: OlDaCtIoN0EnTiTy012345\nname: oldAction\nserdes/meta:\n- model: Action\n";
+const CARD_TEXT = "entity_id: OrDeRsCaRd0EnTiTy01234\nname: Orders\nserdes/meta:\n- model: Card\n";
+
+const ACTIONS_URL = `${SERVER_URL}/api/ee/apps/generate/actions`;
+const HTTP_ACTIONS_URL = `${SERVER_URL}/api/ee/apps/generate/http-actions`;
+
 interface CliRun {
   stdout: string;
   stderr: string;
+  exitCode: number;
   sent: unknown[];
   urls: string[];
 }
@@ -69,6 +95,27 @@ interface CliRun {
 let home: TempConfigHome;
 let root: string;
 let previousCwd: string;
+let previousExitCode: typeof process.exitCode;
+
+function writeHttpActions(exports: Record<string, object>): void {
+  write(
+    join("data_apps", "ops", "src", "metabase.http-actions.ts"),
+    Object.entries(exports)
+      .map(([name, value]) => `export const ${name} = ${JSON.stringify(value)};\n`)
+      .join(""),
+  );
+}
+
+function collectionFiles(): Record<string, string> {
+  const dir = join(root, dataAppCollectionDir("ops"));
+  return Object.fromEntries(
+    readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")]),
+  );
+}
+
+function errorEnvelope(category: string, message: string, exitCode: number): string {
+  return JSON.stringify({ ok: false, error: { category, message, exitCode } });
+}
 
 function write(path: string, text: string): void {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -92,6 +139,8 @@ beforeEach(async () => {
     delete process.env[`MB_${name}`];
     delete process.env[`METABASE_${name}`];
   }
+  previousExitCode = process.exitCode;
+  process.exitCode = 0;
   await seedProbedProfile("default", probeAt(SERVER_MAJOR, { "data-apps": true }), {
     url: SERVER_URL,
     apiKey: "secret-key",
@@ -103,6 +152,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   process.chdir(previousCwd);
   home.cleanup();
+  process.exitCode = previousExitCode;
 });
 
 async function run(script: FetchScript): Promise<CliRun> {
@@ -123,62 +173,117 @@ async function run(script: FetchScript): Promise<CliRun> {
   } finally {
     vi.restoreAllMocks();
   }
+  const exitCode = typeof process.exitCode === "number" ? process.exitCode : 0;
   const sent = capture.calls.map((call) =>
     typeof call.body === "string"
       ? parseJson(call.body, z.unknown(), { source: "request" })
       : call.body,
   );
-  return { stdout, stderr, sent, urls: capture.calls.map((call) => call.url) };
+  return { stdout, stderr, exitCode, sent, urls: capture.calls.map((call) => call.url) };
 }
 
 describe("data-app generate-actions", () => {
-  it("writes the app's actions and lists the HTTP actions its src/metabase.http-actions.ts exports in its data_app.yaml", async () => {
-    write(
-      join("collections", "data_actions", "github", "metabase.http-actions.ts"),
-      'export const githubLatestRelease = { type: "http_action", entity_id: "_PzCVPrBRuQQGv2a9yWLQ" };\n',
-    );
-    write(
-      join("collections", "data_actions", "metabase.http-actions.ts"),
-      'export const postMessage = { type: "http_action", entity_id: "PoStMeSsAgE0EnTiTy012" };\n',
-    );
-    write(
-      join("data_apps", "ops", "src", "metabase.http-actions.ts"),
-      [
-        'export { githubLatestRelease } from "../../../collections/data_actions/github/metabase.http-actions";',
-        'export { postMessage } from "../../../collections/data_actions/metabase.http-actions";',
-        "",
-      ].join("\n"),
-    );
+  it("writes the app's table and HTTP actions into its collection", async () => {
+    writeHttpActions({ requestDiscount: REQUEST_DISCOUNT });
+    write(join(dataAppCollectionDir("ops"), "oldaction.yaml"), OLD_ACTION_TEXT);
+    write(join(dataAppCollectionDir("ops"), "orders.yaml"), CARD_TEXT);
 
+    const result = await run([
+      jsonResponse([CREATE_ORDER_FILE]),
+      jsonResponse([REQUEST_DISCOUNT_FILE]),
+    ]);
+
+    expect(result).toEqual({
+      stdout: `Wrote 2 actions of data app ops to ${dataAppCollectionDir("ops")}.\n`,
+      stderr: NEWER_NOTICE,
+      exitCode: 0,
+      sent: [
+        { collection: COLLECTION_ID, actions: { createOrder: CREATE_ORDER } },
+        { collection: COLLECTION_ID, actions: { requestDiscount: REQUEST_DISCOUNT } },
+      ],
+      urls: [ACTIONS_URL, HTTP_ACTIONS_URL],
+    });
+    expect(collectionFiles()).toEqual({
+      "createorder.yaml": CREATE_ORDER_FILE.contents,
+      "orders.yaml": CARD_TEXT,
+      "requestdiscount.yaml": REQUEST_DISCOUNT_FILE.contents,
+    });
+    expect(readFileSync(join(root, MANIFEST), "utf8")).toBe(MANIFEST_TEXT);
+  });
+
+  it("writes nothing when Metabase refuses a definition", async () => {
+    writeHttpActions({ requestDiscount: REQUEST_DISCOUNT });
+    write(join(dataAppCollectionDir("ops"), "oldaction.yaml"), OLD_ACTION_TEXT);
+    const before = collectionFiles();
+
+    const result = await run([
+      jsonResponse([CREATE_ORDER_FILE]),
+      jsonResponse(
+        {
+          message:
+            "These HTTP action definitions are invalid: requestDiscount: The service of this HTTP action is missing.",
+          errors: { requestDiscount: "The service of this HTTP action is missing." },
+        },
+        400,
+      ),
+    ]);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("requestDiscount: The service of this HTTP action is missing.");
+    expect(collectionFiles()).toEqual(before);
+  });
+
+  it("refuses a file two actions share", async () => {
+    writeHttpActions({ requestDiscount: REQUEST_DISCOUNT });
+    write(join(dataAppCollectionDir("ops"), "oldaction.yaml"), OLD_ACTION_TEXT);
+    const before = collectionFiles();
+
+    const result = await run([
+      jsonResponse([CREATE_ORDER_FILE]),
+      jsonResponse([{ ...REQUEST_DISCOUNT_FILE, path: "createorder.yaml" }]),
+    ]);
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("createorder.yaml");
+    expect(collectionFiles()).toEqual(before);
+  });
+
+  it("exits 1 after writing when an HTTP action needs setup", async () => {
+    writeHttpActions({ requestDiscount: REQUEST_DISCOUNT });
+    const needsSetup = {
+      status: "needs-setup",
+      reasons: [
+        "These secrets aren't set: crm_api_token.",
+        "These variables aren't set: crm_base_url.",
+      ],
+    };
+
+    const result = await run([
+      jsonResponse([CREATE_ORDER_FILE]),
+      jsonResponse([{ ...REQUEST_DISCOUNT_FILE, status: needsSetup }]),
+    ]);
+
+    const written = join(dataAppCollectionDir("ops"), "requestdiscount.yaml");
+    expect(result).toMatchObject({
+      stdout: `Wrote 2 actions of data app ops to ${dataAppCollectionDir("ops")}.\n${written}: It needs setup to run on this instance. These secrets aren't set: crm_api_token. These variables aren't set: crm_base_url.\n`,
+      stderr: `${NEWER_NOTICE}${errorEnvelope("failed", "1 action isn't ready to run on this instance", 1)}\n`,
+      exitCode: 1,
+    });
+    expect(Object.keys(collectionFiles())).toEqual(["createorder.yaml", "requestdiscount.yaml"]);
+  });
+
+  it("calls no HTTP action endpoint for an app without HTTP actions", async () => {
     const result = await run([jsonResponse([CREATE_ORDER_FILE])]);
 
     expect(result).toEqual({
-      stdout: `Wrote 1 actions of data app ops to ${dataAppCollectionDir("ops")}.\nListed 2 HTTP actions in ${MANIFEST}.\n`,
+      stdout: `Wrote 1 actions of data app ops to ${dataAppCollectionDir("ops")}.\n`,
       stderr: NEWER_NOTICE,
+      exitCode: 0,
       sent: [{ collection: COLLECTION_ID, actions: { createOrder: CREATE_ORDER } }],
-      urls: [`${SERVER_URL}/api/ee/apps/generate/actions`],
+      urls: [ACTIONS_URL],
     });
-    expect(readFileSync(join(root, MANIFEST), "utf8")).toBe(
-      MANIFEST_TEXT.replace(
-        "allowed_hosts: []\n",
-        "allowed_hosts: []\nallowed_http_actions:\n- PoStMeSsAgE0EnTiTy012\n- _PzCVPrBRuQQGv2a9yWLQ\n",
-      ),
-    );
-    expect(readdirSync(join(root, dataAppCollectionDir("ops")))).toEqual(["createorder.yaml"]);
-  });
-
-  it("leaves the HTTP actions an app made before src/metabase.http-actions.ts lists as they are", async () => {
-    const listed = MANIFEST_TEXT.replace(
-      "allowed_hosts: []\n",
-      "allowed_hosts: []\nallowed_http_actions:\n- _PzCVPrBRuQQGv2a9yWLQ\n",
-    );
-    write(MANIFEST, listed);
-
-    const result = await run([jsonResponse([CREATE_ORDER_FILE])]);
-
-    expect(result.stdout).toBe(
-      `Wrote 1 actions of data app ops to ${dataAppCollectionDir("ops")}.\n`,
-    );
-    expect(readFileSync(join(root, MANIFEST), "utf8")).toBe(listed);
+    expect(readFileSync(join(root, MANIFEST), "utf8")).toBe(MANIFEST_TEXT);
   });
 });

@@ -4,7 +4,7 @@ import { HttpServiceFile } from "@metabase/client/domain/http-service";
 import { ConfigError } from "@metabase/client/errors";
 
 import { writeText } from "../../output/render";
-import { pathInRoot, replaceServiceFile } from "../../runtime/http-action-files";
+import { pathInRoot, replaceServiceFile } from "../../runtime/http-service-files";
 import { readFileFlag, STDIN_ARG } from "../../runtime/input";
 import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, profileFlag } from "../flags";

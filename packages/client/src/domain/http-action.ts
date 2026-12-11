@@ -44,17 +44,6 @@ export const HttpActionTestInput = z.union([SavedActionTest, DraftActionTest]);
 export type HttpActionTestInput = z.infer<typeof HttpActionTestInput>;
 
 /**
- * An HTTP action's definition to write as Metabase writes its file: the keys of the file, its
- * templates as written, with the entity ID of its folder as `collection_id`, none at the root.
- */
-export const HttpActionGenerateInput = z.object({ definition: AsWritten }).strict();
-export type HttpActionGenerateInput = z.infer<typeof HttpActionGenerateInput>;
-
-// Metabase names the file in the directory of the action's folder, so a name with a path separator
-// isn't one a caller should write.
-const ACTION_FILE_NAME = /^[^/\\]+\.yaml$/;
-
-/**
  * Whether an HTTP action can run on the instance: `needs-setup` while a secret or variable it uses
  * has no value there, or its identity can't be signed; `broken` while its service is missing or its
  * definition fails the checks. `reasons` says what, a sentence each.
@@ -63,19 +52,6 @@ export const HttpActionStatus = z
   .object({ status: z.enum(["ok", "needs-setup", "broken"]), reasons: z.array(z.string()) })
   .strict();
 export type HttpActionStatus = z.infer<typeof HttpActionStatus>;
-
-/**
- * An HTTP action file as Metabase writes it: its name in its folder's directory and its text, and
- * whether the action could run on the instance once imported.
- */
-export const HttpActionFile = z
-  .object({
-    file_name: z.string().regex(ACTION_FILE_NAME),
-    contents: z.string(),
-    status: HttpActionStatus,
-  })
-  .strict();
-export type HttpActionFile = z.infer<typeof HttpActionFile>;
 
 // A whole body of a JSON media type arrives as its JSON value, with the content type application/json;
 // any other as its text, with its media type, or null for none.

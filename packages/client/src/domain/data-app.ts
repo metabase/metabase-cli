@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { HttpActionStatus, HttpActionType } from "./http-action";
+
 const DATA_APP_SLUG_MAX_LENGTH = 100;
 
 // Metabase routes these under `/api/ee/apps/`, so an app with one would be unreachable.
@@ -97,3 +99,37 @@ export const DataAppGenerateActionsInput = z
   .object({ collection: z.string(), actions: z.record(z.string(), DataAppActionDefinition) })
   .strict();
 export type DataAppGenerateActionsInput = z.infer<typeof DataAppGenerateActionsInput>;
+
+/**
+ * An HTTP action as an app's `defineHttpAction` exports it. Metabase checks the rest, so only
+ * what tells an action apart is read.
+ */
+export const DataAppHttpActionDefinition = z
+  .object({ type: HttpActionType, entity_id: z.string() })
+  .loose();
+export type DataAppHttpActionDefinition = z.infer<typeof DataAppHttpActionDefinition>;
+
+export const DataAppGenerateHttpActionsInput = z
+  .object({ collection: z.string(), actions: z.record(z.string(), DataAppHttpActionDefinition) })
+  .strict();
+export type DataAppGenerateHttpActionsInput = z.infer<typeof DataAppGenerateHttpActionsInput>;
+
+// Metabase names the file in the collection's directory, so a name with a path separator isn't
+// one a caller should write.
+const HTTP_ACTION_FILE_NAME = /^[^/\\]+\.yaml$/;
+
+/**
+ * An HTTP action file as Metabase writes it: its name in the app collection's directory and its
+ * text, and whether the action could run on the instance once imported.
+ */
+export const DataAppGeneratedHttpActionFile = z
+  .object({
+    path: z.string().regex(HTTP_ACTION_FILE_NAME),
+    contents: z.string(),
+    status: HttpActionStatus,
+  })
+  .strict();
+export type DataAppGeneratedHttpActionFile = z.infer<typeof DataAppGeneratedHttpActionFile>;
+
+export const DataAppGeneratedHttpActionFiles = z.array(DataAppGeneratedHttpActionFile);
+export type DataAppGeneratedHttpActionFiles = z.infer<typeof DataAppGeneratedHttpActionFiles>;

@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { DataAppGeneratedFiles } from "../domain/data-app";
 import {
   HttpService,
   HttpServiceSecret,
@@ -192,17 +191,6 @@ export function httpServiceResource(transport: Transport) {
     });
   }
 
-  /**
-   * The repository's `services/metabase.services.ts`: each service of the instance, built-in ones
-   * included, as an export holding its entity ID, for HTTP action definitions to import. Superusers
-   * only.
-   */
-  async function generateSchema(options: RequestOptions = {}): Promise<DataAppGeneratedFiles> {
-    return transport.requestParsed(DataAppGeneratedFiles, "/api/ee/apps/generate/services", {
-      ...options,
-    });
-  }
-
   return {
     list: explain("list", list),
     listSecrets: explain("listSecrets", listSecrets),
@@ -215,6 +203,5 @@ export function httpServiceResource(transport: Transport) {
     createVariable: explain("createVariable", createVariable),
     updateVariable: explain("updateVariable", updateVariable),
     deleteVariable: explain("deleteVariable", deleteVariable),
-    generateSchema: explain("generateSchema", generateSchema),
   };
 }

@@ -1,20 +1,35 @@
 import { join } from "node:path";
 
 import { DataAppGeneratedFiles } from "@metabase/client/domain/data-app";
+import type { HttpActionStatus } from "@metabase/client/domain/http-action";
+import { ConfigError, FailedResultError } from "@metabase/client/errors";
 
 import { pluralize } from "../../output/pluralize";
 import { writeText } from "../../output/render";
 import {
-  dataAppDir,
   loadDataAppActions,
+  loadDataAppHttpActions,
   readDataAppCollectionEntityId,
-  writeDataAppAllowedHttpActions,
   writeDataAppCollectionFiles,
 } from "../../runtime/data-app-project";
-import { loadDataAppHttpActionIds } from "../../runtime/http-action-files";
 import { connectionFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import { parseSlug, slugArg } from "./slug";
+
+const STATUS_LEADS = {
+  ok: "It can run on this instance.",
+  "needs-setup": "It needs setup to run on this instance.",
+  broken: "It can't run on this instance.",
+} satisfies Record<HttpActionStatus["status"], string>;
+
+function checkDistinctPaths(paths: readonly string[]): void {
+  const shared = paths.filter((path, index) => paths.indexOf(path) !== index);
+  if (shared.length > 0) {
+    throw new ConfigError(
+      `Two actions would share the file ${[...new Set(shared)].join(", ")}: rename one of them.`,
+    );
+  }
+}
 
 export default defineMetabaseCommand({
   meta: {
@@ -22,9 +37,12 @@ export default defineMetabaseCommand({
     description: "Write a data app's actions as its collection's files, from the repository root",
   },
   details:
-    "Run from the root of the synced git repository, after `npm install` in the app. Loads the `defineAction` exports of the app's `src/metabase.actions.ts`, has Metabase build the implicit action of each, named after its export and with its `entityId`, and replaces the action files of the app's collection under `collections/data_apps/` with them, leaving its question files alone. Then lists the HTTP actions the app's `src/metabase.http-actions.ts` exports, by entity ID, as `allowed_http_actions` in its `data_app.yaml`, the only ones the app runs, keeping the file's other keys; an app without that file keeps its list. Nothing changes in Metabase until the repository is imported.",
-  skills: [{ skill: "data-app-actions", purpose: "the actions the app defines" }],
-  requires: ["dataApp.generateActions"],
+    "Run from the root of the synced git repository, after `npm install` in the app. Loads the `defineAction` exports of the app's `src/metabase.actions.ts` and the `defineHttpAction` exports of its `src/metabase.http-actions.ts`, if it has one, has Metabase build the file of each, named after its export, and replaces the action files of the app's collection under `collections/data_apps/` with them, leaving its question files alone. A definition Metabase refuses, or two actions that would share a file, change nothing. Each HTTP action that couldn't run on the instance once imported is named with what it lacks: it needs setup while a secret or variable it uses has no value there. Exits 1, after writing, when an HTTP action isn't ready to run. Nothing changes in Metabase until the repository is imported.",
+  skills: [
+    { skill: "data-app-actions", purpose: "the actions the app defines" },
+    { skill: "http-action", purpose: "the HTTP actions the app defines" },
+  ],
+  requires: ["dataApp.generateActions", "dataApp.generateHttpActions"],
   args: { ...profileFlag, ...connectionFlags, ...slugArg },
   outputSchema: DataAppGeneratedFiles,
   examples: ["mb data-app generate-actions sales-overview"],
@@ -32,16 +50,30 @@ export default defineMetabaseCommand({
     const slug = parseSlug(args.slug);
     const collection = await readDataAppCollectionEntityId(slug);
     const actions = await loadDataAppActions(slug);
-    const httpActionIds = await loadDataAppHttpActionIds(slug);
+    const httpActions = await loadDataAppHttpActions(slug);
     const client = await getClient();
-    const files = await client.dataApp.generateActions({ collection, actions });
+    const tableFiles = await client.dataApp.generateActions({ collection, actions });
+    const httpFiles =
+      Object.keys(httpActions).length === 0
+        ? []
+        : await client.dataApp.generateHttpActions({ collection, actions: httpActions });
+    const files = [...tableFiles, ...httpFiles];
+    checkDistinctPaths(files.map(({ path }) => path));
     const dir = await writeDataAppCollectionFiles(slug, "Action", files);
-    const lines = [`Wrote ${files.length} actions of data app ${slug} to ${dir}.`];
-    if (httpActionIds !== null) {
-      await writeDataAppAllowedHttpActions(slug, httpActionIds);
-      const listed = pluralize(httpActionIds.length, "HTTP action", "HTTP actions");
-      lines.push(`Listed ${listed} in ${join(dataAppDir(slug), "data_app.yaml")}.`);
+
+    const unready = httpFiles.filter(({ status }) => status.status !== "ok");
+    writeText(
+      [
+        `Wrote ${files.length} actions of data app ${slug} to ${dir}.`,
+        ...unready.map(({ path, status }) =>
+          [`${join(dir, path)}:`, STATUS_LEADS[status.status], ...status.reasons].join(" "),
+        ),
+      ].join("\n"),
+    );
+    if (unready.length > 0) {
+      throw new FailedResultError(
+        `${pluralize(unready.length, "action isn't", "actions aren't")} ready to run on this instance`,
+      );
     }
-    writeText(lines.join("\n"));
   },
 });

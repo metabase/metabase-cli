@@ -3,8 +3,10 @@ import { z } from "zod";
 import {
   DataAppEntry,
   type DataAppGenerateActionsInput,
+  type DataAppGenerateHttpActionsInput,
   type DataAppGenerateQueriesInput,
   DataAppGeneratedFiles,
+  DataAppGeneratedHttpActionFiles,
   DataApp,
   type DataAppUpdateInput,
 } from "../domain/data-app";
@@ -91,6 +93,21 @@ export function dataAppResource(transport: Transport) {
     });
   }
 
+  /**
+   * The YAML files of the HTTP actions an app's `defineHttpAction` exports define, by file name in
+   * its collection's directory, each with whether it can run on the instance.
+   */
+  async function generateHttpActions(
+    params: DataAppGenerateHttpActionsInput,
+    options: RequestOptions = {},
+  ): Promise<DataAppGeneratedHttpActionFiles> {
+    return transport.requestParsed(
+      DataAppGeneratedHttpActionFiles,
+      `${DATA_APPS_PATH}/generate/http-actions`,
+      { ...options, method: "POST", body: params },
+    );
+  }
+
   return {
     list: explain("list", list),
     get: explain("get", get),
@@ -99,5 +116,6 @@ export function dataAppResource(transport: Transport) {
     generateSchema: explain("generateSchema", generateSchema),
     generateQueries: explain("generateQueries", generateQueries),
     generateActions: explain("generateActions", generateActions),
+    generateHttpActions: explain("generateHttpActions", generateHttpActions),
   };
 }

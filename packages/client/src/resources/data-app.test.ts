@@ -1,7 +1,10 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
-import type { DataAppGenerateQueriesInput } from "../domain/data-app";
+import type {
+  DataAppGenerateHttpActionsInput,
+  DataAppGenerateQueriesInput,
+} from "../domain/data-app";
 import { AbortError, ResponseShapeError } from "../errors";
 import type { ClientCredentials } from "../http/transport";
 import {
@@ -49,6 +52,14 @@ const SUMMARY = {
 const SERVER = createServerProfile({
   edition: "ee",
   version: { kind: "release", tag: "v1.65.0", major: 65, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { "data-apps": true },
+});
+
+const HTTP_ACTIONS_SERVER = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
   date: null,
   hash: null,
   tokenFeatures: { "data-apps": true },
@@ -188,6 +199,80 @@ describe("data app resource wire requests", () => {
       },
     ]);
   });
+
+  it("sends the definitions to generate the HTTP actions' files", async () => {
+    const files = [
+      {
+        path: "requestdiscount.yaml",
+        contents: "name: requestDiscount\n",
+        status: { status: "needs-setup", reasons: ["These secrets aren't set: crm_api_token."] },
+      },
+    ];
+    const { mb, capture } = clientOver([jsonResponse(files)], HTTP_ACTIONS_SERVER);
+    const body = {
+      collection: "AAAAAAAAAAAAAAAAAAAAA",
+      actions: {
+        requestDiscount: {
+          type: "http_action",
+          entity_id: "BBBBBBBBBBBBBBBBBBBBB",
+          name: "requestDiscount",
+          http_action: { service: "CCCCCCCCCCCCCCCCCCCCC" },
+        },
+      },
+    } satisfies DataAppGenerateHttpActionsInput;
+
+    const result = await mb.dataApp.generateHttpActions(body);
+
+    expect(result).toEqual(files);
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/ee/apps/generate/http-actions",
+        method: "POST",
+        headers: JSON_REQUEST_HEADERS,
+        body: JSON.stringify(body),
+      },
+    ]);
+  });
+
+  it.each(["requestdiscount.yaml", "request_discount_2.yaml", "request.discount.yaml"])(
+    "takes a generated HTTP action file named %s",
+    async (path) => {
+      const file = {
+        path,
+        contents: "name: requestDiscount\n",
+        status: { status: "ok", reasons: [] },
+      };
+      const { mb } = clientOver([jsonResponse([file])], HTTP_ACTIONS_SERVER);
+
+      expect(
+        await mb.dataApp.generateHttpActions({ collection: "AAAAAAAAAAAAAAAAAAAAA", actions: {} }),
+      ).toEqual([file]);
+    },
+  );
+
+  it.each([
+    "collections/data_apps/data_app__deal_desk/requestdiscount.yaml",
+    "../requestdiscount.yaml",
+    "deal_desk\\requestdiscount.yaml",
+    "requestdiscount.yml",
+  ])(
+    "refuses a generated HTTP action file named %s, which isn't a file name in the collection",
+    async (path) => {
+      const file = {
+        path,
+        contents: "name: requestDiscount\n",
+        status: { status: "ok", reasons: [] },
+      };
+      const { mb } = clientOver([jsonResponse([file])], HTTP_ACTIONS_SERVER);
+
+      const error = await thrownBy(() =>
+        mb.dataApp.generateHttpActions({ collection: "AAAAAAAAAAAAAAAAAAAAA", actions: {} }),
+      );
+
+      assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+      expect(error.userMessage).toContain("path: Invalid string: must match pattern");
+    },
+  );
 
   it("asks for the schema of the Library", async () => {
     const files = [{ path: "metabase.schema.ts", contents: "export {};\n" }];
