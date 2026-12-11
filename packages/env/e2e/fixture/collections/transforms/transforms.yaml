@@ -1,0 +1,7 @@
+name: Transforms
+entity_id: 1pZmaqlENSwL8gPD1V_UI
+slug: transforms
+namespace: transforms
+serdes/meta:
+  - model: Collection
+is_remote_synced: true

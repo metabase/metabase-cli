@@ -1,0 +1,95 @@
+import { join } from "node:path";
+
+import { type Environment, RUN_MODE_VARIABLE, STORE_URL_VARIABLE } from "./handoff";
+
+// The branch of the run's own content repository that remote sync tracks, and its direction.
+export const CONTENT_BRANCH = "mb-env";
+export const READ_ONLY = "read-only";
+
+export const LOOPBACK = "127.0.0.1";
+// The JVM binds a port of its own choosing and logs it, so no other process can take the port
+// between a check and the bind.
+const ANY_PORT = "0";
+const DB_FILE = "metabase";
+
+// Where Metabase checks a license token. A staging token needs a run mode other than `prod`, and
+// an empty store URL breaks the check, so only a value that is set reaches the JVM.
+const FORWARDED = [RUN_MODE_VARIABLE, STORE_URL_VARIABLE] as const;
+
+// Metabase logs at WARN, which hides Jetty's line naming the port it bound. Laid over the bundled
+// configuration, this turns that one logger on.
+export const PORT_LOG_CONFIG =
+  '<Configuration><Loggers><Logger name="org.eclipse.jetty.server.AbstractConnector" level="INFO"/></Loggers></Configuration>\n';
+const BOUND_PORT = /Started \S*ServerConnector@\S*\{.*\}\{127\.0\.0\.1:(\d+)\}/;
+
+// The JVM's whole environment, built from scratch so nothing `mb-env` inherited reaches it.
+export function jvmEnvironment(
+  runDir: string,
+  home: string,
+  parent: Environment,
+): Record<string, string> {
+  const forwarded = FORWARDED.flatMap((name) => {
+    const value = parent[name];
+    return value === undefined || value === "" ? [] : [[name, value]];
+  });
+  return {
+    HOME: home,
+    MB_DB_TYPE: "h2",
+    MB_DB_FILE: join(runDir, DB_FILE),
+    MB_JETTY_HOST: LOOPBACK,
+    MB_JETTY_PORT: ANY_PORT,
+    MB_DISABLE_SCHEDULER: "true",
+    MB_LOAD_SAMPLE_CONTENT: "false",
+    MB_CHECK_FOR_UPDATES: "false",
+    MB_ANON_TRACKING_ENABLED: "false",
+    MB_INSTALL_ANALYTICS_DATABASE: "false",
+    MB_COLORIZE_LOGS: "false",
+    ...Object.fromEntries(forwarded),
+  };
+}
+
+interface JvmPropertiesInput {
+  token: string | null;
+  encryptionKey: string;
+  // The run's content repository, or null for a Metabase that starts empty.
+  contentRepo: string | null;
+}
+
+// The system properties the JVM reads on its stdin, so none reaches a command line, an environment
+// or the disk. A setting a system property sets is one Metabase's API cannot change, so
+// `<command>`'s admin key cannot repoint remote sync: read-only, without auto-import, on one branch.
+export function jvmProperties(input: JvmPropertiesInput): Record<string, string> {
+  const token = input.token === null ? {} : { "mb.premium.embedding.token": input.token };
+  const gitSync =
+    input.contentRepo === null
+      ? {}
+      : {
+          "mb.git.sync.url": input.contentRepo,
+          "mb.git.sync.branch": CONTENT_BRANCH,
+          "mb.git.sync.type": READ_ONLY,
+          "mb.git.sync.auto.import": "false",
+        };
+  return { "mb.encryption.secret.key": input.encryptionKey, ...token, ...gitSync };
+}
+
+// The Java launcher's option file: one quoted `-D` system property per line, with the escapes the
+// launcher reads inside quotes.
+export function optionsFile(properties: Readonly<Record<string, string>>): string {
+  return Object.entries(properties)
+    .map(([name, value]) => `"-D${name}=${escapeOption(value)}"\n`)
+    .join("");
+}
+
+function escapeOption(value: string): string {
+  return value
+    .replaceAll("\\", "\\\\")
+    .replaceAll('"', '\\"')
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r");
+}
+
+// The port the JVM bound, once its log names it.
+export function boundPort(log: string): number | null {
+  const port = BOUND_PORT.exec(log)?.[1];
+  return port === undefined ? null : Number(port);
+}

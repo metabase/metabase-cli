@@ -1,0 +1,69 @@
+export const TOKEN_VARIABLE = "MB_PREMIUM_EMBEDDING_TOKEN";
+export const RUN_MODE_VARIABLE = "MB_RUN_MODE";
+export const STORE_URL_VARIABLE = "METASTORE_DEV_SERVER_URL";
+const OP_TOKEN_VARIABLE = "OP_SERVICE_ACCOUNT_TOKEN";
+
+// The secrets mb-env may be started with: the license token, the token store's URL, which CI keeps
+// as a secret, and a 1Password service account's token.
+const SECRET_VARIABLES = [TOKEN_VARIABLE, STORE_URL_VARIABLE, OP_TOKEN_VARIABLE] as const;
+const SECRETS: ReadonlySet<string> = new Set(SECRET_VARIABLES);
+
+// What picks a Metabase, a credential, a profile or a worktree for `mb`, under its `MB_` name and
+// the deprecated `METABASE_` alias `mb` still reads. `childEnv` sets the run's own URL, key and
+// profile in their place.
+const SELECTION = [
+  "MB_URL",
+  "MB_API_KEY",
+  "MB_PROFILE",
+  "MB_WORKTREE_ID",
+  "METABASE_URL",
+  "METABASE_API_KEY",
+  "METABASE_PROFILE",
+  "METABASE_WORKTREE_ID",
+] as const;
+
+// `<command>` may be an agent, whose environment reaches its inference provider, so it gets none of
+// the secrets, nor the caller's own selection: a `METABASE_API_KEY` for production is a secret too,
+// and `mb` applies a worktree id to any URL.
+const REMOVED: ReadonlySet<string> = new Set([...SECRET_VARIABLES, ...SELECTION]);
+
+interface Handoff {
+  url: string;
+  apiKey: string;
+  runId: string;
+}
+
+export type Environment = Record<string, string | undefined>;
+
+// The caller's environment for a program mb-env runs on its own behalf (git, java, mb): every
+// variable but the secrets, which none of them, nor a hook they run, needs.
+export function withoutSecrets(env: Environment): Environment {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !SECRETS.has(name)));
+}
+
+// The values of the secrets the caller set, which no line mb-env prints may carry.
+export function secretValues(env: Environment): string[] {
+  return SECRET_VARIABLES.flatMap((name) => {
+    const value = env[name];
+    return value === undefined || value === "" ? [] : [value];
+  });
+}
+
+// A login inside `<command>` writes this profile, never `default`, and keeps it out of the
+// keychain, whose entries are named by profile only.
+export function runProfile(runId: string): string {
+  return `env-${runId}`;
+}
+
+// `<command>`'s environment: the caller's, pointed at the throwaway Metabase. With `MB_URL` and
+// `MB_API_KEY` both set, `mb` reads no stored profile, so even `mb -p prod` reaches the throwaway.
+export function childEnv(parent: Environment, handoff: Handoff): Environment {
+  const kept = Object.entries(parent).filter(([name]) => !REMOVED.has(name));
+  return {
+    ...Object.fromEntries(kept),
+    MB_URL: handoff.url,
+    MB_API_KEY: handoff.apiKey,
+    MB_PROFILE: runProfile(handoff.runId),
+    MB_CLI_DISABLE_KEYRING: "1",
+  };
+}
