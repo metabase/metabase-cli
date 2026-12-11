@@ -3,7 +3,13 @@ import { z } from "zod";
 import type { Credential } from "@metabase/client/auth/credential";
 import { oauthLogin } from "@metabase/client/auth/oauth-login";
 import { revokeOAuthCredential } from "@metabase/client/auth/oauth-session";
-import { ConfigError, errorMessage, NetworkError, TimeoutError } from "@metabase/client/errors";
+import {
+  AbortError,
+  ConfigError,
+  errorMessage,
+  NetworkError,
+  TimeoutError,
+} from "@metabase/client/errors";
 import {
   OAUTH_MINIMUM_RELEASE,
   OAUTH_UNSUPPORTED_MESSAGE,
@@ -14,6 +20,7 @@ import { normalizeUrl } from "@metabase/client/url";
 
 import { DEFAULT_PROFILE } from "../../core/auth/default-profile";
 import {
+  type KeyringUnavailable,
   writeOAuthProfile,
   writeProbeFailure,
   writeProbeResult,
@@ -23,6 +30,7 @@ import {
 import { verifyAndProbe, type VerifyFailure, type VerifyWhich } from "../../core/auth/verify";
 import { chosenWorktree, explicitProfileName, readEnvCredentials } from "../../core/config";
 import { maskUserinfo } from "../../core/userinfo";
+import { ENV_API_KEY, ENV_DISABLE_KEYRING } from "../../core/env";
 import { ProbedUser } from "../../core/auth/profile-record";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
 import { OAUTH_CLIENT_NAME, USER_AGENT } from "../../core/user-agent";
@@ -37,7 +45,7 @@ import { readInput, STDIN_ARG } from "../../runtime/input";
 import type { CommonContext } from "../context";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
-import { persistWithWarning, type PersistCredential } from "./persist";
+import { confirmPlaintext, persistWithWarning, type PersistCredential } from "./persist";
 import { renderSkew, renderUserName, renderUserRole, renderVersionTag } from "./render";
 
 export const LoginResult = z.object({
@@ -74,7 +82,7 @@ const loginView: ResourceView<LoginResultJson> = {
 
 export default defineMetabaseCommand({
   meta: { name: "login", description: "Log in to a Metabase instance for a profile" },
-  details: `Interactive login offers browser OAuth (recommended; Metabase ${OAUTH_MINIMUM_RELEASE}+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (\`--api-key -\` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none. A login that isn't on a terminal fails without an API key. Unless --skip-verify is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as \`lastFailure\`.`,
+  details: `Interactive login offers browser OAuth (recommended; Metabase ${OAUTH_MINIMUM_RELEASE}+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (\`--api-key -\` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none. A login that isn't on a terminal fails without an API key. Unless --skip-verify is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as \`lastFailure\`. The credential goes to the OS keychain; without one, a terminal login asks before writing it in plaintext to the profiles file and a non-terminal login fails unless $${ENV_DISABLE_KEYRING}=1 allows the plaintext file. A profile already stored in the plaintext file is re-saved there without a question.`,
   docs: "Create an API key in **Admin** > **Settings** > **Authentication** > **API keys**. `--api-key -` keeps the key out of shell history.",
   requires: ["user.current"],
   args: {
@@ -116,7 +124,9 @@ export default defineMetabaseCommand({
       (write: PersistCredential): PersistCredential =>
       async () => {
         const location = await write();
-        await writeProfileWorktree(profileName, storedWorktree);
+        if (location.backend !== "unsaved") {
+          await writeProfileWorktree(profileName, storedWorktree);
+        }
         return location;
       };
 
@@ -136,7 +146,7 @@ export default defineMetabaseCommand({
         { kind: "apiKey", apiKey },
         args["skip-verify"],
         ctx,
-        persisting(() => writeProfile({ url, apiKey }, profileName)),
+        persisting(() => writeProfile({ url, apiKey }, profileName, consentToPlaintext)),
       );
       return;
     }
@@ -158,7 +168,9 @@ export default defineMetabaseCommand({
         { kind: "apiKey", apiKey: promptedKey },
         args["skip-verify"],
         ctx,
-        persisting(() => writeProfile({ url, apiKey: promptedKey }, profileName)),
+        persisting(() =>
+          writeProfile({ url, apiKey: promptedKey }, profileName, consentToPlaintext),
+        ),
       );
       return;
     }
@@ -179,7 +191,7 @@ export default defineMetabaseCommand({
       credential,
       args["skip-verify"],
       ctx,
-      persisting(() => writeOAuthProfile(url, credential, profileName)),
+      persisting(() => writeOAuthProfile(url, credential, profileName, consentToPlaintext)),
     );
   },
 });
@@ -262,7 +274,7 @@ async function completeLogin(
   // A URL's userinfo is a password, which the summary never shows.
   const shownUrl = maskUserinfo(url);
   if (skipVerify) {
-    await persistWithWarning(persist);
+    await persistLogin(persist, profileName, url, credential);
     renderSummary(
       {
         profile: profileName,
@@ -285,7 +297,7 @@ async function completeLogin(
     throw new ConfigError(formatVerifyFailureMessage(profileName, result));
   }
 
-  await persistWithWarning(persist);
+  await persistLogin(persist, profileName, url, credential);
   await writeProbeResult(profileName, { user: result.user, server: result.server });
 
   const who = renderUserName(result.user);
@@ -306,9 +318,9 @@ async function completeLogin(
   );
 }
 
-// The browser consent already minted live tokens; failing verify means they will never be saved,
-// so release the grant server-side rather than leaving it registered with no holder. Best-effort,
-// mirroring logout — the verify failure is what the user needs to see.
+// The browser consent already minted live tokens; a failed verify or a declined plaintext store
+// means they will never be saved, so release the grant server-side rather than leaving it
+// registered with no holder. Best-effort, mirroring logout — the failure is what the user needs to see.
 async function revokeUnsavedOAuthCredential(url: string, credential: Credential): Promise<void> {
   if (credential.kind !== "oauth") {
     return;
@@ -322,6 +334,34 @@ async function revokeUnsavedOAuthCredential(url: string, credential: Credential)
     }
   } catch (error) {
     warn(`could not revoke the unsaved tokens server-side: ${errorMessage(error)}`);
+  }
+}
+
+// A profile already in the plaintext file was stored there with the user's agreement, so it is
+// re-saved there without asking. Cancelling the question is a no, so the minted OAuth tokens are
+// revoked either way.
+async function consentToPlaintext(unavailable: KeyringUnavailable): Promise<boolean> {
+  if (unavailable.fileBacked) {
+    return true;
+  }
+  if (!process.stdin.isTTY) {
+    throw new ConfigError(
+      `the OS keychain is unavailable (${unavailable.reason}); the profile was not saved or updated. Set ${ENV_DISABLE_KEYRING}=1 to store the credential in plaintext at ${unavailable.path}, or skip login and pass the key through ${ENV_API_KEY}`,
+    );
+  }
+  return confirmPlaintext(unavailable);
+}
+
+async function persistLogin(
+  persist: PersistCredential,
+  profileName: string,
+  url: string,
+  credential: Credential,
+): Promise<void> {
+  const location = await persistWithWarning(persist);
+  if (location.backend === "unsaved") {
+    await revokeUnsavedOAuthCredential(url, credential);
+    throw new AbortError(`login cancelled; profile "${profileName}" was not saved or updated`);
   }
 }
 

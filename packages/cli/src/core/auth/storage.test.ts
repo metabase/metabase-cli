@@ -23,7 +23,6 @@ import * as storage from "./storage";
 const {
   clearProfile,
   consumeKeychainResidualWarning,
-  consumeKeyringDowngradeWarning,
   consumeLegacyStorageWarning,
   KEYCHAIN_RESIDUAL_NOTICE,
   keyringFallbackWarning,
@@ -40,7 +39,9 @@ const {
 } = storage;
 
 import type { OAuthCredential } from "@metabase/client/auth/credential";
-import type { FileLocation } from "./storage";
+import type { FileLocation, PlaintextConsent } from "./storage";
+
+const ALLOW_PLAINTEXT: PlaintextConsent = () => Promise.resolve(true);
 
 const OAUTH: OAuthCredential = {
   kind: "oauth",
@@ -193,7 +194,11 @@ describe("profiles (file fallback when keyring is broken)", () => {
   });
 
   it.skipIf(IS_WINDOWS)("stores the API key inline in profiles.json with 0600 perms", async () => {
-    const location = await writeProfile({ url: "https://m.example.com", apiKey: "secret" });
+    const location = await writeProfile(
+      { url: "https://m.example.com", apiKey: "secret" },
+      "default",
+      ALLOW_PLAINTEXT,
+    );
     expect(location).toEqual({
       backend: "file",
       path: profilesFilePath(),
@@ -207,7 +212,11 @@ describe("profiles (file fallback when keyring is broken)", () => {
   });
 
   it("readProfile returns the inline API key when the keyring is broken", async () => {
-    await writeProfile({ url: "https://m.example.com", apiKey: "secret" });
+    await writeProfile(
+      { url: "https://m.example.com", apiKey: "secret" },
+      "default",
+      ALLOW_PLAINTEXT,
+    );
     expect(await readProfileCredential()).toEqual({
       url: "https://m.example.com",
       credential: { kind: "apiKey", apiKey: "secret" },
@@ -577,7 +586,9 @@ describe("OAuth profiles (keyring backend)", () => {
     };
     hoisted.controls.broken = true; // the vault is unavailable during the refresh
     try {
-      expect(await writeOAuthProfile("https://m.example.com", rotated)).toEqual({
+      expect(
+        await writeOAuthProfile("https://m.example.com", rotated, "default", ALLOW_PLAINTEXT),
+      ).toEqual({
         backend: "file",
         path: profilesFilePath(),
         account: "profile:default:oauthAccess",
@@ -593,7 +604,6 @@ describe("OAuth profiles (keyring backend)", () => {
       url: "https://m.example.com",
       credential: rotated,
     });
-    consumeKeyringDowngradeWarning(); // drain the downgrade notice this path raised
   });
 
   it("flags a residual-secret warning when a keyring-backed token cannot be removed", async () => {
@@ -625,7 +635,12 @@ describe("OAuth profiles (file fallback)", () => {
   });
 
   it("inlines the OAuth tokens in profiles.json when the keyring is broken", async () => {
-    const location = await writeOAuthProfile("https://m.example.com", OAUTH);
+    const location = await writeOAuthProfile(
+      "https://m.example.com",
+      OAUTH,
+      "default",
+      ALLOW_PLAINTEXT,
+    );
     expect(location).toEqual({
       backend: "file",
       path: profilesFilePath(),
@@ -653,7 +668,7 @@ describe("OAuth profiles (file fallback)", () => {
   });
 
   it("does not flag a residual secret for an inline (file-fallback) profile", async () => {
-    await writeOAuthProfile("https://m.example.com", OAUTH); // inlined, never in the keyring
+    await writeOAuthProfile("https://m.example.com", OAUTH, "default", ALLOW_PLAINTEXT); // inlined, never in the keyring
     expect(await clearProfile()).toBe(true);
     // a failed keyring delete is harmless here — the secret lived in the file we just removed
     expect(consumeKeychainResidualWarning()).toBeNull();

@@ -46,7 +46,7 @@ export async function seedProbedProfile(
   server: ServerInfo,
   target: SeedTarget = UNREACHABLE_TARGET,
 ): Promise<string> {
-  await writeProfile(target, name);
+  await writeProfile(target, name, () => Promise.resolve(true));
   const probe = await writeProbeResult(name, { user: SEED_USER, server });
   if (probe === null) {
     throw new Error(`profile "${name}" vanished before its probe was written`);
