@@ -10,6 +10,7 @@ import { execa } from "execa";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DashboardListEnvelope } from "../../cli/src/commands/dashboard/list";
+import packageJson from "../package.json" with { type: "json" };
 import { EnvEvent } from "../src/events";
 import { cachedJar, parseRelease, PINNED_JARS, type Release } from "../src/pins";
 
@@ -340,6 +341,157 @@ describe("mb-env up --config --json on the lane's release", () => {
       "env.stopped",
       "env.profile.removed",
       "env.end",
+    ]);
+  });
+});
+
+describe("mb-env help, version and refusals, on the built binary", () => {
+  it("prints mb-env's help and each command's on stdout, and exits 0", async () => {
+    const asked = [["--help"], ["help"], ["help", "doctor"], ["up", "--help"], ["fetch", "-h"]];
+
+    const results = await Promise.all(asked.map((args) => mbEnv(args)));
+
+    expect(results.map(({ exitCode, stdout }) => [exitCode, stdout.split("\n")[0]])).toEqual([
+      [
+        0,
+        "mb-env boots a throwaway local Enterprise Metabase, loads content into it, and hands it to a command",
+      ],
+      [
+        0,
+        "mb-env boots a throwaway local Enterprise Metabase, loads content into it, and hands it to a command",
+      ],
+      [
+        0,
+        "Usage: mb-env doctor [--metabase <release> | --jar <path> --sha256 <hex>] [--db <name>=<reference> ...]",
+      ],
+      [
+        0,
+        "Usage: mb-env up (--metabase <release> | --jar <path> --sha256 <hex>) [options] --save-profile <name>",
+      ],
+      [0, "Usage: mb-env fetch --metabase <release> [--config <file>] [--json]"],
+    ]);
+  });
+
+  it("prints its version for --version and -V, and exits 0", async () => {
+    const results = await Promise.all([mbEnv(["--version"]), mbEnv(["-V"])]);
+
+    expect(results.map(({ exitCode, stdout }) => [exitCode, stdout])).toEqual([
+      // execa drops the newline that ends the output.
+      [0, packageJson.version],
+      [0, packageJson.version],
+    ]);
+  });
+
+  it("refuses in one line, names the help, and ends with the exit, quoting no argument", async () => {
+    const password = "hunter2-refusal-canary";
+    const refusals = await Promise.all([
+      mbEnv(["--", "true"]),
+      mbEnv([
+        "run",
+        "--metabase",
+        release,
+        "--db",
+        `wh=postgres://u:${password}@h/db`,
+        "--",
+        "true",
+      ]),
+      mbEnv(["run", "--metabase", release, "--boot-timeout", "0s", "--", "true"]),
+    ]);
+
+    expect(
+      refusals.map(({ exitCode, stderr }) => {
+        const lines = stderr.trim().split("\n");
+        return [
+          exitCode,
+          lines.slice(0, 2),
+          lines.length,
+          lines[2]?.startsWith("mb-env: exit 2 after "),
+        ];
+      }),
+    ).toEqual([
+      [
+        2,
+        [
+          'mb-env: usage failed: missing "run" before "--"',
+          'mb-env: Run "mb-env --help" for usage.',
+        ],
+        3,
+        true,
+      ],
+      [
+        2,
+        [
+          "mb-env: usage failed: --db: not a secret reference (env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>); --db never takes the secret itself",
+          'mb-env: Run "mb-env run --help" for usage.',
+        ],
+        3,
+        true,
+      ],
+      [
+        2,
+        [
+          "mb-env: usage failed: --boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)",
+          'mb-env: Run "mb-env run --help" for usage.',
+        ],
+        3,
+        true,
+      ],
+    ]);
+    expect(refusals.some(({ stderr }) => stderr.includes(password))).toBe(false);
+  });
+
+  it("refuses as events under --json, its message one line, before or after the arguments parse", async () => {
+    const refusals = await Promise.all([
+      mbEnv(["run", "--json", "--bogus", "--", "true"]),
+      mbEnv(["doctor", "--json", "--db", "wh=env:"]),
+    ]);
+
+    expect(
+      refusals.map(({ exitCode, stderr }) => [
+        exitCode,
+        events(stderr).map((event) => {
+          switch (event.type) {
+            case "env.start": {
+              return [event.type, event.command];
+            }
+            case "env.error": {
+              return [event.type, event.stage, event.message];
+            }
+            case "env.usage": {
+              return [event.type, event.help];
+            }
+            case "env.end": {
+              return [event.type, event.exit_code];
+            }
+            default: {
+              return [event.type];
+            }
+          }
+        }),
+      ]),
+    ).toEqual([
+      [
+        2,
+        [
+          ["env.start", "run"],
+          ["env.error", "usage", "argument 3 is not an option mb-env takes"],
+          ["env.usage", "mb-env run --help"],
+          ["env.end", 2],
+        ],
+      ],
+      [
+        2,
+        [
+          ["env.start", "doctor"],
+          [
+            "env.error",
+            "usage",
+            "--db: env: takes the name of an environment variable, as env:WAREHOUSE_URL",
+          ],
+          ["env.usage", "mb-env doctor --help"],
+          ["env.end", 2],
+        ],
+      ],
     ]);
   });
 });

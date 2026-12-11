@@ -3,44 +3,9 @@ import { parseArgs } from "node:util";
 import type { Settings } from "./config";
 import type { DoctorOptions } from "./doctor";
 import type { JarChoice } from "./jar";
-import { parseRelease, type Release, RELEASES } from "./pins";
+import { parseRelease, type Release } from "./pins";
 import { parseSecretRef, type SecretRef } from "./secret-ref";
 import { StageError } from "./stage";
-
-export const USAGE = `Usage: mb-env run    (--metabase <release> | --jar <path> --sha256 <hex>) [options] -- <command> [args...]
-       mb-env up     (--metabase <release> | --jar <path> --sha256 <hex>) [options] --save-profile <name>
-       mb-env fetch  --metabase <release> [--json]
-       mb-env doctor [--metabase <release> | --jar <path> --sha256 <hex>] [--db ...] [--json]
-
-run boots a throwaway Enterprise Metabase, connects the databases, loads the content through remote
-sync, runs <command> with MB_URL and MB_API_KEY set to it, then stops it and deletes its folder.
-up boots the same Metabase and saves it as the mb profile <name>, through mb auth login, until
-SIGINT, SIGTERM or SIGHUP stops it and removes the profile. SIGUSR1 loads the content again.
-fetch downloads a pinned release's jar into the cache and checks its SHA-256.
-doctor checks what a run needs: java, the license token, the jar, mb, and op for an op:// reference.
-With --content, the license token is read from MB_PREMIUM_EMBEDDING_TOKEN.
-
-  --metabase <release>     A pinned release, from the cache that fetch fills: ${RELEASES.join(", ")}
-  --jar <path>             A local Metabase Enterprise jar
-  --sha256 <hex>           The jar's SHA-256; a mismatch exits 3
-  --content git:<ref>      One commit of the content repo in the working directory
-  --content file:<path>    The directory as it is on disk, uncommitted edits included; without --content,
-                           Metabase starts empty
-  --db <name>=<reference>  Connect a postgres database named <name>. <reference> says where its connection
-                           URL is kept, never the URL itself: env:<VAR>, op://<vault>/<item>/<field> or
-                           keychain:<service>/<account>. Repeatable
-  --boot-timeout <time>    How long Metabase may take to become healthy, as 90s, 5m or 1h (default 5m)
-  --save-profile <name>    up only, and required: the mb profile to save, which must not exist yet. Up to
-                           64 letters, digits, ".", "_" and "-", starting with a letter or digit
-  --config <file>          A YAML file setting any of metabase, jar, sha256, content, db and boot-timeout,
-                           under the flags' names; a flag overrides it. mb-env reads no file it is not named
-  --json                   Write one JSON event per line to stderr instead of text
-
-The cache is $XDG_CACHE_HOME/mb-env, else $HOME/Library/Caches/mb-env on macOS and $HOME/.cache/mb-env elsewhere.
-
-Exit codes: 0 ok (up: stopped by a signal), 1 unclassified, 2 usage (up: the profile exists), 3 check,
-4 fetch, 5 Metabase, 6 setup, 7 import, 10 command failed, 130 interrupted.
-`;
 
 export const DEFAULT_BOOT_TIMEOUT_MS = 5 * 60_000;
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
@@ -55,6 +20,7 @@ export const MS_PER_SECOND = 1_000;
 const UNIT_MS = { s: MS_PER_SECOND, m: 60 * MS_PER_SECOND, h: 3_600 * MS_PER_SECOND } as const;
 // Within what a Node timer can wait, which a longer wait would overrun at once.
 const MAX_BOOT_TIMEOUT_MS = 24 * UNIT_MS.h;
+const BOOT_TIMEOUT_RANGE = "--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)";
 // Starting with a letter or digit, it never reads as a flag where `mb` is given it.
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const COMMAND_SEPARATOR = "--";
@@ -62,7 +28,10 @@ const COMMAND_SEPARATOR = "--";
 const FIRST_FLAG_PLACE = 2;
 const RUN = "run";
 const UP = "up";
+const HELP = "help";
+const JSON_FLAG = "--json";
 const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
+const VERSION_FLAGS: ReadonlySet<string> = new Set(["--version", "-V"]);
 
 const FLAGS = {
   metabase: { type: "string" },
@@ -86,7 +55,7 @@ const SETTING_FLAGS = {
   doctor: new Set(["metabase", "jar", "sha256", "db"]),
 } as const satisfies Record<string, ReadonlySet<string>>;
 
-type Subcommand = keyof typeof SETTING_FLAGS;
+export type Subcommand = keyof typeof SETTING_FLAGS;
 
 interface GitContentSource {
   kind: "git";
@@ -125,8 +94,14 @@ export interface UpOptions extends MetabaseOptions {
   profile: string;
 }
 
+// mb-env's own help for a null topic, else the command's.
 interface HelpInvocation {
   kind: "help";
+  topic: Subcommand | null;
+}
+
+interface VersionInvocation {
+  kind: "version";
 }
 
 // What the flags said, before a config file is laid under them.
@@ -157,6 +132,7 @@ interface DoctorInvocation extends Requested {
 
 export type Invocation =
   | HelpInvocation
+  | VersionInvocation
   | RunInvocation
   | UpInvocation
   | FetchInvocation
@@ -166,6 +142,18 @@ function isSubcommand(text: string): text is Subcommand {
   return Object.hasOwn(SETTING_FLAGS, text);
 }
 
+// The command the arguments name, whose help a usage error points to, or null.
+export function commandOf(argv: readonly string[]): Subcommand | null {
+  const [first] = argv;
+  return first !== undefined && isSubcommand(first) ? first : null;
+}
+
+// Whether `--json` is among mb-env's own arguments, so even a refusal of them is an event.
+export function wantsJson(argv: readonly string[]): boolean {
+  const split = argv.indexOf(COMMAND_SEPARATOR);
+  return (split === -1 ? argv : argv.slice(0, split)).includes(JSON_FLAG);
+}
+
 export function parseInvocation(argv: readonly string[]): Invocation {
   const split = argv.indexOf(COMMAND_SEPARATOR);
   const own = split === -1 ? argv : argv.slice(0, split);
@@ -173,12 +161,18 @@ export function parseInvocation(argv: readonly string[]): Invocation {
   // A command with no subcommand before it is a CI step missing `run`: it must fail, not pass.
   if (subcommand === undefined) {
     if (split === -1) {
-      return { kind: "help" };
+      return { kind: "help", topic: null };
     }
     throw usageError(`missing "${RUN}" before "${COMMAND_SEPARATOR}"`);
   }
   if (HELP_FLAGS.has(subcommand)) {
-    return { kind: "help" };
+    return { kind: "help", topic: null };
+  }
+  if (VERSION_FLAGS.has(subcommand)) {
+    return { kind: "version" };
+  }
+  if (subcommand === HELP) {
+    return helpOf(flags);
   }
   if (!isSubcommand(subcommand)) {
     throw usageError(
@@ -187,7 +181,7 @@ export function parseInvocation(argv: readonly string[]): Invocation {
   }
   const { help, config, json, "save-profile": profile, ...settings } = parseFlags(flags);
   if (help === true) {
-    return { kind: "help" };
+    return { kind: "help", topic: subcommand };
   }
   const refused = Object.keys(settings).find((flag) => !SETTING_FLAGS[subcommand].has(flag));
   if (refused !== undefined) {
@@ -224,6 +218,18 @@ export function parseInvocation(argv: readonly string[]): Invocation {
     throw usageError(`missing ${COMMAND_SEPARATOR} <command> after the options`);
   }
   return { kind: "run", ...requested, command, commandArgs };
+}
+
+// `mb-env help [<command>]`.
+function helpOf(args: readonly string[]): HelpInvocation {
+  const [topic, ...rest] = args;
+  if (topic === undefined) {
+    return { kind: "help", topic: null };
+  }
+  if (!isSubcommand(topic) || rest.length > 0) {
+    throw usageError(`help takes one command: ${Object.keys(SETTING_FLAGS).join(", ")}`);
+  }
+  return { kind: "help", topic };
 }
 
 // The run the settings describe, flags and config file together.
@@ -394,7 +400,8 @@ function isDatabaseName(text: string): boolean {
 // config's `db` entries, which are read the same way.
 function databasesOf(flags: readonly string[]): DatabaseFlag[] {
   const databases = flags.map((text, index) => {
-    const which = `--db ${String(index + 1)} of ${String(flags.length)}`;
+    const which =
+      flags.length === 1 ? "--db" : `--db ${String(index + 1)} of ${String(flags.length)}`;
     const split = text.indexOf(NAME_SEPARATOR);
     const name = text.slice(0, split);
     if (split === -1 || !isDatabaseName(name)) {
@@ -424,15 +431,16 @@ function durationMs(text: string): number {
   const amount = match?.[1];
   const unit = match?.[2];
   if (amount === undefined || (unit !== "s" && unit !== "m" && unit !== "h")) {
-    throw usageError("--boot-timeout takes a time such as 90s, 5m or 1h");
+    throw usageError(BOOT_TIMEOUT_RANGE);
   }
   const ms = Number(amount) * UNIT_MS[unit];
   if (ms > MAX_BOOT_TIMEOUT_MS) {
-    throw usageError("--boot-timeout is at most 24h");
+    throw usageError(BOOT_TIMEOUT_RANGE);
   }
   return ms;
 }
 
+// One line, which `mb-env <command> --help` explains.
 function usageError(message: string): StageError {
-  return new StageError("usage", `${message}\n\n${USAGE}`);
+  return new StageError("usage", message);
 }

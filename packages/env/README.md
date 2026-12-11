@@ -14,6 +14,12 @@ mb-env run    --config mb-env.config.yml --json -- mb ci run --base origin/main
 
 macOS and Linux only. Every command writes its own output to stderr, so `<command>` keeps stdout.
 
+## Help, version and refusals
+
+- `mb-env`, `mb-env --help`, `mb-env -h` and `mb-env help` print the commands, the pinned releases, a `--config` example and the exit codes. `mb-env <command> --help`, `-h` or `mb-env help <command>` print that command's options, its `--json` events and the exit codes it can end with. Help goes to stdout and exits 0.
+- `mb-env --version` and `mb-env -V` print `@metabase/env`'s version and exit 0.
+- A usage error (exit 2) is one line, `mb-env: usage failed: ...`, then `mb-env: Run "mb-env <command> --help" for usage.` and the exit line. Under `--json` it is `env.error` (whose `message` is that one line), `env.usage` (naming the help) and `env.end`, even when the arguments themselves are refused. No refusal quotes an argument.
+
 ## Choosing the Metabase: `--metabase` or `--jar`
 
 `run`, `up` and `doctor` take one of:
@@ -46,7 +52,7 @@ mb-env run (--metabase <release> | --jar <path> --sha256 <hex>) [options] -- <co
 - No usage refusal quotes an argument, so a URL typed out of place is never printed: a refusal names the argument's place. Each resolved URL and password is masked in everything `mb-env` writes, text or `--json`, Metabase's log tail included.
 - Before setup and before any credential leaves `mb-env`, the server on the port must report the random instance id `mb-env` gave its JVM on stdin (`analytics-uuid`, which Metabase's API cannot change). Any other listener fails the run with exit 5.
 - Metabase may connect to databases on any network, this machine included (`MB_WAREHOUSE_ALLOWED_NETWORKS=allow-all`), which a license with `hosting` would otherwise refuse.
-- `--boot-timeout` takes a time such as `90s`, `5m` or `1h` (default `5m`, at most `24h`).
+- `--boot-timeout` takes a time between `1s` and `24h`, such as `90s`, `5m` or `1h` (default `5m`).
 - Requirements: Java (`$JAVA_HOME/bin/java`, else `java` on `PATH`, which may be a version manager's shim), an Enterprise jar, git, and, with `--content`, a license token with `remote_sync` in `MB_PREMIUM_EMBEDDING_TOKEN`. A staging token also needs `MB_RUN_MODE=dev`, which opens `/api/testing` without sign-in on loopback; `mb-env` passes `MB_RUN_MODE` and `METASTORE_DEV_SERVER_URL` on to Metabase and warns about a run mode other than `prod`.
 - An interrupt (Ctrl-C, SIGTERM, SIGHUP) stops `<command>` with SIGTERM, then SIGKILL 10 s later if it is still running, then stops Metabase and deletes its folder. A second interrupt ends `mb-env` at once. Even after `kill -9` of `mb-env`, a lifeline stops Metabase and deletes its folder.
 - `<command>` gets an admin API key. A hostile command can point a connected database at a host of its own, and Metabase then sends that host the stored password. Run as `<command>` only what you would trust with the database's credentials.
@@ -100,37 +106,38 @@ db:
 boot-timeout: 10m
 ```
 
-A field the file does not know, such as `password`, `token`, `api_key` or `url`, exits 2, and so does a `db` entry that is a literal URL: no field holds a secret value. A file that does not parse is refused with the parser's code and the line and column, never the text on that line.
+A field the file does not know, such as `password`, `token`, `api_key` or `url`, exits 2, and so does a `db` entry that is a literal URL: no field holds a secret value. `db` is a list, never a map; a map exits 2 with the list it should be. A file that does not parse is refused with the parser's code and the line and column, never the text on that line.
 
 ## `--json`
 
 `--json` writes one JSON object per line to stderr instead of text. `<command>`'s own stderr goes to the same stream, so a reader skips lines that are not `mb-env`'s. Each event carries `mb ci run`'s envelope: `type`, `seq` (from 0), `job` (one id per invocation) and `at`. The first event, `env.start`, carries `"v": 1` and the command. Every string an event carries is masked as the text is. An error in the arguments comes before `--json` is read, so it is text.
 
-| Event                 | Fields                                             | When                                          |
-| --------------------- | -------------------------------------------------- | --------------------------------------------- |
-| `env.start`           | `v`, `command` (`run`, `up`, `fetch`, `doctor`)    | First                                         |
-| `env.fetch.start`     | `release`, `url`, `path`                           | `fetch` starts a download                     |
-| `env.fetched`         | `release`, `path`, `sha256`, `downloaded`          | The cache holds the pinned jar                |
-| `env.doctor.check`    | `check`, `status` (`ok`, `warn`, `fail`), `detail` | Each `doctor` check                           |
-| `env.snapshotted`     | `content`, `commit`                                | A `file:` snapshot is committed               |
-| `env.jvm.start`       | `pid`, `run_dir`                                   | The JVM starts                                |
-| `env.healthy`         | `url`                                              | Metabase is healthy and passed the port proof |
-| `env.connected`       | `database`                                         | A `--db` database is connected                |
-| `env.imported`        | `content`, `commit`                                | The content is loaded                         |
-| `env.command.start`   | `argv`                                             | `run` starts `<command>`                      |
-| `env.command.exit`    | `command`, `code`                                  | `<command>` exited                            |
-| `env.command.killed`  | `command`, `signal`                                | A signal ended `<command>`                    |
-| `env.ready`           | `profile`, `url`, `pid`                            | `up` serves its profile                       |
-| `env.reload.start`    |                                                    | `up` got SIGUSR1                              |
-| `env.reloaded`        | `content`, `commit`                                | The reload loaded the content                 |
-| `env.reload.failed`   | `message`                                          | The reload failed; `up` keeps serving         |
-| `env.reload.none`     |                                                    | `up` has no `--content` to reload             |
-| `env.interrupt`       | `signal`                                           | The first interrupt                           |
-| `env.stopped`         | `run_dir`, `stopped_jvm`                           | Metabase is stopped and its folder deleted    |
-| `env.profile.removed` | `profile`                                          | A profile the run wrote is logged out         |
-| `env.warning`         | `message`                                          |                                               |
-| `env.error`           | `stage` (null when no stage claims it), `message`  | Before the exit it explains                   |
-| `env.end`             | `exit_code`, `ms`                                  | Last                                          |
+| Event                 | Fields                                                                                | When                                          |
+| --------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `env.start`           | `v`, `command` (`run`, `up`, `fetch`, `doctor`, or null when the arguments name none) | First                                         |
+| `env.fetch.start`     | `release`, `url`, `path`                                                              | `fetch` starts a download                     |
+| `env.fetched`         | `release`, `path`, `sha256`, `downloaded`                                             | The cache holds the pinned jar                |
+| `env.doctor.check`    | `check`, `status` (`ok`, `warn`, `fail`), `detail`                                    | Each `doctor` check                           |
+| `env.snapshotted`     | `content`, `commit`                                                                   | A `file:` snapshot is committed               |
+| `env.jvm.start`       | `pid`, `run_dir`                                                                      | The JVM starts                                |
+| `env.healthy`         | `url`                                                                                 | Metabase is healthy and passed the port proof |
+| `env.connected`       | `database`                                                                            | A `--db` database is connected                |
+| `env.imported`        | `content`, `commit`                                                                   | The content is loaded                         |
+| `env.command.start`   | `argv`                                                                                | `run` starts `<command>`                      |
+| `env.command.exit`    | `command`, `code`                                                                     | `<command>` exited                            |
+| `env.command.killed`  | `command`, `signal`                                                                   | A signal ended `<command>`                    |
+| `env.ready`           | `profile`, `url`, `pid`                                                               | `up` serves its profile                       |
+| `env.reload.start`    |                                                                                       | `up` got SIGUSR1                              |
+| `env.reloaded`        | `content`, `commit`                                                                   | The reload loaded the content                 |
+| `env.reload.failed`   | `message`                                                                             | The reload failed; `up` keeps serving         |
+| `env.reload.none`     |                                                                                       | `up` has no `--content` to reload             |
+| `env.interrupt`       | `signal`                                                                              | The first interrupt                           |
+| `env.stopped`         | `run_dir`, `stopped_jvm`                                                              | Metabase is stopped and its folder deleted    |
+| `env.profile.removed` | `profile`                                                                             | A profile the run wrote is logged out         |
+| `env.warning`         | `message`                                                                             |                                               |
+| `env.error`           | `stage` (null when no stage claims it), `message`                                     | Before the exit it explains                   |
+| `env.usage`           | `help`, the command that prints the usage                                             | After a usage error                           |
+| `env.end`             | `exit_code`, `ms`                                                                     | Last                                          |
 
 ## Exit codes
 

@@ -18,10 +18,11 @@ const Envelope = z.strictObject({
   at: z.iso.datetime(),
 });
 
+// `command` is null when the arguments name none, as a refusal of them may.
 const Start = z.strictObject({
   type: z.literal("env.start"),
   v: z.literal(ENV_EVENT_VERSION),
-  command: z.enum(["run", "up", "fetch", "doctor"]),
+  command: z.enum(["run", "up", "fetch", "doctor"]).nullable(),
 });
 
 const Warning = z.strictObject({ type: z.literal("env.warning"), message: z.string() });
@@ -140,6 +141,9 @@ const Failure = z.strictObject({
   message: z.string(),
 });
 
+// After a usage error: the command whose help explains the usage.
+const Usage = z.strictObject({ type: z.literal("env.usage"), help: z.string() });
+
 const End = z.strictObject({
   type: z.literal("env.end"),
   exit_code: z.number().int().nonnegative(),
@@ -169,6 +173,7 @@ const BODIES = [
   Stopped,
   ProfileRemoved,
   Failure,
+  Usage,
   End,
 ] as const;
 
@@ -354,6 +359,9 @@ export function eventText(event: EnvEventBody): string | null {
     }
     case "env.error": {
       return event.stage === null ? event.message : `${event.stage} failed: ${event.message}`;
+    }
+    case "env.usage": {
+      return `Run "${event.help}" for usage.`;
     }
     case "env.end": {
       return `exit ${String(event.exit_code)} after ${(event.ms / MS_PER_SECOND).toFixed(1)}s`;

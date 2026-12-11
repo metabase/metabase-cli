@@ -105,7 +105,7 @@ describe("withConfig", () => {
     const error = await usageFailure(() => withConfig(file, {}));
 
     expect(error.stage).toBe("usage");
-    expect(error.message).toBe(`${file} is not an mb-env config:\n✖ Unrecognized key: "password"`);
+    expect(error.message).toBe(`${file} is not an mb-env config: ✖ Unrecognized key: "password"`);
   });
 
   it("reads a release YAML takes for a number as the text written", async () => {
@@ -133,9 +133,23 @@ describe("withConfig", () => {
 });
 
 describe("parseConfig", () => {
+  it("refuses a db written as a map, or holding anything but strings, with the list it should be", () => {
+    const password = "hunter2-db-map-canary";
+    const refusals = [
+      `db:\n  Warehouse: postgres://admin:${password}@db.internal/prod\n`,
+      `db:\n  - Warehouse: postgres://admin:${password}@db.internal/prod\n`,
+    ].map((text) => refusal(text).message);
+
+    expect(refusals).toEqual([
+      `${FILE} is not an mb-env config: ✖ db must be a list of "<name>=<reference>" strings (for example: db: ["Warehouse=env:WAREHOUSE_URL"]) → at db`,
+      `${FILE} is not an mb-env config: ✖ db must be a list of "<name>=<reference>" strings (for example: db: ["Warehouse=env:WAREHOUSE_URL"]) → at db[0]`,
+    ]);
+    expect(refusals.some((message) => message.includes(password))).toBe(false);
+  });
+
   it("refuses a __proto__ field, which Zod's strict check passes over", () => {
     expect(refusal("__proto__:\n  metabase: 1.64.11\n").message).toBe(
-      `${FILE} is not an mb-env config:\n✖ Unrecognized key: "__proto__"`,
+      `${FILE} is not an mb-env config: ✖ Unrecognized key: "__proto__"`,
     );
   });
 

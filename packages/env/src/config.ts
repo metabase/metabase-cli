@@ -7,6 +7,9 @@ import { z } from "zod";
 
 import { StageError } from "./stage";
 
+const DB_SHAPE =
+  'db must be a list of "<name>=<reference>" strings (for example: db: ["Warehouse=env:WAREHOUSE_URL"])';
+
 // What a flag sets, by the flag's name, and what `--config <file>` may set the same way. A field
 // the schema does not name, such as `password`, `token`, `api_key` or `url`, exits 2: no field
 // takes a secret value.
@@ -17,8 +20,9 @@ export const Settings = z.strictObject({
   sha256: z.string().optional(),
   content: z.string().optional(),
   "boot-timeout": z.string().optional(),
-  // `<name>=<secret reference>` entries, as `--db` takes them; a reference is safe to commit.
-  db: z.array(z.string()).optional(),
+  // `<name>=<secret reference>` entries, as `--db` takes them; a reference is safe to commit. A map,
+  // which people write first, is refused with the list it should be.
+  db: z.array(z.string({ error: DB_SHAPE }), { error: DB_SHAPE }).optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 
@@ -80,14 +84,14 @@ export function parseConfig(text: string, file: string): Settings {
   if (typeof raw === "object" && raw !== null && Object.hasOwn(raw, PROTO_KEY)) {
     throw new StageError(
       "usage",
-      `${file} is not an mb-env config:\n✖ Unrecognized key: "${PROTO_KEY}"`,
+      `${file} is not an mb-env config: ✖ Unrecognized key: "${PROTO_KEY}"`,
     );
   }
   const parsed = Settings.safeParse(raw);
   if (!parsed.success) {
     throw new StageError(
       "usage",
-      `${file} is not an mb-env config:\n${z.prettifyError(parsed.error)}`,
+      `${file} is not an mb-env config: ${oneLine(z.prettifyError(parsed.error))}`,
     );
   }
   const { jar } = parsed.data;
@@ -102,4 +106,13 @@ function yamlFault(error: unknown, lineCounter: LineCounter): string {
     return `${error.code} at line ${String(line)}, column ${String(col)}`;
   }
   return error instanceof Error ? error.name : "an error mb-env does not name";
+}
+
+// Zod's account of the issues, which names fields and never values, on the one line a usage error
+// takes.
+function oneLine(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .join(" ");
 }

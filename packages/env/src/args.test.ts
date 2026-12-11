@@ -11,8 +11,8 @@ import {
   runOptions,
   type UpOptions,
   upOptions,
-  USAGE,
 } from "./args";
+import { helpText } from "./help";
 import { StageError } from "./stage";
 
 const SHA256 = "C9EA1D2A8E00A95FCF44EEFE8A734B4B4BDACEB83EC2721EDDFB2ED235423684";
@@ -21,6 +21,11 @@ const JAR = { kind: "file", path: "metabase.jar", sha256: SHA256.toLowerCase() }
 
 interface HelpInvoked {
   kind: "help";
+  topic: "run" | "up" | "fetch" | "doctor" | null;
+}
+
+interface VersionInvoked {
+  kind: "version";
 }
 
 interface RunInvoked {
@@ -37,13 +42,14 @@ interface OtherInvoked {
   kind: "fetch" | "doctor";
 }
 
-type Invoked = HelpInvoked | RunInvoked | UpInvoked | OtherInvoked;
+type Invoked = HelpInvoked | VersionInvoked | RunInvoked | UpInvoked | OtherInvoked;
 
 // What the arguments ask for, read and then checked as mb-env does with no config file under them.
 function invoke(argv: string[]): Invoked {
   const invocation = parseInvocation(argv);
   switch (invocation.kind) {
-    case "help": {
+    case "help":
+    case "version": {
       return invocation;
     }
     case "run": {
@@ -162,7 +168,7 @@ describe("parseInvocation", () => {
 
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(
-      "--db 1 of 1: not a secret reference (env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>); --db never takes the secret itself",
+      "--db: not a secret reference (env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>); --db never takes the secret itself",
     );
     expect(error.message).not.toContain("canary-password");
   });
@@ -196,13 +202,36 @@ describe("parseInvocation", () => {
     });
   });
 
-  it("answers help for no arguments and for --help or -h before --", () => {
+  it("answers mb-env's help for no arguments, --help, -h and help", () => {
+    expect([invoke([]), invoke(["--help"]), invoke(["-h"]), invoke(["help"])]).toEqual([
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+    ]);
+  });
+
+  it("answers a command's help for --help or -h after it, before --, and for help <command>", () => {
     expect([
-      invoke([]),
-      invoke(["--help"]),
       invoke(["run", "-h"]),
       invoke(["run", ...JAR_FLAGS, "--help", "--", "true"]),
-    ]).toEqual([{ kind: "help" }, { kind: "help" }, { kind: "help" }, { kind: "help" }]);
+      invoke(["fetch", "--help"]),
+      invoke(["help", "doctor"]),
+      invoke(["help", "up"]),
+    ]).toEqual([
+      { kind: "help", topic: "run" },
+      { kind: "help", topic: "run" },
+      { kind: "help", topic: "fetch" },
+      { kind: "help", topic: "doctor" },
+      { kind: "help", topic: "up" },
+    ]);
+  });
+
+  it("answers the version for --version and -V", () => {
+    expect([invoke(["--version"]), invoke(["-V"])]).toEqual([
+      { kind: "version" },
+      { kind: "version" },
+    ]);
   });
 
   it.each([
@@ -265,28 +294,32 @@ describe("parseInvocation", () => {
     ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "300", "--", "true"],
-      "--boot-timeout takes a time such as 90s, 5m or 1h",
+      "--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)",
     ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "0s", "--", "true"],
-      "--boot-timeout takes a time such as 90s, 5m or 1h",
+      "--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)",
     ],
-    [["run", ...JAR_FLAGS, "--boot-timeout", "25h", "--", "true"], "--boot-timeout is at most 24h"],
+    [
+      ["run", ...JAR_FLAGS, "--boot-timeout", "25h", "--", "true"],
+      "--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)",
+    ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "36000m", "--", "true"],
-      "--boot-timeout is at most 24h",
+      "--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)",
     ],
+    [["help", "bogus"], "help takes one command: run, up, fetch, doctor"],
     [
       ["run", ...JAR_FLAGS, "--db", "env:WAREHOUSE_URL", "--", "true"],
-      "--db 1 of 1 is not <name>=<reference>",
+      "--db is not <name>=<reference>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "=env:WAREHOUSE_URL", "--", "true"],
-      "--db 1 of 1 is not <name>=<reference>",
+      "--db is not <name>=<reference>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", " wh=env:WAREHOUSE_URL", "--", "true"],
-      "--db 1 of 1 is not <name>=<reference>",
+      "--db is not <name>=<reference>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:A", "--db", "postgres://u@h/db?a=env:B", "--", "true"],
@@ -294,19 +327,19 @@ describe("parseInvocation", () => {
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:", "--", "true"],
-      "--db 1 of 1: env: takes the name of an environment variable, as env:WAREHOUSE_URL",
+      "--db: env: takes the name of an environment variable, as env:WAREHOUSE_URL",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:MB_API_KEY", "--", "true"],
-      "--db 1 of 1: env: may not name one of mb's own MB_ variables",
+      "--db: env: may not name one of mb's own MB_ variables",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=op://Engineering/item", "--", "true"],
-      "--db 1 of 1: op:// takes op://<vault>/<item>/<field>",
+      "--db: op:// takes op://<vault>/<item>/<field>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=keychain:service", "--", "true"],
-      "--db 1 of 1: keychain: takes keychain:<service>/<account>",
+      "--db: keychain: takes keychain:<service>/<account>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:A", "--db", "wh=env:B", "--", "true"],
@@ -321,7 +354,8 @@ describe("parseInvocation", () => {
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(message);
     expect(error.message).not.toContain("canary");
-    expect(error.message.endsWith(`\n\n${USAGE}`)).toBe(true);
+    // One line: a refusal never carries the help, which `mb-env <command> --help` shows.
+    expect(error.message).not.toContain("\n");
   });
 });
 
@@ -353,7 +387,7 @@ describe("parseInvocation for up", () => {
   });
 
   it("answers help for up --help", () => {
-    expect(invoke(["up", "--help"])).toEqual({ kind: "help" });
+    expect(invoke(["up", "--help"])).toEqual({ kind: "help", topic: "up" });
   });
 });
 
@@ -497,8 +531,9 @@ function quotes(refusal: string, password: string): boolean {
 }
 
 describe("parseInvocation refusing a --db that holds a password", () => {
-  it("words no refusal with the mark that brackets each password", () => {
-    expect(USAGE.includes(MARK)).toBe(false);
+  it("words no help with the mark that brackets each password", () => {
+    const topics = [null, "run", "up", "fetch", "doctor"] as const;
+    expect(topics.some((topic) => helpText(topic).includes(MARK))).toBe(false);
   });
 
   it("refuses every shape that holds a connection URL, quoting no part of the password", () => {
@@ -575,7 +610,7 @@ describe("parseInvocation, for any input", () => {
           const time = `${String(amount)}${unit}`;
           expect(
             usageFailure(["run", ...JAR_FLAGS, "--boot-timeout", time, "--", "true"]).message,
-          ).toContain("--boot-timeout is at most 24h");
+          ).toBe("--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)");
         }),
       );
     }

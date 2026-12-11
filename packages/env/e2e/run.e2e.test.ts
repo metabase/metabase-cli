@@ -811,7 +811,7 @@ describe("mb-env run --db", () => {
     );
 
     expect(literal.exitCode).toBe(2);
-    expect(literal.stderr).toContain("mb-env: usage failed: --db 1 of 1: not a secret reference (");
+    expect(literal.stderr).toContain("mb-env: usage failed: --db: not a secret reference (");
     expect([hasCanary(literal.stderr), literal.stderr.includes("Metabase is starting")]).toEqual([
       false,
       false,

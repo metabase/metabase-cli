@@ -4,19 +4,24 @@ import { homedir } from "node:os";
 
 import { errorMessage } from "@metabase/client";
 
+import packageJson from "../package.json" with { type: "json" };
+
 import {
+  commandOf,
   doctorOptions,
   type Invocation,
   parseInvocation,
   releaseToFetch,
   runOptions,
+  type Subcommand,
   upOptions,
-  USAGE,
+  wantsJson,
 } from "./args";
 import { withConfig } from "./config";
 import { doctor } from "./doctor";
 import { createEmitter, type Emit, ENV_EVENT_VERSION, type EnvEvent, eventText } from "./events";
 import { fetchJar } from "./fetch";
+import { helpCommand, helpText } from "./help";
 import { cacheDir } from "./pins";
 import { run } from "./run";
 import { EXIT_CODES, exitCodeFor, StageError } from "./stage";
@@ -31,7 +36,7 @@ const RELOAD_SIGNAL = "SIGUSR1";
 const reloads = new EventTarget();
 process.on(RELOAD_SIGNAL, () => reloads.dispatchEvent(new Event(RELOAD)));
 
-type Command = Exclude<Invocation, { kind: "help" }>;
+type Command = Exclude<Invocation, { kind: "help" } | { kind: "version" }>;
 
 // mb-env's own output goes to stderr, text or JSON, so `<command>` keeps stdout.
 function writeText(event: EnvEvent): void {
@@ -45,10 +50,22 @@ function writeJson(event: EnvEvent): void {
   process.stderr.write(`${JSON.stringify(event)}\n`);
 }
 
-function report(error: unknown, emit: Emit): number {
+// A usage error is one line, and the next names the help that explains it.
+function report(error: unknown, emit: Emit, command: Subcommand | null): number {
   const stage = error instanceof StageError ? error.stage : null;
   emit({ type: "env.error", stage, message: errorMessage(error) });
+  if (stage === "usage") {
+    emit({ type: "env.usage", help: helpCommand(command) });
+  }
   return exitCodeFor(error);
+}
+
+function emitterFor(json: boolean): Emit {
+  return createEmitter({
+    job: randomUUID(),
+    now: () => new Date(),
+    write: json ? writeJson : writeText,
+  });
 }
 
 async function dispatch(invocation: Command, signal: AbortSignal, emit: Emit): Promise<number> {
@@ -82,11 +99,7 @@ async function dispatch(invocation: Command, signal: AbortSignal, emit: Emit): P
 
 async function execute(invocation: Command): Promise<number> {
   const started = performance.now();
-  const emit = createEmitter({
-    job: randomUUID(),
-    now: () => new Date(),
-    write: invocation.json ? writeJson : writeText,
-  });
+  const emit = emitterFor(invocation.json);
   const interrupt = new AbortController();
   // The first interrupt, of any kind, stops `<command>` and Metabase cleanly. With every handler
   // gone, a second one ends mb-env at once, and the lifeline stops Metabase. `run` exits 130 for
@@ -106,24 +119,36 @@ async function execute(invocation: Command): Promise<number> {
   try {
     code = await dispatch(invocation, interrupt.signal, emit);
   } catch (error) {
-    code = interrupt.signal.aborted ? EXIT_CODES.interrupt : report(error, emit);
+    code = interrupt.signal.aborted ? EXIT_CODES.interrupt : report(error, emit, invocation.kind);
   }
   emit({ type: "env.end", exit_code: code, ms: performance.now() - started });
   return code;
 }
 
-// An error in the arguments comes before `--json` is known to hold, so it is text.
+// A refusal of the arguments themselves, as text, or as events when `--json` is among them.
+function refuse(argv: readonly string[], error: unknown): number {
+  const started = performance.now();
+  const emit = emitterFor(wantsJson(argv));
+  const command = commandOf(argv);
+  emit({ type: "env.start", v: ENV_EVENT_VERSION, command });
+  const code = report(error, emit, command);
+  emit({ type: "env.end", exit_code: code, ms: performance.now() - started });
+  return code;
+}
+
 async function main(argv: readonly string[]): Promise<number> {
   let invocation: Invocation;
   try {
     invocation = parseInvocation(argv);
   } catch (error) {
-    const stage = error instanceof StageError ? `${error.stage} failed: ` : "";
-    process.stderr.write(`mb-env: ${stage}${errorMessage(error)}\n`);
-    return exitCodeFor(error);
+    return refuse(argv, error);
   }
   if (invocation.kind === "help") {
-    process.stdout.write(USAGE);
+    process.stdout.write(helpText(invocation.topic));
+    return EXIT_CODES.ok;
+  }
+  if (invocation.kind === "version") {
+    process.stdout.write(`${packageJson.version}\n`);
     return EXIT_CODES.ok;
   }
   return execute(invocation);
