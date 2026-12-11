@@ -129,6 +129,8 @@ On success the server is probed once — the rendered output shows the user, rol
 
 Non-interactive (non-TTY) login requires an API key; resolution order: `--api-key` → piped stdin → `MB_API_KEY` (first non-empty wins). Without one, non-interactive login fails rather than prompting.
 
+The credential goes to the OS keychain. On Linux without a Secret Service, the keychain library stores the credential in the kernel's key store instead, which is kept in memory: a reboot, or about three days without use, loses it. Set `MB_CLI_DISABLE_KEYRING=1` there, or use `MB_API_KEY`. When the keychain is unavailable (a locked vault, a container that blocks it), login writes the credential in plaintext to `<configDir>/profiles.json` (mode `0600`) only with your agreement: when stdin and stdout are both a terminal it asks first, and answering no stores nothing and cancels the login; any other run, `--json > out.json` included, stores nothing and fails with exit `2`. Set `MB_CLI_DISABLE_KEYRING=1` to skip the keychain and store the credential in plaintext without asking, or skip login and set `MB_API_KEY`, which every command uses without storing it. A profile stored in the file keeps its refreshed OAuth tokens there while the keychain still refuses them; when the keychain refuses the refreshed tokens of a keychain-backed profile, the command still runs and warns that the next one may need `mb auth login` again.
+
 ```sh
 mb auth login                                            # interactive: browser or API key
 echo "$MB_KEY" | mb auth login --url https://m.example.com
@@ -153,7 +155,7 @@ mb auth status --profile staging
 
 ### `mb auth list`
 
-List configured authentication profiles. All profile metadata (URL, auth method, last successful probe, last failure) lives in `<configDir>/profiles.json` at mode `0600`; the secrets (API key, or OAuth access/refresh tokens) sit in the OS keychain when available, or inline in the same file when the keychain is unavailable.
+List configured authentication profiles. All profile metadata (URL, auth method, last successful probe, last failure) lives in `<configDir>/profiles.json` at mode `0600`; the secrets (API key, or OAuth access/refresh tokens) sit in the OS keychain, or inline in the same file when the keychain is unavailable and you agreed to plaintext storage (see [`mb auth login`](#mb-auth-login)).
 
 `auth list` re-probes every profile, one at a time — a probe can refresh and rewrite an expired OAuth token, so probes are serialized to avoid racing on the shared `profiles.json`. On success it refreshes `lastProbe` (Metabase version, token features, user identity) and clears `lastFailure`; on failure it updates `lastFailure` and leaves the prior `lastProbe`/`url`/credential untouched. Rendered columns: `Profile | URL | Auth | Status | Role | Version | Skew | Last probed`; `--json` rows carry the same derived `edition`, `skew`, `knownRange` and `features` as `auth status`. Failed rows append a one-line footer pointing at `mb auth login --profile <name>`.
 
@@ -2983,7 +2985,7 @@ Exit codes: `0` success (a skill the server cannot use is reported, not refused)
 | `MB_WORKTREE_ID`         | Remote-sync worktree when `--worktree` is omitted: `main` or a worktree id (see [Worktrees](#worktrees)).                                                                    |
 | `MB_VERBOSE`             | When set to `1`, prints structured developer-detail JSON to stderr on failure.                                                                                               |
 | `MB_CLI_SKIP_PREFLIGHT`  | When set to `1`, every command acts as if `--skip-preflight` were passed, unless `--no-skip-preflight` is (see [Supported Metabase versions](#supported-metabase-versions)). |
-| `MB_CLI_DISABLE_KEYRING` | When set to `1`, skips the OS keychain and stores credentials as plaintext in the profiles file.                                                                             |
+| `MB_CLI_DISABLE_KEYRING` | When set to `1`, skips the OS keychain and stores credentials as plaintext in the profiles file without asking (see [`mb auth login`](#mb-auth-login)).                      |
 | `MB_SKILLS_DIR`          | Override the directory `mb skills` scans (dev/test only; defaults to the CLI's bundled `skills` + `skill-data` trees).                                                       |
 
 The former `METABASE_`-prefixed names (`METABASE_URL`, `METABASE_API_KEY`, `METABASE_PROFILE`, `METABASE_VERBOSE`, `METABASE_CLI_SKIP_PREFLIGHT`, `METABASE_CLI_DISABLE_KEYRING`) are deprecated but still honored; the CLI prints a one-line warning to stderr when it falls back to one. Switch to the `MB_`-prefixed names.
