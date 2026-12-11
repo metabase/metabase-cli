@@ -173,7 +173,13 @@ async function snapshot(
     );
   }
   const tree = await capture(GIT, ["write-tree"], directory, own);
-  const commit = await capture(GIT, ["commit-tree", tree, "-m", SNAPSHOT_MESSAGE], directory, own);
+  // `--no-gpg-sign`: a `commit.gpgSign` the person set would ask for a key.
+  const commit = await capture(
+    GIT,
+    ["commit-tree", "--no-gpg-sign", tree, "-m", SNAPSHOT_MESSAGE],
+    directory,
+    own,
+  );
   await capture(GIT, ["update-ref", `refs/heads/${CONTENT_BRANCH}`, commit], directory, own);
   return commit;
 }

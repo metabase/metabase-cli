@@ -189,33 +189,27 @@ describe("parseInvocation", () => {
     [["run", ...JAR_FLAGS, "--", ""], "missing -- <command> after the options"],
     [["run", "--sha256", SHA256, "--", "true"], "--jar is required"],
     [["run", "--jar", "metabase.jar", "--", "true"], "--sha256 is required"],
-    [
-      ["run", "--jar", "m.jar", "--sha256", "abc", "--", "true"],
-      '--sha256 takes 64 hex digits, not "abc"',
-    ],
+    [["run", "--jar", "m.jar", "--sha256", "abc", "--", "true"], "--sha256 takes 64 hex digits"],
     [
       ["run", ...JAR_FLAGS, "--content", "git:", "--", "true"],
-      '--content takes git:<ref> or file:<path>, not "git:"',
+      "--content takes git:<ref> or file:<path>",
     ],
     [
       ["run", ...JAR_FLAGS, "--content", "file:", "--", "true"],
-      '--content takes git:<ref> or file:<path>, not "file:"',
+      "--content takes git:<ref> or file:<path>",
     ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "300", "--", "true"],
-      '--boot-timeout takes a time such as 90s, 5m or 1h, not "300"',
+      "--boot-timeout takes a time such as 90s, 5m or 1h",
     ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "0s", "--", "true"],
-      '--boot-timeout takes a time such as 90s, 5m or 1h, not "0s"',
+      "--boot-timeout takes a time such as 90s, 5m or 1h",
     ],
-    [
-      ["run", ...JAR_FLAGS, "--boot-timeout", "25h", "--", "true"],
-      '--boot-timeout is at most 24h, not "25h"',
-    ],
+    [["run", ...JAR_FLAGS, "--boot-timeout", "25h", "--", "true"], "--boot-timeout is at most 24h"],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "36000m", "--", "true"],
-      '--boot-timeout is at most 24h, not "36000m"',
+      "--boot-timeout is at most 24h",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "env:WAREHOUSE_URL", "--", "true"],
@@ -403,7 +397,7 @@ describe("parseInvocation, for any input", () => {
           const time = `${String(amount)}${unit}`;
           expect(
             usageFailure(["run", ...JAR_FLAGS, "--boot-timeout", time, "--", "true"]).message,
-          ).toContain(`--boot-timeout is at most 24h, not "${time}"`);
+          ).toContain("--boot-timeout is at most 24h");
         }),
       );
     }

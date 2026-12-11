@@ -197,7 +197,7 @@ function required(value: string | undefined, flag: string): string {
 
 function sha256Of(text: string): string {
   if (!SHA256_HEX.test(text)) {
-    throw usageError(`--sha256 takes 64 hex digits, not "${text}"`);
+    throw usageError("--sha256 takes 64 hex digits");
   }
   return text.toLowerCase();
 }
@@ -211,7 +211,7 @@ function contentSourceOf(text: string): ContentSource {
   if (path !== "") {
     return { kind: "file", path };
   }
-  throw usageError(`--content takes git:<ref> or file:<path>, not "${text}"`);
+  throw usageError("--content takes git:<ref> or file:<path>");
 }
 
 function isDatabaseName(text: string): boolean {
@@ -252,11 +252,11 @@ function durationMs(text: string): number {
   const amount = match?.[1];
   const unit = match?.[2];
   if (amount === undefined || (unit !== "s" && unit !== "m" && unit !== "h")) {
-    throw usageError(`--boot-timeout takes a time such as 90s, 5m or 1h, not "${text}"`);
+    throw usageError("--boot-timeout takes a time such as 90s, 5m or 1h");
   }
   const ms = Number(amount) * UNIT_MS[unit];
   if (ms > MAX_BOOT_TIMEOUT_MS) {
-    throw usageError(`--boot-timeout is at most 24h, not "${text}"`);
+    throw usageError("--boot-timeout is at most 24h");
   }
   return ms;
 }
