@@ -23,8 +23,7 @@ import {
   type TempConfigHome,
 } from "../../core/auth/temp-config-home";
 import { installDataAppVite } from "../../runtime/temp-data-app-vite";
-
-const FRESH_ENTITY_ID = "FrEsHeNtItYiD0123456_";
+import { NANO_ID_PATTERN } from "../nano-id";
 
 const hoisted = vi.hoisted(() => ({
   store: new Map<string, string>(),
@@ -35,11 +34,6 @@ vi.mock("@napi-rs/keyring", async () => {
   const { createKeyringMockModule } = await import("../../core/auth/keyring-mock");
   return createKeyringMockModule(hoisted);
 });
-
-vi.mock("../nano-id", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../nano-id")>()),
-  nanoId: () => FRESH_ENTITY_ID,
-}));
 
 const { default: generateCommand } = await import("./generate");
 
@@ -440,14 +434,24 @@ describe("http-action generate", () => {
     const linear = join(LINEAR, "metabase.http-actions.ts");
 
     const result = await run();
+    const freshIds = Array.from(
+      result.stderr.matchAll(/such as \\"([^"\\]*)\\"/g),
+      (match) => match[1] ?? "",
+    );
+    const [tagsId = "", sameId = ""] = freshIds;
 
+    expect(freshIds).toEqual([
+      expect.stringMatching(NANO_ID_PATTERN),
+      expect.stringMatching(NANO_ID_PATTERN),
+    ]);
+    expect(tagsId).not.toBe(sameId);
     expect(result).toEqual({
       stdout: "",
       stderr: `${errorEnvelope(
         "config",
         [
-          `githubTags of ${github} has no entity_id: give it a new one, such as "${FRESH_ENTITY_ID}".`,
-          `sameRelease of ${github} has the entity_id of githubLatestRelease of ${github}, ${RELEASE_ID}: give one of them a new one, such as "${FRESH_ENTITY_ID}".`,
+          `githubTags of ${github} has no entity_id: give it a new one, such as "${tagsId}".`,
+          `sameRelease of ${github} has the entity_id of githubLatestRelease of ${github}, ${RELEASE_ID}: give one of them a new one, such as "${sameId}".`,
           `linearProjects of ${linear} has a collection_id: leave it out, as its folder gives it one.`,
         ].join("\n"),
         2,
