@@ -1,4 +1,5 @@
-import { Pulse, PulseCreateInput } from "@metabase/client/domain/pulse";
+import { Pulse, PulseCreateInput, SUBSCRIPTION_FILTERS_GATE } from "@metabase/client/domain/pulse";
+import { featureMention } from "../../runtime/command-help";
 import { pulseView } from "../../output/views/pulse";
 import { renderSummary } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
@@ -13,7 +14,9 @@ export default defineMetabaseCommand({
     "Each channel is `{channel_type: email|slack|http, schedule_type: hourly|daily|weekly|monthly}` plus the fields its schedule needs:",
     "`daily` needs `schedule_hour` (0-23); `weekly` also needs `schedule_day` (mon..sun); `monthly` also needs `schedule_frame` (first|mid|last).",
     'Email recipients are `[{email: "a@b.com"} | {id: <user-id>}]`; Slack targets a channel via `details: {channel: "#general"}`.',
+    `Non-empty \`parameters\` (filter values for this subscription only) need ${featureMention(SUBSCRIPTION_FILTERS_GATE.feature)} and are refused (exit 2) without it, since such a server would send the dashboard's own filter values instead.`,
   ].join(" "),
+  docs: "A channel is `enabled` unless it says otherwise.",
   requires: ["pulse.create"],
   args: {
     ...outputFlags,
@@ -24,7 +27,7 @@ export default defineMetabaseCommand({
   inputSchema: PulseCreateInput,
   outputSchema: Pulse,
   examples: [
-    'mb subscription create --body \'{"name":"Weekly orders","dashboard_id":10,"cards":[{"id":94,"dashboard_card_id":87,"include_csv":false,"include_xls":false}],"channels":[{"channel_type":"email","schedule_type":"daily","schedule_hour":8,"recipients":[{"email":"team@example.com"}]}]}\'',
+    'mb subscription create --body \'{"name":"Daily orders","dashboard_id":10,"cards":[{"id":94,"dashboard_card_id":87,"include_csv":false,"include_xls":false}],"channels":[{"channel_type":"email","schedule_type":"daily","schedule_hour":8,"recipients":[{"email":"team@example.com"}]}]}\'',
     "cat subscription.json | mb subscription create",
     "mb subscription create --file subscription.json",
   ],

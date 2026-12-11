@@ -25,7 +25,7 @@ export type LintRuleId = z.infer<typeof LintRuleId>;
 
 export const LintResult = z
   .object({
-    ruleId: LintRuleId,
+    rule_id: LintRuleId,
     entity_id: z.string(),
     message: z.string(),
     detail: z.string().nullable(),

@@ -72,6 +72,7 @@ interface MetabaseCommandFields<A extends ArgsDef> {
   args: A;
   examples?: readonly string[];
   details?: string;
+  docs?: string;
   skills?: readonly SkillPointer[];
   outputSchema?: ZodType;
   // `null` for a command that never reaches a server.
@@ -192,6 +193,7 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
   setMetabaseAugment(cmd, {
     examples: def.examples ?? [],
     details: def.details ? def.details : null,
+    docs: def.docs ?? null,
     skills: def.skills ?? [],
     input: inputContract(def),
     outputSchema: def.outputSchema ?? null,

@@ -14,7 +14,7 @@ const UNSENT_INPUTS: Readonly<Record<string, string>> = {
     "dashboard.updateDashcard merges it into one of the dashcards dashboard.update sends, unchecked",
   TipTapNodeInput: "nested in the document inputs, unchecked",
   TransformSourceTableEntryInput: "nested in the transform and Python test-run inputs, unchecked",
-  TransformTestInput: "nested in the transform test inputs, unchecked",
+  DataTestInput: "nested in the data test inputs, unchecked",
 };
 
 interface UncheckedBody extends UnpairedBody {
@@ -34,6 +34,8 @@ const UNCHECKED_BODIES: readonly UncheckedBody[] = [
     reason: "a dashcard patch merged into the dashcards update sends",
   },
   { key: "dataAction.archive", bodyType: null, reason: "a fixed body sent through update" },
+  { key: "dataTest.create", bodyType: null, reason: "the path and the entity's key vary by type" },
+  { key: "dataTest.update", bodyType: "DataTestPatch<T>", reason: "the path varies by type" },
   { key: "document.archive", bodyType: null, reason: "a fixed body sent through update" },
   { key: "dataset.query", bodyType: "unknown", reason: "a query, checked against the MBQL schema" },
   { key: "dataset.native", bodyType: null, reason: "a query, checked against the MBQL schema" },

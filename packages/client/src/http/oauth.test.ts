@@ -57,6 +57,24 @@ describe("oauth HTTP boundary", () => {
     );
   });
 
+  it("asks for the metadata and the server's properties without the configured URL's query", async () => {
+    const stub = installFetch([
+      jsonResponse({
+        issuer: "https://mb.example.com",
+        authorization_endpoint: "https://mb.example.com/oauth/authorize",
+        token_endpoint: TOKEN_ENDPOINT,
+      }),
+      jsonResponse({ version: { tag: "v0.64.0" } }),
+    ]);
+
+    await tryDiscoverMetadata("https://mb.example.com/?token=FAKEQTOKEN#frag", TEST_USER_AGENT);
+
+    expect(stub.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/.well-known/oauth-authorization-server",
+      "https://mb.example.com/api/session/properties",
+    ]);
+  });
+
   it("discovers metadata for an instance hosted under a subpath", async () => {
     const stub = installFetch([
       jsonResponse({

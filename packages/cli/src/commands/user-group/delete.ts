@@ -2,11 +2,14 @@ import { confirmAndDelete, DeleteResult } from "../delete-runtime";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export default defineMetabaseCommand({
   meta: { name: "delete", description: "Delete a permission group by id" },
-  details:
-    "Deletes the group with its memberships and permissions; its members keep their other groups. A built-in group, one with a `magic_group_type`, cannot be deleted. Needs an admin or, with advanced permissions, a manager of the group. Through Metabase 65 the server does not check that the id names a group, so a missing id is reported deleted; Metabase 66+ answers 404.",
+  details: [
+    "Deletes the group with its memberships and permissions; its members keep their other groups. A built-in group, one with a `magic_group_type`, cannot be deleted. Needs an admin or, with advanced permissions, a manager of the group.",
+    `A server with ${featureMention("groupDeleteChecksId")} answers 404 for an id that names no group; an older one doesn't check, so a missing id is reported deleted.`,
+  ].join(" "),
   requires: ["group.delete"],
   args: {
     ...outputFlags,

@@ -21,6 +21,56 @@ describe("warn", () => {
     warn("storage unavailable; falling back to file");
     expect(stderr).toBe("storage unavailable; falling back to file\n");
   });
+
+  it("never prints the password a quoted request URL carries", () => {
+    warn(
+      "could not check the server (Request cannot be constructed: http://reader:pa%2Fss@mb.example.com/api/session/properties)",
+    );
+    expect(stderr).toBe(
+      "could not check the server (Request cannot be constructed: http://***@mb.example.com/api/session/properties)\n",
+    );
+  });
+
+  it.each([
+    [
+      "after another URL",
+      "tried http://a.example.com/api,https://reader:hunter2@mb.example.com/api",
+      "tried http://***@mb.example.com/api\n",
+    ],
+    [
+      "in another URL's query",
+      '{"url":"http://proxy.example.com/r?to=https://reader:hunter2@mb.example.com/"}',
+      '{"url":"http://***@mb.example.com/"}\n',
+    ],
+  ])("never prints the password of a URL quoted %s", (_case, message, printed) => {
+    warn(message);
+    expect(stderr).toBe(printed);
+  });
+
+  it("breaks a CI runner's command that a NEXT LINE (U+0085) begins on a line", () => {
+    warn("x\n ::error::G");
+    expect(stderr).toBe("x\n \\u003a:error::G\n");
+    stderr = "";
+
+    warn("x\n\u0085::error::G");
+
+    expect(stderr).toBe("x\n\u0085\\u003a:error::G\n");
+  });
+
+  it("never prints any part of a quoted URL's password that holds a space", () => {
+    warn("could not reach http://user:FAKEPWA@host.example");
+    expect(stderr).toBe("could not reach http://***@host.example\n");
+    stderr = "";
+
+    warn("could not reach http://user:FAKE PW7@host.example");
+
+    expect(stderr).toBe("could not reach http://***@host.example\n");
+  });
+
+  it("keeps whole a quoted URL with no password, whose query holds an `@`", () => {
+    warn('could not read "http://mb.example.com/api/user?email=a@b.com"');
+    expect(stderr).toBe('could not read "http://mb.example.com/api/user?email=a@b.com"\n');
+  });
 });
 
 describe("listTruncationNotice", () => {

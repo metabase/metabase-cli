@@ -8,6 +8,22 @@ export function normalizeUrl(input: string): string {
   return trimmed;
 }
 
+// The URL every request goes below: the configured one without its query or fragment. A path
+// appended after them would land inside them, and a token they hold would travel in every request
+// and reach every message that names its path. The message quotes no part of a URL that may hold a
+// password.
+export function requestBase(configuredUrl: string): string {
+  let base: URL;
+  try {
+    base = new URL(configuredUrl);
+  } catch {
+    throw new ConfigError("the Metabase URL is not a valid URL");
+  }
+  base.search = "";
+  base.hash = "";
+  return base.toString().replace(/\/+$/, "");
+}
+
 // Drops credentials, query, and fragment for display, but keeps the path — a Metabase instance may
 // be hosted under a subpath (https://my.org.com/metabase), and two instances on one host must stay
 // distinguishable in `auth status` / `auth list` output.

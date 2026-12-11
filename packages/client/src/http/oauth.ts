@@ -4,7 +4,7 @@ import { SessionProperties } from "../domain/session-properties";
 import { JSON_CONTENT_TYPE, parseJsonResult } from "../json";
 import { ConfigError, errorMessage, TimeoutError } from "../errors";
 import { combineAborts, throwIfAborted } from "../signal";
-import { assertEndpointOrigin } from "../url";
+import { assertEndpointOrigin, requestBase } from "../url";
 import { PROBE_PATH, serverInfoFromProperties } from "../version/probe";
 import { createServerProfile } from "../version/profile";
 
@@ -209,8 +209,10 @@ async function postForm<T>(
   return readJson(response, schema, source, signal);
 }
 
-export const OAUTH_UNSUPPORTED_MESSAGE =
-  "this Metabase does not support OAuth login (requires Metabase v63 or newer)";
+// The release whose discovery first advertises the full-access scope; see `grantsFullAccessScope`.
+export const OAUTH_MINIMUM_RELEASE = "v62.3.3";
+
+export const OAUTH_UNSUPPORTED_MESSAGE = `this Metabase does not support OAuth login (requires Metabase ${OAUTH_MINIMUM_RELEASE} or newer)`;
 
 // Pre-v60 Metabase answers the discovery path with the SPA shell (200 text/html) or a 404, so "no
 // OAuth server" is any other non-2xx or non-JSON response. A redirect and a network-level failure
@@ -223,7 +225,7 @@ async function fetchMetadata(
   userAgent: string,
   signal?: AbortSignal,
 ): Promise<OAuthServerMetadata | null> {
-  const url = `${baseUrl}${DISCOVERY_PATH}`;
+  const url = `${requestBase(baseUrl)}${DISCOVERY_PATH}`;
   const response = await oauthFetch({
     url,
     method: "GET",
@@ -270,7 +272,7 @@ async function grantsFullAccessScope(
     return true;
   }
   const request: OAuthRequest = {
-    url: `${baseUrl}${PROBE_PATH}`,
+    url: `${requestBase(baseUrl)}${PROBE_PATH}`,
     method: "GET",
     userAgent,
     headers: { accept: JSON_CONTENT_TYPE },

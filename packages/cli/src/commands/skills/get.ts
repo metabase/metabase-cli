@@ -1,7 +1,7 @@
 import { ConfigError } from "@metabase/client/errors";
 
-import { readCachedServerProfile } from "../../core/auth/cached-server";
 import { resolveProfileName } from "../../core/config";
+import { readSkillServer, skillProfile } from "../../core/skill-server";
 import {
   loadAllSkills,
   loadVisibleSkills,
@@ -44,10 +44,11 @@ const skillContentView: ResourceView<SkillContent> = {
 export default defineMetabaseCommand({
   meta: {
     name: "get",
-    description:
-      "Print one or more skills' SKILL.md content, as the profile's server can use it: a skill it lacks the features for is reported under `unavailable`, and a section it cannot use is left out. Pass comma-separated names, or --all for every non-hidden skill. A named skill prints whole unless --max-bytes is given; --all keeps the default cap. --unfiltered prints the selection as written, regardless of the server. --full includes references and templates.",
+    description: "Print one or more skills' `SKILL.md` content",
   },
-  requires: null,
+  details:
+    "Pass comma-separated names, or `--all` for every non-hidden skill; a missing or unknown name exits 2. A skill the server can't use is reported under `unavailable`, and a section it can't use is left out. The server is the one the command would connect to, the one MB_URL names or else the profile's: as the profile last recorded it, else probed without a credential; when it cannot be read, the skills print unfiltered and a notice on stderr says why. Text output is never capped. In JSON, a named skill prints whole unless you pass `--max-bytes`, but `--all` keeps the default cap, which one long skill can fill. Every skill at once is far more than a context window should take: to read them all, pass `--max-bytes 0` and write the output to a file. `--unfiltered` prints the selection as written, whatever the server. `--full` adds references and templates.",
+  requires: [],
   args: {
     ...outputFlags,
     ...listFlags,
@@ -69,17 +70,15 @@ export default defineMetabaseCommand({
     "mb skills get core",
     "mb skills get core --full",
     "mb skills get git-sync,transform --json",
-    "mb skills get --all --json",
+    "mb skills get --all --json --max-bytes 0 > skills.json",
     "mb skills get transform --unfiltered",
   ],
   async run({ args, ctx }) {
+    const picked = pickSkills({ names: args.names, all: args.all === true });
     const profileName = resolveProfileName(args.profile);
-    const cached = args.unfiltered === true ? null : await readCachedServerProfile(profileName);
-    const profile = cached !== null && cached.kind === "found" ? cached.profile : null;
-    const selection = selectForProfile(
-      pickSkills({ names: args.names, all: args.all === true }),
-      profile,
-    );
+    const server = args.unfiltered === true ? null : await readSkillServer(profileName);
+    const profile = skillProfile(server);
+    const selection = selectForProfile(picked, profile);
     const payloads = selection.skills.map((info) =>
       readSkillContent(info, { includeExtras: ctx.full, profile }),
     );
@@ -91,12 +90,10 @@ export default defineMetabaseCommand({
         maxBytes: skillOutputCap(ctx, args.names !== undefined),
         oversizeHint: SKILL_OVERSIZE_HINT,
       });
-      return;
-    }
-    if (envelope.data.length > 0) {
+    } else if (envelope.data.length > 0) {
       writeText(renderText(envelope.data, ctx.full));
     }
-    for (const notice of skillFilterNotices(selection.unavailable, { profileName, cached })) {
+    for (const notice of skillFilterNotices(selection.unavailable, { profileName, server })) {
       warn(notice);
     }
   },

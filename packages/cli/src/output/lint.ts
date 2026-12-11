@@ -18,7 +18,7 @@ function entityLines(report: LintReport, entityId: string, results: LintResult[]
 
 export function lintResultLines(results: readonly LintResult[], indent: string): string[] {
   const pairs = results.map(
-    (result) => [printable(result.ruleId), printable(result.message)] as const,
+    (result) => [printable(result.rule_id), printable(result.message)] as const,
   );
   return keyValueLines(pairs).map((line) => `${indent}${line}`);
 }

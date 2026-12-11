@@ -3,6 +3,11 @@ import { defineCommandGroup } from "../group";
 export default defineCommandGroup({
   name: "library",
   description: "Curate the Metabase Library — publish trusted tables to its Data collection",
+  docs: [
+    "Only admins and data analysts can curate the Library: Curate permission on a collection isn't enough to publish tables. To see which tables are published, run `mb table list --published-only`.",
+    "## The Library holds trusted tables and metrics",
+    'The Library is a governed subtree of collections under a `library` root. Its `library-data` collection, "Data", holds published tables, and its `library-metrics` collection, "Metrics", holds official metrics.',
+  ].join("\n\n"),
   skills: [
     { skill: "core", purpose: "publish tables to the Library" },
     { skill: "data-workflow", purpose: "which tables are worth publishing" },

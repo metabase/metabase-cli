@@ -6,11 +6,13 @@ import { windowList } from "../../output/window";
 import { parseEnum } from "../../runtime/csv";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export const DatabaseListEnvelope = listEnvelopeSchema(DatabaseCompact);
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List databases" },
+  docs: "`--saved` adds the Saved Questions virtual database: id `-1337`, no `engine`, and under `--include tables` its tables are the saved questions, each with a `card__<id>` string id.",
   requires: ["database.list"],
   args: {
     ...outputFlags,
@@ -19,11 +21,11 @@ export default defineMetabaseCommand({
     ...connectionFlags,
     include: {
       type: "string",
-      description: `Hydrate related entities: ${DatabaseListInclude.options.join("|")}`,
+      description: `Hydrate related entities: ${DatabaseListInclude.options.join("|")} (each database with its compact table map)`,
     },
     saved: {
       type: "boolean",
-      description: "Include the Saved Questions virtual database (Metabase 65 and older)",
+      description: `Include the Saved Questions virtual database, where the server has ${featureMention("savedQuestionsDatabase")}`,
     },
   },
   outputSchema: DatabaseListEnvelope,

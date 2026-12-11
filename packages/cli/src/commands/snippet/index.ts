@@ -3,6 +3,11 @@ import { defineCommandGroup } from "../group";
 export default defineCommandGroup({
   name: "snippet",
   description: "Manage Metabase native query snippets",
+  docs: [
+    "A native query includes a snippet by name, as `{{snippet: Name}}`.",
+    "## A snippet is reusable SQL text",
+    "A snippet is a named, reusable piece of native (SQL) query text.",
+  ].join("\n\n"),
   skills: [{ skill: "core", purpose: "native-SQL snippets and body input" }],
   subCommands: {
     list: () => import("./list").then((mod) => mod.default),

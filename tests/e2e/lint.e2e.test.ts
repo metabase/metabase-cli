@@ -8,9 +8,13 @@ import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
-import { requirementFailure, requireServer, requireServerWithout } from "./server-gate";
+import {
+  requirementFailure,
+  requireServer,
+  requireServerWithout,
+  DOWNGRADE_REMEDY,
+} from "./server-gate";
 
-const DOWNGRADE_REMEDY = "Or install an `@metabase/cli` release that targets this server.";
 const FORBIDDEN_MESSAGE = "You don't have permissions to do that.";
 const SOURCE_NAME = "Lint source";
 const DEPENDENT_NAME = "Lint dependent";
@@ -183,7 +187,7 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
       rules: { "missing-column": MISSING_COLUMN_RULE },
       results: [
         {
-          ruleId: "missing-column",
+          rule_id: "missing-column",
           entity_id: dependent.entity_id,
           message: `Column ${ORDERS_ONLY_COLUMN} is not on card "${SOURCE_NAME}"`,
           detail: ORDERS_ONLY_COLUMN,
@@ -215,7 +219,7 @@ describe.skipIf(skipReason !== null)("lint e2e", () => {
       rules: { "missing-table-alias": MISSING_TABLE_ALIAS_RULE },
       results: [
         {
-          ruleId: "missing-table-alias",
+          rule_id: "missing-table-alias",
           entity_id: native.entity_id,
           message: `Native SQL reads ${UNKNOWN_TABLE}, which no known table matches`,
           detail: UNKNOWN_TABLE,

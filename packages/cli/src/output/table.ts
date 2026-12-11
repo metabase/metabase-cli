@@ -38,7 +38,7 @@ export function renderRows(
 export function formatCell<T>(row: T, column: ColumnDef<T>): string {
   const value = column.value === undefined ? row[column.key] : column.value(row);
   if (column.format !== undefined) {
-    return column.format(value);
+    return printable(column.format(value));
   }
   return printable(formatScalar(value));
 }
@@ -51,33 +51,34 @@ export const MALFORMED_CELL = "<malformed>";
 // renderer rather than as missing data, so they place this glyph instead.
 export const EMPTY_CELL = "—";
 
-const C0_END = 0x1f;
-const DEL = 0x7f;
-const C1_END = 0x9f;
-const BIDI_EMBEDDING_START = 0x202a;
-const BIDI_EMBEDDING_END = 0x202e;
-const BIDI_ISOLATE_START = 0x2066;
-const BIDI_ISOLATE_END = 0x2069;
+const C0 = "\\u0000-\\u001f";
+const DEL_C1_AND_BIDI = "\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069";
+const CONTROL = new RegExp(`[${C0}${DEL_C1_AND_BIDI}]`, "g");
+const CONTROL_BEYOND_C0 = new RegExp(`[${DEL_C1_AND_BIDI}]`, "g");
 
-function isControl(code: number): boolean {
-  return (
-    code <= C0_END ||
-    (code >= DEL && code <= C1_END) ||
-    (code >= BIDI_EMBEDDING_START && code <= BIDI_EMBEDDING_END) ||
-    (code >= BIDI_ISOLATE_START && code <= BIDI_ISOLATE_END)
-  );
+const LINE_START_COMMAND = /^((?:[^\S\r\n\u2028\u2029]|\u0085)*)::/gm;
+
+// GitHub Actions runs a `##[command]` found anywhere in a log line, and a `::command` that only
+// whitespace precedes, as .NET trims it, which counts NEXT LINE (U+0085) as whitespace too. The escapes are JSON's own, so a JSON line still parses to the text it held.
+export function escapeRunnerCommands(text: string): string {
+  return text.replaceAll("##[", "##\\u005b").replace(LINE_START_COMMAND, "$1\\u003a:");
 }
 
 // A terminal acts on a control character (newline, ESC, a C1 code, a bidi override), so a string
 // that holds one could forge, hide or reorder lines; each control character prints as a `\uXXXX`
 // escape. A bare scalar keeps its own characters, so a multi-line value still composes in a shell.
 export function printable(text: string): string {
-  let out = "";
-  for (const character of text) {
-    const code = character.charCodeAt(0);
-    out += isControl(code) ? `\\u${code.toString(16).padStart(4, "0")}` : character;
-  }
-  return out;
+  return escapeRunnerCommands(text.replace(CONTROL, unicodeEscape));
+}
+
+// JSON.stringify escapes only the C0 characters; the other controls take JSON's own escape here, so
+// the JSON still parses to the text it held.
+export function escapeJsonForTerminal(json: string): string {
+  return escapeRunnerCommands(json.replace(CONTROL_BEYOND_C0, unicodeEscape));
+}
+
+function unicodeEscape(character: string): string {
+  return `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
 }
 
 export function formatScalar(value: unknown): string {

@@ -51,6 +51,9 @@ export type SchemaContract = ZodContract | DocumentsContract;
 export interface MetabaseAugment {
   examples: readonly string[];
   details: string | null;
+  // Prose only the reference page prints, after `details`: background, links and tables for a
+  // person. Help, read mostly by agents, prints `details` alone.
+  docs: string | null;
   skills: readonly SkillPointer[];
   input: SchemaContract | null;
   outputSchema: ZodType | null;

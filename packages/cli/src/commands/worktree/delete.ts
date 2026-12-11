@@ -2,11 +2,14 @@ import { confirmAndDelete, DeleteResult } from "../delete-runtime";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export default defineMetabaseCommand({
   meta: { name: "delete", description: "Delete a remote-sync worktree by id" },
-  details:
-    "Deletes the worktree with its content; changes not exported from it are lost. The users who checked it out work in the main app from then on. The main app cannot be deleted. Admins only. Metabase 66 and newer with the `remote_sync` token.",
+  details: [
+    "Deletes the worktree with its content; changes not exported from it are lost. The users who checked it out work in the main app from then on. The main app cannot be deleted. Admins only.",
+    `Needs ${featureMention("remoteSyncWorktrees")}.`,
+  ].join(" "),
   requires: ["worktree.delete"],
   args: {
     ...outputFlags,

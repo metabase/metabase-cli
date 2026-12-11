@@ -41,9 +41,7 @@ describe("content-translation arg validation e2e (no Metabase contact required)"
     });
 
     expect(result.exitCode).toBe(2);
-    expect(cliErrorMessage(result.stderr)).toBe(
-      "provide the CSV file to upload with --file <path>",
-    );
+    expect(cliErrorMessage(result.stderr)).toBe("missing flag: --file");
     expect(result.stdout).toBe("");
   });
 
