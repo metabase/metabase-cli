@@ -85,7 +85,7 @@ The response is what the action's kind answers (`data-app-actions`): `created-ro
 
 <!-- requires: dataAppHttpActions -->
 
-An HTTP action is mocked the same way, from its export in `src/metabase.http-actions.ts`, with the fields of its definition's `response.result`. A non-admin's preview runs no HTTP action, and an admin's calls the real service, so the unit tests are where each one's result, error and no-access states are checked:
+An HTTP action is mocked the same way, from its export in `src/metabase.http-actions.ts`, with the fields of its definition's `response.result`. A non-admin's preview runs no HTTP action, and an admin's calls the real service, so the unit tests are where each one's result and error states are checked:
 
 ```tsx
 import { mockDataAppAction } from "@metabase/embedding-sdk-react/testing";

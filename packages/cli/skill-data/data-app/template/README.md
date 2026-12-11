@@ -36,17 +36,14 @@ From the repository root:
 ```bash
 mb data-app generate-schema <slug> --profile <name>   # src/metabase.schema.ts: the Library's tables and metrics
 mb data-app generate-queries <slug> --profile <name>  # the questions of src/metabase.queries.ts, as collection files
-mb data-app generate-actions <slug> --profile <name>  # the actions of src/metabase.actions.ts, as collection files, and
-                                                      # the HTTP actions of src/metabase.http-actions.ts, in data_app.yaml
-mb http-action generate --profile <name>              # the YAML files of the HTTP action definitions under collections/data_actions/
+mb data-app generate-actions <slug> --profile <name>  # the actions of src/metabase.actions.ts and
+                                                      # the HTTP actions of src/metabase.http-actions.ts, as collection files
 mb nano-id --count <n>               # entity IDs for new questions and actions
 ```
 
 The app ships through git: commit `data_apps/<slug>/`, `dist/index.js`
 included, with the files `generate-queries` and `generate-actions` write under
-`collections/data_apps/`, and the HTTP action definitions it imports with the
-files `mb http-action generate` writes under `collections/data_actions/`, and
-push; the next git-sync import loads them.
+`collections/data_apps/`, and push; the next git-sync import loads them.
 
 `npm run dev` reads `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` from
 `.env.local` at the repository root; `.env.local.example` lists them.

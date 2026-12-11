@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -749,37 +749,45 @@ function expectOnlyWithHttpActions(name: string, texts: readonly string[]): void
 describe("the data-app-actions skill's HTTP actions section", () => {
   const body = () => skillBody("data-app-actions", WITH_HTTP_ACTIONS);
 
-  it("teaches canExecute, the fallback question and no-access only where HTTP actions exist", () => {
+  it("has every viewer of the app run its HTTP actions, with no per-action access to build for", () => {
     expectOnlyWithHttpActions("data-app-actions", [
+      "Anyone who can open the app runs its HTTP actions",
+    ]);
+    for (const text of [
       "canExecute",
       "what a viewer who can't run it should see",
       "no-access",
       "action-missing",
       "mockDataAppActionNoAccess",
       "collections/data_actions/",
-    ]);
-    expect(body()).not.toContain("http-actions/");
-  });
-
-  it("has the app import each HTTP action's definition and generate-actions list them, never by hand or from the schema", () => {
-    expectOnlyWithHttpActions("data-app-actions", [
-      "src/metabase.http-actions.ts",
-      "export const postSupportMessage = defineHttpAction(postSupportMessageDefinition);",
-      'from "../../../collections/data_actions/support/metabase.http-actions"',
-      "`mb data-app generate-actions <slug> --profile <name>` lists their entity IDs under `allowed_http_actions`",
-    ]);
-    for (const text of [
-      "httpActions",
-      "one per line and sorted in byte order",
-      "generate-schema",
+      "http-actions/",
     ]) {
       expect(body()).not.toContain(text);
     }
   });
 
-  it("runs the definition in an admin's dev preview, none in a non-admin's, so unit tests mock the results", () => {
+  it("has the app define its HTTP actions with defineHttpAction and generate-actions write them into its collection", () => {
     expectOnlyWithHttpActions("data-app-actions", [
-      "The dev preview runs the definition the app imports, not the saved action",
+      "src/metabase.http-actions.ts",
+      "export const postSupportMessage = defineHttpAction({",
+      'import { schema } from "./metabase.schema";',
+      "service: schema.services.slack.entityId,",
+      "`mb data-app generate-actions <slug> --profile <name>` writes them into the app's collection",
+    ]);
+    for (const text of [
+      "httpActions",
+      "one per line and sorted in byte order",
+      "allowed_http_actions",
+      "metabase.services",
+      "postSupportMessageDefinition",
+    ]) {
+      expect(body()).not.toContain(text);
+    }
+  });
+
+  it("runs the app's definitions in an admin's dev preview, none in a non-admin's, so unit tests mock the results", () => {
+    expectOnlyWithHttpActions("data-app-actions", [
+      "The dev preview runs the app's definitions, not the saved actions",
       "A non-admin's preview runs no HTTP action",
       "mockDataAppAction(postSupportMessage",
     ]);
@@ -798,7 +806,7 @@ describe("the data-app-actions skill's HTTP actions section", () => {
     expect(skillBody("data-app-actions", WITHOUT_HTTP_ACTIONS)).not.toContain("GraphQL");
   });
 
-  it("leaves writing an HTTP action's request and response to the action's definition", () => {
+  it("leaves writing an HTTP action's request and response to the http-action skill", () => {
     for (const text of ["type: graphql", "absent: true", "\\{{"]) {
       expect(body()).not.toContain(text);
     }
@@ -839,10 +847,9 @@ describe("the data-app-actions skill's HTTP actions section", () => {
     expect(body()).not.toContain("Otherwise viewers share one entry");
   });
 
-  it("leaves a host the instance doesn't allow to the instance", () => {
-    expect(body()).toContain(
-      "`not-configured`, `host-not-allowed`, `not-allowed` and `no-access` are the instance's to fix",
-    );
+  it("leaves a host the instance doesn't allow to the instance, and an action outside the app's collection to a new release", () => {
+    expect(body()).toContain("`not-configured` and `host-not-allowed` are the instance's to fix");
+    expect(body()).toContain("`not-allowed` means the action isn't in the app's collection");
   });
 
   it("has HTTP actions come only from files in the synced repository, Data Studio setting their values", () => {
@@ -879,7 +886,7 @@ describe("the http-action skill", () => {
     const { body } = content();
 
     for (const text of [
-      "mb http-action test --file collections/data_actions/<folder>/<name>.yaml",
+      "mb http-action test --file collections/data_apps/data_app__<slug>/<file>.yaml",
       "mb http-action test <entity_id>",
       "Test tab",
     ]) {
@@ -919,84 +926,81 @@ describe("the http-action skill", () => {
     );
   });
 
-  it("has the agent write each action as a definition in its folder's file and generate its YAML file from it", () => {
+  it("has the agent define each action with defineHttpAction in its app's file, its service from the app's schema, and generate its YAML file", () => {
     const { body, description } = content();
 
     for (const text of [
-      "collections/data_actions/<folder>/metabase.http-actions.ts",
-      'import { slack } from "../../../services/metabase.services";',
-      "service: slack.entityId,",
-      "} as const;",
-      "Then run `mb http-action generate` from the repository's root.",
+      "data_apps/<slug>/src/metabase.http-actions.ts",
+      'import { defineHttpAction } from "@metabase/embedding-sdk-react/data-app";',
+      'import { schema } from "./metabase.schema";',
+      "export const postSupportMessage = defineHttpAction({",
+      "service: schema.services.slack.entityId,",
+      "mb data-app generate-schema <slug>",
+      "Then run `mb data-app generate-actions <slug>` from the repository's root.",
       "Never write or edit an action's YAML file by hand",
-      "`mb http-action definition <file>`",
     ]) {
       expect(body).toContain(text);
     }
-    expect(description).toContain("TypeScript definition");
-    for (const text of ["mb http-action generate <file>", "isn't on this instance yet"]) {
+    expect(description).toContain("defineHttpAction");
+    for (const text of [
+      "mb http-action generate",
+      "mb http-action definition",
+      "metabase.services",
+      "allowed_http_actions",
+      "isn't on this instance yet",
+    ]) {
       expect(`${description}\n${body}`).not.toContain(text);
     }
   });
 
-  it("writes a new folder's file as Metabase writes it, needing no import of its own first", () => {
-    const { body } = content();
-
-    expect(body).toContain(
-      [
-        "name: Post support message",
-        "entity_id: Hq3vN8sLk2WpZ6tRm9YcB",
-        "slug: post_support_message",
-        "namespace: data-actions",
-        "serdes/meta:",
-        "- model: Collection",
-      ].join("\n"),
-    );
-    expect(body).not.toContain("import it alone first");
-    expect(body).toContain("export them and pull");
-    expect(body).not.toContain("if it rewrote the file, commit, push and import again");
-  });
-
-  it("puts each action in Data actions, at its root or in a folder, never in the old http-actions folder", () => {
+  it("puts each action in its app's collection, never in Data actions or a folder of its own", () => {
     const { body, description } = content();
 
-    expect(body).toContain("collections/data_actions/<folder>.yaml");
-    expect(body).toContain("collections/data_actions/<folder>/<name in lowercase>.yaml");
-    expect(body).toContain("collections/data_actions/<name in lowercase>.yaml");
-    expect(body).toContain("namespace: data-actions");
-    expect(`${description}\n${body}`).not.toContain("http-actions/");
+    expect(body).toContain("collections/data_apps/data_app__<slug>/<name in lowercase>.yaml");
+    for (const text of [
+      "collections/data_actions/",
+      "namespace: data-actions",
+      "http-actions/",
+      "<folder>",
+    ]) {
+      expect(`${description}\n${body}`).not.toContain(text);
+    }
   });
 
-  it("has the agent ask how to group the actions before writing any, a folder each being one choice", () => {
-    const { body, description } = content();
-
-    expect(body).toContain("ask the user how to group the actions");
-    expect(body).toContain("**Each action in a folder of its own**");
-    expect(body).toContain("Never choose the grouping yourself");
-    expect(`${description}\n${body}`).not.toContain("folder of its own, so that");
-    expect(description).not.toContain("in a Data actions folder of its own");
-  });
-
-  it("has the agent ask who runs the action and tell the user to grant it on every instance", () => {
+  it("has an app's viewers run its actions, and an action two apps use defined in each", () => {
     const { body } = content();
 
     for (const text of [
       "## Who can run it",
-      "Change permissions",
-      "every instance the app runs on",
-      "a folder whose readers, or whose parent's readers, include the app's viewers",
+      "Anyone who can open the app runs its HTTP actions",
+      "An action two apps use is defined in each",
     ]) {
       expect(body).toContain(text);
     }
+    for (const text of [
+      "ask the user how to group the actions",
+      "Never choose the grouping yourself",
+      "Change permissions",
+      "One action serves every app",
+    ]) {
+      expect(body).not.toContain(text);
+    }
   });
 
-  it("deletes an action by its definition, keeping apps that list it as they are", () => {
+  it("has the agent export and pull what an import's export would write otherwise", () => {
+    const { body } = content();
+
+    expect(body).toContain("export them and pull");
+    expect(body).not.toContain("if it rewrote the file, commit, push and import again");
+  });
+
+  it("deletes an action by its definition, the import deleting it with its file", () => {
     const { body } = content();
 
     expect(body).toContain(
-      "To delete an action, delete its definition and run `mb http-action generate`",
+      "To delete an action, delete its definition and run `mb data-app generate-actions <slug>`",
     );
-    expect(body).toContain("The apps that list it keep opening");
+    expect(body).not.toContain("grep -l <entity_id> data_apps/*/data_app.yaml");
     expect(body).not.toContain("shows an error instead of opening");
   });
 
@@ -1007,18 +1011,10 @@ describe("the http-action skill", () => {
       "A service change is its own commit, imported before the actions and apps that need it",
       "mb http-service generate services/<name>.yaml",
       "A breaking change is a new service",
-      "mb http-service generate-schema",
+      "grep -rl <service entity_id> collections/data_apps --include='*.yaml'",
     ]) {
       expect(body).toContain(text);
     }
-  });
-
-  it("has an app run the actions its src/metabase.http-actions.ts imports, never a list written by hand", () => {
-    const { body } = content();
-
-    expect(body).toContain("src/metabase.http-actions.ts");
-    expect(body).toContain("mb data-app generate-actions <slug>");
-    expect(body).not.toContain("LC_ALL=C sort");
   });
 
   it("says what a test prints over --max-bytes, and names no rate limit the service can change", () => {
@@ -1101,16 +1097,14 @@ describe("the http-action skill", () => {
     expect(`${body}\n${values}`).not.toContain("never ask for a secret in the chat");
   });
 
-  it("has every value checked as set before the work goes on, from what generate prints and never from a value", () => {
+  it("has every value checked as set before the work goes on, from what generate-actions prints and never from a value", () => {
     const { body, references } = content();
     const values = references.find(({ path }) => path === "references/values.md")?.content;
 
-    expect(body).toContain(
-      "It ends each file it writes with whether the action could run on the instance",
-    );
+    expect(body).toContain("It names each HTTP action that couldn't run on the instance");
     for (const text of [
       "Whichever way the values were entered, and however many services the work uses, check that every one is set before going on",
-      "`mb http-action generate --profile <name>` follows each file it writes with `It can run on this instance.`",
+      "`mb data-app generate-actions <slug> --profile <name>` names each HTTP action that couldn't run on this instance",
       "a new service that no action calls yet",
     ]) {
       expect(values).toContain(text);
@@ -1129,6 +1123,7 @@ describe("the http-action skill", () => {
     ]);
     expect(references[0]?.content).toContain(message);
     expect(references[0]?.content).toContain("`An HTTP action definition needs an entity_id.`");
+    expect(references[0]?.content).toContain("`These HTTP action definitions are invalid:`");
     expect(references[0]?.content).not.toContain("An HTTP action named");
     expect(references[0]?.content).not.toContain("isn't on this instance yet");
     expect(body).toContain("`references/import-errors.md`");
@@ -1149,6 +1144,41 @@ describe("the http-action skill", () => {
   });
 });
 
+describe("the skills after HTTP actions moved into apps", () => {
+  it("names no Data actions folder of HTTP actions, no allowed list, no services file and no old generate command", () => {
+    for (const skill of loadAllSkills()) {
+      const { body, description, references } = readSkillContent(skill, {
+        includeExtras: true,
+        profile: WITH_HTTP_ACTIONS,
+      });
+      const text = [description, body, ...references.map(({ content }) => content)].join("\n");
+      for (const gone of [
+        "collections/data_actions/",
+        "allowed_http_actions",
+        "metabase.services",
+        "mb http-action generate",
+        "mb http-action definition",
+        "mb http-service generate-schema",
+      ]) {
+        expect(text, `${skill.name}: ${gone}`).not.toContain(gone);
+      }
+    }
+  });
+
+  it("ships the template's metabase.http-actions.ts as an empty definition file and names only data-app commands in its README", () => {
+    const template = join(findSkillByName(loadAllSkills(), "data-app").dir, "template");
+
+    expect(readFileSync(join(template, "src", "metabase.http-actions.ts"), "utf8")).toBe(
+      'import { defineHttpAction } from "@metabase/embedding-sdk-react/data-app";\n',
+    );
+    const readme = readFileSync(join(template, "README.md"), "utf8");
+    expect(readme).toContain("the HTTP actions of src/metabase.http-actions.ts");
+    for (const gone of ["collections/data_actions/", "mb http-action generate", "data_app.yaml"]) {
+      expect(readme).not.toContain(gone);
+    }
+  });
+});
+
 describe("the data-app-testing skill", () => {
   it("teaches one shared load for paged HTTP-action reads only where HTTP actions exist", () => {
     expectOnlyWithHttpActions("data-app-testing", ['test.describe.configure({ mode: "serial" });']);
@@ -1159,6 +1189,7 @@ describe("the data-app-testing skill", () => {
       'import { postSupportMessage } from "../metabase.http-actions";',
       "A non-admin's preview runs no HTTP action",
     ]);
+    expect(skillBody("data-app-testing", WITH_HTTP_ACTIONS)).not.toContain("no-access");
   });
 });
 
@@ -1169,23 +1200,19 @@ describe("the core skill", () => {
 });
 
 describe("the data-action skill", () => {
-  it("has the agent read a collection's HTTP actions before archiving it, only where HTTP actions exist", () => {
-    expectOnlyWithHttpActions("data-action", [
-      "stops them in every app that lists them",
-      "mb collection items <id>",
-    ]);
+  it("names no HTTP action, which a data actions collection no longer holds", () => {
+    expect(skillBody("data-action", WITH_HTTP_ACTIONS)).not.toContain("HTTP action");
   });
 });
 
 describe("the data-app skill", () => {
   it("says what an app's HTTP actions need on another instance, only where HTTP actions exist", () => {
-    expectOnlyWithHttpActions("data-app", ["secrets, variables and who can run them don't"]);
+    expectOnlyWithHttpActions("data-app", ["their services' secrets and variables don't"]);
   });
 
-  it("releases an app's HTTP actions in its commit, generated first and checked as ready, only where HTTP actions exist", () => {
+  it("releases an app's HTTP actions with its other actions, checked as ready, only where HTTP actions exist", () => {
     expectOnlyWithHttpActions("data-app", [
-      "Run `mb http-action generate` from the repository's root before step 2",
-      "commit `collections/data_actions/` with the app in step 5",
+      "step 2's `generate-actions` writes them with the app's other actions",
     ]);
   });
 });

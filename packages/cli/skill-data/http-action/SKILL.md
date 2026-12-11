@@ -1,6 +1,6 @@
 ---
 name: http-action
-description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a TypeScript definition in a folder's `metabase.http-actions.ts` under the synced repository's `collections/data_actions/`, its YAML file generated from it. Each action calls a service - built-in (Slack, Linear) or a file under `services/`, changed in a commit of its own - and adds its call (parameters, a path, a GraphQL body, result fields, failure conditions, a cache). Covers paged reads, refused definitions, the commit with the app, who can run it, and the service's values. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "a GraphQL action", "add a service", "set an API key".
+description: Write a Metabase HTTP action, a call to an outside service that Metabase sends for a data app, as a `defineHttpAction` export of the app's `src/metabase.http-actions.ts`, its YAML file generated into the app's collection. Each action calls a service - built-in (Slack, Linear) or a file under `services/`, changed in a commit of its own - and adds its call (parameters, a path, a GraphQL body, result fields, failure conditions, a cache). Covers paged reads, refused definitions, the commit with the app, who can run it, and the service's values. Triggers - "add an HTTP action", "the app needs an action that doesn't exist", "call an outside API from Metabase", "post to Slack", "read Linear", "a GraphQL action", "add a service", "set an API key".
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataAppHttpActions]
 ---
@@ -11,29 +11,31 @@ An **HTTP action** (Metabase 67 and later) is a call to an outside service that 
 
 Every action calls a **service**, the setup shared by every call to one backend: its root URL, headers (the credentials), response handling, secrets and variables. The action adds its method, path, query, body, parameters and result.
 
-Actions and services are files in the synced repository, read-only on the instance, which an import (`mb git-sync import`) brings in. An action is a TypeScript definition, its YAML file generated from it. Using an action in an app's code is separate work: use skill discovery. Pass `--profile <name>` to every `mb` command.
+Actions and services are files in the synced repository, read-only on the instance, which an import (`mb git-sync import`) brings in. An action is a TypeScript definition in its data app, its YAML file generated from it. Using an action in an app's code is separate work: use skill discovery. Pass `--profile <name>` to every `mb` command.
 
 ## When to write one
 
 - The app must reach a service outside Metabase: send something to it, or read data that must be minutes old at most.
 - A write to a database Metabase connects to is a data action instead. Data that can be an hour old belongs in the warehouse, synced there and read with a query. For both, use skill discovery.
-- **One action serves every app.** It belongs to the instance, and every app that runs it imports its definition. Reuse one that already makes the call; never write a copy for a second app.
+- **An action belongs to one app.** The app defines it, its file is in the app's collection, and no other app runs it. An action two apps use is defined in each, with an `entity_id` each.
 - **One service serves every action of a backend**: a built-in one, or a file under `services/` (_Services_).
 
 ## The definition
 
-Each Data actions folder defines its actions in one file beside them, `collections/data_actions/<folder>/metabase.http-actions.ts` (at the root, `collections/data_actions/metabase.http-actions.ts`), an export each:
+Each data app defines its HTTP actions in `data_apps/<slug>/src/metabase.http-actions.ts`, a `defineHttpAction` export each:
 
 ```ts
-import { slack } from "../../../services/metabase.services";
+import { defineHttpAction } from "@metabase/embedding-sdk-react/data-app";
 
-export const postSupportMessage = {
+import { schema } from "./metabase.schema";
+
+export const postSupportMessage = defineHttpAction({
   entity_id: "9aKt2LqWm4XzRb7NcV0pE",
   name: "postSupportMessage",
   description: "Post a message to the support channel",
   type: "http_action",
   http_action: {
-    service: slack.entityId,
+    service: schema.services.slack.entityId,
     parameters: [{ slug: "text", type: "string", required: true, max_length: 40000 }],
     request: {
       method: "POST",
@@ -42,34 +44,21 @@ export const postSupportMessage = {
     },
     response: { result: { ts: "string" } },
   },
-} as const;
+});
 ```
 
-- It holds the keys of the action's YAML file, placeholders as written: `entity_id`, `name`, `description`, `type: "http_action"` and the `http_action` map. No `collection_id` (the folder gives it), `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`. End it with `as const`: an app types its parameters and result from it.
-- The file imports only `services/metabase.services.ts`, by relative path (_Services_).
-- Each `entity_id` comes from `mb nano-id`, never invented. Keep the action's when editing: apps list the action by it. An ID can start with `-`: put `--` before it where a command takes it as an argument.
+- It holds the keys of the action's YAML file, placeholders as written: `entity_id`, `name`, `description`, `type: "http_action"` and the `http_action` map. No `collection_id` (the app's collection gives it), `creator_id`, `model_id`, `public_uuid`, `parameters`, `parameter_mappings` or `visualization_settings`. `defineHttpAction` keeps its literal types: the app types the action's parameters and result from it.
+- Every export of the file is an HTTP action. Its service is `schema.services.<key>.entityId` from the app's `src/metabase.schema.ts` (_Services_).
+- Each `entity_id` comes from `mb nano-id`, never invented. Keep the action's when editing: the app runs the action by it. An ID can start with `-`: put `--` before it where a command takes it as an argument.
 - `name`, the export's name, is camelCase: a letter, then letters, digits and underscores.
 
-Write each new folder's file, `collections/data_actions/<folder>.yaml`, exactly as Metabase writes it: `<folder>` and `slug` are its name in lowercase with `_` for spaces, so keep the name to letters, digits and spaces. Its `entity_id` becomes its actions' `collection_id`; it needs no import before them:
-
-```
-name: Post support message
-entity_id: Hq3vN8sLk2WpZ6tRm9YcB
-slug: post_support_message
-namespace: data-actions
-serdes/meta:
-- model: Collection
-```
-
-Then run `mb http-action generate` from the repository's root. A data app's Vite loads the definitions: run `npm install` in one first. It writes each action's YAML file beside its definition file as Metabase writes it, `collections/data_actions/<folder>/<name in lowercase>.yaml` (at the root, `collections/data_actions/<name in lowercase>.yaml`), and removes those no definition holds. Never write or edit an action's YAML file by hand: remote sync compares exact text, and `generate` writes over it.
-
-`generate` refuses a folder of action YAML files without a `metabase.http-actions.ts`: paste into it the definition `mb http-action definition <file>` prints for each, once.
+Then run `mb data-app generate-actions <slug>` from the repository's root. Run `npm install` in the app first: its Vite loads the definitions. It writes each action's YAML file into the app's collection as Metabase writes it, `collections/data_apps/data_app__<slug>/<name in lowercase>.yaml`, beside the app's table actions, and removes the action files no definition holds. Never write or edit an action's YAML file by hand: remote sync compares exact text, and `generate-actions` writes over it.
 
 ## Services
 
 `mb http-service list` lists the services on the instance with their entity IDs, `status` and `status_reasons`: `needs-setup` while a value they use isn't set, or while the service sends the user's identity and the instance can't sign it. That last is no value to enter: tell the user to set up JWT SSO in the admin settings. Its secrets and variables, shared by its actions, are set on each instance, never in a file. Each `{{secrets.<name>}}` or `{{variables.<name>}}` in the service or its actions names one of them, and a new name starts unset. A secret goes only to the origins allowed for it.
 
-`mb http-service generate-schema` writes `services/metabase.services.ts`, an export of each service on the instance (`slack`, `linear`, `crm`) holding its `entityId`: run it again once a new service is imported, and commit it.
+`mb data-app generate-schema <slug>` writes each service on the instance into the app's `src/metabase.schema.ts`, under the camelCase of its name (`slack`, `linear`, `slackIncomingWebhook`, `crm`) with its `entityId`: run it again once a new service is imported, and commit it with the app.
 
 ### The built-in services
 
@@ -89,7 +78,7 @@ When neither a built-in nor a file under `services/` is for the backend, write `
 
 A service change is its own commit, imported before the actions and apps that need it, and never breaks its actions:
 
-- List them first: `grep -rl <service entity_id> collections/data_actions --include='*.yaml'`.
+- List them first: `grep -rl <service entity_id> collections/data_apps --include='*.yaml'`.
 - `mb http-service generate services/<name>.yaml` refuses a change that breaks an action of the service on the instance, naming each (a cache turned on while a write uses it). No check sees another host, API version or auth scheme, other response handling or a lower timeout: test each action after the import (`mb http-action test <entity_id>`).
 - A breaking change is a new service: one commit adds it; the next moves the actions and their apps to it and deletes the old service's file.
 - After the import, set its new values with the user (step 5 of _Write, generate, commit_).
@@ -97,15 +86,13 @@ A service change is its own commit, imported before the actions and apps that ne
 ## The action
 
 ```ts
-import { linear } from "../../../services/metabase.services";
-
-export const liveProjectLinks = {
+export const liveProjectLinks = defineHttpAction({
   entity_id: "Tg7pW2nKx9LcQ4vRb1ZsM",
   name: "liveProjectLinks",
   description: "A page of planned and started Linear projects with their external links",
   type: "http_action",
   http_action: {
-    service: linear.entityId,
+    service: schema.services.linear.entityId,
     parameters: [
       { slug: "first", type: "integer", default: 50, min: 1, max: 50 },
       { slug: "after", type: "string" },
@@ -132,7 +119,7 @@ export const liveProjectLinks = {
       },
     },
   },
-} as const;
+});
 ```
 
 **`parameters`**: each has a `slug`, the key the app sends (a letter, then letters, digits and underscores), and a `type`: `string`, `integer`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `datetime` (ISO 8601), `enum` with `values`, or `list` with `items: {type, <that type's limits>}`. Optional: `name`, `description`, `required`, `default`, `hidden` (with a `default`, a fixed value), `min` and `max` for numbers, `max_length` for strings (65536 characters without it). A list's items take any type but `boolean` and `list`; `min_items` and `max_items` bound its length, at most 100 without `max_items`. A list is one JSON array in a `json` body or a `graphql` variable (`variables: { ids: "{{params.ids}}" }` with `$ids: [String!]` for an `in:` filter), and repeats its key as a whole query or form value. Metabase checks every value before the call, so put the service's limits here.
@@ -196,9 +183,9 @@ response: {
 
 **Check a query** without a key (optional), and size its pages for its cost, as `references/paged-reads.md` says (_Check a query_, _Cost_).
 
-## What generate refuses
+## What generate-actions refuses
 
-`mb http-action generate` refuses a definition that breaks a rule, keeping its files, with the message its import would give: `The HTTP action "<name>" is invalid: <path>: <message>; ...` (`The HTTP service "<name>" ...` from `mb http-service generate`). It also refuses a key an import would drop and a missing service, as `mb http-action test --file` does. Every message: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
+`mb data-app generate-actions <slug>` refuses a definition that breaks a rule, writing nothing, with the message its import would give after the export's name: `These HTTP action definitions are invalid: <export>: The HTTP action definition is invalid: <path>: <message>; ...` (`The HTTP service "<name>" ...` from `mb http-service generate`). It also refuses a key an import would drop, a missing service, as `mb http-action test --file` does, and two actions whose files would have one name. Every message: `references/import-errors.md` (`mb skills get http-action --full`, or `mb skills path http-action` and read the file).
 
 ## Paged reads
 
@@ -206,27 +193,24 @@ Before writing an action that reads page by page, read `references/paged-reads.m
 
 ## Write, generate, commit
 
-1. Look in the folders' `metabase.http-actions.ts` files for an action that already makes the call. Pick its service: a built-in, a file under `services/`, or a new one, imported first on its own (_Change a service_). Run `mb http-service generate-schema` when `services/metabase.services.ts` lacks it.
-2. Ask how to group the actions (_Who can run it_). Mint the IDs with `mb nano-id`, and write a new folder's file (_The definition_).
-3. Write each new or changed action in its folder's `metabase.http-actions.ts`. An app runs the ones its `src/metabase.http-actions.ts` imports, which `mb data-app generate-actions <slug>` lists in its `data_app.yaml` (the app's code: use skill discovery).
-4. Run `mb http-action generate` until it exits 0: it names each definition Metabase refuses. It ends each file it writes with whether the action could run on the instance: a secret or variable it says isn't set goes to step 5.
+1. Look in the app's `src/metabase.http-actions.ts` for an action that already makes the call. Pick its service: a built-in, a file under `services/`, or a new one, imported first on its own (_Change a service_). Run `mb data-app generate-schema <slug>` when the app's `src/metabase.schema.ts` lacks it.
+2. Mint the IDs with `mb nano-id`.
+3. Write each new or changed action in the app's `src/metabase.http-actions.ts` (_The definition_), and use it in the app's code (use skill discovery).
+4. Run `mb data-app generate-actions <slug>` until it exits 0: it names each definition Metabase refuses. It names each HTTP action that couldn't run on the instance, with what it lacks: a secret or variable it says isn't set goes to step 5.
 5. **Set the values with the user** before the commit: ask how they want to enter each secret and variable that isn't set, then check that every one is set before going on, as `references/values.md` says (_Enter a value_, _Check before going on_). Each other instance the app runs on gets its values the same way, after its import.
-6. Optionally, check a GraphQL query without a key (_GraphQL_), or run a generated file before an import with `mb http-action test --file collections/data_actions/<folder>/<name>.yaml --params '<json>' --profile <name>`: it calls the service with the values of step 5, and a write writes (step 10).
-7. Build and test the apps that run the actions (use skill discovery).
+6. Optionally, check a GraphQL query without a key (_GraphQL_), or run a generated file before an import with `mb http-action test --file collections/data_apps/data_app__<slug>/<file>.yaml --params '<json>' --profile <name>`: it calls the service with the values of step 5, and a write writes (step 10).
+7. Build and test the app (use skill discovery).
 8. `mb git-sync is-dirty --profile <name> --json`: export what it reports first, or the import refuses (use skill discovery for git sync). Then `git pull --ff-only` in the repository.
-9. Commit the definitions, the files `generate` wrote and removed, and the apps together to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import: fix it, commit, push, import again. Then `is-dirty` reports nothing; if it lists files you wrote, Metabase writes them otherwise: export them and pull, or the next import refuses.
+9. Commit the app, its definitions and the files `generate-actions` wrote and removed together to the branch the instance syncs, push, and run `mb git-sync import --profile <name>`. A refused file fails the import: fix it, commit, push, import again. Then `is-dirty` reports nothing; if it lists files you wrote, Metabase writes them otherwise: export them and pull, or the next import refuses.
 10. Check it: `mb eid --model action <entity_id> --profile <name> --json` gives its numeric ID, and `mb data-action get <id> --full --json --profile <name>` its definition and `status`: `ok`, `needs-setup` with the names not set, or `broken`. Test it with an admin's profile, `mb http-action test <entity_id> --params '<json>' --profile <name>`, or in its Test tab. An app gets only the error's code and one message; a test shows the whole failure, secrets masked: the request, the response's status and headers (Linear's `X-Complexity`) and what the app gets, and `--json` the bodies (a GraphQL error's `extensions`). Over `--max-bytes` it cuts the response body, then the result, to a prefix marked `cut` with its full size, enough to write `result` paths; `--max-bytes 0` prints it all, in a new call. A test always calls the service: test a write only when the user agrees, with values they chose.
-11. Have the user grant read on each new folder whose viewers need it (_Who can run it_).
 
 ## Who can run it
 
-An app runs an action for a viewer only when it lists the action and one of the viewer's groups can read the action's folder (the Data actions root for an action there). So before writing any action, ask the user how to group the actions, once for all, naming each and what it reads or changes. Offer **Each action in a folder of its own**, named after it, so each one's access is its own, or a rule of their own, such as the root for actions every viewer may run (it often grants All Users), a folder per audience (Sales, Support), or an existing folder (its file gives its `entity_id`). Ask about any action their rule leaves unclear. Never choose the grouping yourself: whoever reads a folder runs every action in it.
-
-An imported folder starts with its parent's grants (the Data actions root's at the top), so put the actions in a folder whose readers, or whose parent's readers, include the app's viewers. Grants aren't in git: after the import, tell the user which groups to give read on a new folder whose parent's readers aren't the right ones (Data Studio > Data actions, the folder's menu, Change permissions) on every instance the app runs on, such as dev and production. Other viewers still open the app; its Permissions tab names the groups that can't run what it lists.
+Anyone who can open the app runs its HTTP actions: the app runs the actions in its own collection for its viewers, and no other app runs them. Who opens the app is set on each instance, with the app's access. A check of who may do what, such as who approves a discount, belongs to the service, which gets the viewer from `{{user.*}}` placeholders or the signed identity (`sign_identity`, `references/services.md`). An action two apps use is defined in each.
 
 ## Change or remove
 
-- Edit the definition, keeping its `entity_id`, run `mb http-action generate`, and commit it with its file and the apps that run it, whose code typechecks against it: fix and rebuild each (use skill discovery).
-- To delete an action, delete its definition and run `mb http-action generate`, which removes its file; the import deletes the action. Delete an emptied folder's `metabase.http-actions.ts`, file and directory. An app that imports it fails its typecheck: drop it there and run `mb data-app generate-actions <slug>`. The apps that list it keep opening, and no viewer can run it there: name them to the user (`grep -l <entity_id> data_apps/*/data_app.yaml`).
+- Edit the definition, keeping its `entity_id`, run `mb data-app generate-actions <slug>`, and commit it with its file and the app, whose code typechecks against it: fix and rebuild it (use skill discovery).
+- To delete an action, delete its definition and run `mb data-app generate-actions <slug>`, which removes its file; the import deletes the action. The app's typecheck fails while its code still uses the action: remove that use first.
 - To change a value (`set-value --overwrite`, `rename-value`, `unset-value`, `delete-value`) or delete a service, follow `references/values.md` (_Change a value_).
 - Never write a secret, token or password in a file: name it in the service and set its value with the user (step 5).

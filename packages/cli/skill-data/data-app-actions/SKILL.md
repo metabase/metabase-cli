@@ -119,23 +119,36 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 
 <!-- requires: dataAppHttpActions -->
 
-An **HTTP action** (Metabase 67 and later) calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions and their custom services are defined only as files in the synced repository, which an import brings to the instance: each action as a definition in the `metabase.http-actions.ts` of its folder under `collections/data_actions/`, from which its YAML file is generated, never in the app's own code. There is no `defineAction` for them and nothing to write in `src/metabase.actions.ts`. Neither an action nor its service can change on the instance, only the service's values: its secrets and variables are set on the instance, in Data Studio. An action runs only when the app lists it, and only for a viewer one of whose groups can read the action's folder in Data actions.
+An **HTTP action** (Metabase 67 and later) calls an outside service, such as posting a message to Slack, and runs on Metabase, which holds the URL, the credentials and the request. The app never sees them. HTTP actions and their custom services are defined only as files in the synced repository, which an import brings to the instance: the app defines its HTTP actions with `defineHttpAction` in `src/metabase.http-actions.ts`, and their YAML files are generated into its collection, beside its table actions. Neither an action nor its service can change on the instance, only the service's values: its secrets and variables are set on the instance, in Data Studio. Anyone who can open the app runs its HTTP actions, and no other app runs them.
 
-**Use one.**
+**Define and use one.**
 
-1. The action's definition must exist in its folder's `metabase.http-actions.ts`: writing or changing one is data-engineering work, found through skill discovery, and ships in the same commit as the app.
-2. Import each action the app runs in its `src/metabase.http-actions.ts` through `defineHttpAction`, and export it. That file is the app's list of HTTP actions:
+1. Each export of the app's `src/metabase.http-actions.ts` is one action, its service from the app's schema. Writing its request and response (the service, parameters, placeholders, result, cache) is data-engineering work, found through skill discovery:
 
    ```ts
    import { defineHttpAction } from "@metabase/embedding-sdk-react/data-app";
 
-   import { postSupportMessage as postSupportMessageDefinition } from "../../../collections/data_actions/support/metabase.http-actions";
+   import { schema } from "./metabase.schema";
 
-   export const postSupportMessage = defineHttpAction(postSupportMessageDefinition);
+   export const postSupportMessage = defineHttpAction({
+     entity_id: "9aKt2LqWm4XzRb7NcV0pE",
+     name: "postSupportMessage",
+     type: "http_action",
+     http_action: {
+       service: schema.services.slack.entityId,
+       parameters: [{ slug: "text", type: "string", required: true }],
+       request: {
+         method: "POST",
+         path: "/chat.postMessage",
+         body: { type: "json", content: { channel: "C0123456789", text: "{{params.text}}" } },
+       },
+       response: { result: { ts: "string" } },
+     },
+   });
    ```
 
-3. `mb data-app generate-actions <slug> --profile <name>` lists their entity IDs under `allowed_http_actions` in the app's `data_app.yaml`, the only HTTP actions the app runs, at release with its table actions. Never edit that list by hand.
-4. Pass the export to `useAction`, imported from `/data-app` like any action:
+2. `mb data-app generate-actions <slug> --profile <name>` writes them into the app's collection with its table actions, at release. Never write their YAML files by hand.
+3. Pass the export to `useAction`, imported from `/data-app` like any action:
 
 ```tsx
 import { useAction } from "@metabase/embedding-sdk-react/data-app";
@@ -147,23 +160,16 @@ await execute({ text: "Order 42 shipped" }); // the action fixes the channel; th
 
 - `execute`'s keys are the slugs of the definition's `parameters`, but hidden ones: a parameter with `required: true` is a required key, the rest are optional. Each is typed from its `type`: a string for `string`, `date` and `datetime`, a number for `integer` and `number`, a boolean, `unknown` for `json`, the union of its `values` for `enum`. A list parameter's key takes an array of its item type (`readonly T[]`); the server checks each item, and an error names it (`Item 3: ...`). `result` holds the fields of its `response.result`, each optional, `null` before the first call.
 - A form is the same as for a table action: `isExecuting` disables the submit, `error` is shown as it comes, and `reset()` clears both. The SDK sends one request ID per submission, so a double click or a retry after a network error isn't sent twice as a new request; only pass your own `execute(params, { requestId })`, a UUID the app stored, to resubmit after a reload.
-- **Errors.** Show `error.data.message` as it comes, in a `white-space: pre-wrap` element, with `error.data.errors?.[slug]` beside its field. `error.data.errorCode` names the failure (`invalid-parameters`, `upstream-rejected`, `upstream-unavailable`, `upstream-timeout`, `upstream-response-too-large`, `upstream-invalid-response`, `too-many-requests`, `not-allowed`, `no-access`, `action-missing`, `not-configured`, `host-not-allowed`, `not-cacheable`) and `error.data.upstreamStatus` is the status the service answered with, when it did. Branch on `errorCode` to decide what to offer (retry on `upstream-unavailable` or `upstream-timeout`, a fix of the input on `invalid-parameters`), never on the message text.
+- **Errors.** Show `error.data.message` as it comes, in a `white-space: pre-wrap` element, with `error.data.errors?.[slug]` beside its field. `error.data.errorCode` names the failure (`invalid-parameters`, `upstream-rejected`, `upstream-unavailable`, `upstream-timeout`, `upstream-response-too-large`, `upstream-invalid-response`, `too-many-requests`, `not-allowed`, `not-configured`, `host-not-allowed`, `not-cacheable`) and `error.data.upstreamStatus` is the status the service answered with, when it did. Branch on `errorCode` to decide what to offer (retry on `upstream-unavailable` or `upstream-timeout`, a fix of the input on `invalid-parameters`), never on the message text.
 - **Limits.** Each viewer may make 120 HTTP-action calls a minute, cached answers included, and 60 that reach the service. Past either, or when the service itself asks to slow down, the call fails with `errorCode` `too-many-requests` and `error.retryAfter`, the seconds to wait. Show the message and leave the next call to the viewer: never retry a 429 in a loop. A page that calls an action per row runs out.
 - **A failure on a success status.** An action can declare `response.failure_when`, conditions that turn a 200 into an error, such as Slack's `ok: false` (the built-in Slack service sets it for its actions). A GraphQL action fails that way on any `errors` in the answer, by default even when `data` came with them, with the first error's message; if the page should show partial data, ask for an action that takes it and returns `errors` in its result. Either arrives as `upstream-rejected` with `upstreamStatus` 200 and the service's message, so the app shows `error.data.message` as for any rejection, and a failed Slack post throws instead of returning `result.ok === false`. Nothing in the error says which condition matched, and a failed answer is never cached.
-- `not-configured`, `host-not-allowed`, `not-allowed` and `no-access` are the instance's to fix: a secret of the action's service not set or the service missing, a host the instance doesn't let actions reach, the action missing from the app's `allowed_http_actions`, or none of the viewer's groups reading the action's folder. `upstream-response-too-large` (over 2 MB) and `upstream-invalid-response` (not JSON) are the action's. Tell the user; don't work around them in the app. `action-missing` means the action was archived or deleted: the app keeps opening, and no viewer can run it.
+- `not-configured` and `host-not-allowed` are the instance's to fix: a secret of the action's service not set or the service missing, or a host the instance doesn't let actions reach. `not-allowed` means the action isn't in the app's collection: run `mb data-app generate-actions <slug>` and release the app again. `upstream-response-too-large` (over 2 MB) and `upstream-invalid-response` (not JSON) are the action's. Tell the user; don't work around them in the app.
 - To see the request and the raw response behind an error, an admin runs `mb http-action test <entity_id> --params '<json>'`. It calls the service, secrets masked. Fixing the action is separate work: use skill discovery.
 - Refresh as for any write only when the call changed data the app reads; most HTTP actions don't.
 
-**In the dev preview.** The dev preview runs the definition the app imports, not the saved action, so a new or changed action runs before its import, for an admin. A non-admin's preview runs no HTTP action: each call ends with no result and no error, and the diagnostics feed says so once. Check every HTTP action's result and error states in unit tests, which mock them: `mockDataAppAction(postSupportMessage, { ts: "1712345678.000100" })`.
+**In the dev preview.** The dev preview runs the app's definitions, not the saved actions, so a new or changed action runs before its import, for an admin. A non-admin's preview runs no HTTP action: each call ends with no result and no error, and the diagnostics feed says so once. Check every HTTP action's result and error states in unit tests, which mock them: `mockDataAppAction(postSupportMessage, { ts: "1712345678.000100" })`.
 
-**Viewers who can't run it.** Who can run an action is set on each instance, so the app must work for a viewer who can't.
-
-- For each HTTP action the app uses, ask the user what a viewer who can't run it should see: the control hidden, the control disabled with a reason, or another view. Skip the question only when the user says every viewer can run them all.
-- `useAction`, `useActionQuery` and `useActionInfiniteQuery` return `canExecute`: whether this viewer can run the action. Build the answer on it, never on group names, which the app can't see. A read hook with `canExecute` false reads nothing and isn't loading.
-- A call can still fail with `no-access`, when a grant is taken away while the app is open: every hook of that action then turns `canExecute` false, so the same branch shows.
-- An admin's dev preview runs every action the app imports, so it never shows that branch. Prove it with a unit test that mocks the action with `mockDataAppActionNoAccess`.
-
-**When the action changes.** A change to an action's parameters or result changes the app's types at once, as the app imports its definition: fix what they break, run `mb http-action generate`, and rebuild. Then the definition, its YAML file and the app go in one commit and one import.
+**When the action changes.** A change to an action's parameters or result changes the app's types at once: fix what they break, run `mb data-app generate-actions <slug>`, and rebuild. Then the definition, its YAML file and the app go in one commit and one import.
 
 **Read with a cache.** A read keeps its result when its service caches (Linear's does, Slack's doesn't): the action takes the service's TTL, and can only lower it (`cache: { ttl_seconds: 60 }`) or keep none (`cache: false`), in its definition. The app reads such an action with `useActionQuery` or `useActionInfiniteQuery`, imported from `/data-app` like `useAction`, so the read runs on render and keeps its result for the TTL. Use them only for a read whose definition keeps a result: a cache is refused on PUT, PATCH, DELETE, a GraphQL mutation, and a request that uses `{{request.id}}`, and a read hook on an action that keeps none fails with `not-cacheable`.
 

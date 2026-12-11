@@ -17,7 +17,7 @@ A data app runs only the questions and actions it defines; its viewers can read 
 
 <!-- requires: dataAppHttpActions -->
 
-Data from a service outside Metabase comes through an HTTP action, whose definition the app imports in `src/metabase.http-actions.ts`: use skill discovery.
+Data from a service outside Metabase comes through an HTTP action, which the app defines in `src/metabase.http-actions.ts`: use skill discovery.
 
 <!-- /requires -->
 

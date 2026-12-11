@@ -160,12 +160,6 @@ mb data-action execute <id> --body '{"parameters":{"order_id":1042,"note":"rush 
 
 Archiving or deleting a collection archives or deletes its data actions. Existing data actions of a model still list, run and archive; leave them as they are.
 
-<!-- requires: dataAppHttpActions -->
-
-A data actions collection can also hold HTTP actions, which `mb data-action list` leaves out, and which data apps run for the viewers who can read the collection. Archiving or deleting the collection stops them in every app that lists them, so read its items first (`mb collection items <id>`) and name any HTTP action to the user.
-
-<!-- /requires -->
-
 ## Don't
 
 - Don't create a model for a data action.

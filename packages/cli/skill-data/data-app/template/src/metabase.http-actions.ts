@@ -1,1 +1,1 @@
-export {};
+import { defineHttpAction } from "@metabase/embedding-sdk-react/data-app";

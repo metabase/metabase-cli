@@ -148,7 +148,7 @@ Build the bundle last, test it in the dev preview, then push it with the source 
 
 <!-- requires: dataAppHttpActions -->
 
-An app that runs HTTP actions releases the ones it imports in `src/metabase.http-actions.ts` in the same commit. Run `mb http-action generate` from the repository's root before step 2: it writes the YAML file of each definition under `collections/data_actions/`, and step 2's `generate-actions` lists the app's HTTP actions in `data_app.yaml`. It also says whether each action could run on the instance: go on only once it exits 0, every secret and variable they use set. A service they need comes first, in an import of its own. Then commit `collections/data_actions/` with the app in step 5.
+An app's HTTP actions are the `defineHttpAction` exports of its `src/metabase.http-actions.ts`, and step 2's `generate-actions` writes them with the app's other actions. It names each one that couldn't run on the instance: go on only once it exits 0, every secret and variable they use set. A service they need comes first, in an import of its own.
 
 <!-- /requires -->
 
@@ -181,6 +181,6 @@ Every change below is a commit to `<repo>`, pushed and imported (_Release_).
 - **Outdated:** an app Data Studio lists as _Outdated_ targets an older data-app contract: it won't open for anyone, and only admins see it, until it's migrated. Tell the user; don't change its code ad hoc.
 - **Move to another instance:** import the repository there. The app, its collection, questions and actions keep their entity IDs, so the same bundle runs there. The import doesn't check that the questions' tables are published on that instance, so the Library content they read goes in the same repository (`git-sync`, "Published table metadata"); an action needs its database's actions toggle on there too. `dist/index.js` changes only through `npm run build`. The app's `.gitignore` keeps `node_modules/` out, and `<repo>/.gitignore` keeps `.env.local` out.
 <!-- requires: dataAppHttpActions -->
-- **HTTP actions** the app lists move with the repository, as files under `collections/data_actions/` and their custom services' under `services/`, but their secrets, variables and who can run them don't: the user sets them on that instance too, on each service's page in Data Studio > Data actions > Services, and on each folder's permissions.
+- **HTTP actions** move with the repository, as files in the app's collection and their custom services' under `services/`, but their services' secrets and variables don't: the user sets them on that instance too, on each service's page in Data Studio > Services.
 <!-- /requires -->
 - **Delete:** confirm with the user, then delete `data_apps/<slug>/`, `collections/data_apps/data_app__<slug>.yaml` and `collections/data_apps/data_app__<slug>/` in a commit of your own, push, and import.
