@@ -1,3 +1,4 @@
+import { toOklch } from "../src/tokens";
 import { INTERNAL_PLAYBOOKS } from "./brief";
 import type { PlaybookName } from "./brief";
 
@@ -18,7 +19,9 @@ export type RenderRule =
   | "column-budget"
   | "bare-action"
   | "tables-last"
-  | "pair-heights";
+  | "pair-heights"
+  | "dark-panel"
+  | "flat-list";
 
 export interface ChartFacts {
   // The panel the chart sits in, to name it in a finding; null for a chart outside a panel.
@@ -92,6 +95,28 @@ export interface RegionFacts {
   section: string | null;
 }
 
+// A box of at least 240 by 160 the app fills with an opaque color, outside Metabase's own
+// components, the top bar, the nav and the buttons.
+export interface PanelFacts {
+  label: string;
+  // Its fill and the nearest fill behind it, as `#rrggbb`.
+  color: string;
+  backdrop: string;
+}
+
+// Three or more clickable rows of 40px or more stacked under one parent, outside Metabase's own
+// components, the top bar and the nav.
+export interface RowListFacts {
+  label: string;
+  rows: number;
+  // A border or a shadow around the rows.
+  framed: boolean;
+  // A border between the rows.
+  separated: boolean;
+  // Most rows carry a fill of their own.
+  filled: boolean;
+}
+
 export interface ViewFacts {
   view: ViewName;
   viewportWidth: number;
@@ -108,6 +133,8 @@ export interface ViewFacts {
   // The `<button>`s on screen outside Metabase's own components.
   buttons: ButtonFacts[];
   regions: RegionFacts[];
+  panels: PanelFacts[];
+  rowLists: RowListFacts[];
 }
 
 export interface RenderFinding {
@@ -140,7 +167,18 @@ const FIX: Record<RenderRule, string> = {
     "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
   "pair-heights":
     "give the cards of a row one height (the row's grid stretches them, the charts in them at one height), and on a monitor put two charts of different kinds in each section, side by side",
+  "dark-panel":
+    "lay the panel on the page's surface, a card in `var(--app-surface)` with the border or shadow of the other panes: a panel never sits on a fill darker than the page, and the tint (`var(--app-accent-subtle)`) marks only a picked row or a checked state",
+  "flat-list":
+    "put the list in a bordered card like the other panes, its rows split by a hairline, each row a `<button>` with `cursor: pointer`, a hover tint under `(hover: hover)` and a focus ring, the picked one on `var(--app-accent-subtle)` with a 3px accent bar on its leading edge and `aria-current`",
 };
+
+// OKLCH lightness a panel may sit under the ground behind it, and the ground under which a look is
+// dark and a darker panel is its lift, not a weight.
+const PANEL_DARKER_MAX = 0.06;
+const LIGHT_GROUND_MIN = 0.5;
+// A story fills its cards and slides whole by design.
+const FILLED_PLAYBOOKS: ReadonlySet<PlaybookName> = new Set(["story-cards", "deck", "long-read"]);
 
 // More rows than this in a list the app draws itself, with no pager, runs on past a screen.
 export const LIST_PAGE_MAX = 25;
@@ -360,6 +398,32 @@ function bareReason(button: ButtonFacts): string | null {
   return !button.framed && !button.filled && !ink ? "bare colored text" : null;
 }
 
+function checkPanels(panels: PanelFacts[], add: (rule: RenderRule, message: string) => void): void {
+  for (const panel of panels) {
+    const ground = toOklch(panel.backdrop).l;
+    if (ground >= LIGHT_GROUND_MIN && ground - toOklch(panel.color).l > PANEL_DARKER_MAX) {
+      add(
+        "dark-panel",
+        `${quoted(panel.label)} sits on ${panel.color}, darker than the ${panel.backdrop} behind it.`,
+      );
+    }
+  }
+}
+
+function checkRowLists(
+  lists: RowListFacts[],
+  add: (rule: RenderRule, message: string) => void,
+): void {
+  for (const list of lists) {
+    if (!list.framed && !list.separated && !list.filled) {
+      add(
+        "flat-list",
+        `The ${list.rows} rows from ${quoted(list.label)} sit with no frame, no hairline between them and no fill, so they don't read as clickable.`,
+      );
+    }
+  }
+}
+
 function checkMetabaseTables(
   facts: ViewFacts,
   reports: boolean,
@@ -571,6 +635,10 @@ function checkView(
   if (reports) {
     checkTablesLast(facts.regions, add);
   }
+  if (playbook === null || !FILLED_PLAYBOOKS.has(playbook)) {
+    checkPanels(facts.panels, add);
+  }
+  checkRowLists(facts.rowLists, add);
   if (facts.view === "desktop") {
     checkPairHeights(facts.regions, playbook === "monitor", add);
   }

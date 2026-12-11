@@ -6,8 +6,10 @@ import type {
   ChartFacts,
   ListFacts,
   MetabaseTableFacts,
+  PanelFacts,
   RegionFacts,
   RowFacts,
+  RowListFacts,
   TableFacts,
   ViewFacts,
   ViewName,
@@ -66,6 +68,56 @@ function isBigSvg(svg: Element): boolean {
 function scrollsOrFixed(el: Element): boolean {
   const style = getComputedStyle(el);
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
+}
+
+// A border with a color on any side, or a shadow.
+function isFramed(el: Element): boolean {
+  const style = getComputedStyle(el);
+  const edge = ["top", "right", "bottom", "left"].some(
+    (side) =>
+      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+      toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
+  );
+  return edge || style.boxShadow !== "none";
+}
+
+// A border with a color above or below, as a hairline between rows draws.
+function isRuled(el: Element): boolean {
+  const style = getComputedStyle(el);
+  return ["top", "bottom"].some(
+    (side) =>
+      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+      toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
+  );
+}
+
+// The nearest opaque fill behind an element: an ancestor's, or the canvas's white.
+function backdropOf(el: Element): string {
+  const CANVAS = "#ffffff";
+  for (let at = el.parentElement; at !== null; at = at.parentElement) {
+    const color = getComputedStyle(at).backgroundColor;
+    const hex = toHex(color);
+    if (hex !== null && isOpaque(color)) {
+      return hex;
+    }
+  }
+  return CANVAS;
+}
+
+// `rgba()`'s fourth channel or `color()`'s `/ alpha`; a color without one is opaque.
+function isOpaque(color: string): boolean {
+  const alpha =
+    /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(color) ?? /\/\s*([\d.]+)\)$/.exec(color);
+  return alpha === null || Number(alpha[1]) >= 1;
+}
+
+// The box a row sits in: its parents up to the first that holds more than it, as a list item does.
+function itemOf(el: Element): Element {
+  let item = el;
+  while (item.parentElement !== null && item.parentElement.childElementCount === 1) {
+    item = item.parentElement;
+  }
+  return item;
 }
 
 // Inside one of Metabase's own components, which the app's rules don't hold.
@@ -177,6 +229,11 @@ const PAGE_HELPERS = [
   cellOf,
   sectionOf,
   metabaseRowCount,
+  isFramed,
+  isRuled,
+  backdropOf,
+  isOpaque,
+  itemOf,
 ];
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
@@ -316,15 +373,10 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     .map((button) => {
       const style = getComputedStyle(button);
       const text = button.innerText.trim();
-      const edge = ["top", "right", "bottom", "left"].some(
-        (side) =>
-          Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
-          toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
-      );
       return {
         label: text === "" ? (button.getAttribute("aria-label") ?? textOf(button)) : text,
         color: toHex(style.color),
-        framed: edge || style.boxShadow !== "none",
+        framed: isFramed(button),
         filled: toHex(style.backgroundColor) !== null || style.backgroundImage !== "none",
       };
     });
@@ -361,6 +413,81 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     };
   });
 
+  const PANEL_MIN = { width: 240, height: 160 };
+  const CHROME = "header, nav, button, [role='banner']";
+  const panels: PanelFacts[] = [...document.querySelectorAll("body *")]
+    .filter((el) => !inMetabase(el) && el.closest(CHROME) === null)
+    .flatMap((el) => {
+      const box = el.getBoundingClientRect();
+      if (box.width < PANEL_MIN.width || box.height < PANEL_MIN.height || !isShown(el)) {
+        return [];
+      }
+      const fill = getComputedStyle(el).backgroundColor;
+      const color = toHex(fill);
+      if (color === null || !isOpaque(fill)) {
+        return [];
+      }
+      const heading = el.querySelector("h1, h2, h3, h4");
+      const label = heading === null ? textOf(el).slice(0, 40) : textOf(heading);
+      return [{ label, color, backdrop: backdropOf(el) }];
+    });
+
+  const ROW_MIN_HEIGHT = 40;
+  const ROWS_MIN = 3;
+  const CLICKABLE = "button, a[href], [role='option'], [aria-current]";
+  const rowItems = [
+    ...new Set(
+      [...document.querySelectorAll(CLICKABLE)]
+        .filter(
+          (el) =>
+            isShown(el) &&
+            !inMetabase(el) &&
+            el.closest("header, nav, [role='tablist'], [role='banner']") === null &&
+            el.getBoundingClientRect().height >= ROW_MIN_HEIGHT,
+        )
+        .map(itemOf),
+    ),
+  ];
+  const rowLists: RowListFacts[] = [
+    ...new Set(
+      rowItems.flatMap((item) => (item.parentElement === null ? [] : [item.parentElement])),
+    ),
+  ].flatMap((parent) => {
+    const rows = rowItems.filter((item) => item.parentElement === parent);
+    const stacked = rows.every((row, index) => {
+      const before = rows[index - 1];
+      if (before === undefined) {
+        return true;
+      }
+      const [above, box] = [before.getBoundingClientRect(), row.getBoundingClientRect()];
+      return box.top >= above.bottom - 1 && Math.abs(box.left - above.left) < 2;
+    });
+    if (rows.length < ROWS_MIN || !stacked) {
+      return [];
+    }
+    const parts = (row: Element) => [row, ...row.querySelectorAll(CLICKABLE)];
+    const holders = [parent];
+    for (
+      let at = parent.parentElement;
+      at !== null && at.childElementCount === 1;
+      at = at.parentElement
+    ) {
+      holders.push(at);
+    }
+    const fills = rows.filter((row) =>
+      parts(row).some((part) => toHex(getComputedStyle(part).backgroundColor) !== null),
+    );
+    return [
+      {
+        label: textOf(rows[0] ?? parent).slice(0, 40),
+        rows: rows.length,
+        framed: holders.some(isFramed),
+        separated: rows.some((row) => parts(row).some(isRuled)),
+        filled: fills.length * 2 > rows.length,
+      },
+    ];
+  });
+
   return {
     view,
     viewportWidth,
@@ -374,5 +501,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     metabaseTables,
     buttons,
     regions,
+    panels,
+    rowLists,
   };
 }

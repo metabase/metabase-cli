@@ -18,6 +18,11 @@ const HELPER_NAMES = [
   "cellOf",
   "sectionOf",
   "metabaseRowCount",
+  "isFramed",
+  "isRuled",
+  "backdropOf",
+  "isOpaque",
+  "itemOf",
 ];
 
 // Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
@@ -49,6 +54,8 @@ describe("collectFacts", () => {
       metabaseTables: [],
       buttons: [],
       regions: [],
+      panels: [],
+      rowLists: [],
     });
   });
 });

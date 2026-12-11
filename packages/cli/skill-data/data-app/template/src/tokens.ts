@@ -52,6 +52,11 @@ const GREY_ACCENT_CHROMA = 0.03;
 const SERIES_LIGHTNESS = { min: 0.12, max: 0.96 };
 // How far a primary button's hover moves from it.
 const PRIMARY_HOVER = 0.15;
+// OKLCH lightness under which an accent is an ink, as an internal app's is: a filled button in it
+// reads as a heavy black block, so the primary takes the second hue, or the accent lifted to a
+// mid-tone when the second is a grey too.
+const INK_ACCENT_LIGHTNESS = 0.3;
+const LIFTED_PRIMARY_LIGHTNESS = 0.52;
 
 // The page and the fill inside cards (hover, skeleton, empty), as OKLCH lightness, and the white
 // cards on them. Every ground stays near-neutral, so the color is in the content: a light page sits
@@ -316,6 +321,28 @@ function storyGround(name: string, ground: string, inks: string[]): StoryGround 
   return { name, ground, ink, inkMuted: reach(ground, ink, [ground], TEXT_TARGET) };
 }
 
+interface PrimarySeeds {
+  accent: string;
+  second: string;
+}
+
+// The one filled button's color: the accent, or for an ink accent the second hue, or the accent
+// lifted to a mid-tone; each moved only as far as it needs to show on the grounds.
+function primaryFill(
+  { accent, second }: PrimarySeeds,
+  contrastEnd: string,
+  grounds: string[],
+): string {
+  if (toOklch(accent).l >= INK_ACCENT_LIGHTNESS) {
+    return accent;
+  }
+  if (toOklch(second).c >= GREY_ACCENT_CHROMA) {
+    return reach(second, contrastEnd, grounds, NON_TEXT_TARGET);
+  }
+  const lifted = fromOklch({ ...toOklch(accent), l: LIFTED_PRIMARY_LIGHTNESS });
+  return reach(lifted, contrastEnd, grounds, NON_TEXT_TARGET);
+}
+
 export function deriveTokens(seeds: LookSeeds) {
   const mode = modeOf(seeds.band);
   const light = mode === "light";
@@ -345,11 +372,13 @@ export function deriveTokens(seeds: LookSeeds) {
   const accentSubtle = mix(surface, accent, light ? 0.12 : 0.2);
   const accentInk = reach(accent, contrastEnd, [...grounds, accentSubtle], TEXT_TARGET);
   const onAccent = readableOn(accent, [WHITE, surface, ink, BLACK]);
+  const primary = primaryFill({ accent, second: seeds.second }, contrastEnd, grounds);
+  const onPrimary = readableOn(primary, [WHITE, surface, ink, BLACK]);
   // A primary button's hover lifts toward its card while its label still reads, and otherwise
   // deepens toward the contrast end.
-  const lifted = mix(accent, surface, PRIMARY_HOVER);
+  const lifted = mix(primary, surface, PRIMARY_HOVER);
   const primaryHover =
-    contrast(onAccent, lifted) >= TEXT_TARGET ? lifted : mix(accent, contrastEnd, PRIMARY_HOVER);
+    contrast(onPrimary, lifted) >= TEXT_TARGET ? lifted : mix(primary, contrastEnd, PRIMARY_HOVER);
 
   const shellByStyle: Record<Shell, string> = {
     quiet: surface,
@@ -443,11 +472,11 @@ export function deriveTokens(seeds: LookSeeds) {
     text: ink,
     textSecondary,
 
-    // The one filled button per region: the accent marks the primary action, the selection and
-    // state, nothing else.
-    primary: accent,
+    // The one filled button per region, in the accent's hue, or the second's when the accent is an
+    // ink; the accent marks the selection and state, nothing else.
+    primary,
     primaryHover,
-    onPrimary: onAccent,
+    onPrimary,
     accent,
     accentSubtle,
     accentInk,

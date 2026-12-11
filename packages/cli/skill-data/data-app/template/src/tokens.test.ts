@@ -31,8 +31,10 @@ const PAPER = "#F4F4F2";
 const WHITE_TINT = "#F5F5F3";
 // CIE L* points between a primary button and its hover.
 const MIN_HOVER_GAP = 3;
-// An internal app's accent: a near-black primary button, as OKLCH.
+// An internal app's accent: a near-black ink, as OKLCH.
 const NEAR_BLACK_ACCENT = { l: 0.22, c: 0.012, h: 260 };
+// A filled button darker than this, OKLCH lightness, reads as a heavy black block.
+const INK_ACCENT_MAX_L = 0.3;
 // A muddy mid-tone (taupe, mushroom, dusty grey) reads as weak: OKLCH lightness in this band with
 // chroma under the floor. The bounds are Impeccable's palette rule.
 const MUDDY = { minL: 0.45, maxL: 0.72, maxChroma: 0.1 };
@@ -406,7 +408,14 @@ describe("tokens.ts, for any composed look", () => {
     expect([GROUND_CHROMA <= MAX_GROUND_CHROMA, failing]).toEqual([true, []]);
   });
 
-  it("moves every primary button's hover clear of it, a near-black one too", () => {
+  it("fills an ink accent's primary button with a hue, never a near-black block", () => {
+    const heavy = NEUTRAL_PROBES.map((seeds) => deriveTokens(seeds))
+      .filter((tokens) => toOklch(tokens.primary).l < INK_ACCENT_MAX_L)
+      .map((tokens) => tokens.look);
+    expect(heavy).toEqual([]);
+  });
+
+  it("moves every primary button's hover clear of it", () => {
     const flat = [...PROBES, ...NEUTRAL_PROBES]
       .map((seeds) => deriveTokens(seeds))
       .filter(

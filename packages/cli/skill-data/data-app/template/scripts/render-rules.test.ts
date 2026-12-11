@@ -26,6 +26,8 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     metabaseTables: [],
     buttons: [],
     regions: [],
+    panels: [],
+    rowLists: [],
     ...facts,
   };
 }
@@ -352,5 +354,53 @@ describe("checkRender", () => {
       'Metabase\'s table "Open flags" shows 43 rows, past 10.',
     ]);
     expect(checkRender([page], TOKENS, "desk")).toEqual([]);
+  });
+
+  it("flags a panel on a fill darker than the light page behind it", () => {
+    const pane = { label: "Checks", color: "#e5e3e1", backdrop: "#ffffff" };
+    const card = { label: "Request", color: "#f4f4f2", backdrop: "#ffffff" };
+    const findings = checkRender([view({ panels: [pane, card] })], TOKENS, "desk");
+    expect(findings.map(formatRenderFinding)).toEqual([
+      'FAIL dark-panel desktop "Checks" sits on #e5e3e1, darker than the #ffffff behind it. Fix: lay the panel on the page\'s surface, a card in `var(--app-surface)` with the border or shadow of the other panes: a panel never sits on a fill darker than the page, and the tint (`var(--app-accent-subtle)`) marks only a picked row or a checked state.',
+    ]);
+  });
+
+  it("leaves a dark look's panels and a story's filled cards to their design", () => {
+    const dark = view({ panels: [{ label: "Checks", color: "#1b1b1d", backdrop: "#2a2a2e" }] });
+    const story = view({ panels: [{ label: "Chapter", color: "#2b2118", backdrop: "#ffffff" }] });
+    expect([
+      ...checkRender([dark], TOKENS, "desk"),
+      ...checkRender([story], TOKENS, "deck"),
+    ]).toEqual([]);
+  });
+
+  it("flags clickable rows with no frame, no hairline and no fill", () => {
+    const flat = {
+      label: "Expense claim 412",
+      rows: 10,
+      framed: false,
+      separated: false,
+      filled: false,
+    };
+    const findings = checkRender([view({ rowLists: [flat] })], TOKENS, "desk");
+    expect(findings.map(formatRenderFinding)).toEqual([
+      'FAIL flat-list desktop The 10 rows from "Expense claim 412" sit with no frame, no hairline between them and no fill, so they don\'t read as clickable. Fix: put the list in a bordered card like the other panes, its rows split by a hairline, each row a `<button>` with `cursor: pointer`, a hover tint under `(hover: hover)` and a focus ring, the picked one on `var(--app-accent-subtle)` with a 3px accent bar on its leading edge and `aria-current`.',
+    ]);
+  });
+
+  it("passes rows that a frame, a hairline or their own fill sets apart", () => {
+    const flat = {
+      label: "Expense claim 412",
+      rows: 10,
+      framed: false,
+      separated: false,
+      filled: false,
+    };
+    const lists = [
+      { ...flat, framed: true },
+      { ...flat, separated: true },
+      { ...flat, filled: true },
+    ];
+    expect(checkRender([view({ rowLists: lists })], TOKENS, "desk")).toEqual([]);
   });
 });
