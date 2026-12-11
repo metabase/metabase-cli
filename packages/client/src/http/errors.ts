@@ -592,9 +592,10 @@ function redirectTarget(input: HttpErrorInput): string {
   return origin === new URL(input.url).origin ? "another path on the same server" : origin;
 }
 
+// A message names the path alone: a query may carry a token, as a configured URL's query does once
+// the API path is appended to it.
 function pathFromUrl(url: string): string {
-  const parsed = new URL(url);
-  return parsed.pathname + parsed.search;
+  return new URL(url).pathname;
 }
 
 function hostFromUrl(url: string): string {

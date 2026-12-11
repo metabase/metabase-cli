@@ -4,6 +4,7 @@ import { DataTestType } from "@metabase/client/domain/data-test";
 import { InternalError } from "@metabase/client/errors";
 
 import { TEST_KINDS } from "./data-test";
+import { maskUrlUserinfo } from "./userinfo";
 
 export const CI_EVENT_VERSION = 3;
 
@@ -115,6 +116,36 @@ interface CiEmitterOptions {
   write: (event: CiEvent) => void;
 }
 
+// An event quotes what the network and the CLI said, which can hold a URL with its password, and
+// every output of a job (the stream, `--results` and the run log) is written from the event. A
+// check's verdict on the change carries what the server found, every row as it sent it.
+function eventWithUserinfoMasked(event: CiEvent): unknown {
+  if (event.type === "check.result" && (event.verdict === "passed" || event.verdict === "failed")) {
+    const { detail, ...rest } = event;
+    return { ...fieldsWithUserinfoMasked(rest), detail };
+  }
+  return withUserinfoMasked(event);
+}
+
+function fieldsWithUserinfoMasked(value: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(value).map(([key, field]) => [key, withUserinfoMasked(field)]),
+  );
+}
+
+function withUserinfoMasked(value: unknown): unknown {
+  if (typeof value === "string") {
+    return maskUrlUserinfo(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(withUserinfoMasked);
+  }
+  if (typeof value === "object" && value !== null) {
+    return fieldsWithUserinfoMasked(value);
+  }
+  return value;
+}
+
 // A malformed event is a bug in the runner, never something a user caused.
 export function createEmitter(options: CiEmitterOptions): (body: CiEventBody) => CiEvent {
   let seq = 0;
@@ -130,9 +161,10 @@ export function createEmitter(options: CiEmitterOptions): (body: CiEventBody) =>
         `ci event "${body.type}" does not match its schema: ${parsed.error.message}`,
       );
     }
+    const event = CiEvent.parse(eventWithUserinfoMasked(parsed.data));
     seq += 1;
-    options.write(parsed.data);
-    return parsed.data;
+    options.write(event);
+    return event;
   };
 }
 

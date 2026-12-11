@@ -2,7 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { ColumnDef } from "./view";
 import { ANSI_ESC } from "./help";
-import { formatScalar, printable, renderTable } from "./table";
+import { formatCell, formatScalar, printable, renderTable } from "./table";
 
 interface Row {
   id: number;
@@ -69,6 +69,17 @@ describe("renderTable", () => {
   it("escapes control characters in a cell, so a value cannot forge a line", () => {
     const out = renderTable([{ id: 1, name: "a\n\u001b[2Kb", archived: false }], columns);
     expect(out).toContain("a\\u000a\\u001b[2Kb");
+  });
+});
+
+describe("formatCell", () => {
+  it("breaks a CI runner's command in a formatted column, as in an unformatted one", () => {
+    const row = { name: "Ann\n::error::X" };
+    expect(formatCell(row, { key: "name" })).toBe("Ann\\u000a::error::X");
+
+    const formatted = formatCell(row, { key: "name", format: (value) => String(value) });
+
+    expect(formatted).toBe("Ann\\u000a::error::X");
   });
 });
 

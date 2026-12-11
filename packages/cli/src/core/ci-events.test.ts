@@ -346,6 +346,101 @@ describe("runStages, combining stages", () => {
   });
 });
 
+describe("createEmitter, URL userinfo", () => {
+  it("writes a stage stop that quotes a URL with its password masked", () => {
+    const quoted =
+      "Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: http://user:plainPWsecret@127.0.0.1:7901/api/ee/lint";
+    const masked =
+      "Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: http://***@127.0.0.1:7901/api/ee/lint";
+    const { events, emit } = collector();
+
+    emit({
+      type: "stage.end",
+      stage: "lint",
+      status: "errored",
+      stopped: { code: "ci.network-error", message: quoted },
+      skipped: null,
+    });
+
+    expect(events).toEqual([
+      {
+        type: "stage.end",
+        stage: "lint",
+        status: "errored",
+        stopped: { code: "ci.network-error", message: masked },
+        skipped: null,
+        seq: 0,
+        job: "job-1",
+        at: "2026-10-30T12:00:00.000Z",
+      },
+    ]);
+  });
+});
+
+describe("createEmitter, a check's result", () => {
+  const ROW_NOTE = "see // TODO ask bob@example.com";
+  const check = { kind: "card-test", id: "34", label: "revenue" } as const;
+
+  it("passes the rows of a verdict on the change through as the server sent them", () => {
+    const { events, emit } = collector();
+    const detail = { status: "failed", rows: [{ note: ROW_NOTE }] };
+
+    emit({
+      type: "check.result",
+      stage: "unit",
+      check,
+      verdict: "failed",
+      warnings: [],
+      ms: 0,
+      detail,
+    });
+
+    expect(events).toEqual([
+      {
+        type: "check.result",
+        stage: "unit",
+        check,
+        verdict: "failed",
+        warnings: [],
+        ms: 0,
+        detail,
+        seq: 0,
+        job: "job-1",
+        at: "2026-10-30T12:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("masks a password that an error check's detail quotes", () => {
+    const { events, emit } = collector();
+
+    emit({
+      type: "check.result",
+      stage: "unit",
+      check,
+      verdict: "error",
+      warnings: [],
+      ms: 0,
+      detail: { error_code: "ci.network-error", message: "fetch http://u:pw@h.example/api/x" },
+    });
+
+    expect(events).toEqual([
+      {
+        type: "check.result",
+        stage: "unit",
+        check,
+        verdict: "error",
+        warnings: [],
+        ms: 0,
+        detail: { error_code: "ci.network-error", message: "fetch http://***@h.example/api/x" },
+        seq: 0,
+        job: "job-1",
+        at: "2026-10-30T12:00:00.000Z",
+      },
+    ]);
+  });
+});
+
 describe("createEmitter, sequence numbers", () => {
   it("does not spend a sequence number on a refused event", () => {
     const { events, emit } = collector();

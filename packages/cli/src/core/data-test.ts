@@ -36,8 +36,8 @@ const { transform, card, segment, measure, action } = DATA_TEST_SCHEMAS;
 export const AnyTest = z.union([transform, card, segment, measure, action]);
 export type AnyTest = z.infer<typeof AnyTest>;
 
-// Every test type needs the data testing transform tests introduced, so a server refusing that
-// cannot test anything and says so as an error.
+// Every test type needs `transformTests`, so a server without it can test nothing, and listing its
+// tests fails with that refusal.
 const DATA_TESTING_FEATURE: FeatureName = "transformTests";
 
 // Why a server holds no test of a type other than transform: it is too old for the type, its build

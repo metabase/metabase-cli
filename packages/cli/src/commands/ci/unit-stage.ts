@@ -47,7 +47,8 @@ export interface UnitStagePort {
     entities: readonly CheckedEntity[],
   ) => Promise<ReadonlyMap<string, EntityLookup>>;
   readEntity: (type: DataTestType, id: number) => Promise<EntityState>;
-  listTests: (type: DataTestType, entityId: number) => Promise<readonly InstanceTest[]>;
+  // `null` lists the tests of every entity of the type.
+  listTests: (type: DataTestType, entityId: number | null) => Promise<readonly InstanceTest[]>;
   runTest: (type: DataTestType, testId: number) => Promise<DataTestRunResult>;
   nowMs: () => number;
 }
@@ -189,6 +190,38 @@ async function runTests(
   return null;
 }
 
+// Whether the server holds tests of `type` at all, asked once per type. An entity the branch does not
+// test, of a type the server cannot test, is not refused for being missing or unreadable: that finds
+// nothing about the change. A probe that fails for another reason leaves the entity's refusal
+// standing. Every server that runs the stage holds transform tests, or the stage stops at its first.
+type TypeProbe = (type: DataTestType) => Promise<boolean>;
+
+function typeProbe(port: UnitStagePort): TypeProbe {
+  const answers = new Map<DataTestType, Promise<boolean>>();
+  const ask = async (type: DataTestType): Promise<boolean> => {
+    if (type === "transform") {
+      return true;
+    }
+    try {
+      await port.listTests(type, null);
+      return true;
+    } catch (error) {
+      if (isUnsupportedTestType(type, error)) {
+        return false;
+      }
+      if (testFailure(error, "list") === null) {
+        throw error;
+      }
+      return true;
+    }
+  };
+  return (type) => {
+    const answer = answers.get(type) ?? ask(type);
+    answers.set(type, answer);
+    return answer;
+  };
+}
+
 const MISSING_ENTITY_DETAIL: Record<MissingEntity["kind"], CiRefusal> = {
   "not-found": ENTITY_NOT_ON_INSTANCE,
   "invalid-entity-id": INVALID_ENTITY_ID,
@@ -203,6 +236,7 @@ async function checkEntity(
   id: number,
   testedInBranch: boolean,
   port: UnitStagePort,
+  holdsTests: TypeProbe,
   report: Report,
 ): Promise<StageStop | null> {
   const check = entityCheck(entity);
@@ -211,7 +245,18 @@ async function checkEntity(
   try {
     state = await port.readEntity(entity.type, id);
   } catch (error) {
-    return reportFailure(error, "read", check, port.nowMs() - started, report);
+    const ms = port.nowMs() - started;
+    const failure = testFailure(error, "read");
+    if (failure === null) {
+      throw error;
+    }
+    if (failure.kind === "stop") {
+      return failure.stop;
+    }
+    if (testedInBranch || (await holdsTests(entity.type))) {
+      report({ check, verdict: failure.verdict, warnings: [], ms, detail: failure.detail });
+    }
+    return null;
   }
   if (state.archived) {
     if (testedInBranch) {
@@ -258,23 +303,26 @@ async function runChanged(
     }
     return stop;
   }
+  const holdsTests = typeProbe(port);
   for (const entity of checked) {
     const lookup = lookups.get(checkedKey(entity));
     if (lookup === undefined) {
       throw new InternalError(`no lookup for ${entity.type} ${entity.entity_id}`);
     }
+    const testedInBranch = tested.has(checkedKey(entity));
     if (lookup.kind !== "found") {
-      report({
-        check: entityCheck(entity),
-        verdict: "refused",
-        warnings: [],
-        ms: 0,
-        detail: MISSING_ENTITY_DETAIL[lookup.kind],
-      });
+      if (testedInBranch || (await holdsTests(entity.type))) {
+        report({
+          check: entityCheck(entity),
+          verdict: "refused",
+          warnings: [],
+          ms: 0,
+          detail: MISSING_ENTITY_DETAIL[lookup.kind],
+        });
+      }
       continue;
     }
-    const testedInBranch = tested.has(checkedKey(entity));
-    const stop = await checkEntity(entity, lookup.id, testedInBranch, port, report);
+    const stop = await checkEntity(entity, lookup.id, testedInBranch, port, holdsTests, report);
     if (stop !== null) {
       return stop;
     }

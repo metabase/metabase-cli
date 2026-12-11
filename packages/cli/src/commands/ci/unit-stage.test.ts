@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createClient } from "@metabase/client/client";
 import type { DataTestRunResult, DataTestType } from "@metabase/client/domain/data-test";
-import { ConfigError } from "@metabase/client/errors";
+import { AbortError, ConfigError } from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
 import type { ClientCredentials } from "@metabase/client/http/transport";
 import {
@@ -299,6 +299,101 @@ describe("unitStage", () => {
           "the CI identity cannot read this entity, so Metabase hides its tests; give it read access to the entity (for a transform, query access to every table it reads)",
       }),
     ]);
+  });
+
+  it.each([
+    [
+      "the instance does not hold",
+      {
+        lookUpEntities: async () =>
+          new Map([[`card:${REVENUE_CARD.entity_id}`, { kind: "not-found" } as const]]),
+      },
+      {
+        error_code: "ci.entity-not-on-instance",
+        message:
+          "the entity is in the branch but not on the Metabase instance; load the branch into it first",
+      },
+    ],
+    [
+      "the CI identity cannot read",
+      {
+        readEntity: async () => {
+          throw FORBIDDEN;
+        },
+      },
+      {
+        error_code: "ci.entity-unreadable",
+        message:
+          "the CI identity cannot read this entity, so Metabase hides its tests; give it read access to the entity (for a transform, query access to every table it reads)",
+      },
+    ],
+  ])(
+    "reports nothing for an untested card %s on a server not licensed for card tests",
+    async (_case, overrides: Partial<UnitStagePort>, testedRefusal) => {
+      const unlicensed = port({
+        ...overrides,
+        listTests: async (type) => {
+          if (type === "card") {
+            throw UNLICENSED_FOR_CARD_TESTS;
+          }
+          return TESTS[type];
+        },
+      });
+
+      expect(
+        await runStage(unlicensed, changed([REVENUE_CARD], [`card:${REVENUE_CARD.entity_id}`])),
+      ).toEqual({
+        checks: [
+          testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", testedRefusal),
+        ],
+        stopped: null,
+      });
+      expect(await runStage(unlicensed, changed([REVENUE_CARD]))).toEqual({
+        checks: [],
+        stopped: null,
+      });
+    },
+  );
+
+  describe("on a server not licensed for card tests, after a missing card", () => {
+    const OTHER_CARD: CheckedEntity = {
+      type: "card",
+      entity_id: "QrStUvWxYzAbCdEfGhIjK",
+      name: "margin",
+    };
+    const lookups = new Map([
+      [`card:${REVENUE_CARD.entity_id}`, { kind: "not-found" } as const],
+      [`card:${OTHER_CARD.entity_id}`, { kind: "found", id: 13 } as const],
+    ]);
+
+    function failingRead(error: unknown): UnitStagePort {
+      return port({
+        lookUpEntities: async () => lookups,
+        readEntity: async () => {
+          throw error;
+        },
+        listTests: async () => {
+          throw UNLICENSED_FOR_CARD_TESTS;
+        },
+      });
+    }
+
+    it("still stops on a rejected credential reading an untested card", async () => {
+      expect(
+        await runStage(failingRead(UNAUTHORIZED), changed([REVENUE_CARD, OTHER_CARD])),
+      ).toEqual({
+        checks: [],
+        stopped: { code: "ci.unauthorized", message: UNAUTHORIZED.message },
+      });
+    });
+
+    it("still ends on an interrupt reading an untested card", async () => {
+      const interrupt = new AbortError();
+
+      await expect(
+        runStage(failingRead(interrupt), changed([REVENUE_CARD, OTHER_CARD])),
+      ).rejects.toBe(interrupt);
+    });
   });
 
   it("refuses an archived entity the branch tests without listing its tests, since Metabase runs none", async () => {

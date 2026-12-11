@@ -9,7 +9,8 @@ import { parseTag } from "@metabase/client/version/tag";
 
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
-import { maskUrlUserinfo, PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
+import { maskUrlUserinfo } from "../core/userinfo";
+import { PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
 import { isPromptCancel } from "./prompt";
 import { terminalJson } from "./render";
 import { printable } from "./table";
@@ -20,9 +21,10 @@ const VERBOSE_BREADCRUMB = "(rerun with MB_VERBOSE=1 for details)";
 // The client states the version floor; naming a release that clears it is the CLI's own business.
 const DOWNGRADE_REMEDY = "Or install an `@metabase/cli` release that targets this server.";
 
-// A server without the run history still runs a test and answers with its result.
+// A server without the run history still runs a test and answers with its result, if its license
+// grants data testing, which a refusal for the history's version does not say.
 export const RUN_HISTORY_REMEDY =
-  "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.";
+  "To read a test's result without the run history, run it again, which needs the `transforms-testing` license: `mb test run --id <type>-test:<id>`.";
 
 // A server too old for the run history runs a test only if its version holds this, which every
 // test type needs.
@@ -97,9 +99,8 @@ function isVersionTooOld(detail: unknown): detail is RequirementFailure {
 }
 
 // A license without data testing runs no test either, so only a build without the history's route,
-// or a server too old for the history but not for test runs, is pointed at a run. A refusal carries
-// no license, so a server old enough for test runs but without one is pointed at a run too; it
-// holds no test to run.
+// or a server too old for the history but not for test runs, is pointed at a run. A refusal for the
+// history's version carries no license, so the remedy names the license a run needs.
 function lacksRunHistory(handled: MetabaseError): boolean {
   if (!(handled instanceof CapabilityError) || handled.developerDetail.feature !== "dataTestRuns") {
     return false;
