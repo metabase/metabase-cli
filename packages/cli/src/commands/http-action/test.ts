@@ -270,7 +270,7 @@ function summaryOf(run: HttpActionTestRun): string {
 export default defineMetabaseCommand({
   meta: { name: "test", description: "Run an HTTP action once and show the whole exchange" },
   details:
-    "Runs a saved HTTP action, by its id or entity ID, or with --file the draft in a local action file (collections/data_actions/<folder>/<name>.yaml), so a draft is checked before an import. A draft sends the file's `type` and its `http_action` map, which names the service the action calls; the rest of the file is ignored. --params, or --params-file, holds the parameter values: a JSON object keyed by parameter slug. It prints the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. --json adds the request and response bodies. Over --max-bytes, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{cut: {reason, bytes, remedy}, head}` with its whole size; a part no longer than that stays whole, and --max-bytes 0 prints all of it. Every run calls the service and counts against its quota: a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked in all of it. Admins only. A run whose request failed exits 1. Pass `--` before an entity ID that starts with `-`.",
+    "Runs a saved HTTP action, by its id or entity ID, or with --file the draft in a local action file (collections/data_apps/data_app__<slug>/<name>.yaml, as `mb data-app generate-actions` writes it), so a draft is checked before an import. A draft sends the file's `type` and its `http_action` map, which names the service the action calls; the rest of the file is ignored. --params, or --params-file, holds the parameter values: a JSON object keyed by parameter slug. It prints the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. --json adds the request and response bodies. Over --max-bytes, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{cut: {reason, bytes, remedy}, head}` with its whole size; a part no longer than that stays whole, and --max-bytes 0 prints all of it. Every run calls the service and counts against its quota: a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked in all of it. Admins only. A run whose request failed exits 1. Pass `--` before an entity ID that starts with `-`.",
   skills: [{ skill: "http-action", purpose: "size a page, read a failure, check a draft" }],
   requires: ["eidTranslation.translate", "httpAction.test"],
   args: {
@@ -299,7 +299,7 @@ export default defineMetabaseCommand({
   examples: [
     "mb http-action test 12",
     "mb http-action test --params '{\"first\": 5}' -- gmJAo3dF7QOuWqYl7gmXW",
-    "mb http-action test --file collections/data_actions/linear_projects/linearprojects.yaml --params-file params.json --json",
+    "mb http-action test --file collections/data_apps/data_app__linear_projects/linearprojects.yaml --params-file params.json --json",
   ],
   async run({ args, ctx, getClient }) {
     const target = await targetOf(args.action, args.file);

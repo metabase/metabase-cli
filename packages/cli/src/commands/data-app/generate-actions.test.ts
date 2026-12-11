@@ -250,6 +250,29 @@ describe("data-app generate-actions", () => {
     expect(collectionFiles()).toEqual(before);
   });
 
+  it("refuses two actions with one entity id, of either kind, before asking Metabase", async () => {
+    writeHttpActions({
+      requestDiscount: { ...REQUEST_DISCOUNT, entity_id: CREATE_ORDER.entityId },
+    });
+    write(join(dataAppCollectionDir("ops"), "oldaction.yaml"), OLD_ACTION_TEXT);
+    const before = collectionFiles();
+
+    const result = await run([]);
+
+    expect(result).toEqual({
+      stdout: "",
+      stderr: `${errorEnvelope(
+        "config",
+        `createOrder and requestDiscount have the same entity id, ${CREATE_ORDER.entityId}, and an import would keep only one of them: give one a new entity id.`,
+        2,
+      )}\n`,
+      exitCode: 2,
+      sent: [],
+      urls: [],
+    });
+    expect(collectionFiles()).toEqual(before);
+  });
+
   it("exits 1 after writing when an HTTP action needs setup", async () => {
     writeHttpActions({ requestDiscount: REQUEST_DISCOUNT });
     const needsSetup = {

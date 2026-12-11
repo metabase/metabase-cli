@@ -1261,7 +1261,7 @@ TAG=$(mb data-app sdk-version --format text) && npm install "@metabase/embedding
 
 ### `mb data-app generate-schema <slug>`
 
-Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs.
+Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs, and, under `schema.services`, the entity ID of each HTTP service on the instance, built-in ones included, by which the app's HTTP action definitions name their service.
 
 ```sh
 mb data-app generate-schema sales-overview
@@ -1277,7 +1277,7 @@ mb data-app generate-queries sales-overview
 
 ### `mb data-app generate-actions <slug>`
 
-The same for the implicit action of each `defineAction` export in `src/metabase.actions.ts`, replacing the action files of the app's collection. Then lists the HTTP actions `src/metabase.http-actions.ts` exports, by entity ID, as `allowed_http_actions` in the app's `data_app.yaml`, the only HTTP actions the app runs, keeping the file's other keys and comments; an app without that file keeps its list.
+The same for the implicit action of each `defineAction` export in `src/metabase.actions.ts` and the HTTP action of each `defineHttpAction` export in `src/metabase.http-actions.ts`, if the app has one, replacing the action files of the app's collection. Before any call, two actions with one entity ID, of either kind, are refused, and the command exits `2`. A definition Metabase refuses, or two actions that would share a file, change nothing. Each HTTP action that couldn't run on the instance once imported is named with what it lacks, and the command exits `1` after writing.
 
 ```sh
 mb data-app generate-actions sales-overview
@@ -1316,23 +1316,7 @@ mb nano-id --count 5 --json
 
 ## HTTP actions
 
-An HTTP action calls an outside service for a data app, through a service: a built-in one, such as Slack or Linear, or one whose file lives in `services/` of the synced repository (see _HTTP services_). Each folder of the Data actions collections of the synced repository defines its actions in its `metabase.http-actions.ts`, an export each with the keys of the action's file, and `mb http-action generate` writes the files Metabase imports from them: `collections/data_actions/<folder>/<name>.yaml` in a folder, whose `entity_id` is their `collection_id`, or `collections/data_actions/<name>.yaml` at the root, without a `collection_id`. An action reaches Metabase through an import of the repository. An app runs only the actions its `data_app.yaml` lists in `allowed_http_actions`, for a viewer one of whose groups can view the action's folder, or the Data actions root for an action there. HTTP actions need Metabase v67 and the `data-apps` premium feature. The `http-action` skill covers writing one.
-
-### `mb http-action definition <file>`
-
-Print an action file's definition as its folder's `metabase.http-actions.ts` exports it: `export const <name> = {...} as const;`, named after the action, with the file's keys in its order but `collection_id`, which the folder gives, and `serdes/meta`. The service stays its entity ID. Write it once for each action file a folder holds without a definition, before `mb http-action generate`. Needs no server.
-
-```sh
-mb http-action definition collections/data_actions/github/githublatestrelease.yaml
-```
-
-### `mb http-action generate`
-
-Write the action files of the repository's definitions as Metabase writes them, from the root of the synced repository, after `npm install` in one of its data apps: the definitions load with its Vite. Each definition is sent with the entity ID of its folder, from the folder's `<folder>.yaml`, as `collection_id`, none at the root; the folder needn't be on the instance yet. Metabase checks it as an import does and answers the text an export writes for it and its file name, and the file is written in the directory of the definition file, in place of the action's file wherever it was, so a renamed or moved definition leaves one file. The action files no definition holds are removed. A definition Metabase refuses is named with the server's message, and its action's files stay as they are, as do those of two definitions whose files Metabase names alike. A file written is followed by whether the action could run on the instance once imported: it needs setup while a secret or variable it uses has no value there, each named. Before any call, a folder of action files without a `metabase.http-actions.ts`, a definition without an `entity_id` (with a fresh one to give it), two definitions with one `entity_id` and a definition with a `collection_id` are refused, and the command exits `2`. It exits `1` when a definition was refused or an action isn't ready to run. Nothing changes in Metabase until the repository is imported. Admins only.
-
-```sh
-mb http-action generate
-```
+An HTTP action calls an outside service for a data app, through a service: a built-in one, such as Slack or Linear, or one whose file lives in `services/` of the synced repository (see _HTTP services_). A data app defines its HTTP actions in its `src/metabase.http-actions.ts`, a `defineHttpAction` export each with the keys of the action's file, naming its service by `schema.services.<name>.entityId` from `src/metabase.schema.ts`, and `mb data-app generate-actions` writes their files with the app's other actions in its collection, `collections/data_apps/data_app__<slug>/`. An action reaches Metabase through an import of the repository. An app runs the HTTP actions its collection holds, for a viewer who can open the app. HTTP actions need Metabase v67 and the `data-apps` premium feature. The `http-action` skill covers writing one.
 
 ### `mb http-action test [<id-or-entity-id>]`
 
@@ -1341,7 +1325,7 @@ Run an HTTP action once and print the request as sent, the service's response st
 ```sh
 mb http-action test 12 --params '{"first": 5}'
 mb http-action test --params '{"first": 5}' -- -mJAo3dF7QOuWqYl7gmXW
-mb http-action test --file collections/data_actions/linear/linear_projects.yaml --params-file params.json --json
+mb http-action test --file collections/data_apps/data_app__linear_projects/linearprojects.yaml --params-file params.json --json
 ```
 
 | Flag                   | Description                                                        |
@@ -1368,14 +1352,6 @@ Rewrite a service file as Metabase writes it, from the root of the synced reposi
 
 ```sh
 mb http-service generate services/crm.yaml
-```
-
-### `mb http-service generate-schema`
-
-Write `services/metabase.services.ts` from the root of the synced repository: an export of each service on the instance, built-in ones included, holding its entity ID, for HTTP action definitions to import by relative path and name their service by. Fetch it again once a new service is imported.
-
-```sh
-mb http-service generate-schema
 ```
 
 ### `mb http-service values <service>`

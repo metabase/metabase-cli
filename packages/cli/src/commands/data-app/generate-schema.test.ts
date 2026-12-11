@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { runCommand } from "citty";
@@ -93,12 +93,7 @@ async function run(args: string[], script: FetchScript): Promise<CliRun> {
 }
 
 describe("data-app generate-schema", () => {
-  it("asks for the Library's schema alone, whatever HTTP actions the app lists, and writes it", async () => {
-    writeFileSync(
-      join(root, "data_apps", "sales-overview", "data_app.yaml"),
-      "allowed_http_actions:\n- 9aKt2LqWm4XzRb7NcV0pE\nslug: sales-overview\n",
-    );
-
+  it("asks for the app's schema and writes it", async () => {
     const result = await run(
       ["sales-overview"],
       [jsonResponse([{ path: "src/metabase.schema.ts", contents: SCHEMA }])],
