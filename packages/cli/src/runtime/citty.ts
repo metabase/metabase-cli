@@ -141,6 +141,24 @@ export function takesPath(def: ArgDef): boolean {
   return "path" in def && def.path === true;
 }
 
+// Likewise a value-taking flag can carry a hint, which the argv check appends to the error for the
+// flag given without its value.
+interface HintMarker {
+  missingValueHint: string;
+}
+
+// The one place the hint marker is written, for the same reason.
+export function hintedArg<const D extends StringFlagDef>(def: D, hint: string): D & HintMarker {
+  return { ...def, missingValueHint: hint };
+}
+
+export function missingValueHint(def: ArgDef): string | null {
+  if (!("missingValueHint" in def) || typeof def.missingValueHint !== "string") {
+    return null;
+  }
+  return def.missingValueHint;
+}
+
 export function flagTakes(def: ArgDef): FlagTakes {
   if (def.type === "string" && "list" in def && def.list === true) {
     return "list";
