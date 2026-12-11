@@ -1,7 +1,5 @@
 import { parseArgs } from "node:util";
 
-import { errorMessage } from "@metabase/client";
-
 import { parseSecretRef, type SecretRef } from "./secret-ref";
 import { StageError } from "./stage";
 
@@ -46,6 +44,8 @@ const MAX_BOOT_TIMEOUT_MS = 24 * UNIT_MS.h;
 // Starting with a letter or digit, it never reads as a flag where `mb` is given it.
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const COMMAND_SEPARATOR = "--";
+// The place of the first option among mb-env's arguments, after `run`.
+const FIRST_FLAG_PLACE = 2;
 const RUN = "run";
 const UP = "up";
 const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
@@ -131,7 +131,7 @@ export function parseInvocation(argv: readonly string[]): Invocation {
     return { kind: "help" };
   }
   if (subcommand !== RUN && subcommand !== UP) {
-    throw usageError(`unknown command "${subcommand}"; mb-env has two: ${RUN} and ${UP}`);
+    throw usageError(`the first argument is not a command; mb-env has two: ${RUN} and ${UP}`);
   }
   const values = parseFlags(flags);
   if (values.help === true) {
@@ -174,12 +174,58 @@ function metabaseOptionsOf(values: FlagValues): MetabaseOptions {
   };
 }
 
+// An argument may be a secret typed out of place, as a URL after `--db <name>`, so no refusal quotes
+// one: it names the argument's place, and only the names of mb-env's own options. Node's refusals
+// quote the argument, so the arguments are read loosely and refused here first, then parsed strictly.
 function parseFlags(flags: string[]) {
+  const { tokens } = parseArgs({
+    args: flags,
+    options: FLAGS,
+    strict: false,
+    allowPositionals: true,
+    tokens: true,
+  });
+  for (const token of tokens) {
+    const place = `argument ${String(token.index + FIRST_FLAG_PLACE)}`;
+    if (token.kind === "positional") {
+      throw usageError(
+        `${place} is not an option; mb-env takes only options before ${COMMAND_SEPARATOR}`,
+      );
+    }
+    if (token.kind === "option") {
+      refuseMisused(token.name, token.value, token.inlineValue === true, place);
+    }
+  }
   try {
     return parseArgs({ args: flags, options: FLAGS, strict: true, allowPositionals: false }).values;
   } catch (error) {
-    // `parseArgs` throws only for the arguments it was given.
-    throw usageError(errorMessage(error));
+    // The loose read refuses all this can. Its message would quote an argument, so only its code shows.
+    const code = error instanceof Error && "code" in error ? String(error.code) : "with no code";
+    throw usageError(`the options before ${COMMAND_SEPARATOR} do not parse: ${code}`);
+  }
+}
+
+function isFlagName(name: string): name is keyof typeof FLAGS {
+  return Object.hasOwn(FLAGS, name);
+}
+
+// As strict parsing would: an unknown option, a value missing or one that starts with a dash and is
+// not joined to its option by `=`, and a value given to a switch.
+function refuseMisused(
+  name: string,
+  value: string | undefined,
+  joined: boolean,
+  place: string,
+): void {
+  if (!isFlagName(name)) {
+    throw usageError(`${place} is not an option mb-env takes`);
+  }
+  const { type } = FLAGS[name];
+  if (type === "string" && (value === undefined || (value.startsWith("-") && !joined))) {
+    throw usageError(`--${name} needs a value; one starting with - goes as --${name}=<value>`);
+  }
+  if (type === "boolean" && value !== undefined) {
+    throw usageError(`--${name} takes no value`);
   }
 }
 
@@ -200,7 +246,7 @@ function sha256Of(text: string): string {
 function profileNameOf(text: string): string {
   if (!PROFILE_NAME.test(text)) {
     throw usageError(
-      `--save-profile takes up to 64 letters, digits, ".", "_" and "-", starting with a letter or digit, not "${text}"`,
+      `--save-profile takes up to 64 letters, digits, ".", "_" and "-", starting with a letter or digit`,
     );
   }
   return text;
@@ -231,7 +277,7 @@ function databasesOf(flags: readonly string[]): DatabaseFlag[] {
     const name = text.slice(0, split);
     if (split === -1 || !isDatabaseName(name)) {
       throw usageError(
-        `${which} is not <name>=<reference>, with a name of no ':', '/', '@', '?', '#', '%' or '\\'`,
+        `${which} is not <name>=<reference>, with a name of no leading or trailing space, control character, ':', '/', '@', '?', '#', '%' or '\\'`,
       );
     }
     const ref = parseSecretRef(text.slice(split + 1));
