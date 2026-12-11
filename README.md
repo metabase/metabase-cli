@@ -1373,7 +1373,7 @@ mb nano-id --count 5 --json
 
 ## API keys
 
-CRUD on `/api/api-key`. An API key acts as a member of one group. Only admins manage API keys.
+CRUD on `/api/api-key`. An API key acts as a member of its group and of All Users, and gets the more permissive access of the two (see [Giving an agent limited access](#giving-an-agent-limited-access)). Only admins manage API keys.
 
 ### `mb api-key list`
 
@@ -2903,6 +2903,29 @@ mb schema card create                             # the JSON body it validates
 ```
 
 The entry and index schemas (`CommandHelpEntry`, `CommandHelpIndex`) are exported from `packages/cli/src/runtime/command-help.ts`.
+
+### Giving an agent limited access
+
+Metabase puts every API key in All Users as well as in the key's own group, and a request made with the key gets the more permissive access of the two. A new group also starts with data permissions based on the All Users group's. So a limited key needs All Users restricted too, not only its own group. Steps 1, 3 and 6 run under an admin profile, named `admin` below, and step 2 needs an admin in the Metabase UI.
+
+1. Create a group for the agent and note its `id`.
+2. In Admin → Permissions, grant the group only what the agent needs, for example view access to one collection and, on one database, **View data** "Can view" with **Create queries** "Query builder only". For native SQL, set **Create queries** to "Query builder and native". Every person is in All Users too, so first give people the access they need through other groups. Then, on every database and collection, give All Users and the agent's group no more than the agent may have. Where the instance has application permissions, also set **Subscriptions and Alerts** to "No" for All Users on the **Application** tab, or the key can email out what it reads.
+3. Create a key in the group, never in Administrators (`group_id` 2), and pipe its `unmasked_key` straight into a profile named `agent`, so the key is never printed. Run the `mb auth login` end of the pipe as the agent's own OS user, or inside the agent's container. The CLI saves the profile in that user's `$XDG_CONFIG_HOME/metabase-cli` (by default `~/.config/metabase-cli`). It keeps the key in that user's OS keychain. When no keychain is available, or `MB_CLI_DISABLE_KEYRING=1` is set, it writes the key as plaintext to `profiles.json` in the same directory. Give the agent `agent` as its only profile and leave `MB_API_KEY` unset. If the login fails, delete the key as in step 6.
+4. Run the agent with `MB_PROFILE=agent`, or tell it to pass `--profile agent`. The server limits the key, not the machine: an agent that can reach another profile or an `MB_API_KEY` can use those credentials instead.
+5. Expect a permission error (HTTP 403) from commands that need an admin, for example `mb lint`, `mb setting list`, `mb setting get` and `set` on an admin-only setting, `mb worktree`, `mb workspace`, `mb api-key`, and `mb group`. The CLI prints the server's message, such as `You don't have permissions to do that.` in English, and exits with code 1. Under `--json` the error's `category` is `http`. The lint stage of `mb ci run` stops with `ci.lint-forbidden`.
+6. To revoke access, find the key's `id` with `mb api-key list` and delete the key.
+
+```sh
+mb group create --profile admin --body '{"name":"Agents (read-only)"}' --json
+mb api-key create --profile admin --body '{"name":"agent","group_id":<id>}' --json \
+  | jq -r .unmasked_key \
+  | sudo -H -u <agent-user> mb auth login --profile agent --api-key - --url https://m.example.com
+sudo -H -u <agent-user> env MB_PROFILE=agent <agent-command>
+mb api-key list --profile admin
+mb api-key delete <key-id> --yes --profile admin
+```
+
+Agents that speak MCP rather than run a CLI can use Metabase's own MCP server at `/api/metabase-mcp`. It takes only OAuth tokens, never an API key, so the agent acts as the user who approved the connection and sees what that user sees. The OAuth scopes only choose which tools the agent may call. Approve the connection as a user limited the same way as the key above, never as an admin.
 
 ## Exit codes
 
