@@ -239,6 +239,18 @@ describe("renderSummary", () => {
     });
     expect(parseJson(streams.stdout, CardProjected)).toEqual({ id: 1, archived: false });
   });
+
+  it("breaks a CI runner's command that server text in the summary carries, as key/value lines do", () => {
+    const item: Card = { id: 1, name: "Orders\n::error title=X::Y", archived: false };
+    const textOpts: RenderOptions = { ...baseOpts, format: "text" };
+    renderItem(item, cardView, textOpts);
+    expect(streams.stdout).toBe("ID    1\nName  Orders\\u000a::error title=X::Y\n");
+    streams.stdout = "";
+
+    renderSummary(item, cardView, `Archived card 1 "${item.name}".`, textOpts);
+
+    expect(streams.stdout).toBe('Archived card 1 "Orders\n\\u003a:error title=X::Y".\n');
+  });
 });
 
 function verdictFailure(oversize: string | null): string {

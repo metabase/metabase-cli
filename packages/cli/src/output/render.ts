@@ -8,6 +8,7 @@ import { itemOversizeMessage, listTruncationNotice, warn } from "./notice";
 import { applyProjection, isPlainObject, pickPath, projectForList } from "./projection";
 import {
   escapeJsonForTerminal,
+  escapeRunnerCommands,
   formatCell,
   formatScalar,
   printable,
@@ -136,7 +137,8 @@ function summaryBody<T>(
   if (opts.format === "json" || opts.fields !== undefined || opts.full) {
     return itemBody(item, view, opts);
   }
-  return (typeof summaryText === "function" ? summaryText() : summaryText) + "\n";
+  const summary = typeof summaryText === "function" ? summaryText() : summaryText;
+  return escapeRunnerCommands(summary) + "\n";
 }
 
 export function renderList<T>(

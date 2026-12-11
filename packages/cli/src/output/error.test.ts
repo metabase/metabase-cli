@@ -318,7 +318,7 @@ describe("reportError", () => {
     reportError(new CapabilityError(unroutedFeature("dataTestRuns", beta), routeMissingError()));
     expect(streams.stderr).toBe(
       "This operation needs 'dataTestRuns', which this server (v1.66.0.4-beta) should serve by its version, but it has no route for the request. A pre-release build can lack what its release serves; if this is one, a later build may serve it.\n" +
-        "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.\n" +
+        "To read a test's result without the run history, run it again, which needs the `transforms-testing` license: `mb test run --id <type>-test:<id>`.\n" +
         "(rerun with MB_VERBOSE=1 for details)\n",
     );
     expect(process.exitCode).toBe(2);
@@ -358,7 +358,7 @@ describe("reportError", () => {
     expect(streams.stderr).toBe(
       "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.\n" +
         "Or install an `@metabase/cli` release that targets this server.\n" +
-        "To read a test's result without the run history, run it again: `mb test run --id <type>-test:<id>`.\n" +
+        "To read a test's result without the run history, run it again, which needs the `transforms-testing` license: `mb test run --id <type>-test:<id>`.\n" +
         "(rerun with MB_VERBOSE=1 for details)\n",
     );
     expect(process.exitCode).toBe(2);
@@ -391,6 +391,28 @@ describe("reportError", () => {
       "This operation requires the 'transforms-testing' premium feature (not enabled on this server).\n" +
         "(rerun with MB_VERBOSE=1 for details)\n",
     );
+  });
+
+  it("names the license a test run needs when it points a Metabase 65 server, whose license it cannot see, at one", () => {
+    const failure = checkFeatures(
+      ["dataTestRuns"],
+      createServerProfile({
+        edition: "ee",
+        version: { kind: "release", tag: "v1.65.0", major: 65, patch: 0 },
+        date: null,
+        hash: null,
+        tokenFeatures: {},
+      }),
+    );
+    assert(failure !== null);
+    reportError(new CapabilityError(failure, routeMissingError()));
+    expect(streams.stderr).toBe(
+      "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.\n" +
+        "Or install an `@metabase/cli` release that targets this server.\n" +
+        "To read a test's result without the run history, run it again, which needs the `transforms-testing` license: `mb test run --id <type>-test:<id>`.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+    expect(process.exitCode).toBe(2);
   });
 
   it("leaves an ordinary HTTP failure without a remedy line", () => {

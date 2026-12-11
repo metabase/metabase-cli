@@ -9,7 +9,7 @@ import type { ServerInfo } from "@metabase/client/version/probe";
 
 import { ENV_DISABLE_KEYRING, readEnv } from "../env";
 import { configDir } from "../paths";
-import { DEFAULT_PROFILE } from "./default-profile";
+import { maskUrlUserinfo } from "../userinfo";
 import {
   ProfileLastFailure,
   ProfileLastProbe,
@@ -26,6 +26,8 @@ const LEGACY_CREDENTIALS_FILE = "credentials.json";
 const LEGACY_REJECTIONS_FILE = "rejections.json";
 const PROFILES_FILE_MODE = 0o600;
 const PROFILES_DIR_MODE = 0o700;
+
+export const DEFAULT_PROFILE = "default";
 
 export const LEGACY_STORAGE_NOTICE =
   "Old profile storage detected and ignored; re-run `mb auth login` for each profile.";
@@ -512,10 +514,11 @@ export async function writeProbeFailure(
   input: ProbeFailureInput,
 ): Promise<ProfileLastFailure | null> {
   return exclusively(async () => {
+    // A reason quotes the failed request, whose URL can hold a password.
     const failure = ProfileLastFailure.parse({
       at: new Date().toISOString(),
       kind: input.kind,
-      reason: input.reason,
+      reason: maskUrlUserinfo(input.reason),
     });
     const file = await readProfilesFile();
     const existing = findRecord(file, name);

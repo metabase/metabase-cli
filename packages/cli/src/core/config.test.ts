@@ -50,7 +50,6 @@ import { setupTempConfigHome, type TempConfigHome } from "./auth/temp-config-hom
 import {
   createCredentialRefresher,
   explicitProfileName,
-  maskUserinfo,
   resolveConfig,
   resolveProfileName,
 } from "./config";
@@ -407,6 +406,28 @@ describe("resolveConfig OAuth credentials", () => {
     },
   );
 
+  it.each(["hunter2", "pa ss", 'pa"ss', "pa/ss"])(
+    "never quotes the password %j the OAuth profile's own URL carries in the refusal",
+    async (password) => {
+      await writeOAuthProfile(
+        `https://reader:${password}@oauth.example.com`,
+        STORED_OAUTH,
+        "oauthp",
+      );
+      const error = await resolveConfig({
+        profile: "oauthp",
+        url: "https://evil.example.com",
+      }).catch((caught: unknown) => caught);
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe(
+        'profile "oauthp" is a browser-login (OAuth) profile bound to https://***@oauth.example.com, ' +
+          "but the request URL is https://evil.example.com. " +
+          "Drop --url/MB_URL to use the profile's own URL, or run " +
+          "`mb auth login --url https://evil.example.com` to authenticate there.",
+      );
+    },
+  );
+
   it("allows a --url that matches the OAuth issuer after normalization", async () => {
     const valid = { ...STORED_OAUTH, expiresAt: "2099-01-01T00:00:00.000Z" };
     await writeOAuthProfile("https://oauth.example.com", valid, "oauthp");
@@ -490,42 +511,5 @@ describe("resolveConfig OAuth credentials", () => {
     await writeProfile({ url: "https://m.example.com", apiKey: "k" }, "keyp");
     const refresh = createCredentialRefresher("keyp");
     expect(await refresh()).toBeNull();
-  });
-});
-
-describe("maskUserinfo", () => {
-  it.each([
-    ["a password", "https://reader:hunter2@mb.example.com/metabase"],
-    ["a password holding an unencoded `/`", "https://reader:1234/ab@mb.example.com/metabase"],
-    ["a password holding an unencoded `?`", "https://reader:pa?ss@mb.example.com/metabase"],
-    ["a password holding an `@`", "https://reader:p@ss@mb.example.com/metabase"],
-    [
-      "a password after a username holding an unencoded `/`",
-      "https://svc/ci:hunter2@mb.example.com/metabase",
-    ],
-  ])("masks %s", (_case, url) => {
-    expect(maskUserinfo(url)).toBe("https://***@mb.example.com/metabase");
-  });
-
-  it.each([
-    [
-      "a password",
-      "https://mb.example.com/auth?next=https://reader:hunter2@other.example.com",
-      "https://***@other.example.com",
-    ],
-    [
-      "a bare token",
-      "https://mb.example.com/auth?next=//token@other.example.com",
-      "https://mb.example.com/auth?next=//***@other.example.com",
-    ],
-  ])("masks %s in a URL that the query carries", (_case, url, masked) => {
-    expect(maskUserinfo(url)).toBe(masked);
-  });
-
-  it.each([
-    ["path", "https://mb.example.com/users/a@b.com"],
-    ["query", "https://mb.example.com/x?u=a@b.com"],
-  ])("keeps a URL with no userinfo whole, whose %s holds an `@`", (_case, url) => {
-    expect(maskUserinfo(url)).toBe(url);
   });
 });

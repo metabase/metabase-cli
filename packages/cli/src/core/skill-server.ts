@@ -10,6 +10,7 @@ import { readProfileRecord } from "./auth/storage";
 import { readEnvCredentials } from "./config";
 import { ENV_URL } from "./env";
 import { USER_AGENT } from "./user-agent";
+import { AUTHORITY_END } from "./userinfo";
 
 type CachedServer = Extract<CachedServerProfile, { kind: "found" }>;
 
@@ -89,9 +90,6 @@ async function probeWithoutCredential(target: ProbeTarget): Promise<SkillServer>
     return unread(`${url} did not answer the probe: ${errorMessage(error)}`);
   }
 }
-
-// The URL parser ends the host at the first `/`, `?`, `#` or `\`.
-const AUTHORITY_END = /[/?#\\]/;
 
 // The URL without its userinfo, which is a password and which fetch refuses to send, or why there is
 // none. A reason never quotes the URL as given. A password holding an unencoded `/`, `?` or `#` ends

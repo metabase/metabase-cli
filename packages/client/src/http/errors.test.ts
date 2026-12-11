@@ -460,6 +460,126 @@ describe("HttpError field errors", () => {
   });
 });
 
+// Metabase mints an API key as `mb_` and standard base64, so `+`, `/` and `=` occur in real keys.
+const BASE64_API_KEY = "mb_Ab+cd/EF==FAKEKEY0123456789";
+const URL_ENCODED_BASE64_API_KEY = "mb_Ab%2Bcd%2FEF%3D%3DFAKEKEY0123456789";
+
+interface PrintedText {
+  message: string;
+  serverMessage: string | null;
+  body: string | null;
+}
+
+function echoedKeyError(apiKey: string, rawBody: string, responseHeaders: Headers): PrintedText {
+  const error = buildHttpError({
+    status: 400,
+    method: "GET",
+    url: "https://example.invalid/api/card/1",
+    responseHeaders,
+    rawBody,
+    redactionContext: { knownSecrets: new Set([apiKey]) },
+  });
+  return {
+    message: error.message,
+    serverMessage: error.serverMessage,
+    body: error.developerDetail.body,
+  };
+}
+
+describe("HttpError redaction of a credential the server echoes", () => {
+  it("redacts the key echoed as written in a JSON body", () => {
+    expect(
+      echoedKeyError(
+        BASE64_API_KEY,
+        JSON.stringify({ message: `denied: ${BASE64_API_KEY}` }),
+        jsonHeaders(),
+      ),
+    ).toEqual({
+      message: "denied: [REDACTED]",
+      serverMessage: "denied: [REDACTED]",
+      body: '{"message":"denied: [REDACTED]"}',
+    });
+  });
+
+  it("redacts the key echoed as written in a text/plain body", () => {
+    expect(echoedKeyError(BASE64_API_KEY, `denied: ${BASE64_API_KEY}`, textHeaders())).toEqual({
+      message: "denied: [REDACTED]",
+      serverMessage: "denied: [REDACTED]",
+      body: "denied: [REDACTED]",
+    });
+  });
+
+  it("redacts the key echoed URL-encoded in a JSON body", () => {
+    expect(
+      echoedKeyError(
+        BASE64_API_KEY,
+        JSON.stringify({ message: `denied: ${URL_ENCODED_BASE64_API_KEY}` }),
+        jsonHeaders(),
+      ),
+    ).toEqual({
+      message: "denied: [REDACTED]",
+      serverMessage: "denied: [REDACTED]",
+      body: '{"message":"denied: [REDACTED]"}',
+    });
+  });
+
+  it("redacts the key echoed URL-encoded in a text/plain body", () => {
+    expect(
+      echoedKeyError(BASE64_API_KEY, `denied: ${URL_ENCODED_BASE64_API_KEY}`, textHeaders()),
+    ).toEqual({
+      message: "denied: [REDACTED]",
+      serverMessage: "denied: [REDACTED]",
+      body: "denied: [REDACTED]",
+    });
+  });
+
+  it("redacts the key echoed with a \\u escape in a text/plain body", () => {
+    expect(
+      echoedKeyError(BASE64_API_KEY, `denied: \\u006d${BASE64_API_KEY.slice(1)}`, textHeaders()),
+    ).toEqual({
+      message: "denied: [REDACTED]",
+      serverMessage: "denied: [REDACTED]",
+      body: "denied: [REDACTED]",
+    });
+  });
+
+  it("redacts the key echoed with / written as \\/ in a text/plain body", () => {
+    expect(
+      echoedKeyError(
+        BASE64_API_KEY,
+        `denied: ${BASE64_API_KEY.replaceAll("/", "\\/")}`,
+        textHeaders(),
+      ),
+    ).toEqual({
+      message: "denied: [REDACTED]",
+      serverMessage: "denied: [REDACTED]",
+      body: "denied: [REDACTED]",
+    });
+  });
+
+  it("redacts a key without quote or backslash that a JSON body echoes through JSON.stringify", () => {
+    const apiKey = "mb_FAKEPLAINKEY2";
+    expect(
+      echoedKeyError(apiKey, JSON.stringify({ message: `invalid key ${apiKey}` }), jsonHeaders()),
+    ).toEqual({
+      message: "invalid key [REDACTED]",
+      serverMessage: "invalid key [REDACTED]",
+      body: '{"message":"invalid key [REDACTED]"}',
+    });
+  });
+
+  it("redacts a key holding a quote and a backslash that a JSON body echoes through JSON.stringify", () => {
+    const apiKey = 'mb_FA"KE\\KEYQ1';
+    expect(
+      echoedKeyError(apiKey, JSON.stringify({ message: `invalid key ${apiKey}` }), jsonHeaders()),
+    ).toEqual({
+      message: "invalid key [REDACTED]",
+      serverMessage: "invalid key [REDACTED]",
+      body: '{"message":"invalid key [REDACTED]"}',
+    });
+  });
+});
+
 describe("HttpError kind classification", () => {
   it("classifies 401 as auth: the credential was not accepted", () => {
     expect(buildHttpError({ status: 401 }).kind).toBe("auth");
@@ -539,7 +659,7 @@ describe("HttpError 404 messages", () => {
       serverTag: "v0.58.7",
     });
     expect(error.message).toBe(
-      "This endpoint is not available on Metabase v0.58.7: GET /api/this-does-not-exist?q=1. " +
+      "This endpoint is not available on Metabase v0.58.7: GET /api/this-does-not-exist. " +
         "It may require a newer Metabase major version.",
     );
   });
@@ -579,6 +699,34 @@ describe("HttpError 404 messages", () => {
       serverTag: "v0.58.7",
     });
     expect(error.message).toBe("Not found: GET /api/database/9999.");
+  });
+});
+
+describe("HttpError for a server URL whose query holds a token", () => {
+  // The client appends the API path to the configured URL, so it lands inside the query.
+  const TOKEN_URL = "http://h/?token=FAKEQTOKEN/api/card/1";
+
+  it("keeps the token out of the message of a 400 answer", () => {
+    const error = buildHttpError({
+      status: 400,
+      method: "GET",
+      url: TOKEN_URL,
+      responseHeaders: textHeaders(),
+      rawBody: "Card is broken",
+    });
+    expect(error.message).toBe("Card is broken");
+  });
+
+  it("keeps the token out of the message of a 404 answer", () => {
+    const error = buildHttpError({
+      status: 404,
+      method: "GET",
+      url: TOKEN_URL,
+      responseHeaders: textHeaders(),
+      rawBody: "Not found",
+    });
+    expect(error.kind).toBe("route-missing");
+    expect(error.message).toBe("This endpoint is not available on the connected Metabase: GET /.");
   });
 });
 
