@@ -11,6 +11,7 @@ import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
 import { maskUrlUserinfo } from "../core/userinfo";
 import { PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
+import { clearProgressLine } from "./progress";
 import { isPromptCancel } from "./prompt";
 import { terminalJson } from "./render";
 import { printable } from "./table";
@@ -78,6 +79,7 @@ export function reportError(error: unknown, format?: Format): void {
   const handled = isPromptCancel(error) ? new AbortError() : toMetabaseError(error);
   const verbose = readEnv(ENV_VERBOSE) === "1";
   const exitCode = exitCodeFor(handled.category);
+  clearProgressLine();
   if (format === "json") {
     writeJsonError(handled, exitCode, verbose);
   } else {
