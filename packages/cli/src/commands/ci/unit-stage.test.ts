@@ -26,7 +26,7 @@ import { NotAuthenticatedError } from "../../core/config";
 import { interruptSignal } from "../../runtime/interrupt";
 
 import {
-  type InstanceTest,
+  type UnitStageTest,
   type UnitScope,
   type UnitStagePort,
   clientPort,
@@ -147,12 +147,12 @@ const TOO_OLD_FOR_DATA_TESTS = new CapabilityError({
   serverVersion: "v1.64.0",
 });
 
-const TESTS: Readonly<Record<DataTestType, readonly InstanceTest[]>> = {
+const TESTS: Readonly<Record<DataTestType, readonly UnitStageTest[]>> = {
   transform: [
-    { id: 9, name: "second" },
-    { id: 4, name: "first" },
+    { id: 9, name: "second", entityId: 7 },
+    { id: 4, name: "first", entityId: 7 },
   ],
-  card: [{ id: 34, name: "revenue ignores refunds" }],
+  card: [{ id: 34, name: "revenue ignores refunds", entityId: 12 }],
   segment: [],
   measure: [],
   action: [],

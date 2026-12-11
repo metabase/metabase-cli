@@ -3,29 +3,72 @@ import { appendFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
+import { ConfigError, errorMessage, hasErrorCode } from "@metabase/client/errors";
+
 import {
   type CiEvent,
   type CiStage,
+  type JobStartBody,
   type JobState,
   CI_EVENT_VERSION,
   createEmitter,
   runStages,
 } from "../../core/ci-events";
 import { serializeJson } from "../../output/render";
-import { repositoryRoot } from "../../runtime/git";
+import { repositoryRoot, workTreeRoot } from "../../runtime/git";
 import { type JobPlan, planJob } from "./job-plan";
 
+export interface PreparedJob {
+  start: JobStartBody;
+  stages: readonly CiStage[];
+  logRoot: string | null;
+}
+
 interface JobOptions {
-  repo: string;
-  base: string;
-  head: string;
-  stages: (plan: JobPlan) => Promise<readonly CiStage[]>;
+  prepare: () => Promise<PreparedJob>;
   job: string;
   now: () => Date;
   write: (event: CiEvent) => void;
   resultsPath: string | null;
+}
+
+interface BranchJobOptions {
+  repo: string;
+  base: string;
+  head: string;
+  stages: (plan: JobPlan) => readonly CiStage[];
   runLog: boolean;
   signal: AbortSignal;
+}
+
+export async function prepareBranchJob(options: BranchJobOptions): Promise<PreparedJob> {
+  const plan = await planJob(options.repo, options.base, options.head, options.signal);
+  const logRoot = options.runLog ? await repositoryRoot(options.repo, options.signal) : null;
+  return {
+    start: {
+      mode: "branch",
+      snapshot: plan.snapshot,
+      checked: plan.checked,
+      warnings: plan.warnings,
+    },
+    stages: options.stages(plan),
+    logRoot,
+  };
+}
+
+interface InstanceJobOptions {
+  repo: string;
+  stages: readonly CiStage[];
+  runLog: boolean;
+  signal: AbortSignal;
+}
+
+export async function prepareInstanceJob(options: InstanceJobOptions): Promise<PreparedJob> {
+  return {
+    start: { mode: "all", warnings: [] },
+    stages: options.stages,
+    logRoot: options.runLog ? await workTreeRoot(options.repo, options.signal) : null,
+  };
 }
 
 // Written beside the path and renamed over it, so the path never holds half a file, and a symlink
@@ -45,6 +88,29 @@ async function writeResults(path: string, events: readonly CiEvent[]): Promise<v
 // whose caller kept no output.
 export const RUN_LOG_DIR = join(".scratch", "ci-runs");
 
+// The log holds the rows the server sent, so only its owner can read it.
+const RUN_LOG_DIR_MODE = 0o700;
+const RUN_LOG_FILE_MODE = 0o600;
+
+// A read-only checkout or file system; the run can go on without its log.
+const UNWRITABLE_CODES = ["EACCES", "EPERM", "EROFS"];
+
+function isUnwritableError(error: unknown): boolean {
+  return UNWRITABLE_CODES.some((code) => hasErrorCode(error, code));
+}
+
+// A `.gitignore` already there is kept, whatever it holds, since it may be a link to one of the
+// user's files.
+async function writeIgnoreFile(dir: string): Promise<void> {
+  try {
+    await writeFile(join(dir, ".gitignore"), "*\n", { encoding: "utf8", flag: "wx" });
+  } catch (error) {
+    if (!hasErrorCode(error, "EEXIST")) {
+      throw error;
+    }
+  }
+}
+
 // One JSON event per line, appended as each event happens, so a reader can follow a live run. A run
 // that crashes or is interrupted keeps its log, which stops before `job.end`, like the stream. A run
 // whose planning fails, such as on a bad --base, has no events and leaves no log. The folder ignores
@@ -55,9 +121,19 @@ async function openRunLog(
   startedAt: Date,
 ): Promise<(event: CiEvent) => void> {
   const dir = join(root, RUN_LOG_DIR);
-  await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, ".gitignore"), "*\n", "utf8");
   const path = join(dir, `${startedAt.toISOString().replaceAll(":", "-")}-${job}.jsonl`);
+  try {
+    await mkdir(dir, { recursive: true, mode: RUN_LOG_DIR_MODE });
+    await writeIgnoreFile(dir);
+    await writeFile(path, "", { flag: "wx", mode: RUN_LOG_FILE_MODE });
+  } catch (error) {
+    if (isUnwritableError(error)) {
+      throw new ConfigError(
+        `can't write the run log under ${dir}; pass --no-run-log: ${errorMessage(error)}`,
+      );
+    }
+    throw error;
+  }
   return (event) => appendFileSync(path, serializeJson(event, false) + "\n", "utf8");
 }
 
@@ -69,14 +145,12 @@ export async function runJob(options: JobOptions): Promise<JobState> {
   if (options.resultsPath !== null) {
     await rm(options.resultsPath, { force: true });
   }
-  const plan = await planJob(options.repo, options.base, options.head, options.signal);
-  const log = options.runLog
-    ? await openRunLog(
-        await repositoryRoot(options.repo, options.signal),
-        options.job,
-        options.now(),
-      )
-    : () => {};
+  // Prepared before any stage connects, so a bad ref never asks for a server.
+  const prepared = await options.prepare();
+  const log =
+    prepared.logRoot === null
+      ? () => {}
+      : await openRunLog(prepared.logRoot, options.job, options.now());
   const events: CiEvent[] = [];
   const emit = createEmitter({
     job: options.job,
@@ -90,18 +164,15 @@ export async function runJob(options: JobOptions): Promise<JobState> {
     },
   });
 
-  emit({
-    type: "job.start",
-    v: CI_EVENT_VERSION,
-    snapshot: plan.snapshot,
-    checked: plan.checked,
-    warnings: plan.warnings,
-  });
-  const outcome = await runStages(await options.stages(plan), emit);
+  emit({ type: "job.start", v: CI_EVENT_VERSION, ...prepared.start });
+  const outcome = await runStages(prepared.stages, emit);
   const end = emit({
     type: "job.end",
     state: outcome.state,
-    counts: { checks: outcome.checks, warnings: outcome.warnings + plan.warnings.length },
+    counts: {
+      checks: outcome.checks,
+      warnings: outcome.warnings + prepared.start.warnings.length,
+    },
   });
 
   if (options.resultsPath !== null) {

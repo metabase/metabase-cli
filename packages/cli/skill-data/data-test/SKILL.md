@@ -7,9 +7,9 @@ requires: [transformTests]
 
 # Data tests
 
-A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares; the sections at the end hold what differs for each type. What to test is the `data-test-plan` skill's (`mb skills get data-test-plan --format text`).
+A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares; the last sections hold what differs per type. What to test is the `data-test-plan` skill's (`mb skills get data-test-plan --format text`).
 
-Flag conventions, body-input precedence and the `./.scratch` convention live in `core` (`mb skills get core --format text`). `--id` names the entity under test as `<type>:<id>` (`transform:12`, `card:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`transform-test:34`) for `get`, `update`, `delete`, `run` and `runs`; `get-run` takes a run id as a positional argument. An entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested; one on a database the server cannot test is refused (`unsupported-driver`).
+Flag, body-input precedence and `./.scratch` conventions live in `core` (`mb skills get core --format text`). `--id` names the entity under test as `<type>:<id>` (`transform:12`, `card:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`transform-test:34`) for `get`, `update`, `delete`, `run` and `runs`; `get-run` takes a run id as a positional argument. An entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested; one on a database the server cannot test is refused (`unsupported-driver`).
 
 The server tests these types, and refuses any other with exit 2:
 
@@ -122,21 +122,21 @@ Derive the expected rows by hand from the fixtures, never from the entity's outp
 
 A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=1` the JSON error's `detail` also carries `errorCode` and, where the refusal names them, `tables`, `tableColumns`, `columns` or `placeholders`. Every code is prefixed by the test's type, such as `transform-test.missing-inputs`.
 
-| Code                                 | Meaning                                                                                                    | Fix                                                             |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `missing-inputs`                     | The query reads a table with no input (`tables`).                                                          | Add an input for each table named.                              |
-| `unused-inputs`                      | An input stands in for a table the query never reads (`tables`).                                           | Remove it.                                                      |
-| `duplicate-input-table`              | Two inputs stand in for one table (`tables`).                                                              | Merge them.                                                     |
-| `missing-input-columns`              | A `rows` input lacks a column the query reads (`tableColumns`, keyed by table).                            | Declare each column named, spelled as the table spells it.      |
-| `unremapped-reference`               | SQL names a table that is not an input or the output, or qualifies a column by table name.                 | Name only inputs and the output; qualify columns by an alias.   |
-| `no-expectations`                    | The test checks nothing.                                                                                   | Add an expectation.                                             |
-| `unparseable-source`                 | The entity's SQL, or an expectation's SQL, could not be parsed.                                            | Read the message; rewrite that SQL in a form the parser reads.  |
-| `uncompilable-subject`               | The entity's query would not compile: often a parameter with no value or default, or a card with no query. | Read the message; give such a parameter a default.              |
-| `duplicate-output-columns`           | The output has two columns of one name (`columns`); case aside on some databases.                          | Alias the columns apart in the entity's query.                  |
-| `unsupported-transform`              | The transform is not a query transform (Python, say).                                                      | Test only native SQL or MBQL transforms.                        |
-| `unsupported-driver`                 | The entity's database cannot run tests.                                                                    | Test an entity on one of the databases listed above.            |
-| `query-failed` or `transform-failed` | The entity's query would not run against the fixtures.                                                     | Read the message: usually a `cast_type` the column cannot hold. |
-| `setup-failed`                       | An input could not be loaded.                                                                              | Fix the input's `cast_type` or rows.                            |
+| Code                                 | Meaning                                                                                           | Fix                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `missing-inputs`                     | The query reads a table with no input (`tables`).                                                 | Add an input for each table named.                              |
+| `unused-inputs`                      | An input stands in for a table the query never reads (`tables`).                                  | Remove it.                                                      |
+| `duplicate-input-table`              | Two inputs stand in for one table (`tables`).                                                     | Merge them.                                                     |
+| `missing-input-columns`              | A `rows` input lacks a column the query reads (`tableColumns`, keyed by table).                   | Declare each column named, spelled as the table spells it.      |
+| `unremapped-reference`               | SQL names a table that is not an input or the output, or qualifies a column by table name.        | Name only inputs and the output; qualify columns by an alias.   |
+| `no-expectations`                    | The test checks nothing.                                                                          | Add an expectation.                                             |
+| `unparseable-source`                 | The entity's SQL, or an expectation's SQL, could not be parsed.                                   | Read the message; rewrite that SQL in a form the parser reads.  |
+| `uncompilable-subject`               | The query would not compile: often a parameter with no value or default, or a card with no query. | Read the message; give such a parameter a default.              |
+| `duplicate-output-columns`           | The output has two columns of one name (`columns`); case aside on some databases.                 | Alias the columns apart in the entity's query.                  |
+| `unsupported-transform`              | The transform is not a query transform (Python, say).                                             | Test only native SQL or MBQL transforms.                        |
+| `unsupported-driver`                 | The entity's database cannot run tests.                                                           | Test an entity on one of the databases listed above.            |
+| `query-failed` or `transform-failed` | The entity's query would not run against the fixtures.                                            | Read the message: usually a `cast_type` the column cannot hold. |
+| `setup-failed`                       | An input could not be loaded.                                                                     | Fix the input's `cast_type` or rows.                            |
 
 <!-- requires: dataTestsNeedWritableConnection -->
 
@@ -200,7 +200,9 @@ mb test-suite runs --id <id> --profile <n> --json                         # past
 
 ## CI
 
-`mb ci run` runs the tests of every entity the branch changed, and of every entity whose test it changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests, since the change is at fault; so does a test whose SQL cannot be parsed, since Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Every other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in the same branch.
+`mb ci run` runs the tests of every entity the branch changed or whose test it changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests (the change is at fault); so does a test whose SQL cannot be parsed, as Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Any other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in the same branch.
+
+`mb ci run --all --profile <n> --json` checks the whole instance without a git checkout: it lints, then runs every test of every type the credential can read, one at a time, as JSON lines (a `check.result` per test); exit 0 means every check passed.
 
 ## Transforms
 

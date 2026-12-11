@@ -39,6 +39,7 @@ export {
   ConfigError,
   errorMessage,
   FailedResultError,
+  hasErrorCode,
   InternalError,
   isFileNotFoundError,
   MetabaseError,
