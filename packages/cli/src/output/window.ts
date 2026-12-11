@@ -1,6 +1,7 @@
 import type { Page, PaginateOptions } from "@metabase/client/paginate";
 
 import { projectForList } from "./projection";
+import { escapeJsonForTerminal } from "./table";
 import type { ListEnvelope, ListOptions, ListRange } from "./types";
 import type { ResourceView } from "./view";
 
@@ -129,5 +130,6 @@ function buildEnvelope<T>(
 // API object can be ten times its compact view, and estimating on the raw shape would stop the
 // pull long before the output budget is actually spent.
 function measure<T>(item: T, view: ResourceView<T>, opts: ListOptions): number {
-  return Buffer.byteLength(JSON.stringify(projectForList(item, view, opts)), "utf8");
+  const json = JSON.stringify(projectForList(item, view, opts));
+  return Buffer.byteLength(escapeJsonForTerminal(json), "utf8");
 }

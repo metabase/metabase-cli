@@ -73,7 +73,7 @@ export function assertArgv(rawArgs: readonly string[], argsDef: ArgsDef): void {
     if (item.kind === "positional") {
       positionals.push(item.token);
     } else if (item.kind === "flag") {
-      const valueFlag = readValueFlag(item, spellings);
+      const valueFlag = readValueFlag(item, spellings, argsDef);
       if (valueFlag !== null) {
         valueFlags.push(valueFlag);
       }
@@ -89,9 +89,22 @@ interface ValueFlag {
   value: string;
 }
 
-function readValueFlag(item: FlagItem, spellings: FlagSpellings): ValueFlag | null {
+function readValueFlag(
+  item: FlagItem,
+  spellings: FlagSpellings,
+  argsDef: ArgsDef,
+): ValueFlag | null {
   const { flag, name } = item;
   if (flag === null) {
+    const declared = positionalEntries(argsDef);
+    // Use the flag parser's spelling rules without adding positionals to the accepted flags.
+    const matchesPositional = declared.some(
+      ([arg]) => flagSpellings({ [arg]: { type: "string" } }).get(name)?.negated === false,
+    );
+    if (matchesPositional) {
+      const usage = declared.map(([arg]) => `<${arg}>`).join(" ");
+      throw new ConfigError(`unknown flag: ${name} (this command takes ${usage})`);
+    }
     throw new ConfigError(`unknown flag: ${name}`);
   }
   if (flag.takes === "nothing") {
@@ -120,7 +133,7 @@ function missingPositional(rawArgs: readonly string[], argsDef: ArgsDef): string
   const given = [...readArgv(rawArgs, commandSpellings(argsDef))].filter(
     (item) => item.kind === "positional",
   ).length;
-  const declared = Object.entries(argsDef).filter(([, def]) => def.type === "positional");
+  const declared = positionalEntries(argsDef);
   const missing = declared.slice(given).find(([, def]) => def.required === true);
   if (missing === undefined) {
     return null;
@@ -141,10 +154,12 @@ function missingFlag(rawArgs: readonly string[], argsDef: ArgsDef): string | nul
   return missing === undefined ? null : `missing flag: ${LONG_PREFIX}${kebabFlagName(missing[0])}`;
 }
 
+function positionalEntries(argsDef: ArgsDef) {
+  return Object.entries(argsDef).filter(([, def]) => def.type === "positional");
+}
+
 function assertPositionalCount(positionals: readonly string[], argsDef: ArgsDef): void {
-  const declared = Object.entries(argsDef)
-    .filter(([, def]) => def.type === "positional")
-    .map(([name]) => `<${name}>`);
+  const declared = positionalEntries(argsDef).map(([name]) => `<${name}>`);
   const extra = positionals[declared.length];
   if (extra === undefined) {
     return;

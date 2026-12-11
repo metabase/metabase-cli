@@ -35,7 +35,8 @@ const main: CommandDef = defineCommand({
     "transform-index": () => import("./commands/transform-index").then((mod) => mod.default),
     "transform-job": () => import("./commands/transform-job").then((mod) => mod.default),
     "transform-tag": () => import("./commands/transform-tag").then((mod) => mod.default),
-    "transform-test": () => import("./commands/transform-test").then((mod) => mod.default),
+    test: () => import("./commands/test").then((mod) => mod.default),
+    "test-suite": () => import("./commands/test-suite").then((mod) => mod.default),
     ci: () => import("./commands/ci").then((mod) => mod.default),
     lint: () => import("./commands/lint").then((mod) => mod.default),
     setting: () => import("./commands/setting").then((mod) => mod.default),
@@ -62,7 +63,8 @@ const main: CommandDef = defineCommand({
 
 setMetabaseAugment(main, {
   examples: [],
-  details: null,
+  details:
+    "When its output is not a terminal, `mb skills get` prints JSON, with each skill's markdown in an escaped string. To read a skill as markdown, add --format text: `mb skills get core --format text`.",
   docs: null,
   skills: [
     { skill: "core", purpose: "auth, conventions, and per-resource footguns" },

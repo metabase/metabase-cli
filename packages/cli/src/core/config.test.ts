@@ -388,6 +388,46 @@ describe("resolveConfig OAuth credentials", () => {
     );
   });
 
+  it.each(["hunter2", "pa/ss", "pa?ss", "pa#ss", "pa ss", "p@ss"])(
+    "never quotes the password %j a --url carries in the refusal",
+    async (password) => {
+      await writeOAuthProfile("https://oauth.example.com", STORED_OAUTH, "oauthp");
+      const error = await resolveConfig({
+        profile: "oauthp",
+        url: `https://reader:${password}@evil.example.com`,
+      }).catch((caught: unknown) => caught);
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe(
+        'profile "oauthp" is a browser-login (OAuth) profile bound to https://oauth.example.com, ' +
+          "but the request URL is https://***@evil.example.com. " +
+          "Drop --url/MB_URL to use the profile's own URL, or run " +
+          "`mb auth login --url https://***@evil.example.com` to authenticate there.",
+      );
+    },
+  );
+
+  it.each(["hunter2", "pa ss", 'pa"ss', "pa/ss"])(
+    "never quotes the password %j the OAuth profile's own URL carries in the refusal",
+    async (password) => {
+      await writeOAuthProfile(
+        `https://reader:${password}@oauth.example.com`,
+        STORED_OAUTH,
+        "oauthp",
+      );
+      const error = await resolveConfig({
+        profile: "oauthp",
+        url: "https://evil.example.com",
+      }).catch((caught: unknown) => caught);
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe(
+        'profile "oauthp" is a browser-login (OAuth) profile bound to https://***@oauth.example.com, ' +
+          "but the request URL is https://evil.example.com. " +
+          "Drop --url/MB_URL to use the profile's own URL, or run " +
+          "`mb auth login --url https://evil.example.com` to authenticate there.",
+      );
+    },
+  );
+
   it("allows a --url that matches the OAuth issuer after normalization", async () => {
     const valid = { ...STORED_OAUTH, expiresAt: "2099-01-01T00:00:00.000Z" };
     await writeOAuthProfile("https://oauth.example.com", valid, "oauthp");

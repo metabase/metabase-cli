@@ -687,9 +687,10 @@ describe("the shipped skills", () => {
       "data-app-migration": ["dataApps", "transforms", "library", "remoteSync"],
       "data-app-testing": ["dataApps"],
       "data-app-ui": ["dataApps"],
+      "data-test": ["transformTests"],
+      "data-test-plan": ["transformTests"],
       "git-sync": ["remoteSync"],
       transform: ["transforms"],
-      "transform-test-plan": ["transformTests"],
     });
     const withMarkersLeft = all
       .filter((skill) => {
@@ -708,6 +709,8 @@ describe("the shipped skills", () => {
       "data-app-migration",
       "data-app-testing",
       "data-app-ui",
+      "data-test",
+      "data-test-plan",
       "data-workflow",
       "document",
       "git-sync",
@@ -717,7 +720,6 @@ describe("the shipped skills", () => {
       "native-sql",
       "notification",
       "transform",
-      "transform-test-plan",
       "visualization",
     ]);
     expect(withMarkersLeft).toEqual([]);

@@ -26,6 +26,7 @@ import {
 } from "../../core/auth/storage";
 import { verifyAndProbe, type VerifyFailure, type VerifyWhich } from "../../core/auth/verify";
 import { chosenWorktree, explicitProfileName, readEnvCredentials } from "../../core/config";
+import { maskUserinfo } from "../../core/userinfo";
 import { ProbedUser } from "../../core/auth/profile-record";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
 import { OAUTH_CLIENT_NAME, USER_AGENT } from "../../core/user-agent";
@@ -196,7 +197,7 @@ async function probeOAuthSupport(url: string): Promise<OAuthServerMetadata | nul
     return await tryDiscoverMetadata(url, USER_AGENT);
   } catch (error) {
     if (error instanceof NetworkError || error instanceof TimeoutError) {
-      throw new ConfigError(`could not reach ${url}: ${errorMessage(error)}`);
+      throw new ConfigError(`could not reach ${maskUserinfo(url)}: ${errorMessage(error)}`);
     }
     throw error;
   }
@@ -263,12 +264,20 @@ async function completeLogin(
   ctx: CommonContext,
   persist: PersistCredential,
 ): Promise<void> {
+  // A URL's userinfo is a password, which the summary never shows.
+  const shownUrl = maskUserinfo(url);
   if (skipVerify) {
     await persistWithWarning(persist);
     renderSummary(
-      { profile: profileName, url, authenticated: false, user: null, ...summarizeServer(null) },
+      {
+        profile: profileName,
+        url: shownUrl,
+        authenticated: false,
+        user: null,
+        ...summarizeServer(null),
+      },
       loginView,
-      `Saved credentials for profile "${profileName}" (${url}) without verifying.`,
+      `Saved credentials for profile "${profileName}" (${shownUrl}) without verifying.`,
       ctx,
     );
     return;
@@ -291,13 +300,13 @@ async function completeLogin(
   renderSummary(
     {
       profile: profileName,
-      url,
+      url: shownUrl,
       authenticated: true,
       user: result.user,
       ...summarizeServer(result.server),
     },
     loginView,
-    `Logged in to ${url} as ${who} (${role}). Saved to profile "${profileName}".${serverClause}`,
+    `Logged in to ${shownUrl} as ${who} (${role}). Saved to profile "${profileName}".${serverClause}`,
     ctx,
   );
 }

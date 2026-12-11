@@ -2,22 +2,15 @@
 import { parseArgs, runMain } from "citty";
 import type { ArgsDef, CommandDef } from "citty";
 
-import { ConfigError } from "@metabase/client/errors";
-
 import { assertRequiredArguments } from "./commands/argv";
-import { HELP_FLAGS, JSON_HELP_FLAG, normalizeArgv } from "./commands/command-line";
+import { asksForJson, routeArgv } from "./commands/argv-route";
+import { normalizeArgv } from "./commands/command-line";
 import { resolveOutputFormat } from "./commands/context";
 import type { Format } from "./output/types";
 import { trustSystemCa } from "./core/system-ca";
 import main from "./main";
 import { reportError } from "./output/error";
-import {
-  findUnknownCommand,
-  resolveBreadcrumb,
-  resolveLeafArgv,
-  showUsage,
-  showUsageJson,
-} from "./output/help";
+import { resolveBreadcrumb, resolveLeafArgv, showUsage, showUsageJson } from "./output/help";
 import { installInterruptHandler } from "./runtime/interrupt";
 
 const OUTPUT_FORMAT_FLAGS = ["json", "format"] as const;
@@ -25,34 +18,41 @@ const OUTPUT_FORMAT_FLAGS = ["json", "format"] as const;
 async function run(): Promise<void> {
   installInterruptHandler((code) => process.exit(code));
   trustSystemCa();
-  const rawArgs = await normalizeArgv(main, process.argv.slice(2));
-  const wantsJsonHelp = rawArgs.includes(JSON_HELP_FLAG);
+  const argv = process.argv.slice(2);
+  const rawArgs = await normalizeArgv(main, argv);
+  const wantsJson = asksForJson(rawArgs);
 
-  const showUsageWithBreadcrumb = async <T extends ArgsDef = ArgsDef>(
+  const showHelp = async <T extends ArgsDef = ArgsDef>(
     cmd: CommandDef<T>,
-    parent?: CommandDef<T>,
+    parent: CommandDef<T> | undefined,
+    breadcrumb: string,
   ): Promise<void> => {
-    const breadcrumb = await resolveBreadcrumb(main, rawArgs);
-    if (wantsJsonHelp) {
+    if (wantsJson) {
       await showUsageJson(cmd, breadcrumb);
       return;
     }
     await showUsage(cmd, parent, breadcrumb);
   };
+  const showUsageWithBreadcrumb = async <T extends ArgsDef = ArgsDef>(
+    cmd: CommandDef<T>,
+    parent?: CommandDef<T>,
+  ): Promise<void> => showHelp(cmd, parent, await resolveBreadcrumb(main, rawArgs));
 
   if (rawArgs.length === 0) {
     await showUsageWithBreadcrumb(main);
     return;
   }
-  if (!rawArgs.some((arg) => HELP_FLAGS.has(arg))) {
-    const unknown = await findUnknownCommand(main, rawArgs);
-    if (unknown !== null) {
-      reportError(new ConfigError(`unknown command: ${unknown}`));
-      return;
-    }
-    if (await refusedLeafArgv(rawArgs)) {
-      return;
-    }
+  const route = await routeArgv(main, argv);
+  if (route.kind === "unknown-command") {
+    reportError(route.error, wantsJson ? "json" : undefined);
+    return;
+  }
+  if (route.kind === "help") {
+    await showHelp(route.command, route.parent, route.breadcrumb);
+    return;
+  }
+  if (await refusedLeafArgv(rawArgs)) {
+    return;
   }
   await runMain(main, { showUsage: showUsageWithBreadcrumb, rawArgs });
 }

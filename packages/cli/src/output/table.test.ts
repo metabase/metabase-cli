@@ -2,7 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { ColumnDef } from "./view";
 import { ANSI_ESC } from "./help";
-import { formatScalar, printable, renderTable } from "./table";
+import { formatCell, formatScalar, printable, renderTable } from "./table";
 
 interface Row {
   id: number;
@@ -72,7 +72,27 @@ describe("renderTable", () => {
   });
 });
 
+describe("formatCell", () => {
+  it("breaks a CI runner's command in a formatted column, as in an unformatted one", () => {
+    const row = { name: "Ann\n::error::X" };
+    expect(formatCell(row, { key: "name" })).toBe("Ann\\u000a::error::X");
+
+    const formatted = formatCell(row, { key: "name", format: (value) => String(value) });
+
+    expect(formatted).toBe("Ann\\u000a::error::X");
+  });
+});
+
 describe("printable", () => {
+  it("breaks a CI runner's command", () => {
+    expect(printable("total ##[error]x")).toBe("total ##\\u005berror]x");
+  });
+
+  it("breaks a CI runner's command that starts the line, and keeps `::` elsewhere", () => {
+    expect(printable("  ::error::forged")).toBe("  \\u003a:error::forged");
+    expect(printable("id::text")).toBe("id::text");
+  });
+
   it("escapes C0, DEL, C1 and bidi controls, and keeps other text", () => {
     expect(printable("a\n\u001b[2K\u007f\u009b\u202e\u2066é✓")).toBe(
       "a\\u000a\\u001b[2K\\u007f\\u009b\\u202e\\u2066é✓",

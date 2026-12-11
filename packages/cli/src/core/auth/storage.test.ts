@@ -319,6 +319,26 @@ describe("writeProbeResult and writeProbeFailure", () => {
     expect(await readProfileRecord("ghost")).toBeNull();
   });
 
+  it("writeProbeFailure masks the password a reason's URL carries, as stored and as answered", async () => {
+    await writeProfile({ url: "http://user:FAKEPW9@127.0.0.1:7908", apiKey: "k" }, "p");
+    vi.setSystemTime(new Date(FAILED_AT));
+    const masked = {
+      at: FAILED_AT,
+      kind: "network",
+      reason:
+        "Request cannot be constructed from a URL that includes credentials: http://***@127.0.0.1:7908/api/user/current",
+    } as const;
+
+    const failure = await writeProbeFailure("p", {
+      kind: "network",
+      reason:
+        "Request cannot be constructed from a URL that includes credentials: http://user:FAKEPW9@127.0.0.1:7908/api/user/current",
+    });
+
+    expect(failure).toEqual(masked);
+    expect((await readProfileRecord("p"))?.lastFailure).toEqual(masked);
+  });
+
   it("writeProbeFailure updates lastFailure but leaves apiKey/url/lastProbe untouched", async () => {
     await writeProfile({ url: "https://m.example.com", apiKey: "k" }, "p");
     await writeProbeResult("p", {

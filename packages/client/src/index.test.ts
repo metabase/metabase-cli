@@ -70,13 +70,13 @@ import {
   TransformSourceTableEntryInput,
   TransformTagCreateInput,
   TransformTagUpdateInput,
-  TransformTestCreateInput,
-  TransformTestInput,
-  TransformTestUpdateInput,
+  DataTestInput,
   TransformUpdateInput,
   UserCreateInput,
   WorkspaceAddDatabaseInput,
   WorkspaceCreateInput,
+  TestSuiteCreateInput,
+  TestSuiteUpdateInput,
   WorktreeCheckoutInput,
   WorktreeCreateInput,
 } from "./index";
@@ -173,13 +173,13 @@ const writePath = {
   ),
   TransformTagCreateInput: pin<TransformTagCreateInput>(TransformTagCreateInput),
   TransformTagUpdateInput: pin<TransformTagUpdateInput>(TransformTagUpdateInput),
-  TransformTestCreateInput: pin<TransformTestCreateInput>(TransformTestCreateInput),
-  TransformTestInput: pin<TransformTestInput>(TransformTestInput),
-  TransformTestUpdateInput: pin<TransformTestUpdateInput>(TransformTestUpdateInput),
+  DataTestInput: pin<DataTestInput>(DataTestInput),
   TransformUpdateInput: pin<TransformUpdateInput>(TransformUpdateInput),
   UserCreateInput: pin<UserCreateInput>(UserCreateInput),
   WorkspaceAddDatabaseInput: pin<WorkspaceAddDatabaseInput>(WorkspaceAddDatabaseInput),
   WorkspaceCreateInput: pin<WorkspaceCreateInput>(WorkspaceCreateInput),
+  TestSuiteCreateInput: pin<TestSuiteCreateInput>(TestSuiteCreateInput),
+  TestSuiteUpdateInput: pin<TestSuiteUpdateInput>(TestSuiteUpdateInput),
   WorktreeCheckoutInput: pin<WorktreeCheckoutInput>(WorktreeCheckoutInput),
   WorktreeCreateInput: pin<WorktreeCreateInput>(WorktreeCreateInput),
 };
@@ -339,6 +339,9 @@ describe("@metabase/client barrel as a consumer surface", () => {
       nonRemoteSyncedDependencies: null,
       remoteSyncedDependents: null,
       tables: null,
+      columns: null,
+      tableColumns: null,
+      placeholders: null,
     });
   });
 

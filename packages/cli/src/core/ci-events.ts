@@ -1,8 +1,12 @@
 import { z } from "zod";
 
+import { DataTestType } from "@metabase/client/domain/data-test";
 import { InternalError } from "@metabase/client/errors";
 
-export const CI_EVENT_VERSION = 2;
+import { TEST_KINDS } from "./data-test";
+import { maskUrlUserinfo } from "./userinfo";
+
+export const CI_EVENT_VERSION = 3;
 
 const StageName = z.enum(["lint", "unit"]);
 type StageName = z.infer<typeof StageName>;
@@ -25,17 +29,19 @@ export type CiWarning = z.infer<typeof CiWarning>;
 const StageStop = z.object({ code: z.string(), message: z.string() });
 export type StageStop = z.infer<typeof StageStop>;
 
-const CheckedTransform = z.object({ entity_id: z.string(), name: z.string() });
-export type CheckedTransform = z.infer<typeof CheckedTransform>;
+const CheckedEntity = z.object({ type: DataTestType, entity_id: z.string(), name: z.string() });
+export type CheckedEntity = z.infer<typeof CheckedEntity>;
 
 const Snapshot = z.object({ base: z.string(), head: z.string() });
 export type Snapshot = z.infer<typeof Snapshot>;
 
 const Check = z.object({
-  kind: z.enum(["yaml", "cycles", "broken-refs", "transform-test"]),
+  kind: z.enum(["yaml", "cycles", "broken-refs", ...TEST_KINDS]),
   id: z.string(),
   label: z.string(),
 });
+
+export type CheckKind = z.infer<typeof Check>["kind"];
 
 const EventEnvelope = z.object({
   seq: z.number().int().nonnegative(),
@@ -47,7 +53,7 @@ const JobStart = EventEnvelope.extend({
   type: z.literal("job.start"),
   v: z.literal(CI_EVENT_VERSION),
   snapshot: Snapshot,
-  checked: z.array(CheckedTransform),
+  checked: z.array(CheckedEntity),
   warnings: z.array(CiWarning),
 });
 
@@ -110,6 +116,36 @@ interface CiEmitterOptions {
   write: (event: CiEvent) => void;
 }
 
+// An event quotes what the network and the CLI said, which can hold a URL with its password, and
+// every output of a job (the stream, `--results` and the run log) is written from the event. A
+// check's verdict on the change carries what the server found, every row as it sent it.
+function eventWithUserinfoMasked(event: CiEvent): unknown {
+  if (event.type === "check.result" && (event.verdict === "passed" || event.verdict === "failed")) {
+    const { detail, ...rest } = event;
+    return { ...fieldsWithUserinfoMasked(rest), detail };
+  }
+  return withUserinfoMasked(event);
+}
+
+function fieldsWithUserinfoMasked(value: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(value).map(([key, field]) => [key, withUserinfoMasked(field)]),
+  );
+}
+
+function withUserinfoMasked(value: unknown): unknown {
+  if (typeof value === "string") {
+    return maskUrlUserinfo(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(withUserinfoMasked);
+  }
+  if (typeof value === "object" && value !== null) {
+    return fieldsWithUserinfoMasked(value);
+  }
+  return value;
+}
+
 // A malformed event is a bug in the runner, never something a user caused.
 export function createEmitter(options: CiEmitterOptions): (body: CiEventBody) => CiEvent {
   let seq = 0;
@@ -125,9 +161,10 @@ export function createEmitter(options: CiEmitterOptions): (body: CiEventBody) =>
         `ci event "${body.type}" does not match its schema: ${parsed.error.message}`,
       );
     }
+    const event = CiEvent.parse(eventWithUserinfoMasked(parsed.data));
     seq += 1;
-    options.write(parsed.data);
-    return parsed.data;
+    options.write(event);
+    return event;
   };
 }
 
