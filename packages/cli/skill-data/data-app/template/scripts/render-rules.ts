@@ -21,7 +21,8 @@ export type RenderRule =
   | "tables-last"
   | "pair-heights"
   | "dark-panel"
-  | "flat-list";
+  | "flat-list"
+  | "no-colour";
 
 export interface ChartFacts {
   // The panel the chart sits in, to name it in a finding; null for a chart outside a panel.
@@ -135,6 +136,9 @@ export interface ViewFacts {
   regions: RegionFacts[];
   panels: PanelFacts[];
   rowLists: RowListFacts[];
+  // Every distinct `#rrggbb` the app's own UI paints in an opaque background, a border or its own
+  // text, outside Metabase's components, the charts and the svg icons.
+  uiColors: string[];
 }
 
 export interface RenderFinding {
@@ -170,8 +174,13 @@ const FIX: Record<RenderRule, string> = {
   "dark-panel":
     "lay the panel on the page's surface, a card in `var(--app-surface)` with the border or shadow of the other panes: a panel never sits on a fill darker than the page, and the tint (`var(--app-accent-subtle)`) marks only a picked row or a checked state",
   "flat-list":
-    "put the list in a bordered card like the other panes, its rows split by a hairline, each row a `<button>` with `cursor: pointer`, a hover tint under `(hover: hover)` and a focus ring, the picked one on `var(--app-accent-subtle)` with a 3px accent bar on its leading edge and `aria-current`",
+    "put the list in a card like the other panes, bordered or shadowed, each row a `<button>` with `cursor: pointer`, a hover tint under `(hover: hover)` and a focus ring, the picked one filled with `var(--app-accent-subtle)` at the row's radius and marked `aria-selected` or `aria-current`",
+  "no-colour":
+    "carry the look's color into the app's own UI with at least one of: a marker in the chart series (`tokens.charts`) beside each list row by its category, status chips toned by `toneFor`, the one filled button in `var(--app-primary)`, or the accent itself on the picked row; a tint alone is too pale to count",
 };
+
+// OKLCH chroma from which a color reads as a hue, not an ink or a grey.
+const HUE_CHROMA_MIN = 0.06;
 
 // OKLCH lightness a panel may sit under the ground behind it, and the ground under which a look is
 // dark and a darker panel is its lift, not a weight.
@@ -424,6 +433,15 @@ function checkRowLists(
   }
 }
 
+function checkColour(facts: ViewFacts, add: (rule: RenderRule, message: string) => void): void {
+  if (!facts.uiColors.some((color) => toOklch(color).c >= HUE_CHROMA_MIN)) {
+    add(
+      "no-colour",
+      `The app's own UI shows no color: its ${facts.uiColors.length} backgrounds, borders and texts outside Metabase's components and the charts are all ink or grey.`,
+    );
+  }
+}
+
 function checkMetabaseTables(
   facts: ViewFacts,
   reports: boolean,
@@ -639,6 +657,7 @@ function checkView(
     checkPanels(facts.panels, add);
   }
   checkRowLists(facts.rowLists, add);
+  checkColour(facts, add);
   if (facts.view === "desktop") {
     checkPairHeights(facts.regions, playbook === "monitor", add);
   }

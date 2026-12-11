@@ -120,6 +120,13 @@ function itemOf(el: Element): Element {
   return item;
 }
 
+// Text of its own, not only its children's.
+function hasOwnText(el: Element): boolean {
+  return [...el.childNodes].some(
+    (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
+  );
+}
+
 // Inside one of Metabase's own components, which the app's rules don't hold.
 function inMetabase(el: Element): boolean {
   return el.closest(".mb-wrapper") !== null;
@@ -234,6 +241,7 @@ const PAGE_HELPERS = [
   backdropOf,
   isOpaque,
   itemOf,
+  hasOwnText,
 ];
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
@@ -488,6 +496,34 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     ];
   });
 
+  // The preview mounts the app in `#root`, beside the SDK's own dev overlay, which paints its blue.
+  const appRoot = document.querySelector("#root") ?? document.body;
+  const uiColors = new Set<string>();
+  for (const el of appRoot.querySelectorAll("*")) {
+    if (
+      inMetabase(el) ||
+      el.closest(FRAME) !== null ||
+      el.closest("svg") !== null ||
+      !isShown(el)
+    ) {
+      continue;
+    }
+    const style = getComputedStyle(el);
+    const paints = [
+      isOpaque(style.backgroundColor) ? style.backgroundColor : "transparent",
+      ...["top", "right", "bottom", "left"]
+        .filter((side) => Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0)
+        .map((side) => style.getPropertyValue(`border-${side}-color`)),
+      hasOwnText(el) ? style.color : "transparent",
+    ];
+    for (const paint of paints) {
+      const hex = toHex(paint);
+      if (hex !== null) {
+        uiColors.add(hex);
+      }
+    }
+  }
+
   return {
     view,
     viewportWidth,
@@ -503,5 +539,6 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     regions,
     panels,
     rowLists,
+    uiColors: [...uiColors],
   };
 }

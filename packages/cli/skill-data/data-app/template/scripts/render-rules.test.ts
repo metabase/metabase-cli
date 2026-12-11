@@ -10,6 +10,8 @@ import type {
   ViewFacts,
 } from "./render-rules";
 
+// A blue the app's own UI paints, such as its filled button.
+const ACCENT_UI = "#2f6fd0";
 const TOKENS = { accent: "#509ee3", chart: ["#509ee3", "#88bf4d"], tones: { negative: "#ed6e6e" } };
 
 function view(facts: Partial<ViewFacts>): ViewFacts {
@@ -28,6 +30,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     regions: [],
     panels: [],
     rowLists: [],
+    uiColors: [ACCENT_UI],
     ...facts,
   };
 }
@@ -384,7 +387,7 @@ describe("checkRender", () => {
     };
     const findings = checkRender([view({ rowLists: [flat] })], TOKENS, "desk");
     expect(findings.map(formatRenderFinding)).toEqual([
-      'FAIL flat-list desktop The 10 rows from "Expense claim 412" sit with no frame, no hairline between them and no fill, so they don\'t read as clickable. Fix: put the list in a bordered card like the other panes, its rows split by a hairline, each row a `<button>` with `cursor: pointer`, a hover tint under `(hover: hover)` and a focus ring, the picked one on `var(--app-accent-subtle)` with a 3px accent bar on its leading edge and `aria-current`.',
+      "FAIL flat-list desktop The 10 rows from \"Expense claim 412\" sit with no frame, no hairline between them and no fill, so they don't read as clickable. Fix: put the list in a card like the other panes, bordered or shadowed, each row a `<button>` with `cursor: pointer`, a hover tint under `(hover: hover)` and a focus ring, the picked one filled with `var(--app-accent-subtle)` at the row's radius and marked `aria-selected` or `aria-current`.",
     ]);
   });
 
@@ -402,5 +405,17 @@ describe("checkRender", () => {
       { ...flat, filled: true },
     ];
     expect(checkRender([view({ rowLists: lists })], TOKENS, "desk")).toEqual([]);
+  });
+
+  it("flags a page whose own UI is all ink and grey", () => {
+    const grey = view({ uiColors: ["#ffffff", "#1c1b1a", "#6b6966", "#e6e4e3"] });
+    expect(checkRender([grey], TOKENS, "desk").map(formatRenderFinding)).toEqual([
+      "FAIL no-colour desktop The app's own UI shows no color: its 4 backgrounds, borders and texts outside Metabase's components and the charts are all ink or grey. Fix: carry the look's color into the app's own UI with at least one of: a marker in the chart series (`tokens.charts`) beside each list row by its category, status chips toned by `toneFor`, the one filled button in `var(--app-primary)`, or the accent itself on the picked row; a tint alone is too pale to count.",
+    ]);
+  });
+
+  it("passes a page whose own UI holds one hue among its greys", () => {
+    const marked = view({ uiColors: ["#ffffff", "#1c1b1a", "#c96a15"] });
+    expect(checkRender([marked], TOKENS, "desk")).toEqual([]);
   });
 });
