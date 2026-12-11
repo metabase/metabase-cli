@@ -1362,6 +1362,22 @@ List the services, with their entity IDs, whether Metabase ships them (`builtin`
 mb http-service list
 ```
 
+### `mb http-service generate <file>`
+
+Rewrite a service file as Metabase writes it, from the root of the synced repository. Metabase checks the file as an import does and answers the text an export writes for it and its path, `services/<name>.yaml`. Every HTTP action on the instance that calls the service is checked against it as sent, and a change that would break one is refused, naming each, so a service change is checked before it is imported. The file is rewritten with that text at that path, and the given file is removed when Metabase names it differently; a file already at that path that holds another service is left alone, and the command fails. Metabase's key order and layout replace the file's own, and its comments go. A refusal fails with the server's message, and the file stays as it is. Nothing changes in Metabase until the repository is imported.
+
+```sh
+mb http-service generate services/crm.yaml
+```
+
+### `mb http-service generate-schema`
+
+Write `services/metabase.services.ts` from the root of the synced repository: an export of each service on the instance, built-in ones included, holding its entity ID, for HTTP action definitions to import by relative path and name their service by. Fetch it again once a new service is imported.
+
+```sh
+mb http-service generate-schema
+```
+
 ### `mb http-service values <service>`
 
 List each secret and variable of a service, never with its value: whether it is set, a secret's allowed origins, a variable's default, and its page in Data Studio, where a person sets it. A name that no stored secret or variable has opens the page that creates it.

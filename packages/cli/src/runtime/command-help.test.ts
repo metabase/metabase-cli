@@ -342,6 +342,8 @@ const ALL_COMMANDS = [
   "http-action generate",
   "http-action test",
   "http-service list",
+  "http-service generate",
+  "http-service generate-schema",
   "http-service values",
   "http-service set-value",
   "http-service rename-value",
