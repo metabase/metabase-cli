@@ -2841,7 +2841,7 @@ JSON output (UpgradeStatus):
 
 Auto-install happens only when `installMethod === "npm-global"`; everything else (local installs, npx, dev checkouts) prints the upgrade command and exits. In non-TTY runs without `--yes`, the command never prompts.
 
-Exit codes: `0` success (including up-to-date / printed-instructions), `1` registry or install failure, `2` invalid `--to` value, `130` user cancelled the prompt.
+Exit codes: `0` success (including up-to-date / printed-instructions), `1` registry failure, `2` invalid `--to` value or install failure (the package manager missing or exiting non-zero), `130` user cancelled the prompt.
 
 ## Skills
 
