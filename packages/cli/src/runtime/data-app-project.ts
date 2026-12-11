@@ -2,6 +2,7 @@ import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:
 import type { Stats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
+import { isMap, isScalar, type Node as YamlNode, parseDocument } from "yaml";
 import { z } from "zod";
 
 import {
@@ -177,6 +178,42 @@ export async function readDataAppCollectionEntityId(slug: string): Promise<strin
     throw new ConfigError(`${path} names no collection by its entity ID`);
   }
   return collection;
+}
+
+const ALLOWED_HTTP_ACTIONS = "allowed_http_actions";
+
+/**
+ * Lists `ids`, the HTTP actions the app runs, in its `data_app.yaml` as an export does: once each,
+ * in byte order, the key among the others in alphabetical order, and none without one. The file's
+ * other keys, their order and its comments stay.
+ */
+export async function writeDataAppAllowedHttpActions(
+  slug: string,
+  ids: readonly string[],
+): Promise<void> {
+  const path = join(dataAppDir(slug), "data_app.yaml");
+  // Not the parsed document's types: the list goes in as a new node.
+  const document = parseDocument<YamlNode, false>(await readFile(path, "utf8"));
+  const manifest = document.contents;
+  if (document.errors.length > 0 || !isMap(manifest)) {
+    throw new ConfigError(`${path} isn't a data app's manifest`);
+  }
+  const sorted = [...new Set(ids)].toSorted();
+  if (sorted.length === 0) {
+    manifest.delete(ALLOWED_HTTP_ACTIONS);
+  } else if (manifest.has(ALLOWED_HTTP_ACTIONS)) {
+    manifest.set(ALLOWED_HTTP_ACTIONS, document.createNode(sorted));
+  } else {
+    const next = manifest.items.findIndex(
+      ({ key }) => isScalar(key) && String(key.value) > ALLOWED_HTTP_ACTIONS,
+    );
+    manifest.items.splice(
+      next === -1 ? manifest.items.length : next,
+      0,
+      document.createPair(ALLOWED_HTTP_ACTIONS, sorted),
+    );
+  }
+  await writeFile(path, document.toString({ indentSeq: false, lineWidth: 0 }), "utf8");
 }
 
 /** The model of the content a generated collection file holds. */

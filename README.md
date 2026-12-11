@@ -1277,7 +1277,7 @@ mb data-app generate-queries sales-overview
 
 ### `mb data-app generate-actions <slug>`
 
-The same for the implicit action of each `defineAction` export in `src/metabase.actions.ts`, replacing the action files of the app's collection.
+The same for the implicit action of each `defineAction` export in `src/metabase.actions.ts`, replacing the action files of the app's collection. Then lists the HTTP actions `src/metabase.http-actions.ts` exports, by entity ID, as `allowed_http_actions` in the app's `data_app.yaml`, the only HTTP actions the app runs, keeping the file's other keys and comments; an app without that file keeps its list.
 
 ```sh
 mb data-app generate-actions sales-overview

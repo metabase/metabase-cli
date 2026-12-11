@@ -5,7 +5,8 @@
     "node_modules/**",
     "coverage/**",
     "packages/cli/skill-data/data-app/template/src/metabase.queries.ts",
-    "packages/cli/skill-data/data-app/template/src/metabase.actions.ts"
+    "packages/cli/skill-data/data-app/template/src/metabase.actions.ts",
+    "packages/cli/skill-data/data-app/template/src/metabase.http-actions.ts"
   ],
   "categories": {
     "correctness": "error",

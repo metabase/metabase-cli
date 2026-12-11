@@ -7,7 +7,13 @@ import { HttpActionType } from "@metabase/client/domain/http-action";
 import type { HttpServiceFile } from "@metabase/client/domain/http-service";
 import { ConfigError, isFileNotFoundError, ValidationError } from "@metabase/client/errors";
 
-import { loadedModule, loadModules, statOrNull, writeProjectFile } from "./data-app-project";
+import {
+  dataAppDir,
+  loadedModule,
+  loadModules,
+  statOrNull,
+  writeProjectFile,
+} from "./data-app-project";
 import { parseYaml } from "./yaml";
 
 const DATA_ACTIONS_DIR = join("collections", "data_actions");
@@ -102,6 +108,40 @@ export async function loadDefinitionFiles(
       return definition === null ? [] : [definition];
     });
   });
+}
+
+// An app's own file, which exports the definitions it runs.
+const APP_DEFINITION_FILE = `./src/${DEFINITION_FILE}`;
+
+/**
+ * The entity IDs of the HTTP actions the app's `src/metabase.http-actions.ts` exports, once each
+ * and in byte order, loaded with the app's own Vite; null for an app without that file, made before
+ * it.
+ */
+export async function loadDataAppHttpActionIds(slug: string): Promise<string[] | null> {
+  const dir = dataAppDir(slug);
+  const file = join(dir, "src", DEFINITION_FILE);
+  if ((await statOrNull(file)) === null) {
+    return null;
+  }
+  const [{ exports }] = await loadModules(
+    dir,
+    [APP_DEFINITION_FILE],
+    z.tuple([loadedModule(z.record(z.string(), z.unknown()))]),
+  );
+  const ids = Object.entries(exports).flatMap(([exportName, value]) => {
+    const loaded = definitionOf(file, exportName, value);
+    if (loaded === null) {
+      return [];
+    }
+    if (loaded.definition.entity_id === undefined) {
+      throw new ConfigError(
+        `${file}: the export ${exportName} has no entity_id: export the definitions of the folders under collections/data_actions/.`,
+      );
+    }
+    return [loaded.definition.entity_id];
+  });
+  return [...new Set(ids)].toSorted();
 }
 
 const FolderFile = z.object({ entity_id: z.string() }).loose();

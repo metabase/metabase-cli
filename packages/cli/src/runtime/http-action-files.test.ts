@@ -10,6 +10,7 @@ import {
   findDefinitionFiles,
   findHttpActionFiles,
   folderCollectionId,
+  loadDataAppHttpActionIds,
   loadDefinitionFiles,
   replaceHttpActionFiles,
 } from "./http-action-files";
@@ -170,6 +171,61 @@ describe("loadDefinitionFiles", () => {
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe(
       "Install a data app's dependencies (`npm install` in `data_apps/<slug>`) first: definitions load with its Vite.",
+    );
+  });
+});
+
+describe("loadDataAppHttpActionIds", () => {
+  const APP_DEFINITIONS = join("data_apps", "sales", "src", "metabase.http-actions.ts");
+  let previousCwd: string;
+
+  beforeEach(() => {
+    installVite("sales");
+    write(join("services", "metabase.services.ts"), SERVICES);
+    write(GITHUB_DEFINITIONS, GITHUB);
+    previousCwd = process.cwd();
+    process.chdir(root);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+  });
+
+  it("lists the entity IDs of the HTTP actions the app's file exports, once each in byte order, and no other export's", async () => {
+    write(
+      ROOT_DEFINITIONS,
+      'export const postMessage = { type: "http_action", entity_id: "PoStMeSsAgE0EnTiTy012" };\n',
+    );
+    write(
+      APP_DEFINITIONS,
+      [
+        'import { githubLatestRelease } from "../../../collections/data_actions/github/metabase.http-actions";',
+        'export { postMessage } from "../../../collections/data_actions/metabase.http-actions";',
+        "export { githubLatestRelease };",
+        "export const latestRelease = githubLatestRelease;",
+        "export const pageSize = 50;",
+        "",
+      ].join("\n"),
+    );
+
+    expect(await loadDataAppHttpActionIds("sales")).toEqual([
+      "PoStMeSsAgE0EnTiTy012",
+      "_PzCVPrBRuQQGv2a9yWLQ",
+    ]);
+  });
+
+  it("answers none for an app without the file, one made before it", async () => {
+    expect(await loadDataAppHttpActionIds("sales")).toBeNull();
+  });
+
+  it("refuses an HTTP action export without an entity_id, naming the file and export", async () => {
+    write(APP_DEFINITIONS, 'export const draft = { type: "http_action", name: "draft" };\n');
+
+    const error = await loadDataAppHttpActionIds("sales").catch((caught: unknown) => caught);
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      `${APP_DEFINITIONS}: the export draft has no entity_id: export the definitions of the folders under collections/data_actions/.`,
     );
   });
 });

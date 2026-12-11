@@ -7,7 +7,12 @@ import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import { ConfigError } from "@metabase/client/errors";
 
 import { findSkillByName, loadAllSkills } from "../core/skills";
-import { ignoreLocalEnv, scaffoldDataAppProject, writeProjectFile } from "./data-app-project";
+import {
+  ignoreLocalEnv,
+  scaffoldDataAppProject,
+  writeDataAppAllowedHttpActions,
+  writeProjectFile,
+} from "./data-app-project";
 
 const TEMPLATE_DIR = join(findSkillByName(loadAllSkills(), "data-app").dir, "template");
 const TEMPLATE_PACKAGE_NAME = '"name": "data-app-template"';
@@ -120,5 +125,89 @@ describe("data app project files", () => {
     await writeProjectFile(path, "export const queries = {};\n");
 
     expect(readFileSync(path, "utf8")).toBe("export const queries = {};\n");
+  });
+});
+
+describe("writeDataAppAllowedHttpActions", () => {
+  const MANIFEST = join("data_apps", "project-linter-live", "data_app.yaml");
+  const BEFORE = `allowed_hosts: []
+collection: OD_t9NfPZ-YsIyBjtkFN0
+# the checklist the linter applies
+description: 'Live Linear projects: the project linter''s checklist'
+entity_id: T8ed8o91EllRKgsZgf1m0
+name: Project Linter (live)
+path: dist/index.js
+slug: project-linter-live
+version: 1
+serdes/meta:
+- model: DataApp
+`;
+  const IDS = [
+    "_PzCVPrBRuQQGv2a9yWLQ",
+    "PLhV7BzfBbKiB0a_w6D1-",
+    "2WPd0FWdEegQ3Uo1nEaei",
+    "EF_xjHNSWCeYQM_XJEJnI",
+    "2WPd0FWdEegQ3Uo1nEaei",
+  ];
+  const WITH_IDS = `allowed_hosts: []
+allowed_http_actions:
+- 2WPd0FWdEegQ3Uo1nEaei
+- EF_xjHNSWCeYQM_XJEJnI
+- PLhV7BzfBbKiB0a_w6D1-
+- _PzCVPrBRuQQGv2a9yWLQ
+collection: OD_t9NfPZ-YsIyBjtkFN0
+# the checklist the linter applies
+description: 'Live Linear projects: the project linter''s checklist'
+entity_id: T8ed8o91EllRKgsZgf1m0
+name: Project Linter (live)
+path: dist/index.js
+slug: project-linter-live
+version: 1
+serdes/meta:
+- model: DataApp
+`;
+
+  let root: string;
+  let previousCwd: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "mb-data-app-manifest-"));
+    mkdirSync(join(root, "data_apps", "project-linter-live"), { recursive: true });
+    previousCwd = process.cwd();
+    process.chdir(root);
+  });
+
+  afterEach(() => {
+    process.chdir(previousCwd);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("lists the actions once each, in byte order, where an export puts the key, keeping the file's other keys, comments and quotes", async () => {
+    writeFileSync(MANIFEST, BEFORE);
+
+    await writeDataAppAllowedHttpActions("project-linter-live", IDS);
+
+    expect(readFileSync(MANIFEST, "utf8")).toBe(WITH_IDS);
+  });
+
+  it("replaces the list the app has", async () => {
+    writeFileSync(MANIFEST, WITH_IDS);
+
+    await writeDataAppAllowedHttpActions("project-linter-live", ["Ou86cvyvr2rS50c0xmreN"]);
+
+    expect(readFileSync(MANIFEST, "utf8")).toBe(
+      WITH_IDS.replace(
+        /allowed_http_actions:\n(?:- .*\n)+/,
+        "allowed_http_actions:\n- Ou86cvyvr2rS50c0xmreN\n",
+      ),
+    );
+  });
+
+  it("removes the key when the app lists no actions", async () => {
+    writeFileSync(MANIFEST, WITH_IDS);
+
+    await writeDataAppAllowedHttpActions("project-linter-live", []);
+
+    expect(readFileSync(MANIFEST, "utf8")).toBe(BEFORE);
   });
 });

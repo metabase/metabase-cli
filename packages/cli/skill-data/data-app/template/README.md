@@ -36,7 +36,8 @@ From the repository root:
 ```bash
 mb data-app generate-schema <slug> --profile <name>   # src/metabase.schema.ts: the Library's tables and metrics
 mb data-app generate-queries <slug> --profile <name>  # the questions of src/metabase.queries.ts, as collection files
-mb data-app generate-actions <slug> --profile <name>  # the actions of src/metabase.actions.ts, as collection files
+mb data-app generate-actions <slug> --profile <name>  # the actions of src/metabase.actions.ts, as collection files, and
+                                                      # the HTTP actions of src/metabase.http-actions.ts, in data_app.yaml
 mb nano-id --count <n>               # entity IDs for new questions and actions
 ```
 
