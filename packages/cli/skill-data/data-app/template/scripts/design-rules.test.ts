@@ -6,6 +6,7 @@ import {
   checkApp,
   checkBrief,
   checkCss,
+  checkDashboardAction,
   checkSource,
   checkSystem,
   formatFinding,
@@ -813,5 +814,45 @@ describe("checkBrief", () => {
         `FAIL brief BRIEF.md:21 The Look line doesn't name the rolled P3. ${FIX}`,
       ],
     ]);
+  });
+});
+
+describe("checkDashboardAction", () => {
+  const MONITOR = [
+    "Request: make me a data app from this database",
+    "Ideas: B, the monitor, with Approve on its pending claims.",
+    "  A. Desk: the 72 pending claims, approved in one place.",
+    "  B. Monitor: spend and the claims that lag.",
+    "  C. Long read: a year of claims.",
+    "Playbook: monitor",
+  ].join("\n");
+  const ACTION = 'export const approveClaim = defineAction({ entityId: "a", kind: "row/update" });';
+  const CHART_PAGE = sources({ "src/App.tsx": "<StaticQuestion card={card} />" });
+
+  it("fails a monitor built from three ideas that runs no action", () => {
+    expect(checkDashboardAction(MONITOR, null, CHART_PAGE)).toEqual([
+      {
+        file: "BRIEF.md",
+        line: 6,
+        rule: "dashboard-action",
+        message:
+          "A monitor built from three ideas runs no action: the data has rows people decide on, and no page calls `useAction`.",
+      },
+    ]);
+  });
+
+  it("fails a monitor of a named job whose app defines an action it never runs", () => {
+    const named = "Ideas: none\nPlaybook: monitor";
+    expect(
+      checkDashboardAction(named, ACTION, CHART_PAGE).map((finding) => finding.message),
+    ).toEqual(["A monitor whose app defines an action runs none: no page calls `useAction`."]);
+  });
+
+  it("passes a monitor that runs an action, and one of a named job with no action", () => {
+    const runs = sources({ "src/App.tsx": "const { execute } = useAction(approveClaim);" });
+    expect([
+      ...checkDashboardAction(MONITOR, ACTION, runs),
+      ...checkDashboardAction("Ideas: none\nPlaybook: monitor", null, CHART_PAGE),
+    ]).toEqual([]);
   });
 });

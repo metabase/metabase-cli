@@ -10,6 +10,7 @@ import {
   ACTIONS_FILE,
   briefPlaybook,
   checkActions,
+  checkDashboardAction,
   checkApp,
   checkBrief,
   checkCss,
@@ -49,6 +50,7 @@ const findings = [
   ...checkSystem(system, code),
   ...checkApp(code, playbook, system),
   ...checkActions(actions, code),
+  ...checkDashboardAction(brief, actions, code),
   ...[...texts].flatMap(check),
 ];
 

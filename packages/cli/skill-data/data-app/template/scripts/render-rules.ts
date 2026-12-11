@@ -22,7 +22,12 @@ export type RenderRule =
   | "pair-heights"
   | "dark-panel"
   | "flat-list"
-  | "no-colour";
+  | "no-colour"
+  | "table-clipped"
+  | "legend-truncated"
+  | "loud-bar"
+  | "filled-buttons"
+  | "blank-icon-button";
 
 export interface ChartFacts {
   // The panel the chart sits in, to name it in a finding; null for a chart outside a panel.
@@ -118,6 +123,35 @@ export interface RowListFacts {
   filled: boolean;
 }
 
+// A table, Metabase's or the app's, and how far its rows run past what its card shows: the last
+// drawn row's bottom below the card's, or the distance its own scroll area scrolls.
+export interface ClipFacts {
+  label: string;
+  hidden: number;
+}
+
+// A chart legend's labels that end in an ellipsis.
+export interface LegendFacts {
+  chart: string;
+  truncated: string[];
+}
+
+// A `<header>` or banner outside Metabase's components, with an opaque fill.
+export interface BarFacts {
+  label: string;
+  width: number;
+  color: string;
+}
+
+// A button with an opaque fill of its own, in the region it acts in: its table, its card, or the
+// page.
+export interface ButtonFillFacts {
+  label: string;
+  region: string;
+  fill: string;
+  backdrop: string;
+}
+
 export interface ViewFacts {
   view: ViewName;
   viewportWidth: number;
@@ -139,6 +173,12 @@ export interface ViewFacts {
   // Every distinct `#rrggbb` the app's own UI paints in an opaque background, a border or its own
   // text, outside Metabase's components, the charts and the svg icons.
   uiColors: string[];
+  clips: ClipFacts[];
+  legends: LegendFacts[];
+  bars: BarFacts[];
+  buttonFills: ButtonFillFacts[];
+  // The names of buttons that show no text, no drawn icon and no image.
+  blankButtons: string[];
 }
 
 export interface RenderFinding {
@@ -177,10 +217,27 @@ const FIX: Record<RenderRule, string> = {
     "put the list in a card like the other panes, bordered or shadowed, each row a `<button>` with `cursor: pointer`, a hover tint under `(hover: hover)` and a focus ring, the picked one filled with `var(--app-accent-subtle)` at the row's radius and marked `aria-selected` or `aria-current`",
   "no-colour":
     "carry the look's color into the app's own UI with at least one of: a marker in the chart series (`tokens.charts`) beside each list row by its category, status chips toned by `toneFor`, the one filled button in `var(--app-primary)`, or the accent itself on the picked row; a tint alone is too pale to count",
+  "table-clipped":
+    "give a Metabase table's card the height of its header and every row it shows (its `limit` × about 36px a row, plus the header), or `limit` the question to the rows the card holds; leave its header cells to Metabase",
+  "legend-truncated":
+    "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
+  "loud-bar":
+    "lay the top bar on the page's surface with a hairline under it (`shell: \"quiet\"`), the accent only in the app's 26px mark: never a full-width saturated fill",
+  "filled-buttons":
+    "fill one button per region: a table's rows draw their verb framed or ghost in neutral ink, and only a bulk action above the table, or the decision pane's one primary, is filled",
+  "blank-icon-button":
+    'draw the icon as an inline SVG in `currentColor`, such as a 16px chevron: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>` (next: `M6 3.5 10.5 8 6 12.5`), and name the button with `aria-label`',
 };
 
 // OKLCH chroma from which a color reads as a hue, not an ink or a grey.
 const HUE_CHROMA_MIN = 0.06;
+// Pixels a table's rows may run past its card before a row shows cut.
+const CLIP_MAX = 4;
+// A bar this wide spans the page, and from this chroma its fill is saturated.
+const BAR_MIN_WIDTH = 600;
+const BAR_CHROMA_MAX = 0.08;
+// Under this OKLCH lightness a button's fill reads as a dark block, whatever its hue.
+const DARK_FILL_MAX = 0.5;
 
 // OKLCH lightness a panel may sit under the ground behind it, and the ground under which a look is
 // dark and a darker panel is its lift, not a weight.
@@ -433,6 +490,52 @@ function checkRowLists(
   }
 }
 
+function isHeavyFill({ fill, backdrop }: ButtonFillFacts): boolean {
+  const { l, c } = toOklch(fill);
+  return fill !== backdrop && (c >= HUE_CHROMA_MIN || l < DARK_FILL_MAX);
+}
+
+function checkSurfaces(
+  facts: ViewFacts,
+  story: boolean,
+  add: (rule: RenderRule, message: string) => void,
+): void {
+  for (const clip of facts.clips.filter((entry) => entry.hidden > CLIP_MAX)) {
+    add(
+      "table-clipped",
+      `${quoted(clip.label)} runs ${Math.round(clip.hidden)}px past its card, so its last row shows cut.`,
+    );
+  }
+  for (const legend of facts.legends.filter((entry) => entry.truncated.length > 0)) {
+    add(
+      "legend-truncated",
+      `${quoted(legend.chart)} cuts its legend short: ${legend.truncated.slice(0, 3).map(quoted).join(", ")}.`,
+    );
+  }
+  const loud = facts.bars.filter(
+    (bar) => bar.width >= BAR_MIN_WIDTH && toOklch(bar.color).c >= BAR_CHROMA_MAX,
+  );
+  for (const bar of story ? [] : loud) {
+    add("loud-bar", `The bar ${quoted(bar.label)} fills ${bar.width}px with ${bar.color}.`);
+  }
+  const heavy = facts.buttonFills.filter(isHeavyFill);
+  for (const region of new Set(heavy.map((button) => button.region))) {
+    const labels = heavy.filter((button) => button.region === region).map((button) => button.label);
+    if (labels.length > 1) {
+      add(
+        "filled-buttons",
+        `${quoted(region)} holds ${labels.length} filled buttons: ${[...new Set(labels)].slice(0, 3).map(quoted).join(", ")}.`,
+      );
+    }
+  }
+  if (facts.blankButtons.length > 0) {
+    add(
+      "blank-icon-button",
+      `Buttons that draw nothing: ${[...new Set(facts.blankButtons)].slice(0, 4).map(quoted).join(", ")}.`,
+    );
+  }
+}
+
 function checkColour(facts: ViewFacts, add: (rule: RenderRule, message: string) => void): void {
   if (!facts.uiColors.some((color) => toOklch(color).c >= HUE_CHROMA_MIN)) {
     add(
@@ -658,6 +761,7 @@ function checkView(
   }
   checkRowLists(facts.rowLists, add);
   checkColour(facts, add);
+  checkSurfaces(facts, playbook !== null && FILLED_PLAYBOOKS.has(playbook), add);
   if (facts.view === "desktop") {
     checkPairHeights(facts.regions, playbook === "monitor", add);
   }

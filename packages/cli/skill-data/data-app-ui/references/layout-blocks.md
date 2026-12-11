@@ -58,7 +58,7 @@ A grid of label and value pairs is for the few facts the document has no place f
 
 **Intent:** decide many similar rows in place, when most get the same decision.
 
-**Anatomy:** the row's identity in one cell, the figure decided on, at most one more column that changes the decision, and the action last, or one "Open" that opens the record where the decision is. A checkbox column only when the rows get a bulk decision, whose one filled button sits over the table.
+**Anatomy:** a card like the other panes, never the bare page, holding the row's identity in one cell, the figure decided on, at most one more column that changes the decision, and the action last, or one "Open" that opens the record where the decision is. A checkbox column only when the rows get a bulk decision, whose one filled button sits over the table.
 
 **Measurements:**
 
@@ -66,8 +66,9 @@ A grid of label and value pairs is for the few facts the document has no place f
 - **Minimal text.** A cell holds a name, a figure or a short phrase, never a sentence. A long name ends in an ellipsis on one line, its full text in `title`.
 - **Rows.** About 44px for one line and 56px for two: 10px × 12px cell padding, a hairline between rows.
 - **Headers.** 12px/500 in secondary ink, in sentence case, over a stronger rule, never wrapped.
-- **Figures.** Right-aligned, tabular numerals, `nowrap`. An age as "4 days", not a full date. A bar in a cell is about 64 × 6px, with a tick at the level it is compared against.
+- **Figures.** Right-aligned, tabular numerals, `nowrap`. A wait is an age, "4 days", never a date such as "Dec 7, 2026". A bar in a cell is about 64 × 6px, with a tick at the level it is compared against.
 - **Paging.** 10 rows a page, with the count and a pager, so the card stays about one screen tall.
-- **Row buttons.** 32px high, in neutral ink: the main verb framed and the second a ghost (Approve framed, Reject ghost), or one "Open" to the record. Never a green or red label.
+- **Row buttons.** 32px high, in neutral ink: the main verb framed and the second a ghost (Approve framed, Reject ghost), or one "Open" to the record. No row's button is filled: "one filled button per region" counts the table as one region, so only a bulk action over it, or the decision pane's primary, takes the fill. Never a green or red label.
+- **Metabase's table.** Its card is tall enough for its header and every row it shows: its `limit` × about 36px a row, plus about 40px of header, or `limit` the question to fewer rows. Metabase draws its header: never restyle its cells.
 
-`npm run check:render` fails a figure, a date or a header that wraps (`cell-wrap`), a body row taller than 72px (`row-height`), more than 5 cells a row at 1440px or 3 at 390px, the checkbox and the buttons aside (`column-budget`), and a button drawn as bare colored text or with a green or red label (`bare-action`). A dashboard's table, Metabase's or the app's, keeps the same budget: at most 4 data columns at 1440px, 10 rows, the identity first. For a Metabase table, set it with `"table.columns"` (`tableColumns(shown, hidden)` from `src/charts.ts`) and a `limit` in the query; `check:render` holds its columns and rows to it, and leaves its row height to Metabase.
+`npm run check:render` fails a figure, a date or a header that wraps (`cell-wrap`), a body row taller than 72px (`row-height`), more than 5 cells a row at 1440px or 3 at 390px, the checkbox and the buttons aside (`column-budget`), a button drawn as bare colored text or with a green or red label (`bare-action`), a table whose rows run more than 4px past its card or whose card scrolls (`table-clipped`), and more than one filled button in a table or a card (`filled-buttons`). A dashboard's table, Metabase's or the app's, keeps the same budget: at most 4 data columns at 1440px, 10 rows, the identity first. For a Metabase table, set it with `"table.columns"` (`tableColumns(shown, hidden)` from `src/charts.ts`) and a `limit` in the query; `check:render` holds its columns and rows to it, and leaves its row height to Metabase.

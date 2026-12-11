@@ -68,10 +68,11 @@ async function readView(browser: Browser, url: string, view: ViewName): Promise<
   const page = await context.newPage();
   await page.goto(url, { waitUntil: "load", timeout: NAVIGATION_TIMEOUT_MS });
   await settle(page);
+  // Read before the screenshot: a full-page shot resizes the page, and charts lay out again.
+  const facts = await page.evaluate(collectFacts, { view, listMax: LIST_PAGE_MAX });
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   const clip = { x: 0, y: 0, width: VIEWS[view].width, height: Math.min(height, MAX_SHOT_HEIGHT) };
   await page.screenshot({ path: join(OUT_DIR, `${view}.png`), fullPage: true, clip });
-  const facts = await page.evaluate(collectFacts, { view, listMax: LIST_PAGE_MAX });
   await context.close();
   return facts;
 }

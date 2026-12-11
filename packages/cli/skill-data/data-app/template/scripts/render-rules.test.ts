@@ -31,6 +31,11 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     panels: [],
     rowLists: [],
     uiColors: [ACCENT_UI],
+    clips: [],
+    legends: [],
+    bars: [],
+    buttonFills: [],
+    blankButtons: [],
     ...facts,
   };
 }
@@ -417,5 +422,70 @@ describe("checkRender", () => {
   it("passes a page whose own UI holds one hue among its greys", () => {
     const marked = view({ uiColors: ["#ffffff", "#1c1b1a", "#c96a15"] });
     expect(checkRender([marked], TOKENS, "desk")).toEqual([]);
+  });
+
+  it("flags a table whose rows run past its card by more than 4px", () => {
+    const page = view({
+      clips: [
+        { label: "Lowest-rated franchises", hidden: 17 },
+        { label: "Open claims", hidden: 3 },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
+      'FAIL table-clipped desktop "Lowest-rated franchises" runs 17px past its card, so its last row shows cut. Fix: give a Metabase table\'s card the height of its header and every row it shows (its `limit` × about 36px a row, plus the header), or `limit` the question to the rows the card holds; leave its header cells to Metabase.',
+    ]);
+  });
+
+  it("flags a legend whose labels end in an ellipsis", () => {
+    const page = view({
+      legends: [
+        { chart: "Spend by category", truncated: ["Travel", "Software", "Meals", "Hotels"] },
+        { chart: "Claims by team", truncated: [] },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
+      '"Spend by category" cuts its legend short: "Travel", "Software", "Meals".',
+    ]);
+  });
+
+  it("flags a page-wide bar in a saturated fill, not a quiet or narrow one, nor a story's", () => {
+    const page = view({
+      bars: [
+        { label: "Claims", width: 1440, color: "#e4570c" },
+        { label: "Spend", width: 1440, color: "#ffffff" },
+        { label: "Chip", width: 200, color: "#e4570c" },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
+      'The bar "Claims" fills 1440px with #e4570c.',
+    ]);
+    expect(checkRender([page], TOKENS, "deck")).toEqual([]);
+  });
+
+  it("flags a region with more than one filled button, a hue or a dark fill", () => {
+    const approve = {
+      label: "Approve",
+      region: "Open claims",
+      fill: "#8b4fd6",
+      backdrop: "#ffffff",
+    };
+    const page = view({
+      buttonFills: [
+        approve,
+        { ...approve, fill: "#1c1b1a" },
+        { label: "Approve", region: "Decision", fill: "#8b4fd6", backdrop: "#ffffff" },
+        { label: "Reject", region: "Decision", fill: "#ffffff", backdrop: "#f4f4f2" },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
+      '"Open claims" holds 2 filled buttons: "Approve".',
+    ]);
+  });
+
+  it("flags buttons that draw nothing", () => {
+    const page = view({ blankButtons: ["Previous page", "Next page", "Next page"] });
+    expect(checkRender([page], TOKENS, "desk").map((finding) => finding.message)).toEqual([
+      'Buttons that draw nothing: "Previous page", "Next page".',
+    ]);
   });
 });

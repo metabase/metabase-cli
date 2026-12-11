@@ -24,6 +24,10 @@ const HELPER_NAMES = [
   "isOpaque",
   "itemOf",
   "hasOwnText",
+  "cardLabel",
+  "cardOf",
+  "clipOf",
+  "drawsSomething",
 ];
 
 // Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
@@ -58,6 +62,11 @@ describe("collectFacts", () => {
       panels: [],
       rowLists: [],
       uiColors: [],
+      clips: [],
+      legends: [],
+      bars: [],
+      buttonFills: [],
+      blankButtons: [],
     });
   });
 });

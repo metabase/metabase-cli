@@ -43,6 +43,8 @@ export const FIX = {
     'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   "action-wiring":
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
+  "dashboard-action":
+    "give the dashboard's exceptions their action: a table of the rows people decide on, each with its framed Approve or Flag, run through `useAction` (`data-app-actions`)",
   "state-color":
     "fill a chart's series and steps from the look (`tokens.charts`, or `series` names for the hues a category's own name implies), and set a state's words in its ink (`tokens.negativeInk`); a state's fill marks only a small thing: a chip, a dot, a change, a bar in a cell",
   "lone-nav":
@@ -1220,6 +1222,38 @@ export function checkActions(actions: string | null, sources: Map<string, string
     }
   }
   return findings;
+}
+
+// A monitor built for a request with no job carries the action its rows ask for: its brief's Ideas
+// hold a tool built around a row it writes, and the app defines an action or names those ideas.
+// One that runs no `useAction` reports and never acts.
+export function checkDashboardAction(
+  brief: string | null,
+  actions: string | null,
+  sources: Map<string, string>,
+): Finding[] {
+  if (brief === null || briefPlaybook(brief) !== "monitor") {
+    return [];
+  }
+  const lines = brief.split("\n");
+  const ideasAt = lines.findIndex((line) => line.startsWith("Ideas:"));
+  const ideas = ideasAt >= 0 && !/^Ideas:\s*none\b/i.test(lines[ideasAt] ?? "");
+  const defined = actions !== null && new RegExp(ACTION_DEFINITION.source).test(actions);
+  const runs = [...sources.values()].some((text) => /\buseAction\(/.test(text));
+  if ((!ideas && !defined) || runs) {
+    return [];
+  }
+  const playbookAt = lines.findIndex((line) => line.startsWith("Playbook:"));
+  return [
+    {
+      file: "BRIEF.md",
+      line: playbookAt + 1,
+      rule: "dashboard-action",
+      message: defined
+        ? "A monitor whose app defines an action runs none: no page calls `useAction`."
+        : "A monitor built from three ideas runs no action: the data has rows people decide on, and no page calls `useAction`.",
+    },
+  ];
 }
 
 // The System section's own lines, each indented under `System:`.

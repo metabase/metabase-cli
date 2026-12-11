@@ -58,7 +58,10 @@ Tables      [ exceptions: worst first, 10 rows ]                  last, after ev
 - **Type.** The title 28px/650 at -0.02em (24px at 390), `text-wrap: balance`. The header sentence 15px in secondary ink. A section head 18px/650 at -0.01em. A card's title 15px/600. A KPI's label 13px/500 in secondary ink, its value 28px/650 at -0.02em, tabular (22px at 390), its change 13px/500 in its tone. Body 14px. A caption 13px in secondary ink.
 - **Card head.** The title on the left and the caption on the right on one baseline, 10px over the chart; the caption `nowrap`, and on a phone under the title. A control that changes only this card ("Lowest / Highest") takes the caption's place: a segmented pair, 28px high (36px at 390), the picked one raised on the card's fill.
 - **KPI card.** The card above, as a button. A head row: the label on the left and a 16px line-chart mark on the right in secondary ink. The value 6px under it, then the change line. Hover lifts it 1px with a deeper shadow, under `(hover: hover)` and never under `prefers-reduced-motion`. Picked: the accent's subtle fill (`--app-accent-subtle`), a 1.5px inset ring in the accent, the label and the mark in the accent's ink. Focused: a 2px outline in the ink, 3px out, so focus never looks like the pick. Loading: a 31px skeleton where the value goes. No figure: "No data for April 2026" at 14px in secondary ink, the card at its height.
-- **Charts.** The trend 260px (220 at 390); a pair's charts 240 to 320px, a scatter or a Metabase table at 320, a row chart at 280, a short bar chart at 240 (220 to 260 at 390). Quiet axes, titles in words, and no legend where one series makes it plain.
+- **Charts.** The trend 260px (220 at 390); a pair's charts 240 to 320px, a scatter at 320, a row chart at 280, a short bar chart at 240 (220 to 260 at 390), a Metabase table as tall as its header and rows (`layout-blocks.md`). Quiet axes, titles in words, and no legend where one series makes it plain.
+- **A pie or a donut** takes a card at least about 520px wide, beside a narrow chart, never beside a table; when its labels are long or its card narrower, draw a `row` chart, whose labels have room.
+- **A scatter** plots two measures that can differ: never profit against revenue, which is a straight line by construction. No bubble size past about 15 points, where the bubbles hide each other.
+- **Money** reads as money everywhere: a KPI's value through `formatMoney` (`src/format.ts`), a chart's axis and tooltips through `chartSettings({ …, currency: "USD" })` (`src/charts.ts`), and a Metabase table's cells through its `column_settings` with `number_style: "currency"`. "167,393" for net revenue reads as a count.
 
 ## Decisions that make it look finished
 
@@ -85,7 +88,7 @@ The SDK keeps a question's last rows while the next one loads, so a chart whose 
 
 ## Signature
 
-A KPI row over three or more Metabase charts, with the exceptions table under them. `npm run check:design` fails a monitor with fewer than 3 charts. Also check:
+A KPI row over three or more Metabase charts, with the exceptions table under them. When the data has rows people decide on, the exceptions carry their action: each row's framed Approve or Flag, run through `useAction`. `npm run check:design` fails a monitor with fewer than 3 charts, and one built for a request with no job, or whose app defines an action, that runs no action (`dashboard-action`). Also check:
 
 - The KPI row's numbers, the trend and every section cover the same period, named on the page, ending at the last complete period. A section on another span (all time, the last stock count) says so in its `meta`.
 - A KPI row of 3 or 4 cards leads, over the trend, and picks the measure it draws.

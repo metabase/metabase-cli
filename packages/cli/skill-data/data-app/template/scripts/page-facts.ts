@@ -1,9 +1,13 @@
 // What `npm run check:render` reads in the page: `collectFacts` runs there, through Playwright,
 // with the helpers `pageScript` installs first.
 import type {
+  BarFacts,
   ButtonFacts,
+  ButtonFillFacts,
   CellFacts,
+  ClipFacts,
   ChartFacts,
+  LegendFacts,
   ListFacts,
   MetabaseTableFacts,
   PanelFacts,
@@ -127,6 +131,83 @@ function hasOwnText(el: Element): boolean {
   );
 }
 
+// The heading of the nearest box around `el` that holds one, such as its card's title.
+function cardLabel(el: Element): string {
+  const panel = panelOf(el);
+  if (panel !== null) {
+    return panel;
+  }
+  for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
+    const heading = at.querySelector("h1, h2, h3, h4");
+    if (heading !== null) {
+      return textOf(heading);
+    }
+  }
+  return textOf(el).slice(0, 40);
+}
+
+// The nearest box around `el` drawn as a card: a border, a shadow, or a fill of its own.
+function cardOf(el: Element): Element | null {
+  for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
+    const fill = getComputedStyle(at).backgroundColor;
+    const hex = toHex(fill);
+    if (isFramed(at) || (hex !== null && isOpaque(fill) && hex !== backdropOf(at))) {
+      return at;
+    }
+  }
+  return null;
+}
+
+// How far a row's bottom runs past the first box around it that clips, or how far that box
+// scrolls; 0 when nothing around it clips.
+function clipOf(row: Element): number {
+  const bottom = row.getBoundingClientRect().bottom;
+  for (let at = row.parentElement; at !== null && at !== document.body; at = at.parentElement) {
+    if (getComputedStyle(at).overflowY !== "visible") {
+      return Math.max(
+        at.scrollHeight - at.clientHeight,
+        bottom - at.getBoundingClientRect().bottom,
+      );
+    }
+  }
+  return 0;
+}
+
+// A button draws something: its text, an image, a painted svg shape, a filled child, or a
+// pseudo-element's content.
+function drawsSomething(button: Element): boolean {
+  if (button instanceof HTMLElement && button.innerText.trim() !== "") {
+    return true;
+  }
+  const pseudo = ["::before", "::after"].some((part) => {
+    const content = getComputedStyle(button, part).content;
+    return content !== "none" && content !== "normal" && content !== '""';
+  });
+  const shapes = [
+    ...button.querySelectorAll(
+      "svg path, svg rect, svg circle, svg ellipse, svg polygon, svg polyline, svg line, svg use, svg text",
+    ),
+  ].filter((shape) => {
+    const svg = shape.closest("svg");
+    return svg !== null && isShown(svg);
+  });
+  const painted = shapes.some((shape) => {
+    const style = getComputedStyle(shape);
+    const stroked = toHex(style.stroke) !== null && Number.parseFloat(style.strokeWidth) > 0;
+    return toHex(style.fill) !== null || stroked;
+  });
+  const filledChild = [...button.querySelectorAll("*")].some(
+    (child) =>
+      isShown(child) &&
+      (toHex(getComputedStyle(child).backgroundColor) !== null ||
+        getComputedStyle(child).backgroundImage !== "none"),
+  );
+  const image = [...button.querySelectorAll("img")].some(isShown);
+  return (
+    pseudo || painted || filledChild || image || getComputedStyle(button).backgroundImage !== "none"
+  );
+}
+
 // Inside one of Metabase's own components, which the app's rules don't hold.
 function inMetabase(el: Element): boolean {
   return el.closest(".mb-wrapper") !== null;
@@ -242,6 +323,10 @@ const PAGE_HELPERS = [
   isOpaque,
   itemOf,
   hasOwnText,
+  cardLabel,
+  cardOf,
+  clipOf,
+  drawsSomething,
 ];
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
@@ -421,6 +506,75 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     };
   });
 
+  const clips: ClipFacts[] = [
+    ...[...document.querySelectorAll("[data-testid='table-root']")]
+      .filter(isShown)
+      .flatMap((root) => {
+        const rows = [...root.querySelectorAll("[data-testid='table-body'] [role='row']")];
+        const last = rows[rows.length - 1];
+        return last === undefined ? [] : [{ label: cardLabel(root), hidden: clipOf(last) }];
+      }),
+    ...[...document.querySelectorAll("table")]
+      .filter((table) => isShown(table) && !inMetabase(table))
+      .flatMap((table) => {
+        const rows = [...table.querySelectorAll("tbody tr")].filter(isShown);
+        const last = rows[rows.length - 1];
+        return last === undefined ? [] : [{ label: cardLabel(table), hidden: clipOf(last) }];
+      }),
+  ];
+
+  const legends: LegendFacts[] = [...document.querySelectorAll("[data-testid='chart-legend']")]
+    .filter(isShown)
+    .map((legend) => ({
+      chart: cardLabel(legend),
+      truncated: [...legend.querySelectorAll("*")]
+        .filter(
+          (el) =>
+            getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1,
+        )
+        .map(textOf),
+    }));
+
+  const bars: BarFacts[] = [...document.querySelectorAll("header, [role='banner']")]
+    .filter((bar) => isShown(bar) && !inMetabase(bar))
+    .flatMap((bar) => {
+      const fill = getComputedStyle(bar).backgroundColor;
+      const color = toHex(fill);
+      return color === null || !isOpaque(fill)
+        ? []
+        : [
+            {
+              label: textOf(bar).slice(0, 40),
+              width: Math.round(bar.getBoundingClientRect().width),
+              color,
+            },
+          ];
+    });
+
+  const ownButtons = [...document.querySelectorAll("button")].filter(
+    (button) => isShown(button) && !inMetabase(button) && button.closest(FRAME) === null,
+  );
+  const buttonFills: ButtonFillFacts[] = ownButtons.flatMap((button) => {
+    const style = getComputedStyle(button);
+    const fill = toHex(style.backgroundColor);
+    if (fill === null || !isOpaque(style.backgroundColor)) {
+      return [];
+    }
+    const table = button.closest("table, [role='table'], [role='grid']");
+    const card = table ?? cardOf(button);
+    return [
+      {
+        label: textOf(button),
+        region: card === null ? "the page" : cardLabel(card),
+        fill,
+        backdrop: backdropOf(button),
+      },
+    ];
+  });
+  const blankButtons = ownButtons
+    .filter((button) => !drawsSomething(button))
+    .map((button) => button.getAttribute("aria-label") ?? "an unnamed button");
+
   const PANEL_MIN = { width: 240, height: 160 };
   const CHROME = "header, nav, button, [role='banner']";
   const panels: PanelFacts[] = [...document.querySelectorAll("body *")]
@@ -540,5 +694,10 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     panels,
     rowLists,
     uiColors: [...uiColors],
+    clips,
+    legends,
+    bars,
+    buttonFills,
+    blankButtons,
   };
 }
