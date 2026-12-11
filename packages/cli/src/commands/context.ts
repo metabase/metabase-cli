@@ -38,7 +38,7 @@ export interface CommonContext {
   skipPreflight: boolean | undefined;
 }
 
-export interface ResolveOptions {
+interface ResolveOptions {
   isTty?: boolean;
 }
 
