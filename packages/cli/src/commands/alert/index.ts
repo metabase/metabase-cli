@@ -3,6 +3,7 @@ import { defineCommandGroup } from "../group";
 export default defineCommandGroup({
   name: "alert",
   description: "Manage Metabase question alerts (scheduled card delivery on a send condition)",
+  docs: "Metabase keeps its internal system-event notifications in the same API as question alerts, with ids alongside theirs. Sending one would fire an internal Metabase email, which is why the commands that take an alert id accept a card alert's only.",
   skills: [
     {
       skill: "notification",

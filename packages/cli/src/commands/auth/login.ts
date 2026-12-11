@@ -4,14 +4,19 @@ import type { Credential } from "@metabase/client/auth/credential";
 import { oauthLogin } from "@metabase/client/auth/oauth-login";
 import { revokeOAuthCredential } from "@metabase/client/auth/oauth-session";
 import { ConfigError, errorMessage, NetworkError, TimeoutError } from "@metabase/client/errors";
-import { tryDiscoverMetadata, type OAuthServerMetadata } from "@metabase/client/http/oauth";
+import {
+  OAUTH_MINIMUM_RELEASE,
+  OAUTH_UNSUPPORTED_MESSAGE,
+  tryDiscoverMetadata,
+  type OAuthServerMetadata,
+} from "@metabase/client/http/oauth";
 import { normalizeUrl } from "@metabase/client/url";
 
+import { DEFAULT_PROFILE } from "../../core/auth/default-profile";
 import {
   consumeKeychainResidualWarning,
   consumeKeyringDowngradeWarning,
   type CredentialLocation,
-  DEFAULT_PROFILE,
   keyringFallbackWarning,
   writeOAuthProfile,
   writeProbeFailure,
@@ -21,6 +26,7 @@ import {
 } from "../../core/auth/storage";
 import { verifyAndProbe, type VerifyFailure, type VerifyWhich } from "../../core/auth/verify";
 import { chosenWorktree, explicitProfileName, readEnvCredentials } from "../../core/config";
+import { maskUserinfo } from "../../core/userinfo";
 import { ProbedUser } from "../../core/auth/profile-record";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
 import { OAUTH_CLIENT_NAME, USER_AGENT } from "../../core/user-agent";
@@ -71,13 +77,20 @@ const loginView: ResourceView<LoginResultJson> = {
 
 export default defineMetabaseCommand({
   meta: { name: "login", description: "Log in to a Metabase instance for a profile" },
-  details:
-    "Interactive login offers browser OAuth (recommended; Metabase v63+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (`--api-key -` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none.",
+  details: `Interactive login offers browser OAuth (recommended; Metabase ${OAUTH_MINIMUM_RELEASE}+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (\`--api-key -\` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none. A login that isn't on a terminal fails without an API key. Unless --skip-verify is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as \`lastFailure\`.`,
+  docs: "Create an API key in **Admin** > **Settings** > **Authentication** > **API keys**. `--api-key -` keeps the key out of shell history.",
   requires: ["user.current"],
   args: {
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
+    // Login creates the profile, so neither falls back to what one stores.
+    url: {
+      ...connectionFlags.url,
+      description:
+        "Metabase URL, including any subpath the instance is served under (`https://example.com/metabase`)",
+    },
+    apiKey: { ...connectionFlags.apiKey, description: "API key" },
     clientId: {
       type: "string",
       description: "Pre-registered OAuth client id (when dynamic registration is disabled)",
@@ -86,11 +99,12 @@ export default defineMetabaseCommand({
     "skip-verify": {
       type: "boolean",
       default: false,
-      description: "Save without contacting the server",
+      description: "Save the credential without the probe that checks it",
     },
   },
   outputSchema: LoginResult,
   examples: [
+    "mb auth login",
     "mb auth login --url https://metabase.example.com",
     "echo $MB_API_KEY | mb auth login --url https://metabase.example.com",
     "pass show metabase | mb auth login --url https://metabase.example.com --api-key -",
@@ -175,7 +189,7 @@ export default defineMetabaseCommand({
 
 type LoginMethod = "oauth" | "apiKey";
 
-// Reaching the server but finding no CLI-capable OAuth server (pre-v63) degrades to the API key
+// Reaching the server but finding no CLI-capable OAuth server (before v62.3.3) degrades to the API key
 // prompt; not reaching it at all is an error worth stopping on before any credential is collected.
 // A server that answered, however badly, keeps the error that says how.
 async function probeOAuthSupport(url: string): Promise<OAuthServerMetadata | null> {
@@ -183,7 +197,7 @@ async function probeOAuthSupport(url: string): Promise<OAuthServerMetadata | nul
     return await tryDiscoverMetadata(url, USER_AGENT);
   } catch (error) {
     if (error instanceof NetworkError || error instanceof TimeoutError) {
-      throw new ConfigError(`could not reach ${url}: ${errorMessage(error)}`);
+      throw new ConfigError(`could not reach ${maskUserinfo(url)}: ${errorMessage(error)}`);
     }
     throw error;
   }
@@ -195,12 +209,10 @@ async function chooseLoginMethod(
 ): Promise<LoginMethod> {
   if (metadata === null) {
     if (clientId !== undefined) {
-      throw new ConfigError(
-        "--client-id was given but this Metabase does not support OAuth login (requires Metabase v63 or newer)",
-      );
+      throw new ConfigError(`--client-id was given but ${OAUTH_UNSUPPORTED_MESSAGE}`);
     }
     warn(
-      "This Metabase does not support browser login (requires Metabase v63 or newer); using an API key instead.",
+      `This Metabase does not support browser login (requires Metabase ${OAUTH_MINIMUM_RELEASE} or newer); using an API key instead.`,
     );
     return "apiKey";
   }
@@ -218,7 +230,7 @@ async function chooseLoginMethod(
       {
         value: "apiKey",
         label: "With an API key",
-        hint: "paste a key from Admin settings → Authentication → API keys",
+        hint: "paste a key from Admin > Settings > Authentication > API keys",
       },
     ],
     initialValue: "oauth",
@@ -252,12 +264,20 @@ async function completeLogin(
   ctx: CommonContext,
   persist: PersistCredential,
 ): Promise<void> {
+  // A URL's userinfo is a password, which the summary never shows.
+  const shownUrl = maskUserinfo(url);
   if (skipVerify) {
     await persistWithWarning(persist);
     renderSummary(
-      { profile: profileName, url, authenticated: false, user: null, ...summarizeServer(null) },
+      {
+        profile: profileName,
+        url: shownUrl,
+        authenticated: false,
+        user: null,
+        ...summarizeServer(null),
+      },
       loginView,
-      `Saved credentials for profile "${profileName}" (${url}) without verifying.`,
+      `Saved credentials for profile "${profileName}" (${shownUrl}) without verifying.`,
       ctx,
     );
     return;
@@ -280,13 +300,13 @@ async function completeLogin(
   renderSummary(
     {
       profile: profileName,
-      url,
+      url: shownUrl,
       authenticated: true,
       user: result.user,
       ...summarizeServer(result.server),
     },
     loginView,
-    `Logged in to ${url} as ${who} (${role}). Saved to profile "${profileName}".${serverClause}`,
+    `Logged in to ${shownUrl} as ${who} (${role}). Saved to profile "${profileName}".${serverClause}`,
     ctx,
   );
 }

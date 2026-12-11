@@ -240,9 +240,16 @@ const NamedInCollectionV66 = z
   .nullable()
   .optional();
 
+const ActionPlaceV66 = z.object({
+  model_id: z.number().int().positive().nullable().optional(),
+  model: InCollectionV66,
+  collection: CollectionOrRootV66,
+});
+type ActionPlaceV66 = z.infer<typeof ActionPlaceV66>;
+
 // The fields of a row that name it or lead to its collection. A model's row carries only those of
 // its own; every other key is left unread.
-const SyncRowV66 = z.object({
+const SyncRowV66 = ActionPlaceV66.extend({
   name: z.string().nullable().optional(),
   display_name: z.string().nullable().optional(),
   term: z.string().optional(),
@@ -250,13 +257,12 @@ const SyncRowV66 = z.object({
   slug: z.string().optional(),
   type: z.string().nullable().optional(),
   effective_ancestors: SyncItemCollectionV66.shape.effective_ancestors.optional(),
-  collection: CollectionOrRootV66,
-  model_id: z.number().int().positive().nullable().optional(),
-  model: InCollectionV66,
+  action: ActionPlaceV66.nullable().optional(),
   card: InCollectionV66,
   transform: InCollectionV66,
-  table: NamedInCollectionV66,
   segment: z.object({ table: NamedInCollectionV66 }).nullable().optional(),
+  measure: z.object({ table: NamedInCollectionV66 }).nullable().optional(),
+  table: NamedInCollectionV66,
   field: z
     .object({
       name: z.string().nullable().optional(),
@@ -269,6 +275,12 @@ const SyncRowV66 = z.object({
 type SyncRowV66 = z.infer<typeof SyncRowV66>;
 type CollectionOrRootV66 = z.infer<typeof CollectionOrRootV66>;
 
+// The server gives an action of no model a `model` in the root collection.
+function actionCollectionV66(action: ActionPlaceV66): CollectionOrRootV66 {
+  const hasModel = action.model_id !== undefined && action.model_id !== null;
+  return hasModel ? action.model?.collection : action.collection;
+}
+
 function rowCollectionV66(model: string, id: number, row: SyncRowV66): CollectionOrRootV66 {
   if (model === "collection") {
     return row.name === undefined || row.name === null || row.type === undefined
@@ -276,7 +288,10 @@ function rowCollectionV66(model: string, id: number, row: SyncRowV66): Collectio
       : { id, name: row.name, type: row.type, effective_ancestors: row.effective_ancestors ?? [] };
   }
   if (model === "action") {
-    return row.model?.collection ?? row.collection;
+    return actionCollectionV66(row);
+  }
+  if (model === "actiontest") {
+    return row.action ? actionCollectionV66(row.action) : null;
   }
   if (model === "cardtest") {
     return row.card?.collection;
@@ -286,6 +301,9 @@ function rowCollectionV66(model: string, id: number, row: SyncRowV66): Collectio
   }
   if (model === "segmenttest") {
     return row.segment?.table?.collection;
+  }
+  if (model === "measuretest") {
+    return row.measure?.table?.collection;
   }
   if (model === "segment" || model === "measure") {
     return row.table?.collection;

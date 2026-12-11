@@ -8,14 +8,16 @@ import {
   AbortError,
   ConfigError,
   type ErrorCategory,
+  NetworkError,
   ResponseShapeError,
   UnknownError,
   ValidationError,
 } from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
+import { parseJson } from "@metabase/client/json";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 import { createServerProfile } from "@metabase/client/version/profile";
-import { checkFeatures } from "@metabase/client/version/requirement-check";
+import { checkFeatures, unroutedFeature } from "@metabase/client/version/requirement-check";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { exitCodeFor, reportError } from "./error";
 
@@ -147,6 +149,27 @@ describe("reportError", () => {
     );
   });
 
+  it("escapes the developerDetail JSON, which still parses to the detail it held", () => {
+    process.env["MB_VERBOSE"] = "1";
+    const detail = { originalMessage: "boom", stack: "a\u202erev ##[warning]x" };
+    reportError(new UnknownError(detail));
+    const json = '{"originalMessage":"boom","stack":"a\\u202erev ##\\u005bwarning]x"}';
+    expect(streams.stderr).toBe(`boom\n${json}\n`);
+    expect(parseJson(json, z.unknown())).toEqual(detail);
+  });
+
+  it("escapes the JSON error envelope, which still parses to the message it held", () => {
+    const message = "a\u202erev ##[warning]x";
+    reportError(new UnknownError({ originalMessage: message, stack: "trace" }), "json");
+    expect(streams.stderr).toBe(
+      '{"ok":false,"error":{"category":"unknown","message":"a\\u202erev ##\\u005bwarning]x","exitCode":1}}\n',
+    );
+    expect(parseJson(streams.stderr, z.unknown())).toEqual({
+      ok: false,
+      error: { category: "unknown", message, exitCode: 1 },
+    });
+  });
+
   it("offers the client downgrade when the server is below the required version", () => {
     const failure = checkFeatures(
       ["transformJobActivation"],
@@ -274,32 +297,122 @@ describe("reportError", () => {
     });
   }
 
-  it("names the command that shows the server version when an endpoint is missing from it", () => {
+  it("leaves a missing endpoint no call explained without a remedy line", () => {
     reportError(routeMissingError());
     expect(streams.stderr).toBe(
       "This endpoint is not available on Metabase v0.58.7: GET /api/transform. " +
         "It may require a newer Metabase major version.\n" +
-        "Run `mb auth list` to see this server's version.\n" +
         "(rerun with MB_VERBOSE=1 for details)\n",
     );
     expect(process.exitCode).toBe(1);
   });
 
-  it("carries the route-missing remedy into the JSON envelope", () => {
-    reportError(routeMissingError(), "json");
+  it("points a server without the run history at the command that still reads a test's result", () => {
+    const beta = createServerProfile({
+      edition: "ee",
+      version: { kind: "release", tag: "v1.66.0.4-beta", major: 66, patch: 0 },
+      date: null,
+      hash: null,
+      tokenFeatures: { "transforms-testing": true },
+    });
+    reportError(new CapabilityError(unroutedFeature("dataTestRuns", beta), routeMissingError()));
     expect(streams.stderr).toBe(
-      JSON.stringify({
-        ok: false,
-        error: {
-          category: "http",
-          message:
-            "This endpoint is not available on Metabase v0.58.7: GET /api/transform. " +
-            "It may require a newer Metabase major version.\n" +
-            "Run `mb auth list` to see this server's version.",
-          exitCode: 1,
-        },
-      }) + "\n",
+      "This operation needs 'dataTestRuns', which this server (v1.66.0.4-beta) should serve by its version, but it has no route for the request. A pre-release build can lack what its release serves; if this is one, a later build may serve it.\n" +
+        "To read a test's result without the run history, run it again, which needs the `transforms-testing` license: `mb test run --id <type>-test:<id>`.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
     );
+    expect(process.exitCode).toBe(2);
+  });
+
+  function licensedRelease(tag: string, major: number) {
+    return createServerProfile({
+      edition: "ee",
+      version: { kind: "release", tag, major, patch: 0 },
+      date: null,
+      hash: null,
+      tokenFeatures: { "transforms-testing": true },
+    });
+  }
+
+  function unroutedAnswer(method: string, url: string, serverTag: string): HttpError {
+    return new HttpError({
+      status: 404,
+      statusText: "Not Found",
+      method,
+      url,
+      responseHeaders: { "content-type": "text/plain" },
+      rawBody: "API endpoint does not exist.",
+      serverTag,
+    });
+  }
+
+  function runHistoryRefusalOn(tag: string, major: number): CapabilityError {
+    const failure = checkFeatures(["dataTestRuns"], licensedRelease(tag, major));
+    assert(failure !== null);
+    const answer = unroutedAnswer("GET", "https://m.example.com/api/ee/data-test-run", tag);
+    return new CapabilityError(failure, answer);
+  }
+
+  it("points a server too old for the run history, though not for test runs, at a test run", () => {
+    reportError(runHistoryRefusalOn("v1.65.0", 65));
+    expect(streams.stderr).toBe(
+      "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.\n" +
+        "Or install an `@metabase/cli` release that targets this server.\n" +
+        "To read a test's result without the run history, run it again, which needs the `transforms-testing` license: `mb test run --id <type>-test:<id>`.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+    expect(process.exitCode).toBe(2);
+  });
+
+  it("points no server too old for test runs at a test run, which it refuses too", () => {
+    reportError(runHistoryRefusalOn("v1.64.0", 64));
+    expect(streams.stderr).toBe(
+      "This operation requires Metabase v66+ (this server is v1.64.0). Upgrade Metabase to use it.\n" +
+        "Or install an `@metabase/cli` release that targets this server.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+    expect(process.exitCode).toBe(2);
+  });
+
+  it("points no unlicensed server at a test run, which the license refuses too", () => {
+    const failure = checkFeatures(
+      ["dataTestRuns"],
+      createServerProfile({
+        edition: "ee",
+        version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+        date: null,
+        hash: null,
+        tokenFeatures: {},
+      }),
+    );
+    assert(failure !== null);
+    reportError(new CapabilityError(failure, routeMissingError()));
+    expect(streams.stderr).toBe(
+      "This operation requires the 'transforms-testing' premium feature (not enabled on this server).\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
+  it("names the license a test run needs when it points a Metabase 65 server, whose license it cannot see, at one", () => {
+    const failure = checkFeatures(
+      ["dataTestRuns"],
+      createServerProfile({
+        edition: "ee",
+        version: { kind: "release", tag: "v1.65.0", major: 65, patch: 0 },
+        date: null,
+        hash: null,
+        tokenFeatures: {},
+      }),
+    );
+    assert(failure !== null);
+    reportError(new CapabilityError(failure, routeMissingError()));
+    expect(streams.stderr).toBe(
+      "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.\n" +
+        "Or install an `@metabase/cli` release that targets this server.\n" +
+        "To read a test's result without the run history, run it again, which needs the `transforms-testing` license: `mb test run --id <type>-test:<id>`.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+    expect(process.exitCode).toBe(2);
   });
 
   it("leaves an ordinary HTTP failure without a remedy line", () => {
@@ -314,6 +427,38 @@ describe("reportError", () => {
       }),
     );
     expect(streams.stderr).toBe("Metabase returned 500.\n(rerun with MB_VERBOSE=1 for details)\n");
+  });
+
+  function refusalSaying(message: string): HttpError {
+    return new HttpError({
+      status: 400,
+      statusText: "Bad Request",
+      method: "POST",
+      url: "https://m.example.com/api/ee/segment-test/1/run",
+      responseHeaders: { "content-type": "application/json" },
+      rawBody: JSON.stringify({ message }),
+    });
+  }
+
+  it("keeps the line breaks of a multi-line server message", () => {
+    reportError(refusalSaying("The query failed to run:\nno such column"));
+    expect(streams.stderr).toBe(
+      "The query failed to run:\nno such column\n(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
+  it("breaks a CI runner's command on a later line of a server message", () => {
+    reportError(refusalSaying("The query failed to run:\n  ::error::forged"));
+    expect(streams.stderr).toBe(
+      "The query failed to run:\n  \\u003a:error::forged\n(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
+  it("prints the other control characters of a server message escaped, so it cannot drive the terminal", () => {
+    reportError(refusalSaying("The query failed to run:\nno column \u001b[2K\u009b8m\u202etotal"));
+    expect(streams.stderr).toBe(
+      "The query failed to run:\nno column \\u001b[2K\\u009b8m\\u202etotal\n(rerun with MB_VERBOSE=1 for details)\n",
+    );
   });
 
   it("carries the rejected fields into the JSON error envelope under MB_VERBOSE=1", () => {
@@ -350,6 +495,9 @@ describe("reportError", () => {
             nonRemoteSyncedDependencies: null,
             remoteSyncedDependents: null,
             tables: null,
+            columns: null,
+            tableColumns: null,
+            placeholders: null,
           },
         },
       }) + "\n";
@@ -450,5 +598,46 @@ describe("reportError", () => {
         },
       }) + "\n";
     expect(streams.stderr).toBe(expected);
+  });
+});
+
+describe("reportError and the password a URL carries", () => {
+  it("never prints the password a request URL carries, in the message or the JSON detail", () => {
+    process.env["MB_VERBOSE"] = "1";
+    const url = "http://reader:pa%2Fss@other.example.com/api/user/current";
+
+    reportError(
+      new NetworkError(
+        `Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: ${url}`,
+        { method: "GET", url, cause: "TypeError" },
+      ),
+      "json",
+    );
+
+    expect(streams.stderr).toBe(
+      JSON.stringify({
+        ok: false,
+        error: {
+          category: "network",
+          message:
+            "Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: http://***@other.example.com/api/user/current",
+          exitCode: 1,
+          detail: {
+            method: "GET",
+            url: "http://***@other.example.com/api/user/current",
+            cause: "TypeError",
+          },
+        },
+      }) + "\n",
+    );
+  });
+
+  it("masks nothing across the fields of the JSON detail", () => {
+    process.env["MB_VERBOSE"] = "1";
+    const detail = { originalMessage: "boom at http://mb.internal", stack: "ops@example.com" };
+
+    reportError(new UnknownError(detail));
+
+    expect(streams.stderr).toBe(`boom at http://mb.internal\n${JSON.stringify(detail)}\n`);
   });
 });

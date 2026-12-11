@@ -4,11 +4,13 @@ import { renderSummary } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a timeline from JSON" },
   details:
     "The JSON body needs `name`; optional fields: `description`, `icon` (star|cake|mail|warning|bell|cloud, default star), `collection_id` (null = root collection), `default`.",
+  docs: `On a server with ${featureMention("timelineExtendedIcons")}, \`icon\` also takes \`mail_at\`, \`info\`, \`note\` and \`event\`.`,
   requires: ["timeline.create"],
   args: {
     ...outputFlags,

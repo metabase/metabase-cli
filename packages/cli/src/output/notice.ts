@@ -1,5 +1,8 @@
+import { maskUrlUserinfo } from "../core/userinfo";
+import { escapeRunnerCommands } from "./table";
+
 export function warn(message: string): void {
-  process.stderr.write(message + "\n");
+  process.stderr.write(escapeRunnerCommands(maskUrlUserinfo(message)) + "\n");
 }
 
 // What sending a call the client's own checks would have refused risks, said both where the flag is

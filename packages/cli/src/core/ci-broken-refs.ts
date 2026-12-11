@@ -26,7 +26,7 @@ function entityCheck(report: LintReport, entityId: string, results: LintResult[]
     if (resultSeverity(report, result) === "error") {
       errors.push(result);
     } else {
-      warnings.push({ code: result.ruleId, message: result.message });
+      warnings.push({ code: result.rule_id, message: result.message });
     }
   }
   const detail: BrokenRefsDetail = { entity, errors };

@@ -11,7 +11,7 @@ const ApiKeyListEnvelope = listEnvelopeSchema(ApiKeyCompact);
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List API keys" },
   details:
-    "Only admins list API keys. Each shows its masked key; the key itself is never returned again after creation. `scope` is `workspace-manager` for a key Metabase 66 refuses on every endpoint but the workspace manager's, and null for an ordinary key.",
+    "Only admins list API keys. Each shows its masked key; the key itself is never returned again after creation. `scope` is `workspace-manager` for a key the server refuses on every endpoint but the workspace manager's, and null for an ordinary key.",
   requires: ["apiKey.list"],
   args: { ...outputFlags, ...listFlags, ...profileFlag, ...connectionFlags },
   outputSchema: ApiKeyListEnvelope,

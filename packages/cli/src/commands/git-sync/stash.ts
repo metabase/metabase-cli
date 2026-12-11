@@ -8,7 +8,7 @@ import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import { gitSyncWaitFlags, parseWaitFlags } from "../wait-flags";
 
-import { formatSyncTask, taskPollOptions, throwIfFailedTask } from "./sync-task";
+import { formatSyncTask, taskPollOptions, throwIfFailedTask, WAITS_FOR_TASK } from "./sync-task";
 
 const DEFAULT_STASH_MESSAGE = "Stashed from mb CLI";
 
@@ -17,6 +17,10 @@ export default defineMetabaseCommand({
     name: "stash",
     description: "Export current Metabase state to a new branch on the git remote",
   },
+  details: ["The server refuses it unless the sync type is `read-write`.", WAITS_FOR_TASK].join(
+    " ",
+  ),
+  docs: "Creates the branch, exports Metabase's current state to it, and switches git-sync to it.",
   requires: ["gitSync.stash"],
   args: {
     ...outputFlags,

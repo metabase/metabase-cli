@@ -1,6 +1,7 @@
 import { CardQueryResult } from "../domain/card";
 import { CompiledQuery, type QueryMetadata, queryMetadataSchema } from "../domain/dataset";
 import {
+  CSV_BYTE_ORDER_MARK_FEATURE,
   type DatasetQuery,
   type ExportFormat,
   templateTagFeatures,
@@ -90,7 +91,7 @@ export function datasetResource(transport: Transport) {
       await assertPivotedExport(transport, format, options);
     }
     if (params.csv_include_bom) {
-      await transport.requireFeatures(["exportCsvByteOrderMark"], options);
+      await transport.requireFeatures([CSV_BYTE_ORDER_MARK_FEATURE], options);
     }
     const exported = params.pivot_results ? { ...params.query, "was-pivot": true } : params.query;
     return transport.requestStream(`/api/dataset/${format}`, {

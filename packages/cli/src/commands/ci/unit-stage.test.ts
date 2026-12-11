@@ -1,40 +1,39 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createClient } from "@metabase/client/client";
-import type { TransformTest, TransformTestRunResult } from "@metabase/client/domain/transform-test";
-import { ConfigError, InternalError } from "@metabase/client/errors";
+import type { DataTestRunResult, DataTestType } from "@metabase/client/domain/data-test";
+import { AbortError, ConfigError } from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
 import type { ClientCredentials } from "@metabase/client/http/transport";
 import {
   captureFetch,
   jsonResponse,
+  probeResponse,
+  routeMissingResponse,
   TEST_USER_AGENT,
 } from "@metabase/client/testing/fetch-capture";
+import { CapabilityError } from "@metabase/client/version/capability-error";
+import { createServerProfile } from "@metabase/client/version/profile";
 
-import { type CheckedTransform, type CiEventBody, runStages } from "../../core/ci-events";
+import type {
+  CheckedEntity,
+  CheckKind,
+  CiEventBody,
+  StageSkip,
+  StageStop,
+} from "../../core/ci-events";
 import { NotAuthenticatedError } from "../../core/config";
 import { interruptSignal } from "../../runtime/interrupt";
 
-import { type UnitStagePort, clientPort, unitStage } from "./unit-stage";
+import {
+  type InstanceTest,
+  type UnitScope,
+  type UnitStagePort,
+  clientPort,
+  unitStage,
+} from "./unit-stage";
 
-const DAILY: CheckedTransform = { entity_id: "7JwIkkAG-06-nsl4jzsaq", name: "Daily" };
-
-function transformTest(id: number, name: string): TransformTest {
-  return {
-    id,
-    entity_id: `test-${id}`.padEnd(21, "x"),
-    transform_id: 3,
-    creator_id: 1,
-    name,
-    description: null,
-    inputs: [],
-    expectations: [],
-    created_at: "2026-10-30T12:00:00Z",
-    updated_at: "2026-10-30T12:00:00Z",
-  };
-}
-
-const FAILED_RUN: TransformTestRunResult = {
+const FAILED_RUN: DataTestRunResult = {
   status: "failed",
   tables: {},
   expectations: [
@@ -49,7 +48,7 @@ const FAILED_RUN: TransformTestRunResult = {
   ],
 };
 
-const PASSED_RUN: TransformTestRunResult = {
+const PASSED_RUN: DataTestRunResult = {
   status: "passed",
   tables: {},
   expectations: [{ name: "no negatives", type: "empty", status: "passed" }],
@@ -66,45 +65,147 @@ function httpError(status: number, statusText: string, body: string): HttpError 
   });
 }
 
-function refusal(errorCode: string, message: string): HttpError {
-  return httpError(400, "Bad Request", JSON.stringify({ message, "error-code": errorCode }));
-}
-
 const SERVER_ERROR = httpError(500, "Internal Server Error", JSON.stringify({ message: "boom" }));
 const UNAUTHORIZED = httpError(401, "Unauthorized", JSON.stringify({ message: "Unauthenticated" }));
+const FORBIDDEN = httpError(403, "Forbidden", JSON.stringify({ message: "no" }));
+const ROUTE_MISSING = httpError(404, "Not Found", JSON.stringify("API endpoint does not exist."));
+const REFUSED = httpError(
+  400,
+  "Bad Request",
+  JSON.stringify({ message: "no input for orders", "error-code": "card-test.missing-inputs" }),
+);
+
+const TOO_OLD_FOR_CARD_TESTS = new CapabilityError({
+  reason: "version-too-old",
+  detail: "no card tests",
+  feature: "cardTests",
+  since: 66,
+  tokenFeature: "transforms-testing",
+  serverVersion: "v1.65.0",
+});
+
+const UNROUTED_CARD_TESTS = new CapabilityError(
+  {
+    reason: "route-missing",
+    detail: "no card-test route",
+    feature: "cardTests",
+    since: 66,
+    tokenFeature: "transforms-testing",
+    serverVersion: "v1.66.0-beta",
+  },
+  ROUTE_MISSING,
+);
+
+const UNROUTED_TRANSFORM_TESTS = new CapabilityError(
+  {
+    reason: "route-missing",
+    detail: "no transform-test route",
+    feature: "transformTests",
+    since: 65,
+    tokenFeature: "transforms-testing",
+    serverVersion: "v1.66.0-beta",
+  },
+  ROUTE_MISSING,
+);
+
+const UNROUTED_TRANSFORM_READ = new CapabilityError(
+  {
+    reason: "route-missing",
+    detail: "no transform route",
+    feature: "transforms",
+    since: 59,
+    tokenFeature: null,
+    serverVersion: "v1.66.0-beta",
+  },
+  ROUTE_MISSING,
+);
+
+const UNLICENSED_FOR_CARD_TESTS = new CapabilityError({
+  reason: "missing-token-feature",
+  detail: "no transforms-testing",
+  feature: "cardTests",
+  since: 66,
+  tokenFeature: "transforms-testing",
+  serverVersion: "v1.66.0",
+});
+
+const UNLICENSED_FOR_TRANSFORM_TESTS = new CapabilityError({
+  reason: "missing-token-feature",
+  detail: "no transforms-testing",
+  feature: "transformTests",
+  since: 65,
+  tokenFeature: "transforms-testing",
+  serverVersion: "v1.66.0",
+});
+
+const TOO_OLD_FOR_DATA_TESTS = new CapabilityError({
+  reason: "version-too-old",
+  detail: "no data tests",
+  feature: "transformTests",
+  since: 65,
+  tokenFeature: "transforms-testing",
+  serverVersion: "v1.64.0",
+});
+
+const TESTS: Readonly<Record<DataTestType, readonly InstanceTest[]>> = {
+  transform: [
+    { id: 9, name: "second" },
+    { id: 4, name: "first" },
+  ],
+  card: [{ id: 34, name: "revenue ignores refunds" }],
+  segment: [],
+  measure: [],
+  action: [],
+};
+
+const ORDERS_TRANSFORM: CheckedEntity = {
+  type: "transform",
+  entity_id: "AbCdEfGhIjKlMnOpQrStU",
+  name: "orders",
+};
+const REVENUE_CARD: CheckedEntity = {
+  type: "card",
+  entity_id: "VwXyZaBcDeFgHiJkLmNoP",
+  name: "revenue",
+};
+
+function changed(checked: CheckedEntity[], tested: string[] = []): UnitScope {
+  return { checked, tested: new Set(tested) };
+}
+
+const BOTH = changed([ORDERS_TRANSFORM, REVENUE_CARD]);
+
+const FOUND = new Map([
+  ["transform:AbCdEfGhIjKlMnOpQrStU", { kind: "found", id: 7 } as const],
+  ["card:VwXyZaBcDeFgHiJkLmNoP", { kind: "found", id: 12 } as const],
+]);
 
 function port(overrides: Partial<UnitStagePort>): UnitStagePort {
   return {
-    lookUpTransforms: async () => new Map([[DAILY.entity_id, { kind: "found", id: 3 }]]),
-    readTransform: async () => {},
-    listTests: async () => [transformTest(9, "second"), transformTest(4, "first")],
+    lookUpEntities: async () => FOUND,
+    readEntity: async () => ({ archived: false }),
+    listTests: async (type) => TESTS[type],
     runTest: async () => PASSED_RUN,
     nowMs: () => 0,
     ...overrides,
   };
 }
 
-async function reportsGiven(
-  checked: readonly CheckedTransform[],
-  untestedInBranch: ReadonlySet<string>,
-  stagePort: UnitStagePort,
-): Promise<CiEventBody[]> {
-  const bodies: CiEventBody[] = [];
-  await unitStage(checked, untestedInBranch, async () => stagePort).run((check) =>
-    bodies.push({ type: "check.result", stage: "unit", ...check }),
-  );
-  return bodies;
+interface StageRun {
+  checks: CiEventBody[];
+  stopped: StageStop | StageSkip | null;
 }
 
-// Every checked transform has a test file in the branch.
-function reports(
-  checked: readonly CheckedTransform[],
-  stagePort: UnitStagePort,
-): Promise<CiEventBody[]> {
-  return reportsGiven(checked, new Set(), stagePort);
+async function runStage(stagePort: UnitStagePort, scope: UnitScope = BOTH): Promise<StageRun> {
+  const checks: CiEventBody[] = [];
+  const stopped = await unitStage(scope, async () => stagePort).run((check) =>
+    checks.push({ type: "check.result", stage: "unit", ...check }),
+  );
+  return { checks, stopped };
 }
 
 function testCheck(
+  kind: CheckKind,
   id: string,
   label: string,
   verdict: "passed" | "failed" | "error" | "refused",
@@ -113,7 +214,7 @@ function testCheck(
   return {
     type: "check.result",
     stage: "unit",
-    check: { kind: "transform-test", id, label },
+    check: { kind, id, label },
     verdict,
     warnings: [],
     ms: 0,
@@ -122,474 +223,663 @@ function testCheck(
 }
 
 describe("unitStage", () => {
-  it("runs each test of each checked transform in id order, passing the result through", async () => {
-    const ran: number[] = [];
-    const bodies = await reports(
-      [DAILY],
+  it("runs each entity's tests, listed by its id on the instance, labelled with its name", async () => {
+    const listTests = vi.fn(async (type: DataTestType) => TESTS[type]);
+    const result = await runStage(port({ listTests }));
+
+    expect(listTests.mock.calls).toEqual([
+      ["transform", 7],
+      ["card", 12],
+    ]);
+    expect(result).toEqual({
+      checks: [
+        testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
+        testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
+        testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
+  });
+
+  it("refuses an entity the instance does not hold, and one whose entity id is invalid", async () => {
+    const lookups = new Map([
+      ["transform:AbCdEfGhIjKlMnOpQrStU", { kind: "not-found" } as const],
+      ["card:VwXyZaBcDeFgHiJkLmNoP", { kind: "invalid-entity-id" } as const],
+    ]);
+    const result = await runStage(port({ lookUpEntities: async () => lookups }));
+
+    expect(result.checks).toEqual([
+      testCheck("transform-test", ORDERS_TRANSFORM.entity_id, "orders", "refused", {
+        error_code: "ci.entity-not-on-instance",
+        message:
+          "the entity is in the branch but not on the Metabase instance; load the branch into it first",
+      }),
+      testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", {
+        error_code: "ci.invalid-entity-id",
+        message: "the entity's entity_id in the branch is not a valid entity id",
+      }),
+    ]);
+  });
+
+  it("refuses an entity the branch tests when the instance lists no test for it", async () => {
+    const result = await runStage(
+      port({ listTests: async () => [] }),
+      changed([REVENUE_CARD], [`card:${REVENUE_CARD.entity_id}`]),
+    );
+
+    expect(result.checks).toEqual([
+      testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", {
+        error_code: "ci.no-tests-on-instance",
+        message:
+          "the branch has a test for this entity, but the Metabase instance lists none, so no test ran; load the branch into it first",
+      }),
+    ]);
+  });
+
+  it("reports nothing for an entity with no tests that the branch does not test", async () => {
+    const result = await runStage(port({ listTests: async () => [] }));
+
+    expect(result).toEqual({ checks: [], stopped: null });
+  });
+
+  it("refuses an entity the CI identity cannot read, since Metabase would hide its tests", async () => {
+    const result = await runStage(
       port({
-        runTest: async (testId) => {
-          ran.push(testId);
-          return testId === 9 ? FAILED_RUN : PASSED_RUN;
+        readEntity: async () => {
+          throw FORBIDDEN;
+        },
+      }),
+      changed([REVENUE_CARD]),
+    );
+
+    expect(result.checks).toEqual([
+      testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", {
+        error_code: "ci.entity-unreadable",
+        message:
+          "the CI identity cannot read this entity, so Metabase hides its tests; give it read access to the entity (for a transform, query access to every table it reads)",
+      }),
+    ]);
+  });
+
+  it.each([
+    [
+      "the instance does not hold",
+      {
+        lookUpEntities: async () =>
+          new Map([[`card:${REVENUE_CARD.entity_id}`, { kind: "not-found" } as const]]),
+      },
+      {
+        error_code: "ci.entity-not-on-instance",
+        message:
+          "the entity is in the branch but not on the Metabase instance; load the branch into it first",
+      },
+    ],
+    [
+      "the CI identity cannot read",
+      {
+        readEntity: async () => {
+          throw FORBIDDEN;
+        },
+      },
+      {
+        error_code: "ci.entity-unreadable",
+        message:
+          "the CI identity cannot read this entity, so Metabase hides its tests; give it read access to the entity (for a transform, query access to every table it reads)",
+      },
+    ],
+  ])(
+    "reports nothing for an untested card %s on a server not licensed for card tests",
+    async (_case, overrides: Partial<UnitStagePort>, testedRefusal) => {
+      const unlicensed = port({
+        ...overrides,
+        listTests: async (type) => {
+          if (type === "card") {
+            throw UNLICENSED_FOR_CARD_TESTS;
+          }
+          return TESTS[type];
+        },
+      });
+
+      expect(
+        await runStage(unlicensed, changed([REVENUE_CARD], [`card:${REVENUE_CARD.entity_id}`])),
+      ).toEqual({
+        checks: [
+          testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", testedRefusal),
+        ],
+        stopped: null,
+      });
+      expect(await runStage(unlicensed, changed([REVENUE_CARD]))).toEqual({
+        checks: [],
+        stopped: null,
+      });
+    },
+  );
+
+  describe("on a server not licensed for card tests, after a missing card", () => {
+    const OTHER_CARD: CheckedEntity = {
+      type: "card",
+      entity_id: "QrStUvWxYzAbCdEfGhIjK",
+      name: "margin",
+    };
+    const lookups = new Map([
+      [`card:${REVENUE_CARD.entity_id}`, { kind: "not-found" } as const],
+      [`card:${OTHER_CARD.entity_id}`, { kind: "found", id: 13 } as const],
+    ]);
+
+    function failingRead(error: unknown): UnitStagePort {
+      return port({
+        lookUpEntities: async () => lookups,
+        readEntity: async () => {
+          throw error;
+        },
+        listTests: async () => {
+          throw UNLICENSED_FOR_CARD_TESTS;
+        },
+      });
+    }
+
+    it("still stops on a rejected credential reading an untested card", async () => {
+      expect(
+        await runStage(failingRead(UNAUTHORIZED), changed([REVENUE_CARD, OTHER_CARD])),
+      ).toEqual({
+        checks: [],
+        stopped: { code: "ci.unauthorized", message: UNAUTHORIZED.message },
+      });
+    });
+
+    it("still ends on an interrupt reading an untested card", async () => {
+      const interrupt = new AbortError();
+
+      await expect(
+        runStage(failingRead(interrupt), changed([REVENUE_CARD, OTHER_CARD])),
+      ).rejects.toBe(interrupt);
+    });
+  });
+
+  it("refuses an archived entity the branch tests without listing its tests, since Metabase runs none", async () => {
+    const listTests = vi.fn(async (type: DataTestType) => TESTS[type]);
+    const result = await runStage(
+      port({ readEntity: async () => ({ archived: true }), listTests }),
+      changed([REVENUE_CARD], [`card:${REVENUE_CARD.entity_id}`]),
+    );
+
+    expect(listTests).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      checks: [
+        testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", {
+          error_code: "ci.entity-archived",
+          message:
+            "the branch has a test for this entity, but the entity is archived on the Metabase instance, and Metabase runs no test of an archived entity; unarchive it, or delete its tests",
+        }),
+      ],
+      stopped: null,
+    });
+  });
+
+  it("reports nothing for an archived entity the branch does not test", async () => {
+    const result = await runStage(
+      port({ readEntity: async () => ({ archived: true }) }),
+      changed([REVENUE_CARD]),
+    );
+
+    expect(result).toEqual({ checks: [], stopped: null });
+  });
+
+  it.each([
+    ["the server is too old for", TOO_OLD_FOR_CARD_TESTS],
+    ["the server has no route for yet", ROUTE_MISSING],
+    ["the server's build has no route for, though its version should", UNROUTED_CARD_TESTS],
+    ["the server's license does not grant", UNLICENSED_FOR_CARD_TESTS],
+  ])("reports nothing for an entity whose type %s", async (_case, error) => {
+    const result = await runStage(
+      port({
+        listTests: async (type) => {
+          if (type === "card") {
+            throw error;
+          }
+          return TESTS[type];
         },
       }),
     );
 
-    expect(ran).toEqual([4, 9]);
-    expect(bodies).toEqual([
-      testCheck("4", "Daily: first", "passed", PASSED_RUN),
-      testCheck("9", "Daily: second", "failed", FAILED_RUN),
-    ]);
+    expect(result).toEqual({
+      checks: [
+        testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
+        testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
   });
 
-  it("refuses a checked transform the instance does not have", async () => {
-    const bodies = await reports(
-      [DAILY],
-      port({ lookUpTransforms: async () => new Map([[DAILY.entity_id, { kind: "not-found" }]]) }),
-    );
+  it.each([
+    ["is too old for", TOO_OLD_FOR_CARD_TESTS],
+    ["is not licensed for", UNLICENSED_FOR_CARD_TESTS],
+  ])(
+    "refuses an entity the branch tests whose type the server %s, and runs the others",
+    async (_case, error) => {
+      const result = await runStage(
+        port({
+          listTests: async (type) => {
+            if (type === "card") {
+              throw error;
+            }
+            return TESTS[type];
+          },
+        }),
+        changed([ORDERS_TRANSFORM, REVENUE_CARD], [`card:${REVENUE_CARD.entity_id}`]),
+      );
 
-    expect(bodies).toEqual([
-      testCheck(DAILY.entity_id, "Daily", "refused", {
-        error_code: "ci.transform-not-on-instance",
-        message:
-          "the transform is in the branch but not on the Metabase instance; load the branch into it first",
-      }),
-    ]);
-  });
+      expect(result).toEqual({
+        checks: [
+          testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
+          testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
+          testCheck("card-test", REVENUE_CARD.entity_id, "revenue", "refused", {
+            error_code: "ci.test-type-unsupported",
+            message:
+              "the branch has a test for this entity, but the Metabase instance cannot run tests of its type, so no test ran",
+          }),
+        ],
+        stopped: null,
+      });
+    },
+  );
 
-  it("refuses a checked transform whose entity_id is malformed, saying so rather than blaming the instance", async () => {
-    const bodies = await reports(
-      [DAILY],
+  it.each([
+    ["is not licensed for transform tests", ORDERS_TRANSFORM, UNLICENSED_FOR_TRANSFORM_TESTS],
+    ["has no data tests", ORDERS_TRANSFORM, TOO_OLD_FOR_DATA_TESTS],
+  ])("stops when the server %s", async (_case, entity, error) => {
+    const result = await runStage(
       port({
-        lookUpTransforms: async () => new Map([[DAILY.entity_id, { kind: "invalid-entity-id" }]]),
+        listTests: async () => {
+          throw error;
+        },
+      }),
+      changed([entity]),
+    );
+
+    expect(result).toEqual({
+      checks: [],
+      stopped: { code: "ci.unsupported-server", message: error.message },
+    });
+  });
+
+  it("errors a transform whose test list has no route, rather than passing it", async () => {
+    const result = await runStage(
+      port({
+        listTests: async (type) => {
+          if (type === "transform") {
+            throw ROUTE_MISSING;
+          }
+          return TESTS[type];
+        },
+      }),
+      changed([ORDERS_TRANSFORM]),
+    );
+
+    expect(result).toEqual({
+      checks: [
+        testCheck("transform-test", ORDERS_TRANSFORM.entity_id, "orders", "error", {
+          error_code: "ci.http-error",
+          status: 404,
+          message: ROUTE_MISSING.message,
+        }),
+      ],
+      stopped: null,
+    });
+  });
+
+  it("errors an entity the server's build has no route to read, and checks the next entity", async () => {
+    const result = await runStage(
+      port({
+        readEntity: async (type) => {
+          if (type === "transform") {
+            throw UNROUTED_TRANSFORM_READ;
+          }
+          return { archived: false };
+        },
       }),
     );
 
-    expect(bodies).toEqual([
-      testCheck(DAILY.entity_id, "Daily", "refused", {
-        error_code: "ci.invalid-entity-id",
-        message: "the transform's entity_id in the branch is not a valid entity id",
+    expect(result).toEqual({
+      checks: [
+        testCheck("transform-test", ORDERS_TRANSFORM.entity_id, "orders", "error", {
+          error_code: "ci.http-error",
+          status: 404,
+          message: "no transform route",
+        }),
+        testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
+  });
+
+  it("errors a transform whose test list the server's build has no route for, and checks the next entity", async () => {
+    const result = await runStage(
+      port({
+        listTests: async (type) => {
+          if (type === "transform") {
+            throw UNROUTED_TRANSFORM_TESTS;
+          }
+          return TESTS[type];
+        },
       }),
-    ]);
-  });
-
-  it("reports nothing for a transform that neither the branch nor the instance tests", async () => {
-    const untested = new Set([DAILY.entity_id]);
-
-    expect(await reportsGiven([DAILY], untested, port({ listTests: async () => [] }))).toEqual([]);
-  });
-
-  it("refuses a transform whose test the branch holds and the instance does not list", async () => {
-    expect(await reports([DAILY], port({ listTests: async () => [] }))).toEqual([
-      testCheck(DAILY.entity_id, "Daily", "refused", {
-        error_code: "ci.no-tests-on-instance",
-        message:
-          "the branch has a test for this transform, but the Metabase instance lists none, so no test ran; load the branch into it first",
-      }),
-    ]);
-  });
-
-  it("does not connect when built, only when it runs", async () => {
-    let connections = 0;
-    const stage = unitStage([], new Set(), async () => {
-      connections += 1;
-      return port({});
-    });
-
-    expect(connections).toBe(0);
-    await stage.run(() => undefined);
-    expect(connections).toBe(1);
-  });
-
-  it("ends without a test run, saying why, when no Metabase credential is configured", async () => {
-    const stage = unitStage([DAILY], new Set(), async () => {
-      throw new NotAuthenticatedError('Not authenticated for profile "default".');
-    });
-
-    expect(await stage.run(() => undefined)).toEqual({
-      code: "ci.no-credential",
-      message:
-        'no Metabase credential, so the transform tests did not run: Not authenticated for profile "default".',
-    });
-  });
-
-  it("rethrows any other config error from connecting", async () => {
-    const stage = unitStage([DAILY], new Set(), async () => {
-      throw new ConfigError("a profile bound to another URL");
-    });
-
-    await expect(stage.run(() => undefined)).rejects.toThrow(
-      new ConfigError("a profile bound to another URL"),
     );
+
+    expect(result).toEqual({
+      checks: [
+        testCheck("transform-test", ORDERS_TRANSFORM.entity_id, "orders", "error", {
+          error_code: "ci.http-error",
+          status: 404,
+          message: "no transform-test route",
+        }),
+        testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
+  });
+
+  it("stops when the entity-id lookup gets a rejected credential", async () => {
+    const result = await runStage(
+      port({
+        lookUpEntities: async () => {
+          throw UNAUTHORIZED;
+        },
+      }),
+    );
+
+    expect(result).toEqual({
+      checks: [],
+      stopped: { code: "ci.unauthorized", message: UNAUTHORIZED.message },
+    });
+  });
+
+  it("fails a test with a failed expectation", async () => {
+    const stagePort = port({ runTest: async () => FAILED_RUN });
+
+    expect((await runStage(stagePort, changed([REVENUE_CARD]))).checks).toEqual([
+      testCheck("card-test", "34", "revenue: revenue ignores refunds", "failed", FAILED_RUN),
+    ]);
   });
 
   it("reports a test Metabase refuses to run, and keeps running the others", async () => {
-    const refused = refusal("transform-test.unused-inputs", "Declared for a table it never reads.");
-    const bodies = await reports(
-      [DAILY],
-      port({
-        runTest: async (testId) => {
-          if (testId === 4) {
-            throw refused;
-          }
-          return PASSED_RUN;
-        },
-      }),
-    );
+    const stagePort = port({
+      runTest: async (type) => {
+        if (type === "card") {
+          throw REFUSED;
+        }
+        return PASSED_RUN;
+      },
+    });
 
-    expect(bodies).toEqual([
-      testCheck("4", "Daily: first", "refused", {
-        error_code: "transform-test.unused-inputs",
-        message: "Declared for a table it never reads.",
+    expect((await runStage(stagePort, changed([REVENUE_CARD, ORDERS_TRANSFORM]))).checks).toEqual([
+      testCheck("card-test", "34", "revenue: revenue ignores refunds", "refused", {
+        error_code: "card-test.missing-inputs",
+        message: "no input for orders",
         tables: null,
+        table_columns: null,
+        columns: null,
+        placeholders: null,
       }),
-      testCheck("9", "Daily: second", "passed", PASSED_RUN),
-    ]);
-  });
-
-  it("fails a test whose transform will not run, since the change broke it", async () => {
-    const broken = refusal(
-      "transform-test.transform-failed",
-      "The transform under test failed to run.",
-    );
-    const bodies = await reports(
-      [DAILY],
-      port({
-        listTests: async () => [transformTest(4, "first")],
-        runTest: async () => Promise.reject(broken),
-      }),
-    );
-
-    expect(bodies).toEqual([
-      testCheck("4", "Daily: first", "failed", {
-        error_code: "transform-test.transform-failed",
-        message: "The transform under test failed to run.",
-        tables: null,
-      }),
-    ]);
-  });
-
-  it("rethrows an error outside the client's failures, since it is a bug", async () => {
-    const bug = new Error("undefined is not a function");
-
-    await expect(reports([DAILY], port({ runTest: async () => Promise.reject(bug) }))).rejects.toBe(
-      bug,
-    );
-  });
-
-  it("refuses a transform the CI identity cannot read, rather than passing it as untested", async () => {
-    const listed: number[] = [];
-    const bodies = await reports(
-      [DAILY],
-      port({
-        readTransform: async () =>
-          Promise.reject(httpError(403, "Forbidden", "You don't have permissions to do that.")),
-        listTests: async (transformId) => {
-          listed.push(transformId);
-          return [];
-        },
-      }),
-    );
-
-    expect(listed).toEqual([]);
-    expect(bodies).toEqual([
-      testCheck(DAILY.entity_id, "Daily", "refused", {
-        error_code: "ci.transform-unreadable",
-        message:
-          "the CI identity cannot read this transform, so Metabase hides its tests: reading it needs query permission on every table it reads",
-      }),
+      testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
+      testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
     ]);
   });
 
   it("reports a run that failed with a 500 as an error check, and runs the next test", async () => {
-    const bodies = await reports(
-      [DAILY],
-      port({
-        runTest: async (testId) => (testId === 4 ? Promise.reject(SERVER_ERROR) : PASSED_RUN),
-      }),
-    );
+    const stagePort = port({
+      runTest: async (_type, testId) => {
+        if (testId === 4) {
+          throw SERVER_ERROR;
+        }
+        return PASSED_RUN;
+      },
+    });
 
-    expect(bodies).toEqual([
-      testCheck("4", "Daily: first", "error", {
+    expect((await runStage(stagePort)).checks).toEqual([
+      testCheck("transform-test", "4", "orders: first", "error", {
         error_code: "ci.http-error",
         status: 500,
         message: SERVER_ERROR.message,
       }),
-      testCheck("9", "Daily: second", "passed", PASSED_RUN),
+      testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
+      testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
+    ]);
+  });
+
+  it("reports a run the server's build has no route for as an error check, and runs the next test", async () => {
+    const stagePort = port({
+      runTest: async (type) => {
+        if (type === "card") {
+          throw UNROUTED_CARD_TESTS;
+        }
+        return PASSED_RUN;
+      },
+    });
+
+    expect(await runStage(stagePort, changed([REVENUE_CARD, ORDERS_TRANSFORM]))).toEqual({
+      checks: [
+        testCheck("card-test", "34", "revenue: revenue ignores refunds", "error", {
+          error_code: "ci.http-error",
+          status: 404,
+          message: "no card-test route",
+        }),
+        testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN),
+        testCheck("transform-test", "9", "orders: second", "passed", PASSED_RUN),
+      ],
+      stopped: null,
+    });
+  });
+
+  it("reports an entity whose test list failed with a 500 as an error check, and checks the next one", async () => {
+    const stagePort = port({
+      listTests: async (type) => {
+        if (type === "transform") {
+          throw SERVER_ERROR;
+        }
+        return TESTS[type];
+      },
+    });
+
+    expect((await runStage(stagePort)).checks).toEqual([
+      testCheck("transform-test", ORDERS_TRANSFORM.entity_id, "orders", "error", {
+        error_code: "ci.http-error",
+        status: 500,
+        message: SERVER_ERROR.message,
+      }),
+      testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
     ]);
   });
 
   it("stops at a rejected credential, keeping the checks already reported", async () => {
-    const ran: number[] = [];
-    const stage = unitStage([DAILY], new Set(), async () =>
-      port({
-        runTest: async (testId) => {
-          ran.push(testId);
-          return testId === 9 ? Promise.reject(UNAUTHORIZED) : PASSED_RUN;
-        },
-        listTests: async () => [
-          transformTest(4, "first"),
-          transformTest(9, "second"),
-          transformTest(12, "third"),
-        ],
-      }),
-    );
-    const bodies: CiEventBody[] = [];
+    const stagePort = port({
+      runTest: async (_type, testId) => {
+        if (testId === 9) {
+          throw UNAUTHORIZED;
+        }
+        return PASSED_RUN;
+      },
+    });
 
-    const outcome = await runStages([stage], (body) => bodies.push(body));
+    expect(await runStage(stagePort)).toEqual({
+      checks: [testCheck("transform-test", "4", "orders: first", "passed", PASSED_RUN)],
+      stopped: { code: "ci.unauthorized", message: UNAUTHORIZED.message },
+    });
+  });
 
-    expect(ran).toEqual([4, 9]);
-    expect(outcome).toEqual({ state: "errored", checks: 1, warnings: 0 });
-    expect(bodies).toEqual([
-      { type: "stage.start", stage: "unit" },
-      testCheck("4", "Daily: first", "passed", PASSED_RUN),
+  it("rethrows an error outside the client's failures, since it is a bug", async () => {
+    const bug = new TypeError("undefined is not a function");
+    const stagePort = port({
+      runTest: async () => {
+        throw bug;
+      },
+    });
+
+    await expect(runStage(stagePort)).rejects.toBe(bug);
+  });
+
+  it("measures each test's duration on the port's clock", async () => {
+    let clock = 0;
+    const stagePort = port({
+      runTest: async () => {
+        clock += 250;
+        return PASSED_RUN;
+      },
+      nowMs: () => clock,
+    });
+
+    expect((await runStage(stagePort, changed([REVENUE_CARD]))).checks).toEqual([
       {
-        type: "stage.end",
-        stage: "unit",
-        status: "errored",
-        stopped: { code: "ci.unauthorized", message: UNAUTHORIZED.message },
-        skipped: null,
+        ...testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
+        ms: 250,
       },
     ]);
   });
 
-  it("stops before any check when the entity-id lookup fails", async () => {
-    const stopped = await unitStage([DAILY], new Set(), async () =>
-      port({ lookUpTransforms: async () => Promise.reject(SERVER_ERROR) }),
-    ).run(() => {
-      throw new Error("no check expected");
+  it("does not connect when built, only when it runs", async () => {
+    const connect = vi.fn(async () => port({}));
+    const stage = unitStage(BOTH, connect);
+
+    expect(connect).not.toHaveBeenCalled();
+    await stage.run(() => {});
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends without a test run, saying why, when no Metabase credential is configured", async () => {
+    const missing = new NotAuthenticatedError("no credential for https://mb.example.com");
+    const stopped = await unitStage(BOTH, async () => {
+      throw missing;
+    }).run(() => {});
+
+    expect(stopped).toEqual({
+      code: "ci.no-credential",
+      message: `no Metabase credential, so the tests did not run: ${missing.message}`,
     });
-
-    expect(stopped).toEqual({ code: "ci.http-error", message: SERVER_ERROR.message });
   });
 
-  it("looks every checked transform up in one request", async () => {
-    const asked: string[][] = [];
-    const other: CheckedTransform = { entity_id: "BBBBBBBBBBBBBBBBBBBBB", name: "Other" };
+  it("rethrows any other config error from connecting", async () => {
+    const config = new ConfigError("profile is bound to another URL");
 
-    await reports(
-      [DAILY, other],
-      port({
-        lookUpTransforms: async (entityIds) => {
-          asked.push([...entityIds]);
-          return new Map(entityIds.map((entityId) => [entityId, { kind: "not-found" }]));
-        },
-      }),
-    );
-
-    expect(asked).toEqual([[DAILY.entity_id, other.entity_id]]);
-  });
-
-  it("checks transforms in checked order, and each transform's tests in id order", async () => {
-    const early: CheckedTransform = { entity_id: "AAAAAAAAAAAAAAAAAAAAA", name: "Early" };
-    const late: CheckedTransform = { entity_id: "BBBBBBBBBBBBBBBBBBBBB", name: "Late" };
-    const bodies = await reports(
-      [late, early],
-      port({
-        lookUpTransforms: async () =>
-          new Map([
-            [early.entity_id, { kind: "found", id: 1 }],
-            [late.entity_id, { kind: "found", id: 2 }],
-          ]),
-        listTests: async (transformId) =>
-          transformId === 1
-            ? [transformTest(6, "b"), transformTest(5, "a")]
-            : [transformTest(8, "d"), transformTest(7, "c")],
-      }),
-    );
-
-    expect(bodies).toEqual([
-      testCheck("7", "Late: c", "passed", PASSED_RUN),
-      testCheck("8", "Late: d", "passed", PASSED_RUN),
-      testCheck("5", "Early: a", "passed", PASSED_RUN),
-      testCheck("6", "Early: b", "passed", PASSED_RUN),
-    ]);
-  });
-
-  it("measures each test's duration on the port's clock", async () => {
-    let now = 100;
-    const bodies = await reports(
-      [DAILY],
-      port({
-        listTests: async () => [transformTest(4, "first")],
-        nowMs: () => now,
-        runTest: async () => {
-          now += 250;
-          return PASSED_RUN;
-        },
-      }),
-    );
-
-    expect(bodies).toEqual([{ ...testCheck("4", "Daily: first", "passed", PASSED_RUN), ms: 250 }]);
+    await expect(
+      unitStage(BOTH, async () => {
+        throw config;
+      }).run(() => {}),
+    ).rejects.toBe(config);
   });
 });
 
 const CREDENTIALS: ClientCredentials = {
   url: "https://mb.example.com",
-  credential: { kind: "apiKey", apiKey: "mb_ci_test_key" },
+  credential: { kind: "apiKey", apiKey: "mb_wire_test_key" },
 };
 
-afterEach(() => {
-  vi.restoreAllMocks();
+const SERVER_66 = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: {},
 });
 
+function clientOver(responses: Response[]) {
+  const capture = captureFetch(responses);
+  const client = createClient(CREDENTIALS, {
+    userAgent: TEST_USER_AGENT,
+    fetchImpl: capture.fetch,
+  });
+  return { client, capture };
+}
+
 describe("clientPort", () => {
-  it("looks every transform up by entity_id, and answers for each one it asked about", async () => {
-    const capture = captureFetch([
-      jsonResponse({
-        entity_ids: {
-          "7JwIkkAG-06-nsl4jzsaq": { status: "ok", type: "transform", id: 3 },
-          bad: { status: "invalid-format", type: "transform", reason: "wrong length" },
-          XXXXXXXXXXXXXXXXXXXXX: { status: "not-found", type: "transform" },
-        },
-      }),
+  it("looks up each type in its own request, so types that share an entity id keep their own answers", async () => {
+    const sharedId = REVENUE_CARD.entity_id;
+    const { client } = clientOver([
+      jsonResponse({ entity_ids: { [sharedId]: { status: "ok", type: "card", id: 12 } } }),
+      jsonResponse({ entity_ids: { [sharedId]: { status: "not-found", type: "action" } } }),
     ]);
-    const client = createClient(CREDENTIALS, {
-      userAgent: TEST_USER_AGENT,
-      fetchImpl: capture.fetch,
-    });
+    const translate = vi.spyOn(client.eidTranslation, "translate");
 
-    const lookups = await clientPort(client).lookUpTransforms([
-      "7JwIkkAG-06-nsl4jzsaq",
-      "bad",
-      "XXXXXXXXXXXXXXXXXXXXX",
+    const lookups = await clientPort(client).lookUpEntities([
+      REVENUE_CARD,
+      { type: "action", entity_id: sharedId, name: "rename" },
     ]);
 
-    expect([...lookups]).toEqual([
-      ["7JwIkkAG-06-nsl4jzsaq", { kind: "found", id: 3 }],
-      ["bad", { kind: "invalid-entity-id" }],
-      ["XXXXXXXXXXXXXXXXXXXXX", { kind: "not-found" }],
+    expect(translate.mock.calls).toEqual([
+      [{ entity_ids: { card: [sharedId] } }, { signal: interruptSignal }],
+      [{ entity_ids: { action: [sharedId] } }, { signal: interruptSignal }],
     ]);
-    expect(capture.calls.map((call) => [call.method, call.url, call.body])).toEqual([
-      [
-        "POST",
-        "https://mb.example.com/api/eid-translation/translate",
-        '{"entity_ids":{"transform":["7JwIkkAG-06-nsl4jzsaq","bad","XXXXXXXXXXXXXXXXXXXXX"]}}',
-      ],
-    ]);
-  });
-
-  it("reads a transform by its numeric id", async () => {
-    const capture = captureFetch([
-      jsonResponse({ version: { tag: "v1.64.0" }, "token-features": { transforms: true } }),
-      jsonResponse({
-        id: 3,
-        name: "Daily",
-        description: null,
-        source: {
-          type: "query",
-          query: { database: 1, type: "native", native: { query: "select 1" } },
-        },
-        target: { type: "table", database: 1, schema: "public", name: "daily" },
-        source_type: "native",
-        entity_id: DAILY.entity_id,
-        created_at: "2026-10-30T12:00:00Z",
-        updated_at: "2026-10-30T12:00:00Z",
-        creator_id: 1,
-        collection_id: null,
-        target_table_id: null,
-      }),
-    ]);
-    const client = createClient(CREDENTIALS, {
-      userAgent: TEST_USER_AGENT,
-      fetchImpl: capture.fetch,
-    });
-
-    await clientPort(client).readTransform(3);
-
-    expect(capture.calls.map((call) => [call.method, call.url])).toEqual([
-      ["GET", "https://mb.example.com/api/session/properties"],
-      ["GET", "https://mb.example.com/api/transform/3"],
-    ]);
-  });
-
-  it("lists a transform's tests by its numeric id", async () => {
-    const capture = captureFetch([jsonResponse([transformTest(4, "first")])]);
-    const client = createClient(CREDENTIALS, {
-      userAgent: TEST_USER_AGENT,
-      fetchImpl: capture.fetch,
-    });
-
-    expect(await clientPort(client).listTests(3)).toEqual([transformTest(4, "first")]);
-    expect(capture.calls.map((call) => [call.method, call.url])).toEqual([
-      ["GET", "https://mb.example.com/api/ee/transform-test?transform-id=3"],
-    ]);
-  });
-
-  it("throws an InternalError on an eid answer outside the server's contract", async () => {
-    const capture = captureFetch([
-      jsonResponse({
-        entity_ids: { "7JwIkkAG-06-nsl4jzsaq": { status: "ok", type: "transform" } },
-      }),
-    ]);
-    const client = createClient(CREDENTIALS, {
-      userAgent: TEST_USER_AGENT,
-      fetchImpl: capture.fetch,
-    });
-    const lookUp = clientPort(client).lookUpTransforms(["7JwIkkAG-06-nsl4jzsaq"]);
-
-    await expect(lookUp).rejects.toThrow(InternalError);
-    await expect(lookUp).rejects.toThrow(
-      'eid translation answered 7JwIkkAG-06-nsl4jzsaq with {"status":"ok","type":"transform"}',
+    expect(lookups).toEqual(
+      new Map([
+        [`card:${sharedId}`, { kind: "found", id: 12 }],
+        [`action:${sharedId}`, { kind: "not-found" }],
+      ]),
     );
   });
 
-  it("runs each test with the 120 s per-test timeout and the interrupt signal", async () => {
-    const client = createClient(CREDENTIALS, {
-      userAgent: TEST_USER_AGENT,
-      fetchImpl: captureFetch([jsonResponse(PASSED_RUN)]).fetch,
-    });
-    const run = vi.spyOn(client.transformTest, "run");
+  it("reads whether a card is archived from the card itself", async () => {
+    const { client, capture } = clientOver([
+      jsonResponse({
+        id: 12,
+        name: "revenue",
+        type: "question",
+        display: "table",
+        description: null,
+        archived: true,
+        query_type: "native",
+        database_id: 1,
+        table_id: null,
+        collection_id: null,
+        entity_id: REVENUE_CARD.entity_id,
+        creator_id: 1,
+        dataset_query: {},
+        visualization_settings: {},
+        collection_position: null,
+        parameters: [],
+        result_metadata: null,
+      }),
+    ]);
 
-    await clientPort(client).runTest(4);
-
-    expect(run.mock.calls).toEqual([[4, { timeoutMs: 120_000, signal: interruptSignal }]]);
+    expect(await clientPort(client).readEntity("card", 12)).toEqual({ archived: true });
+    expect(capture.calls.map((call) => call.url)).toEqual(["https://mb.example.com/api/card/12"]);
   });
 
-  it("arms the request timer with 120000 ms, not the transport's 30000 ms default", async () => {
-    const client = createClient(CREDENTIALS, {
-      userAgent: TEST_USER_AGENT,
-      fetchImpl: captureFetch([jsonResponse(PASSED_RUN)]).fetch,
-    });
-    const timeout = vi.spyOn(AbortSignal, "timeout");
+  it("reads an action the server answers 404 for as archived", async () => {
+    const { client, capture } = clientOver([
+      probeResponse(SERVER_66),
+      jsonResponse("Not found.", 404),
+    ]);
 
-    await clientPort(client).runTest(4);
-
-    expect(timeout.mock.calls).toEqual([[120_000]]);
-  });
-
-  it("hands the interrupt signal to the lookup and the test list", async () => {
-    const client = createClient(CREDENTIALS, {
-      userAgent: TEST_USER_AGENT,
-      fetchImpl: captureFetch([
-        jsonResponse({
-          entity_ids: { [DAILY.entity_id]: { status: "ok", type: "transform", id: 3 } },
-        }),
-        jsonResponse([]),
-      ]).fetch,
-    });
-    const translate = vi.spyOn(client.eidTranslation, "translate");
-    const list = vi.spyOn(client.transformTest, "list");
-    const stagePort = clientPort(client);
-
-    await stagePort.lookUpTransforms([DAILY.entity_id]);
-    await stagePort.listTests(3);
-
-    expect([translate.mock.calls[0]?.[1], list.mock.calls[0]?.[1]]).toEqual([
-      { signal: interruptSignal },
-      { signal: interruptSignal },
+    expect(await clientPort(client).readEntity("action", 12)).toEqual({ archived: true });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      "https://mb.example.com/api/session/properties",
+      "https://mb.example.com/api/action/12",
     ]);
   });
 
-  it("runs a test by its id", async () => {
-    const capture = captureFetch([jsonResponse(PASSED_RUN)]);
-    const client = createClient(CREDENTIALS, {
-      userAgent: TEST_USER_AGENT,
-      fetchImpl: capture.fetch,
-    });
+  it("does not read an action as archived when the server's version answers 404", async () => {
+    const { client } = clientOver([jsonResponse("Not found.", 404)]);
 
-    expect(await clientPort(client).runTest(4)).toEqual(PASSED_RUN);
-    expect(capture.calls.map((call) => [call.method, call.url])).toEqual([
-      ["POST", "https://mb.example.com/api/ee/transform-test/4/run"],
-    ]);
+    await expect(clientPort(client).readEntity("action", 12)).rejects.toSatisfy(
+      (error) => error instanceof HttpError && error.status === 404,
+    );
+  });
+
+  it.each([
+    ["the caller may not read", jsonResponse("You don't have permissions to do that.", 403), 403],
+    ["of a server without the route", routeMissingResponse(), 404],
+  ])("does not read an action %s as archived", async (_, answer, status) => {
+    const { client } = clientOver([probeResponse(SERVER_66), answer]);
+
+    await expect(clientPort(client).readEntity("action", 12)).rejects.toSatisfy(
+      (error) => error instanceof HttpError && error.status === status,
+    );
+  });
+
+  it("runs a test with the 120 s per-test timeout and the interrupt signal", async () => {
+    const { client } = clientOver([jsonResponse(PASSED_RUN)]);
+    const run = vi.spyOn(client.dataTest, "run");
+
+    await clientPort(client).runTest("card", 34);
+
+    expect(run.mock.calls).toEqual([["card", 34, { timeoutMs: 120_000, signal: interruptSignal }]]);
   });
 });

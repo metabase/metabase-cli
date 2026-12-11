@@ -20,6 +20,10 @@ export const syncTaskIdleView: ResourceView<SyncTaskIdle> = {
 
 // A sync of a large instance runs for minutes and reports the same status for most of them, so the
 // wait backs off rather than spending a request per interval on an answer that will not have moved.
+// What the help of each command that waits for its task says of its exit.
+export const WAITS_FOR_TASK =
+  "The command waits for its task and exits as `mb git-sync wait` does; --no-wait returns once the task starts.";
+
 export function taskPollOptions(schedule: WaitSchedule): PollOptions {
   return { ...schedule, backoff: "exponential" };
 }

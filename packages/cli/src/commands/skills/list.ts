@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import type { ResourceView } from "../../output/view";
 
-import { readCachedServerProfile } from "../../core/auth/cached-server";
 import { resolveProfileName } from "../../core/config";
+import { readSkillServer, skillProfile } from "../../core/skill-server";
 import { loadVisibleSkills, selectForProfile } from "../../core/skills";
 import { renderListWithExtras } from "../../output/render";
 import {
@@ -39,17 +39,18 @@ const skillSummaryView: ResourceView<SkillSummaryJson> = {
 export default defineMetabaseCommand({
   meta: {
     name: "list",
-    description:
-      "List CLI-bundled skills — always consult the matching skill before acting on a task; they are the source of truth for every workflow. Skills the profile's server cannot use are left out; --unfiltered lists them too.",
+    description: "List CLI-bundled skills",
   },
-  requires: null,
+  details:
+    "Always consult the matching skill before acting on a task: the skills are the source of truth for every workflow. Skills the server can't use are left out. The server is the one the command would connect to, the one MB_URL names or else the profile's: as the profile last recorded it, else probed without a credential; when it cannot be read, nothing is left out and a notice on stderr says why. `--unfiltered` lists every skill.",
+  requires: [],
   args: { ...outputFlags, ...listFlags, ...profileFlag, ...unfilteredFlag },
   outputSchema: SkillListEnvelope,
   examples: ["mb skills list", "mb skills list --json", "mb skills list --unfiltered"],
   async run({ args, ctx }) {
     const profileName = resolveProfileName(args.profile);
-    const cached = args.unfiltered === true ? null : await readCachedServerProfile(profileName);
-    const profile = cached !== null && cached.kind === "found" ? cached.profile : null;
+    const server = args.unfiltered === true ? null : await readSkillServer(profileName);
+    const profile = skillProfile(server);
     const selection = selectForProfile(loadVisibleSkills(), profile);
     const items: SkillSummaryJson[] = selection.skills.map((s) => ({
       name: s.name,
@@ -61,10 +62,7 @@ export default defineMetabaseCommand({
     } else {
       renderSkillList(envelope.data, ctx.maxBytes);
     }
-    if (ctx.format === "json") {
-      return;
-    }
-    for (const notice of skillFilterNotices(selection.unavailable, { profileName, cached })) {
+    for (const notice of skillFilterNotices(selection.unavailable, { profileName, server })) {
       warn(notice);
     }
   },
