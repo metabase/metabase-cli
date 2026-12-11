@@ -35,7 +35,14 @@ import {
   withoutSecrets,
 } from "./handoff";
 import { jvmEnvironment, jvmProperties } from "./jvm-config";
-import { connectDatabase, importCommit, proveOwnership, setUp, waitHealthy } from "./metabase";
+import {
+  connectDatabase,
+  importCommit,
+  proveOwnership,
+  setUp,
+  SYNC_SCHEDULE,
+  waitHealthy,
+} from "./metabase";
 import { type Redactor, redactError, redactorFor } from "./redact";
 import { javaBinary, type Jvm, startJvm } from "./runtime/jvm";
 import { capture, findOnPath, isErrno, isExecutable } from "./runtime/process";
@@ -50,8 +57,13 @@ const LOG_TAIL_LINES = 30;
 const DEBUG_MARK = " DEBUG ";
 export const SHORT_COMMIT = 12;
 const PROD_RUN_MODE = "prod";
+// The fields of `mb auth status --json` mb-env reads: whether the profile exists, and the
+// Metabase it points at.
+export const ProfileStatus = z.object({ present: z.boolean(), url: z.string().nullable() });
 // The one field of `mb auth logout --json` mb-env reads.
 const ProfileCleared = z.object({ cleared: z.boolean() });
+// How long an `mb` call made after the stop may take; the run's interrupt has fired by then.
+const MB_CLEANUP_TIMEOUT_MS = 10_000;
 // How long a failed setup or import waits for a JVM that is going down, so its death, not the
 // request that noticed it, names the failure.
 export const JVM_EXIT_GRACE_MS = 1_000;
@@ -76,6 +88,12 @@ export interface Checked {
   secretVariables: string[];
 }
 
+// A profile to log out at the stop, and the Metabase it must still point at.
+interface Saved {
+  profile: string;
+  url: string;
+}
+
 // The content's commit in the run's own repository.
 interface Prepared {
   content: Content;
@@ -94,8 +112,8 @@ export interface Instance {
   // Loads the content again as its source names it now, and answers what it loaded. Null for a
   // Metabase that started empty.
   reloadContent: ((signal: AbortSignal) => Promise<string>) | null;
-  // Has `mb auth logout` remove the profile once Metabase is stopped: something wrote it during
-  // the instance's life.
+  // Has `mb auth logout` remove the profile once Metabase is stopped, if it still points at this
+  // Metabase: something may have written it during the instance's life.
   logOutAtStop(profile: string): void;
 }
 
@@ -106,6 +124,7 @@ export async function checkInstance({
   cwd,
   env,
   platform,
+  signal,
 }: InstanceContext): Promise<Checked> {
   const setToken = env[TOKEN_VARIABLE];
   const token = setToken === undefined || setToken === "" ? null : setToken;
@@ -116,8 +135,9 @@ export async function checkInstance({
     );
   }
   const callerEnv = withoutSecrets(env);
-  const java = await findJava(cwd, callerEnv);
-  const content = options.content === null ? null : await resolveContent(cwd, options.content, env);
+  const java = await findJava(cwd, callerEnv, signal);
+  const content =
+    options.content === null ? null : await resolveContent(cwd, options.content, env, signal);
   const jar = resolve(cwd, options.jar);
   const actual = await sha256Of(jar);
   if (actual !== options.sha256) {
@@ -125,7 +145,7 @@ export async function checkInstance({
   }
   const connections: Connection[] = [];
   for (const { name, ref } of options.databases) {
-    const url = await resolveSecret(ref, { cwd, env: forSecretManager(env), platform });
+    const url = await resolveSecret(ref, { cwd, env: forSecretManager(env), platform, signal });
     connections.push(connectionOf(name, url, describeSecretRef(ref)));
   }
   const secretVariables = options.databases.flatMap(({ ref }) =>
@@ -165,7 +185,7 @@ async function boot<T>(
 ): Promise<T> {
   const runDir = await mkdtemp(join(tmpdir(), RUN_DIR_PREFIX));
   const instanceId = randomUUID();
-  const profiles: string[] = [];
+  const profiles: Saved[] = [];
   let jvm: Jvm | null = null;
   try {
     const prepared = await prepareContent(context, checked.content, runDir);
@@ -199,7 +219,10 @@ async function boot<T>(
       // credentials go out, not once before the first.
       for (const connection of checked.connections) {
         ensureRunning(started, connection.input.name);
-        await connectDatabase(done.admin, connection, context.signal);
+        await connectDatabase(done.admin, connection, {
+          ...SYNC_SCHEDULE,
+          signal: context.signal,
+        });
         context.say(`connected ${connection.input.name}`);
       }
       if (prepared !== null) {
@@ -218,13 +241,13 @@ async function boot<T>(
           ? null
           : (signal) => reload(context, prepared, runDir, admin.with({ signal }), signal),
       logOutAtStop: (profile) => {
-        profiles.push(profile);
+        profiles.push({ profile, url });
       },
     });
   } finally {
     await stop(jvm, runDir, context.say);
-    for (const profile of profiles) {
-      await logOut(profile, context);
+    for (const saved of profiles) {
+      await logOut(saved, context);
     }
   }
 }
@@ -244,7 +267,7 @@ function ensureRunning(jvm: Jvm, database: string): void {
 // `$JAVA_HOME/bin/java` first, as `actions/setup-java` and version managers set it, then `java` on
 // `PATH`, run once in the caller's environment to name the binary it is: the JVM's own environment
 // carries no `PATH`, in which a version manager's shim would not resolve.
-async function findJava(cwd: string, env: Environment): Promise<string> {
+async function findJava(cwd: string, env: Environment, signal: AbortSignal): Promise<string> {
   const home = env["JAVA_HOME"];
   const fromHome =
     home !== undefined && home !== "" && (await isExecutable(join(home, "bin", "java")))
@@ -254,7 +277,7 @@ async function findJava(cwd: string, env: Environment): Promise<string> {
   if (java === null) {
     throw new StageError("check", "no java: set JAVA_HOME or put java on PATH");
   }
-  const binary = await javaBinary(java, cwd, env);
+  const binary = await javaBinary(java, cwd, env, signal);
   if (binary === null) {
     throw new StageError("check", `${java} does not run, or names no java.home`);
   }
@@ -279,7 +302,7 @@ async function sha256Of(jar: string): Promise<string> {
 
 // The run's own repository holding the content, or null for a Metabase that starts empty.
 async function prepareContent(
-  { env, say }: InstanceContext,
+  { env, say, signal }: InstanceContext,
   content: Content | null,
   runDir: string,
 ): Promise<Prepared | null> {
@@ -287,7 +310,7 @@ async function prepareContent(
     return null;
   }
   const repo = join(runDir, CONTENT_REPO);
-  const commit = await createContentRepo(content, runDir, repo, env);
+  const commit = await createContentRepo(content, runDir, repo, env, signal);
   if (content.kind === "file") {
     say(`snapshotted ${describeContent(content)} as ${commit.slice(0, SHORT_COMMIT)}`);
   }
@@ -303,8 +326,10 @@ async function reload(
   admin: MetabaseClient,
   signal: AbortSignal,
 ): Promise<string> {
-  const content = await refreshContent(prepared.content, env);
-  const commit = await fillContentRepo(content, runDir, prepared.repo, env);
+  const content = await refreshContent(prepared.content, env, signal);
+  // A reload asked for as the stop began copies nothing into a repository about to be deleted.
+  signal.throwIfAborted();
+  const commit = await fillContentRepo(content, runDir, prepared.repo, env, signal);
   await importCommit(admin, commit, signal);
   return loaded(content, commit);
 }
@@ -382,23 +407,40 @@ async function stop(jvm: Jvm | null, runDir: string, say: (line: string) => void
   say(jvm === null ? `deleted ${runDir}` : `stopped Metabase and deleted ${runDir}`);
 }
 
-// A logout of an absent profile changes nothing, and says nothing here.
-async function logOut(profile: string, { cwd, env, say }: InstanceContext): Promise<void> {
+// Only a profile that still points at this Metabase is logged out: another `up`, or the person, may
+// have saved one of the same name for another server meanwhile, and a logout would revoke its key.
+// It runs after the stop, so a time limit bounds it, not the run's interrupt.
+async function logOut({ profile, url }: Saved, { cwd, env, say }: InstanceContext): Promise<void> {
   const mb = await findOnPath(MB, env["PATH"]);
   if (mb === null) {
     return;
   }
+  const limits = { timeoutMs: MB_CLEANUP_TIMEOUT_MS };
   try {
+    const status = parseJson(
+      await capture(mb, ["auth", "status", "-p", profile, "--json"], cwd, mbEnv(env), limits),
+      ProfileStatus,
+    );
+    if (!status.present) {
+      return;
+    }
+    if (status.url !== url) {
+      say(
+        `warning: left the mb profile ${profile} alone: it points at ${String(status.url)}, not ${url}`,
+      );
+      return;
+    }
     const said = await capture(
       mb,
       ["auth", "logout", "-p", profile, "--yes", "--json"],
       cwd,
       mbEnv(env),
+      limits,
     );
     if (parseJson(said, ProfileCleared).cleared) {
       say(`removed the mb profile ${profile}`);
     }
   } catch (error) {
-    say(`warning: mb auth logout -p ${profile} --yes failed: ${errorMessage(error)}`);
+    say(`warning: could not log out the mb profile ${profile}: ${errorMessage(error)}`);
   }
 }

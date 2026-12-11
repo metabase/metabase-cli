@@ -1,4 +1,4 @@
-import { rm, stat, writeFile } from "node:fs/promises";
+import { lstat, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { isFileNotFoundError } from "@metabase/client";
@@ -6,12 +6,13 @@ import { isFileNotFoundError } from "@metabase/client";
 import type { ContentSource } from "./args";
 import { type Environment, withoutSecrets } from "./handoff";
 import { CONTENT_BRANCH } from "./jvm-config";
-import { capture, captureList, ProcessFailure } from "./runtime/process";
+import { capture, type CaptureLimits, captureList, ProcessFailure } from "./runtime/process";
 import { StageError } from "./stage";
 
 const GIT = "git";
 const GIT_VARIABLE_PREFIX = "GIT_";
 const NUL = "\0";
+const NO_HOOKS = "/dev/null";
 const SNAPSHOT_INDEX = "snapshot.index";
 const SNAPSHOT_PATHS = "snapshot.paths";
 const SNAPSHOT_MESSAGE = "mb-env snapshot";
@@ -55,6 +56,7 @@ export async function resolveContent(
   cwd: string,
   source: ContentSource,
   env: Environment,
+  signal: AbortSignal,
 ): Promise<Content> {
   if (source.kind === "file") {
     const directory = resolve(cwd, source.path);
@@ -69,6 +71,7 @@ export async function resolveContent(
       ["rev-parse", "--verify", "--quiet", "--end-of-options", `${source.ref}^{commit}`],
       cwd,
       withoutSecrets(env),
+      { signal },
     );
     return { kind: "git", ref: source.ref, cwd, commit };
   } catch (error) {
@@ -84,9 +87,13 @@ export async function resolveContent(
 
 // The content as its source names it now: the commit the ref names now, which a reload loads; a
 // directory as it is.
-export async function refreshContent(content: Content, env: Environment): Promise<Content> {
+export async function refreshContent(
+  content: Content,
+  env: Environment,
+  signal: AbortSignal,
+): Promise<Content> {
   return content.kind === "git"
-    ? resolveContent(content.cwd, { kind: "git", ref: content.ref }, env)
+    ? resolveContent(content.cwd, { kind: "git", ref: content.ref }, env, signal)
     : content;
 }
 
@@ -103,8 +110,10 @@ export async function createContentRepo(
   runDir: string,
   repo: string,
   env: Environment,
+  signal: AbortSignal,
 ): Promise<string> {
   const runRepoEnv = runRepoGitEnv(env);
+  const limits = { signal };
   await copying(content, async () => {
     await capture(
       GIT,
@@ -112,11 +121,15 @@ export async function createContentRepo(
       ["init", "--quiet", "--bare", "--template=", `--initial-branch=${CONTENT_BRANCH}`, repo],
       runDir,
       runRepoEnv,
+      limits,
     );
+    // A `core.hooksPath` in the person's global config would run their hooks on this repository
+    // as the push or the snapshot updates it; the repository's own setting wins over it.
+    await capture(GIT, ["config", "core.hooksPath", NO_HOOKS], repo, runRepoEnv, limits);
     // A shallow clone, which CI checks out, pushes only to a repository that takes shallow history.
-    await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, runRepoEnv);
+    await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, runRepoEnv, limits);
   });
-  return fillContentRepo(content, runDir, repo, env);
+  return fillContentRepo(content, runDir, repo, env, signal);
 }
 
 // Puts the content on the branch in place of what it held, for the first load and each reload.
@@ -126,10 +139,12 @@ export async function fillContentRepo(
   runDir: string,
   repo: string,
   env: Environment,
+  signal: AbortSignal,
 ): Promise<string> {
+  const limits = { signal };
   return copying(content, async () => {
     if (content.kind === "file") {
-      return snapshot(content.directory, runDir, repo, env);
+      return snapshot(content.directory, runDir, repo, env, limits);
     }
     // `--no-verify`: the person's pre-push hook is for their remotes, not for this one. `+`: a
     // reload's commit need not descend from the last one, and Metabase fetches with a forced
@@ -148,6 +163,7 @@ export async function fillContentRepo(
       ],
       content.cwd,
       withoutSecrets(env),
+      limits,
     );
     return content.commit;
   });
@@ -176,6 +192,7 @@ async function snapshot(
   runDir: string,
   repo: string,
   env: Environment,
+  limits: CaptureLimits,
 ): Promise<string> {
   const index = join(runDir, SNAPSHOT_INDEX);
   // A fresh index for each snapshot, so a file deleted since the last one is gone from the next.
@@ -189,9 +206,11 @@ async function snapshot(
     // A path is a path, never pathspec magic such as `:(exclude)`.
     GIT_LITERAL_PATHSPECS: "1",
   };
-  const files = await workTreeFiles(directory, withoutSecrets(env));
+  // Without the caller's `GIT_*` variables, as a hook exports them: git finds the repository that
+  // holds `directory`, not the one `GIT_DIR` names.
+  const files = await workTreeFiles(directory, runRepoGitEnv(env), limits);
   if (files === null) {
-    await capture(GIT, ["add", "--all"], directory, own);
+    await capture(GIT, ["add", "--all"], directory, own, limits);
   } else {
     const list = join(runDir, SNAPSHOT_PATHS);
     await writeFile(list, files.map((file) => `${file}${NUL}`).join(""));
@@ -201,30 +220,45 @@ async function snapshot(
       ["add", "--force", `--pathspec-from-file=${list}`, "--pathspec-file-nul"],
       directory,
       own,
+      limits,
     );
   }
-  const tree = await capture(GIT, ["write-tree"], directory, own);
+  const tree = await capture(GIT, ["write-tree"], directory, own, limits);
   // `--no-gpg-sign`: a `commit.gpgSign` the person set would ask for a key.
   const commit = await capture(
     GIT,
     ["commit-tree", "--no-gpg-sign", tree, "-m", SNAPSHOT_MESSAGE],
     directory,
     own,
+    limits,
   );
-  await capture(GIT, ["update-ref", `refs/heads/${CONTENT_BRANCH}`, commit], directory, own);
+  await capture(
+    GIT,
+    ["update-ref", `refs/heads/${CONTENT_BRANCH}`, commit],
+    directory,
+    own,
+    limits,
+  );
   return commit;
 }
 
 // The files under `directory` its git work tree holds, relative to it, or null outside a repository.
 // Any other refusal from git, such as a repository it does not trust, fails the copy: a directory
 // read as plain would silently include what the repository ignores.
-async function workTreeFiles(directory: string, env: Environment): Promise<string[] | null> {
+async function workTreeFiles(
+  directory: string,
+  env: Environment,
+  limits: CaptureLimits,
+): Promise<string[] | null> {
   let inside: string;
   try {
-    inside = await capture(GIT, ["rev-parse", "--is-inside-work-tree"], directory, {
-      ...env,
-      LC_ALL: "C",
-    });
+    inside = await capture(
+      GIT,
+      ["rev-parse", "--is-inside-work-tree"],
+      directory,
+      { ...env, LC_ALL: "C" },
+      limits,
+    );
   } catch (error) {
     if (error instanceof ProcessFailure && error.message.includes(NOT_A_REPOSITORY)) {
       return null;
@@ -239,9 +273,30 @@ async function workTreeFiles(directory: string, env: Environment): Promise<strin
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
     directory,
     env,
+    limits,
   );
-  const deleted = new Set(await captureList(GIT, ["ls-files", "-z", "--deleted"], directory, env));
-  return [...new Set(listed)].filter((file) => !deleted.has(file));
+  const deleted = new Set(
+    await captureList(GIT, ["ls-files", "-z", "--deleted"], directory, env, limits),
+  );
+  const present = [...new Set(listed)].filter((file) => !deleted.has(file));
+  // A tracked file now a directory on disk: `--force` would add all it holds, ignored files too.
+  // What it holds that git does not ignore is listed among the untracked files already.
+  const directories = await Promise.all(
+    present.map(async (file) => isRealDirectory(join(directory, file))),
+  );
+  return present.filter((_, index) => directories[index] !== true);
+}
+
+// A directory itself, not a symbolic link to one, which git keeps as a link.
+async function isRealDirectory(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isDirectory();
+  } catch (error) {
+    if (isFileNotFoundError(error)) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 async function isDirectory(path: string): Promise<boolean> {

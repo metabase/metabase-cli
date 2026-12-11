@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import {
   createClient,
   type MetabaseClient,
+  type SyncTask,
   NetworkError,
   pollUntil,
   TimeoutError,
@@ -31,7 +32,6 @@ const SITE_NAME = "mb-env";
 const API_KEY_NAME = "mb-env";
 const ADMIN_GROUP = "admin";
 const IMPORT_SUCCEEDED = "successful";
-const SYNC_TIMEOUT_MS = 10 * 60_000;
 const SYNC_COMPLETE = "complete";
 const SYNC_ABORTED = "aborted";
 
@@ -160,16 +160,30 @@ export async function setUp(url: string, signal: AbortSignal): Promise<SetUp> {
   });
 }
 
+// How long a database's first sync may take as a whole, and each read of its progress.
+export interface SyncWait {
+  intervalMs: number;
+  timeoutMs: number;
+  requestTimeoutMs: number;
+  signal: AbortSignal;
+}
+
+export const SYNC_SCHEDULE: Omit<SyncWait, "signal"> = {
+  intervalMs: POLL_INTERVAL_MS,
+  timeoutMs: 10 * 60_000,
+  requestTimeoutMs: 30_000,
+};
+
 // One database, connected and synced, so content that names its tables finds them. The server
 // tests a connection before it saves it.
 export async function connectDatabase(
   admin: MetabaseClient,
   { input }: Connection,
-  signal: AbortSignal,
+  wait: SyncWait,
 ): Promise<void> {
-  await inStage("setup", `could not connect ${input.name}`, signal, async () => {
-    const { id } = await admin.database.create(input);
-    await waitSynced(admin, id, input.name, signal);
+  await inStage("setup", `could not connect ${input.name}`, wait.signal, async () => {
+    const { id } = await admin.database.create(input, { signal: wait.signal });
+    await waitSynced(admin, id, input.name, wait);
   });
 }
 
@@ -177,21 +191,23 @@ async function waitSynced(
   admin: MetabaseClient,
   id: number,
   name: string,
-  signal: AbortSignal,
+  { intervalMs, timeoutMs, requestTimeoutMs, signal }: SyncWait,
 ): Promise<void> {
   let status: string | null;
   try {
     status = await pollUntil(
       async (polling) =>
-        (await admin.database.get(id, {}, { signal: polling })).initial_sync_status ?? null,
+        (await admin.database.get(id, {}, { signal: polling, timeoutMs: requestTimeoutMs }))
+          .initial_sync_status ?? null,
       (current) => current === SYNC_COMPLETE || current === SYNC_ABORTED,
-      { intervalMs: POLL_INTERVAL_MS, timeoutMs: SYNC_TIMEOUT_MS, signal },
+      { intervalMs, timeoutMs, signal },
     );
   } catch (error) {
-    if (error instanceof TimeoutError) {
+    // Only the whole wait running out is the sync's slowness; one read that timed out says so itself.
+    if (error instanceof TimeoutError && error.developerDetail.kind === "polling") {
       throw new StageError(
         "setup",
-        `${name} did not finish its first sync within ${String(SYNC_TIMEOUT_MS / MS_PER_SECOND)}s`,
+        `${name} did not finish its first sync within ${String(timeoutMs / MS_PER_SECOND)}s`,
         { cause: error },
       );
     }
@@ -217,15 +233,20 @@ export async function importCommit(
         `remote sync reads back as ${JSON.stringify(remote)}, not ${READ_ONLY} on branch ${CONTENT_BRANCH}`,
       );
     }
-    const { final: task, message } = await admin.gitSync.import({
+    const { final, message } = await admin.gitSync.import({
       force: true,
       wait: { intervalMs: POLL_INTERVAL_MS, timeoutMs: IMPORT_TIMEOUT_MS, signal },
     });
-    if (task === undefined || task === null) {
-      throw new StageError(
-        "import",
-        `Metabase started no import: ${message ?? "it gave no reason"}`,
-      );
+    const noImport = new StageError(
+      "import",
+      `Metabase started no import: ${message ?? "it gave no reason"}`,
+    );
+    if (final === null) {
+      throw noImport;
+    }
+    const task = final ?? (await alreadyImported(admin, commit, signal));
+    if (task === null) {
+      throw noImport;
     }
     if (task.status !== IMPORT_SUCCEEDED) {
       throw new StageError(
@@ -240,4 +261,17 @@ export async function importCommit(
       );
     }
   });
+}
+
+// A Metabase already at the branch's tip starts no import; its last task, when it imported
+// `commit` successfully, says the content is there.
+async function alreadyImported(
+  admin: MetabaseClient,
+  commit: string,
+  signal: AbortSignal,
+): Promise<SyncTask | null> {
+  const latest = await admin.gitSync.currentTask({ signal });
+  return latest !== null && latest.status === IMPORT_SUCCEEDED && latest.version === commit
+    ? latest
+    : null;
 }

@@ -20,6 +20,8 @@ if [ "$1" = "-XshowSettings:properties" ]; then
 fi
 `;
 
+const NO_INTERRUPT = new AbortController().signal;
+
 let scratch: string;
 let shim: string;
 let pinned: string;
@@ -40,20 +42,20 @@ afterAll(async () => {
 
 describe("javaBinary", () => {
   it("names the binary a shim resolves to in the caller's environment", async () => {
-    expect(await javaBinary(shim, scratch, { SHIM_JAVA_HOME: "/opt/jdk-21" })).toBe(
+    expect(await javaBinary(shim, scratch, { SHIM_JAVA_HOME: "/opt/jdk-21" }, NO_INTERRUPT)).toBe(
       "/opt/jdk-21/bin/java",
     );
   });
 
   it("names the binary a shim resolves to in the caller's directory", async () => {
-    expect(await javaBinary(shim, pinned, {})).toBe("/opt/jdk-17/bin/java");
+    expect(await javaBinary(shim, pinned, {}, NO_INTERRUPT)).toBe("/opt/jdk-17/bin/java");
   });
 
   it("answers null for a java that does not run there", async () => {
-    expect(await javaBinary(shim, scratch, {})).toBe(null);
+    expect(await javaBinary(shim, scratch, {}, NO_INTERRUPT)).toBe(null);
   });
 
   it("answers null for a java that is not there", async () => {
-    expect(await javaBinary(join(scratch, "missing"), scratch, {})).toBe(null);
+    expect(await javaBinary(join(scratch, "missing"), scratch, {}, NO_INTERRUPT)).toBe(null);
   });
 });

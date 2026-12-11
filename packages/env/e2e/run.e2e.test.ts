@@ -73,13 +73,16 @@ const SEEDED_PROFILES = `${JSON.stringify(ProfilesFile.parse({ profiles: [PROD_P
 // Logs in as the run's own profile with the handed-over key, then prints the profiles file.
 const LOGS_IN =
   'mb auth login --json </dev/null >/dev/null && cat "$XDG_CONFIG_HOME/metabase-cli/profiles.json"';
-// Ignores both SIGTERM and the Ctrl-C, as a stuck command may: only SIGKILL ends it.
-const IGNORES_INTERRUPTS = 'trap "" TERM INT; exec sleep 600 </dev/null >/dev/null 2>&1';
+// Ignores both SIGTERM and the Ctrl-C, as a stuck command may: only SIGKILL ends it. It touches
+// `$READY` once the trap is set, so no signal arrives before it.
+const IGNORES_INTERRUPTS =
+  'trap "" TERM INT; : > "$READY"; exec sleep 600 </dev/null >/dev/null 2>&1';
 const EXIT_LINE = /mb-env: exit \d+ after /;
 const STARTED_LINE = /Metabase is starting \(pid (\d+), run folder (.+)\)/;
 // A command that outlives mb-env lets go of the pipes it inherited, or the run would not end until
-// it does.
-const LINGERING_COMMAND = "exec sleep 60 </dev/null >/dev/null 2>&1";
+// it does. Given `$COMMAND_PID`, it writes its pid, which leads its process group, there.
+const LINGERING_COMMAND =
+  '[ -z "$COMMAND_PID" ] || echo $$ > "$COMMAND_PID"; exec sleep 60 </dev/null >/dev/null 2>&1';
 const ORDER_TOTALS = {
   returned: 1,
   offset: 0,
@@ -555,7 +558,7 @@ describe("mb-env fails by stage", () => {
     ]);
     expect(mismatch.exitCode).toBe(3);
     expect(mismatch.stderr).toContain(
-      `mb-env: check failed: ${prerequisites.jar} has SHA-256 ${prerequisites.sha256}, not ${wrong}`,
+      `mb-env: check failed: ${resolve(prerequisites.jar)} has SHA-256 ${prerequisites.sha256}, not ${wrong}`,
     );
   });
 
@@ -589,7 +592,8 @@ describe("mb-env interrupted", () => {
   });
 
   it("exits 130 on a Ctrl-C the command ignores, ending it with SIGKILL after the grace period", async () => {
-    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", IGNORES_INTERRUPTS]));
+    const ready = join(workspace.root, "interrupts-ignored");
+    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", IGNORES_INTERRUPTS]), { READY: ready });
     let stderr = "";
     run.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString("utf8");
@@ -600,6 +604,11 @@ describe("mb-env interrupted", () => {
     }
     try {
       const jvm = await startedJvm(() => stderr, `sh -c ${IGNORES_INTERRUPTS}`);
+      await pollUntil(
+        async () => exists(ready),
+        (found) => found,
+        { intervalMs: 100, timeoutMs: GONE_WITHIN_MS },
+      );
 
       signalGroup(group, "SIGINT");
       const { exitCode } = await run;
@@ -668,7 +677,10 @@ describe("mb-env interrupted", () => {
   });
 
   it("leaves no JVM and no run folder after kill -9 of mb-env", async () => {
-    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", LINGERING_COMMAND]));
+    const commandPid = join(workspace.root, "lingering-command.pid");
+    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", LINGERING_COMMAND]), {
+      COMMAND_PID: commandPid,
+    });
     let stderr = "";
     run.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString("utf8");
@@ -689,8 +701,11 @@ describe("mb-env interrupted", () => {
 
       expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
     } finally {
-      // The command shares mb-env's process group and outlives it.
       signalGroup(group, "SIGKILL");
+      // The command, in a process group of its own, outlives mb-env's SIGKILL.
+      if (await exists(commandPid)) {
+        signalGroup(Number((await readFile(commandPid, "utf8")).trim()), "SIGKILL");
+      }
     }
   });
 });
@@ -1179,7 +1194,8 @@ describe("mb-env up --save-profile with file: content, reloaded and stopped by S
       );
       const burst = await pollUntil(
         async () => reloadLines(session.stderr()).slice(burstStart),
-        (lines) => lines.at(-1) !== RELOADING,
+        // An empty slice has no last line, which would read as a reload done.
+        (lines) => lines.length > 0 && lines.at(-1) !== RELOADING,
         { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
       );
       reloads = {
@@ -1252,13 +1268,13 @@ describe("mb-env up --save-profile with file: content, reloaded and stopped by S
     }).toEqual({
       broken: [
         RELOADING,
-        expect.stringMatching(
-          /^mb-env: reload failed, still serving the last content: the import ended errored: /,
+        expect.stringContaining(
+          "mb-env: reload failed, still serving the last content: the import ended errored: ",
         ),
       ],
       alive: true,
       namesAfterBroken: ["Order totals, reloaded"],
-      fixed: [RELOADING, expect.stringMatching(/^mb-env: reloaded file:\. /)],
+      fixed: [RELOADING, expect.stringContaining("mb-env: reloaded file:. (")],
       fixedNames: ["Order totals, fixed"],
     });
   });
@@ -1266,12 +1282,20 @@ describe("mb-env up --save-profile with file: content, reloaded and stopped by S
   it("never runs two reloads at once when SIGUSR1 comes in a burst, and loads the last edit", () => {
     const pairs = reloads.burst.filter((_, index) => index % 2 === 0);
     const ends = reloads.burst.filter((_, index) => index % 2 === 1);
+    // Three signals give one reload, or two when the later ones fold into one after the first.
     expect({
+      oneOrTwoReloads: pairs.length >= 1 && pairs.length <= 2,
       starts: pairs.every((line) => line === RELOADING),
       ends: ends.every((line) => line.startsWith("mb-env: reloaded file:. ")),
       balanced: pairs.length === ends.length,
       names: reloads.burstNames,
-    }).toEqual({ starts: true, ends: true, balanced: true, names: ["Order totals, burst"] });
+    }).toEqual({
+      oneOrTwoReloads: true,
+      starts: true,
+      ends: true,
+      balanced: true,
+      names: ["Order totals, burst"],
+    });
   });
 
   it("exits 0 on SIGTERM, removing its profile, the JVM and the run folder, and no other profile", () => {

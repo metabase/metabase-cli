@@ -102,6 +102,8 @@ interface SecretSources {
   cwd: string;
   env: Environment;
   platform: NodeJS.Platform;
+  // The run's interrupt, which stops a secret manager waiting on the person.
+  signal: AbortSignal;
 }
 
 // The secret's value. One that does not resolve fails the check stage, naming the reference only.
@@ -113,17 +115,16 @@ export async function resolveSecret(ref: SecretRef, sources: SecretSources): Pro
   return value;
 }
 
-async function read(ref: SecretRef, { cwd, env, platform }: SecretSources): Promise<string | null> {
+async function read(ref: SecretRef, sources: SecretSources): Promise<string | null> {
   switch (ref.kind) {
     case "env": {
-      return env[ref.variable] ?? null;
+      return sources.env[ref.variable] ?? null;
     }
     case "op": {
-      return fromProgram(ref, "op", ["read", ref.reference], cwd, env);
+      return fromProgram(ref, { file: "op", args: ["read", ref.reference] }, sources);
     }
     case "keychain": {
-      const { file, args } = keychainLookup(ref, platform);
-      return fromProgram(ref, file, args, cwd, env);
+      return fromProgram(ref, keychainLookup(ref, sources.platform), sources);
     }
   }
 }
@@ -150,13 +151,11 @@ function keychainLookup({ service, account }: KeychainRef, platform: NodeJS.Plat
 
 async function fromProgram(
   ref: SecretRef,
-  file: string,
-  args: string[],
-  cwd: string,
-  env: Environment,
+  { file, args }: ProgramCall,
+  { cwd, env, signal }: SecretSources,
 ): Promise<string> {
   try {
-    return await capture(file, args, cwd, env);
+    return await capture(file, args, cwd, env, { signal });
   } catch (error) {
     // Its stderr says why, and a program that failed printed no secret.
     if (error instanceof ProcessFailure) {
