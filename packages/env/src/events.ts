@@ -1,12 +1,12 @@
 import { InternalError } from "@metabase/client";
 import { z } from "zod";
 
+import { MS_PER_SECOND } from "./args";
 import type { Redactor } from "./redact";
 import { type ChildExit, STAGES } from "./stage";
 
 export const ENV_EVENT_VERSION = 1;
 
-const MS_PER_SECOND = 1_000;
 // How many hex digits of a commit the lines show.
 export const SHORT_COMMIT = 12;
 
@@ -229,10 +229,39 @@ export function createEmitter(options: EmitterOptions): Emit {
   };
 }
 
+// A field whose value the schema fixes, a literal or an enum such as `type`, names what the event is
+// and carries nothing a run was given, so no secret can be in it.
+function isProtocolField(field: z.ZodType): boolean {
+  const inner = field instanceof z.ZodNullable ? field.unwrap() : field;
+  return inner instanceof z.ZodLiteral || inner instanceof z.ZodEnum;
+}
+
+const PROTOCOL_FIELDS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  BODIES.map((body) => [
+    body.shape.type.value,
+    new Set(
+      Object.entries(body.shape)
+        .filter(([, field]) => isProtocolField(field))
+        .map(([name]) => name),
+    ),
+  ]),
+);
+
 // An emitter that masks every secret in every text an event carries, as a run's output must: a
-// database's secrets can come back in Metabase's errors.
+// database's secrets can come back in Metabase's errors. Its protocol fields stay as they are: a
+// secret such as `env` would otherwise mask part of a `type`, which then names no event.
 export function redactingEmit(emit: Emit, redact: Redactor): Emit {
-  return (body) => emit(EnvEventBody.parse(redactTexts(body, redact)));
+  return (body) => {
+    const protocol = PROTOCOL_FIELDS.get(body.type);
+    if (protocol === undefined) {
+      throw new InternalError(`mb-env event "${body.type}" has no schema`);
+    }
+    const redacted = Object.entries(body).map(([name, value]) => [
+      name,
+      protocol.has(name) ? value : redactTexts(value, redact),
+    ]);
+    emit(EnvEventBody.parse(Object.fromEntries(redacted)));
+  };
 }
 
 function redactTexts(value: unknown, redact: Redactor): unknown {

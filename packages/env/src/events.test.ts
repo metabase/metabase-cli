@@ -1,4 +1,5 @@
 import { InternalError } from "@metabase/client";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,6 +7,7 @@ import {
   createEmitter,
   type Emit,
   type EnvEvent,
+  type EnvEventBody,
   eventText,
   redactingEmit,
 } from "./events";
@@ -130,5 +132,51 @@ describe("redactingEmit", () => {
       "reload failed, still serving the last content: the import ended errored: <redacted> refused",
       "running psql postgres://u:<redacted>@h/db",
     ]);
+  });
+});
+
+// One event of each kind whose protocol fields a short secret could match: `type` holds `env`, and
+// `env.start`'s command, `env.doctor.check`'s check and status, and `env.error`'s stage are enums.
+const PROTOCOL_HEAVY: readonly EnvEventBody[] = [
+  { type: "env.start", v: 1, command: "run" },
+  { type: "env.jvm.start", pid: 42, run_dir: "/tmp/mb-env-ready" },
+  { type: "env.ready", profile: "wt-a", url: "http://ready.example:3000", pid: 4242 },
+  { type: "env.stopped", run_dir: "/tmp/mb-env-a", stopped_jvm: true },
+  { type: "env.doctor.check", check: "token", status: "ok", detail: "env is ready" },
+  { type: "env.error", stage: "setup", message: "the env was not ready" },
+];
+
+function emittedThrough(secrets: readonly string[], bodies: readonly EnvEventBody[]): EnvEvent[] {
+  const events: EnvEvent[] = [];
+  const emit = redactingEmit(
+    createEmitter({ job: "job-1", now: () => AT, write: (event) => events.push(event) }),
+    redactorFor(secrets),
+  );
+  for (const body of bodies) {
+    emit(body);
+  }
+  return events;
+}
+
+describe("redactingEmit and its protocol fields", () => {
+  it("keeps every literal and enum as it is, and masks the secret in each text, for env and ready", () => {
+    expect(emittedThrough(["env", "ready"], PROTOCOL_HEAVY).map(eventText)).toEqual([
+      null,
+      "Metabase is starting (pid 42, run folder /tmp/mb-<redacted>-<redacted>)",
+      "ready: mb -p wt-a reaches http://<redacted>.example:3000; pid 4242 reloads the content on SIGUSR1 and stops on SIGINT, SIGTERM or SIGHUP",
+      "stopped Metabase and deleted /tmp/mb-<redacted>-a",
+      "ok token: <redacted> is <redacted>",
+      "setup failed: the <redacted> was not <redacted>",
+    ]);
+  });
+
+  it("emits every event with its type, whatever the secret", () => {
+    fc.assert(
+      fc.property(fc.string({ minLength: 1 }), (secret) => {
+        expect(emittedThrough([secret], PROTOCOL_HEAVY).map((event) => event.type)).toEqual(
+          PROTOCOL_HEAVY.map((body) => body.type),
+        );
+      }),
+    );
   });
 });

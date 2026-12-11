@@ -34,23 +34,48 @@ describe("where a release's jar comes from and goes", () => {
   });
 });
 
+// How `parseRelease` refuses `text`: its stage and message.
+function refusal(text: string): [string, string] {
+  try {
+    parseRelease(text);
+  } catch (error) {
+    if (error instanceof StageError) {
+      return [error.stage, error.message];
+    }
+    throw error;
+  }
+  throw new Error(`parseRelease accepted ${text}`);
+}
+
 describe("parseRelease", () => {
   it("answers each pinned release as itself", () => {
     expect(RELEASES.map(parseRelease)).toEqual(RELEASES);
   });
 
-  it("refuses any other text as usage", () => {
+  it("refuses any major.minor as a floating release, quoting none", () => {
+    fc.assert(
+      fc.property(fc.nat(999), fc.nat(999), (major, minor) => {
+        expect(refusal(`${String(major)}.${String(minor)}`)).toEqual([
+          "usage",
+          "--metabase takes a full release, not a major.minor one, which names no one jar: one of 1.64.11, 1.65.9, 1.66.0.7-beta",
+        ]);
+      }),
+    );
+  });
+
+  it("refuses any other text as an unpinned release, quoting none", () => {
+    const unpinned = fc.oneof(
+      fc.tuple(fc.nat(999), fc.nat(999), fc.nat(999)).map((parts) => parts.map(String).join(".")),
+      fc.string().filter((text) => !text.includes(".")),
+    );
     fc.assert(
       fc.property(
-        fc.string().filter((text) => !RELEASES.includes(text)),
+        unpinned.filter((text) => !RELEASES.includes(text)),
         (text) => {
-          let thrown: unknown = null;
-          try {
-            parseRelease(text);
-          } catch (error) {
-            thrown = error;
-          }
-          expect(thrown instanceof StageError && thrown.stage).toBe("usage");
+          expect(refusal(text)).toEqual([
+            "usage",
+            "mb-env pins no jar for that --metabase release; it pins 1.64.11, 1.65.9, 1.66.0.7-beta",
+          ]);
         },
       ),
     );
