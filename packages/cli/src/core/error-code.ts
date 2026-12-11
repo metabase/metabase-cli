@@ -11,29 +11,9 @@ import {
 } from "@metabase/client/http/errors";
 import { CapabilityError, type RequirementReason } from "@metabase/client/version/capability-error";
 
-import { CodedConfigError, type ConfigErrorCode } from "../runtime/coded-config-error";
+import { CodedConfigError, type ErrorCode } from "../runtime/coded-config-error";
 import { NpmRegistryError } from "./npm-registry";
 import { ProfileRefreshedError } from "./profile-refreshed-error";
-
-export type ErrorCode =
-  | ConfigErrorCode
-  | "auth.forbidden"
-  | "auth.profile-refreshed"
-  | "server.feature-missing"
-  | "server.route-missing"
-  | "server.version-too-old"
-  | "http.not-found"
-  | "http.conflict"
-  | "http.rate-limited"
-  | "http.redirect"
-  | "http.client-error"
-  | "http.server-error"
-  | "interrupted"
-  | "input.invalid"
-  | "response.unexpected-shape"
-  | "write.partial"
-  | "result.failed"
-  | "internal";
 
 // No `default`: a new category, kind, or reason fails to compile until it has a code.
 export function errorCodeFor(error: MetabaseError): ErrorCode {
@@ -129,7 +109,7 @@ function httpStatusCode(status: number): ErrorCode {
   return status >= INTERNAL_SERVER_ERROR_STATUS ? "http.server-error" : "http.client-error";
 }
 
-export function networkCode(kind: NetworkErrorKind): ConfigErrorCode {
+function networkCode(kind: NetworkErrorKind): ErrorCode {
   switch (kind) {
     case "tls": {
       return "network.tls";

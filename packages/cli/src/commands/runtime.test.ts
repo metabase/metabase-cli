@@ -17,7 +17,7 @@ import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import { createServerProfile } from "@metabase/client/version/profile";
 
 import type { ProfileLastProbe, ProfileRecord } from "../core/auth/profile-record";
-import type { ErrorCode } from "../core/error-code";
+import type { ErrorCode } from "../runtime/coded-config-error";
 import { probeAt, setupTempConfigHome, type TempConfigHome } from "../core/auth/temp-config-home";
 
 const hoisted = vi.hoisted(() => ({

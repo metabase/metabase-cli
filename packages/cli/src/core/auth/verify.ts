@@ -4,12 +4,14 @@ import {
   errorMessage,
   MetabaseError,
   NetworkError,
-  type NetworkErrorKind,
   TimeoutError,
+  toMetabaseError,
 } from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
 import { probeServer, type ServerInfo } from "@metabase/client/version/probe";
 
+import type { ErrorCode } from "../../runtime/coded-config-error";
+import { errorCodeFor } from "../error-code";
 import { USER_AGENT } from "../user-agent";
 import { type ProbedUser, type ProfileFailureKind } from "./profile-record";
 
@@ -23,9 +25,12 @@ interface VerifySuccess {
   server: ServerInfo;
 }
 
-interface VerifyFailureBase {
+export interface VerifyFailure {
   ok: false;
   which: VerifyWhich;
+  kind: ProfileFailureKind;
+  // What the rest of the CLI calls the same error; `kind` is the coarser record a profile keeps.
+  code: ErrorCode;
   status?: number;
   // The request that failed. A proxy or gateway in front of Metabase typically blocks one route
   // rather than the host, and neither a server's own message nor a transport failure names it.
@@ -33,20 +38,6 @@ interface VerifyFailureBase {
   endpoint?: string;
   message: string;
 }
-
-// Separate from the persisted `kind`, which folds these into `network`.
-export type VerifyNetworkCause = NetworkErrorKind | "timeout";
-
-interface VerifyNetworkFailure extends VerifyFailureBase {
-  kind: "network";
-  cause: VerifyNetworkCause;
-}
-
-interface VerifyAnswerFailure extends VerifyFailureBase {
-  kind: Exclude<ProfileFailureKind, "network">;
-}
-
-export type VerifyFailure = VerifyNetworkFailure | VerifyAnswerFailure;
 
 export type Verification = VerifySuccess | VerifyFailure;
 
@@ -91,6 +82,7 @@ export async function verifyAndProbe(
 }
 
 function failure(error: unknown, which: VerifyWhich): VerifyFailure {
+  const code = errorCodeFor(toMetabaseError(error));
   if (error instanceof HttpError) {
     // Only a 401 is a credential Metabase did not take; a 403 here comes from whatever answered
     // instead of Metabase, which serves every identified user their own record.
@@ -99,6 +91,7 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       ok: false,
       which,
       kind,
+      code,
       status: error.status,
       endpoint: error.developerDetail.url,
       message: error.userMessage,
@@ -109,7 +102,7 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       ok: false,
       which,
       kind: "network",
-      cause: error.kind,
+      code,
       endpoint: error.developerDetail.url,
       message: error.userMessage,
     };
@@ -120,13 +113,13 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       ok: false,
       which,
       kind: "network",
-      cause: "timeout",
+      code,
       ...(detail.kind === "http" && { endpoint: detail.url }),
       message: error.userMessage,
     };
   }
   if (error instanceof MetabaseError) {
-    return { ok: false, which, kind: "server", message: error.userMessage };
+    return { ok: false, which, kind: "server", code, message: error.userMessage };
   }
-  return { ok: false, which, kind: "server", message: errorMessage(error) };
+  return { ok: false, which, kind: "server", code, message: errorMessage(error) };
 }

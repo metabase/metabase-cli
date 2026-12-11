@@ -1,6 +1,6 @@
 import { ConfigError } from "@metabase/client/errors";
 
-export type ConfigErrorCode =
+export type ErrorCode =
   | "usage.unknown-command"
   | "usage.unknown-flag"
   | "usage.missing-argument"
@@ -8,15 +8,32 @@ export type ConfigErrorCode =
   | "usage.conflicting-flags"
   | "auth.not-logged-in"
   | "auth.rejected"
+  | "auth.forbidden"
+  | "auth.profile-refreshed"
+  | "server.feature-missing"
+  | "server.route-missing"
+  | "server.version-too-old"
+  | "http.not-found"
+  | "http.conflict"
+  | "http.rate-limited"
+  | "http.redirect"
+  | "http.client-error"
+  | "http.server-error"
   | "network.unreachable"
   | "network.tls"
   | "timeout"
-  | "environment.missing-tool";
+  | "environment.missing-tool"
+  | "interrupted"
+  | "input.invalid"
+  | "response.unexpected-shape"
+  | "write.partial"
+  | "result.failed"
+  | "internal";
 
 export class CodedConfigError extends ConfigError {
-  readonly code: ConfigErrorCode;
+  readonly code: ErrorCode;
 
-  constructor(code: ConfigErrorCode, message: string) {
+  constructor(code: ErrorCode, message: string) {
     super(message);
     this.code = code;
   }

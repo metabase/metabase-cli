@@ -7,10 +7,11 @@ import {
 import { FEATURE_RULES, type FeatureName, ruleGap } from "@metabase/client/version/features";
 import { parseTag } from "@metabase/client/version/tag";
 
-import { type ErrorCode, errorCodeFor } from "../core/error-code";
+import { errorCodeFor } from "../core/error-code";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
 import { maskUrlUserinfo } from "../core/userinfo";
+import type { ErrorCode } from "../runtime/coded-config-error";
 import { PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
 import { isPromptCancel } from "./prompt";
 import { terminalJson } from "./render";

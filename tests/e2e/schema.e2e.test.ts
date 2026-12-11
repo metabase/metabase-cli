@@ -4,7 +4,7 @@ import { z } from "zod";
 import { parseJson } from "@metabase/client/json";
 
 import { schemaJson } from "../../packages/cli/src/commands/schema";
-import type { ErrorCode } from "../../packages/cli/src/core/error-code";
+import type { ErrorCode } from "../../packages/cli/src/runtime/coded-config-error";
 import { getQuerySchemaBundle } from "../../packages/cli/src/core/schema/validate";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
