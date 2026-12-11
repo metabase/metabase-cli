@@ -12,7 +12,7 @@ import {
 import { JSON_CONTENT_TYPE, JsonText } from "../json";
 import { isThenable } from "../predicates";
 import { combineAborts, throwIfAborted, untilAborted } from "../signal";
-import { normalizeUrl } from "../url";
+import { normalizeUrl, requestBase } from "../url";
 import type { FeatureName } from "../version/features";
 import { CapabilityError } from "../version/capability-error";
 import {
@@ -851,16 +851,6 @@ function fallBackTo(fallback: () => ServerProfile | null): (error: unknown) => S
 
 function tagOf(profile: ServerProfile | null): string | null {
   return profile === null ? null : profile.version.tag;
-}
-
-// Every request goes below the configured URL's path. Its query and fragment are no request's own: a
-// path appended after them would land inside them, and a token they hold would travel in every
-// request and reach every message that names its path.
-function requestBase(configuredUrl: string): string {
-  const base = new URL(configuredUrl);
-  base.search = "";
-  base.hash = "";
-  return base.toString().replace(/\/+$/, "");
 }
 
 // A Metabase served under a subpath (`https://my.org/metabase`) answers below it; at the host's root
