@@ -13,7 +13,7 @@ import { tokens } from "../src/tokens";
 import { briefPlaybook } from "./design-rules";
 import { LIST_PAGE_MAX, checkRender, formatRenderFinding } from "./render-rules";
 import type { ViewFacts, ViewName } from "./render-rules";
-import { collectFacts, pageScript } from "./page-facts";
+import { collectFacts, loaderCount, pageScript } from "./page-facts";
 
 const DEFAULT_URL = "http://localhost:5174/";
 const OUT_DIR = ".render";
@@ -33,12 +33,16 @@ const MAX_SHOT_HEIGHT = 7_900;
 // The exit code for a check that couldn't run, apart from one that found something.
 const EXIT_CANNOT_RUN = 2;
 
+// Whether the page still shows a loader ("Loading" text, a skeleton or a spinner on screen), then
+// what changes as it fills in.
 async function fingerprint(page: Page): Promise<string> {
-  return page.evaluate(() => {
+  const loaders = await page.evaluate(loaderCount);
+  return page.evaluate((spinners) => {
     const text = document.body.innerText;
     const charts = document.querySelectorAll("svg, canvas").length;
-    return `${/loading/i.test(text)}|${text.length}|${charts}|${document.querySelectorAll("*").length}`;
-  });
+    const busy = /loading/i.test(text) || spinners > 0;
+    return `${busy}|${text.length}|${charts}|${document.querySelectorAll("*").length}`;
+  }, loaders);
 }
 
 async function settle(page: Page): Promise<void> {

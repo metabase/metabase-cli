@@ -208,6 +208,21 @@ function drawsSomething(button: Element): boolean {
   );
 }
 
+// The skeletons and spinners on screen, Metabase's and the app's, each counted once.
+function shownLoaders(): Element[] {
+  const loaders = [
+    ...document.querySelectorAll(
+      '[class*="skeleton"], [aria-busy="true"], [role="progressbar"], [data-testid="loading-indicator"], [data-testid="loading-spinner"]',
+    ),
+  ].filter(isShown);
+  return loaders.filter((el) => !loaders.some((other) => other !== el && other.contains(el)));
+}
+
+// Runs in the page, as `collectFacts` does: the loaders still on screen.
+export function loaderCount(): number {
+  return shownLoaders().length;
+}
+
 // Inside one of Metabase's own components, which the app's rules don't hold.
 function inMetabase(el: Element): boolean {
   return el.closest(".mb-wrapper") !== null;
@@ -327,6 +342,7 @@ const PAGE_HELPERS = [
   cardOf,
   clipOf,
   drawsSomething,
+  shownLoaders,
 ];
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
@@ -397,14 +413,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     .filter((el) => !past.some((other) => other !== el && el.contains(other)))
     .map(textOf);
 
-  const loaders = [
-    ...document.querySelectorAll(
-      '[class*="skeleton"], [aria-busy="true"], [role="progressbar"], [data-testid="loading-indicator"], [data-testid="loading-spinner"]',
-    ),
-  ].filter(isShown);
-  const loading = loaders.filter(
-    (el) => !loaders.some((other) => other !== el && other.contains(el)),
-  ).length;
+  const loading = shownLoaders().length;
 
   const lists: ListFacts[] = [
     ...document.querySelectorAll("table, ul, ol, [role='list'], [role='table'], [role='grid']"),

@@ -28,6 +28,7 @@ const HELPER_NAMES = [
   "cardOf",
   "clipOf",
   "drawsSomething",
+  "shownLoaders",
 ];
 
 // Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
