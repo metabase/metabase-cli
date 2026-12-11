@@ -48,6 +48,9 @@ export async function up(context: UpContext): Promise<number> {
   await refuseExistingProfile(mb, options.profile, env, signal);
   const checked = await checkInstance(context);
   return withInstance(context, checked, async (instance) => {
+    // Again, just before the login: another `up` naming the profile may have saved it during the
+    // boot, and the login would overwrite it without asking.
+    await refuseExistingProfile(mb, options.profile, env, signal);
     await inStage("setup", `mb auth login -p ${options.profile} failed`, signal, async () => {
       await captureFed(
         mb,

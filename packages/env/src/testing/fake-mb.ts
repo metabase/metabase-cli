@@ -11,10 +11,13 @@ const WATCHED = ["MB_CLI_DISABLE_KEYRING", "MB_URL", "MB_API_KEY", "MB_PROFILE",
 // How the fake `mb` answers.
 export interface FakeMbBehaviour {
   version: string;
-  // Whether `auth status` reports the profile present.
-  present: boolean;
+  // The `auth status` call, counting from 1, from which it reports the profile present, as it would
+  // once another process saved it; null for a profile that never appears.
+  presentFromStatusCall: number | null;
   // What `auth login` says on stderr as it exits 1, or null for a login that succeeds.
   loginRefusal: string | null;
+  // How long `auth login` takes once it has read the key.
+  loginDelayMs: number;
 }
 
 export const MbCall = z.object({
@@ -36,19 +39,25 @@ export async function fakeMb(bin: string, behaviour: FakeMbBehaviour): Promise<s
     `
 import { appendFileSync, readFileSync } from "node:fs";
 const behaviour = ${JSON.stringify(behaviour)};
+const callsFile = ${JSON.stringify(calls)};
 const args = process.argv.slice(2);
 const [noun, verb] = args;
 const stdin = noun === "auth" && verb === "login" ? readFileSync(0, "utf8") : null;
 const env = Object.fromEntries(${JSON.stringify(WATCHED)}.map((name) => [name, process.env[name] ?? null]));
 const tokenPresent = process.env.MB_PREMIUM_EMBEDDING_TOKEN !== undefined;
-appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ args, stdin, env, tokenPresent }) + "\\n");
+const statusCall =
+  readFileSync(callsFile, "utf8").split("\\n").filter((line) => line.includes('"status"')).length + 1;
+appendFileSync(callsFile, JSON.stringify({ args, stdin, env, tokenPresent }) + "\\n");
 if (noun === "--version") {
   console.log(behaviour.version);
 } else if (verb === "status") {
-  console.log(JSON.stringify({ profile: args[3], present: behaviour.present, url: null }));
+  const present = behaviour.presentFromStatusCall !== null && statusCall >= behaviour.presentFromStatusCall;
+  console.log(JSON.stringify({ profile: args[3], present, url: null }));
 } else if (verb === "login" && behaviour.loginRefusal !== null) {
   console.error(behaviour.loginRefusal);
-  process.exit(1);
+  process.exitCode = 1;
+} else if (verb === "login") {
+  await new Promise((resolve) => setTimeout(resolve, behaviour.loginDelayMs));
 } else if (verb === "logout") {
   console.log(JSON.stringify({ profile: args[3], cleared: true, aborted: false }));
 }

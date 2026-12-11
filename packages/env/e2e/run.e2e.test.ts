@@ -26,6 +26,7 @@ import { AuthStatus } from "../../cli/src/commands/auth/status";
 import { DatabaseListEnvelope } from "../../cli/src/commands/db/list";
 import { SyncStatus } from "../../cli/src/commands/git-sync/status";
 import { TransformListEnvelope } from "../../cli/src/commands/transform/list";
+import { SHORT_COMMIT } from "../src/instance";
 
 // Each run boots a Metabase from the jar these name: a 1.66 Enterprise jar and its SHA-256. A
 // staging license token also needs `MB_RUN_MODE=dev`, which is passed on with the store URL.
@@ -1142,7 +1143,12 @@ describe("mb-env up --save-profile with file: content, reloaded and stopped by S
 
   it("loads an edit on SIGUSR1", () => {
     expect({ lines: reloads.edited, names: reloads.editedNames }).toEqual({
-      lines: [RELOADING, expect.stringMatching(/^mb-env: reloaded file:\. \([0-9a-f]{12}\)$/)],
+      lines: [
+        RELOADING,
+        expect.stringMatching(
+          new RegExp(`^mb-env: reloaded file:\\. \\([0-9a-f]{${String(SHORT_COMMIT)}}\\)$`),
+        ),
+      ],
       names: ["Order totals, reloaded"],
     });
   });
@@ -1255,7 +1261,7 @@ describe("mb-env up with git: content, reloaded and stopped by SIGHUP", () => {
         left: stopped.left,
       }).toEqual({
         before: ["Order totals"],
-        lines: [RELOADING, `mb-env: reloaded git:HEAD (${commit.slice(0, 12)})`],
+        lines: [RELOADING, `mb-env: reloaded git:HEAD (${commit.slice(0, SHORT_COMMIT)})`],
         after: ["Order totals, committed"],
         exitCode: 0,
         profiles: profilesBefore,

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
+import { pollUntil } from "@metabase/client";
 import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -14,11 +15,24 @@ import { fakeMetabaseHome, left, startedJvm } from "./testing/fake-metabase";
 import { coalesced, isOlder, parseVersion, RELOAD, up, type Version } from "./up";
 
 const PROFILE = "wt-a";
+const EXISTS =
+  "the mb profile wt-a exists already, and up never overwrites one. If an up that could not clean up left it, remove it with: mb auth logout -p wt-a --yes";
 const PID = 4242;
 const READY =
   /^ready: mb -p wt-a reaches (http:\/\/127\.0\.0\.1:\d+); pid 4242 reloads the content on SIGUSR1 and stops on SIGINT, SIGTERM or SIGHUP$/;
 const TOKEN = "license-canary";
-const CURRENT_MB: FakeMbBehaviour = { version: "0.5.26", present: false, loginRefusal: null };
+const HEALTHY =
+  /^Metabase is healthy at (http:\/\/127\.0\.0\.1:\d+), and it is the one mb-env started$/;
+const CURRENT_MB: FakeMbBehaviour = {
+  version: "0.5.26",
+  presentFromStatusCall: null,
+  loginRefusal: null,
+  loginDelayMs: 0,
+};
+// Long enough for the test to see the login start and interrupt it.
+const SLOW_LOGIN_MS = 2_000;
+const STATUS_ARGS = ["auth", "status", "-p", "wt-a", "--json"];
+const LOGOUT_ARGS = ["auth", "logout", "-p", "wt-a", "--yes", "--json"];
 // What every `mb` call mb-env makes sees: no Metabase, profile or worktree of the caller's, and the
 // keychain off.
 const MB_CALL_ENV = {
@@ -40,15 +54,21 @@ const CALLER_ENV = {
 
 interface Served {
   // What `up` answered, or the error it threw.
-  outcome: number | StageError;
+  outcome: number | Error;
   lines: string[];
   calls: MbCall[];
   // The fake `mb`.
   mb: string;
 }
 
-// What to do once `up` says it is ready: stop it as a signal would, or kill its JVM.
-type OnReady = "interrupt" | "kill-jvm" | "reload-then-interrupt";
+// What the test does to `up`: once it is ready, stop it as a signal would, kill its JVM or ask for a
+// reload; or stop it as soon as its `mb auth login` starts.
+type Act = "interrupt" | "kill-jvm" | "reload-then-interrupt" | "interrupt-during-login";
+
+interface StageFailure {
+  stage: string;
+  message: string;
+}
 
 let scratch: string;
 let jar: string;
@@ -69,8 +89,8 @@ function call(args: string[], stdin: string | null = null): MbCall {
   return { args, stdin, env: MB_CALL_ENV, tokenPresent: false };
 }
 
-// `up` against the fake Metabase, with a fake `mb` first on PATH, doing `onReady` once it is ready.
-async function serve(name: string, mb: FakeMbBehaviour, onReady: OnReady): Promise<Served> {
+// `up` against the fake Metabase, with a fake `mb` first on PATH, doing `act` to it.
+async function serve(name: string, mb: FakeMbBehaviour, act: Act): Promise<Served> {
   const bin = join(scratch, `${name}-bin`);
   await mkdir(bin);
   const calls = await fakeMb(bin, mb);
@@ -83,12 +103,20 @@ async function serve(name: string, mb: FakeMbBehaviour, onReady: OnReady): Promi
   const interrupt = new AbortController();
   const reloads = new EventTarget();
   const lines: string[] = [];
+  if (act === "interrupt-during-login") {
+    const stop = (): void => interrupt.abort();
+    void pollUntil(
+      async () => mbCalls(calls),
+      (recorded) => recorded.some(({ args }) => args[1] === "login"),
+      { intervalMs: 20, timeoutMs: SLOW_LOGIN_MS * 10 },
+    ).then(stop, stop);
+  }
   const say = (line: string): void => {
     lines.push(line);
-    if (READY.test(line)) {
-      if (onReady === "kill-jvm") {
+    if (READY.test(line) && act !== "interrupt-during-login") {
+      if (act === "kill-jvm") {
         process.kill(startedJvm(lines).pid, "SIGKILL");
-      } else if (onReady === "reload-then-interrupt") {
+      } else if (act === "reload-then-interrupt") {
         reloads.dispatchEvent(new Event(RELOAD));
       } else {
         interrupt.abort();
@@ -98,7 +126,7 @@ async function serve(name: string, mb: FakeMbBehaviour, onReady: OnReady): Promi
       interrupt.abort();
     }
   };
-  let outcome: number | StageError;
+  let outcome: number | Error;
   try {
     outcome = await up({
       options: {
@@ -118,7 +146,7 @@ async function serve(name: string, mb: FakeMbBehaviour, onReady: OnReady): Promi
       reloads,
     });
   } catch (error) {
-    if (!(error instanceof StageError)) {
+    if (!(error instanceof Error)) {
       throw error;
     }
     outcome = error;
@@ -126,11 +154,20 @@ async function serve(name: string, mb: FakeMbBehaviour, onReady: OnReady): Promi
   return { outcome, lines, calls: await mbCalls(calls), mb: join(bin, "mb") };
 }
 
-function stageError(outcome: number | StageError): { stage: string; message: string } {
-  if (typeof outcome === "number") {
+function stageError(outcome: number | Error): StageFailure {
+  if (!(outcome instanceof StageError)) {
     throw new Error(`up answered ${String(outcome)}`);
   }
   return { stage: outcome.stage, message: outcome.message };
+}
+
+// The URL the healthy line names, which `up` hands its login.
+function urlOfHealthy(lines: readonly string[]): string {
+  const url = lines.map((line) => HEALTHY.exec(line)?.[1]).find((match) => match !== undefined);
+  if (url === undefined) {
+    throw new Error(`Metabase was never healthy:\n${lines.join("\n")}`);
+  }
+  return url;
 }
 
 function urlFrom(lines: readonly string[]): string {
@@ -143,14 +180,13 @@ function urlFrom(lines: readonly string[]): string {
 
 describe("up before the boot", () => {
   it("refuses a profile that exists already as usage, naming its logout and booting nothing", async () => {
-    const served = await serve("exists", { ...CURRENT_MB, present: true }, "interrupt");
+    const served = await serve("exists", { ...CURRENT_MB, presentFromStatusCall: 1 }, "interrupt");
 
     expect({ ...stageError(served.outcome), lines: served.lines, calls: served.calls }).toEqual({
       stage: "usage",
-      message:
-        "the mb profile wt-a exists already, and up never overwrites one. If an up that could not clean up left it, remove it with: mb auth logout -p wt-a --yes",
+      message: EXISTS,
       lines: [],
-      calls: [call(["--version"]), call(["auth", "status", "-p", "wt-a", "--json"])],
+      calls: [call(["--version"]), call(STATUS_ARGS)],
     });
   });
 
@@ -175,13 +211,14 @@ describe("up against a Metabase that answers", () => {
       outcome: 0,
       calls: [
         call(["--version"]),
-        call(["auth", "status", "-p", "wt-a", "--json"]),
+        call(STATUS_ARGS),
+        call(STATUS_ARGS),
         call(["auth", "login", "--url", url, "-p", "wt-a", "--api-key", "-"], "mb_fake"),
-        call(["auth", "logout", "-p", "wt-a", "--yes", "--json"]),
+        call(LOGOUT_ARGS),
       ],
     });
     expect(served.lines.slice(-2)).toEqual([
-      expect.stringMatching(/^stopped Metabase and deleted /),
+      `stopped Metabase and deleted ${startedJvm(served.lines).runFolder}`,
       "removed the mb profile wt-a",
     ]);
     expect(await left(served.lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
@@ -211,7 +248,7 @@ describe("up against a Metabase that answers", () => {
     }).toEqual({
       stage: "metabase",
       message: "Metabase was killed by SIGKILL while up served it",
-      lastCall: call(["auth", "logout", "-p", "wt-a", "--yes", "--json"]),
+      lastCall: call(LOGOUT_ARGS),
     });
     expect(await left(served.lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
@@ -223,13 +260,74 @@ describe("up against a Metabase that answers", () => {
       "interrupt",
     );
 
-    expect({
-      ...stageError(served.outcome),
-      verbs: served.calls.map(({ args }) => args.slice(0, 2).join(" ")),
-    }).toEqual({
+    expect({ ...stageError(served.outcome), calls: served.calls }).toEqual({
       stage: "setup",
       message: "mb auth login -p wt-a failed: verification failed (user): 401",
-      verbs: ["--version", "auth status", "auth login"],
+      calls: [
+        call(["--version"]),
+        call(STATUS_ARGS),
+        call(STATUS_ARGS),
+        call(
+          ["auth", "login", "--url", urlOfHealthy(served.lines), "-p", "wt-a", "--api-key", "-"],
+          "mb_fake",
+        ),
+      ],
+    });
+    expect(await left(served.lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
+});
+
+describe("up when its login is raced or interrupted", () => {
+  it("refuses as usage a profile saved during its boot, logging nothing in or out", async () => {
+    const served = await serve("raced", { ...CURRENT_MB, presentFromStatusCall: 2 }, "interrupt");
+
+    expect({
+      ...stageError(served.outcome),
+      calls: served.calls,
+      ready: served.lines.some((line) => READY.test(line)),
+      lastLine: served.lines.at(-1),
+    }).toEqual({
+      stage: "usage",
+      message: EXISTS,
+      calls: [call(["--version"]), call(STATUS_ARGS), call(STATUS_ARGS)],
+      ready: false,
+      lastLine: `stopped Metabase and deleted ${startedJvm(served.lines).runFolder}`,
+    });
+    expect(await left(served.lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
+
+  it("ends as an interrupt that arrives during the login, never ready, and removes the profile the login wrote", async () => {
+    const served = await serve(
+      "interrupted-login",
+      { ...CURRENT_MB, loginDelayMs: SLOW_LOGIN_MS },
+      "interrupt-during-login",
+    );
+
+    const { outcome } = served;
+    expect({
+      error: outcome instanceof Error ? { name: outcome.name, message: outcome.message } : outcome,
+      calls: served.calls,
+      ready: served.lines.some((line) => READY.test(line)),
+      lastLines: served.lines.slice(-2),
+    }).toEqual({
+      // The abort, redacted into a plain error as everything withInstance throws; mb-env exits 130
+      // because its signal is aborted, whatever the error.
+      error: { name: "Error", message: "This operation was aborted" },
+      calls: [
+        call(["--version"]),
+        call(STATUS_ARGS),
+        call(STATUS_ARGS),
+        call(
+          ["auth", "login", "--url", urlOfHealthy(served.lines), "-p", "wt-a", "--api-key", "-"],
+          "mb_fake",
+        ),
+        call(LOGOUT_ARGS),
+      ],
+      ready: false,
+      lastLines: [
+        `stopped Metabase and deleted ${startedJvm(served.lines).runFolder}`,
+        "removed the mb profile wt-a",
+      ],
     });
     expect(await left(served.lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
@@ -318,6 +416,17 @@ describe("parseVersion", () => {
   );
 });
 
+// The version with the part at `place` raised by one and every later part reset.
+function raised([major, minor, patch]: Version, place: number): Version {
+  if (place === 0) {
+    return [major + 1, 0, 0];
+  }
+  if (place === 1) {
+    return [major, minor + 1, 0];
+  }
+  return [major, minor, patch + 1];
+}
+
 describe("isOlder", () => {
   it("is never true of a version and itself, and never both ways", () => {
     fc.assert(
@@ -329,12 +438,8 @@ describe("isOlder", () => {
 
   it("puts a version below the one with any part raised and the later parts reset", () => {
     fc.assert(
-      fc.property(version, fc.constantFrom(0, 1, 2), (parts, raised) => {
-        const higher: Version = [
-          raised === 0 ? parts[0] + 1 : parts[0],
-          raised === 1 ? parts[1] + 1 : raised === 0 ? 0 : parts[1],
-          raised === 2 ? parts[2] + 1 : 0,
-        ];
+      fc.property(version, fc.constantFrom(0, 1, 2), (parts, place) => {
+        const higher = raised(parts, place);
         expect([isOlder(parts, higher), isOlder(higher, parts)]).toEqual([true, false]);
       }),
     );

@@ -39,7 +39,8 @@ const ENCRYPTION_KEY_BYTES = 32;
 const LOG_TAIL_LINES = 30;
 // Metabase logs each request at DEBUG, which would push the reason out of the tail.
 const DEBUG_MARK = " DEBUG ";
-const SHORT_COMMIT = 12;
+// How many hex digits of a commit the status lines show.
+export const SHORT_COMMIT = 12;
 const PROD_RUN_MODE = "prod";
 // The one field of `mb auth logout --json` mb-env reads.
 const ProfileCleared = z.object({ cleared: z.boolean() });
