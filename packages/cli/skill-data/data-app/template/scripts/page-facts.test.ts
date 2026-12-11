@@ -12,6 +12,9 @@ const HELPER_NAMES = [
   "textOf",
   "isBigSvg",
   "scrollsOrFixed",
+  "inMetabase",
+  "lineCount",
+  "cellFacts",
 ];
 
 // Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
@@ -31,7 +34,7 @@ afterEach(() => {
 describe("collectFacts", () => {
   it("runs from its source with only the helpers the page script installs", () => {
     const items = Array.from({ length: 30 }, (_, index) => `<li>Store ${index + 1}</li>`).join("");
-    document.body.innerHTML = `<section aria-label="Stores"><ul>${items}</ul></section>`;
+    document.body.innerHTML = `<section aria-label="Stores"><ul>${items}</ul></section><table><tbody><tr><td>Store 1</td><td><button>Open</button></td></tr></tbody></table>`;
     const facts = runInPage({ view: "mobile", listMax: 25 });
     expect(facts).toMatchObject({
       view: "mobile",
@@ -39,6 +42,8 @@ describe("collectFacts", () => {
       overflowing: [],
       loading: 0,
       lists: [{ label: "Stores", rows: 30, paged: false }],
+      tables: [],
+      buttons: [],
     });
   });
 });

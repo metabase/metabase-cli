@@ -56,4 +56,16 @@ A grid of label and value pairs is for the few facts the document has no place f
 
 **Intent:** decide many similar rows in place, when most get the same decision.
 
-**Anatomy:** three to five columns: the row's identity in one cell (the name over a context line), the figure decided on, right-aligned and `nowrap`, at most one more that changes the decision, and the action last, framed and neutral, or one "Open" that opens the record where the decision is. No column for a code, an id or a date that only places the row: they join the identity cell. Dates short ("Dec 7") and never wrapped. A checkbox column only when the rows get a bulk decision, whose one filled button sits over the table. Ten rows a page with the count and a pager.
+**Anatomy:** the row's identity in one cell, the figure decided on, at most one more column that changes the decision, and the action last, or one "Open" that opens the record where the decision is. A checkbox column only when the rows get a bulk decision, whose one filled button sits over the table.
+
+**Measurements:**
+
+- **Columns.** At most 4 data columns at 1440px and 2 at 390px, the checkbox and the buttons aside. The identity cell is two lines: the name at 14px/500 in ink, over one 13px detail line in secondary ink. A code, a vendor or a date that only places the row joins the detail line, or goes to the record.
+- **Minimal text.** A cell holds a name, a figure or a short phrase, never a sentence. A long name ends in an ellipsis on one line, its full text in `title`.
+- **Rows.** About 44px for one line and 56px for two: 10px × 12px cell padding, a hairline between rows.
+- **Headers.** 12px/500 in secondary ink, in sentence case, over a stronger rule, never wrapped.
+- **Figures.** Right-aligned, tabular numerals, `nowrap`. An age as "4 days", not a full date. A bar in a cell is about 64 × 6px, with a tick at the level it is compared against.
+- **Paging.** 10 rows a page, with the count and a pager, so the card stays about one screen tall.
+- **Row buttons.** 32px high, in neutral ink: the main verb framed and the second a ghost (Approve framed, Reject ghost), or one "Open" to the record. Never a green or red label.
+
+`npm run check:render` fails a figure, a date or a header that wraps (`cell-wrap`), a body row taller than 72px (`row-height`), more than 5 cells a row at 1440px or 3 at 390px, the checkbox and the buttons aside (`column-budget`), and a button drawn as bare colored text or with a green or red label (`bare-action`). Metabase's own tables are not held to these.

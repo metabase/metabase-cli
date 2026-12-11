@@ -1,6 +1,15 @@
 // What `npm run check:render` reads in the page: `collectFacts` runs there, through Playwright,
 // with the helpers `pageScript` installs first.
-import type { ChartFacts, ListFacts, ViewFacts, ViewName } from "./render-rules";
+import type {
+  ButtonFacts,
+  CellFacts,
+  ChartFacts,
+  ListFacts,
+  RowFacts,
+  TableFacts,
+  ViewFacts,
+  ViewName,
+} from "./render-rules";
 
 export interface CollectArgs {
   view: ViewName;
@@ -18,13 +27,19 @@ function isShown(el: Element): boolean {
   );
 }
 
+// `rgb()` and `rgba()`, or `color(srgb …)` for a `color-mix()`, as `#rrggbb`; null when transparent.
 function toHex(color: string): string | null {
-  const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(color);
-  if (match === null || match[4] === "0") {
+  const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(color);
+  const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
+  const scale = rgb === null ? 255 : 1;
+  const match = rgb ?? srgb;
+  if (match === null || Number(match[4] ?? "1") === 0) {
     return null;
   }
   const channels = [match[1], match[2], match[3]].map((channel) =>
-    Number(channel).toString(16).padStart(2, "0"),
+    Math.round(Number(channel) * scale)
+      .toString(16)
+      .padStart(2, "0"),
   );
   return `#${channels.join("")}`;
 }
@@ -51,7 +66,67 @@ function scrollsOrFixed(el: Element): boolean {
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
 }
 
-const PAGE_HELPERS = [isShown, toHex, panelOf, textOf, isBigSvg, scrollsOrFixed];
+// Inside one of Metabase's own components, which the app's rules don't hold.
+function inMetabase(el: Element): boolean {
+  return el.closest(".mb-wrapper") !== null;
+}
+
+// The lines an element's shown text runs over: text boxes that start below the line before them.
+function lineCount(el: Element): number {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const boxes: DOMRect[] = [];
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if ((node.textContent ?? "").trim() === "" || parent === null || !isShown(parent)) {
+      continue;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    boxes.push(...[...range.getClientRects()].filter((box) => box.width > 0));
+  }
+  boxes.sort((a, b) => a.top - b.top);
+  let lines = 0;
+  let bottom = Number.NEGATIVE_INFINITY;
+  for (const box of boxes) {
+    if (box.top >= bottom - 2) {
+      lines += 1;
+      bottom = box.bottom;
+    } else {
+      bottom = Math.max(bottom, box.bottom);
+    }
+  }
+  return lines;
+}
+
+function cellFacts(cell: Element): CellFacts {
+  const CONTROL = "button, a, input, select, label, [role='button'], [role='checkbox']";
+  const stamps = [...cell.querySelectorAll("time, data")].map(lineCount);
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  let ownText = false;
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if ((node.textContent ?? "").trim() !== "" && node.parentElement?.closest(CONTROL) === null) {
+      ownText = true;
+    }
+  }
+  return {
+    text: textOf(cell),
+    lines: lineCount(cell),
+    stampLines: Math.max(0, ...stamps),
+    controlsOnly: !ownText && cell.querySelector(CONTROL) !== null,
+  };
+}
+
+const PAGE_HELPERS = [
+  isShown,
+  toHex,
+  panelOf,
+  textOf,
+  isBigSvg,
+  scrollsOrFixed,
+  inMetabase,
+  lineCount,
+  cellFacts,
+];
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
 // `__name` helper the page lacks, and an init script's own declarations stay in its scope, so the
@@ -154,6 +229,42 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     return [{ label, rows, paged: pager || more }];
   });
 
+  const shownCells = (row: Element) => [...row.children].filter(isShown).map(cellFacts);
+  const tables: TableFacts[] = [...document.querySelectorAll("table")]
+    .filter((table) => isShown(table) && !inMetabase(table) && table.closest(FRAME) === null)
+    .map((table) => {
+      const headRow = table.querySelector("thead tr");
+      const rows: RowFacts[] = [...table.querySelectorAll("tbody tr")]
+        .filter(isShown)
+        .slice(0, listMax)
+        .map((row) => ({ height: row.getBoundingClientRect().height, cells: shownCells(row) }));
+      const caption = table.querySelector("caption");
+      const label =
+        panelOf(table) ??
+        table.getAttribute("aria-label") ??
+        (caption === null ? null : textOf(caption)) ??
+        "A table";
+      return { label, headers: headRow === null ? [] : shownCells(headRow), rows };
+    });
+
+  const buttons: ButtonFacts[] = [...document.querySelectorAll("button")]
+    .filter((button) => isShown(button) && !inMetabase(button) && button.closest(FRAME) === null)
+    .map((button) => {
+      const style = getComputedStyle(button);
+      const text = button.innerText.trim();
+      const edge = ["top", "right", "bottom", "left"].some(
+        (side) =>
+          Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+          toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
+      );
+      return {
+        label: text === "" ? (button.getAttribute("aria-label") ?? textOf(button)) : text,
+        color: toHex(style.color),
+        framed: edge || style.boxShadow !== "none",
+        filled: toHex(style.backgroundColor) !== null || style.backgroundImage !== "none",
+      };
+    });
+
   return {
     view,
     viewportWidth,
@@ -163,5 +274,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     bodyText: document.body.innerText,
     loading,
     lists,
+    tables,
+    buttons,
   };
 }

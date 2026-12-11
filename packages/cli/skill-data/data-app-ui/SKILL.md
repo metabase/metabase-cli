@@ -25,8 +25,8 @@ These bind every app and story, even when nothing else in this skill is read. It
 6. Widths from `fr`, `%`, `minmax(0, …)` and `max-width`: at 390px wide nothing overflows the page.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
 8. Every dashboard page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object. An internal app shows a record and runs an action instead; a story is exempt.
-9. A list or a table of decisions shows 10 rows a page with its count and a pager, sorted by the measure decided on ("Most short first"), in few columns: the row's identity in one cell. On a page that reports, tables come after the charts.
-10. An action looks like a button: framed or filled, labelled with what happens. One filled button per region, the decision; the rest framed in neutral ink. Never a green Approve and a red Reject: state colors mark the record, not its buttons.
+9. A table of decisions (`layout-blocks.md`): at most 4 data columns at 1440px, 2 at 390px, checkbox and buttons aside; identity in one two-line cell; rows about 56px; 10 a page with a count and pager. A report's tables come after its charts.
+10. An action looks like a button: framed or filled, labelled with what happens. One filled button per region, the decision; the rest framed or ghost in neutral ink. Never a green or red label: state colors mark the record, not its buttons.
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 12. A playbook, a look composed in `src/look.ts` (or the one the request names), and a filled `BRIEF.md`, its System included, before any UI code.
 13. Run `npm run check:design` before you're done, and fix every FAIL.
