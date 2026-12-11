@@ -42,7 +42,7 @@ export async function writeProjectFile(path: string, text: string): Promise<void
   await writeFile(path, text, "utf8");
 }
 
-async function statOrNull(path: string): Promise<Stats | null> {
+export async function statOrNull(path: string): Promise<Stats | null> {
   try {
     return await stat(path);
   } catch (error) {
@@ -219,27 +219,49 @@ export async function writeDataAppCollectionFiles(
   return dir;
 }
 
-const definitionsLoader = (path: string): string =>
+const modulesLoader = (paths: readonly string[]): string =>
   [
     'import { runnerImport } from "vite";',
-    `const { module } = await runnerImport(${JSON.stringify(path)}, { configFile: false, logLevel: "silent" });`,
-    "console.log(JSON.stringify({ ...module }));",
+    "const modules = [];",
+    `for (const path of ${JSON.stringify(paths)}) {`,
+    '  const { module } = await runnerImport(path, { configFile: false, logLevel: "silent" });',
+    "  modules.push({ path, exports: { ...module } });",
+    "}",
+    "console.log(JSON.stringify(modules));",
   ].join("\n");
+
+/** A module as `loadModules` answers it: its path as given and its exports. */
+export function loadedModule<T>(exports: z.ZodType<T>) {
+  return z.object({ path: z.string(), exports }).strict();
+}
+
+/**
+ * The modules at `paths`, in order, each read by `schema` as `loadedModule` describes it. They load
+ * with the Vite of the data app in `dir`, which reads TypeScript on any Node the CLI runs on.
+ */
+export async function loadModules<T>(
+  dir: string,
+  paths: readonly string[],
+  schema: z.ZodType<T>,
+): Promise<T> {
+  const source = paths.join(", ");
+  const result = await runProcess("node", ["--input-type=module", "-e", modulesLoader(paths)], {
+    cwd: dir,
+  });
+  if (result.exitCode !== 0) {
+    throw new ConfigError(
+      `could not load ${source} with the Vite of ${dir} (run \`npm install\` there first): ${result.stderr.trim()}`,
+    );
+  }
+  return parseJson(result.stdout, schema, { source });
+}
 
 const DataAppQueryDefinitions = z.record(z.string(), z.object({ entityId: z.string() }).loose());
 const DataAppActionDefinitions = z.record(z.string(), DataAppActionDefinition);
 
 async function loadDefinitions<T>(slug: string, file: string, schema: z.ZodType<T>): Promise<T> {
-  const dir = dataAppDir(slug);
-  const result = await runProcess("node", ["--input-type=module", "-e", definitionsLoader(file)], {
-    cwd: dir,
-  });
-  if (result.exitCode !== 0) {
-    throw new ConfigError(
-      `could not load ${join(dir, file)} (run \`npm install\` there first): ${result.stderr.trim()}`,
-    );
-  }
-  return parseJson(result.stdout, schema, { source: join(dir, file) });
+  const [module] = await loadModules(dataAppDir(slug), [file], z.tuple([loadedModule(schema)]));
+  return module.exports;
 }
 
 /** The `defineQuery` exports of the app's `src/metabase.queries.ts`, loaded with the app's own Vite. */
