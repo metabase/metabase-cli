@@ -269,7 +269,7 @@ describe("ciEventLines", () => {
               entity: { id: 310, type: "card", data: { name: "Revenue", collection_id: null } },
               errors: [
                 {
-                  ruleId: "missing-column",
+                  rule_id: "missing-column",
                   entity_id: "Cd7kW2pLmX7sYb4nC8dE1",
                   message: 'Column TOTAL is not on transform "transform_0"',
                   detail: "TOTAL",
@@ -309,14 +309,14 @@ describe("ciEventLines", () => {
       },
       results: [
         {
-          ruleId: "unused-filter",
+          rule_id: "unused-filter",
           entity_id: CARD_ID,
           message: `Filter ${FORGED_LINE}`,
           detail: null,
           cause: null,
         },
         {
-          ruleId: "missing-column",
+          rule_id: "missing-column",
           entity_id: CARD_ID,
           message: "Column TOTAL is missing",
           detail: "TOTAL",
