@@ -24,17 +24,20 @@ The conventions below — auth, flags, output, body input — hold across **ever
 
 ```bash
 mb auth list --json                      # → list envelope; data is [{profile,url,authenticated,status,…}]
-mb auth status --json                    # → {profile, present, url} for the default profile
+mb auth status --json                    # → {profile, present, url} for the profile in use
 mb auth status --profile <name> --json   # health probe for one profile
 ```
 
 `auth list` returns every profile in one call, with sanitized URL, an `authenticated` flag, and a probe `status` (`ok` / `auth-failed` / `network-error` / `server-error` / `not-probed`). Use it before asking which profile to pick.
 
+- `MB_PROFILE` is set → use that profile without asking, unless the user names another.
 - One profile and intent doesn't disambiguate → use it.
 - Several → ask the user which one with your agent's question tool, presenting the names from `auth list`.
 - Empty `data: []` → ask the user to run `mb auth login` themselves and tell you the profile name.
 
 Profile names are arbitrary local labels (`prod`, `staging`).
+
+A profile whose `auth list` row has `user.isAdmin: false` may be limited on purpose to some data and collections. On such a profile a permission error is the expected answer. The command exits with code 1, has `"category": "http"` under `--json`, and prints the server's refusal, such as `You don't have permissions to do that.` or `You do not have permissions to run this query.` Report it to the user with the command that failed. Never work around it by switching to another profile or by asking for an admin key.
 
 ## Flag conventions
 
