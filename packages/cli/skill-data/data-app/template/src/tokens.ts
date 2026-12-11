@@ -57,6 +57,12 @@ const PRIMARY_HOVER = 0.15;
 // mid-tone when the second is a grey too.
 const INK_ACCENT_LIGHTNESS = 0.3;
 const LIFTED_PRIMARY_LIGHTNESS = 0.52;
+// How much of a hue tints the card for the picked row and a checked state: the accent's, or for an
+// ink accent a wash of the second, since a mix of ink is a grey that reads as a heavy fill. When the
+// second is a grey too, a little of the ink.
+const ACCENT_TINT = { light: 0.12, dark: 0.2 };
+const SECOND_WASH = 0.1;
+const INK_WASH = 0.05;
 
 // The page and the fill inside cards (hover, skeleton, empty), as OKLCH lightness, and the white
 // cards on them. Every ground stays near-neutral, so the color is in the content: a light page sits
@@ -343,6 +349,23 @@ function primaryFill(
   return reach(lifted, contrastEnd, grounds, NON_TEXT_TARGET);
 }
 
+interface TintSeeds {
+  accent: string;
+  second: string;
+  surface: string;
+  light: boolean;
+}
+
+function accentTint({ accent, second, surface, light }: TintSeeds): string {
+  if (toOklch(accent).l >= INK_ACCENT_LIGHTNESS) {
+    return mix(surface, accent, light ? ACCENT_TINT.light : ACCENT_TINT.dark);
+  }
+  if (toOklch(second).c >= GREY_ACCENT_CHROMA) {
+    return mix(surface, second, SECOND_WASH);
+  }
+  return mix(surface, accent, INK_WASH);
+}
+
 export function deriveTokens(seeds: LookSeeds) {
   const mode = modeOf(seeds.band);
   const light = mode === "light";
@@ -369,7 +392,7 @@ export function deriveTokens(seeds: LookSeeds) {
     [...grounds, tintShell(seeds.accent)],
     NON_TEXT_TARGET,
   );
-  const accentSubtle = mix(surface, accent, light ? 0.12 : 0.2);
+  const accentSubtle = accentTint({ accent, second: seeds.second, surface, light });
   const accentInk = reach(accent, contrastEnd, [...grounds, accentSubtle], TEXT_TARGET);
   const onAccent = readableOn(accent, [WHITE, surface, ink, BLACK]);
   const primary = primaryFill({ accent, second: seeds.second }, contrastEnd, grounds);

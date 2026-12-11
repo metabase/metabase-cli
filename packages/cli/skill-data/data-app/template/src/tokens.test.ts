@@ -35,6 +35,9 @@ const MIN_HOVER_GAP = 3;
 const NEAR_BLACK_ACCENT = { l: 0.22, c: 0.012, h: 260 };
 // A filled button darker than this, OKLCH lightness, reads as a heavy black block.
 const INK_ACCENT_MAX_L = 0.3;
+// The tint an ink accent lays on a light card: a wash, never a grey fill, and still a tint.
+const INK_TINT_MIN_L = 0.94;
+const TINT_MIN_STEP = 0.02;
 // A muddy mid-tone (taupe, mushroom, dusty grey) reads as weak: OKLCH lightness in this band with
 // chroma under the floor. The bounds are Impeccable's palette rule.
 const MUDDY = { minL: 0.45, maxL: 0.72, maxChroma: 0.1 };
@@ -411,6 +414,16 @@ describe("tokens.ts, for any composed look", () => {
   it("fills an ink accent's primary button with a hue, never a near-black block", () => {
     const heavy = NEUTRAL_PROBES.map((seeds) => deriveTokens(seeds))
       .filter((tokens) => toOklch(tokens.primary).l < INK_ACCENT_MAX_L)
+      .map((tokens) => tokens.look);
+    expect(heavy).toEqual([]);
+  });
+
+  it("washes an ink accent's tint in a light hue, short of a grey fill but still a tint", () => {
+    const heavy = NEUTRAL_PROBES.map((seeds) => deriveTokens(seeds))
+      .filter((tokens) => {
+        const tint = toOklch(tokens.accentSubtle).l;
+        return tint < INK_TINT_MIN_L || toOklch(tokens.surface).l - tint < TINT_MIN_STEP;
+      })
       .map((tokens) => tokens.look);
     expect(heavy).toEqual([]);
   });
