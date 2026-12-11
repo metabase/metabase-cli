@@ -87,12 +87,6 @@ describe("checkSource", () => {
     expect(checkSource(APP, code)).toEqual([]);
   });
 
-  it("flags emoji in UI text", () => {
-    expect(checkSource(APP, "export const A = () => <p>Ready 🚀</p>;")).toEqual([
-      { file: APP, line: 1, rule: "emoji", message: 'Emoji in UI text: "🚀".' },
-    ]);
-  });
-
   it("flags a raw id rendered as a child, a rendered prop or literal text", () => {
     const code = [
       "export const A = () => (",
@@ -108,25 +102,6 @@ describe("checkSource", () => {
       { file: APP, line: 3, rule: "raw-id", message: "Shows a raw id: row.store_id." },
       { file: APP, line: 4, rule: "raw-id", message: "Shows a raw id: row.customerId." },
       { file: APP, line: 5, rule: "raw-id", message: 'Shows a raw id: "store_12".' },
-    ]);
-  });
-
-  it("flags a raw column name in UI text, and allows one passed to humanize", () => {
-    const code = [
-      "export const A = () => (",
-      "  <KpiRow>",
-      '    <KpiTile label="net_revenue" value={total} />',
-      '    <span>{humanize("prep_minutes")}</span>',
-      "  </KpiRow>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "snake-case",
-        message: 'A raw column name in UI text: "net_revenue".',
-      },
     ]);
   });
 
@@ -165,49 +140,6 @@ describe("checkSource", () => {
         line: 3,
         rule: "text-heavy",
         message: "71 words of fixed text in one <Panel>, over 60.",
-      },
-    ]);
-  });
-
-  it("flags a portal into the document body", () => {
-    const code = "export const A = () => createPortal(<Menu />, document.body);";
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 1,
-        rule: "portal",
-        message: "A portal into the document, outside the app's tokens.",
-      },
-    ]);
-  });
-});
-
-describe("long-list", () => {
-  it("flags a page over 10 rows, through a literal or a constant", () => {
-    const code = [
-      "const TABLE_PAGE = 25;",
-      "export function A() {",
-      "  const [shown, setShown] = useState(TABLE_PAGE);",
-      "  return (",
-      "    <>",
-      '      <RequestList label="Requests" pageSize={25} />',
-      '      <RequestList label="Decided" pageSize={10} />',
-      "    </>",
-      "  );",
-      "}",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "long-list",
-        message: "A list paged by `shown` shows 25 rows at once, over 10.",
-      },
-      {
-        file: APP,
-        line: 6,
-        rule: "long-list",
-        message: "A <RequestList>'s `pageSize` shows 25 rows at once, over 10.",
       },
     ]);
   });
@@ -257,33 +189,6 @@ describe("pie-phone", () => {
         line: 3,
         rule: "pie-phone",
         message: "A pie at every width: on a phone its legend loses the names.",
-      },
-    ]);
-  });
-});
-
-describe("state-color", () => {
-  it("flags a state's fill set as a chart's or a word's color, not its ink or the look's series", () => {
-    const code = [
-      "const steps = {",
-      '  "waterfall.increase_color": tokens.positive,',
-      '  "waterfall.decrease_color": tokens.charts[1],',
-      "};",
-      "const note = { color: tokens.negative };",
-      "const ink = { color: tokens.negativeInk };",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 2,
-        rule: "state-color",
-        message: `A state's fill set as a color: "waterfall.increase_color": tokens.positive.`,
-      },
-      {
-        file: APP,
-        line: 5,
-        rule: "state-color",
-        message: "A state's fill set as a color: color: tokens.negative.",
       },
     ]);
   });
@@ -639,16 +544,14 @@ describe("briefPlaybook", () => {
 });
 
 describe("checkCss", () => {
-  it("flags color literals, fixed layout widths, transition: all and webfonts", () => {
+  it("flags color literals and fixed layout widths", () => {
     const css = [
-      '@import url("https://fonts.googleapis.com/css2?family=Inter");',
       "/* #123456 in a comment is fine */",
       ".page {",
       "  width: 1200px;",
       "  max-width: 960px;",
       "  color: #fff;",
       "  grid-template-columns: 400px minmax(0, 1fr);",
-      "  transition: all 200ms ease;",
       "}",
       ".grid {",
       "  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));",
@@ -658,11 +561,9 @@ describe("checkCss", () => {
       "}",
     ].join("\n");
     expect(checkCss(CSS, css)).toEqual([
-      { file: CSS, line: 1, rule: "webfont", message: "A webfont loaded from outside the bundle." },
-      { file: CSS, line: 4, rule: "fixed-width", message: "width: 1200px." },
-      { file: CSS, line: 6, rule: "color-literal", message: "A color literal outside the look." },
-      { file: CSS, line: 7, rule: "fixed-width", message: "A 400px grid column." },
-      { file: CSS, line: 8, rule: "transition-all", message: "A transition on all properties." },
+      { file: CSS, line: 3, rule: "fixed-width", message: "width: 1200px." },
+      { file: CSS, line: 5, rule: "color-literal", message: "A color literal outside the look." },
+      { file: CSS, line: 6, rule: "fixed-width", message: "A 400px grid column." },
     ]);
   });
 });

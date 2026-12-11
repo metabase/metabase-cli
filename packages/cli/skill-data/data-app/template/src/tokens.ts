@@ -180,7 +180,7 @@ export function mix(from: string, to: string, amount: number): string {
   return toHex([channel(0), channel(1), channel(2)]);
 }
 
-export function luminance(hex: string): number {
+function luminance(hex: string): number {
   const linear = parseHex(hex).map((channel) => {
     const value = channel / 255;
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -307,7 +307,7 @@ export interface Grounds {
 }
 
 // The look's page, the fill inside its cards, and the cards, each leaning as the look's ground does.
-export function deriveGrounds(seeds: LookSeeds): Grounds {
+function deriveGrounds(seeds: LookSeeds): Grounds {
   const steps = GROUND_STEPS[seeds.band];
   const lean = GROUND_LEANS[seeds.ground];
   const at = (l: number) => (l >= 1 ? WHITE : fromOklch({ l, ...lean }));
@@ -616,7 +616,7 @@ export type Tokens = ReturnType<typeof deriveTokens>;
 
 type TokenStyle = CSSProperties & Record<`--${string}`, string>;
 
-export function rootStyle(tokens: Tokens): TokenStyle {
+function rootStyle(tokens: Tokens): TokenStyle {
   return {
     colorScheme: tokens.mode,
     "--font-sans": tokens.fontSans,

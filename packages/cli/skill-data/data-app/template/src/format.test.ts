@@ -4,11 +4,9 @@ import {
   displayName,
   errorMessage,
   formatBucket,
-  formatCompact,
   formatDay,
   formatHour,
   formatMoney,
-  formatMonth,
   formatNumber,
   formatPercent,
   formatSigned,
@@ -25,8 +23,7 @@ describe("number formatters", () => {
       formatNumber(4.256, 1),
       formatMoney(1234.5),
       formatPercent(0.125),
-      formatCompact(14012),
-    ]).toEqual(["14,012", "4.3", "$1,234.50", "12.5%", "14K"]);
+    ]).toEqual(["14,012", "4.3", "$1,234.50", "12.5%"]);
   });
 
   it("show a missing or non-finite value as a dash, and 0 as a value", () => {
@@ -34,7 +31,7 @@ describe("number formatters", () => {
       formatNumber(null),
       formatMoney(undefined),
       formatPercent(Number.NaN),
-      formatCompact(Number.POSITIVE_INFINITY),
+      formatNumber(Number.POSITIVE_INFINITY),
       formatNumber(0),
     ]).toEqual(["–", "–", "–", "–", "0"]);
   });
@@ -42,14 +39,11 @@ describe("number formatters", () => {
 
 describe("date formatters", () => {
   it("format the day a value is written with", () => {
-    expect([formatDay("2026-05-01T23:30:00-07:00"), formatMonth("2026-04-01")]).toEqual([
-      "May 1, 2026",
-      "Apr 2026",
-    ]);
+    expect(formatDay("2026-05-01T23:30:00-07:00")).toBe("May 1, 2026");
   });
 
   it("show a missing or unreadable date as a dash", () => {
-    expect([formatDay(null), formatMonth("last month")]).toEqual(["–", "–"]);
+    expect([formatDay(null), formatDay("last month")]).toEqual(["–", "–"]);
   });
 });
 

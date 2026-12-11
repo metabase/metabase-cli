@@ -12,10 +12,6 @@ type DateValue = string | Date | null | undefined;
 
 const moneyFormat = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD" });
 const percentFormat = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 1 });
-const compactFormat = new Intl.NumberFormat(LOCALE, {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 const dayFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeZone: "UTC" });
 const monthDayFormat = new Intl.DateTimeFormat(LOCALE, {
   month: "short",
@@ -52,11 +48,6 @@ export function formatPercent(value: NumberValue): string {
   return isNumber(value) ? percentFormat.format(value) : MISSING;
 }
 
-// "14K", "1.2M": for a tile or an axis, never where the exact number matters.
-export function formatCompact(value: NumberValue): string {
-  return isNumber(value) ? compactFormat.format(value) : MISSING;
-}
-
 const MINUS = "\u2212";
 
 // A change with its sign, "+4", "−$46.90" or "0", where `format` writes the size of the change.
@@ -85,11 +76,6 @@ function formatDate(value: DateValue, format: Intl.DateTimeFormat): string {
 // "May 1, 2026", the day the value is written with.
 export function formatDay(value: DateValue): string {
   return formatDate(value, dayFormat);
-}
-
-// "May 2026", for a month bucket.
-export function formatMonth(value: DateValue): string {
-  return formatDate(value, monthFormat);
 }
 
 // "Jan 1 – Dec 31, 2025": the days a `completeWindow` covers, for a story figure's period.

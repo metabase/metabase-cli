@@ -212,7 +212,7 @@ Color is never the only signal: a tone has its number or its words. Elevation on
 
 ## 6. Before handoff
 
-Run `npm run check:design` in the app and fix every FAIL until it passes. It reads the source and `BRIEF.md`, and prints `FAIL <rule> <file>:<line>` and the fix for a dashboard page with fewer than two Metabase charts, an app missing its playbook's signature (an internal app's record and action among them), a System that doesn't match the code, a button painted in a state's color, a table of your own with no control on its rows, a color outside the look's files, a card inside a card, emoji, a raw id or `snake_case` label on the page, a fixed width wider than a phone, too much fixed text in one region, `transition: all`, a portal into the document, a webfont, and a brief with a line missing or unfilled.
+Run `npm run check:design` in the app and fix every FAIL until it passes. It reads the source and `BRIEF.md`, and prints `FAIL <rule> <file>:<line>` and the fix for a dashboard page with fewer than two Metabase charts, an app missing its playbook's signature (an internal app's record and action among them), a System that doesn't match the code, a button painted in a state's color, a table of your own with no control on its rows, a look in `src/look.ts` whose colors don't read or whose seeds are cream, stock or muddy, a color outside the look's files, a card inside a card, a raw id on the page, a fixed width wider than a phone, too much fixed text in one region, and a brief with a line missing or unfilled.
 
 Then polish what the page drew, which the source can't show, in two rounds at most:
 

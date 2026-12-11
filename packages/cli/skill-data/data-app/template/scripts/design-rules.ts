@@ -20,22 +20,15 @@ export const FIX = {
     "use a var(--app-*) token in CSS or `tokens` in code; a new color is a seed in src/look.ts",
   "nested-card":
     "drop the inner frame: a heading and spacing, or the two regions side by side. A class ending in card, panel or tile reads as a frame, so a plain wrapper is named for what it holds (`visitBody`, not `visitPanel`)",
-  emoji: "use words or an inline SVG icon",
   "raw-id": "join the entity's name in the query and show it through displayName",
-  "snake-case": 'write it in sentence case ("Net revenue"), or pass the column through humanize()',
   "fixed-width":
     "size layout with fr, %, minmax(0, …) or max-width; a chart takes its width from ChartFrame",
   "text-heavy":
     "keep a region to its title and one sentence from the data; show the rest as a chart, a list or a figure",
-  "transition-all": "name the properties that change: transition: background-color 150ms ease",
-  portal: "render the popover inside the app's root element, never into document.body",
-  webfont:
-    "use the look's system font stack, or bundle the font file with the app: the sandbox's CSP blocks a font from another site",
   "chart-floor":
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   signature:
     "build the playbook's reference layout around its signature (references/playbook-<name>.md in data-app-ui), or pick the playbook the page you built fits",
-  "long-list": "page a list or a table at 10 rows, with its count and a pager",
   "chart-settings":
     "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
   "read-only-table":
@@ -48,8 +41,6 @@ export const FIX = {
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
   "dashboard-action":
     "give the dashboard's exceptions their action: a table of the rows people decide on, each with its framed Approve or Flag, run through `useAction` (`data-app-actions`)",
-  "state-color":
-    "fill a chart's series and steps from the look (`tokens.charts`, or `series` names for the hues a category's own name implies), and set a state's words in its ink (`tokens.negativeInk`); a state's fill marks only a small thing: a chip, a dot, a change, a bar in a cell",
   "lone-nav":
     "drop the nav: an app of one page builds no `<nav>`. A nav earns its place from two pages, a link each",
   brief:
@@ -58,7 +49,7 @@ export const FIX = {
     "write BRIEF.md's System before building (data-app-ui, references/visual-design.md, section 3): the intent, the type, space and shape tokens, and one `- Name: variants; states; why` line per component the app builds, each defined in src/components/ and drawn on a page",
 } as const;
 
-export type RuleName = keyof typeof FIX;
+type RuleName = keyof typeof FIX;
 
 export interface Finding {
   file: string;
@@ -79,7 +70,7 @@ function byLine(findings: Finding[]): Finding[] {
 
 // `FAIL <rule> <file>:<line> <what> Fix: <fix>.`, one line each, so a runner can hand every FAIL
 // line back to the agent.
-export const MANIFEST_FILE = "data_app.yaml";
+const MANIFEST_FILE = "data_app.yaml";
 
 // The error the SDK's dev config throws reading data_app.yaml, as the one finding it makes: its
 // parser names the line and column, and until it parses, `npm run dev` serves nothing.
@@ -108,10 +99,14 @@ export function formatFinding({ file, line, rule, message }: Finding): string {
 }
 
 // Files whose job is to hold the look's colors.
-export const TOKEN_FILES = ["src/palette.ts", "src/look.ts", "src/tokens.ts"];
+const TOKEN_FILES: ReadonlySet<string> = new Set([
+  "src/palette.ts",
+  "src/look.ts",
+  "src/tokens.ts",
+]);
 
 // Wider than this, a fixed width overflows a phone or strands the rest of its row.
-export const FIXED_WIDTH_MIN_PX = 320;
+const FIXED_WIDTH_MIN_PX = 320;
 
 // Fixed words in one region past which it reads as a page of text, not an app or a slide.
 const DEFAULT_WORD_LIMIT = 60;
@@ -121,24 +116,14 @@ const WORD_LIMITS: Record<string, number> = {
   Chapter: 220,
 };
 
-// Rows on one page of a list or a table: what a reader can weigh at once.
-const PAGE_LIMIT = 10;
 // A nav lists two pages or more; one page needs none.
 const NAV_MIN_PAGES = 2;
 // What a nav's items are: a link or a button.
 const NAV_ITEM_TAGS = new Set(["a", "button", "Link", "NavLink", "DataAppLink"]);
-// A key that sets a color (`color`, `"waterfall.increase_color"`, `"pie.colors"`), and a state's
-// fill given to it: green, amber and red fill only small marks, never a chart or a word.
-const COLOR_KEY = /colou?rs?$/i;
-const STATE_FILL = /^tokens\.(?:positive|warning|negative)$/;
-// State holding how many rows show, as in `const [shown, setShown] = useState(PAGE)`.
-const SHOWN_STATE = /^(?:shown|visible|showing|limit|pageSize|rowsShown|visibleCount|shownCount)$/i;
 // What earns a table drawn in React: a control on its rows. A component of the app's own in a cell
 // counts too, as one Metabase's table can't draw.
 const ROW_CONTROL_TAGS = new Set(["button", "input", "select", "textarea", "a", "DataAppLink"]);
 const ROW_CONTROL_PROPS = new Set(["onClick", "onChange"]);
-// A prop holding how many rows show.
-const ROW_PROPS = new Set(["pageSize", "rowsPerPage"]);
 // A button by its tag or class (`button`, `approveButton`, `btn`), or a decision by its class.
 const BUTTON_WORD = /button|btn|^(?:approve|reject|accept|decline|deny)$/i;
 const BUTTON_TAG = /^(?:[bB]utton|[A-Z]\w*Button)$/;
@@ -209,13 +194,8 @@ const RENDERED_PROPS = new Set([
 
 const COLOR_LITERAL =
   /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b|\b(?:rgba?|hsla?|oklch|oklab|lch|lab)\(/;
-const EMOJI = /(?![©®™])\p{Extended_Pictographic}/u;
 const RAW_ID_TEXT = /\b[a-z]+_\d+\b/;
-const SNAKE_CASE = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
 const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
-const WEBFONT =
-  /@import\s+url\(|fonts\.googleapis|fonts\.gstatic|@font-face[^}]*url\(\s*["']?https?:/;
-const TRANSITION_ALL = /transition\s*:\s*["']?all\b/;
 const CSS_WIDTH = /(?<![-\w])(width|min-width|flex-basis)\s*:\s*(\d+(?:\.\d+)?)px/g;
 const STYLE_WIDTH_KEYS = new Set(["width", "minWidth", "flexBasis"]);
 
@@ -516,31 +496,6 @@ function navItemsOf(node: JsxNode, source: ts.SourceFile): number | null {
   return tagNameOf(node) === "nav" ? navItemCount(node, source) : null;
 }
 
-// Every `const NAME = <number>` in the file, so a cap held in a constant is read as its number.
-function numericConstants(source: ts.SourceFile): Map<string, number> {
-  const constants = new Map<string, number>();
-  const visit = (node: ts.Node) => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer !== undefined &&
-      ts.isNumericLiteral(node.initializer)
-    ) {
-      constants.set(node.name.text, Number(node.initializer.text));
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return constants;
-}
-
-function numberOf(expression: ts.Expression, constants: Map<string, number>): number | null {
-  if (ts.isNumericLiteral(expression)) {
-    return Number(expression.text);
-  }
-  return ts.isIdentifier(expression) ? (constants.get(expression.text) ?? null) : null;
-}
-
 interface Region {
   tag: string;
   line: number;
@@ -549,48 +504,27 @@ interface Region {
 
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
-  const isTokenFile = TOKEN_FILES.includes(file);
+  const isTokenFile = TOKEN_FILES.has(file);
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const regions: Region[] = [];
   const add = (node: ts.Node, rule: RuleName, message: string) =>
     findings.push({ file, line: lineOf(source, node), rule, message });
-  const constants = numericConstants(source);
-  const rowCount = (expression: ts.Expression | undefined): number | null =>
-    expression === undefined ? null : numberOf(expression, constants);
-  const checkRows = (node: ts.Node, rows: number | null, what: string) => {
-    if (rows !== null && rows > PAGE_LIMIT) {
-      add(node, "long-list", `${what} shows ${rows} rows at once, over ${PAGE_LIMIT}.`);
-    }
-  };
 
   function visitText(node: ts.Node, region: Region | null) {
     const raw = textOf(node);
     if (raw === null) {
       return;
     }
-    const emoji = EMOJI.exec(raw);
-    if (emoji) {
-      add(node, "emoji", `Emoji in UI text: "${emoji[0]}".`);
-    }
     if (!isTokenFile && COLOR_LITERAL.test(raw)) {
       add(node, "color-literal", `A color literal outside the look: "${raw.trim()}".`);
-    }
-    if (TRANSITION_ALL.test(raw)) {
-      add(node, "transition-all", "A transition on all properties.");
-    }
-    if (WEBFONT.test(raw)) {
-      add(node, "webfont", "A webfont loaded from outside the bundle.");
     }
     const rendered = renderedText(node);
     if (rendered === null) {
       return;
     }
     const rawId = RAW_ID_TEXT.exec(rendered);
-    const snake = SNAKE_CASE.exec(rendered);
     if (rawId) {
       add(node, "raw-id", `Shows a raw id: "${rawId[0]}".`);
-    } else if (snake) {
-      add(node, "snake-case", `A raw column name in UI text: "${snake[0]}".`);
     }
     if (region !== null) {
       region.words += wordCount(rendered);
@@ -599,13 +533,6 @@ export function checkSource(file: string, text: string): Finding[] {
 
   function visitJsx(node: JsxNode, cardDepthOwner: string | null) {
     const tag = tagNameOf(node);
-    for (const prop of ROW_PROPS) {
-      const rows = attribute(node, prop);
-      const rowsValue = rows?.initializer;
-      if (rows !== null && rowsValue !== undefined && ts.isJsxExpression(rowsValue)) {
-        checkRows(rows, rowCount(rowsValue.expression), `A <${tag}>'s \`${prop}\``);
-      }
-    }
     if (tag === "table" && !hasRowControl(node)) {
       add(node, "read-only-table", "A <table> with no control on its rows and no cell of its own.");
     }
@@ -679,12 +606,6 @@ export function checkSource(file: string, text: string): Finding[] {
       }
       return;
     }
-    if (ts.isCallExpression(node) && node.expression.getText().endsWith("createPortal")) {
-      const target = node.arguments[1];
-      if (target !== undefined && target.getText().startsWith("document.")) {
-        add(node, "portal", "A portal into the document, outside the app's tokens.");
-      }
-    }
     if (isDefaultChart(node)) {
       add(
         node,
@@ -692,27 +613,8 @@ export function checkSource(file: string, text: string): Finding[] {
         "A chart card with Metabase's default axis titles and series color.",
       );
     }
-    if (
-      ts.isPropertyAssignment(node) &&
-      COLOR_KEY.test(node.name.getText().replace(/["']/g, "")) &&
-      STATE_FILL.test(node.initializer.getText())
-    ) {
-      add(node, "state-color", `A state's fill set as a color: ${node.getText()}.`);
-    }
     if (isPieOnPhones(node)) {
       add(node, "pie-phone", "A pie at every width: on a phone its legend loses the names.");
-    }
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isArrayBindingPattern(node.name) &&
-      node.initializer !== undefined &&
-      ts.isCallExpression(node.initializer) &&
-      node.initializer.expression.getText() === "useState"
-    ) {
-      const state = node.name.elements[0]?.getText() ?? "";
-      if (SHOWN_STATE.test(state)) {
-        checkRows(node, rowCount(node.initializer.arguments[0]), `A list paged by \`${state}\``);
-      }
     }
     const name = accessName(node);
     if (name !== null && ID_NAME.test(name) && isRendered(node)) {
@@ -1018,16 +920,6 @@ export function checkCss(file: string, text: string): Finding[] {
     if (COLOR_LITERAL.test(line)) {
       findings.push({ ...at, rule: "color-literal", message: "A color literal outside the look." });
     }
-    if (TRANSITION_ALL.test(line)) {
-      findings.push({ ...at, rule: "transition-all", message: "A transition on all properties." });
-    }
-    if (WEBFONT.test(line)) {
-      findings.push({
-        ...at,
-        rule: "webfont",
-        message: "A webfont loaded from outside the bundle.",
-      });
-    }
     if (line.trim().startsWith("@media") || line.trim().startsWith("@container")) {
       return;
     }
@@ -1085,7 +977,7 @@ export function briefPlaybook(text: string | null): PlaybookName | null {
 }
 
 // What BRIEF.md's Look line must name: the look src/look.ts holds and its accent.
-export interface LookNames {
+interface LookNames {
   name: string;
   accent: string;
 }
@@ -1291,13 +1183,13 @@ const COMPONENT_LINE = /^\s+-\s+([A-Z][A-Za-z0-9]*)(\s+\(record\))?:\s*\S/;
 const COMPONENTS_DIR = "src/components/";
 const EXPORTED_COMPONENT = /export\s+(?:default\s+)?(?:function|const)\s+([A-Z][A-Za-z0-9]*)/g;
 
-export interface SystemComponent {
+interface SystemComponent {
   name: string;
   record: boolean;
   line: number;
 }
 
-export interface SystemFacts {
+interface SystemFacts {
   // Where `System:` is in BRIEF.md, and how many lines the section runs to.
   line: number;
   length: number;

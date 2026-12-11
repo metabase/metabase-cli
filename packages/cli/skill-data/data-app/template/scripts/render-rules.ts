@@ -7,7 +7,7 @@ import type { PlaybookName } from "./brief";
 
 export type ViewName = "desktop" | "mobile";
 
-export type RenderRule =
+type RenderRule =
   | "overflow"
   | "chart-color"
   | "axis-title"
@@ -229,7 +229,7 @@ export interface ViewFacts {
   looseTables: string[];
 }
 
-export interface RenderFinding {
+interface RenderFinding {
   view: ViewName;
   rule: RenderRule;
   message: string;
@@ -317,7 +317,7 @@ export const LIST_PAGE_MAX = 25;
 const METABASE_TABLE_ROWS_MAX = 10;
 
 // A body row taller than this holds more than two lines.
-export const TABLE_ROW_MAX = 72;
+const TABLE_ROW_MAX = 72;
 // More cells a row than this, the checkbox and the buttons aside, squeeze each one onto lines.
 const TABLE_CELLS_MAX: Record<ViewName, number> = { desktop: 5, mobile: 3 };
 // A label this far from grey is a color, not ink.

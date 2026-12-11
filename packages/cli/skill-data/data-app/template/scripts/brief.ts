@@ -81,12 +81,12 @@ function systemTemplate(playbook: PlaybookName | null): string[] {
 
 // The brief's candidate palettes, one line each, and the roll that picks one by position.
 export const CANDIDATE_LABELS = ["P1", "P2", "P3", "P4", "P5"] as const;
-export type CandidateLabel = (typeof CANDIDATE_LABELS)[number];
+type CandidateLabel = (typeof CANDIDATE_LABELS)[number];
 const UNROLLED = "<written by npm run roll>";
 const CANDIDATE_LINE = /^\s+(P[1-5])\.\s+(\S.*)$/;
 const PLACEHOLDER = /<[^>]+>/;
 
-export interface Candidate {
+interface Candidate {
   label: CandidateLabel;
   line: string;
 }

@@ -11,7 +11,7 @@
 // const route = readRoute(ROUTE, pathname);
 // const go = (change: Partial<RouteOf<typeof ROUTE>>) => navigate(writeRoute(ROUTE, { ...route, ...change }));
 
-export interface RouteSegment<T extends string> {
+interface RouteSegment<T extends string> {
   accepts: (segment: string) => segment is T;
   fallback: T;
 }

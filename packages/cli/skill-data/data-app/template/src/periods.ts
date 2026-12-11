@@ -3,7 +3,7 @@ export type PeriodUnit = "day" | "week" | "month" | "quarter";
 
 type DateValue = string | Date;
 
-export interface CompleteWindowOptions {
+interface CompleteWindowOptions {
   // The data's last date: the `max` of the date column.
   lastDate: DateValue | null | undefined;
   unit: PeriodUnit;
