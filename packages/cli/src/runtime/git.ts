@@ -1,4 +1,12 @@
-import { AbortError, ConfigError, InternalError } from "@metabase/client/errors";
+import { lstat, stat } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+
+import {
+  AbortError,
+  ConfigError,
+  InternalError,
+  isFileNotFoundError,
+} from "@metabase/client/errors";
 
 import {
   ProcessInterruptedError,
@@ -64,6 +72,54 @@ export async function repositoryRoot(repo: string, signal: AbortSignal): Promise
     throw new ConfigError(`--repo ${repo} is not inside a git work tree: ${result.stderr.trim()}`);
   }
   return result.stdout.trim();
+}
+
+// A work tree keeps a `.git` folder at its root; a linked worktree or a submodule keeps a `.git` file.
+const GIT_ENTRY = ".git";
+
+// A path through a file, such as `README.md/x`, names nothing, but stat answers ENOTDIR, not ENOENT.
+function isThroughFileError(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOTDIR";
+}
+
+async function isFolder(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch (error) {
+    if (isFileNotFoundError(error) || isThroughFileError(error)) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+async function holdsGitEntry(folder: string): Promise<boolean> {
+  try {
+    await lstat(join(folder, GIT_ENTRY));
+    return true;
+  } catch (error) {
+    if (isFileNotFoundError(error)) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+// Found without running git, so `ci run --all` works where git is absent.
+export async function workTreeRoot(repo: string): Promise<string | null> {
+  const start = resolve(repo);
+  if (!(await isFolder(start))) {
+    throw new ConfigError(`--repo ${repo} is not a folder`);
+  }
+  return nearestGitRoot(start);
+}
+
+async function nearestGitRoot(folder: string): Promise<string | null> {
+  if (await holdsGitEntry(folder)) {
+    return folder;
+  }
+  const parent = dirname(folder);
+  return parent === folder ? null : nearestGitRoot(parent);
 }
 
 export async function resolveCommit(

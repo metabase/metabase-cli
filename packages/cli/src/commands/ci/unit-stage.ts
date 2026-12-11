@@ -2,16 +2,30 @@ import { performance } from "node:perf_hooks";
 
 import type { MetabaseClient } from "@metabase/client/client";
 import type { EidTranslateEntry } from "@metabase/client/domain/eid-translation";
-import type { DataTest, DataTestRunResult, DataTestType } from "@metabase/client/domain/data-test";
-import { InternalError } from "@metabase/client/errors";
+import {
+  type DataTest,
+  type DataTestRunResult,
+  type DataTestType,
+  DATA_TEST_TYPES,
+  testedEntityId,
+} from "@metabase/client/domain/data-test";
+import { errorMessage, InternalError } from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
 
 import { entityKey } from "../../core/ci-affected";
-import type { CheckedEntity, CheckOutcome, CiStage, StageStop } from "../../core/ci-events";
+import type {
+  CheckedEntity,
+  CheckOutcome,
+  CiStage,
+  CiWarning,
+  StageSkip,
+  StageStop,
+} from "../../core/ci-events";
 import {
   type CiRefusal,
   type TestRequest,
   connectStop,
+  instanceListStop,
   INVALID_ENTITY_ID,
   lookupStop,
   NO_TESTS_ON_INSTANCE,
@@ -25,6 +39,11 @@ import { isUnsupportedTestType, testKind } from "../../core/data-test";
 import { interruptSignal } from "../../runtime/interrupt";
 
 export type InstanceTest = Pick<DataTest, "id" | "name">;
+
+// A test with the id of the entity it tests, as the list of every entity's tests answers it.
+interface EntityTest extends InstanceTest {
+  entityId: number;
+}
 
 interface FoundEntity {
   kind: "found";
@@ -51,6 +70,13 @@ export interface UnitStagePort {
   listTests: (type: DataTestType, entityId: number | null) => Promise<readonly InstanceTest[]>;
   runTest: (type: DataTestType, testId: number) => Promise<DataTestRunResult>;
   nowMs: () => number;
+}
+
+type TestRunPort = Pick<UnitStagePort, "runTest" | "nowMs">;
+
+interface InstanceUnitPort extends TestRunPort {
+  listEveryTest: (type: DataTestType) => Promise<readonly EntityTest[]>;
+  entityName: (type: DataTestType, id: number) => Promise<string>;
 }
 
 const OK_STATUS = "ok";
@@ -86,9 +112,27 @@ function checkedKey(entity: CheckedEntity): string {
 // One test run is a single synchronous request; this bounds how long the CLI waits for it.
 const TEST_TIMEOUT_MS = 120_000;
 
-export function clientPort(client: MetabaseClient): UnitStagePort {
+interface EntityRecord {
+  name: string;
+  archived: boolean;
+}
+
+type EntityReader = (id: number) => Promise<EntityRecord>;
+
+export function clientPort(client: MetabaseClient): UnitStagePort & InstanceUnitPort {
   const options = { signal: interruptSignal };
   const runOptions = { ...options, timeoutMs: TEST_TIMEOUT_MS };
+  const readers: Record<DataTestType, EntityReader> = {
+    transform: async (id) => {
+      const transform = await client.transform.get(id, options);
+      // A transform has no archived state, so Metabase runs its tests whenever it exists.
+      return { name: transform.name, archived: false };
+    },
+    card: (id) => client.card.get(id, options),
+    segment: (id) => client.segment.get(id, options),
+    measure: (id) => client.measure.get(id, options),
+    action: (id) => client.dataAction.get(id, options),
+  };
   return {
     lookUpEntities: async (entities) => {
       const lookups = new Map<string, EntityLookup>();
@@ -109,33 +153,29 @@ export function clientPort(client: MetabaseClient): UnitStagePort {
       return lookups;
     },
     readEntity: async (type, id) => {
-      const readers: Record<DataTestType, (entityId: number) => Promise<EntityState>> = {
-        transform: async (entityId) => {
-          await client.transform.get(entityId, options);
-          // A transform has no archived state, so Metabase runs its tests whenever it exists.
-          return { archived: false };
-        },
-        card: (entityId) => client.card.get(entityId, options),
-        segment: (entityId) => client.segment.get(entityId, options),
-        measure: (entityId) => client.measure.get(entityId, options),
-        action: async (entityId) => {
-          try {
-            return await client.dataAction.get(entityId, options);
-          } catch (error) {
-            // Metabase answers 404 for an archived action, which the entity id lookup still finds. The
-            // client also reads the server's version here, and a 404 for that says nothing of the action.
-            const isMissing = error instanceof HttpError && error.kind === "resource-missing";
-            if (isMissing && error.developerDetail.url.endsWith(`/${entityId}`)) {
-              return { archived: true };
-            }
-            throw error;
-          }
-        },
-      };
-      return { archived: (await readers[type](id)).archived };
+      try {
+        return { archived: (await readers[type](id)).archived };
+      } catch (error) {
+        // Metabase answers 404 for an archived action, which the entity id lookup still finds. The
+        // client also reads the server's version here, and a 404 for that says nothing of the action.
+        const isMissing = error instanceof HttpError && error.kind === "resource-missing";
+        if (type === "action" && isMissing && error.developerDetail.url.endsWith(`/${id}`)) {
+          return { archived: true };
+        }
+        throw error;
+      }
     },
+    entityName: async (type, id) => (await readers[type](id)).name,
     listTests: async (type, entityId) =>
       (await client.dataTest.list(type, entityId, {}, options)).data,
+    listEveryTest: async (type) => {
+      const { data } = await client.dataTest.list(type, null, {}, options);
+      return data.map((test) => ({
+        id: test.id,
+        name: test.name,
+        entityId: testedEntityId(type, test),
+      }));
+    },
     runTest: (type, testId) => client.dataTest.run(type, testId, runOptions),
     nowMs: () => performance.now(),
   };
@@ -170,7 +210,7 @@ async function runTests(
   type: DataTestType,
   tests: readonly InstanceTest[],
   labelPrefix: string,
-  port: UnitStagePort,
+  port: TestRunPort,
   report: Report,
 ): Promise<StageStop | null> {
   for (const test of tests.toSorted((a, b) => a.id - b.id)) {
@@ -336,22 +376,151 @@ export interface UnitScope {
   tested: ReadonlySet<string>;
 }
 
+interface Connected<P> {
+  kind: "connected";
+  port: P;
+}
+
+interface ConnectStopped {
+  kind: "stopped";
+  stop: StageStop;
+}
+
 // The stage connects only when it runs, so a missing credential ends the stage, not the job.
+async function connectPort<P>(connect: () => Promise<P>): Promise<Connected<P> | ConnectStopped> {
+  try {
+    return { kind: "connected", port: await connect() };
+  } catch (error) {
+    const stop = connectStop(error, "the tests did not run");
+    if (stop === null) {
+      throw error;
+    }
+    return { kind: "stopped", stop };
+  }
+}
+
 export function unitStage(scope: UnitScope, connect: () => Promise<UnitStagePort>): CiStage {
   return {
     name: "unit",
     run: async (report) => {
-      let port: UnitStagePort;
-      try {
-        port = await connect();
-      } catch (error) {
-        const stop = connectStop(error, "the tests did not run");
-        if (stop === null) {
-          throw error;
-        }
-        return stop;
+      const connected = await connectPort(connect);
+      if (connected.kind === "stopped") {
+        return connected.stop;
       }
-      return runChanged(scope, port, report);
+      return runChanged(scope, connected.port, report);
+    },
+  };
+}
+
+interface TypeTests {
+  type: DataTestType;
+  tests: readonly EntityTest[];
+}
+
+interface ListedTests {
+  kind: "listed";
+  byType: readonly TypeTests[];
+}
+
+interface ListEnded {
+  kind: "ended";
+  end: StageStop | StageSkip;
+}
+
+// Every test the credential can read, of every type the server can test: the list leaves out the
+// tests of an entity the credential cannot read, and of an archived one. Transforms are listed
+// first, so a server that cannot test them skips the stage before any other type is asked about.
+async function listInstanceTests(port: InstanceUnitPort): Promise<ListedTests | ListEnded> {
+  const byType: TypeTests[] = [];
+  for (const type of DATA_TEST_TYPES) {
+    try {
+      byType.push({ type, tests: await port.listEveryTest(type) });
+    } catch (error) {
+      if (isUnsupportedTestType(type, error)) {
+        continue;
+      }
+      const end = type === "transform" ? instanceListStop(error) : lookupStop(error);
+      if (end === null) {
+        throw error;
+      }
+      return { kind: "ended", end };
+    }
+  }
+  return { kind: "listed", byType };
+}
+
+const ENTITY_NAME_UNAVAILABLE = "entity-name-unavailable";
+
+function reportingFirstWith(report: Report, warning: CiWarning): Report {
+  let warned = false;
+  return (check) => {
+    if (warned) {
+      report(check);
+      return;
+    }
+    warned = true;
+    report({ ...check, warnings: [...check.warnings, warning] });
+  };
+}
+
+// The entity is read only to name its checks, so a failed read that the test runs would not repeat
+// costs the name alone: its tests still run, labelled by the entity's id, and the first carries one
+// warning.
+async function runEntityTests(
+  type: DataTestType,
+  entityId: number,
+  tests: readonly EntityTest[],
+  port: InstanceUnitPort,
+  report: Report,
+): Promise<StageStop | null> {
+  let name: string;
+  try {
+    name = await port.entityName(type, entityId);
+  } catch (error) {
+    const failure = testFailure(error, "read");
+    if (failure === null) {
+      throw error;
+    }
+    if (failure.kind === "stop") {
+      return failure.stop;
+    }
+    const unnamed = `${type} ${entityId}`;
+    const warning = {
+      code: ENTITY_NAME_UNAVAILABLE,
+      message: `${unnamed} could not be read, so its tests are labelled by its id: (${failure.detail.error_code}) ${errorMessage(error)}`,
+    };
+    return runTests(type, tests, `${unnamed}: `, port, reportingFirstWith(report, warning));
+  }
+  return runTests(type, tests, `${name}: `, port, report);
+}
+
+// Every test on the instance, by type, then by the id of the entity it tests, then by its own id.
+export function instanceUnitStage(connect: () => Promise<InstanceUnitPort>): CiStage {
+  return {
+    name: "unit",
+    run: async (report) => {
+      const connected = await connectPort(connect);
+      if (connected.kind === "stopped") {
+        return connected.stop;
+      }
+      const port = connected.port;
+      const listed = await listInstanceTests(port);
+      if (listed.kind === "ended") {
+        return listed.end;
+      }
+      for (const { type, tests } of listed.byType) {
+        const entityIds = [...new Set(tests.map((test) => test.entityId))].toSorted(
+          (a, b) => a - b,
+        );
+        for (const entityId of entityIds) {
+          const ofEntity = tests.filter((test) => test.entityId === entityId);
+          const stop = await runEntityTests(type, entityId, ofEntity, port, report);
+          if (stop !== null) {
+            return stop;
+          }
+        }
+      }
+      return null;
     },
   };
 }

@@ -534,6 +534,32 @@ mb lint --json
 mb lint --json --fields status,summary
 ```
 
+## CI
+
+### `mb ci run`
+
+Checks a Metabase instance the way CI does and reports each check as it finishes: one JSON event per line (`job.start`, each stage and check, `job.end`), or lines for a person under `--format text`. Every job runs a `lint` stage over the whole instance; every `--all` job, and a `--base` job whose branch changed a transform, card, segment, measure or action still at `--head`, or its tests, then runs a `unit` stage of data tests. Exits 0 when the job passes, 1 when a check failed or could not judge, and 2 on a usage or config error. `mb ci run --help` covers the stages, the event fields and the error codes.
+
+With `--base`, it compares `--head` with its merge base with `--base` in the git work tree at `--repo` and tests the entities whose files or tests changed; the instance must already hold the branch's content. With `--all`, no git runs: `unit` runs every test of every type the credential can read on the instance, one at a time, and an instance with no test passes it with no check. One of `--all` or `--base` is required, and `--all` cannot be combined with `--base` or `--head`.
+
+Unless `--no-run-log` is set, every run also appends its events to `.scratch/ci-runs/` under the root of the git work tree; under `--all`, a run outside any work tree keeps no log.
+
+```sh
+mb ci run --base origin/main
+mb ci run --base origin/main --format text --results results.json
+mb ci run --all
+```
+
+| Flag               | Description                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| `--all`            | Check the whole instance, with no git: lint, then every test on it.                              |
+| `--base <ref>`     | Ref the branch is compared against.                                                              |
+| `--head <ref>`     | Ref to check (default `HEAD`).                                                                   |
+| `--repo <path>`    | Path inside the git work tree to check (default `.`); with `--all`, only where the run log goes. |
+| `--results <file>` | Also write every event to this file, as one JSON array, with every row the server sent.          |
+| `--no-run-log`     | Skip the log under `.scratch/ci-runs`.                                                           |
+| `--max-rows <n>`   | Row lines each failed expectation shows under `--format text` (default 5); 0 shows only counts.  |
+
 ## Databases
 
 Read warehouse metadata from `/api/database`. The `db` group exposes the full database list, the per-database record with optional table/field hydration, schema and table inspection, and the two manual-sync triggers.

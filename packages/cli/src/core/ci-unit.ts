@@ -4,7 +4,7 @@ import { NetworkError, ResponseShapeError, TimeoutError } from "@metabase/client
 import { HttpError, isHttpNotFound } from "@metabase/client/http/errors";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 
-import type { StageStop, Verdict } from "./ci-events";
+import type { StageSkip, StageStop, Verdict } from "./ci-events";
 import { NotAuthenticatedError } from "./config";
 
 type TestVerdict = DataTestRunResult["status"];
@@ -183,6 +183,18 @@ export function lookupStop(error: unknown): StageStop | null {
   }
   const failure = requestFailure(error);
   return failure === null ? null : { code: failure.error_code, message: failure.message };
+}
+
+const UNIT_UNSUPPORTED = "ci.unit-unsupported";
+
+// Checking a whole instance, a server that cannot test transforms, for its version or its license,
+// can test nothing, so the stage is skipped. A branch's tests stop the stage instead: they are tests
+// the change asks to run. A missing route is the route's alone, so it stops the stage.
+export function instanceListStop(error: unknown): StageStop | StageSkip | null {
+  if (error instanceof CapabilityError && !isRouteMissing(error)) {
+    return { skipped: { code: UNIT_UNSUPPORTED, message: error.message } };
+  }
+  return lookupStop(error);
 }
 
 // With no credential, the stage stops before its first request, so the job still ends with

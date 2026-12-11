@@ -189,6 +189,8 @@ mb test-suite runs --id <id> --profile <n> --json                         # past
 
 `mb ci run` runs the tests of every entity the branch changed, and of every entity whose test it changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests, since the change is at fault; so does a test whose SQL cannot be parsed, since Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Every other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in the same branch.
 
+To check the whole instance at once, run `mb ci run --all --profile <n> --json`. It needs no git checkout: it lints the instance, then runs every test of every type the credential can read, one at a time, writing one JSON event per line with one `check.result` per test, and exits 0 only when every check passes.
+
 ## Transforms
 
 A transform test runs the transform into a temp table and checks that output. Only query transforms (native SQL or MBQL) can be tested (`unsupported-transform`). Expectation SQL names the output by the transform's target table, as the transform names it; a transform has no `{{output}}`.

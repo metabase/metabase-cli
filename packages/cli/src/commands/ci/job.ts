@@ -6,26 +6,66 @@ import { basename, dirname, join } from "node:path";
 import {
   type CiEvent,
   type CiStage,
+  type JobStartBody,
   type JobState,
   CI_EVENT_VERSION,
   createEmitter,
   runStages,
 } from "../../core/ci-events";
 import { serializeJson } from "../../output/render";
-import { repositoryRoot } from "../../runtime/git";
+import { repositoryRoot, workTreeRoot } from "../../runtime/git";
 import { type JobPlan, planJob } from "./job-plan";
 
+export interface PreparedJob {
+  start: JobStartBody;
+  stages: readonly CiStage[];
+  logRoot: string | null;
+}
+
 interface JobOptions {
-  repo: string;
-  base: string;
-  head: string;
-  stages: (plan: JobPlan) => Promise<readonly CiStage[]>;
+  prepare: () => Promise<PreparedJob>;
   job: string;
   now: () => Date;
   write: (event: CiEvent) => void;
   resultsPath: string | null;
+}
+
+interface BranchJobOptions {
+  repo: string;
+  base: string;
+  head: string;
+  stages: (plan: JobPlan) => readonly CiStage[];
   runLog: boolean;
   signal: AbortSignal;
+}
+
+export async function prepareBranchJob(options: BranchJobOptions): Promise<PreparedJob> {
+  const plan = await planJob(options.repo, options.base, options.head, options.signal);
+  const logRoot = options.runLog ? await repositoryRoot(options.repo, options.signal) : null;
+  return {
+    start: {
+      mode: "branch",
+      snapshot: plan.snapshot,
+      checked: plan.checked,
+      warnings: plan.warnings,
+    },
+    stages: options.stages(plan),
+    logRoot,
+  };
+}
+
+interface InstanceJobOptions {
+  repo: string;
+  stages: readonly CiStage[];
+  runLog: boolean;
+}
+
+export async function prepareInstanceJob(options: InstanceJobOptions): Promise<PreparedJob> {
+  return {
+    start: { mode: "all", warnings: [] },
+    stages: options.stages,
+    logRoot: options.runLog ? await workTreeRoot(options.repo) : null,
+  };
 }
 
 // Written beside the path and renamed over it, so the path never holds half a file, and a symlink
@@ -69,14 +109,12 @@ export async function runJob(options: JobOptions): Promise<JobState> {
   if (options.resultsPath !== null) {
     await rm(options.resultsPath, { force: true });
   }
-  const plan = await planJob(options.repo, options.base, options.head, options.signal);
-  const log = options.runLog
-    ? await openRunLog(
-        await repositoryRoot(options.repo, options.signal),
-        options.job,
-        options.now(),
-      )
-    : () => {};
+  // Prepared before any stage connects, so a bad ref never asks for a server.
+  const prepared = await options.prepare();
+  const log =
+    prepared.logRoot === null
+      ? () => {}
+      : await openRunLog(prepared.logRoot, options.job, options.now());
   const events: CiEvent[] = [];
   const emit = createEmitter({
     job: options.job,
@@ -90,18 +128,15 @@ export async function runJob(options: JobOptions): Promise<JobState> {
     },
   });
 
-  emit({
-    type: "job.start",
-    v: CI_EVENT_VERSION,
-    snapshot: plan.snapshot,
-    checked: plan.checked,
-    warnings: plan.warnings,
-  });
-  const outcome = await runStages(await options.stages(plan), emit);
+  emit({ type: "job.start", v: CI_EVENT_VERSION, ...prepared.start });
+  const outcome = await runStages(prepared.stages, emit);
   const end = emit({
     type: "job.end",
     state: outcome.state,
-    counts: { checks: outcome.checks, warnings: outcome.warnings + plan.warnings.length },
+    counts: {
+      checks: outcome.checks,
+      warnings: outcome.warnings + prepared.start.warnings.length,
+    },
   });
 
   if (options.resultsPath !== null) {
