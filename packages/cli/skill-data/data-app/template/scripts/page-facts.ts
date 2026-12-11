@@ -123,6 +123,24 @@ function isBigSvg(svg: Element): boolean {
   return rect.width >= 120 && rect.height >= 80;
 }
 
+// The colors a chart's shape paints: a fill over an area, a stroke along a length, on a shape that
+// shows. A series of zeros stacked on a bar draws shapes of no height, which paint nothing.
+function paintOf(shape: Element): string[] {
+  if (!shape.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+    return [];
+  }
+  const style = getComputedStyle(shape);
+  const { width, height } = shape.getBoundingClientRect();
+  const filled = width > 0 && height > 0 && Number.parseFloat(style.fillOpacity) > 0;
+  const stroked =
+    (width > 0 || height > 0) &&
+    Number.parseFloat(style.strokeWidth) > 0 &&
+    Number.parseFloat(style.strokeOpacity) > 0;
+  const fill = filled ? toHex(style.fill) : null;
+  const stroke = stroked ? toHex(style.stroke) : null;
+  return [fill, stroke].filter((hex) => hex !== null);
+}
+
 function scrollsOrFixed(el: Element): boolean {
   const style = getComputedStyle(el);
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
@@ -467,6 +485,7 @@ export const PAGE_HELPERS = [
   labelOf,
   headingIn,
   isBigSvg,
+  paintOf,
   scrollsOrFixed,
   edged,
   isFramed,
@@ -526,11 +545,8 @@ export function collectFacts({ view, listMax }: CollectArgs) {
       for (const shape of svg.querySelectorAll(
         "path, rect, circle, ellipse, polygon, polyline, line",
       )) {
-        const style = getComputedStyle(shape);
-        for (const hex of [toHex(style.fill), toHex(style.stroke)]) {
-          if (hex !== null) {
-            colors.add(hex);
-          }
+        for (const hex of paintOf(shape)) {
+          colors.add(hex);
         }
       }
       for (const text of svg.querySelectorAll("text")) {
