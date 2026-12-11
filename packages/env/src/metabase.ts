@@ -30,6 +30,7 @@ const API_KEY_NAME = "mb-env";
 const ADMIN_GROUP = "admin";
 const READ_ONLY = "read-only";
 const IMPORT_SUCCEEDED = "successful";
+const TRANSFORMS_SETTING = "remote-sync-transforms";
 
 export interface SetUp {
   admin: MetabaseClient;
@@ -125,7 +126,8 @@ export async function setUp(url: string, signal: AbortSignal): Promise<SetUp> {
 }
 
 // Imports the branch's tip, which must be `commit`, after checking that remote sync reads back as
-// configured: Metabase drops a setting it does not know without an error.
+// configured: Metabase drops a setting it does not know without an error. A server with
+// `remoteSyncTransformsSetting` imports transforms only with that setting on.
 export async function importCommit(
   admin: MetabaseClient,
   commit: string,
@@ -138,6 +140,18 @@ export async function importCommit(
         "import",
         `remote sync reads back as ${JSON.stringify(remote)}, not ${READ_ONLY} on branch ${CONTENT_BRANCH}`,
       );
+    }
+    const { features } = await admin.server();
+    if (features.remoteSyncTransformsSetting) {
+      // The session properties carry a setting's effective value; `/api/setting` answers null for
+      // one a system property sets.
+      const transforms = (await admin.session.properties())[TRANSFORMS_SETTING];
+      if (transforms !== true) {
+        throw new StageError(
+          "import",
+          `${TRANSFORMS_SETTING} reads back as ${JSON.stringify(transforms)}, not true, so no transform would import`,
+        );
+      }
     }
     const { final: task, message } = await admin.gitSync.import({
       force: true,

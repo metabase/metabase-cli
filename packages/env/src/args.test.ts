@@ -1,27 +1,117 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_BOOT_TIMEOUT_MS, parseInvocation, USAGE } from "./args";
+import {
+  DEFAULT_BOOT_TIMEOUT_MS,
+  doctorOptions,
+  parseInvocation,
+  releaseToFetch,
+  type RunOptions,
+  runOptions,
+  USAGE,
+} from "./args";
 import { StageError } from "./stage";
 
 const SHA256 = "C9EA1D2A8E00A95FCF44EEFE8A734B4B4BDACEB83EC2721EDDFB2ED235423684";
 const JAR_FLAGS = ["--jar", "metabase.jar", "--sha256", SHA256];
+const JAR = { kind: "file", path: "metabase.jar", sha256: SHA256.toLowerCase() } as const;
 
-function usageFailure(argv: string[]): StageError {
+function usageFailure(work: () => unknown): StageError {
   try {
-    parseInvocation(argv);
+    work();
   } catch (error) {
     if (error instanceof StageError) {
       return error;
     }
     throw error;
   }
-  throw new Error(`parseInvocation accepted ${argv.join(" ")}`);
+  throw new Error("the arguments were accepted");
+}
+
+// What a run's flags describe, with no config file under them.
+function runOf(argv: string[]): RunOptions {
+  const invocation = parseInvocation(argv);
+  if (invocation.kind !== "run") {
+    throw new Error(`${argv.join(" ")} is no run`);
+  }
+  return runOptions(invocation.settings, invocation);
 }
 
 describe("parseInvocation", () => {
-  it("parses a run with content, a boot timeout and the command after --", () => {
+  it("parses a run's flags, its config file, --json and the command after --", () => {
     expect(
       parseInvocation([
+        "run",
+        ...JAR_FLAGS,
+        "--content",
+        "git:origin/main",
+        "--config",
+        "mb-env.config.yml",
+        "--json",
+        "--",
+        "mb",
+        "transform",
+        "list",
+      ]),
+    ).toEqual({
+      kind: "run",
+      settings: { jar: "metabase.jar", sha256: SHA256, content: "git:origin/main" },
+      config: "mb-env.config.yml",
+      json: true,
+      command: "mb",
+      commandArgs: ["transform", "list"],
+    });
+  });
+
+  it("parses fetch and doctor, which run no command", () => {
+    expect([
+      parseInvocation(["fetch", "--metabase", "1.65.9"]),
+      parseInvocation(["doctor", "--config", "mb-env.config.yml", "--json"]),
+    ]).toEqual([
+      { kind: "fetch", settings: { metabase: "1.65.9" }, config: null, json: false },
+      { kind: "doctor", settings: {}, config: "mb-env.config.yml", json: true },
+    ]);
+  });
+
+  it("answers help for no arguments and for --help or -h before --", () => {
+    expect([
+      parseInvocation([]),
+      parseInvocation(["--help"]),
+      parseInvocation(["run", "-h"]),
+      parseInvocation(["fetch", "--help"]),
+      parseInvocation(["run", ...JAR_FLAGS, "--help", "--", "true"]),
+    ]).toEqual([
+      { kind: "help" },
+      { kind: "help" },
+      { kind: "help" },
+      { kind: "help" },
+      { kind: "help" },
+    ]);
+  });
+
+  it.each([
+    [["--", "mb", "transform", "list"], 'missing "run" before "--"'],
+    [["--"], 'missing "run" before "--"'],
+    [["up", ...JAR_FLAGS, "--", "true"], 'unknown command "up"; mb-env has run, fetch, doctor'],
+    [["run", ...JAR_FLAGS], "missing -- <command> after the options"],
+    [["run", ...JAR_FLAGS, "--"], "missing -- <command> after the options"],
+    [["fetch", "--metabase", "1.65.9", "--", "true"], "fetch runs no command, so it takes no --"],
+    [["fetch", ...JAR_FLAGS], "fetch takes no --jar"],
+    [["doctor", "--content", "git:HEAD"], "doctor takes no --content"],
+    [["run", ...JAR_FLAGS, "--db", "x", "--", "true"], "Unknown option '--db'"],
+    [["run", ...JAR_FLAGS, "stray", "--", "true"], "Unexpected argument 'stray'"],
+  ])("refuses %j as usage: %s", (argv, message) => {
+    const error = usageFailure(() => parseInvocation(argv));
+    // `parseArgs` words its own refusals, which differ between Node releases.
+    expect(error.stage).toBe("usage");
+    expect(error.message).toContain(message);
+    expect(error.message.endsWith(`\n\n${USAGE}`)).toBe(true);
+  });
+});
+
+describe("runOptions", () => {
+  it("reads a jar, content and a boot timeout", () => {
+    expect(
+      runOf([
         "run",
         ...JAR_FLAGS,
         "--content",
@@ -30,70 +120,54 @@ describe("parseInvocation", () => {
         "90s",
         "--",
         "mb",
-        "transform",
-        "list",
-        "--json",
       ]),
     ).toEqual({
-      kind: "run",
-      options: {
-        jar: "metabase.jar",
-        sha256: SHA256.toLowerCase(),
-        contentRef: "origin/main",
-        bootTimeoutMs: 90_000,
-        command: "mb",
-        commandArgs: ["transform", "list", "--json"],
-      },
+      jar: JAR,
+      contentRef: "origin/main",
+      bootTimeoutMs: 90_000,
+      command: "mb",
+      commandArgs: [],
     });
   });
 
   it("starts empty with the default boot timeout when neither is given", () => {
-    expect(parseInvocation(["run", ...JAR_FLAGS, "--", "true"])).toEqual({
-      kind: "run",
-      options: {
-        jar: "metabase.jar",
-        sha256: SHA256.toLowerCase(),
-        contentRef: null,
-        bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
-        command: "true",
-        commandArgs: [],
-      },
+    expect(runOf(["run", ...JAR_FLAGS, "--", "true"])).toEqual({
+      jar: JAR,
+      contentRef: null,
+      bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
+      command: "true",
+      commandArgs: [],
     });
   });
 
   it("leaves a --help after -- to the command", () => {
-    expect(
-      parseInvocation(["run", ...JAR_FLAGS, "--boot-timeout", "1h", "--", "mb", "--help"]),
-    ).toEqual({
-      kind: "run",
-      options: {
-        jar: "metabase.jar",
-        sha256: SHA256.toLowerCase(),
-        contentRef: null,
-        bootTimeoutMs: 3_600_000,
-        command: "mb",
-        commandArgs: ["--help"],
-      },
+    expect(runOf(["run", ...JAR_FLAGS, "--boot-timeout", "1h", "--", "mb", "--help"])).toEqual({
+      jar: JAR,
+      contentRef: null,
+      bootTimeoutMs: 3_600_000,
+      command: "mb",
+      commandArgs: ["--help"],
     });
   });
 
-  it("answers help for no arguments and for --help or -h before --", () => {
-    expect([
-      parseInvocation([]),
-      parseInvocation(["--help"]),
-      parseInvocation(["run", "-h"]),
-      parseInvocation(["run", ...JAR_FLAGS, "--help", "--", "true"]),
-    ]).toEqual([{ kind: "help" }, { kind: "help" }, { kind: "help" }, { kind: "help" }]);
+  it("names a pinned release's jar with --metabase", () => {
+    expect(runOf(["run", "--metabase", "1.64.11", "--", "true"]).jar).toEqual({
+      kind: "release",
+      release: "1.64.11",
+    });
   });
 
   it.each([
-    [["--", "mb", "transform", "list"], 'missing "run" before "--"'],
-    [["--"], 'missing "run" before "--"'],
-    [["up", ...JAR_FLAGS, "--", "true"], 'unknown command "up"; mb-env has one: run'],
-    [["run", ...JAR_FLAGS], "missing -- <command> after the options"],
-    [["run", ...JAR_FLAGS, "--"], "missing -- <command> after the options"],
+    [
+      ["run", "--", "true"],
+      "--metabase <release>, or --jar <path> with --sha256 <hex>, is required",
+    ],
     [["run", "--sha256", SHA256, "--", "true"], "--jar is required"],
     [["run", "--jar", "metabase.jar", "--", "true"], "--sha256 is required"],
+    [
+      ["run", "--metabase", "1.65.9", ...JAR_FLAGS, "--", "true"],
+      "--metabase names a pinned jar, so it takes no --jar or --sha256",
+    ],
     [
       ["run", "--jar", "m.jar", "--sha256", "abc", "--", "true"],
       '--sha256 takes 64 hex digits, not "abc"',
@@ -118,13 +192,59 @@ describe("parseInvocation", () => {
       ["run", ...JAR_FLAGS, "--boot-timeout", "36000m", "--", "true"],
       "--boot-timeout 36000m is longer than a timer can wait",
     ],
-    [["run", ...JAR_FLAGS, "--db", "x", "--", "true"], "Unknown option '--db'"],
-    [["run", ...JAR_FLAGS, "stray", "--", "true"], "Unexpected argument 'stray'"],
   ])("refuses %j as usage: %s", (argv, message) => {
-    const error = usageFailure(argv);
-    // `parseArgs` words its own refusals, which differ between Node releases.
+    const error = usageFailure(() => runOf(argv));
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(message);
-    expect(error.message.endsWith(`\n\n${USAGE}`)).toBe(true);
+  });
+
+  it("refuses a config's databases, which need --db", () => {
+    const invocation = parseInvocation(["run", ...JAR_FLAGS, "--", "true"]);
+    if (invocation.kind !== "run") {
+      throw new Error("no run");
+    }
+    const error = usageFailure(() =>
+      runOptions({ ...invocation.settings, db: ["warehouse=env:WAREHOUSE_URL"] }, invocation),
+    );
+    expect(error.stage).toBe("usage");
+    expect(error.message).toContain(
+      "the config's db needs --db, which this mb-env does not have yet",
+    );
+  });
+});
+
+describe("releaseToFetch", () => {
+  it("answers the pinned release --metabase names", () => {
+    expect(releaseToFetch({ metabase: "1.66.0.7-beta" })).toBe("1.66.0.7-beta");
+  });
+
+  it.each([
+    [{}, "fetch needs --metabase <release>, or a --config that sets metabase"],
+    [
+      { metabase: "1.65" },
+      "--metabase takes a full release, not 1.65, which names no one jar: one of 1.64.11, 1.65.9, 1.66.0.7-beta",
+    ],
+    [
+      { metabase: "1.65.8" },
+      "mb-env pins no jar for --metabase 1.65.8: it pins 1.64.11, 1.65.9, 1.66.0.7-beta",
+    ],
+  ])("refuses %j as usage: %s", (settings, message) => {
+    const error = usageFailure(() => releaseToFetch(settings));
+    expect(error.stage).toBe("usage");
+    expect(error.message).toContain(message);
+  });
+});
+
+describe("doctorOptions", () => {
+  it("checks no jar when none is named, and op only for an op:// reference", () => {
+    expect([
+      doctorOptions({}),
+      doctorOptions({ db: ["warehouse=env:WAREHOUSE_URL"] }),
+      doctorOptions({ metabase: "1.65.9", db: ["warehouse=op://Engineering/warehouse/url"] }),
+    ]).toEqual([
+      { jar: null, usesOp: false },
+      { jar: null, usesOp: false },
+      { jar: { kind: "release", release: "1.65.9" }, usesOp: true },
+    ]);
   });
 });

@@ -1,13 +1,13 @@
 import { errorMessage } from "@metabase/client";
 
 // 0, 1, 2 and 130 keep `mb`'s meanings; 3 to 7 name the stage of the environment that failed, and
-// 10 the command, so a CI job tells from the code alone which one to blame. 4 is kept for a failed
-// download.
+// 10 the command, so a CI job tells from the code alone which one to blame.
 export const EXIT_CODES = {
   ok: 0,
   failure: 1,
   usage: 2,
   check: 3,
+  fetch: 4,
   metabase: 5,
   setup: 6,
   import: 7,
@@ -15,7 +15,8 @@ export const EXIT_CODES = {
   interrupt: 130,
 } as const;
 
-export type Stage = "usage" | "check" | "metabase" | "setup" | "import";
+export const STAGES = ["usage", "check", "fetch", "metabase", "setup", "import"] as const;
+export type Stage = (typeof STAGES)[number];
 
 export class StageError extends Error {
   readonly stage: Stage;

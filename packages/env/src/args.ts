@@ -2,20 +2,34 @@ import { parseArgs } from "node:util";
 
 import { errorMessage } from "@metabase/client";
 
+import type { Settings } from "./config";
+import type { DoctorOptions } from "./doctor";
+import type { JarChoice } from "./jar";
+import { parseRelease, type Release, RELEASES } from "./pins";
 import { StageError } from "./stage";
 
-export const USAGE = `Usage: mb-env run --jar <path> --sha256 <hex> [--content git:<ref>] [--boot-timeout <time>] -- <command> [args...]
+export const USAGE = `Usage:
+  mb-env run    (--metabase <release> | --jar <path> --sha256 <hex>) [options] -- <command> [args...]
+  mb-env fetch  --metabase <release> [--json]
+  mb-env fetch  --config <file> [--json]
+  mb-env doctor [--metabase <release> | --jar <path> --sha256 <hex>] [--config <file>] [--json]
 
-Boots a throwaway Enterprise Metabase from the jar, loads the commit <ref> names through remote sync,
-runs <command> with MB_URL and MB_API_KEY set to it, then stops it and deletes its folder.
+run boots a throwaway Enterprise Metabase from the jar, loads the commit <ref> names through remote
+sync, runs <command> with MB_URL and MB_API_KEY set to it, then stops it and deletes its folder.
 With --content, the license token is read from MB_PREMIUM_EMBEDDING_TOKEN.
+fetch downloads a pinned release's jar into the cache, $XDG_CACHE_HOME/mb-env, else
+~/Library/Caches/mb-env on macOS and ~/.cache/mb-env elsewhere, and checks its SHA-256.
+doctor checks what a run needs: java, the license token, the jar, mb, and op for an op:// reference.
 
+  --metabase <release>   A pinned release, from the cache that fetch fills: ${RELEASES.join(", ")}
   --jar <path>           A local Metabase Enterprise jar
   --sha256 <hex>         The jar's SHA-256; a mismatch exits 3
   --content git:<ref>    One commit of the content repo in the working directory; without it, Metabase starts empty
   --boot-timeout <time>  How long Metabase may take to become healthy, as 90s, 5m or 1h (default 5m)
+  --config <file>        A YAML file setting any of metabase, jar, sha256, content and boot-timeout; a flag overrides it
+  --json                 Writes one JSON event per line to stderr instead of text
 
-Exit codes: 0 ok, 1 unclassified, 2 usage, 3 check, 5 Metabase, 6 setup, 7 import, 10 command failed, 130 interrupted.
+Exit codes: 0 ok, 1 unclassified, 2 usage, 3 check, 4 fetch, 5 Metabase, 6 setup, 7 import, 10 command failed, 130 interrupted.
 `;
 
 export const DEFAULT_BOOT_TIMEOUT_MS = 5 * 60_000;
@@ -23,15 +37,35 @@ export const DEFAULT_BOOT_TIMEOUT_MS = 5 * 60_000;
 const MAX_TIMER_MS = 2_147_483_647;
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
 const GIT_PREFIX = "git:";
+const OP_REFERENCE = "=op://";
 const DURATION = /^([1-9][0-9]*)(s|m|h)$/;
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
 const COMMAND_SEPARATOR = "--";
 const RUN = "run";
 const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
 
+const FLAGS = {
+  metabase: { type: "string" },
+  jar: { type: "string" },
+  sha256: { type: "string" },
+  content: { type: "string" },
+  "boot-timeout": { type: "string" },
+  config: { type: "string" },
+  json: { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+} as const;
+
+// The setting flags each command takes; every one takes --config, --json and --help.
+const SETTING_FLAGS = {
+  run: new Set(["metabase", "jar", "sha256", "content", "boot-timeout"]),
+  fetch: new Set(["metabase"]),
+  doctor: new Set(["metabase", "jar", "sha256"]),
+} as const satisfies Record<string, ReadonlySet<string>>;
+
+type Subcommand = keyof typeof SETTING_FLAGS;
+
 export interface RunOptions {
-  jar: string;
-  sha256: string;
+  jar: JarChoice;
   // A git revision in the working directory's repository; null starts Metabase empty.
   contentRef: string | null;
   bootTimeoutMs: number;
@@ -43,20 +77,32 @@ interface HelpInvocation {
   kind: "help";
 }
 
-interface RunInvocation {
-  kind: "run";
-  options: RunOptions;
+// What the flags said, before a config file is laid under them.
+interface Requested {
+  settings: Settings;
+  config: string | null;
+  json: boolean;
 }
 
-export type Invocation = HelpInvocation | RunInvocation;
+export interface RunInvocation extends Requested {
+  kind: "run";
+  command: string;
+  commandArgs: string[];
+}
 
-const FLAGS = {
-  jar: { type: "string" },
-  sha256: { type: "string" },
-  content: { type: "string" },
-  "boot-timeout": { type: "string" },
-  help: { type: "boolean", short: "h" },
-} as const;
+interface FetchInvocation extends Requested {
+  kind: "fetch";
+}
+
+interface DoctorInvocation extends Requested {
+  kind: "doctor";
+}
+
+export type Invocation = HelpInvocation | RunInvocation | FetchInvocation | DoctorInvocation;
+
+function isSubcommand(text: string): text is Subcommand {
+  return Object.hasOwn(SETTING_FLAGS, text);
+}
 
 export function parseInvocation(argv: readonly string[]): Invocation {
   const split = argv.indexOf(COMMAND_SEPARATOR);
@@ -72,31 +118,30 @@ export function parseInvocation(argv: readonly string[]): Invocation {
   if (HELP_FLAGS.has(subcommand)) {
     return { kind: "help" };
   }
-  if (subcommand !== RUN) {
-    throw usageError(`unknown command "${subcommand}"; mb-env has one: ${RUN}`);
+  if (!isSubcommand(subcommand)) {
+    const commands = Object.keys(SETTING_FLAGS).join(", ");
+    throw usageError(`unknown command "${subcommand}"; mb-env has ${commands}`);
   }
-  const values = parseFlags(flags);
-  if (values.help === true) {
+  const { help, config, json, ...settings } = parseFlags(flags);
+  if (help === true) {
     return { kind: "help" };
+  }
+  const refused = Object.keys(settings).find((flag) => !SETTING_FLAGS[subcommand].has(flag));
+  if (refused !== undefined) {
+    throw usageError(`${subcommand} takes no --${refused}`);
+  }
+  const requested = { settings, config: config ?? null, json: json === true };
+  if (subcommand !== RUN) {
+    if (split !== -1) {
+      throw usageError(`${subcommand} runs no command, so it takes no ${COMMAND_SEPARATOR}`);
+    }
+    return { kind: subcommand, ...requested };
   }
   const [command, ...commandArgs] = split === -1 ? [] : argv.slice(split + 1);
   if (command === undefined) {
     throw usageError(`missing ${COMMAND_SEPARATOR} <command> after the options`);
   }
-  return {
-    kind: "run",
-    options: {
-      jar: required(values.jar, "--jar"),
-      sha256: sha256Of(required(values.sha256, "--sha256")),
-      contentRef: values.content === undefined ? null : contentRefOf(values.content),
-      bootTimeoutMs:
-        values["boot-timeout"] === undefined
-          ? DEFAULT_BOOT_TIMEOUT_MS
-          : durationMs(values["boot-timeout"]),
-      command,
-      commandArgs,
-    },
-  };
+  return { kind: "run", ...requested, command, commandArgs };
 }
 
 function parseFlags(flags: string[]) {
@@ -106,6 +151,56 @@ function parseFlags(flags: string[]) {
     // `parseArgs` throws only for the arguments it was given.
     throw usageError(errorMessage(error));
   }
+}
+
+// The run the settings describe, flags and config file together.
+export function runOptions(settings: Settings, invocation: RunInvocation): RunOptions {
+  if (settings.db !== undefined) {
+    throw usageError("the config's db needs --db, which this mb-env does not have yet");
+  }
+  return {
+    jar: jarChoice(settings),
+    contentRef: settings.content === undefined ? null : contentRefOf(settings.content),
+    bootTimeoutMs:
+      settings["boot-timeout"] === undefined
+        ? DEFAULT_BOOT_TIMEOUT_MS
+        : durationMs(settings["boot-timeout"]),
+    command: invocation.command,
+    commandArgs: invocation.commandArgs,
+  };
+}
+
+export function releaseToFetch(settings: Settings): Release {
+  if (settings.metabase === undefined) {
+    throw usageError("fetch needs --metabase <release>, or a --config that sets metabase");
+  }
+  return parseRelease(settings.metabase);
+}
+
+export function doctorOptions(settings: Settings): DoctorOptions {
+  const namesJar =
+    settings.metabase !== undefined || settings.jar !== undefined || settings.sha256 !== undefined;
+  return {
+    jar: namesJar ? jarChoice(settings) : null,
+    usesOp: settings.db !== undefined && settings.db.some((entry) => entry.includes(OP_REFERENCE)),
+  };
+}
+
+function jarChoice(settings: Settings): JarChoice {
+  if (settings.metabase !== undefined) {
+    if (settings.jar !== undefined || settings.sha256 !== undefined) {
+      throw usageError("--metabase names a pinned jar, so it takes no --jar or --sha256");
+    }
+    return { kind: "release", release: parseRelease(settings.metabase) };
+  }
+  if (settings.jar === undefined && settings.sha256 === undefined) {
+    throw usageError("--metabase <release>, or --jar <path> with --sha256 <hex>, is required");
+  }
+  return {
+    kind: "file",
+    path: required(settings.jar, "--jar"),
+    sha256: sha256Of(required(settings.sha256, "--sha256")),
+  };
 }
 
 function required(value: string | undefined, flag: string): string {

@@ -68,16 +68,29 @@ jobs:
           if-no-files-found: ignore
 
   # mb-env boots Metabase as a plain JVM from a pinned jar, with an H2 app database: no Docker.
+  # Each leg fetches one pinned release with `mb-env fetch` and imports a fixture that names no
+  # database into it. The `run` suite's transform names a database, which only 1.66 imports while
+  # it is missing, so that suite runs on the 1.66 leg alone until `--db` gives the others one.
   env:
+    name: env (${{ matrix.release }})
     runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: "1.64.11"
+            tests: packages/env/e2e/releases.e2e.test.ts
+          - release: "1.65.9"
+            tests: packages/env/e2e/releases.e2e.test.ts
+          - release: "1.66.0.7-beta"
+            tests: packages/env/e2e
     env:
       MB_PREMIUM_EMBEDDING_TOKEN: ${{ secrets.MB_PREMIUM_EMBEDDING_TOKEN }}
       METASTORE_DEV_SERVER_URL: ${{ secrets.METASTORE_DEV_SERVER_URL }}
       # As in the e2e job's Metabase: `dev` so Metabase checks the token against the dev store.
       MB_RUN_MODE: dev
-      MB_ENV_E2E_JAR_URL: https://downloads.metabase.com/enterprise/v1.66.0.7-beta/metabase.jar
-      MB_ENV_E2E_JAR_SHA256: c9ea1d2a8e00a95fcf44eefe8a734b4b4bdaceb83ec2721eddfb2ed235423684
+      MB_ENV_E2E_RELEASE: ${{ matrix.release }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -95,18 +108,16 @@ jobs:
       - name: Cache the pinned jar
         uses: actions/cache@v4
         with:
-          path: ~/.cache/mb-env-e2e
-          key: mb-env-jar-${{ env.MB_ENV_E2E_JAR_SHA256 }}
+          path: ~/.cache/mb-env/jars/metabase-${{ matrix.release }}.jar
+          key: mb-env-jar-${{ matrix.release }}-${{ hashFiles('packages/env/src/pins.ts') }}
 
-      - name: Download the pinned 1.66 jar and check its SHA-256
+      # A cached jar is checked against its pin; a missing or wrong one is downloaded again.
+      - name: Fetch the pinned jar with mb-env
         run: |
-          jar="$HOME/.cache/mb-env-e2e/metabase.jar"
-          if [ ! -f "$jar" ]; then
-            mkdir -p "$(dirname "$jar")"
-            curl -fsSL -o "$jar" "$MB_ENV_E2E_JAR_URL"
-          fi
-          echo "$MB_ENV_E2E_JAR_SHA256  $jar" | sha256sum -c -
-          echo "MB_ENV_E2E_JAR=$jar" >> "$GITHUB_ENV"
+          node packages/env/dist/mb-env.mjs fetch --metabase "$MB_ENV_E2E_RELEASE"
+          node packages/env/dist/mb-env.mjs fetch --metabase "$MB_ENV_E2E_RELEASE" --json 2>&1 >/dev/null \
+            | jq -r 'select(.type == "env.fetched") | "MB_ENV_E2E_JAR=\(.path)\nMB_ENV_E2E_JAR_SHA256=\(.sha256)"' \
+            >> "$GITHUB_ENV"
 
-      - name: Run mb-env against the jar
-        run: bunx vitest run --project env-e2e
+      - name: Run mb-env against the release
+        run: bunx vitest run --project env-e2e ${{ matrix.tests }}

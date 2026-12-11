@@ -7,6 +7,7 @@ import { isFileNotFoundError, pollUntil } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DEFAULT_BOOT_TIMEOUT_MS } from "./args";
+import { createEmitter, type EnvEvent } from "./events";
 import { run } from "./run";
 import { isErrno } from "./runtime/process";
 import { StageError } from "./stage";
@@ -17,7 +18,6 @@ const NEVER_BINDS = "exec /bin/sleep 600";
 const EXITS_AT_ONCE = 'echo "Unable to locate a Java Runtime."\nexit 1';
 const BOOT_TIMEOUT_MS = 1_500;
 const GONE_WITHIN_MS = 10_000;
-const STARTED_LINE = /Metabase is starting \(pid (\d+), run folder (.+)\)/;
 // Answers healthy, then reports a setup already done, as a Metabase someone set up first would.
 const SET_UP_ALREADY = `
 import { createServer } from "node:http";
@@ -89,14 +89,13 @@ async function javaHome(name: string, script: string): Promise<string> {
   return home;
 }
 
-function startedJvm(lines: readonly string[]): StartedJvm {
-  for (const line of lines) {
-    const match = STARTED_LINE.exec(line);
-    if (match?.[1] !== undefined && match[2] !== undefined) {
-      return { pid: Number(match[1]), runFolder: match[2] };
+function startedJvm(events: readonly EnvEvent[]): StartedJvm {
+  for (const event of events) {
+    if (event.type === "env.jvm.start") {
+      return { pid: event.pid, runFolder: event.run_dir };
     }
   }
-  throw new Error(`run named no JVM:\n${lines.join("\n")}`);
+  throw new Error(`run named no JVM:\n${JSON.stringify(events)}`);
 }
 
 // Runs `true` against the fake `java`, and answers how the run failed. `interruptOnStart` is
@@ -107,18 +106,21 @@ async function failedRun(
   interruptOnStart: AbortController | null = null,
 ): Promise<Outcome> {
   const interrupt = interruptOnStart ?? new AbortController();
-  const lines: string[] = [];
-  const say = (line: string): void => {
-    lines.push(line);
-    if (interruptOnStart !== null && STARTED_LINE.test(line)) {
-      interruptOnStart.abort();
-    }
-  };
+  const events: EnvEvent[] = [];
+  const emit = createEmitter({
+    job: "run-test",
+    now: () => new Date(),
+    write: (event) => {
+      events.push(event);
+      if (interruptOnStart !== null && event.type === "env.jvm.start") {
+        interruptOnStart.abort();
+      }
+    },
+  });
   try {
     await run({
       options: {
-        jar,
-        sha256: jarSha256,
+        jar: { kind: "file", path: jar, sha256: jarSha256 },
         contentRef: null,
         bootTimeoutMs,
         command: "true",
@@ -126,13 +128,14 @@ async function failedRun(
       },
       cwd: scratch,
       env: { JAVA_HOME: home },
+      cache: join(scratch, "cache"),
       signal: interrupt.signal,
-      say,
+      emit,
     });
   } catch (error) {
-    return { error, started: startedJvm(lines) };
+    return { error, started: startedJvm(events) };
   }
-  throw new Error(`the run succeeded:\n${lines.join("\n")}`);
+  throw new Error(`the run succeeded:\n${JSON.stringify(events)}`);
 }
 
 function isAlive(pid: number): boolean {
