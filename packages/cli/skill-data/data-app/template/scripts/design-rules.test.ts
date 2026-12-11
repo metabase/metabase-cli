@@ -7,7 +7,9 @@ import {
   checkBrief,
   checkCss,
   checkSource,
+  checkSystem,
   formatFinding,
+  systemOf,
 } from "./design-rules";
 
 const APP = "src/App.tsx";
@@ -39,7 +41,7 @@ describe("checkSource", () => {
     ]);
   });
 
-  it("flags a part drawn as a card inside another, by name or by class", () => {
+  it("flags a component or a class drawn as a card inside another, by its name", () => {
     const code = [
       "export const A = () => (",
       '  <Panel title="Stores">',
@@ -72,12 +74,12 @@ describe("checkSource", () => {
     ]);
   });
 
-  it("allows a card a part's prop renders beside it, and a header inside a card", () => {
+  it("allows a card a component's prop renders beside it, and a header inside a card", () => {
     const code = [
       "export const A = () => (",
-      '  <RecordPane title="Leeds" action={<ActionPanel title="Flag" actions={null} onSubmit={save} />}>',
+      '  <StoreRecord title="Leeds" decision={<DecisionPanel title="Flag" onSubmit={save} />}>',
       "    <div className={styles.cardHeader}>z</div>",
-      "  </RecordPane>",
+      "  </StoreRecord>",
       ");",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([]);
@@ -96,7 +98,7 @@ describe("checkSource", () => {
       "    <span>{row.store_id}</span>",
       "    <ListRow name={`Customer ${row.customerId}`} selected={false} onSelect={pick} />",
       "    <p>store_12 is late</p>",
-      "    {selected === row.store_id && <Pill>Open</Pill>}",
+      "    {selected === row.store_id && <Chip>Open</Chip>}",
       "  </div>",
       ");",
     ].join("\n");
@@ -110,10 +112,10 @@ describe("checkSource", () => {
   it("flags a raw column name in UI text, and allows one passed to humanize", () => {
     const code = [
       "export const A = () => (",
-      "  <StatStrip>",
-      '    <Stat label="net_revenue" value={total} />',
+      "  <KpiRow>",
+      '    <KpiTile label="net_revenue" value={total} />',
       '    <span>{humanize("prep_minutes")}</span>',
-      "  </StatStrip>",
+      "  </KpiRow>",
       ");",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([
@@ -179,41 +181,17 @@ describe("checkSource", () => {
 });
 
 describe("long-list", () => {
-  it("flags a page over 10 rows and a lane over 12 cards, through a literal or a constant", () => {
-    const code = [
-      "const LANE_CARDS = 40;",
-      "export const A = () => (",
-      "  <>",
-      '    <ListPane title="Regions" label="Regions" pageSize={25}>x</ListPane>',
-      '    <Lane title="Open" limit={LANE_CARDS}>x</Lane>',
-      '    <ActionTable label="Requests" columns={columns} rows={rows} rowKey={key} actions={act} pageSize={10} />',
-      '    <Lane title="Done" limit={12}>x</Lane>',
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 4,
-        rule: "long-list",
-        message: "A <ListPane>'s `pageSize` shows 25 rows at once, over 10.",
-      },
-      {
-        file: APP,
-        line: 5,
-        rule: "long-list",
-        message: "A <Lane>'s `limit` shows 40 rows at once, over 12.",
-      },
-    ]);
-  });
-
-  it("holds a hand-paged table to 10 rows", () => {
+  it("flags a page over 10 rows, through a literal or a constant", () => {
     const code = [
       "const TABLE_PAGE = 25;",
       "export function A() {",
       "  const [shown, setShown] = useState(TABLE_PAGE);",
-      '  const { visible } = usePages(rows, 12, "Stores");',
-      "  return null;",
+      "  return (",
+      "    <>",
+      '      <RequestList label="Requests" pageSize={25} />',
+      '      <RequestList label="Decided" pageSize={10} />',
+      "    </>",
+      "  );",
       "}",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([
@@ -225,17 +203,11 @@ describe("long-list", () => {
       },
       {
         file: APP,
-        line: 4,
+        line: 6,
         rule: "long-list",
-        message: "usePages shows 12 rows at once, over 10.",
+        message: "A <RequestList>'s `pageSize` shows 25 rows at once, over 10.",
       },
     ]);
-  });
-
-  it("leaves the parts file's own defaults alone", () => {
-    const code =
-      "const PAGE_SIZE = 25;\nexport const useRows = () => usePages(rows, PAGE_SIZE, label);";
-    expect(checkSource("src/ui.tsx", code)).toEqual([]);
   });
 });
 
@@ -316,29 +288,31 @@ describe("state-color", () => {
 });
 
 describe("lone-nav", () => {
-  it("flags an AppShell nav mapped from one page, and a hand-built nav of one link", () => {
+  it("flags a nav mapped from one page, and a hand-built nav of one link", () => {
     const code = [
-      'const PAGES = [{ id: "overview", label: "Overview" }] as const;',
+      'const PAGES = [{ path: "/", label: "Overview" }] as const;',
       "export const App = () => (",
-      '  <AppShell name="Boba" nav={PAGES.map((page) => <NavItem key={page.id} label={page.label} onSelect={go} />)}>',
+      "  <>",
+      "    <nav>{PAGES.map((page) => <DataAppLink key={page.path} to={page.path}>{page.label}</DataAppLink>)}</nav>",
       "    <nav>",
       '      <a href="/">Overview</a>',
       "    </nav>",
-      "  </AppShell>",
+      "  </>",
       ");",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([
-      { file: APP, line: 3, rule: "lone-nav", message: "A nav of 1 page, under 2." },
       { file: APP, line: 4, rule: "lone-nav", message: "A nav of 1 page, under 2." },
+      { file: APP, line: 5, rule: "lone-nav", message: "A nav of 1 page, under 2." },
     ]);
   });
 
   it("passes a nav of two pages, and one whose pages this file can't count", () => {
     const code = [
       "export const App = () => (",
-      '  <AppShell name="Boba" nav={<><NavItem label="Overview" onSelect={go} /><NavItem label="Stores" onSelect={go} /></>}>',
+      "  <>",
+      '    <nav><a href="/">Overview</a><a href="/stores">Stores</a></nav>',
       "    <nav>{pages.map((page) => <a key={page.path} href={page.path}>{page.label}</a>)}</nav>",
-      "  </AppShell>",
+      "  </>",
       ");",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([]);
@@ -346,55 +320,78 @@ describe("lone-nav", () => {
 });
 
 describe("read-only-table", () => {
-  it("flags an ActionTable of plain text cells with no decision, not one with a decision or a custom cell", () => {
+  it("flags a table of plain text cells, not one with a row control or a cell of its own", () => {
     const code = [
-      'const flags = [{ header: "Store", cell: (row) => row.store }];',
-      'const prep = [{ header: "Prep", cell: (row) => <InlineBar value={row.prep} max={20} marker={9}>{row.prep}</InlineBar> }];',
       "export const A = () => (",
       "  <>",
-      '    <ActionTable label="Open flags" columns={flags} rows={rows} rowKey={key} />',
-      '    <ActionTable label="Prep" columns={prep} rows={rows} rowKey={key} />',
-      '    <ActionTable label="Requests" columns={flags} rows={rows} rowKey={key} actions={act} />',
-      '    <ActionTable label="Stores" columns={flags} rows={rows} rowKey={key} onOpen={open} />',
-      '    <ActionTable label="Queue" columns={flags} rows={rows} rowKey={key} bulkActions={bulk} />',
-      '    <ActionTable label="Imported" columns={imported} rows={rows} rowKey={key} />',
+      "    <table><tbody>{rows.map((row) => <tr key={row.id}><td>{row.store}</td></tr>)}</tbody></table>",
+      "    <table><tbody>{rows.map((row) => <tr key={row.id}><td><button onClick={() => approve(row)}>Approve</button></td></tr>)}</tbody></table>",
+      "    <table><tbody>{rows.map((row) => <tr key={row.id} onClick={() => pick(row)}><td>{row.store}</td></tr>)}</tbody></table>",
+      "    <table><tbody>{rows.map((row) => <tr key={row.id}><td><PrepBar value={row.prep} /></td></tr>)}</tbody></table>",
       "  </>",
       ");",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([
       {
         file: APP,
-        line: 5,
+        line: 3,
         rule: "read-only-table",
-        message: "An <ActionTable> with no decision and no cell Metabase can't draw.",
+        message: "A <table> with no control on its rows and no cell of its own.",
       },
     ]);
   });
 });
 
-describe("row-primary", () => {
-  it("flags a filled button in an ActionTable's row actions, not a quiet one or a bulk action", () => {
+describe("state-button", () => {
+  it("flags a button toned or styled by a state, not a neutral or a primary one", () => {
     const code = [
       "export const A = () => (",
       "  <>",
-      "    <ActionTable",
-      '      label="Requests"',
-      '      actions={(row) => <Button variant="primary" onClick={() => approve(row)}>Approve</Button>}',
-      "    />",
-      "    <ActionTable",
-      '      label="Flags"',
-      "      actions={(row) => <Button onClick={() => resolve(row)}>Resolve</Button>}",
-      '      bulkActions={(rows) => <Button variant="primary">Resolve selected</Button>}',
-      "    />",
+      '    <Button tone="positive" onClick={approve}>Approve</Button>',
+      "    <button style={{ color: tokens.negativeInk }} onClick={reject}>Reject</button>",
+      '    <Button variant="primary" onClick={approve}>Approve</Button>',
+      "    <button className={styles.button} onClick={reject}>Reject</button>",
+      "    <span style={{ color: tokens.positiveInk }}>Approved</span>",
       "  </>",
       ");",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([
       {
         file: APP,
-        line: 5,
-        rule: "row-primary",
-        message: "A filled button on every row of an <ActionTable>.",
+        line: 3,
+        rule: "state-button",
+        message: "A <Button> painted in a state's color.",
+      },
+      {
+        file: APP,
+        line: 4,
+        rule: "state-button",
+        message: "A <button> painted in a state's color.",
+      },
+    ]);
+  });
+
+  it("flags a stylesheet rule that paints a button or a decision in a state's color", () => {
+    const css = [
+      ".rowActions .button[data-tone] {",
+      "  color: var(--app-positive-ink);",
+      "}",
+      ".approve { background: var(--app-positive); }",
+      ".primaryButton { background: var(--app-primary); }",
+      ".statusLine { color: var(--app-negative-ink); }",
+    ].join("\n");
+    expect(checkCss(CSS, css)).toEqual([
+      {
+        file: CSS,
+        line: 1,
+        rule: "state-button",
+        message: "`.rowActions .button[data-tone]` paints a button in a state's color.",
+      },
+      {
+        file: CSS,
+        line: 4,
+        rule: "state-button",
+        message: "`.approve` paints a button in a state's color.",
       },
     ]);
   });
@@ -461,7 +458,7 @@ describe("checkApp", () => {
   it("passes an app page with two Metabase charts, and asks a story for none", () => {
     const app = sources({ [APP]: `${chart("Trend", "line")}\n${chart("Mix", "bar")}` });
     const story = sources({ [APP]: chart("Trend", "table") });
-    expect([checkApp(app, null), checkApp(story, "story-cards")]).toEqual([[], []]);
+    expect([checkApp(app, null, null), checkApp(story, "story-cards", null)]).toEqual([[], []]);
   });
 
   it("counts tables, scalars and lists as no chart", () => {
@@ -470,7 +467,7 @@ describe("checkApp", () => {
         "\n",
       ),
     });
-    expect(checkApp(app, null)).toEqual([
+    expect(checkApp(app, null, null)).toEqual([
       {
         file: APP,
         line: 1,
@@ -495,7 +492,7 @@ describe("checkApp", () => {
         "export const Orders = () => <Trend />;",
       ].join("\n"),
     });
-    expect(checkApp(app, null)).toEqual([
+    expect(checkApp(app, null, null)).toEqual([
       {
         file: "src/pages/Orders.tsx",
         line: 1,
@@ -505,36 +502,41 @@ describe("checkApp", () => {
     ]);
   });
 
-  it("holds a monitor to a KPI row and three charts", () => {
+  it("holds a monitor to three charts", () => {
     const charts = [chart("Trend", "line"), chart("Mix", "bar")].join("\n");
-    const tiles =
-      "const Tiles = () => <StatStrip>{kpis.map((kpi) => <Stat {...kpi} />)}</StatStrip>;";
     expect([
-      checkApp(sources({ [APP]: charts }), "monitor"),
-      checkApp(sources({ [APP]: `${charts}\n${chart("Share", "row")}\n${tiles}` }), "monitor"),
+      checkApp(sources({ [APP]: charts }), "monitor", null),
+      checkApp(sources({ [APP]: `${charts}\n${chart("Share", "row")}` }), "monitor", null),
     ]).toEqual([
       [
         {
           file: "BRIEF.md",
           line: 1,
           rule: "signature",
-          message:
-            "A monitor without its signature: no KPI row: 3 or more `Stat`s or KPI questions; 2 charts, under the 3 a monitor shows.",
+          message: "A monitor without its signature: 2 charts, under the 3 a monitor shows.",
         },
       ],
       [],
     ]);
   });
 
-  it("holds an internal app to a record and an action, its charts optional", () => {
-    const list = 'const Queue = () => <ListPane label="Queue">{rows}</ListPane>;';
+  it("holds an internal app to the System's record drawn on a page and an action, its charts optional", () => {
+    const system = systemOf(
+      [
+        "System:",
+        "  Components:",
+        "    - RequestSlip (record): the request as its slip; loading; the item decided on",
+        "    - QueueRow: picked; the queue",
+      ].join("\n"),
+    );
+    const list = "const Queue = () => <ul>{rows.map((row) => <QueueRow row={row} />)}</ul>;";
     const record = [
       "const { execute } = useAction(approve);",
-      'const Detail = () => <RecordPane title="Order"><Receipt title="Order" lines={lines} /></RecordPane>;',
+      "const Detail = () => <RequestSlip request={request} />;",
     ].join("\n");
     expect([
-      checkApp(sources({ [APP]: list }), "desk"),
-      checkApp(sources({ [APP]: `${list}\n${record}` }), "desk"),
+      checkApp(sources({ [APP]: list }), "desk", system),
+      checkApp(sources({ [APP]: `${list}\n${record}` }), "desk", system),
     ]).toEqual([
       [
         {
@@ -542,11 +544,85 @@ describe("checkApp", () => {
           line: 1,
           rule: "signature",
           message:
-            "A desk without its signature: no record: a `RecordPane`, a `Receipt` or a `Comparison`; no action: `useAction` run from a button (`data-app-actions`).",
+            "A desk without its signature: no record: a component BRIEF.md's System marks `(record)`, drawn on a page; no action: `useAction` run from a button (`data-app-actions`).",
         },
       ],
       [],
     ]);
+  });
+});
+
+describe("checkSystem", () => {
+  const SYSTEM = [
+    "System:",
+    "  Intent: a quiet ledger a buyer trusts at a glance.",
+    "  Type: the look's sans; 28 title, 14 body and table, 12 labels.",
+    "  Space: 4px step; 16 inside a pane, 24 between panes.",
+    "  Shape: 8px radii; hairline borders, no shadow; a 1440px page.",
+    "  Components:",
+    "    - RequestSlip (record): pending, decided; loading; the request as the slip it came on",
+    "    - DecisionBar: one primary, one neutral; pending, done, failed; the approve or reject",
+  ].join("\n");
+  const CODE = sources({
+    "src/components/RequestSlip.tsx": "export function RequestSlip() { return null; }",
+    "src/components/DecisionBar.tsx": "export function DecisionBar() { return null; }",
+    "src/components/Chip.tsx": "export const Chip = () => null;",
+    [APP]: "export const App = () => <><RequestSlip /><DecisionBar /></>;",
+  });
+
+  it("reads the section's lines and its components, the record's marked", () => {
+    expect(systemOf(`# Brief\n${SYSTEM}\nWaivers: none`)).toEqual({
+      line: 2,
+      length: 8,
+      labels: ["Intent", "Type", "Space", "Shape", "Components"],
+      components: [
+        { name: "RequestSlip", record: true, line: 8 },
+        { name: "DecisionBar", record: false, line: 9 },
+      ],
+    });
+  });
+
+  it("flags a component src/components/ exports that the System doesn't name", () => {
+    expect(checkSystem(systemOf(SYSTEM), CODE)).toEqual([
+      {
+        file: "src/components/Chip.tsx",
+        line: 1,
+        rule: "system",
+        message: "`Chip` is a component the System doesn't name.",
+      },
+    ]);
+  });
+
+  it("flags a missing line, no components, and a component defined nowhere or drawn nowhere", () => {
+    const thin = systemOf(["System:", "  Intent: calm.", "  Components:"].join("\n"));
+    const undrawn = sources({
+      "src/components/RequestSlip.tsx": "export function RequestSlip() { return null; }",
+    });
+    expect([
+      checkSystem(thin, CODE).map((finding) => finding.message),
+      checkSystem(systemOf(SYSTEM), undrawn).map((finding) => finding.message),
+    ]).toEqual([
+      [
+        'The System has no "Type:" line.',
+        'The System has no "Space:" line.',
+        'The System has no "Shape:" line.',
+        "The System names no component: one `- Name: variants; states; why` each.",
+        "`RequestSlip` is a component the System doesn't name.",
+        "`DecisionBar` is a component the System doesn't name.",
+        "`Chip` is a component the System doesn't name.",
+      ],
+      [
+        "`RequestSlip` is named in the System but no page draws it.",
+        "`DecisionBar` is named in the System but defined nowhere in src/.",
+      ],
+    ]);
+  });
+
+  it("flags a System past one screenful", () => {
+    const long = [SYSTEM, ...Array.from({ length: 30 }, (_, index) => `    - Part${index}: x`)];
+    expect(
+      checkSystem(systemOf(long.join("\n")), CODE).map((finding) => finding.message),
+    ).toContain("The System runs 38 lines, over 30.");
   });
 });
 
@@ -616,6 +692,10 @@ function briefWithIdeas(ideas: string[]): string {
     ...PALETTES,
     "Roll: P2",
     "Look: Ink, the rolled P2: night managers at a dim desk, so dark; Restrained; accent #4DABF7, the sky; second #FFA94D",
+    "System:",
+    "  Intent: a quiet desk.",
+    "  Components:",
+    "    - QueueRow: picked; the queue",
     "Waivers: none",
     "Tell the user: Built a Desk.",
   ].join("\n");
@@ -649,7 +729,7 @@ describe("checkBrief", () => {
     "Playbook: monitor",
     "Job: managers check the stores for trouble each morning and flag one.",
     "Compositions:",
-    "  1. <LeadPanel> of stores out of stock, the prep-time chart beside it, every store below.",
+    "  1. <TroubleList> of stores out of stock, the prep-time chart beside it, every store below.",
     "  2. A status table of every store, with a drill panel on the right.",
     "Pick: 1, because the few stores in trouble should be read first.",
     "Mirror test: the flag action and the out-of-stock threshold come from this request.",
@@ -657,6 +737,13 @@ describe("checkBrief", () => {
     ...PALETTES,
     "Roll: P2",
     "Look: Ink, the rolled P2: night managers at a dim desk, so dark; Restrained; accent #4dabf7, the sky over the stores; second #FFA94D",
+    "System:",
+    "  Intent: a calm night desk where the stores in trouble stand out.",
+    "  Type: the look's grotesk; 28 title, 14 body and table, 12 labels.",
+    "  Space: 4px step; 16 inside a region, 48 between sections.",
+    "  Shape: 12px radii; a soft shadow, no borders; a 1280px page.",
+    "  Components:",
+    "    - TroubleList: worst first; loading, empty; the stores to read first",
     "Waivers: none",
     "Tell the user: Built a Monitor: managers need the stores in trouble first, with a flag on each.",
   ].join("\n");
@@ -698,6 +785,7 @@ describe("checkBrief", () => {
       `FAIL brief BRIEF.md:1 No "Rut:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Palettes:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Roll:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 No "System:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Waivers:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Tell the user:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 0 of 5 candidate palettes: write P1 to P5, each from its own reading of the subject. ${FIX}`,

@@ -47,7 +47,7 @@ export interface RenderFinding {
 
 const FIX: Record<RenderRule, string> = {
   overflow:
-    "give the element's grid or flex parent `min-width: 0`, let its text wrap, or put a wide table in `ScrollArea`",
+    "give the element's grid or flex parent `min-width: 0`, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`",
   "chart-color":
     "a series the look doesn't color usually means `chartSettings`' `measure` (or `series`) names no result column: use the aggregation's `name`, or give the chart its settings",
   "axis-title":

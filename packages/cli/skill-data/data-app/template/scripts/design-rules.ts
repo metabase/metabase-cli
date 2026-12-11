@@ -4,6 +4,7 @@ import ts from "typescript";
 
 import {
   CANDIDATE_LABELS,
+  INTERNAL_PLAYBOOKS,
   PLAYBOOK_NAMES,
   candidatesOf,
   isPlaybookName,
@@ -16,7 +17,7 @@ export const FIX = {
     "use a var(--app-*) token in CSS or `tokens` in code; a new color is a seed in src/look.ts",
   "nested-card":
     "drop the inner frame: a heading and spacing, or the two regions side by side. A class ending in card, panel or tile reads as a frame, so a plain wrapper is named for what it holds (`visitBody`, not `visitPanel`)",
-  emoji: "use words, a StatusDot, or an inline SVG icon",
+  emoji: "use words or an inline SVG icon",
   "raw-id": "join the entity's name in the query and show it through displayName",
   "snake-case": 'write it in sentence case ("Net revenue"), or pass the column through humanize()',
   "fixed-width":
@@ -31,24 +32,25 @@ export const FIX = {
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   signature:
     "build the playbook's reference layout around its signature (references/playbook-<name>.md in data-app-ui), or pick the playbook the page you built fits",
-  "long-list":
-    "page a list or a table at 10 rows: `ListPane`'s or `ActionTable`'s `pageSize` (10 by default), or `usePages(rows, pageSize, label)` from src/ui.tsx for a hand-built table",
+  "long-list": "page a list or a table at 10 rows, with its count and a pager",
   "chart-settings":
     "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
   "read-only-table":
-    "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); an `ActionTable` is for rows that carry `actions`, `bulkActions` or a `Drawer` through `onOpen`, or cells that draw a part Metabase's table can't, such as an `InlineBar` with a `marker`",
-  "row-primary":
-    "keep a row's actions quiet with the secondary `Button`; the one filled button goes in `bulkActions` or in the row's `Drawer`",
+    "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); a `<table>` of your own is for rows that carry a button, or cells that draw a component of your own Metabase's table can't",
+  "state-button":
+    "draw an action as a button in neutral ink, or the one primary decision in `var(--app-primary)`; green and red mark the record's state, never Approve and Reject",
   "pie-phone":
     'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   "action-wiring":
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
   "state-color":
-    "fill a chart's series and steps from the look (`tokens.charts`, or `series` names for the hues a category's own name implies), and set a state's words in its ink (`tokens.negativeInk`); a state's fill marks only a `Pill`, a `StatusDot`, a `Delta` or an `InlineBar`",
+    "fill a chart's series and steps from the look (`tokens.charts`, or `series` names for the hues a category's own name implies), and set a state's words in its ink (`tokens.negativeInk`); a state's fill marks only a small thing: a chip, a dot, a change, a bar in a cell",
   "lone-nav":
-    "drop the nav: an app of one page has none, so `AppShell` takes no `nav` and the page builds no `<nav>`. A nav earns its place from two pages, a `NavItem` each",
+    "drop the nav: an app of one page builds no `<nav>`. A nav earns its place from two pages, a link each",
   brief:
     "run `npm run brief -- --playbook <name>` to start BRIEF.md, write the Rut line and five candidate palettes, `npm run roll`, put the rolled palette's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
+  system:
+    "write BRIEF.md's System before building (data-app-ui, references/visual-design.md, section 3): the intent, the type, space and shape tokens, and one `- Name: variants; states; why` line per component the app builds, each defined in src/components/ and drawn on a page",
 } as const;
 
 export type RuleName = keyof typeof FIX;
@@ -92,34 +94,31 @@ const WORD_LIMITS: Record<string, number> = {
 
 // Rows on one page of a list or a table: what a reader can weigh at once.
 const PAGE_LIMIT = 10;
-// Cards a lane, or leads a lead panel, shows before "Show N more".
-const SHOW_MORE_LIMIT = 12;
-// The parts file holds the parts' defaults, which are caps for every playbook at once.
-const PARTS_FILE = "src/ui.tsx";
 // A nav lists two pages or more; one page needs none.
 const NAV_MIN_PAGES = 2;
-// What a nav's items are: the template's part, a link, a button.
-const NAV_ITEM_TAGS = new Set(["NavItem", "a", "button", "Link", "NavLink", "DataAppLink"]);
+// What a nav's items are: a link or a button.
+const NAV_ITEM_TAGS = new Set(["a", "button", "Link", "NavLink", "DataAppLink"]);
 // A key that sets a color (`color`, `"waterfall.increase_color"`, `"pie.colors"`), and a state's
 // fill given to it: green, amber and red fill only small marks, never a chart or a word.
 const COLOR_KEY = /colou?rs?$/i;
 const STATE_FILL = /^tokens\.(?:positive|warning|negative)$/;
 // State holding how many rows show, as in `const [shown, setShown] = useState(PAGE)`.
 const SHOWN_STATE = /^(?:shown|visible|showing|limit|pageSize|rowsShown|visibleCount|shownCount)$/i;
-// The props that give an ActionTable's rows a decision or a drawer.
-const ROW_DECISION_PROPS = ["actions", "bulkActions", "onOpen"];
-// Parts a table cell draws that Metabase's own table can't, which earn a table drawn in React.
-const CUSTOM_CELL_PARTS = new Set([
-  "InlineBar",
-  "Sparkline",
-  "Pill",
-  "StatusDot",
-  "Delta",
-  "Avatar",
-  "Swatch",
-]);
-// A part's prop holding how many rows show, and the cap on it.
-const ROW_PROPS: Record<string, number> = { pageSize: PAGE_LIMIT, limit: SHOW_MORE_LIMIT };
+// What earns a table drawn in React: a control on its rows. A component of the app's own in a cell
+// counts too, as one Metabase's table can't draw.
+const ROW_CONTROL_TAGS = new Set(["button", "input", "select", "textarea", "a", "DataAppLink"]);
+const ROW_CONTROL_PROPS = new Set(["onClick", "onChange"]);
+// A prop holding how many rows show.
+const ROW_PROPS = new Set(["pageSize", "rowsPerPage"]);
+// A button by its tag or class (`button`, `approveButton`, `btn`), or a decision by its class.
+const BUTTON_WORD = /button|btn|^(?:approve|reject|accept|decline|deny)$/i;
+const BUTTON_TAG = /^(?:[bB]utton|[A-Z]\w*Button)$/;
+// A state's fill or ink given to what a button paints.
+const STATE_PAINT =
+  /(?:^|;)\s*(?:color|background|background-color|border-color|border)\s*:[^;]*--app-(?:positive|negative)/;
+const STATE_TOKEN = /\btokens\.(?:positive|negative)\w*/;
+const STATE_TONES = new Set(["positive", "negative", "success", "danger", "green", "red"]);
+const TONE_PROPS = new Set(["tone", "data-tone", "variant", "intent", "color"]);
 
 // What Metabase draws as a chart. A table, a pivot, a number or an object display isn't one.
 const CHART_VISUALIZATIONS = new Set([
@@ -136,50 +135,25 @@ const CHART_VISUALIZATIONS = new Set([
   "map",
   "boxplot",
 ]);
-// A headline number: a KPI tile drawn by Metabase.
-const KPI_VISUALIZATIONS = new Set(["scalar", "smartscalar", "gauge", "progress"]);
 const QUESTION_TAGS = new Set(["StaticQuestion", "InteractiveQuestion"]);
 // A story reads as figures and claims, so it holds no chart floor.
 const STORY_PLAYBOOKS = new Set<PlaybookName>(["story-cards", "deck", "long-read"]);
-// Internal apps: a list, a record and a decision. They need a record and an action that runs; a
-// chart is theirs to add or leave out.
-const INTERNAL_PLAYBOOKS = new Set<PlaybookName>(["desk", "form-tool", "board"]);
-// The parts that draw the record a decision is about.
-const RECORD_PARTS = new Set(["RecordPane", "Receipt", "Comparison"]);
 // Charts every app page shows, and the more a monitor's page needs.
 const MIN_CHARTS = 2;
 const MONITOR_MIN_CHARTS = 3;
-// Tiles in a monitor's KPI row.
-const MIN_KPIS = 3;
-// The template's parts: what they could render counts for no page until a page renders them.
+// The template's plumbing and story parts: what they could render counts for no page until a page
+// renders them.
 const PART_FILES = new Set(["src/ui.tsx", "src/story.tsx"]);
 const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
 const APP_FILE = "src/App.tsx";
 
-// Parts drawn as a framed box: one inside another is a card in a card.
-const CARD_PARTS = new Set([
-  "Panel",
-  "LeadPanel",
-  "RecordPane",
-  "ActionPanel",
-  "FormSection",
-  "StatStrip",
-  "LaneCard",
-  "Card",
-  "Slide",
-]);
-// A class name ending in one of these draws a box too: `styles.card`, `styles.storeTile`.
-const CARD_CLASS = /(?:^|[-_a-z])(?:card|panel|tile|Card|Panel|Tile)$/;
+// A component or a class whose name ends in one of these draws a framed box: `<StatTile>`,
+// `styles.card`, `styles.storeTile`. A story's `Slide` is one too.
+const CARD_NAME = /(?:^|[-_a-z])(?:card|panel|tile|Card|Panel|Tile)$/;
+const CARD_PARTS = new Set(["Slide"]);
 
 // Regions whose fixed text is counted together.
-const REGION_PARTS = new Set([
-  ...CARD_PARTS,
-  "Chapter",
-  "EmptyState",
-  "section",
-  "article",
-  "aside",
-]);
+const REGION_PARTS = new Set(["Card", "Slide", "Chapter", "section", "article", "aside"]);
 
 // Props whose value the parts put on the page.
 // Props said aloud rather than shown, such as a slide's speaker notes: their words don't count
@@ -250,10 +224,11 @@ function classWords(node: ts.JsxElement | ts.JsxSelfClosingElement): string[] {
 }
 
 function isCardLike(node: ts.JsxElement | ts.JsxSelfClosingElement): boolean {
-  if (CARD_PARTS.has(tagNameOf(node))) {
+  const tag = tagNameOf(node);
+  if (CARD_PARTS.has(tag) || (/^[A-Z]/.test(tag) && CARD_NAME.test(tag))) {
     return true;
   }
-  return classWords(node).some((word) => CARD_CLASS.test(word));
+  return classWords(node).some((word) => CARD_NAME.test(word));
 }
 
 function wordCount(text: string): number {
@@ -387,17 +362,43 @@ function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
   return property.name === undefined ? null : property.name.getText().replace(/["']/g, "");
 }
 
-// Whether an ActionTable's `columns` draw nothing but text: an array written in place, or a
-// variable declared in the same file. Columns it can't see count as drawing a part.
-function columnsArePlain(node: JsxNode, source: ts.SourceFile): boolean {
-  const value = attribute(node, "columns")?.initializer;
-  if (value === undefined || !ts.isJsxExpression(value) || value.expression === undefined) {
+// Whether a `<table>` holds a control or a component of the app's own anywhere inside it.
+function hasRowControl(node: ts.Node): boolean {
+  if (isJsxNode(node)) {
+    const tag = tagNameOf(node);
+    const handles = attributesOf(node).properties.some(
+      (property) => ts.isJsxAttribute(property) && ROW_CONTROL_PROPS.has(property.name.getText()),
+    );
+    if (ROW_CONTROL_TAGS.has(tag) || /^[A-Z]/.test(tag) || handles) {
+      return true;
+    }
+  }
+  return ts.forEachChild(node, hasRowControl) ?? false;
+}
+
+// A string literal a JSX attribute holds: `tone="positive"` or `tone={"positive"}`.
+function attributeText(node: JsxNode, name: string): string | null {
+  const value = attribute(node, name)?.initializer;
+  if (value === undefined) {
+    return null;
+  }
+  if (ts.isStringLiteral(value)) {
+    return value.text;
+  }
+  const inner = ts.isJsxExpression(value) ? value.expression : undefined;
+  return inner !== undefined && ts.isStringLiteral(inner) ? inner.text : null;
+}
+
+// A button painted by a state: a state tone prop, or a state token in its style.
+function isStateButton(node: JsxNode): boolean {
+  const tag = tagNameOf(node);
+  const isButton = BUTTON_TAG.test(tag) || classWords(node).some((word) => BUTTON_WORD.test(word));
+  if (!isButton) {
     return false;
   }
-  const columns = ts.isIdentifier(value.expression)
-    ? declarationOf(source, value.expression.text)
-    : value.expression;
-  return columns !== null && !drawsPart(columns, CUSTOM_CELL_PARTS);
+  const toned = [...TONE_PROPS].some((prop) => STATE_TONES.has(attributeText(node, prop) ?? ""));
+  const style = attribute(node, "style")?.initializer;
+  return toned || (style !== undefined && STATE_TOKEN.test(style.getText()));
 }
 
 function declarationOf(source: ts.SourceFile, name: string): ts.Expression | null {
@@ -482,32 +483,9 @@ function navItemCount(node: ts.Node, source: ts.SourceFile): number | null {
   return null;
 }
 
-// The items of a `<nav>`, or of the `nav` an `AppShell` is given; `null` for any other element.
+// The items of a `<nav>`; `null` for any other element.
 function navItemsOf(node: JsxNode, source: ts.SourceFile): number | null {
-  const tag = tagNameOf(node);
-  if (tag === "nav") {
-    return navItemCount(node, source);
-  }
-  const nav = tag === "AppShell" ? attribute(node, "nav")?.initializer : undefined;
-  return nav === undefined ? null : navItemCount(nav, source);
-}
-
-function drawsPart(node: ts.Node, parts: Set<string>): boolean {
-  if (isJsxNode(node) && parts.has(tagNameOf(node))) {
-    return true;
-  }
-  return ts.forEachChild(node, (child) => drawsPart(child, parts)) ?? false;
-}
-
-// Whether a JSX value renders a `<Button variant="primary">` anywhere inside it.
-function hasPrimaryButton(node: ts.Node): boolean {
-  if (isJsxNode(node) && tagNameOf(node) === "Button") {
-    const variant = attribute(node, "variant")?.initializer;
-    if (variant !== undefined && ts.isStringLiteral(variant) && variant.text === "primary") {
-      return true;
-    }
-  }
-  return ts.forEachChild(node, hasPrimaryButton) ?? false;
+  return tagNameOf(node) === "nav" ? navItemCount(node, source) : null;
 }
 
 // Every `const NAME = <number>` in the file, so a cap held in a constant is read as its number.
@@ -551,9 +529,9 @@ export function checkSource(file: string, text: string): Finding[] {
   const constants = numericConstants(source);
   const rowCount = (expression: ts.Expression | undefined): number | null =>
     expression === undefined ? null : numberOf(expression, constants);
-  const checkRows = (node: ts.Node, rows: number | null, cap: number, what: string) => {
-    if (file !== PARTS_FILE && rows !== null && rows > cap) {
-      add(node, "long-list", `${what} shows ${rows} rows at once, over ${cap}.`);
+  const checkRows = (node: ts.Node, rows: number | null, what: string) => {
+    if (rows !== null && rows > PAGE_LIMIT) {
+      add(node, "long-list", `${what} shows ${rows} rows at once, over ${PAGE_LIMIT}.`);
     }
   };
 
@@ -593,26 +571,20 @@ export function checkSource(file: string, text: string): Finding[] {
 
   function visitJsx(node: JsxNode, cardDepthOwner: string | null) {
     const tag = tagNameOf(node);
-    for (const [prop, cap] of Object.entries(ROW_PROPS)) {
+    for (const prop of ROW_PROPS) {
       const rows = attribute(node, prop);
       const rowsValue = rows?.initializer;
       if (rows !== null && rowsValue !== undefined && ts.isJsxExpression(rowsValue)) {
-        checkRows(rows, rowCount(rowsValue.expression), cap, `A <${tag}>'s \`${prop}\``);
+        checkRows(rows, rowCount(rowsValue.expression), `A <${tag}>'s \`${prop}\``);
       }
     }
-    const actions = attribute(node, "actions");
-    if (tag === "ActionTable" && actions !== null && hasPrimaryButton(actions)) {
-      add(actions, "row-primary", "A filled button on every row of an <ActionTable>.");
+    if (tag === "table" && !hasRowControl(node)) {
+      add(node, "read-only-table", "A <table> with no control on its rows and no cell of its own.");
     }
-    const decides = ROW_DECISION_PROPS.some((prop) => attribute(node, prop) !== null);
-    if (tag === "ActionTable" && !decides && columnsArePlain(node, source)) {
-      add(
-        node,
-        "read-only-table",
-        "An <ActionTable> with no decision and no cell Metabase can't draw.",
-      );
+    if (isStateButton(node)) {
+      add(node, "state-button", `A <${tag}> painted in a state's color.`);
     }
-    const navItems = file === PARTS_FILE ? null : navItemsOf(node, source);
+    const navItems = navItemsOf(node, source);
     if (navItems !== null && navItems < NAV_MIN_PAGES) {
       add(node, "lone-nav", `A nav of ${plural(navItems, "page")}, under ${NAV_MIN_PAGES}.`);
     }
@@ -661,9 +633,10 @@ export function checkSource(file: string, text: string): Finding[] {
       visitJsx(node, cardOwner);
       const tag = tagNameOf(node);
       const ownsCard = isCardLike(node) ? tag : cardOwner;
-      const ownsRegion = REGION_PARTS.has(tag)
-        ? { tag, line: lineOf(source, node), words: 0 }
-        : region;
+      const ownsRegion =
+        REGION_PARTS.has(tag) || isCardLike(node)
+          ? { tag, line: lineOf(source, node), words: 0 }
+          : region;
       if (ownsRegion !== region && ownsRegion !== null) {
         regions.push(ownsRegion);
       }
@@ -701,9 +674,6 @@ export function checkSource(file: string, text: string): Finding[] {
     if (isPieOnPhones(node)) {
       add(node, "pie-phone", "A pie at every width: on a phone its legend loses the names.");
     }
-    if (ts.isCallExpression(node) && node.expression.getText() === "usePages") {
-      checkRows(node, rowCount(node.arguments[1]), PAGE_LIMIT, "usePages");
-    }
     if (
       ts.isVariableDeclaration(node) &&
       ts.isArrayBindingPattern(node.name) &&
@@ -713,12 +683,7 @@ export function checkSource(file: string, text: string): Finding[] {
     ) {
       const state = node.name.elements[0]?.getText() ?? "";
       if (SHOWN_STATE.test(state)) {
-        checkRows(
-          node,
-          rowCount(node.initializer.arguments[0]),
-          PAGE_LIMIT,
-          `A list paged by \`${state}\``,
-        );
+        checkRows(node, rowCount(node.initializer.arguments[0]), `A list paged by \`${state}\``);
       }
     }
     const name = accessName(node);
@@ -748,41 +713,27 @@ export function checkSource(file: string, text: string): Finding[] {
 // What one source file draws that the chart floor and the playbook signatures count.
 interface PageFacts {
   charts: number;
-  kpis: number;
   questions: number;
-  kpiRow: boolean;
-  board: boolean;
   form: boolean;
-  record: boolean;
   // `useAction` calls: the actions the app runs.
   actions: number;
+  // Every component drawn as a JSX tag, so the System's components can be found on a page.
+  tags: string[];
 }
 
 interface SourceFacts extends PageFacts {
   imports: string[];
 }
 
-const NO_FACTS: PageFacts = {
-  charts: 0,
-  kpis: 0,
-  questions: 0,
-  kpiRow: false,
-  board: false,
-  form: false,
-  record: false,
-  actions: 0,
-};
+const NO_FACTS: PageFacts = { charts: 0, questions: 0, form: false, actions: 0, tags: [] };
 
 function addFacts(first: PageFacts, second: PageFacts): PageFacts {
   return {
     charts: first.charts + second.charts,
-    kpis: first.kpis + second.kpis,
     questions: first.questions + second.questions,
-    kpiRow: first.kpiRow || second.kpiRow,
-    board: first.board || second.board,
     form: first.form || second.form,
-    record: first.record || second.record,
     actions: first.actions + second.actions,
+    tags: [...first.tags, ...second.tags],
   };
 }
 
@@ -798,28 +749,14 @@ function literalValues(node: ts.Node): string[] {
   return values;
 }
 
-function isInsideMap(node: ts.Node): boolean {
-  for (let current = node.parent; current !== undefined; current = current.parent) {
-    if (
-      ts.isCallExpression(current) &&
-      ts.isPropertyAccessExpression(current.expression) &&
-      current.expression.name.text === "map"
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// Every `visualization` a card or a chart component is given, the KPI tiles, the questions drawn,
-// and the parts that make each playbook's signature.
+// Every `visualization` a card or a chart component is given, the questions drawn, the forms and
+// actions, and every component drawn.
 function sourceFacts(file: string, text: string): SourceFacts {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const facts: PageFacts = { ...NO_FACTS };
+  const facts: PageFacts = { ...NO_FACTS, tags: [] };
   const imports: string[] = [];
   const count = (values: string[]) => {
     facts.charts += values.filter((value) => CHART_VISUALIZATIONS.has(value)).length;
-    facts.kpis += values.filter((value) => KPI_VISUALIZATIONS.has(value)).length;
   };
   const visit = (node: ts.Node) => {
     if (
@@ -851,19 +788,13 @@ function sourceFacts(file: string, text: string): SourceFacts {
       if (QUESTION_TAGS.has(tag.split(".")[0])) {
         facts.questions += 1;
       }
-      if (tag === "Stat") {
-        facts.kpis += 1;
-        facts.kpiRow ||= isInsideMap(node);
-      }
-      facts.kpiRow ||= tag === "StatStrip";
-      facts.board ||= tag === "Board" || tag === "Lane";
-      facts.form ||= tag === "ToolForm" || tag === "ActionPanel" || tag === "form";
-      facts.record ||= RECORD_PARTS.has(tag);
+      facts.form ||= tag === "form";
+      facts.tags.push(tag);
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return { ...facts, kpiRow: facts.kpiRow || facts.kpis >= MIN_KPIS, imports };
+  return { ...facts, imports };
 }
 
 // `./Orders` from `src/pages/Desk.tsx`, as the source file it names.
@@ -917,26 +848,37 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-// What an internal app holds whatever its playbook: the record a decision is about, and an action.
-function internalGaps(app: PageFacts): string[] {
+function isInternal(playbook: PlaybookName | null): boolean {
+  return playbook !== null && INTERNAL_PLAYBOOKS.includes(playbook);
+}
+
+// What an internal app holds whatever its playbook: the record a decision is about, drawn by the
+// System's `(record)` component, and an action.
+function internalGaps(app: PageFacts, system: SystemFacts | null): string[] {
+  const drawn = new Set(app.tags);
+  const records = system?.components.filter((component) => component.record) ?? [];
+  const record = records.some((component) => drawn.has(component.name));
   return [
-    ...(app.record ? [] : ["no record: a `RecordPane`, a `Receipt` or a `Comparison`"]),
+    ...(record
+      ? []
+      : ["no record: a component BRIEF.md's System marks `(record)`, drawn on a page"]),
     ...(app.actions > 0 ? [] : ["no action: `useAction` run from a button (`data-app-actions`)"]),
   ];
 }
 
 // What each app playbook's page is known by, missing from the app.
-function signatureGaps(playbook: PlaybookName, app: PageFacts): string[] {
-  const internal = INTERNAL_PLAYBOOKS.has(playbook) ? internalGaps(app) : [];
+function signatureGaps(
+  playbook: PlaybookName,
+  app: PageFacts,
+  system: SystemFacts | null,
+): string[] {
+  const internal = isInternal(playbook) ? internalGaps(app, system) : [];
   const gaps: Partial<Record<PlaybookName, string[]>> = {
-    monitor: [
-      ...(app.kpiRow ? [] : [`no KPI row: ${MIN_KPIS} or more \`Stat\`s or KPI questions`]),
-      ...(app.charts >= MONITOR_MIN_CHARTS
+    monitor:
+      app.charts >= MONITOR_MIN_CHARTS
         ? []
-        : [`${plural(app.charts, "chart")}, under the ${MONITOR_MIN_CHARTS} a monitor shows`]),
-    ],
-    board: app.board ? [] : ["no lanes: a `Board` of `Lane`s"],
-    "form-tool": app.form ? [] : ["no form: a `ToolForm`, an `ActionPanel` or a `<form>`"],
+        : [`${plural(app.charts, "chart")}, under the ${MONITOR_MIN_CHARTS} a monitor shows`],
+    "form-tool": app.form ? [] : ["no form: a `<form>` the entry is saved from"],
   };
   return [...(gaps[playbook] ?? []), ...internal];
 }
@@ -945,7 +887,11 @@ function signatureGaps(playbook: PlaybookName, app: PageFacts): string[] {
 // Metabase charts or more, and the app holds its playbook's signature. The playbook is the one
 // BRIEF.md's `Playbook:` line names; without it a page is held to the dashboard's floor. An internal
 // app's signature asks for a record and an action instead of charts; a story holds neither.
-export function checkApp(sources: Map<string, string>, playbook: PlaybookName | null): Finding[] {
+export function checkApp(
+  sources: Map<string, string>,
+  playbook: PlaybookName | null,
+  system: SystemFacts | null,
+): Finding[] {
   if (playbook !== null && STORY_PLAYBOOKS.has(playbook)) {
     return [];
   }
@@ -961,7 +907,7 @@ export function checkApp(sources: Map<string, string>, playbook: PlaybookName | 
       ? entries.map((entry) => [entry, pageFacts(entry, facts)])
       : [[APP_FILE, app]];
   const findings: Finding[] = [];
-  const chartsOptional = playbook !== null && INTERNAL_PLAYBOOKS.has(playbook);
+  const chartsOptional = isInternal(playbook);
   for (const [entry, page] of chartsOptional ? [] : pages) {
     const charts = page.questions > 0 ? page.charts : 0;
     if (charts < MIN_CHARTS) {
@@ -976,7 +922,7 @@ export function checkApp(sources: Map<string, string>, playbook: PlaybookName | 
   if (playbook === null) {
     return findings;
   }
-  const gaps = signatureGaps(playbook, app);
+  const gaps = signatureGaps(playbook, app, system);
   if (gaps.length > 0) {
     findings.push({
       file: "BRIEF.md",
@@ -1010,9 +956,35 @@ function topLevelPixels(value: string): number[] {
   return [...flat.matchAll(/(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]));
 }
 
+// Each innermost rule's selector, the line it starts on, and its declarations.
+interface CssRule {
+  selector: string;
+  line: number;
+  body: string;
+}
+
+function cssRules(text: string): CssRule[] {
+  return [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => {
+    const selector = match[1] ?? "";
+    const leading = selector.length - selector.trimStart().length;
+    return {
+      selector: selector.trim(),
+      line: lineAt(text, match.index + leading),
+      body: match[2] ?? "",
+    };
+  });
+}
+
+// A rule that paints a button in a state's color: the selector names a button or a decision.
+function paintsStateButton({ selector, body }: CssRule): boolean {
+  const words = selector.match(/[A-Za-z][\w-]*/g) ?? [];
+  return words.some((word) => BUTTON_WORD.test(word)) && STATE_PAINT.test(body.replace(/\n/g, ""));
+}
+
 export function checkCss(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
-  const lines = stripCssComments(text).split("\n");
+  const stripped = stripCssComments(text);
+  const lines = stripped.split("\n");
   lines.forEach((line, index) => {
     const at = { file, line: index + 1 };
     if (COLOR_LITERAL.test(line)) {
@@ -1042,7 +1014,15 @@ export function checkCss(file: string, text: string): Finding[] {
       findings.push({ ...at, rule: "fixed-width", message: `A ${wide}px grid column.` });
     }
   });
-  return findings;
+  for (const rule of cssRules(stripped).filter(paintsStateButton)) {
+    findings.push({
+      file,
+      line: rule.line,
+      rule: "state-button",
+      message: `\`${rule.selector}\` paints a button in a state's color.`,
+    });
+  }
+  return byLine(findings);
 }
 
 // `<the user's request, in one line>`, never a component such as `<LeadPanel>`.
@@ -1063,6 +1043,7 @@ const BRIEF_LABELS = [
   "Palettes",
   "Roll",
   "Look",
+  "System",
   "Waivers",
   "Tell the user",
 ] as const;
@@ -1236,6 +1217,111 @@ export function checkActions(actions: string | null, sources: Map<string, string
         rule: "action-wiring",
         message: `\`${name}\` is defined but no page runs it.`,
       });
+    }
+  }
+  return findings;
+}
+
+// The System section's own lines, each indented under `System:`.
+const SYSTEM_LABELS = ["Intent", "Type", "Space", "Shape", "Components"] as const;
+// One screenful: past this the System is a spec, not a sketch.
+const SYSTEM_MAX_LINES = 30;
+// `    - RequestSlip (record): …`: a component the app builds, the record's marked.
+const COMPONENT_LINE = /^\s+-\s+([A-Z][A-Za-z0-9]*)(\s+\(record\))?:\s*\S/;
+const COMPONENTS_DIR = "src/components/";
+const EXPORTED_COMPONENT = /export\s+(?:default\s+)?(?:function|const)\s+([A-Z][A-Za-z0-9]*)/g;
+
+export interface SystemComponent {
+  name: string;
+  record: boolean;
+  line: number;
+}
+
+export interface SystemFacts {
+  // Where `System:` is in BRIEF.md, and how many lines the section runs to.
+  line: number;
+  length: number;
+  labels: string[];
+  components: SystemComponent[];
+}
+
+// BRIEF.md's System section, from `System:` to the next unindented line; `null` without one.
+export function systemOf(text: string | null): SystemFacts | null {
+  const lines = text?.split("\n") ?? [];
+  const start = lines.findIndex((line) => line.startsWith("System:"));
+  if (start === -1) {
+    return null;
+  }
+  const after = lines.slice(start + 1);
+  const end = after.findIndex((line) => line.trim() !== "" && !/^\s/.test(line));
+  const body = end === -1 ? after : after.slice(0, end);
+  const labels = body.flatMap((line) => {
+    const match = /^\s+([A-Z][a-z]+):/.exec(line);
+    return match?.[1] === undefined ? [] : [match[1]];
+  });
+  const components = body.flatMap((line, index): SystemComponent[] => {
+    const match = COMPONENT_LINE.exec(line);
+    const name = match?.[1];
+    return name === undefined
+      ? []
+      : [{ name, record: match?.[2] !== undefined, line: start + index + 2 }];
+  });
+  return { line: start + 1, length: body.length + 1, labels, components };
+}
+
+function definesComponent(text: string, name: string): boolean {
+  return new RegExp(`(?:function|const|class)\\s+${name}\\b`).test(text);
+}
+
+function drawsComponent(text: string, name: string): boolean {
+  return new RegExp(`<${name}[\\s/>.]`).test(text);
+}
+
+// The System section matches the code: its lines are there, it stays a screenful, and each
+// component it names is defined in src/ and drawn on a page, while every component
+// src/components/ exports is one it names.
+export function checkSystem(system: SystemFacts | null, sources: Map<string, string>): Finding[] {
+  const file = "BRIEF.md";
+  if (system === null) {
+    return [];
+  }
+  const findings: Finding[] = [];
+  const add = (line: number, message: string) =>
+    findings.push({ file, line, rule: "system", message });
+  for (const label of SYSTEM_LABELS) {
+    if (!system.labels.includes(label)) {
+      add(system.line, `The System has no "${label}:" line.`);
+    }
+  }
+  if (system.length > SYSTEM_MAX_LINES) {
+    add(system.line, `The System runs ${system.length} lines, over ${SYSTEM_MAX_LINES}.`);
+  }
+  if (system.components.length === 0) {
+    add(system.line, "The System names no component: one `- Name: variants; states; why` each.");
+  }
+  const texts = [...sources.values()];
+  for (const { name, line } of system.components) {
+    if (!texts.some((text) => definesComponent(text, name))) {
+      add(line, `\`${name}\` is named in the System but defined nowhere in src/.`);
+    } else if (!texts.some((text) => drawsComponent(text, name))) {
+      add(line, `\`${name}\` is named in the System but no page draws it.`);
+    }
+  }
+  const named = new Set(system.components.map((component) => component.name));
+  for (const [path, text] of sources) {
+    if (!path.startsWith(COMPONENTS_DIR)) {
+      continue;
+    }
+    for (const match of text.matchAll(EXPORTED_COMPONENT)) {
+      const name = match[1];
+      if (name !== undefined && !named.has(name)) {
+        findings.push({
+          file: path,
+          line: lineAt(text, match.index),
+          rule: "system",
+          message: `\`${name}\` is a component the System doesn't name.`,
+        });
+      }
     }
   }
   return findings;

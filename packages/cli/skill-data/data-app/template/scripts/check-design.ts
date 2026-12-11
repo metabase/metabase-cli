@@ -1,5 +1,6 @@
-// `npm run check:design`: the floor (scripts/design-rules.ts) over src/ and BRIEF.md, and the chart
-// floor and the playbook's signature over the app's pages. Prints one `FAIL` line per finding with
+// `npm run check:design`: the floor (scripts/design-rules.ts) over src/ and BRIEF.md, the System
+// section against the components src/ defines, and the chart floor and the playbook's signature
+// over the app's pages. Prints one `FAIL` line per finding with
 // its fix, and exits 1 when there is any.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +14,9 @@ import {
   checkBrief,
   checkCss,
   checkSource,
+  checkSystem,
   formatFinding,
+  systemOf,
 } from "./design-rules";
 import type { Finding } from "./design-rules";
 
@@ -30,6 +33,7 @@ function sourceFiles(): string[] {
 
 const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
 const playbook = briefPlaybook(brief);
+const system = systemOf(brief);
 
 const files = sourceFiles();
 const texts = new Map(files.map((file): [string, string] => [file, readFileSync(file, "utf8")]));
@@ -42,7 +46,8 @@ const code = new Map([...texts].filter(([file]) => !file.endsWith(".css")));
 const actions = existsSync(ACTIONS_FILE) ? readFileSync(ACTIONS_FILE, "utf8") : null;
 const findings = [
   ...checkBrief(brief, look),
-  ...checkApp(code, playbook),
+  ...checkSystem(system, code),
+  ...checkApp(code, playbook, system),
   ...checkActions(actions, code),
   ...[...texts].flatMap(check),
 ];

@@ -1,5 +1,5 @@
-// What `npm run brief` writes: the playbooks an app is built from, and BRIEF.md's picks block; and
-// how `npm run roll` picks one of the brief's candidate palettes.
+// What `npm run brief` writes: the playbooks an app is built from, and BRIEF.md's picks block with
+// its System section; and how `npm run roll` picks one of the brief's candidate palettes.
 // Each playbook is `references/playbook-<name>.md` in the `data-app-ui` skill.
 export const PLAYBOOKS = {
   desk: "Desk",
@@ -47,10 +47,36 @@ export function briefTemplate(playbook: PlaybookName | null): string {
     ),
     `Roll: ${UNROLLED}`,
     "Look: <the name in src/look.ts>, the rolled <P1 to P5>: <who uses it, where, under what light>, so <light or dark>; <Restrained, or Committed and the region it owns>; accent <#RRGGBB>, <what it means in this reading>; second <#RRGGBB>",
+    ...systemTemplate(playbook),
     "Waivers: none",
     "Tell the user: <one line: the playbook built, and why it fits the request>",
     "",
   ].join("\n");
+}
+
+// Internal apps: a list, a record and a decision. Their System names the component that draws
+// the record, marked `(record)`.
+export const INTERNAL_PLAYBOOKS: readonly PlaybookName[] = ["desk", "form-tool", "board"];
+
+// The System section: this app's own small design system, written before any UI code. The look
+// covers colour; the rest is the app's to decide, with each component it builds and why.
+function systemTemplate(playbook: PlaybookName | null): string[] {
+  const component = "<component name>: <its variants>; <its states>; <why this app needs it>";
+  const record =
+    playbook !== null && INTERNAL_PLAYBOOKS.includes(playbook)
+      ? [`    - <component name> (record): <the item as the document it is>; <its states>; <why>`]
+      : [];
+  return [
+    "System:",
+    "  Intent: <one line: what this interface should feel like to the person using it, and why>",
+    "  Type: <the look's faces, and each size in use with its job: the title, body and table, labels>",
+    "  Space: <the step, and the gaps inside a region, between regions and between sections>",
+    "  Shape: <the radii, the one elevation (a border or a shadow), the page's widths>",
+    "  Components:",
+    ...record,
+    `    - ${component}`,
+    `    - ${component}`,
+  ];
 }
 
 // The brief's candidate palettes, one line each, and the roll that picks one by position.

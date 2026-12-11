@@ -37,6 +37,7 @@ function run(): string[] {
     guide,
     `Wrote ${BRIEF_FILE}: replace every <…> in it before writing UI code.`,
     "Write its Rut line and five candidate palettes, then `npm run roll`, and put the rolled palette's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2).",
+    "Then write its System: the intent, the type, space and shape tokens, and each component the app needs, with its variants, states and why (data-app-ui, references/visual-design.md, section 3). Build those components in src/components/.",
   ];
 }
 

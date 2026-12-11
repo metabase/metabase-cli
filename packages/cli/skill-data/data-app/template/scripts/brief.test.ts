@@ -33,6 +33,25 @@ describe("briefTemplate", () => {
     ]);
   });
 
+  it("ends with the System section, a record component first for an internal app", () => {
+    const system = (playbook: "desk" | "monitor") => {
+      const lines = briefTemplate(playbook).split("\n");
+      const start = lines.indexOf("System:");
+      return lines.slice(start, lines.indexOf("Waivers: none"));
+    };
+    const component =
+      "    - <component name>: <its variants>; <its states>; <why this app needs it>";
+    expect([system("desk").slice(5), system("monitor").slice(5)]).toEqual([
+      [
+        "  Components:",
+        "    - <component name> (record): <the item as the document it is>; <its states>; <why>",
+        component,
+        component,
+      ],
+      ["  Components:", component, component],
+    ]);
+  });
+
   it("leaves every candidate unfilled", () => {
     expect(candidatesOf(briefTemplate("desk"))).toEqual([]);
   });
