@@ -117,7 +117,7 @@ describe("lookModule", () => {
         "export const look: LookSeeds = {",
         '  name: "Ember",',
         '  band: "light",',
-        '  ground: "warm",',
+        '  ground: "neutral",',
         '  accent: "#E8590C",',
         '  second: "#1C7ED6",',
         '  shell: "tint",',

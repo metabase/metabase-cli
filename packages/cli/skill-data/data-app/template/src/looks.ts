@@ -22,7 +22,8 @@ export type Shell = (typeof SHELLS)[number];
 export const TYPES = ["sans", "grotesk", "humanist", "editorial", "serif", "rounded"] as const;
 export type TypeName = (typeof TYPES)[number];
 
-// The page under the cards: near-neutral, leaning warm or cool, or plain grey.
+// The page under the cards: near-neutral, plain grey or leaning cool. Only a dark page leans warm:
+// a light or mid one leaning warm reads as cream, the reflexive AI ground.
 export const GROUNDS = ["warm", "cool", "neutral"] as const;
 export type GroundTone = (typeof GROUNDS)[number];
 
@@ -56,13 +57,13 @@ export const LOOKS: readonly CatalogueLook[] = [
   {
     name: "Ember",
     band: "light",
-    ground: "warm",
+    ground: "neutral",
     accent: "#E8590C",
     second: "#1C7ED6",
     shell: "tint",
     type: "editorial",
     keywords: ["onboarding", "hire", "hiring", "welcome", "starter", "roster", "schedule"],
-    material: "warm white, vivid orange and blue, serif headlines",
+    material: "grey white, vivid orange and blue, serif headlines",
   },
   {
     name: "Lavender",
@@ -89,35 +90,35 @@ export const LOOKS: readonly CatalogueLook[] = [
   {
     name: "Rosewood",
     band: "light",
-    ground: "warm",
+    ground: "neutral",
     accent: "#D6336C",
     second: "#0C8599",
     shell: "quiet",
     type: "editorial",
     keywords: ["feedback", "rating", "complaint", "wishlist", "fashion", "beauty", "loyalty"],
-    material: "warm white, rose and teal, serif headlines",
+    material: "grey white, rose and teal, serif headlines",
   },
   {
     name: "Saffron",
     band: "light",
-    ground: "warm",
+    ground: "neutral",
     accent: "#E67700",
     second: "#5F3DC4",
     shell: "accent",
     type: "grotesk",
     keywords: ["target", "quota", "commission", "pipeline", "deal", "forecast", "territory"],
-    material: "warm white, a saffron top bar, saffron and violet",
+    material: "grey white, a saffron top bar, saffron and violet",
   },
   {
     name: "Olive",
     band: "light",
-    ground: "warm",
+    ground: "neutral",
     accent: "#5C940D",
     second: "#E8590C",
     shell: "quiet",
     type: "humanist",
     keywords: ["kitchen", "prep", "recipe", "ingredient", "waste", "spoilage", "batch"],
-    material: "warm white, lime green and orange, a humanist sans",
+    material: "grey white, lime green and orange, a humanist sans",
   },
   {
     name: "Moss",
@@ -177,35 +178,13 @@ export const LOOKS: readonly CatalogueLook[] = [
   {
     name: "Orchid",
     band: "light",
-    ground: "warm",
+    ground: "neutral",
     accent: "#AE3EC9",
     second: "#0CA678",
     shell: "deep",
     type: "editorial",
     keywords: ["event", "booking", "reservation", "venue", "guest", "class", "workshop"],
-    material: "warm white, a deep plum bar, orchid and emerald, serif headlines",
-  },
-  {
-    name: "Clay",
-    band: "mid",
-    ground: "warm",
-    accent: "#C92A2A",
-    second: "#1971C2",
-    shell: "quiet",
-    type: "humanist",
-    keywords: ["craft", "studio", "maker", "production", "batch", "quality", "defect"],
-    material: "warm stone a step deeper, brick red and blue, white cards",
-  },
-  {
-    name: "Lagoon",
-    band: "mid",
-    ground: "warm",
-    accent: "#0C9488",
-    second: "#E8590C",
-    shell: "quiet",
-    type: "humanist",
-    keywords: ["reorder", "stock", "stockout", "inventory", "supply", "supplier", "warehouse"],
-    material: "warm stone a step deeper, teal and orange, a humanist sans",
+    material: "grey white, a deep plum bar, orchid and emerald, serif headlines",
   },
   {
     name: "Signal",
@@ -241,6 +220,17 @@ export const LOOKS: readonly CatalogueLook[] = [
     material: "grey a step deeper, pine green and raspberry, white cards",
   },
   {
+    name: "Tide",
+    band: "mid",
+    ground: "neutral",
+    accent: "#0C9488",
+    second: "#E8590C",
+    shell: "accent",
+    type: "humanist",
+    keywords: ["reorder", "stock", "stockout", "inventory", "supply", "supplier", "warehouse"],
+    material: "grey a step deeper, a teal top bar, teal and orange, a humanist sans",
+  },
+  {
     name: "Ink",
     band: "dark",
     ground: "cool",
@@ -252,15 +242,15 @@ export const LOOKS: readonly CatalogueLook[] = [
     material: "blue-black, sky blue and orange, a tight grotesk",
   },
   {
-    name: "Espresso",
+    name: "Onyx",
     band: "dark",
-    ground: "warm",
+    ground: "neutral",
     accent: "#FCC419",
     second: "#74C0FC",
     shell: "tint",
     type: "humanist",
     keywords: ["night", "overnight", "evening", "shift", "late", "bar", "rush"],
-    material: "brown-black, amber and sky, a humanist sans",
+    material: "graphite black, amber and sky, a humanist sans",
   },
   {
     name: "Slate",
@@ -288,7 +278,7 @@ export const LOOKS: readonly CatalogueLook[] = [
 
 // State colors per mode, before tokens.ts deepens or lightens them to read on the look's grounds.
 export const TONE_SEEDS: Record<Mode, Record<"positive" | "warning" | "negative", string>> = {
-  light: { positive: "#2B7038", warning: "#855900", negative: "#B0402C" },
+  light: { positive: "#2B7038", warning: "#8F5A00", negative: "#B0402C" },
   dark: { positive: "#5CC77A", warning: "#E5B045", negative: "#F5917C" },
 };
 

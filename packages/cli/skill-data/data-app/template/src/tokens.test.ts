@@ -30,6 +30,10 @@ const MIN_ACCENT_CHROMA = 0.1;
 const HUE_ARC = 60;
 const MAX_ARC_SHARE = 1 / 3;
 const MIN_LOOKS_PER_BAND = 4;
+// Impeccable's `cream-palette` rule flags a page as the reflexive AI beige when its blue channel is
+// at least 209, its green sits between blue and red, and red exceeds blue by 6 or more. Its engine
+// ships compiled, so these are the bounds that reproduce its verdict on every 8-bit ground probed.
+const CREAM = { minBlue: 209, minWarmth: 6 };
 
 type ColorName = {
   [K in keyof Tokens]: Tokens[K] extends string ? K : never;
@@ -133,6 +137,18 @@ function looksIn(band: Band): LookSeeds[] {
   return LOOKS.filter((entry) => entry.band === band);
 }
 
+function isCream(ground: string): boolean {
+  const [red, green, blue] = [1, 3, 5].map((start) =>
+    Number.parseInt(ground.slice(start, start + 2), 16),
+  );
+  return blue >= CREAM.minBlue && blue <= green && green <= red && red - blue >= CREAM.minWarmth;
+}
+
+function creamGrounds(seeds: LookSeeds): string[] {
+  const tokens = deriveTokens(seeds);
+  return [tokens.bg, tokens.surfaceSubtle, tokens.surface].filter(isCream);
+}
+
 describe("the look in src/look.ts", () => {
   const tokens = deriveTokens(look);
 
@@ -142,6 +158,10 @@ describe("the look in src/look.ts", () => {
 
   it("draws marks, outlines, charts, initials and story grounds that read", () => {
     expect(problems(tokens)).toEqual([]);
+  });
+
+  it("lays no cream or beige page, fill or card", () => {
+    expect(creamGrounds(look)).toEqual([]);
   });
 });
 
@@ -167,6 +187,13 @@ describe("the catalogue", () => {
         .map((ground) => `${seeds.name} ${ground}`);
     });
     expect([GROUND_CHROMA <= MAX_GROUND_CHROMA, tinted]).toEqual([true, []]);
+  });
+
+  it("lays no look on a cream or beige page, fill or card", () => {
+    const cream = LOOKS.flatMap((seeds) =>
+      creamGrounds(seeds).map((ground) => `${seeds.name} ${ground}`),
+    );
+    expect(cream).toEqual([]);
   });
 
   it("puts white cards on light grounds no darker than the demos'", () => {
