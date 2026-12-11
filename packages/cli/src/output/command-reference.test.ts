@@ -18,6 +18,7 @@ import {
   anchorFor,
   OVERVIEW_PAGE,
   renderCommandReference,
+  SITE_FOLDER,
   type SharedFlagSet,
 } from "./command-reference";
 
@@ -1011,11 +1012,19 @@ function linkResolves(files: ReadonlyMap<string, string>, from: string, target: 
   return anchor === undefined || headingAnchors(targetText).has(anchor);
 }
 
+// The one link that leaves the reference reaches the site's overview page only from where the site
+// puts the page holding it, so it is resolved from that page's folder, as any other link is.
+function reachesOverview(from: string, target: string): boolean {
+  const [page] = target.split(ANCHOR_MARK);
+  const site = (path: string) => posix.join(SITE_FOLDER, path);
+  return posix.join(site(posix.dirname(from)), page ?? "") === posix.join(site(OVERVIEW_PAGE));
+}
+
 function brokenLinks(files: ReadonlyMap<string, string>): string[] {
   const broken: string[] = [];
   for (const [file, text] of files) {
     for (const [, target] of text.matchAll(LINK)) {
-      if (target === undefined || EXTERNAL_LINK.test(target) || target === OVERVIEW_PAGE) {
+      if (target === undefined || EXTERNAL_LINK.test(target) || reachesOverview(file, target)) {
         continue;
       }
       if (!linkResolves(files, file, target)) {
@@ -1025,6 +1034,25 @@ function brokenLinks(files: ReadonlyMap<string, string>): string[] {
   }
   return broken;
 }
+
+describe("the link check", () => {
+  const OVERVIEW_FROM_GUIDE = `../${OVERVIEW_PAGE}`;
+
+  it.each([
+    ["the landing page", "start.md", OVERVIEW_PAGE, []],
+    ["a guide, one folder down", "guides/a.md", OVERVIEW_FROM_GUIDE, []],
+    [
+      "a guide, with the landing page's text",
+      "guides/a.md",
+      OVERVIEW_PAGE,
+      [`guides/a.md: ${OVERVIEW_PAGE}`],
+    ],
+  ])("resolves the overview link from %s", (_where, from, target, broken) => {
+    const files = new Map([[from, `See [Metabase CLI](${target}).`]]);
+
+    expect(brokenLinks(files)).toEqual(broken);
+  });
+});
 
 describe("the command reference", () => {
   it("links only to pages and headings it holds", async () => {

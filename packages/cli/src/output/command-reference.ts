@@ -37,9 +37,11 @@ import {
 
 // The Metabase docs site serves a section's landing page as `start`: a link to `index` does not resolve there.
 const INDEX_PAGE = "start.md";
+/** The folder under the Metabase docs site's `docs/` that the site copies these pages into. */
+export const SITE_FOLDER = "cli";
 /**
- * The CLI's overview page on the Metabase docs site, from the folder the site copies these pages into
- * (`docs/cli/`). Relative, so each versioned copy of the docs links to its own version.
+ * The CLI's overview page on the Metabase docs site, from `SITE_FOLDER`, where the landing page sits.
+ * Relative, so each versioned copy of the docs links to its own version.
  */
 export const OVERVIEW_PAGE = "../installation-and-operation/metabase-cli.md";
 const PAGE_EXTENSION = ".md";
