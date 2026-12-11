@@ -15,6 +15,9 @@ const HELPER_NAMES = [
   "inMetabase",
   "lineCount",
   "cellFacts",
+  "cellOf",
+  "sectionOf",
+  "metabaseRowCount",
 ];
 
 // Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
@@ -43,7 +46,9 @@ describe("collectFacts", () => {
       loading: 0,
       lists: [{ label: "Stores", rows: 30, paged: false }],
       tables: [],
+      metabaseTables: [],
       buttons: [],
+      regions: [],
     });
   });
 });

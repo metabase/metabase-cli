@@ -1,3 +1,6 @@
+import { INTERNAL_PLAYBOOKS } from "./brief";
+import type { PlaybookName } from "./brief";
+
 // The rules `npm run check:render` holds the rendered page to. The page itself only collects facts
 // (scripts/check-render.ts); every judgement is here, as plain functions over those facts.
 
@@ -13,7 +16,9 @@ export type RenderRule =
   | "cell-wrap"
   | "row-height"
   | "column-budget"
-  | "bare-action";
+  | "bare-action"
+  | "tables-last"
+  | "pair-heights";
 
 export interface ChartFacts {
   // The panel the chart sits in, to name it in a finding; null for a chart outside a panel.
@@ -52,6 +57,15 @@ export interface TableFacts {
   rows: RowFacts[];
 }
 
+// A table Metabase draws for a question with `visualization: "table"`.
+export interface MetabaseTableFacts {
+  label: string;
+  // Its header cells on screen.
+  columns: number;
+  // Its body rows: those drawn, or as many as its scroll height holds when it scrolls.
+  rows: number;
+}
+
 export interface ButtonFacts {
   label: string;
   // The label's color as `#rrggbb`; null when it is transparent or unreadable.
@@ -60,6 +74,22 @@ export interface ButtonFacts {
   framed: boolean;
   // A background color or image fills it.
   filled: boolean;
+}
+
+// A chart or a table on the page, placed by its own box and by its cell: the largest box around it
+// that holds no other chart or table, such as its card. Positions are from the page's top.
+export interface RegionFacts {
+  kind: "chart" | "table";
+  label: string;
+  top: number;
+  bottom: number;
+  cellTop: number;
+  cellBottom: number;
+  cellLeft: number;
+  cellRight: number;
+  // The heading of the outermost `section` around the cell, which holds the cell and more; null
+  // when none does.
+  section: string | null;
 }
 
 export interface ViewFacts {
@@ -74,8 +104,10 @@ export interface ViewFacts {
   loading: number;
   lists: ListFacts[];
   tables: TableFacts[];
+  metabaseTables: MetabaseTableFacts[];
   // The `<button>`s on screen outside Metabase's own components.
   buttons: ButtonFacts[];
+  regions: RegionFacts[];
 }
 
 export interface RenderFinding {
@@ -94,19 +126,26 @@ const FIX: Record<RenderRule, string> = {
   "chart-error":
     "fix the question the panel runs (its name, its columns, its runtime clauses) and the `dimensions` its chart settings name",
   stuck: "render the hook's `error`, and check its `enabled` is ever true",
-  pager: "page the list at 10 to 25 rows with its count, or `limit` the question",
+  pager:
+    "page the list at 10 to 25 rows with its count, or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
   "cell-wrap":
     'keep a figure, a date and a header on one line: `white-space: nowrap`, a short date ("Dec 7") or an age ("4 days"), and fold a column into the identity cell when the rest no longer fit',
   "row-height":
     "keep a row to two lines, about 56px: the name on one line, ending in an ellipsis with its full text in `title`, over one 13px detail line, in 10px × 12px cell padding",
   "column-budget":
-    "show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell's detail line, leave the rest to the record, and hide what a phone can't fit",
+    "show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell's detail line, leave the rest to the record, and hide what a phone can't fit; in a Metabase table, pick them with `\"table.columns\": tableColumns(shown, hidden)` from `src/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`",
   "bare-action":
     "draw the main verb framed and the second as a ghost, both in neutral ink and 32px high (Approve framed, Reject ghost); green and red mark a chip or a dot, never a button's label",
+  "tables-last":
+    "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
+  "pair-heights":
+    "give the cards of a row one height (the row's grid stretches them, the charts in them at one height), and on a monitor put two charts of different kinds in each section, side by side",
 };
 
 // More rows than this in a list the app draws itself, with no pager, runs on past a screen.
 export const LIST_PAGE_MAX = 25;
+// More rows than this in a Metabase table on a page that reports make its card a spreadsheet.
+const METABASE_TABLE_ROWS_MAX = 10;
 
 // A body row taller than this holds more than two lines.
 export const TABLE_ROW_MAX = 72;
@@ -134,6 +173,14 @@ const FIGURE_TEXTS = [
   /^\d{1,2}:\d{2}(?:\s?[AP]M)?$/,
   /^\d+\s?[a-z]+\sago$/,
 ];
+
+// Cells whose tops are this close sit in one row.
+const ROW_TOLERANCE = 8;
+// Cards in a row this close in height read as one height.
+const PAIR_HEIGHT_TOLERANCE = 8;
+// A page with fewer charts than this has no charts for a table to come after.
+const TABLES_LAST_MIN_CHARTS = 2;
+const MONITOR_ROW_MAX = 2;
 
 // A color this saturated is a series color; greys, axes and gridlines sit below it.
 const SERIES_SATURATION_MIN = 0.25;
@@ -313,6 +360,26 @@ function bareReason(button: ButtonFacts): string | null {
   return !button.framed && !button.filled && !ink ? "bare colored text" : null;
 }
 
+function checkMetabaseTables(
+  facts: ViewFacts,
+  reports: boolean,
+  add: (rule: RenderRule, message: string) => void,
+): void {
+  const budget = TABLE_CELLS_MAX[facts.view];
+  for (const table of facts.metabaseTables) {
+    const name = `Metabase's table ${quoted(table.label)}`;
+    if (table.columns > budget) {
+      add(
+        "column-budget",
+        `${name} shows ${table.columns} columns at ${facts.viewportWidth}px, past ${budget}.`,
+      );
+    }
+    if (reports && table.rows > METABASE_TABLE_ROWS_MAX) {
+      add("pager", `${name} shows ${table.rows} rows, past ${METABASE_TABLE_ROWS_MAX}.`);
+    }
+  }
+}
+
 function checkTables(facts: ViewFacts, add: (rule: RenderRule, message: string) => void): void {
   for (const table of facts.tables) {
     const name = quoted(table.label);
@@ -352,6 +419,86 @@ function checkTables(facts: ViewFacts, add: (rule: RenderRule, message: string) 
   }
 }
 
+function sideBySide(a: RegionFacts, b: RegionFacts): boolean {
+  const apart = a.cellRight <= b.cellLeft + 1 || b.cellRight <= a.cellLeft + 1;
+  return apart && Math.abs(a.cellTop - b.cellTop) <= ROW_TOLERANCE;
+}
+
+function rowsOf(regions: RegionFacts[]): RegionFacts[][] {
+  const rows: RegionFacts[][] = [];
+  for (const region of regions) {
+    const row = rows.find((candidate) => candidate.some((other) => sideBySide(region, other)));
+    if (row === undefined) {
+      rows.push([region]);
+    } else {
+      row.push(region);
+    }
+  }
+  return rows;
+}
+
+function px(value: number): string {
+  return `${Math.round(value).toLocaleString("en-US")}px`;
+}
+
+function checkTablesLast(
+  regions: RegionFacts[],
+  add: (rule: RenderRule, message: string) => void,
+): void {
+  const charts = regions.filter((region) => region.kind === "chart");
+  if (charts.length < TABLES_LAST_MIN_CHARTS) {
+    return;
+  }
+  const chartsEnd = Math.max(...charts.map((chart) => chart.bottom));
+  for (const table of regions.filter((region) => region.kind === "table")) {
+    const paired = charts.some(
+      (chart) =>
+        sideBySide(table, chart) || (table.section !== null && chart.section === table.section),
+    );
+    if (!paired && table.top < chartsEnd - 1) {
+      add(
+        "tables-last",
+        `${quoted(table.label)} starts at ${px(table.top)}, above charts that end at ${px(chartsEnd)}.`,
+      );
+    }
+  }
+}
+
+function checkPairHeights(
+  regions: RegionFacts[],
+  monitor: boolean,
+  add: (rule: RenderRule, message: string) => void,
+): void {
+  for (const row of rowsOf(regions)) {
+    const heights = row.map((region) => region.cellBottom - region.cellTop);
+    if (row.length > 1 && Math.max(...heights) - Math.min(...heights) > PAIR_HEIGHT_TOLERANCE) {
+      const cards = row.map(
+        (region) => `${quoted(region.label)} ${px(region.cellBottom - region.cellTop)}`,
+      );
+      add("pair-heights", `Cards side by side at different heights: ${cards.join(", ")}.`);
+    }
+  }
+  if (!monitor) {
+    return;
+  }
+  const sections = [...new Set(regions.flatMap((region) => region.section ?? []))];
+  for (const section of sections) {
+    const inSection = regions.filter((region) => region.section === section);
+    if (inSection.every((region) => region.kind === "table")) {
+      continue;
+    }
+    const widest = Math.max(...rowsOf(inSection).map((row) => row.length));
+    if (inSection.length === 1) {
+      add("pair-heights", `The section ${quoted(section)} holds one chart, not a pair.`);
+    } else if (widest > MONITOR_ROW_MAX) {
+      add(
+        "pair-heights",
+        `The section ${quoted(section)} puts ${widest} charts side by side, not a pair.`,
+      );
+    }
+  }
+}
+
 function quoted(text: string): string {
   const short = text.length > 60 ? `${text.slice(0, 57)}…` : text;
   return `"${short}"`;
@@ -361,7 +508,11 @@ function chartName(chart: ChartFacts): string {
   return chart.title === null ? "A chart outside a panel" : quoted(chart.title);
 }
 
-function checkView(facts: ViewFacts, palette: Rgb[]): RenderFinding[] {
+function checkView(
+  facts: ViewFacts,
+  palette: Rgb[],
+  playbook: PlaybookName | null,
+): RenderFinding[] {
   const findings: RenderFinding[] = [];
   const add = (rule: RenderRule, message: string) =>
     findings.push({ view: facts.view, rule, message });
@@ -415,17 +566,30 @@ function checkView(facts: ViewFacts, palette: Rgb[]): RenderFinding[] {
     }
   }
   checkTables(facts, add);
+  const reports = playbook === null || !INTERNAL_PLAYBOOKS.includes(playbook);
+  checkMetabaseTables(facts, reports, add);
+  if (reports) {
+    checkTablesLast(facts.regions, add);
+  }
+  if (facts.view === "desktop") {
+    checkPairHeights(facts.regions, playbook === "monitor", add);
+  }
   return findings;
 }
 
 // The findings of both views. A rule the desktop and the phone both break is said once, by the
-// desktop, unless it is about width.
-export function checkRender(views: ViewFacts[], tokens: unknown): RenderFinding[] {
+// desktop, unless it is about width. `playbook` is the one BRIEF.md names: an internal app's table
+// may lead, and only a monitor pairs its sections' charts.
+export function checkRender(
+  views: ViewFacts[],
+  tokens: unknown,
+  playbook: PlaybookName | null,
+): RenderFinding[] {
   const palette = tokenPalette(tokens).flatMap((color) => {
     const rgb = parseHex(color);
     return rgb === null ? [] : [rgb];
   });
-  const findings = views.flatMap((facts) => checkView(facts, palette));
+  const findings = views.flatMap((facts) => checkView(facts, palette, playbook));
   return findings.filter(
     (finding, index) =>
       finding.rule === "overflow" ||

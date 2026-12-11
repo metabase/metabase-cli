@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { checkRender, formatRenderFinding, tokenPalette } from "./render-rules";
-import type { ButtonFacts, CellFacts, RowFacts, TableFacts, ViewFacts } from "./render-rules";
+import type {
+  ButtonFacts,
+  CellFacts,
+  RegionFacts,
+  RowFacts,
+  TableFacts,
+  ViewFacts,
+} from "./render-rules";
 
 const TOKENS = { accent: "#509ee3", chart: ["#509ee3", "#88bf4d"], tones: { negative: "#ed6e6e" } };
 
@@ -16,7 +23,9 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     loading: 0,
     lists: [],
     tables: [],
+    metabaseTables: [],
     buttons: [],
+    regions: [],
     ...facts,
   };
 }
@@ -36,6 +45,43 @@ function table(rows: RowFacts[], headers: CellFacts[] = []): TableFacts {
   return { label: "Requests", headers, rows };
 }
 
+interface Place {
+  top: number;
+  height: number;
+  left: number;
+  section?: string;
+}
+
+// A region whose cell, its card, is its own box padded by 40px above and 20px below.
+function region(kind: RegionFacts["kind"], label: string, place: Place): RegionFacts {
+  const { top, height, left, section } = place;
+  return {
+    kind,
+    label,
+    top,
+    bottom: top + height,
+    cellTop: top - 40,
+    cellBottom: top + height + 20,
+    cellLeft: left,
+    cellRight: left + 600,
+    section: section ?? null,
+  };
+}
+
+const TREND = region("chart", "Net revenue by month", { top: 400, height: 260, left: 60 });
+const SCATTER = region("chart", "Orders and average order", {
+  top: 800,
+  height: 320,
+  left: 60,
+  section: "Regions",
+});
+const RANKED = region("table", "Net revenue by region", {
+  top: 800,
+  height: 320,
+  left: 700,
+  section: "Regions",
+});
+
 function button(label: string, facts: Partial<ButtonFacts>): ButtonFacts {
   return { label, color: "#1f2937", framed: false, filled: false, ...facts };
 }
@@ -53,7 +99,7 @@ describe("checkRender", () => {
       colors: ["#509ee3", "#4c5773", "#eeeeee"],
       texts: ["Revenue", "Jan"],
     };
-    expect(checkRender([view({ charts: [chart] })], TOKENS)).toEqual([]);
+    expect(checkRender([view({ charts: [chart] })], TOKENS, null)).toEqual([]);
   });
 
   it("names what runs past a phone's edge", () => {
@@ -63,7 +109,7 @@ describe("checkRender", () => {
       pageWidth: 452,
       overflowing: ["−5.6% vs previous month"],
     });
-    expect(checkRender([phone], TOKENS).map(formatRenderFinding)).toEqual([
+    expect(checkRender([phone], TOKENS, null).map(formatRenderFinding)).toEqual([
       'FAIL overflow mobile The page is 452px wide in a 390px viewport, at "−5.6% vs previous month". Fix: give the element\'s grid or flex parent `min-width: 0`, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`.',
     ]);
   });
@@ -74,7 +120,7 @@ describe("checkRender", () => {
       colors: ["#a989c5", "#519ee4", "#a8cff1", "#284f72"],
       texts: [],
     };
-    expect(checkRender([view({ charts: [chart] })], TOKENS)).toEqual([
+    expect(checkRender([view({ charts: [chart] })], TOKENS, null)).toEqual([
       {
         view: "desktop",
         rule: "chart-color",
@@ -89,7 +135,7 @@ describe("checkRender", () => {
       colors: [],
       texts: ["Created At: Month", "Count", "Orders by month"],
     };
-    expect(checkRender([view({ charts: [chart] })], TOKENS)).toEqual([
+    expect(checkRender([view({ charts: [chart] })], TOKENS, null)).toEqual([
       {
         view: "desktop",
         rule: "axis-title",
@@ -107,7 +153,7 @@ describe("checkRender", () => {
         { label: "Requests", rows: 40, paged: true },
       ],
     });
-    expect(checkRender([page], TOKENS).map((finding) => finding.message)).toEqual([
+    expect(checkRender([page], TOKENS, null).map((finding) => finding.message)).toEqual([
       'The page shows "Question not found".',
       "2 regions are still loading once the page settled.",
       '"Stores" lists 40 rows with no pager.',
@@ -116,7 +162,7 @@ describe("checkRender", () => {
 
   it("fails a chart that shows Metabase's empty native editor", () => {
     const page = view({ bodyText: "Steps by status To run your code, click on the Run button" });
-    expect(checkRender([page], TOKENS).map((finding) => finding.message)).toEqual([
+    expect(checkRender([page], TOKENS, null).map((finding) => finding.message)).toEqual([
       'The page shows "To run your code".',
     ]);
   });
@@ -126,6 +172,7 @@ describe("checkRender", () => {
     const findings = checkRender(
       [view(shared), view({ ...shared, view: "mobile", viewportWidth: 390, pageWidth: 390 })],
       TOKENS,
+      null,
     );
     expect(findings.map(({ view: name, rule }) => `${name} ${rule}`)).toEqual([
       "desktop overflow",
@@ -139,7 +186,7 @@ describe("checkRender", () => {
       [row([cell("Lisbon office Travel · 4 days", { lines: 2 }), cell("$412.50"), ACTIONS])],
       [cell("Claim"), cell("Amount"), cell("")],
     );
-    expect(checkRender([view({ tables: [requests] })], TOKENS)).toEqual([]);
+    expect(checkRender([view({ tables: [requests] })], TOKENS, null)).toEqual([]);
   });
 
   it("flags a figure, a date, a stamp or a header that wraps, and passes a two-line name", () => {
@@ -154,7 +201,9 @@ describe("checkRender", () => {
       ],
       [cell("Requested on", { lines: 2 })],
     );
-    expect(checkRender([view({ tables: [requests] })], TOKENS).map(formatRenderFinding)).toEqual([
+    expect(
+      checkRender([view({ tables: [requests] })], TOKENS, null).map(formatRenderFinding),
+    ).toEqual([
       'FAIL cell-wrap desktop "Requests" wraps "Requested on", "Dec 7, 2026", "$1,204.00", "2026-12-07 10:42" onto a second line. Fix: keep a figure, a date and a header on one line: `white-space: nowrap`, a short date ("Dec 7") or an age ("4 days"), and fold a column into the identity cell when the rest no longer fit.',
     ]);
   });
@@ -167,6 +216,7 @@ describe("checkRender", () => {
         view({ view: "mobile", viewportWidth: 390, pageWidth: 390, tables: [requests] }),
       ],
       TOKENS,
+      null,
     );
     expect(findings).toEqual([
       {
@@ -190,7 +240,7 @@ describe("checkRender", () => {
       pageWidth: 390,
       tables: [table([row([CHECKBOX, ...six.slice(0, 4), ACTIONS])])],
     });
-    expect(checkRender([desktop, phone], TOKENS).map((finding) => finding.message)).toEqual([
+    expect(checkRender([desktop, phone], TOKENS, null).map((finding) => finding.message)).toEqual([
       '"Requests" shows 6 columns at 1440px, past 5, the checkbox and the buttons aside.',
       '"Requests" shows 4 columns at 390px, past 3, the checkbox and the buttons aside.',
     ]);
@@ -206,8 +256,101 @@ describe("checkRender", () => {
       button("Approve all", { color: "#ffffff", filled: true }),
       button("Close", { color: null }),
     ];
-    expect(checkRender([view({ buttons })], TOKENS).map(formatRenderFinding)).toEqual([
+    expect(checkRender([view({ buttons })], TOKENS, null).map(formatRenderFinding)).toEqual([
       'FAIL bare-action desktop Buttons that don\'t read as buttons: "Approve" (green label), "Reject" (red label), "View all" (bare colored text). Fix: draw the main verb framed and the second as a ghost, both in neutral ink and 32px high (Approve framed, Reject ghost); green and red mark a chip or a dot, never a button\'s label.',
     ]);
+  });
+
+  it("passes tables after the charts, and a ranked table paired with a chart in its section", () => {
+    const flags = region("table", "Open flags", { top: 1300, height: 400, left: 60 });
+    const page = view({ regions: [TREND, SCATTER, RANKED, flags] });
+    expect(checkRender([page], TOKENS, "monitor")).toEqual([]);
+  });
+
+  it("flags a table above the last chart, at both widths, unless the app is internal", () => {
+    const flags = region("table", "Open flags", { top: 200, height: 120, left: 60 });
+    const regions = [flags, TREND, SCATTER];
+    const desktop = view({ regions });
+    const phone = view({ view: "mobile", viewportWidth: 390, pageWidth: 390, regions });
+    expect(checkRender([desktop, phone], TOKENS, null).map(formatRenderFinding)).toEqual([
+      'FAIL tables-last desktop "Open flags" starts at 200px, above charts that end at 1,120px. Fix: move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject\'s section sits among them.',
+    ]);
+    expect(checkRender([desktop], TOKENS, "desk")).toEqual([]);
+  });
+
+  it("leaves a page with one chart alone", () => {
+    const flags = region("table", "Open flags", { top: 200, height: 120, left: 60 });
+    expect(checkRender([view({ regions: [flags, TREND] })], TOKENS, null)).toEqual([]);
+  });
+
+  it("flags cards side by side at different heights at 1440px only", () => {
+    const shortRanked = { ...RANKED, bottom: 1060, cellBottom: 1080 };
+    const findings = checkRender(
+      [
+        view({ regions: [SCATTER, shortRanked] }),
+        view({
+          view: "mobile",
+          viewportWidth: 390,
+          pageWidth: 390,
+          regions: [SCATTER, shortRanked],
+        }),
+      ],
+      TOKENS,
+      null,
+    );
+    expect(findings.map(formatRenderFinding)).toEqual([
+      'FAIL pair-heights desktop Cards side by side at different heights: "Orders and average order" 380px, "Net revenue by region" 320px. Fix: give the cards of a row one height (the row\'s grid stretches them, the charts in them at one height), and on a monitor put two charts of different kinds in each section, side by side.',
+    ]);
+  });
+
+  it("flags a monitor's section of one chart or three side by side", () => {
+    const lone = region("chart", "Reviews by rating", {
+      top: 1300,
+      height: 240,
+      left: 60,
+      section: "Reviews",
+    });
+    const three = ["Top products", "Product mix", "Products by month"].map((label, index) =>
+      region("chart", label, {
+        top: 1700,
+        height: 280,
+        left: 60 + index * 620,
+        section: "Products",
+      }),
+    );
+    const page = view({ regions: [TREND, SCATTER, RANKED, lone, ...three] });
+    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
+      'The section "Reviews" holds one chart, not a pair.',
+      'The section "Products" puts 3 charts side by side, not a pair.',
+    ]);
+    expect(checkRender([page], TOKENS, "story-cards")).toEqual([]);
+  });
+
+  it("holds a Metabase table to the same column budget, at 1440px and at 390px", () => {
+    const flags = { label: "Open flags", columns: 6, rows: 8 };
+    const phone = view({
+      view: "mobile",
+      viewportWidth: 390,
+      pageWidth: 390,
+      metabaseTables: [{ ...flags, columns: 4 }],
+    });
+    const findings = checkRender([view({ metabaseTables: [flags] }), phone], TOKENS, "monitor");
+    expect(findings.map(formatRenderFinding)).toEqual([
+      'FAIL column-budget desktop Metabase\'s table "Open flags" shows 6 columns at 1440px, past 5. Fix: show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell\'s detail line, leave the rest to the record, and hide what a phone can\'t fit; in a Metabase table, pick them with `"table.columns": tableColumns(shown, hidden)` from `src/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`.',
+      'FAIL column-budget mobile Metabase\'s table "Open flags" shows 4 columns at 390px, past 3. Fix: show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell\'s detail line, leave the rest to the record, and hide what a phone can\'t fit; in a Metabase table, pick them with `"table.columns": tableColumns(shown, hidden)` from `src/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`.',
+    ]);
+  });
+
+  it("flags a Metabase table of more than 10 rows on a page that reports, not in an internal app", () => {
+    const page = view({
+      metabaseTables: [
+        { label: "Open flags", columns: 3, rows: 43 },
+        { label: "Top regions", columns: 3, rows: 10 },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
+      'Metabase\'s table "Open flags" shows 43 rows, past 10.',
+    ]);
+    expect(checkRender([page], TOKENS, "desk")).toEqual([]);
   });
 });

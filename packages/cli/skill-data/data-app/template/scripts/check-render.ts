@@ -2,7 +2,7 @@
 // width, reads what the page drew, and holds it to scripts/render-rules.ts. Prints one `FAIL` line
 // per finding with its fix, exits 1 when there is any, and leaves both screenshots in `.render/`.
 // It reads the page only: it never clicks, so no action runs.
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -10,12 +10,14 @@ import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
 import { tokens } from "../src/tokens";
+import { briefPlaybook } from "./design-rules";
 import { LIST_PAGE_MAX, checkRender, formatRenderFinding } from "./render-rules";
 import type { ViewFacts, ViewName } from "./render-rules";
 import { collectFacts, pageScript } from "./page-facts";
 
 const DEFAULT_URL = "http://localhost:5174/";
 const OUT_DIR = ".render";
+const BRIEF_FILE = "BRIEF.md";
 const VIEWS: Record<ViewName, { width: number; height: number }> = {
   desktop: { width: 1440, height: 900 },
   mobile: { width: 390, height: 844 },
@@ -93,7 +95,8 @@ async function main(): Promise<void> {
   }
   try {
     const views = [await readView(browser, url, "desktop"), await readView(browser, url, "mobile")];
-    const findings = checkRender(views, tokens);
+    const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
+    const findings = checkRender(views, tokens, briefPlaybook(brief));
     const shots = `Screenshots: ${OUT_DIR}/desktop.png and ${OUT_DIR}/mobile.png.`;
     if (findings.length === 0) {
       process.stdout.write(`check:render: no findings at ${url}. ${shots}\n`);

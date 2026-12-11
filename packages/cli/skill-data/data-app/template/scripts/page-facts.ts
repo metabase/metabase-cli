@@ -5,6 +5,8 @@ import type {
   CellFacts,
   ChartFacts,
   ListFacts,
+  MetabaseTableFacts,
+  RegionFacts,
   RowFacts,
   TableFacts,
   ViewFacts,
@@ -116,6 +118,52 @@ function cellFacts(cell: Element): CellFacts {
   };
 }
 
+// The largest box around `el` that holds none of `others`, such as the card a chart sits in.
+function cellOf(el: Element, others: Element[]): Element {
+  let cell = el;
+  for (
+    let parent = cell.parentElement;
+    parent !== null && parent !== document.body;
+    parent = parent.parentElement
+  ) {
+    if (others.some((other) => other !== el && parent.contains(other))) {
+      break;
+    }
+    cell = parent;
+  }
+  return cell;
+}
+
+// The heading of the outermost `section` that holds the cell and more than it.
+function sectionOf(cell: Element): string | null {
+  let label: string | null = null;
+  for (let at = cell.parentElement; at !== null; at = at.parentElement) {
+    const heading = at.matches("section") ? at.querySelector("h1, h2, h3, h4") : null;
+    if (heading !== null) {
+      label = textOf(heading);
+    }
+  }
+  return label;
+}
+
+// The body rows of a Metabase table: it draws only those in view, so one that scrolls holds as many
+// as its scroll height fits.
+function metabaseRowCount(root: Element): number {
+  const drawn = [...root.querySelectorAll("[data-testid='table-body'] [role='row']")];
+  const first = drawn[0];
+  const scroller = root.querySelector("[data-testid='table-scroll-container']");
+  if (first === undefined || scroller === null) {
+    return drawn.length;
+  }
+  const rowHeight = first.getBoundingClientRect().height;
+  if (rowHeight <= 0 || scroller.scrollHeight <= scroller.clientHeight + 1) {
+    return drawn.length;
+  }
+  const header = root.querySelector("[data-testid='table-header']");
+  const headerHeight = header === null ? 0 : header.getBoundingClientRect().height;
+  return Math.max(drawn.length, Math.round((scroller.scrollHeight - headerHeight) / rowHeight));
+}
+
 const PAGE_HELPERS = [
   isShown,
   toHex,
@@ -126,6 +174,9 @@ const PAGE_HELPERS = [
   inMetabase,
   lineCount,
   cellFacts,
+  cellOf,
+  sectionOf,
+  metabaseRowCount,
 ];
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
@@ -208,7 +259,7 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
   const lists: ListFacts[] = [
     ...document.querySelectorAll("table, ul, ol, [role='list'], [role='table'], [role='grid']"),
   ].flatMap((el) => {
-    if (el.closest(FRAME) !== null || el.closest("nav") !== null) {
+    if (el.closest(FRAME) !== null || el.closest("nav") !== null || inMetabase(el)) {
       return [];
     }
     const rows = el.matches("table")
@@ -247,6 +298,19 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
       return { label, headers: headRow === null ? [] : shownCells(headRow), rows };
     });
 
+  const metabaseTables: MetabaseTableFacts[] = [
+    ...document.querySelectorAll("[data-testid='table-root']"),
+  ]
+    .filter(isShown)
+    .map((root) => {
+      const heading = root.closest("section")?.querySelector("h1, h2, h3, h4") ?? null;
+      return {
+        label: heading === null ? (panelOf(root) ?? "A table") : textOf(heading),
+        columns: [...root.querySelectorAll("[data-testid='header-cell']")].filter(isShown).length,
+        rows: metabaseRowCount(root),
+      };
+    });
+
   const buttons: ButtonFacts[] = [...document.querySelectorAll("button")]
     .filter((button) => isShown(button) && !inMetabase(button) && button.closest(FRAME) === null)
     .map((button) => {
@@ -265,6 +329,38 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
       };
     });
 
+  const SDK_TABLE = "table, [role='grid'], [role='table'], [data-testid='table-root']";
+  const sdkRoots = [...document.querySelectorAll(".mb-wrapper")].filter(
+    (root) =>
+      root.closest(FRAME) === null &&
+      (root.parentElement?.closest(".mb-wrapper") ?? null) === null &&
+      root.querySelector(`${FRAME}, h1`) === null,
+  );
+  const regionEls = [...frames, ...sdkRoots, ...document.querySelectorAll("table")].filter(
+    (el, index, all) =>
+      isShown(el) &&
+      all.indexOf(el) === index &&
+      !(el.matches("table") && (inMetabase(el) || el.closest(FRAME) !== null)) &&
+      (el.matches("table") || isBigSvg(el)),
+  );
+  const regions: RegionFacts[] = regionEls.map((el) => {
+    const box = el.getBoundingClientRect();
+    const cell = cellOf(el, regionEls);
+    const cellBox = cell.getBoundingClientRect();
+    const heading = cell.querySelector("h1, h2, h3, h4");
+    return {
+      kind: el.matches(SDK_TABLE) || el.querySelector(SDK_TABLE) !== null ? "table" : "chart",
+      label: heading === null ? (panelOf(el) ?? `A ${el.tagName.toLowerCase()}`) : textOf(heading),
+      top: box.top + window.scrollY,
+      bottom: box.bottom + window.scrollY,
+      cellTop: cellBox.top + window.scrollY,
+      cellBottom: cellBox.bottom + window.scrollY,
+      cellLeft: cellBox.left,
+      cellRight: cellBox.right,
+      section: sectionOf(cell),
+    };
+  });
+
   return {
     view,
     viewportWidth,
@@ -275,6 +371,8 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     loading,
     lists,
     tables,
+    metabaseTables,
     buttons,
+    regions,
   };
 }
