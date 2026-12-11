@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 
 # metabase-cli (core)
 
-The official Metabase CLI (`mb`) drives a Metabase instance over its REST API: auth, CRUD on most resources, query and transform execution, content search, git-sync (representations ↔ instance), and entity-id translation.
+The official Metabase CLI (`mb`) drives a Metabase instance over its REST API.
 
 Top-level command groups (run `mb <group> --help` to discover verbs):
 
@@ -24,17 +24,20 @@ The conventions below — auth, flags, output, body input — hold across **ever
 
 ```bash
 mb auth list --json                      # → list envelope; data is [{profile,url,authenticated,status,…}]
-mb auth status --json                    # → {profile, present, url} for the default profile
+mb auth status --json                    # → {profile, present, url} for the profile in use
 mb auth status --profile <name> --json   # health probe for one profile
 ```
 
-`auth list` returns every profile in one call, with sanitized URL, an `authenticated` flag, and a probe `status` (`ok` / `auth-failed` / `network-error` / `server-error` / `not-probed`). Use it before asking which profile to pick.
+`auth list` probes every profile in one call; `status` is `ok` / `auth-failed` / `network-error` / `server-error` / `not-probed`. Use it before asking which profile to pick.
 
+- `MB_PROFILE` is set → use that profile without asking, unless the user names another.
 - One profile and intent doesn't disambiguate → use it.
 - Several → ask the user which one with your agent's question tool, presenting the names from `auth list`.
 - Empty `data: []` → ask the user to run `mb auth login` themselves and tell you the profile name.
 
 Profile names are arbitrary local labels (`prod`, `staging`).
+
+A profile whose `auth list` row has `user.isAdmin: false` may be limited on purpose to some data and collections, so a permission error is the expected answer: the command exits 1, has `"category": "http"` under `--json`, and prints the server's refusal, such as `You don't have permissions to do that.` Report it to the user with the command that failed. Never work around it by switching to another profile or by asking for an admin key.
 
 ## Flag conventions
 
@@ -46,7 +49,7 @@ Profile names are arbitrary local labels (`prod`, `staging`).
 ❌ mb table --profile prod list  # → --profile goes before or after the command, never inside it
 ```
 
-**`--wait` for async operations.** `transform run`, `git-sync import`, and similar verbs return immediately; pass `--wait` whenever the next step depends on completion, or you race the operation and see "not ready" / transient connection refusals.
+**`--wait` for async operations.** `transform run`, `git-sync import`, and similar verbs return immediately; pass `--wait` whenever the next step depends on completion, or you race the operation.
 
 **Some "lookup" verbs return JSON envelopes, not bare values.** `mb setting get <key>` returns `{"key": "...", "value": ...}`. Extract before reusing:
 
@@ -70,9 +73,9 @@ Every list/get verb supports the same output flags:
 Every list verb takes `--limit <n>` (items this call returns) and `--offset <n>` (where the window starts, default `0`), and answers with one envelope, metadata first so the counts and the resumption point survive a cut tail: `{returned, offset, limit?, total, has_more, next_offset, truncated?, data}`. `truncated` is `{reason: "max_bytes", bytes: N}`.
 
 - **`has_more` decides whether to keep going — never compare counts.** `total` is the server's count where it reports one and `null` elsewhere, so arithmetic over it is no termination condition.
-- **To continue, pass `next_offset` back as `--offset`.** When `has_more` is true `next_offset` is past the offset you sent, so the loop advances; when false the walk is over and `next_offset` is `null`.
-- **`truncated` means the byte cap cut the output, not that the data ran out.** `has_more`/`next_offset` are recomputed to the cut, so a capped list resumes like any window; `bytes` is the untruncated size. Narrow rows with `--fields` rather than raising `--max-bytes`: a bigger cap spends context on fields you didn't ask for, while the cap counts only what you asked for, so `--fields` buys rows directly. When not even one row fits, `data` is empty, `has_more` is `true` and `next_offset` is `null`: no offset resumes it, so narrow the rows with `--fields` or raise `--max-bytes`.
-- `limit` is echoed only when you passed `--limit` — except `mb search`, which defaults to `--limit 20` (an unbounded search is expensive server-side) and so always reports one. On nouns the server doesn't page, one large `--limit` with narrow `--fields` is a single request; many small `--offset` hops are one request each.
+- **To continue, pass `next_offset` back as `--offset`.** When `has_more` is false, `next_offset` is `null`.
+- **`truncated` means the byte cap cut the output, not that the data ran out.** `has_more`/`next_offset` are recomputed to the cut point, so a capped list resumes like any window. Its `bytes` is what the untruncated answer would have measured. Narrow rows with `--fields` rather than raising `--max-bytes`: the cap counts only the fields you ask for. When not even one row fits, `data` is empty, `has_more` is `true` and `next_offset` is `null`: narrow with `--fields` or raise `--max-bytes`.
+- `limit` is echoed only when you passed `--limit` — except `mb search`, which defaults to `--limit 20` and so always reports one. On nouns the server doesn't page, one large `--limit` with narrow `--fields` is a single request; many small `--offset` hops are one request each.
 
 The whole walk, literally:
 
@@ -197,7 +200,7 @@ This file is enough for any single-command task. For anything deeper, load the r
   <!-- requires: dataApps, transforms, library, remoteSync -->
 - **`data-app-migration`** — move an app's own analytics (any stack) into a Metabase data app: probe the code, ask what it can't answer, build the data side, have the data-app skills build the app, prove parity.
 <!-- /requires -->
-- **`data-workflow`** — the guided, end-to-end data workflow: investigate raw data, build clean analysis-ready tables, define reusable segments/measures/metrics, answer questions, build dashboards. **Start here when the user states a goal rather than a single verb** — "make sense of my data", "build a data model", "be my data analyst". It detects where the data is and routes to the right stage.
+- **`data-workflow`** — the guided, end-to-end data workflow: investigate raw data, build clean analysis-ready tables, define reusable segments/measures/metrics, answer questions, build dashboards. **Start here when the user states a goal rather than a single verb** — "make sense of my data", "build a data model", "be my data analyst".
 
 If a task spans more than one, load each. `mb skills list` enumerates the skills the server can use, and `mb skills get` prints a skill with the sections that server cannot use left out; `--unfiltered` shows everything.
 

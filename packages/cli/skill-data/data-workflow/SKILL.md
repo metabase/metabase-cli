@@ -23,7 +23,7 @@ CLI mechanics come from the reference skills, not from here: `mb skills get core
 
 ## Setup — do this once, up front
 
-1. **Auth.** Pick the profile per `core`'s **Auth & profiles**: `mb auth list --json` — one → use it, several → ask which, none → ask the user to `mb auth login` — then carry `--profile <name>` into everything. That profile's `url` is the instance base URL the browser links in the references are built from. (Restated here because this skill may run before `core` is loaded; `core` is the full recipe.)
+1. **Auth.** Pick the profile per `core`'s **Auth & profiles**: `MB_PROFILE` is set → use it, unless the user names another; else `mb auth list --json` — one → use it, several → ask which, none → ask the user to `mb auth login` — then carry `--profile <name>` into everything. That profile's `url` is the instance base URL the browser links in the references are built from. (Restated here because this skill may run before `core` is loaded; `core` is the full recipe.)
 
 2. **How hands-on they want to be — the autonomy slider.** Ask once, plainly:
 
