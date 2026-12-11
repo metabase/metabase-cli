@@ -217,7 +217,7 @@ describe("reportError", () => {
   }
 
   it("withholds the client downgrade when the profile was refreshed, since the note says to retry", () => {
-    reportError(new ProfileRefreshedError(activationRefusalOn58(), REFRESH_NOTE));
+    reportError(new ProfileRefreshedError(activationRefusalOn58(), REFRESH_NOTE, "safe"));
     expect(streams.stderr).toBe(
       "This operation requires Metabase v61+ (this server is v0.58.0). Upgrade Metabase to use it.\n" +
         `${REFRESH_NOTE}\n` +
@@ -229,7 +229,7 @@ describe("reportError", () => {
   it("keeps the client's own failure as the detail behind a refreshed-profile refusal", () => {
     process.env["MB_VERBOSE"] = "1";
     const refusal = activationRefusalOn58();
-    reportError(new ProfileRefreshedError(refusal, REFRESH_NOTE), "json");
+    reportError(new ProfileRefreshedError(refusal, REFRESH_NOTE, "safe"), "json");
     expect(streams.stderr).toBe(
       JSON.stringify({
         ok: false,
@@ -237,7 +237,7 @@ describe("reportError", () => {
           category: "capability",
           code: "auth.profile-refreshed",
           message: `${refusal.message}\n${REFRESH_NOTE}`,
-          remedies: [],
+          remedies: [REFRESH_NOTE],
           exitCode: 2,
           detail: refusal.developerDetail,
         },

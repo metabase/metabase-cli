@@ -14,6 +14,7 @@ import type { ProfileLastProbe } from "../core/auth/profile-record";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import {
   type ProfileState,
+  retrySafety,
   sameServer,
   serverChangeNote,
   skewNotice,
@@ -387,7 +388,7 @@ async function diagnoseFailure(error: unknown, run: RunState): Promise<unknown> 
     return error;
   }
   const note = serverChangeNote(cachedProbe, fresh, detail.method, await run.profileSave);
-  return note === null ? error : new ProfileRefreshedError(error, note);
+  return note === null ? error : new ProfileRefreshedError(error, note, retrySafety(detail.method));
 }
 
 function isSkewSymptom(error: unknown): error is ResponseShapeError | HttpError {

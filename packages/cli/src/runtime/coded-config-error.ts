@@ -10,6 +10,7 @@ export type ErrorCode =
   | "auth.rejected"
   | "auth.forbidden"
   | "auth.profile-refreshed"
+  | "auth.profile-refreshed-maybe-applied"
   | "server.feature-missing"
   | "server.route-missing"
   | "server.version-too-old"

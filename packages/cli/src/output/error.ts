@@ -132,9 +132,9 @@ function isRefusedBeforeSending(handled: MetabaseError): boolean {
 // What the CLI adds to a message the client had to phrase without knowing who would print it. Both
 // output formats carry them, so an agent reading `--json` gets the same remediation a human does.
 function remediesFor(handled: MetabaseError): readonly string[] {
-  // The refresh note already says to retry; a remedy naming another release would contradict it.
+  // The refresh note says whether to retry; a remedy naming another release would contradict it.
   if (handled instanceof ProfileRefreshedError) {
-    return [];
+    return [handled.note];
   }
   const downgrade = isVersionTooOld(handled.developerDetail) ? [DOWNGRADE_REMEDY] : [];
   const runHistory = lacksRunHistory(handled) ? [RUN_HISTORY_REMEDY] : [];

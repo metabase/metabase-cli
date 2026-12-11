@@ -58,10 +58,14 @@ const REPROBED_AT = "2026-03-04T06:00:00.000Z";
 
 const NEWER_NOTICE = `Metabase v0.${BEYOND_KNOWN}.0 is newer than this CLI supports (up to v${KNOWN_RANGE.max}); commands run as if it were v${KNOWN_RANGE.max + 1}. Run \`mb upgrade\` for a newer CLI.\n`;
 
-function shapeErrorEnvelope(code: ErrorCode, message: string): unknown {
+function shapeErrorEnvelope(
+  code: ErrorCode,
+  message: string,
+  remedies: readonly string[] = [],
+): unknown {
   return {
     ok: false,
-    error: { category: "response-shape", code, message, remedies: [], exitCode: 1 },
+    error: { category: "response-shape", code, message, remedies, exitCode: 1 },
   };
 }
 
@@ -731,11 +735,10 @@ describe("defineMetabaseCommand", () => {
         "https://m.example.com/api/measure",
         "https://m.example.com/api/session/properties",
       ]);
+      const note =
+        "The server's version changed since the last probe (was v0.59.0, now v0.63.4); the profile was refreshed — retry the command.";
       expect(errorEnvelopeOf(stderr)).toEqual(
-        shapeErrorEnvelope(
-          "auth.profile-refreshed",
-          `${SHAPE_LEAD}\nThe server's version changed since the last probe (was v0.59.0, now v0.63.4); the profile was refreshed — retry the command.`,
-        ),
+        shapeErrorEnvelope("auth.profile-refreshed", `${SHAPE_LEAD}\n${note}`, [note]),
       );
       expect(process.exitCode).toBe(1);
       expect(await readProfileRecord("default")).toEqual(
@@ -766,11 +769,10 @@ describe("defineMetabaseCommand", () => {
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
+      const note =
+        "The server's premium features changed since the last probe; the profile was refreshed — retry the command.";
       expect(errorEnvelopeOf(stderr)).toEqual(
-        shapeErrorEnvelope(
-          "auth.profile-refreshed",
-          `${SHAPE_LEAD}\nThe server's premium features changed since the last probe; the profile was refreshed — retry the command.`,
-        ),
+        shapeErrorEnvelope("auth.profile-refreshed", `${SHAPE_LEAD}\n${note}`, [note]),
       );
       expect(await readProfileRecord("default")).toEqual(
         reprobedRecord({

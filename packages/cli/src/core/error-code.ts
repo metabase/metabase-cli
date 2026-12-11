@@ -21,7 +21,9 @@ export function errorCodeFor(error: MetabaseError): ErrorCode {
     return errorCodeFor(error.cause);
   }
   if (error instanceof ProfileRefreshedError) {
-    return "auth.profile-refreshed";
+    return error.retry === "safe"
+      ? "auth.profile-refreshed"
+      : "auth.profile-refreshed-maybe-applied";
   }
   switch (error.category) {
     case "config": {
