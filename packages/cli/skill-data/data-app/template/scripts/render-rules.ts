@@ -29,7 +29,8 @@ export type RenderRule =
   | "filled-buttons"
   | "blank-icon-button"
   | "bare-picker"
-  | "blank-mark";
+  | "blank-mark"
+  | "crowded-bubbles";
 
 export interface ChartFacts {
   // The panel the chart sits in, to name it in a finding; null for a chart outside a panel.
@@ -156,6 +157,12 @@ export interface MarkFacts {
   draws: boolean;
 }
 
+// A chart that sizes its points by a column, a bubble scatter: how many points it plots.
+export interface BubbleFacts {
+  title: string | null;
+  points: number;
+}
+
 export interface BarFacts {
   label: string;
   width: number;
@@ -200,6 +207,7 @@ export interface ViewFacts {
   blankButtons: string[];
   pickers: PickerFacts[];
   marks: MarkFacts[];
+  bubbles: BubbleFacts[];
 }
 
 export interface RenderFinding {
@@ -250,6 +258,8 @@ const FIX: Record<RenderRule, string> = {
     "build the period picker of `layout-blocks.md`: a back and a next chevron icon button around the label, 32px tall in one hairline frame; a native `<select>` takes `appearance: none`, the frame's font and a chevron of its own",
   "blank-mark":
     "fill the 26px mark with `var(--app-mark)`, the accent or, for an ink accent, the second hue, and draw a 14px glyph from the data inside it in `var(--app-on-mark)` as inline SVG",
+  "crowded-bubbles":
+    "drop the dot size, or keep the size only for 15 points or fewer, such as the top 10",
   "blank-icon-button":
     'draw the icon as an inline SVG in `currentColor`, such as a 16px chevron: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>` (next: `M6 3.5 10.5 8 6 12.5`), and name the button with `aria-label`',
 };
@@ -266,6 +276,8 @@ const DARK_FILL_MAX = 0.5;
 // Under this lightness and chroma an app's mark reads as a black square.
 const MARK_BLACK_LIGHTNESS = 0.25;
 const MARK_BLACK_CHROMA = 0.03;
+// Past this many points, a scatter's bubbles cover each other.
+const BUBBLE_POINTS_MAX = 15;
 
 // OKLCH lightness a panel may sit under the ground behind it, and the ground under which a look is
 // dark and a darker panel is its lift, not a weight.
@@ -579,6 +591,12 @@ function checkChrome(
       `The top bar's picker ${quoted(picker.label)} has no step buttons beside it.`,
     );
   }
+  for (const chart of facts.bubbles.filter((entry) => entry.points > BUBBLE_POINTS_MAX)) {
+    add(
+      "crowded-bubbles",
+      `${chartName(chart)} sizes ${chart.points} points by a column, so the bubbles cover each other.`,
+    );
+  }
   for (const mark of facts.marks) {
     const { l, c } = toOklch(mark.color);
     const black = l < MARK_BLACK_LIGHTNESS && c < MARK_BLACK_CHROMA;
@@ -744,7 +762,7 @@ function quoted(text: string): string {
   return `"${short}"`;
 }
 
-function chartName(chart: ChartFacts): string {
+function chartName(chart: Pick<ChartFacts, "title">): string {
   return chart.title === null ? "A chart outside a panel" : quoted(chart.title);
 }
 

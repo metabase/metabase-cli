@@ -72,6 +72,7 @@ describe("collectFacts", () => {
       blankButtons: [],
       pickers: [],
       marks: [],
+      bubbles: [],
     });
   });
 });

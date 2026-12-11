@@ -38,6 +38,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     blankButtons: [],
     pickers: [],
     marks: [],
+    bubbles: [],
     ...facts,
   };
 }
@@ -522,6 +523,18 @@ describe("checkRender", () => {
       'The mark beside "Boba network health" is empty and near-black: #000000.',
       'The mark beside "Claims" is near-black: #1c1b1a.',
       'The mark beside "Spend" is empty: #8b4fd6.',
+    ]);
+  });
+
+  it("flags a bubble scatter of more than 15 points, not one of 15", () => {
+    const page = view({
+      bubbles: [
+        { title: "Franchises by revenue", points: 40 },
+        { title: "Top 15 franchises", points: 15 },
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
+      'FAIL crowded-bubbles desktop "Franchises by revenue" sizes 40 points by a column, so the bubbles cover each other. Fix: drop the dot size, or keep the size only for 15 points or fewer, such as the top 10.',
     ]);
   });
 });

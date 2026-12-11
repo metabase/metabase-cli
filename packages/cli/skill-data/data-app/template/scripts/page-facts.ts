@@ -2,6 +2,7 @@
 // with the helpers `pageScript` installs first.
 import type {
   BarFacts,
+  BubbleFacts,
   ButtonFacts,
   ButtonFillFacts,
   CellFacts,
@@ -426,6 +427,24 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     return [{ title: panelOf(root), colors: [...colors], texts }];
   });
 
+  // The SDK draws each point of a scatter as a square path: a plain dot about 15px, a line's marker
+  // 6px, and a bubble sized by a column wider than a dot.
+  const POINT_MIN = 8;
+  const DOT_MAX = 24;
+  const bubbles: BubbleFacts[] = [...frames, ...looseSvgs].flatMap((root) => {
+    const sides = [...root.querySelectorAll("svg path")].flatMap((path) => {
+      const svg = path.closest("svg");
+      if (svg === null || !isBigSvg(svg)) {
+        return [];
+      }
+      const box = path.getBoundingClientRect();
+      return Math.abs(box.width - box.height) <= 1 && box.width >= POINT_MIN ? [box.width] : [];
+    });
+    return sides.some((side) => side > DOT_MAX)
+      ? [{ title: panelOf(root), points: sides.length }]
+      : [];
+  });
+
   const past = [...document.body.querySelectorAll("*")].filter((el) => {
     if (el.closest(FRAME) !== null || (el.parentElement?.closest("svg") ?? null) !== null) {
       return false;
@@ -775,5 +794,6 @@ export function collectFacts({ view, listMax }: CollectArgs): ViewFacts {
     blankButtons,
     pickers,
     marks,
+    bubbles,
   };
 }
