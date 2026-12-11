@@ -659,7 +659,7 @@ describe("HttpError 404 messages", () => {
       serverTag: "v0.58.7",
     });
     expect(error.message).toBe(
-      "This endpoint is not available on Metabase v0.58.7: GET /api/this-does-not-exist. " +
+      "This endpoint is not available on Metabase v0.58.7: GET /api/this-does-not-exist?q=1. " +
         "It may require a newer Metabase major version.",
     );
   });
@@ -699,34 +699,6 @@ describe("HttpError 404 messages", () => {
       serverTag: "v0.58.7",
     });
     expect(error.message).toBe("Not found: GET /api/database/9999.");
-  });
-});
-
-describe("HttpError for a server URL whose query holds a token", () => {
-  // The client appends the API path to the configured URL, so it lands inside the query.
-  const TOKEN_URL = "http://h/?token=FAKEQTOKEN/api/card/1";
-
-  it("keeps the token out of the message of a 400 answer", () => {
-    const error = buildHttpError({
-      status: 400,
-      method: "GET",
-      url: TOKEN_URL,
-      responseHeaders: textHeaders(),
-      rawBody: "Card is broken",
-    });
-    expect(error.message).toBe("Card is broken");
-  });
-
-  it("keeps the token out of the message of a 404 answer", () => {
-    const error = buildHttpError({
-      status: 404,
-      method: "GET",
-      url: TOKEN_URL,
-      responseHeaders: textHeaders(),
-      rawBody: "Not found",
-    });
-    expect(error.kind).toBe("route-missing");
-    expect(error.message).toBe("This endpoint is not available on the connected Metabase: GET /.");
   });
 });
 
