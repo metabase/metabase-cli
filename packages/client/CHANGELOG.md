@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.14.0
+
+- `DataTestInput` reads an input that names a saved test fixture, `{ table, format: "fixture", fixture_id }`, where `fixture_id` is the fixture's entity id, and `DataTestDefinition` takes one. `dataTestFixtures`, from Metabase 66 with the `transforms-testing` token, says a server takes them: `dataTest.create` and `dataTest.update` explain an older server's 400 for such an input as a `CapabilityError` naming it.
+
 ## 0.13.0
 
 - `dataTest` replaces `transformTest`, which is gone. `dataTest.list`, `get`, `create`, `update`, `delete` and `run` take the test's type first (`transform`, `card`, `segment`, `measure` or `action`) and reach that type's own routes, so `transformTest.get(id)` is `dataTest.get("transform", id)`. `create` takes the id of the entity tested and a `DataTestDefinition`, which names no `<type>_id`; an action test's definition also carries `parameters`. A type the server lacks is explained by its feature: `cardTests`, `segmentTests`, `measureTests` or `actionTests`, each from Metabase 66.
@@ -18,7 +22,6 @@ Notable changes to `@metabase/client`.
 - An `HttpError` redacts a credential the server echoed escaped or encoded, in a body of any type and in any mix of forms: JSON escapes (`\u0063`, `\/`, `\"`, `\\`), URL encoding (`%2B`, `%2f`) and a form's `+` for a space. A JSON body whose parsed form still gives a credential back whole is kept as its redacted re-serialization.
 - Every request goes below the configured URL's path without that URL's query or fragment, the OAuth discovery and its read of the server's properties included. A path appended after them landed inside them, so a token the query held travelled in every request and reached every `HttpError` message that names the request's path; a request's own query still does. `requestBase(url)` (`./url`) is the URL requests go below, and throws a `ConfigError` that quotes no part of a URL it cannot parse.
 - `transformTestTransformFailedCode`, on Metabase 65 with the `transforms-testing` token, says a transform test whose transform does not run is refused with `transform-failed`; later servers say `query-failed`.
-- `DataTestInput` reads an input that names a saved test fixture, `{ table, format: "fixture", fixture_id }`, where `fixture_id` is the fixture's entity id, and `DataTestDefinition` takes one. `dataTestFixtures`, from Metabase 66 with the `transforms-testing` token, says a server takes them: `dataTest.create` and `dataTest.update` explain an older server's 400 for such an input as a `CapabilityError` naming it.
 
 ## 0.12.0
 
