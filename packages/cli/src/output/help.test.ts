@@ -915,7 +915,6 @@ function setIsTty(isTty: boolean | undefined): void {
   Object.defineProperty(process.stdout, "isTTY", { value: isTty, configurable: true });
 }
 
-// From the COMMANDS heading up to the pointer at per-command help that closes the section.
 function commandsSection(page: string): string[] {
   const lines = page.split("\n");
   const start = lines.indexOf("COMMANDS");

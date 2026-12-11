@@ -1,4 +1,4 @@
-// The help lists the groups in this order.
+// `mb --help` lists the groups in this order.
 export const TASK_GROUPS = [
   { key: "connect", title: "Connect and set up" },
   { key: "explore", title: "Explore and query" },
