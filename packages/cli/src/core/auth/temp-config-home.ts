@@ -6,7 +6,7 @@ import type { ServerInfo } from "@metabase/client/version/probe";
 import { editionFromTag } from "@metabase/client/version/tag";
 
 import type { ProbedUser } from "./profile-record";
-import { writeProbeResult, writeProfile } from "./storage";
+import { allowPlaintext, writeProbeResult, writeProfile } from "./storage";
 
 // Port 1 is on fetch's blocked-port list, so a test reading the cached probe cannot be quietly
 // served by a live server, and the failure carries no syscall code to hint from.
@@ -46,7 +46,7 @@ export async function seedProbedProfile(
   server: ServerInfo,
   target: SeedTarget = UNREACHABLE_TARGET,
 ): Promise<string> {
-  await writeProfile(target, name);
+  await writeProfile(target, name, allowPlaintext);
   const probe = await writeProbeResult(name, { user: SEED_USER, server });
   if (probe === null) {
     throw new Error(`profile "${name}" vanished before its probe was written`);
