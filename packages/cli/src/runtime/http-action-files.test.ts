@@ -143,6 +143,19 @@ describe("loadDefinitionFiles", () => {
     ]);
   });
 
+  it("passes over a file in data_apps/, such as the .DS_Store macOS writes there", async () => {
+    write(join("data_apps", ".DS_Store"), "");
+    installVite("sales");
+    write(join("services", "metabase.services.ts"), SERVICES);
+    write(GITHUB_DEFINITIONS, GITHUB);
+
+    const loaded = await loadDefinitionFiles(root, [GITHUB_DEFINITIONS]);
+
+    expect(loaded.map(({ file, exportName }) => ({ file, exportName }))).toEqual([
+      { file: GITHUB_DEFINITIONS, exportName: "githubLatestRelease" },
+    ]);
+  });
+
   it("refuses an HTTP action export whose entity_id isn't a string, naming the file and export", async () => {
     installVite("sales");
     write(

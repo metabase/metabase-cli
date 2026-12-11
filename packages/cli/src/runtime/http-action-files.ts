@@ -1,3 +1,4 @@
+import type { Dirent } from "node:fs";
 import { readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -40,7 +41,7 @@ export interface LoadedDefinition {
   definition: HttpActionDefinitionInput;
 }
 
-function emptyWhenMissing(error: unknown): string[] {
+function emptyWhenMissing<T>(error: unknown): T[] {
   if (isFileNotFoundError(error)) {
     return [];
   }
@@ -50,7 +51,7 @@ function emptyWhenMissing(error: unknown): string[] {
 /** Every `metabase.http-actions.ts` under `collections/data_actions/`, relative to `root`, sorted. */
 export async function findDefinitionFiles(root: string): Promise<string[]> {
   const entries = await readdir(join(root, DATA_ACTIONS_DIR), { recursive: true }).catch(
-    emptyWhenMissing,
+    emptyWhenMissing<string>,
   );
   return entries
     .filter((entry) => basename(entry) === DEFINITION_FILE)
@@ -61,7 +62,10 @@ export async function findDefinitionFiles(root: string): Promise<string[]> {
 // Node 20.6 strips no types, and the repository's package.json may make `.js` CommonJS, so the
 // definitions load as a data app's code does: with its Vite.
 async function viteAppDir(root: string): Promise<string> {
-  const slugs = await readdir(join(root, DATA_APPS_DIR)).catch(emptyWhenMissing);
+  const entries = await readdir(join(root, DATA_APPS_DIR), { withFileTypes: true }).catch(
+    emptyWhenMissing<Dirent>,
+  );
+  const slugs = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   for (const slug of slugs.toSorted()) {
     const dir = join(root, DATA_APPS_DIR, slug);
     if ((await statOrNull(join(dir, "node_modules", "vite", "package.json"))) !== null) {
@@ -178,7 +182,7 @@ export interface HttpActionYamlFile {
 /** Every HTTP action file under `collections/data_actions/`, at any depth, sorted by path. */
 export async function findHttpActionFiles(root: string): Promise<HttpActionYamlFile[]> {
   const entries = await readdir(join(root, DATA_ACTIONS_DIR), { recursive: true }).catch(
-    emptyWhenMissing,
+    emptyWhenMissing<string>,
   );
   const files: HttpActionYamlFile[] = [];
   for (const entry of entries.filter((name) => name.endsWith(".yaml")).toSorted()) {
