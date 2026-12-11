@@ -772,9 +772,15 @@ describe("mb-env run against a port another listener answers", () => {
     await mkdir(join(home, "bin"), { recursive: true });
     await writeFile(script, SQUATTER);
     await writeFile(requests, "");
+    // Asked for its settings, as mb-env does before the boot, it names its own home.
     await writeFile(
       join(home, "bin", "java"),
-      `#!/bin/sh\nexec "${process.execPath}" "${script}" "${requests}"\n`,
+      [
+        "#!/bin/sh",
+        `if [ "$1" = "-XshowSettings:properties" ]; then echo "    java.home = ${home}" >&2; exit 0; fi`,
+        `exec "${process.execPath}" "${script}" "${requests}"`,
+        "",
+      ].join("\n"),
     );
     await chmod(join(home, "bin", "java"), 0o755);
 

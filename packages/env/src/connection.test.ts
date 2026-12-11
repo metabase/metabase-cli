@@ -41,7 +41,7 @@ describe("connectionOf", () => {
     });
   });
 
-  it("defaults the port and leaves SSL off without sslmode", () => {
+  it("defaults the port, and prefers SSL without sslmode, as libpq does", () => {
     expect(connectionOf("Warehouse", "postgres://wh:secret@[::1]/warehouse", SOURCE)).toEqual({
       input: {
         name: "Warehouse",
@@ -52,10 +52,47 @@ describe("connectionOf", () => {
           dbname: "warehouse",
           user: "wh",
           password: "secret",
-          ssl: false,
+          ssl: true,
+          "ssl-mode": "prefer",
         },
       },
       secrets: ["postgres://wh:secret@[::1]/warehouse", "secret"],
+    });
+  });
+
+  it("turns SSL off only when the URL says sslmode=disable", () => {
+    expect(
+      connectionOf("Warehouse", "postgres://wh:secret@h/warehouse?sslmode=disable", SOURCE).input
+        .details,
+    ).toEqual({
+      host: "h",
+      port: 5432,
+      dbname: "warehouse",
+      user: "wh",
+      password: "secret",
+      ssl: false,
+    });
+  });
+
+  it("masks a password the query carries, as decoded and as the driver's options encode it", () => {
+    const url = "postgres://wh@h/warehouse?password=p%26ss%20word&sslpassword=key-pass";
+
+    expect(connectionOf("Warehouse", url, SOURCE)).toEqual({
+      input: {
+        name: "Warehouse",
+        engine: "postgres",
+        details: {
+          host: "h",
+          port: 5432,
+          dbname: "warehouse",
+          user: "wh",
+          password: "",
+          ssl: true,
+          "ssl-mode": "prefer",
+          "additional-options": "password=p%26ss+word&sslpassword=key-pass",
+        },
+      },
+      secrets: [url, "p&ss word", "p%26ss+word", "key-pass"],
     });
   });
 
