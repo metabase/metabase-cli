@@ -18,6 +18,7 @@ import {
   captureFetch,
   jsonResponse,
   probeResponse,
+  routeMissingResponse,
   TEST_USER_AGENT,
 } from "../testing/fetch-capture";
 import { redirectingServer } from "../testing/redirecting-server";
@@ -1724,5 +1725,47 @@ describe("createTransport redirects", () => {
     } finally {
       await servers.close();
     }
+  });
+});
+
+describe("createTransport, a configured URL whose query holds a token", () => {
+  const TOKEN_CONFIG: ClientCredentials = {
+    ...CONFIG,
+    url: "https://m.example.com/metabase/?token=FAKEQTOKEN#frag",
+  };
+
+  async function failureOf(answer: Response, path: string, query?: Record<string, number>) {
+    const fakeFetch = captureFetch([answer]);
+    const client = createTransport(TOKEN_CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+    const error = await client
+      .requestParsed(z.unknown(), path, query === undefined ? {} : { query })
+      .catch((caught: unknown) => caught);
+    assert(error instanceof HttpError, "expected HttpError");
+    return { error, urls: fakeFetch.calls.map((call) => call.url) };
+  }
+
+  it("sends each request below the configured path, without the configured query or fragment", async () => {
+    const { urls } = await failureOf(routeMissingResponse(), "/api/card/1");
+
+    expect(urls).toEqual(["https://m.example.com/metabase/api/card/1"]);
+  });
+
+  it("keeps the token out of the message of a 404 answer", async () => {
+    const { error } = await failureOf(routeMissingResponse(), "/api/card/1");
+
+    expect(error.message).toBe(
+      "This endpoint is not available on the connected Metabase: GET /metabase/api/card/1.",
+    );
+  });
+
+  it("keeps the resource's own query in the message of a 404 answer", async () => {
+    const { error } = await failureOf(jsonResponse("Not found.", 404), "/api/index", {
+      "transform-id": 999,
+    });
+
+    expect(error.message).toBe("Not found: GET /metabase/api/index?transform-id=999.");
   });
 });

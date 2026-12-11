@@ -322,7 +322,7 @@ export type DerivedClientOptions = Partial<
 >;
 
 export function createTransport(config: ClientCredentials, options: TransportOptions): Transport {
-  const baseUrl = normalizeUrl(config.url);
+  const baseUrl = requestBase(normalizeUrl(config.url));
   const basePath = pathOfBase(baseUrl);
   assertCredentialHeaderSafe(config.credential);
   const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
@@ -851,6 +851,16 @@ function fallBackTo(fallback: () => ServerProfile | null): (error: unknown) => S
 
 function tagOf(profile: ServerProfile | null): string | null {
   return profile === null ? null : profile.version.tag;
+}
+
+// Every request goes below the configured URL's path. Its query and fragment are no request's own: a
+// path appended after them would land inside them, and a token they hold would travel in every
+// request and reach every message that names its path.
+function requestBase(configuredUrl: string): string {
+  const base = new URL(configuredUrl);
+  base.search = "";
+  base.hash = "";
+  return base.toString().replace(/\/+$/, "");
 }
 
 // A Metabase served under a subpath (`https://my.org/metabase`) answers below it; at the host's root
