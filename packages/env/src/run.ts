@@ -9,7 +9,15 @@ import { errorMessage } from "@metabase/client";
 import type { RunOptions } from "./args";
 import { type Content, createContentRepo, pushContent, resolveContent } from "./content";
 import { commandEnd, type Emit } from "./events";
-import { childEnv, type Environment, runProfile, TOKEN_VARIABLE, withoutToken } from "./handoff";
+import {
+  childEnv,
+  type Environment,
+  RUN_MODE_VARIABLE,
+  runProfile,
+  secretValues,
+  TOKEN_VARIABLE,
+  withoutSecrets,
+} from "./handoff";
 import { checkJar } from "./jar";
 import { findJava } from "./java";
 import { jvmEnvironment, jvmProperties } from "./jvm-config";
@@ -30,8 +38,10 @@ const PROD_RUN_MODE = "prod";
 // How long a failed setup or import waits for a JVM that is going down, so its death, not the
 // request that noticed it, names the failure.
 const JVM_EXIT_GRACE_MS = 1_000;
+// How long an interrupted or orphaned `<command>` may take to end on SIGTERM before SIGKILL.
+const COMMAND_STOP_GRACE_MS = 10_000;
 
-export interface RunContext {
+interface RunContext {
   options: RunOptions;
   cwd: string;
   env: Environment;
@@ -68,7 +78,8 @@ export async function run(context: RunContext): Promise<number> {
       encryptionKey,
       contentRepo: content === null ? null : content.repo,
     });
-    const secrets = checked.token === null ? [encryptionKey] : [encryptionKey, checked.token];
+    // Every secret the run holds, which no line it prints may carry.
+    const secrets = [encryptionKey, ...secretValues(context.env)];
     warnOnRunMode(context);
     // A Ctrl-C during the checks or the copy boots nothing.
     context.signal.throwIfAborted();
@@ -76,7 +87,7 @@ export async function run(context: RunContext): Promise<number> {
       java: checked.java,
       jar: checked.jar,
       runDir,
-      env: jvmEnvironment(runDir, homedir(), context.env),
+      env: jvmEnvironment(runDir, homeOf(context.env), context.env),
       properties,
     });
     jvm = started;
@@ -116,8 +127,8 @@ async function check({ options, cwd, env, cache }: RunContext): Promise<Checked>
       `${TOKEN_VARIABLE} is not set; --content needs an Enterprise license token with remote sync`,
     );
   }
-  const callerEnv = withoutToken(env);
-  const java = await findJava(callerEnv);
+  const callerEnv = withoutSecrets(env);
+  const java = await findJava(cwd, callerEnv);
   await findCommand(options.command, cwd, env["PATH"]);
   const content =
     options.contentRef === null ? null : await resolveContent(cwd, options.contentRef, env);
@@ -155,13 +166,19 @@ async function prepareContent(
 // A run mode other than `prod` lets a staging token work, and opens `/api/testing` without
 // sign-in on loopback.
 function warnOnRunMode({ env, emit }: RunContext): void {
-  const runMode = env["MB_RUN_MODE"];
+  const runMode = env[RUN_MODE_VARIABLE];
   if (runMode !== undefined && runMode !== "" && runMode !== PROD_RUN_MODE) {
     emit({
       type: "env.warning",
-      message: `MB_RUN_MODE=${runMode} opens /api/testing without sign-in on loopback`,
+      message: `${RUN_MODE_VARIABLE}=${runMode} opens /api/testing without sign-in on loopback`,
     });
   }
+}
+
+// The caller's home, where the JVM looks for nothing but the person's own settings.
+function homeOf(env: Environment): string {
+  const home = env["HOME"];
+  return home === undefined || home === "" ? homedir() : home;
 }
 
 // A failed stage names Metabase's own reason, which is in its log, and the run folder's deletion
@@ -188,7 +205,9 @@ async function explained<T>(
         { cause: error },
       );
     }
-    throw new StageError(error.stage, `${error.message}\nMetabase's log ends:\n${tail}`, {
+    // Metabase's answer, quoted in the message, may echo a value it was given.
+    const message = redacted(error.message, secrets);
+    throw new StageError(error.stage, `${message}\nMetabase's log ends:\n${tail}`, {
       cause: error,
     });
   }
@@ -203,8 +222,11 @@ async function exitWithin(jvm: Jvm, ms: number): Promise<ChildExit | null> {
 
 async function logTail(jvm: Jvm, secrets: readonly string[]): Promise<string> {
   const lines = (await jvm.readLog()).split("\n").filter((line) => !line.includes(DEBUG_MARK));
-  const tail = lines.slice(-LOG_TAIL_LINES).join("\n");
-  return secrets.reduce((text, secret) => text.replaceAll(secret, REDACTED), tail);
+  return redacted(lines.slice(-LOG_TAIL_LINES).join("\n"), secrets);
+}
+
+function redacted(text: string, secrets: readonly string[]): string {
+  return secrets.reduce((masked, secret) => masked.replaceAll(secret, REDACTED), text);
 }
 
 // The command's exit. The JVM dying stops it and fails the run; an interrupt stops it and wins
@@ -215,7 +237,7 @@ async function runCommand(
   jvm: Jvm,
 ): Promise<number> {
   signal.throwIfAborted();
-  const command = startCommand(options.command, options.commandArgs, env);
+  const command = startCommand(options.command, options.commandArgs, env, COMMAND_STOP_GRACE_MS);
   const stopCommand = (): void => command.terminate();
   signal.addEventListener("abort", stopCommand, { once: true });
   void jvm.exited.then(stopCommand, stopCommand);
@@ -235,7 +257,8 @@ async function runCommand(
     signal.removeEventListener("abort", stopCommand);
   }
   signal.throwIfAborted();
-  const jvmExit = jvm.exit();
+  // A command that fails because the JVM died may exit before mb-env hears of the death.
+  const jvmExit = exit.code === 0 ? jvm.exit() : await exitWithin(jvm, JVM_EXIT_GRACE_MS);
   if (jvmExit !== null) {
     throw new StageError(
       "metabase",
@@ -258,7 +281,7 @@ async function stop(
     await jvm.stop();
   }
   await rm(runDir, { recursive: true, force: true });
-  emit({ type: "env.stopped", run_dir: runDir });
+  emit({ type: "env.stopped", run_dir: runDir, stopped_jvm: jvm !== null });
   if (handoff !== null) {
     await logOut(handoff, profile, env, emit);
   }

@@ -96,10 +96,12 @@ const CommandKilled = z.strictObject({
   signal: z.string(),
 });
 
+// `stopped_jvm` is false when the run ended before it started Metabase.
 const Stopped = z.strictObject({
   ...envelope,
   type: z.literal("env.stopped"),
   run_dir: z.string(),
+  stopped_jvm: z.boolean(),
 });
 
 // `stage` is null for a failure no stage claims.
@@ -220,7 +222,9 @@ export function eventText(event: EnvEvent): string | null {
       return `${event.command} was killed by ${event.signal}`;
     }
     case "env.stopped": {
-      return `stopped Metabase and deleted ${event.run_dir}`;
+      return event.stopped_jvm
+        ? `stopped Metabase and deleted ${event.run_dir}`
+        : `deleted ${event.run_dir}`;
     }
     case "env.error": {
       return event.stage === null ? event.message : `${event.stage} failed: ${event.message}`;

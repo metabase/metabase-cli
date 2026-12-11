@@ -16,7 +16,15 @@ let source: string;
 async function git(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync(
     "git",
-    ["-c", "user.name=fixture", "-c", "user.email=f@example.com", ...args],
+    [
+      "-c",
+      "user.name=fixture",
+      "-c",
+      "user.email=f@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
     { cwd, encoding: "utf8" },
   );
   return stdout.trim();
@@ -49,7 +57,8 @@ describe("createContentRepo", () => {
 
     await createContentRepo(repo, env);
     const bootedOn = await git(repo, ["rev-list", "--count", "--all"]);
-    await pushContent(source, commit, repo, env);
+    // The caller works outside the repository its `GIT_DIR` names, as a hook may.
+    await pushContent(scratch, commit, repo, env);
 
     expect({
       bootedOn,

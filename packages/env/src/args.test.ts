@@ -1,8 +1,10 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_BOOT_TIMEOUT_MS,
   doctorOptions,
+  MS_PER_SECOND,
   parseInvocation,
   releaseToFetch,
   type RunOptions,
@@ -94,6 +96,7 @@ describe("parseInvocation", () => {
     [["up", ...JAR_FLAGS, "--", "true"], 'unknown command "up"; mb-env has run, fetch, doctor'],
     [["run", ...JAR_FLAGS], "missing -- <command> after the options"],
     [["run", ...JAR_FLAGS, "--"], "missing -- <command> after the options"],
+    [["run", ...JAR_FLAGS, "--", ""], "missing -- <command> after the options"],
     [["fetch", "--metabase", "1.65.9", "--", "true"], "fetch runs no command, so it takes no --"],
     [["fetch", ...JAR_FLAGS], "fetch takes no --jar"],
     [["doctor", "--content", "git:HEAD"], "doctor takes no --content"],
@@ -250,5 +253,46 @@ describe("doctorOptions", () => {
       { jar: null, usesOp: false },
       { jar: { kind: "release", release: "1.65.9" }, usesOp: true },
     ]);
+  });
+});
+
+describe("runOptions, for any input", () => {
+  it("hands every argument after the first -- to the command, as it was given", () => {
+    fc.assert(
+      fc.property(fc.string({ minLength: 1 }), fc.array(fc.string()), (command, commandArgs) => {
+        expect(runOf(["run", ...JAR_FLAGS, "--", command, ...commandArgs])).toEqual({
+          jar: JAR,
+          contentRef: null,
+          bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
+          command,
+          commandArgs,
+        });
+      }),
+    );
+  });
+
+  it("reads a --boot-timeout of up to 24h in seconds, minutes or hours", () => {
+    const units = [
+      { unit: "s", ms: MS_PER_SECOND, most: 86_400 },
+      { unit: "m", ms: 60 * MS_PER_SECOND, most: 1_440 },
+      { unit: "h", ms: 3_600 * MS_PER_SECOND, most: 24 },
+    ];
+    for (const { unit, ms, most } of units) {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: most }), (amount) => {
+          const flags = ["run", ...JAR_FLAGS, "--boot-timeout", `${String(amount)}${unit}`];
+          expect(runOf([...flags, "--", "true"]).bootTimeoutMs).toBe(amount * ms);
+        }),
+      );
+      fc.assert(
+        fc.property(fc.integer({ min: most + 1, max: 1_000_000_000 }), (amount) => {
+          const time = `${String(amount)}${unit}`;
+          expect(
+            usageFailure(() => runOf(["run", ...JAR_FLAGS, "--boot-timeout", time, "--", "true"]))
+              .message,
+          ).toContain(`--boot-timeout is at most 24h, not "${time}"`);
+        }),
+      );
+    }
   });
 });

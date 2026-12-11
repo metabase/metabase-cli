@@ -1,5 +1,5 @@
 import type { Emit, EnvEventBody } from "./events";
-import { type Environment, TOKEN_VARIABLE, withoutToken } from "./handoff";
+import { type Environment, TOKEN_VARIABLE, withoutSecrets } from "./handoff";
 import { checkJar, type JarChoice } from "./jar";
 import { findJava, javaMajor } from "./java";
 import { findOnPath, ProcessFailure } from "./runtime/process";
@@ -32,7 +32,7 @@ type Finding = Omit<Extract<EnvEventBody, { type: "env.doctor.check" }>, "type">
 export async function doctor({ options, cwd, env, cache, emit }: DoctorContext): Promise<number> {
   const { jar, usesOp } = options;
   const checks: Array<() => Promise<Finding>> = [
-    () => javaCheck(env),
+    () => javaCheck(cwd, env),
     async () => tokenCheck(env),
     ...(jar === null ? [] : [() => jarCheck(jar, cwd, cache)]),
     () => mbCheck(env),
@@ -48,11 +48,11 @@ export async function doctor({ options, cwd, env, cache, emit }: DoctorContext):
 }
 
 // java runs in the caller's environment, as a run resolves it, but without the license token.
-async function javaCheck(callerEnv: Environment): Promise<Finding> {
-  const env = withoutToken(callerEnv);
+async function javaCheck(cwd: string, callerEnv: Environment): Promise<Finding> {
+  const env = withoutSecrets(callerEnv);
   let java: string;
   try {
-    java = await findJava(env);
+    java = await findJava(cwd, env);
   } catch (error) {
     if (error instanceof StageError) {
       return { check: "java", status: "fail", detail: error.message };

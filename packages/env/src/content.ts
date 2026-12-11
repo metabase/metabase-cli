@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 
 import { CONTENT_BRANCH } from "./jvm-config";
-import { type Environment, withoutToken } from "./handoff";
+import { type Environment, withoutSecrets } from "./handoff";
 import { capture, ProcessFailure } from "./runtime/process";
 import { StageError } from "./stage";
 
@@ -26,7 +26,7 @@ export interface Content {
 // caller's repository keeps its `GIT_*` variables, which name the repository the caller means.
 function runRepoGitEnv(env: Environment): Environment {
   return Object.fromEntries(
-    Object.entries(withoutToken(env)).filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX)),
+    Object.entries(withoutSecrets(env)).filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX)),
   );
 }
 
@@ -36,7 +36,7 @@ export async function resolveContent(cwd: string, ref: string, env: Environment)
       GIT,
       ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`],
       cwd,
-      withoutToken(env),
+      withoutSecrets(env),
     );
     return { ref, commit };
   } catch (error) {
@@ -56,7 +56,8 @@ export async function createContentRepo(repo: string, env: Environment): Promise
   await copying("check", "an empty commit", async () => {
     await capture(
       GIT,
-      ["init", "--quiet", "--bare", `--initial-branch=${CONTENT_BRANCH}`, repo],
+      // `--template=`: the person's template directory would copy their hooks into the run's repo.
+      ["init", "--quiet", "--bare", "--template=", `--initial-branch=${CONTENT_BRANCH}`, repo],
       dirname(repo),
       runRepoEnv,
     );
@@ -99,9 +100,18 @@ export async function pushContent(
     // for the receiving side.
     capture(
       GIT,
-      ["push", "--quiet", "--force", "--no-verify", repo, `${commit}:refs/heads/${CONTENT_BRANCH}`],
+      [
+        "push",
+        "--quiet",
+        "--force",
+        "--no-verify",
+        // A `push.gpgSign` the person set would ask this push to sign, and prompt for a key.
+        "--no-signed",
+        repo,
+        `${commit}:refs/heads/${CONTENT_BRANCH}`,
+      ],
       source,
-      withoutToken(env),
+      withoutSecrets(env),
     ),
   );
 }

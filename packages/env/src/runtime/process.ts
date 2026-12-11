@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { constants } from "node:fs";
-import { access } from "node:fs/promises";
+import { access, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { Environment } from "../handoff";
@@ -29,10 +29,11 @@ export async function findOnPath(name: string, path: string | undefined): Promis
   return null;
 }
 
+// A file the user may run: a directory passes `access(X_OK)` too, and runs nothing.
 export async function isExecutable(path: string): Promise<boolean> {
   try {
     await access(path, constants.X_OK);
-    return true;
+    return (await stat(path)).isFile();
   } catch (error) {
     if (isErrno(error, "ENOENT") || isErrno(error, "EACCES") || isErrno(error, "ENOTDIR")) {
       return false;
@@ -80,24 +81,44 @@ export async function capture(
 
 interface Command {
   exited: Promise<ChildExit>;
+  // SIGTERM, then SIGKILL once `stopGraceMs` has passed, so a command that ignores SIGTERM still
+  // ends and mb-env still cleans up.
   terminate(): void;
 }
 
 // `<command>` shares mb-env's terminal: its stdin, stdout and stderr, and its process group, so a
 // Ctrl-C reaches it as it reaches mb-env.
-export function startCommand(file: string, args: readonly string[], env: Environment): Command {
+export function startCommand(
+  file: string,
+  args: readonly string[],
+  env: Environment,
+  stopGraceMs: number,
+): Command {
   const child = spawn(file, args, { env, stdio: "inherit" });
+  let escalation: NodeJS.Timeout | null = null;
   const exited = new Promise<ChildExit>((resolve, reject) => {
-    child.once("exit", (code, signal) => resolve({ code, signal }));
+    child.once("exit", (code, signal) => {
+      if (escalation !== null) {
+        clearTimeout(escalation);
+      }
+      resolve({ code, signal });
+    });
     // A command that cannot start (ENOENT, EACCES) never exits.
     child.once("error", reject);
   });
+  const running = (): boolean => child.exitCode === null && child.signalCode === null;
   return {
     exited,
     terminate: () => {
-      if (child.exitCode === null && child.signalCode === null) {
-        child.kill("SIGTERM");
+      if (!running() || escalation !== null) {
+        return;
       }
+      child.kill("SIGTERM");
+      escalation = setTimeout(() => {
+        if (running()) {
+          child.kill("SIGKILL");
+        }
+      }, stopGraceMs);
     },
   };
 }

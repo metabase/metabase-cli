@@ -25,7 +25,10 @@ export interface PinnedJar {
 export type JarChoice = JarFile | PinnedJar;
 
 function isUnreadable(error: unknown): boolean {
-  return isFileNotFoundError(error) || isErrno(error, "EISDIR") || isErrno(error, "EACCES");
+  return (
+    isFileNotFoundError(error) ||
+    ["EISDIR", "EACCES", "ENOTDIR"].some((code) => isErrno(error, code))
+  );
 }
 
 async function sha256Of(path: string): Promise<string> {

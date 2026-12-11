@@ -70,10 +70,16 @@ async function execute(invocation: Command): Promise<number> {
     write: invocation.json ? writeJson : writeText,
   });
   const interrupt = new AbortController();
-  // The first interrupt stops `<command>` and Metabase cleanly. With the handler gone, a second
-  // one ends mb-env at once, and the lifeline stops Metabase.
+  // The first interrupt, of any kind, stops `<command>` and Metabase cleanly. With every handler
+  // gone, a second one ends mb-env at once, and the lifeline stops Metabase.
+  const onInterrupt = (): void => {
+    for (const signal of INTERRUPTS) {
+      process.removeListener(signal, onInterrupt);
+    }
+    interrupt.abort();
+  };
   for (const signal of INTERRUPTS) {
-    process.once(signal, () => interrupt.abort());
+    process.on(signal, onInterrupt);
   }
   emit({ type: "env.start", v: ENV_EVENT_VERSION, command: invocation.kind });
   let code: number;

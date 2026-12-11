@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 import { isFileNotFoundError, pollUntil } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,51 +15,73 @@ import { run } from "./run";
 import { isErrno } from "./runtime/process";
 import { StageError } from "./stage";
 
+const execFileAsync = promisify(execFile);
+
 // A fake `java` stands in for Metabase: the relay runs it in the JVM's place, with the JVM's
 // arguments and its options on stdin, and its output becomes the log. Asked for its settings, as
 // mb-env does before the boot, it names its own home as `java.home`.
 const NEVER_BINDS = "exec /bin/sleep 600";
 const EXITS_AT_ONCE = 'echo "Unable to locate a Java Runtime."\nexit 1';
-// Writes the options it got on stdin, then a line that holds no secret, to the log.
-const ECHOES_ITS_OPTIONS = '/bin/cat\necho "git sync read-only, auto import false"\nexit 1';
+// Writes the options it got on stdin, the token store's URL from its environment, and a line that
+// holds no secret, to the log.
+const ECHOES_ITS_SECRETS = [
+  "/bin/cat",
+  'echo "store at $METASTORE_DEV_SERVER_URL"',
+  'echo "git sync read-only, auto import false"',
+  "exit 1",
+].join("\n");
 const BOOT_TIMEOUT_MS = 1_500;
 const GONE_WITHIN_MS = 10_000;
 const TOKEN = "license-canary";
+const STORE_URL = "https://store-canary.example.com";
 const STARTED_LINE = /Metabase is starting \(pid (\d+), run folder (.+)\)/;
+const LOG_ENDS = "\nMetabase's log ends:\n";
 
-// Answers healthy, then answers the session properties as `properties` says: a setup already
-// done, as a Metabase someone set up first would, or by exiting, as a JVM that dies would.
-function fakeMetabase(properties: string): string {
+// What a fake Metabase answers, by method and path: a status and a JSON body, or an exit, as a JVM
+// that dies answers.
+interface FakeAnswer {
+  status: number;
+  body: unknown;
+  // How long the first answer waits, as a JVM busy booting may.
+  firstDelayMs?: number;
+}
+type FakeRoutes = Readonly<Record<string, FakeAnswer | "exit">>;
+
+const HEALTHY: FakeRoutes = { "GET /api/health": { status: 200, body: { status: "ok" } } };
+const PROPERTIES = {
+  version: { tag: "v1.66.0" },
+  "mcp-enabled?": false,
+  "ai-features-enabled?": false,
+};
+const NOT_SET_UP = { ...PROPERTIES, "has-user-setup": false, "setup-token": "setup-token" };
+
+function fakeMetabase(routes: FakeRoutes): string {
   return `
 import { createServer } from "node:http";
-const answer = (response, body) => {
-  response.writeHead(200, { "content-type": "application/json" });
-  response.end(JSON.stringify(body));
-};
+const routes = ${JSON.stringify(routes)};
+const answered = new Set();
 const server = createServer((request, response) => {
-  if (request.url === "/api/health") {
-    return answer(response, { status: "ok" });
+  const key = request.method + " " + request.url.split("?")[0];
+  const route = routes[key];
+  if (route === "exit") {
+    process.exit(3);
   }
-  if (request.url.startsWith("/api/session/properties")) {
-    ${properties}
+  if (route === undefined) {
+    response.writeHead(404);
+    return response.end();
   }
-  response.writeHead(404);
-  response.end();
+  const delay = answered.has(key) ? 0 : (route.firstDelayMs ?? 0);
+  answered.add(key);
+  setTimeout(() => {
+    response.writeHead(route.status, { "content-type": "application/json" });
+    response.end(JSON.stringify(route.body));
+  }, delay);
 });
 server.listen(0, "127.0.0.1", () => {
   console.log("Started oejs.ServerConnector@1{HTTP/1.1, (http/1.1)}{127.0.0.1:" + server.address().port + "}");
 });
 `;
 }
-
-const SET_UP_ALREADY = fakeMetabase(`return answer(response, {
-      version: { tag: "v1.66.0" },
-      "has-user-setup": true,
-      "setup-token": null,
-      "mcp-enabled?": false,
-      "ai-features-enabled?": false,
-    });`);
-const DIES_DURING_SETUP = fakeMetabase("process.exit(3);");
 
 interface StartedJvm {
   pid: number;
@@ -83,6 +107,8 @@ interface RunSetup {
   home: string;
   bootTimeoutMs?: number;
   command?: string;
+  cwd?: string;
+  contentRef?: string;
   env?: Environment;
   // Aborted as soon as the JVM is started, as a Ctrl-C during the boot would.
   interruptOnStart?: AbortController;
@@ -113,6 +139,12 @@ async function javaHome(name: string, script: string): Promise<string> {
   return home;
 }
 
+async function fakeMetabaseHome(name: string, routes: FakeRoutes): Promise<string> {
+  const script = join(scratch, `${name}.mjs`);
+  await writeFile(script, fakeMetabase(routes));
+  return javaHome(name, `exec "${process.execPath}" "${script}"`);
+}
+
 // Runs the command (`true` unless named) against the fake `java`, and answers how the run failed.
 async function attempt(setup: RunSetup): Promise<Attempt> {
   const interrupt = setup.interruptOnStart ?? new AbortController();
@@ -136,12 +168,12 @@ async function attempt(setup: RunSetup): Promise<Attempt> {
     await run({
       options: {
         jar: { kind: "file", path: jar, sha256: jarSha256 },
-        contentRef: null,
+        contentRef: setup.contentRef ?? null,
         bootTimeoutMs: setup.bootTimeoutMs ?? DEFAULT_BOOT_TIMEOUT_MS,
         command: setup.command ?? "true",
         commandArgs: [],
       },
-      cwd: scratch,
+      cwd: setup.cwd ?? scratch,
       env: { JAVA_HOME: setup.home, PATH: process.env["PATH"], ...setup.env },
       cache: join(scratch, "cache"),
       signal: interrupt.signal,
@@ -203,6 +235,30 @@ function stageAndMessage(error: unknown): StageFailure {
   return { stage: error.stage, message: error.message };
 }
 
+async function contentRepo(): Promise<string> {
+  const repo = join(scratch, "content");
+  await mkdir(repo, { recursive: true });
+  await writeFile(join(repo, "content.yaml"), "name: content\n");
+  const git = (args: string[]) =>
+    execFileAsync(
+      "git",
+      [
+        "-c",
+        "user.name=f",
+        "-c",
+        "user.email=f@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        ...args,
+      ],
+      { cwd: repo },
+    );
+  await git(["init", "--quiet"]);
+  await git(["add", "--all"]);
+  await git(["commit", "--quiet", "--message", "content"]);
+  return repo;
+}
+
 describe("run before the boot", () => {
   it("refuses a command that is not on PATH, booting nothing", async () => {
     const { error, lines } = await attempt({
@@ -241,7 +297,7 @@ describe("run against a JVM that never becomes healthy", () => {
 
     expect(stageAndMessage(error)).toEqual({
       stage: "metabase",
-      message: "Metabase was not healthy within 1.5s\nMetabase's log ends:\n",
+      message: `Metabase was not healthy within 1.5s${LOG_ENDS}`,
     });
     expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
@@ -253,29 +309,43 @@ describe("run against a JVM that never becomes healthy", () => {
 
     expect(stageAndMessage(error)).toEqual({
       stage: "metabase",
-      message:
-        "Metabase exited 1 before it was healthy\nMetabase's log ends:\nUnable to locate a Java Runtime.\n",
+      message: `Metabase exited 1 before it was healthy${LOG_ENDS}Unable to locate a Java Runtime.\n`,
     });
     expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 
-  it("gets its secrets on stdin and shows them redacted in the log's last words, and nothing else", async () => {
+  it("gets its secrets on stdin and shows every secret redacted in the log's last words, and nothing else", async () => {
     const { error } = await attempt({
-      home: await javaHome("echoes-its-options", ECHOES_ITS_OPTIONS),
-      env: { MB_PREMIUM_EMBEDDING_TOKEN: TOKEN },
+      home: await javaHome("echoes-its-secrets", ECHOES_ITS_SECRETS),
+      env: { MB_PREMIUM_EMBEDDING_TOKEN: TOKEN, METASTORE_DEV_SERVER_URL: STORE_URL },
     });
 
     expect(stageAndMessage(error)).toEqual({
       stage: "metabase",
       message: [
-        "Metabase exited 1 before it was healthy",
-        "Metabase's log ends:",
-        '"-Dmb.encryption.secret.key=<redacted>"',
+        `Metabase exited 1 before it was healthy${LOG_ENDS}"-Dmb.encryption.secret.key=<redacted>"`,
         '"-Dmb.premium.embedding.token=<redacted>"',
+        "store at <redacted>",
         "git sync read-only, auto import false",
         "",
       ].join("\n"),
     });
+  });
+
+  it("fails the Metabase stage, with the log's last words, when the health check answers 500", async () => {
+    const { error, lines } = await attempt({
+      home: await fakeMetabaseHome("health-500", {
+        "GET /api/health": { status: 500, body: { message: "boom" } },
+      }),
+    });
+
+    const { stage, message } = stageAndMessage(error);
+    expect({ stage, startsWithReason: message.startsWith("the health check failed: ") }).toEqual({
+      stage: "metabase",
+      startsWithReason: true,
+    });
+    expect(message).toContain(`${LOG_ENDS}Started oejs.ServerConnector@1`);
+    expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 
   it("stops the JVM and deletes the run folder on an interrupt", async () => {
@@ -295,30 +365,120 @@ describe("run against a JVM that never becomes healthy", () => {
 
 describe("run against a Metabase that answers", () => {
   it("fails the setup stage, naming why, when Metabase was set up already", async () => {
-    const script = join(scratch, "set-up-already.mjs");
-    await writeFile(script, SET_UP_ALREADY);
     const { error, lines } = await attempt({
-      home: await javaHome("set-up-already", `exec "${process.execPath}" "${script}"`),
+      home: await fakeMetabaseHome("set-up-already", {
+        ...HEALTHY,
+        "GET /api/session/properties": {
+          status: 200,
+          body: { ...PROPERTIES, "has-user-setup": true, "setup-token": null },
+        },
+      }),
     });
 
     const { stage, message } = stageAndMessage(error);
     expect(stage).toBe("setup");
     expect(message).toContain(
-      "Metabase has no setup token, so it was set up already\nMetabase's log ends:\nStarted oejs.ServerConnector@1",
+      `Metabase has no setup token, so it was set up already${LOG_ENDS}Started oejs.ServerConnector@1`,
     );
     expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 
+  it("asks for health again when one request stalls, and goes on to setup", async () => {
+    const { error } = await attempt({
+      home: await fakeMetabaseHome("stalls-once", {
+        "GET /api/health": { status: 200, body: { status: "ok" }, firstDelayMs: 3_000 },
+        "GET /api/session/properties": {
+          status: 200,
+          body: { ...PROPERTIES, "has-user-setup": true, "setup-token": null },
+        },
+      }),
+    });
+
+    expect(stageAndMessage(error)).toEqual({
+      stage: "setup",
+      message: expect.stringMatching(
+        /^Metabase has no setup token, so it was set up already\nMetabase's log ends:\nStarted oejs\.ServerConnector@1\{HTTP\/1\.1, \(http\/1\.1\)\}\{127\.0\.0\.1:\d+\}\n$/,
+      ),
+    });
+  });
+
+  it("redacts a secret Metabase's answer echoes into the failure", async () => {
+    const { error } = await attempt({
+      home: await fakeMetabaseHome("echoes-a-secret", {
+        ...HEALTHY,
+        "GET /api/session/properties": { status: 200, body: NOT_SET_UP },
+        "POST /api/setup": { status: 400, body: { message: `cannot reach ${STORE_URL}` } },
+      }),
+      env: { METASTORE_DEV_SERVER_URL: STORE_URL },
+    });
+
+    const { stage, message } = stageAndMessage(error);
+    const reason = message.split(LOG_ENDS)[0];
+    expect({ stage, reason }).toEqual({
+      stage: "setup",
+      reason: expect.stringContaining("cannot reach <redacted>"),
+    });
+    expect(message).not.toContain(STORE_URL);
+  });
+
   it("fails the Metabase stage, not setup, when the JVM dies during setup", async () => {
-    const script = join(scratch, "dies-during-setup.mjs");
-    await writeFile(script, DIES_DURING_SETUP);
     const { error, lines } = await attempt({
-      home: await javaHome("dies-during-setup", `exec "${process.execPath}" "${script}"`),
+      home: await fakeMetabaseHome("dies-during-setup", {
+        ...HEALTHY,
+        "GET /api/session/properties": "exit",
+      }),
     });
 
     const { stage, message } = stageAndMessage(error);
     expect(stage).toBe("metabase");
-    expect(message).toContain("Metabase exited 3 during setup\nMetabase's log ends:\nStarted");
+    expect(message).toContain(`Metabase exited 3 during setup${LOG_ENDS}Started`);
+    expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
+
+  it("fails the import stage when remote sync reads back on another branch", async () => {
+    const { error, lines } = await attempt({
+      home: await fakeMetabaseHome("reads-back-another-branch", {
+        ...HEALTHY,
+        "GET /api/session/properties": {
+          status: 200,
+          body: {
+            ...NOT_SET_UP,
+            "token-features": { remote_sync: true },
+            "git-sync-enabled": true,
+            "git-sync-type": "read-only",
+            "git-sync-branch": "other",
+          },
+        },
+        "POST /api/setup": { status: 200, body: { id: "session-id" } },
+        "GET /api/permissions/group": {
+          status: 200,
+          body: [{ id: 2, name: "Administrators", magic_group_type: "admin", member_count: 1 }],
+        },
+        "POST /api/api-key": {
+          status: 200,
+          body: {
+            id: 1,
+            name: "mb-env",
+            masked_key: "mb_****",
+            group: { id: 2, name: "Administrators" },
+            created_at: "2026-12-10T00:00:00Z",
+            updated_at: "2026-12-10T00:00:00Z",
+            unmasked_key: "mb_fake",
+          },
+        },
+        "GET /api/user/current": { status: 200, body: { is_superuser: true, worktree: null } },
+      }),
+      cwd: await contentRepo(),
+      contentRef: "HEAD",
+      env: { MB_PREMIUM_EMBEDDING_TOKEN: TOKEN },
+    });
+
+    const { stage, message } = stageAndMessage(error);
+    expect({ stage, reason: message.split(LOG_ENDS)[0] }).toEqual({
+      stage: "import",
+      reason:
+        'remote sync reads back as {"configured":true,"sync_type":"read-only","branch":"other"}, not read-only on branch mb-env',
+    });
     expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 });

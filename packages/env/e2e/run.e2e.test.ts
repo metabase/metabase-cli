@@ -11,8 +11,10 @@ import { execa } from "execa";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { ProfilesFile } from "../../cli/src/core/auth/profile-record";
 import { SyncStatus } from "../../cli/src/commands/git-sync/status";
 import { TransformListEnvelope } from "../../cli/src/commands/transform/list";
+import { isErrno } from "../src/runtime/process";
 
 // Each run boots a Metabase from the jar these name: a 1.66 Enterprise jar and its SHA-256. A
 // staging license token also needs `MB_RUN_MODE=dev`, which is passed on with the store URL.
@@ -40,7 +42,23 @@ const FIXTURE = join(PACKAGE, "e2e", "fixture");
 const RUN_TIMEOUT_MS = 300_000;
 const GONE_WITHIN_MS = 60_000;
 const BROKEN_BRANCH = "broken";
-const SEEDED_PROFILES = `${JSON.stringify({ profiles: { prod: { url: "https://prod.example.com" } } }, null, 2)}\n`;
+// A person's saved `prod` profile, written as `mb` writes the file.
+const PROD_PROFILE = {
+  name: "prod",
+  url: "https://prod.example.com",
+  apiKey: "mb_prod_placeholder",
+  oauth: null,
+  worktree: null,
+  lastProbe: null,
+  lastFailure: null,
+};
+const SEEDED_PROFILES = `${JSON.stringify(ProfilesFile.parse({ profiles: [PROD_PROFILE] }), null, 2)}\n`;
+// Logs in as the run's own profile with the handed-over key, then prints the profiles file.
+const LOGS_IN =
+  'mb auth login --json </dev/null >/dev/null && cat "$XDG_CONFIG_HOME/metabase-cli/profiles.json"';
+// Ignores both SIGTERM and the Ctrl-C, as a stuck command may: only SIGKILL ends it.
+const IGNORES_INTERRUPTS = 'trap "" TERM INT; exec sleep 600 </dev/null >/dev/null 2>&1';
+const EXIT_LINE = /mb-env: exit \d+ after /;
 const STARTED_LINE = /Metabase is starting \(pid (\d+), run folder (.+)\)/;
 // A command that outlives mb-env lets go of the pipes it inherited, or the run would not end until
 // it does.
@@ -84,13 +102,18 @@ const status = mb(["git-sync", "status", "--json"], ["ignore", "pipe", "inherit"
 writeFileSync(reportFile, JSON.stringify({ putExit: put.status, status: status.stdout }));
 process.exit(spawnSync("mb", listArgs, { stdio: "inherit" }).status ?? 1);
 `;
-// A JVM stuck in its shutdown: it ignores SIGTERM. Asked for its settings, it names its own home.
-function stuckJava(home: string): string {
+// A fake JVM stuck in its shutdown: it ignores SIGTERM, which only SIGKILL gets past.
+const IGNORES_SIGTERM = 'trap "" TERM\nexec /bin/sleep 600';
+// The same, but it says in its log that the stop's SIGTERM came.
+const LOGS_SIGTERM =
+  'trap \'echo "got SIGTERM"\' TERM\necho "trap set"\nwhile :; do /bin/sleep 1; done';
+
+// A fake `java` running `body`; asked for its settings, it names its own home.
+function fakeJava(home: string, body: string): string {
   return [
     "#!/bin/sh",
     `if [ "$1" = "-XshowSettings:properties" ]; then echo "    java.home = ${home}" >&2; exit 0; fi`,
-    'trap "" TERM',
-    "exec /bin/sleep 600",
+    body,
     "",
   ].join("\n");
 }
@@ -229,22 +252,27 @@ async function runMbEnv(
 
 // mb-env in a process group of its own, as a terminal's foreground job is, with its stderr read as
 // it comes.
-function startMbEnv(args: string[]) {
+function startMbEnv(args: string[], extra: NodeJS.ProcessEnv = {}) {
   return execa("node", args, {
     cwd: workspace.repo,
-    env: mbEnvEnvironment({}),
+    env: mbEnvEnvironment(extra),
     extendEnv: false,
     reject: false,
     detached: true,
   });
 }
 
+// Waits until mb-env runs the command, or reports its exit first, which fails the wait at once.
 async function startedJvm(stderr: () => string, commandLine: string): Promise<StartedJvm> {
+  const running = `mb-env: running ${commandLine}`;
   const said = await pollUntil(
     async () => stderr(),
-    (text) => text.includes(`mb-env: running ${commandLine}`),
+    (text) => text.includes(running) || EXIT_LINE.test(text),
     { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
   );
+  if (!said.includes(running)) {
+    throw new Error(`mb-env ended before it ran the command:\n${said}`);
+  }
   return jvmNamedIn(said);
 }
 
@@ -273,7 +301,7 @@ function isAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ESRCH") {
+    if (isErrno(error, "ESRCH")) {
       return false;
     }
     throw error;
@@ -284,10 +312,39 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) {
+    if (!isErrno(error, "ESRCH")) {
       throw error;
     }
   }
+}
+
+interface FakeRun {
+  run: ReturnType<typeof startMbEnv>;
+  jvm: StartedJvm;
+}
+
+// mb-env, in a process group of its own, booting a fake JVM that never becomes healthy; answers once
+// the JVM is started.
+async function startFakeJvm(name: string, body: string): Promise<FakeRun> {
+  const home = join(workspace.root, name);
+  const jar = join(workspace.root, `${name}.jar`);
+  await mkdir(join(home, "bin"), { recursive: true });
+  await writeFile(join(home, "bin", "java"), fakeJava(home, body));
+  await chmod(join(home, "bin", "java"), 0o755);
+  await writeFile(jar, name);
+  const run = startMbEnv([MB_ENV, "run", "--jar", jar, "--sha256", sha256Of(name), "--", "true"], {
+    JAVA_HOME: home,
+  });
+  let stderr = "";
+  run.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString("utf8");
+  });
+  const said = await pollUntil(
+    async () => stderr,
+    (text) => STARTED_LINE.test(text),
+    { intervalMs: 200, timeoutMs: RUN_TIMEOUT_MS },
+  );
+  return { run, jvm: jvmNamedIn(said) };
 }
 
 function sha256Of(text: string): string {
@@ -330,11 +387,11 @@ describe("mb-env run with git: content", () => {
   beforeAll(async () => {
     profilesBefore = await readFile(profilesFile(workspace.configHome));
     result = await runMbEnv(
-      mbEnvArgs(["--content", "git:HEAD"], ["mb", "transform", "list", "--json"]),
+      mbEnvArgs(["--content", "git:HEAD"], ["mb", "-p", "prod", "transform", "list", "--json"]),
     );
   }, RUN_TIMEOUT_MS);
 
-  it("exits 0 with mb listing the fixture's transforms", () => {
+  it("exits 0 with `mb -p prod` listing the fixture's transforms from the throwaway", () => {
     expect(result.exitCode).toBe(0);
     expect(parseJson(result.stdout, TransformListEnvelope)).toEqual(ORDER_TOTALS);
   });
@@ -342,6 +399,19 @@ describe("mb-env run with git: content", () => {
   it("leaves profiles.json byte-identical, mb auth logout included", async () => {
     expect(result.stderr).toContain("mb-env: stopped Metabase and deleted ");
     expect(result.stderr).not.toContain("mb auth logout");
+    expect(await readFile(profilesFile(workspace.configHome))).toEqual(profilesBefore);
+  });
+});
+
+describe("mb-env run whose command logs in", () => {
+  it("logs the run's profile out at the end, leaving prod's file byte-identical", async () => {
+    const profilesBefore = await readFile(profilesFile(workspace.configHome));
+
+    const loggedIn = await runMbEnv(mbEnvArgs([], ["sh", "-c", LOGS_IN]));
+
+    expect(loggedIn.exitCode).toBe(0);
+    const during = parseJson(loggedIn.stdout, ProfilesFile).profiles.map((profile) => profile.name);
+    expect(during).toEqual(["prod", expect.stringMatching(/^env-[0-9a-f]{8}$/)]);
     expect(await readFile(profilesFile(workspace.configHome))).toEqual(profilesBefore);
   });
 });
@@ -483,6 +553,29 @@ describe("mb-env interrupted", () => {
     expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 
+  it("exits 130 on a Ctrl-C the command ignores, ending it with SIGKILL after the grace period", async () => {
+    const run = startMbEnv(mbEnvArgs([], ["sh", "-c", IGNORES_INTERRUPTS]));
+    let stderr = "";
+    run.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    const group = run.pid;
+    if (group === undefined) {
+      throw new Error("mb-env did not start");
+    }
+    try {
+      const jvm = await startedJvm(() => stderr, `sh -c ${IGNORES_INTERRUPTS}`);
+
+      signalGroup(group, "SIGINT");
+      const { exitCode } = await run;
+
+      expect(exitCode).toBe(130);
+      expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
+    } finally {
+      signalGroup(group, "SIGKILL");
+    }
+  });
+
   it("exits 5 when Metabase dies while the command runs", async () => {
     const run = startMbEnv(mbEnvArgs([], ["sh", "-c", LINGERING_COMMAND]));
     let stderr = "";
@@ -509,34 +602,29 @@ describe("mb-env interrupted", () => {
     }
   });
 
+  it("still kills a JVM stuck on SIGTERM when mb-env is killed during its stop", async () => {
+    const { run, jvm } = await startFakeJvm("stuck-in-stop", LOGS_SIGTERM);
+
+    // The interrupt starts the stop, whose SIGTERM to the JVM's group the JVM survives; a second,
+    // harder kill ends mb-env during the stop's grace period. The lifeline must outlive both.
+    const log = join(jvm.runFolder, "metabase.log");
+    const logSays = async (line: string): Promise<string> =>
+      pollUntil(
+        async () => readFile(log, "utf8"),
+        (text) => text.includes(line),
+        { intervalMs: 100, timeoutMs: GONE_WITHIN_MS },
+      );
+    await logSays("trap set");
+    run.kill("SIGINT");
+    await logSays("got SIGTERM");
+    run.kill("SIGKILL");
+    await run;
+
+    expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
+
   it("kills a JVM stuck on SIGTERM and deletes its folder after kill -9 of mb-env", async () => {
-    const home = join(workspace.root, "stuck-java");
-    const jar = join(workspace.root, "stuck.jar");
-    await mkdir(join(home, "bin"), { recursive: true });
-    await writeFile(join(home, "bin", "java"), stuckJava(home));
-    await chmod(join(home, "bin", "java"), 0o755);
-    await writeFile(jar, "not a jar");
-    const run = execa(
-      "node",
-      [MB_ENV, "run", "--jar", jar, "--sha256", sha256Of("not a jar"), "--", "true"],
-      {
-        cwd: workspace.repo,
-        env: mbEnvEnvironment({ JAVA_HOME: home }),
-        extendEnv: false,
-        reject: false,
-        detached: true,
-      },
-    );
-    let stderr = "";
-    run.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString("utf8");
-    });
-    const said = await pollUntil(
-      async () => stderr,
-      (text) => STARTED_LINE.test(text),
-      { intervalMs: 200, timeoutMs: RUN_TIMEOUT_MS },
-    );
-    const jvm = jvmNamedIn(said);
+    const { run, jvm } = await startFakeJvm("stuck-java", IGNORES_SIGTERM);
 
     run.kill("SIGKILL");
     await run;
