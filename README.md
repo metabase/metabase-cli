@@ -52,6 +52,8 @@ mb card --help
 mb skills list
 ```
 
+[Get common tasks done](packages/cli/guides/common-tasks.md) walks through exporting a question's results, uploading a CSV, creating a dashboard, testing a transform, checking a branch before merging, and setting up an AI agent.
+
 The command sections below aren't kept up to date. For a command's arguments, flags and examples,
 run `mb <command> --help`.
 
