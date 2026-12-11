@@ -1,28 +1,82 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_BOOT_TIMEOUT_MS, MS_PER_SECOND, parseInvocation, USAGE } from "./args";
+import {
+  DEFAULT_BOOT_TIMEOUT_MS,
+  doctorOptions,
+  type Invocation,
+  MS_PER_SECOND,
+  parseInvocation,
+  releaseToFetch,
+  type RunOptions,
+  runOptions,
+  type UpOptions,
+  upOptions,
+} from "./args";
+import { helpText } from "./help";
 import { StageError } from "./stage";
 
 const SHA256 = "C9EA1D2A8E00A95FCF44EEFE8A734B4B4BDACEB83EC2721EDDFB2ED235423684";
 const JAR_FLAGS = ["--jar", "metabase.jar", "--sha256", SHA256];
+const JAR = { kind: "file", path: "metabase.jar", sha256: SHA256.toLowerCase() } as const;
+
+type HelpInvoked = Extract<Invocation, { kind: "help" }>;
+
+type VersionInvoked = Extract<Invocation, { kind: "version" }>;
+
+interface RunInvoked {
+  kind: "run";
+  options: RunOptions;
+}
+
+interface UpInvoked {
+  kind: "up";
+  options: UpOptions;
+}
+
+interface OtherInvoked {
+  kind: "fetch" | "doctor";
+}
+
+type Invoked = HelpInvoked | VersionInvoked | RunInvoked | UpInvoked | OtherInvoked;
+
+// What the arguments ask for, read and then checked as mb-env does with no config file under them.
+function invoke(argv: string[]): Invoked {
+  const invocation = parseInvocation(argv);
+  switch (invocation.kind) {
+    case "help":
+    case "version": {
+      return invocation;
+    }
+    case "run": {
+      return { kind: "run", options: runOptions(invocation.settings, invocation) };
+    }
+    case "up": {
+      return { kind: "up", options: upOptions(invocation.settings, invocation) };
+    }
+    case "fetch":
+    case "doctor": {
+      return { kind: invocation.kind };
+    }
+  }
+}
 
 function usageFailure(argv: string[]): StageError {
   try {
-    parseInvocation(argv);
+    invoke(argv);
   } catch (error) {
     if (error instanceof StageError) {
       return error;
     }
     throw error;
   }
-  throw new Error(`parseInvocation accepted ${argv.join(" ")}`);
+  throw new Error(`mb-env accepted ${argv.join(" ")}`);
 }
 
 describe("parseInvocation", () => {
   it("parses a run with content, a boot timeout and the command after --", () => {
     expect(
-      parseInvocation([
+      invoke([
         "run",
         ...JAR_FLAGS,
         "--content",
@@ -38,8 +92,7 @@ describe("parseInvocation", () => {
     ).toEqual({
       kind: "run",
       options: {
-        jar: "metabase.jar",
-        sha256: SHA256.toLowerCase(),
+        jar: JAR,
         content: { kind: "git", ref: "origin/main" },
         databases: [],
         bootTimeoutMs: 90_000,
@@ -50,11 +103,10 @@ describe("parseInvocation", () => {
   });
 
   it("starts empty with the default boot timeout when neither is given", () => {
-    expect(parseInvocation(["run", ...JAR_FLAGS, "--", "true"])).toEqual({
+    expect(invoke(["run", ...JAR_FLAGS, "--", "true"])).toEqual({
       kind: "run",
       options: {
-        jar: "metabase.jar",
-        sha256: SHA256.toLowerCase(),
+        jar: JAR,
         content: null,
         databases: [],
         bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
@@ -66,7 +118,7 @@ describe("parseInvocation", () => {
 
   it("parses file: content and each --db with its secret reference", () => {
     expect(
-      parseInvocation([
+      invoke([
         "run",
         ...JAR_FLAGS,
         "--content",
@@ -83,8 +135,7 @@ describe("parseInvocation", () => {
     ).toEqual({
       kind: "run",
       options: {
-        jar: "metabase.jar",
-        sha256: SHA256.toLowerCase(),
+        jar: JAR,
         content: { kind: "file", path: "." },
         databases: [
           { name: "Warehouse", ref: { kind: "env", variable: "WAREHOUSE_URL" } },
@@ -113,13 +164,13 @@ describe("parseInvocation", () => {
 
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(
-      "--db 1 of 1: not a secret reference (env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>); --db never takes the secret itself",
+      "--db: not a secret reference (env:<VAR>, op://<vault>/<item>/<field> or keychain:<service>/<account>); --db never takes the secret itself",
     );
     expect(error.message).not.toContain("canary-password");
   });
 
   it("keeps a name with spaces inside it as typed", () => {
-    const invocation = parseInvocation([
+    const invocation = invoke([
       "run",
       ...JAR_FLAGS,
       "--db",
@@ -134,13 +185,10 @@ describe("parseInvocation", () => {
   });
 
   it("leaves a --help after -- to the command", () => {
-    expect(
-      parseInvocation(["run", ...JAR_FLAGS, "--boot-timeout", "1h", "--", "mb", "--help"]),
-    ).toEqual({
+    expect(invoke(["run", ...JAR_FLAGS, "--boot-timeout", "1h", "--", "mb", "--help"])).toEqual({
       kind: "run",
       options: {
-        jar: "metabase.jar",
-        sha256: SHA256.toLowerCase(),
+        jar: JAR,
         content: null,
         databases: [],
         bootTimeoutMs: 3_600_000,
@@ -150,13 +198,44 @@ describe("parseInvocation", () => {
     });
   });
 
-  it("answers help for no arguments and for --help or -h before --", () => {
+  it("answers mb-env's help for no arguments, --help, -h and help", () => {
+    expect([invoke([]), invoke(["--help"]), invoke(["-h"]), invoke(["help"])]).toEqual([
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+    ]);
+  });
+
+  it("answers a command's help for --help or -h after it, before --, and for help <command>", () => {
     expect([
-      parseInvocation([]),
-      parseInvocation(["--help"]),
-      parseInvocation(["run", "-h"]),
-      parseInvocation(["run", ...JAR_FLAGS, "--help", "--", "true"]),
-    ]).toEqual([{ kind: "help" }, { kind: "help" }, { kind: "help" }, { kind: "help" }]);
+      invoke(["run", "-h"]),
+      invoke(["run", ...JAR_FLAGS, "--help", "--", "true"]),
+      invoke(["fetch", "--help"]),
+      invoke(["help", "doctor"]),
+      invoke(["help", "up"]),
+    ]).toEqual([
+      { kind: "help", topic: "run" },
+      { kind: "help", topic: "run" },
+      { kind: "help", topic: "fetch" },
+      { kind: "help", topic: "doctor" },
+      { kind: "help", topic: "up" },
+    ]);
+  });
+
+  it("answers mb-env's help, which lists help, for help --help, help -h and help help", () => {
+    expect([invoke(["help", "--help"]), invoke(["help", "-h"]), invoke(["help", "help"])]).toEqual([
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+      { kind: "help", topic: null },
+    ]);
+  });
+
+  it("answers the version for --version and -V", () => {
+    expect([invoke(["--version"]), invoke(["-V"])]).toEqual([
+      { kind: "version" },
+      { kind: "version" },
+    ]);
   });
 
   it.each([
@@ -164,11 +243,11 @@ describe("parseInvocation", () => {
     [["--"], 'missing "run" before "--"'],
     [
       ["down", ...JAR_FLAGS, "--", "true"],
-      "the first argument is not a command; mb-env has two: run and up",
+      "the first argument is not a command; mb-env has four: run, up, fetch, doctor",
     ],
     [
       ["postgres://u:canary@h/db", "--", "true"],
-      "the first argument is not a command; mb-env has two: run and up",
+      "the first argument is not a command; mb-env has four: run, up, fetch, doctor",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh", "postgres://u:canary@h/db", "--", "true"],
@@ -219,28 +298,32 @@ describe("parseInvocation", () => {
     ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "300", "--", "true"],
-      "--boot-timeout takes a time such as 90s, 5m or 1h",
+      "--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)",
     ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "0s", "--", "true"],
-      "--boot-timeout takes a time such as 90s, 5m or 1h",
+      "--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)",
     ],
-    [["run", ...JAR_FLAGS, "--boot-timeout", "25h", "--", "true"], "--boot-timeout is at most 24h"],
+    [
+      ["run", ...JAR_FLAGS, "--boot-timeout", "25h", "--", "true"],
+      "--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)",
+    ],
     [
       ["run", ...JAR_FLAGS, "--boot-timeout", "36000m", "--", "true"],
-      "--boot-timeout is at most 24h",
+      "--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)",
     ],
+    [["help", "bogus"], "help takes one command: run, up, fetch, doctor"],
     [
       ["run", ...JAR_FLAGS, "--db", "env:WAREHOUSE_URL", "--", "true"],
-      "--db 1 of 1 is not <name>=<reference>",
+      "--db is not <name>=<reference>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "=env:WAREHOUSE_URL", "--", "true"],
-      "--db 1 of 1 is not <name>=<reference>",
+      "--db is not <name>=<reference>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", " wh=env:WAREHOUSE_URL", "--", "true"],
-      "--db 1 of 1 is not <name>=<reference>",
+      "--db is not <name>=<reference>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:A", "--db", "postgres://u@h/db?a=env:B", "--", "true"],
@@ -248,19 +331,19 @@ describe("parseInvocation", () => {
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:", "--", "true"],
-      "--db 1 of 1: env: takes the name of an environment variable, as env:WAREHOUSE_URL",
+      "--db: env: takes the name of an environment variable, as env:WAREHOUSE_URL",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:MB_API_KEY", "--", "true"],
-      "--db 1 of 1: env: may not name one of mb's own MB_ variables",
+      "--db: env: may not name one of mb's own MB_ variables",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=op://Engineering/item", "--", "true"],
-      "--db 1 of 1: op:// takes op://<vault>/<item>/<field>",
+      "--db: op:// takes op://<vault>/<item>/<field>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=keychain:service", "--", "true"],
-      "--db 1 of 1: keychain: takes keychain:<service>/<account>",
+      "--db: keychain: takes keychain:<service>/<account>",
     ],
     [
       ["run", ...JAR_FLAGS, "--db", "wh=env:A", "--db", "wh=env:B", "--", "true"],
@@ -275,14 +358,15 @@ describe("parseInvocation", () => {
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(message);
     expect(error.message).not.toContain("canary");
-    expect(error.message.endsWith(`\n\n${USAGE}`)).toBe(true);
+    // One line: a refusal never carries the help, which `mb-env <command> --help` shows.
+    expect(error.message).not.toContain("\n");
   });
 });
 
 describe("parseInvocation for up", () => {
   it("parses up with the options run takes and the profile to save", () => {
     expect(
-      parseInvocation([
+      invoke([
         "up",
         ...JAR_FLAGS,
         "--content",
@@ -297,8 +381,7 @@ describe("parseInvocation for up", () => {
     ).toEqual({
       kind: "up",
       options: {
-        jar: "metabase.jar",
-        sha256: SHA256.toLowerCase(),
+        jar: JAR,
         content: { kind: "file", path: "." },
         databases: [{ name: "Warehouse", ref: { kind: "env", variable: "WAREHOUSE_URL" } }],
         bootTimeoutMs: 120_000,
@@ -308,7 +391,7 @@ describe("parseInvocation for up", () => {
   });
 
   it("answers help for up --help", () => {
-    expect(parseInvocation(["up", "--help"])).toEqual({ kind: "help" });
+    expect(invoke(["up", "--help"])).toEqual({ kind: "help", topic: "up" });
   });
 });
 
@@ -326,7 +409,7 @@ const profileName = fc
 
 function savedProfile(argv: string[]): string | null {
   try {
-    const invocation = parseInvocation(argv);
+    const invocation = invoke(argv);
     return invocation.kind === "up" ? invocation.options.profile : null;
   } catch (error) {
     if (error instanceof StageError && error.stage === "usage") {
@@ -437,7 +520,7 @@ const BARE_MISTYPES: readonly Mistype[] = [
 // The usage refusal of `--db args...`, or null for arguments that parse.
 function dbRefusal(args: readonly string[]): string | null {
   try {
-    parseInvocation(["run", ...JAR_FLAGS, "--db", ...args, "--", "true"]);
+    invoke(["run", ...JAR_FLAGS, "--db", ...args, "--", "true"]);
     return null;
   } catch (error) {
     if (error instanceof StageError && error.stage === "usage") {
@@ -452,8 +535,9 @@ function quotes(refusal: string, password: string): boolean {
 }
 
 describe("parseInvocation refusing a --db that holds a password", () => {
-  it("words no refusal with the mark that brackets each password", () => {
-    expect(USAGE.includes(MARK)).toBe(false);
+  it("words no help with the mark that brackets each password", () => {
+    const topics = [null, "run", "up", "fetch", "doctor"] as const;
+    expect(topics.some((topic) => helpText(topic).includes(MARK))).toBe(false);
   });
 
   it("refuses every shape that holds a connection URL, quoting no part of the password", () => {
@@ -479,12 +563,11 @@ describe("parseInvocation, for any input", () => {
   it("hands every argument after the first -- to the command, as it was given", () => {
     fc.assert(
       fc.property(fc.string({ minLength: 1 }), fc.array(fc.string()), (command, commandArgs) => {
-        const invocation = parseInvocation(["run", ...JAR_FLAGS, "--", command, ...commandArgs]);
+        const invocation = invoke(["run", ...JAR_FLAGS, "--", command, ...commandArgs]);
         expect(invocation).toEqual({
           kind: "run",
           options: {
-            jar: "metabase.jar",
-            sha256: SHA256.toLowerCase(),
+            jar: JAR,
             content: null,
             databases: [],
             bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
@@ -505,7 +588,7 @@ describe("parseInvocation, for any input", () => {
     for (const { unit, ms, most } of units) {
       fc.assert(
         fc.property(fc.integer({ min: 1, max: most }), (amount) => {
-          const invocation = parseInvocation([
+          const invocation = invoke([
             "run",
             ...JAR_FLAGS,
             "--boot-timeout",
@@ -516,8 +599,7 @@ describe("parseInvocation, for any input", () => {
           expect(invocation).toEqual({
             kind: "run",
             options: {
-              jar: "metabase.jar",
-              sha256: SHA256.toLowerCase(),
+              jar: JAR,
               content: null,
               databases: [],
               bootTimeoutMs: amount * ms,
@@ -532,9 +614,174 @@ describe("parseInvocation, for any input", () => {
           const time = `${String(amount)}${unit}`;
           expect(
             usageFailure(["run", ...JAR_FLAGS, "--boot-timeout", time, "--", "true"]).message,
-          ).toContain("--boot-timeout is at most 24h");
+          ).toBe("--boot-timeout must be between 1s and 24h (for example 90s, 5m or 1h)");
         }),
       );
     }
+  });
+});
+
+describe("parseInvocation for fetch and doctor, --config and --json", () => {
+  it("keeps a run's settings, its config file and --json apart from its command", () => {
+    expect(
+      parseInvocation([
+        "run",
+        "--metabase",
+        "1.65.9",
+        "--config",
+        "mb-env.config.yml",
+        "--json",
+        "--",
+        "mb",
+        "transform",
+        "list",
+      ]),
+    ).toEqual({
+      kind: "run",
+      settings: { metabase: "1.65.9" },
+      config: "mb-env.config.yml",
+      json: true,
+      command: "mb",
+      commandArgs: ["transform", "list"],
+    });
+  });
+
+  it("parses fetch and doctor, which run no command", () => {
+    expect([
+      parseInvocation(["fetch", "--metabase", "1.65.9"]),
+      parseInvocation(["doctor", "--config", "mb-env.config.yml", "--json"]),
+    ]).toEqual([
+      { kind: "fetch", settings: { metabase: "1.65.9" }, config: null, json: false },
+      { kind: "doctor", settings: {}, config: "mb-env.config.yml", json: true },
+    ]);
+  });
+
+  it("names a pinned release's jar with --metabase, for run and up alike", () => {
+    expect([
+      invoke(["run", "--metabase", "1.64.11", "--", "true"]),
+      invoke(["up", "--metabase", "1.64.11", "--save-profile", "wt-a"]),
+    ]).toEqual([
+      {
+        kind: "run",
+        options: {
+          jar: { kind: "release", release: "1.64.11" },
+          content: null,
+          databases: [],
+          bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
+          command: "true",
+          commandArgs: [],
+        },
+      },
+      {
+        kind: "up",
+        options: {
+          jar: { kind: "release", release: "1.64.11" },
+          content: null,
+          databases: [],
+          bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
+          profile: "wt-a",
+        },
+      },
+    ]);
+  });
+
+  it.each([
+    [["fetch", "--metabase", "1.65.9", "--", "true"], "fetch runs no command, so it takes no --"],
+    [["fetch", ...JAR_FLAGS], "fetch takes no --jar"],
+    [["doctor", "--content", "git:HEAD"], "doctor takes no --content"],
+    [
+      ["doctor", "--save-profile", "wt-a"],
+      "--save-profile is for up only; doctor saves no profile",
+    ],
+    [
+      ["run", "--", "true"],
+      "--metabase <release>, or --jar <path> with --sha256 <hex>, is required",
+    ],
+    [
+      ["run", "--metabase", "1.65.9", ...JAR_FLAGS, "--", "true"],
+      "--metabase names a pinned jar, so it takes no --jar or --sha256",
+    ],
+    [
+      ["run", "--metabase", "1.65", "--", "true"],
+      "--metabase takes a full release, not a major.minor one, which names no one jar: one of 1.64.11, 1.65.9, 1.66.0.7-beta",
+    ],
+  ])("refuses %j as usage: %s", (argv, message) => {
+    const error = usageFailure(argv);
+    expect(error.stage).toBe("usage");
+    expect(error.message).toContain(message);
+  });
+});
+
+describe("runOptions with a config's db", () => {
+  it("refuses a literal connection URL as --db does, without quoting it", () => {
+    const password = "hunter2-config-canary";
+    const invocation = parseInvocation(["run", ...JAR_FLAGS, "--", "true"]);
+    if (invocation.kind !== "run") {
+      throw new Error("no run");
+    }
+    let thrown: unknown = null;
+    try {
+      runOptions(
+        { ...invocation.settings, db: [`postgres://admin:${password}@db.internal/prod`] },
+        invocation,
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(
+      thrown instanceof StageError && [thrown.stage, thrown.message.includes(password)],
+    ).toEqual(["usage", false]);
+  });
+});
+
+describe("releaseToFetch", () => {
+  it("answers the pinned release --metabase names", () => {
+    expect(releaseToFetch({ metabase: "1.66.0.7-beta" })).toBe("1.66.0.7-beta");
+  });
+
+  it.each([
+    [{}, "fetch needs --metabase <release>, or a --config that sets metabase"],
+    [
+      { metabase: "1.65.8" },
+      "mb-env pins no jar for that --metabase release; it pins 1.64.11, 1.65.9, 1.66.0.7-beta",
+    ],
+  ])("refuses %j as usage: %s", (settings, message) => {
+    let thrown: unknown = null;
+    try {
+      releaseToFetch(settings);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown instanceof StageError && [thrown.stage, thrown.message]).toEqual([
+      "usage",
+      expect.stringContaining(message),
+    ]);
+  });
+});
+
+describe("doctorOptions", () => {
+  it("checks no jar when none is named, and op only for an op:// reference", () => {
+    expect([
+      doctorOptions({}),
+      doctorOptions({ db: ["warehouse=env:WAREHOUSE_URL"] }),
+      doctorOptions({ metabase: "1.65.9", db: ["warehouse=op://Engineering/warehouse/url"] }),
+    ]).toEqual([
+      { jar: null, usesOp: false },
+      { jar: null, usesOp: false },
+      { jar: { kind: "release", release: "1.65.9" }, usesOp: true },
+    ]);
+  });
+
+  it("refuses a literal connection URL, as a config's db may hold, without quoting it", () => {
+    const password = "hunter2-doctor-canary";
+    let thrown: unknown = null;
+    try {
+      doctorOptions({ db: [`warehouse=postgres://admin:${password}@db.internal/prod`] });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(
+      thrown instanceof StageError && [thrown.stage, thrown.message.includes(password)],
+    ).toEqual(["usage", false]);
   });
 });

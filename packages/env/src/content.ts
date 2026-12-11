@@ -16,6 +16,8 @@ const NO_HOOKS = "/dev/null";
 const SNAPSHOT_INDEX = "snapshot.index";
 const SNAPSHOT_PATHS = "snapshot.paths";
 const SNAPSHOT_MESSAGE = "mb-env snapshot";
+const EMPTY_COMMIT_MESSAGE = "mb-env boots Metabase on this empty commit";
+const EMPTY_FILE = "/dev/null";
 // How git, under the C locale, refuses a directory outside any repository.
 const NOT_A_REPOSITORY = "not a git repository";
 const INSIDE_WORK_TREE = "true";
@@ -167,6 +169,67 @@ export async function fillContentRepo(
     );
     return content.commit;
   });
+}
+
+// Moves the branch to an empty commit for the boot, the content's commit staying in the repository:
+// 1.64 and 1.65 import the tracked branch as they boot, and an import that creates a user, as
+// content naming its author does, ends the setup token.
+export async function bootOnEmptyCommit(
+  repo: string,
+  runDir: string,
+  env: Environment,
+  signal: AbortSignal,
+): Promise<void> {
+  const own = { ...runRepoGitEnv(env), ...SNAPSHOT_IDENTITY, GIT_DIR: repo };
+  const limits = { signal };
+  await inRunRepo("check", "could not make the empty commit Metabase boots on", async () => {
+    const emptyTree = await capture(
+      GIT,
+      ["hash-object", "-w", "-t", "tree", EMPTY_FILE],
+      runDir,
+      own,
+      limits,
+    );
+    // `--no-gpg-sign`: a `commit.gpgSign` the person set would ask for a key.
+    const empty = await capture(
+      GIT,
+      ["commit-tree", "--no-gpg-sign", emptyTree, "-m", EMPTY_COMMIT_MESSAGE],
+      runDir,
+      own,
+      limits,
+    );
+    await capture(GIT, ["update-ref", `refs/heads/${CONTENT_BRANCH}`, empty], runDir, own, limits);
+  });
+}
+
+// Moves the branch back to the content's commit, once Metabase is set up.
+export async function publishCommit(
+  repo: string,
+  commit: string,
+  runDir: string,
+  env: Environment,
+  signal: AbortSignal,
+): Promise<void> {
+  const own = { ...runRepoGitEnv(env), GIT_DIR: repo };
+  const limits = { signal };
+  await inRunRepo("import", `could not move the branch to ${commit}`, () =>
+    capture(GIT, ["update-ref", `refs/heads/${CONTENT_BRANCH}`, commit], runDir, own, limits),
+  );
+}
+
+async function inRunRepo(
+  stage: "check" | "import",
+  what: string,
+  work: () => Promise<unknown>,
+): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    if (error instanceof ProcessFailure) {
+      throw new StageError(stage, `${what}: ${error.message}`);
+    }
+    throw error;
+  }
 }
 
 async function copying<T>(content: Content, work: () => Promise<T>): Promise<T> {

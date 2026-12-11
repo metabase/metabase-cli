@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { errorMessage } from "@metabase/client";
 
 import type { RunOptions } from "./args";
+import { commandEnd } from "./events";
 import { childEnv, type Environment, runProfile } from "./handoff";
 import {
   checkInstance,
@@ -38,7 +39,7 @@ export async function run(context: RunContext): Promise<number> {
     });
     // A login inside `<command>` wrote this profile, if any.
     instance.logOutAtStop(runProfile(runId));
-    instance.say(`running ${[options.command, ...options.commandArgs].join(" ")}`);
+    instance.emit({ type: "env.command.start", argv: [options.command, ...options.commandArgs] });
     return runCommand(context, instance, handoff);
   });
   // A Ctrl-C reaches `<command>` too, which may exit before mb-env's own handler runs; the stop
@@ -63,7 +64,7 @@ async function findCommand(command: string, cwd: string, path: string | undefine
 // over however it then ended, since a Ctrl-C reaches it and `mb-env` alike.
 async function runCommand(
   { options, signal }: RunContext,
-  { jvm, say }: Instance,
+  { jvm, emit }: Instance,
   env: Environment,
 ): Promise<number> {
   signal.throwIfAborted();
@@ -77,7 +78,11 @@ async function runCommand(
   } catch (error) {
     signal.throwIfAborted();
     // A command that cannot start (ENOENT, EACCES) failed as surely as one that exits 1.
-    say(`could not start ${options.command}: ${errorMessage(error)}`);
+    emit({
+      type: "env.error",
+      stage: null,
+      message: `could not start ${options.command}: ${errorMessage(error)}`,
+    });
     return EXIT_CODES.command;
   } finally {
     signal.removeEventListener("abort", stopCommand);
@@ -91,6 +96,6 @@ async function runCommand(
       `Metabase ${describeExit(jvmExit)} while ${options.command} ran`,
     );
   }
-  say(`${options.command} ${describeExit(exit)}`);
+  emit(commandEnd(options.command, exit));
   return commandExitCode(exit);
 }

@@ -1,29 +1,25 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createReadStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { pipeline } from "node:stream/promises";
+import { join } from "node:path";
 
-import {
-  errorMessage,
-  isFileNotFoundError,
-  type MetabaseClient,
-  parseJson,
-} from "@metabase/client";
+import { errorMessage, type MetabaseClient, parseJson } from "@metabase/client";
 import { z } from "zod";
 
 import type { MetabaseOptions } from "./args";
 import { type Connection, connectionOf } from "./connection";
 import {
   type Content,
+  bootOnEmptyCommit,
   createContentRepo,
   describeContent,
   fillContentRepo,
+  publishCommit,
   refreshContent,
   resolveContent,
 } from "./content";
+import { type Emit, redactingEmit } from "./events";
 import {
   type Environment,
   forSecretManager,
@@ -34,18 +30,21 @@ import {
   TOKEN_VARIABLE,
   withoutSecrets,
 } from "./handoff";
+import { checkJar } from "./jar";
+import { findJava } from "./java";
 import { jvmEnvironment, jvmProperties } from "./jvm-config";
 import {
   connectDatabase,
   importCommit,
   proveOwnership,
   setUp,
+  waitForIdleRemoteSync,
   SYNC_SCHEDULE,
   waitHealthy,
 } from "./metabase";
 import { type Redactor, redactError, redactorFor } from "./redact";
-import { javaBinary, type Jvm, startJvm } from "./runtime/jvm";
-import { capture, findOnPath, isErrno, isExecutable } from "./runtime/process";
+import { type Jvm, startJvm } from "./runtime/jvm";
+import { capture, findOnPath } from "./runtime/process";
 import { describeSecretRef, resolveSecret } from "./secret-ref";
 import { type ChildExit, describeExit, StageError } from "./stage";
 
@@ -55,7 +54,6 @@ const ENCRYPTION_KEY_BYTES = 32;
 const LOG_TAIL_LINES = 30;
 // Metabase logs each request at DEBUG, which would push the reason out of the tail.
 const DEBUG_MARK = " DEBUG ";
-export const SHORT_COMMIT = 12;
 const PROD_RUN_MODE = "prod";
 // The fields of `mb auth status --json` mb-env reads: whether the profile exists, and the
 // Metabase it points at.
@@ -73,8 +71,10 @@ export interface InstanceContext {
   cwd: string;
   env: Environment;
   platform: NodeJS.Platform;
+  // Where `fetch` puts a `--metabase` release's jar.
+  cache: string;
   signal: AbortSignal;
-  say(line: string): void;
+  emit: Emit;
 }
 
 // What the checks before boot settled.
@@ -101,17 +101,23 @@ interface Prepared {
   commit: string;
 }
 
+// Content as `--content` names it, and the commit of it Metabase imported.
+export interface Loaded {
+  content: string;
+  commit: string;
+}
+
 // A booted, set-up Metabase holding the content, while `withInstance` lends it.
 export interface Instance {
   url: string;
   // An admin API key.
   apiKey: string;
   jvm: Jvm;
-  // Says a line with every secret of the run masked.
-  say(line: string): void;
+  // Emits with every secret of the run masked.
+  emit: Emit;
   // Loads the content again as its source names it now, and answers what it loaded. Null for a
   // Metabase that started empty.
-  reloadContent: ((signal: AbortSignal) => Promise<string>) | null;
+  reloadContent: ((signal: AbortSignal) => Promise<Loaded>) | null;
   // Has `mb auth logout` remove the profile once Metabase is stopped, if it still points at this
   // Metabase: something may have written it during the instance's life.
   logOutAtStop(profile: string): void;
@@ -124,6 +130,7 @@ export async function checkInstance({
   cwd,
   env,
   platform,
+  cache,
   signal,
 }: InstanceContext): Promise<Checked> {
   const setToken = env[TOKEN_VARIABLE];
@@ -138,11 +145,7 @@ export async function checkInstance({
   const java = await findJava(cwd, callerEnv, signal);
   const content =
     options.content === null ? null : await resolveContent(cwd, options.content, env, signal);
-  const jar = resolve(cwd, options.jar);
-  const actual = await sha256Of(jar);
-  if (actual !== options.sha256) {
-    throw new StageError("check", `${jar} has SHA-256 ${actual}, not ${options.sha256}`);
-  }
+  const jar = await checkJar(options.jar, cwd, cache, signal);
   const connections: Connection[] = [];
   for (const { name, ref } of options.databases) {
     const url = await resolveSecret(ref, { cwd, env: forSecretManager(env), platform, signal });
@@ -155,7 +158,7 @@ export async function checkInstance({
 }
 
 // Boots Metabase, sets it up, connects the databases and loads the content, lends it to `use`, and
-// stops it and deletes its folder however `use` ends. Everything after the checks says and throws
+// stops it and deletes its folder however `use` ends. Everything after the checks emits and throws
 // only redacted text: a database's secrets can come back in Metabase's errors and its log.
 export async function withInstance<T>(
   context: InstanceContext,
@@ -168,7 +171,7 @@ export async function withInstance<T>(
     ...secretValues(context.env),
     ...checked.connections.flatMap(({ secrets }) => secrets),
   ]);
-  const redacting = { ...context, say: (line: string) => context.say(redact(line)) };
+  const redacting = { ...context, emit: redactingEmit(context.emit, redact) };
   try {
     return await boot(redacting, checked, encryptionKey, redact, use);
   } catch (error) {
@@ -206,13 +209,13 @@ async function boot<T>(
       properties,
     });
     jvm = started;
-    context.say(`Metabase is starting (pid ${String(started.pid)}, run folder ${runDir})`);
+    context.emit({ type: "env.jvm.start", pid: started.pid, run_dir: runDir });
     const url = await explained(started, redact, context.signal, async () => {
       const healthy = await waitHealthy(started, context.options.bootTimeoutMs, context.signal);
       await proveOwnership(healthy, instanceId, context.signal);
       return healthy;
     });
-    context.say(`Metabase is healthy at ${url}, and it is the one mb-env started`);
+    context.emit({ type: "env.healthy", url });
     const { admin, apiKey } = await explained(started, redact, context.signal, async () => {
       const done = await setUp(url, context.signal);
       // Each database's first sync can take minutes, so the check runs before every database's
@@ -223,11 +226,14 @@ async function boot<T>(
           ...SYNC_SCHEDULE,
           signal: context.signal,
         });
-        context.say(`connected ${connection.input.name}`);
+        context.emit({ type: "env.connected", database: connection.input.name });
       }
       if (prepared !== null) {
+        // The import 1.64 and 1.65 start as they boot must read the empty commit, not the content.
+        await waitForIdleRemoteSync(done.admin, { ...SYNC_SCHEDULE, signal: context.signal });
+        await publishCommit(prepared.repo, prepared.commit, runDir, context.env, context.signal);
         await importCommit(done.admin, prepared.commit, context.signal);
-        context.say(`imported ${loaded(prepared.content, prepared.commit)}`);
+        context.emit({ type: "env.imported", ...loaded(prepared.content, prepared.commit) });
       }
       return done;
     });
@@ -235,7 +241,7 @@ async function boot<T>(
       url,
       apiKey,
       jvm: started,
-      say: context.say,
+      emit: context.emit,
       reloadContent:
         prepared === null
           ? null
@@ -245,7 +251,7 @@ async function boot<T>(
       },
     });
   } finally {
-    await stop(jvm, runDir, context.say);
+    await stop(jvm, runDir, context.emit);
     for (const saved of profiles) {
       await logOut(saved, context);
     }
@@ -264,45 +270,10 @@ function ensureRunning(jvm: Jvm, database: string): void {
   }
 }
 
-// `$JAVA_HOME/bin/java` first, as `actions/setup-java` and version managers set it, then `java` on
-// `PATH`, run once in the caller's environment to name the binary it is: the JVM's own environment
-// carries no `PATH`, in which a version manager's shim would not resolve.
-async function findJava(cwd: string, env: Environment, signal: AbortSignal): Promise<string> {
-  const home = env["JAVA_HOME"];
-  const fromHome =
-    home !== undefined && home !== "" && (await isExecutable(join(home, "bin", "java")))
-      ? join(home, "bin", "java")
-      : null;
-  const java = fromHome ?? (await findOnPath("java", env["PATH"]));
-  if (java === null) {
-    throw new StageError("check", "no java: set JAVA_HOME or put java on PATH");
-  }
-  const binary = await javaBinary(java, cwd, env, signal);
-  if (binary === null) {
-    throw new StageError("check", `${java} does not run, or names no java.home`);
-  }
-  return binary;
-}
-
-async function sha256Of(jar: string): Promise<string> {
-  const hash = createHash("sha256");
-  try {
-    await pipeline(createReadStream(jar), hash);
-  } catch (error) {
-    const unreadable = ["EISDIR", "EACCES", "ENOTDIR"].some((code) => isErrno(error, code));
-    if (isFileNotFoundError(error) || unreadable) {
-      throw new StageError("check", `cannot read a jar at ${jar}: ${errorMessage(error)}`, {
-        cause: error,
-      });
-    }
-    throw error;
-  }
-  return hash.digest("hex");
-}
-
-// The run's own repository holding the content, or null for a Metabase that starts empty.
+// The run's own repository holding the content, its branch on an empty commit until setup is done,
+// or null for a Metabase that starts empty.
 async function prepareContent(
-  { env, say, signal }: InstanceContext,
+  { env, emit, signal }: InstanceContext,
   content: Content | null,
   runDir: string,
 ): Promise<Prepared | null> {
@@ -312,8 +283,9 @@ async function prepareContent(
   const repo = join(runDir, CONTENT_REPO);
   const commit = await createContentRepo(content, runDir, repo, env, signal);
   if (content.kind === "file") {
-    say(`snapshotted ${describeContent(content)} as ${commit.slice(0, SHORT_COMMIT)}`);
+    emit({ type: "env.snapshotted", content: describeContent(content), commit });
   }
+  await bootOnEmptyCommit(repo, runDir, env, signal);
   return { content, repo, commit };
 }
 
@@ -325,7 +297,7 @@ async function reload(
   runDir: string,
   admin: MetabaseClient,
   signal: AbortSignal,
-): Promise<string> {
+): Promise<Loaded> {
   const content = await refreshContent(prepared.content, env, signal);
   // A reload asked for as the stop began copies nothing into a repository about to be deleted.
   signal.throwIfAborted();
@@ -334,16 +306,19 @@ async function reload(
   return loaded(content, commit);
 }
 
-function loaded(content: Content, commit: string): string {
-  return `${describeContent(content)} (${commit.slice(0, SHORT_COMMIT)})`;
+function loaded(content: Content, commit: string): Loaded {
+  return { content: describeContent(content), commit };
 }
 
 // A run mode other than `prod` lets a staging token work, and opens `/api/testing` without
 // sign-in on loopback.
-function warnOnRunMode({ env, say }: InstanceContext): void {
+function warnOnRunMode({ env, emit }: InstanceContext): void {
   const runMode = env[RUN_MODE_VARIABLE];
   if (runMode !== undefined && runMode !== "" && runMode !== PROD_RUN_MODE) {
-    say(`warning: ${RUN_MODE_VARIABLE}=${runMode} opens /api/testing without sign-in on loopback`);
+    emit({
+      type: "env.warning",
+      message: `${RUN_MODE_VARIABLE}=${runMode} opens /api/testing without sign-in on loopback`,
+    });
   }
 }
 
@@ -399,18 +374,18 @@ async function logTail(jvm: Jvm, redact: Redactor): Promise<string> {
 }
 
 // The folder goes before the logouts, which run `mb` and could outlast a second interrupt.
-async function stop(jvm: Jvm | null, runDir: string, say: (line: string) => void): Promise<void> {
+async function stop(jvm: Jvm | null, runDir: string, emit: Emit): Promise<void> {
   if (jvm !== null) {
     await jvm.stop();
   }
   await rm(runDir, { recursive: true, force: true });
-  say(jvm === null ? `deleted ${runDir}` : `stopped Metabase and deleted ${runDir}`);
+  emit({ type: "env.stopped", run_dir: runDir, stopped_jvm: jvm !== null });
 }
 
 // Only a profile that still points at this Metabase is logged out: another `up`, or the person, may
 // have saved one of the same name for another server meanwhile, and a logout would revoke its key.
 // It runs after the stop, so a time limit bounds it, not the run's interrupt.
-async function logOut({ profile, url }: Saved, { cwd, env, say }: InstanceContext): Promise<void> {
+async function logOut({ profile, url }: Saved, { cwd, env, emit }: InstanceContext): Promise<void> {
   const mb = await findOnPath(MB, env["PATH"]);
   if (mb === null) {
     return;
@@ -425,9 +400,10 @@ async function logOut({ profile, url }: Saved, { cwd, env, say }: InstanceContex
       return;
     }
     if (status.url !== url) {
-      say(
-        `warning: left the mb profile ${profile} alone: it points at ${String(status.url)}, not ${url}`,
-      );
+      emit({
+        type: "env.warning",
+        message: `left the mb profile ${profile} alone: it points at ${String(status.url)}, not ${url}`,
+      });
       return;
     }
     const said = await capture(
@@ -438,9 +414,12 @@ async function logOut({ profile, url }: Saved, { cwd, env, say }: InstanceContex
       limits,
     );
     if (parseJson(said, ProfileCleared).cleared) {
-      say(`removed the mb profile ${profile}`);
+      emit({ type: "env.profile.removed", profile });
     }
   } catch (error) {
-    say(`warning: could not log out the mb profile ${profile}: ${errorMessage(error)}`);
+    emit({
+      type: "env.warning",
+      message: `could not log out the mb profile ${profile}: ${errorMessage(error)}`,
+    });
   }
 }

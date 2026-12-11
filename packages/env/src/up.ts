@@ -171,9 +171,12 @@ export async function serve(context: UpContext, instance: Instance): Promise<num
   const reloads = coalesced(() => reloadOnce(instance, stopping.signal));
   context.reloads.addEventListener(RELOAD, reloads.request);
   // Only now, so a reload asked for as soon as the line is read is never missed.
-  instance.say(
-    `ready: mb -p ${context.options.profile} reaches ${instance.url}; pid ${String(context.pid)} reloads the content on SIGUSR1 and stops on SIGINT, SIGTERM or SIGHUP`,
-  );
+  instance.emit({
+    type: "env.ready",
+    profile: context.options.profile,
+    url: instance.url,
+    pid: context.pid,
+  });
   try {
     const exit = await Promise.race([instance.jvm.exited, aborted(context.signal)]);
     if (exit === null) {
@@ -202,17 +205,17 @@ async function reloadOnce(instance: Instance, signal: AbortSignal): Promise<void
     return;
   }
   if (instance.reloadContent === null) {
-    instance.say("nothing to reload: up started without --content");
+    instance.emit({ type: "env.reload.none" });
     return;
   }
-  instance.say("reloading the content");
+  instance.emit({ type: "env.reload.start" });
   try {
-    instance.say(`reloaded ${await instance.reloadContent(signal)}`);
+    instance.emit({ type: "env.reloaded", ...(await instance.reloadContent(signal)) });
   } catch (error) {
     // Stopping: Metabase and its content are going anyway.
     if (signal.aborted) {
       return;
     }
-    instance.say(`reload failed, still serving the last content: ${errorMessage(error)}`);
+    instance.emit({ type: "env.reload.failed", message: errorMessage(error) });
   }
 }

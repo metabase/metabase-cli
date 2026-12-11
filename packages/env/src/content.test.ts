@@ -8,7 +8,14 @@ import { promisify } from "node:util";
 import { isFileNotFoundError } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createContentRepo, fillContentRepo, refreshContent, resolveContent } from "./content";
+import {
+  bootOnEmptyCommit,
+  createContentRepo,
+  fillContentRepo,
+  publishCommit,
+  refreshContent,
+  resolveContent,
+} from "./content";
 import { CONTENT_BRANCH } from "./jvm-config";
 import { StageError } from "./stage";
 
@@ -407,5 +414,36 @@ describe("fillContentRepo, as a reload runs it", () => {
       files: ["a.yaml"],
       edited: "name: amended",
     });
+  });
+});
+
+describe("bootOnEmptyCommit, then publishCommit", () => {
+  it("parks the branch on an empty commit for the boot, then moves it to the content's", async () => {
+    const source = join(scratch, "parked-source");
+    await execFileAsync("git", ["init", "--quiet", "--initial-branch=main", source]);
+    await writeFile(join(source, "content.yaml"), "name: content\n");
+    await git(source, ["add", "--all"]);
+    await git(source, ["commit", "--quiet", "--message", "content"]);
+    const content = await resolveContent(
+      source,
+      { kind: "git", ref: "main" },
+      process.env,
+      NO_INTERRUPT,
+    );
+    const runDir = join(scratch, "parked-run");
+    const repo = join(runDir, "content.git");
+    await mkdir(runDir);
+    const commit = await createContentRepo(content, runDir, repo, process.env, NO_INTERRUPT);
+
+    await bootOnEmptyCommit(repo, runDir, process.env, NO_INTERRUPT);
+    const booted = await git(repo, ["rev-parse", CONTENT_BRANCH]);
+    const bootFiles = await treeFiles(repo, booted);
+    await publishCommit(repo, commit, runDir, process.env, NO_INTERRUPT);
+
+    expect({
+      bootFiles,
+      bootParents: await git(repo, ["rev-list", "--count", booted]),
+      published: await git(repo, ["rev-parse", CONTENT_BRANCH]),
+    }).toEqual({ bootFiles: [], bootParents: "1", published: commit });
   });
 });

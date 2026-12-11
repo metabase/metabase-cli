@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { commandExitCode, exitCodeFor, inStage, type Stage, StageError } from "./stage";
+import { commandExitCode, exitCodeFor, inStage, STAGES, StageError } from "./stage";
 
 describe("exitCodeFor", () => {
   it("names each failing stage by its own code", () => {
-    const stages: Stage[] = ["usage", "check", "metabase", "setup", "import"];
-
-    expect(stages.map((stage) => exitCodeFor(new StageError(stage, "failed")))).toEqual([
-      2, 3, 5, 6, 7,
+    expect(STAGES.map((stage) => exitCodeFor(new StageError(stage, "failed")))).toEqual([
+      2, 3, 4, 5, 6, 7,
     ]);
   });
 

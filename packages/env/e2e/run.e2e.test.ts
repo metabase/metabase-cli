@@ -27,7 +27,7 @@ import { ProfilesFile } from "../../cli/src/core/auth/profile-record";
 import { SyncStatus } from "../../cli/src/commands/git-sync/status";
 import { TransformListEnvelope } from "../../cli/src/commands/transform/list";
 import { isErrno } from "../src/runtime/process";
-import { SHORT_COMMIT } from "../src/instance";
+import { SHORT_COMMIT } from "../src/events";
 
 // Each run boots a Metabase from the jar these name: a 1.66 Enterprise jar and its SHA-256. A
 // staging license token also needs `MB_RUN_MODE=dev`, which is passed on with the store URL.
@@ -826,7 +826,7 @@ describe("mb-env run --db", () => {
     );
 
     expect(literal.exitCode).toBe(2);
-    expect(literal.stderr).toContain("mb-env: usage failed: --db 1 of 1: not a secret reference (");
+    expect(literal.stderr).toContain("mb-env: usage failed: --db: not a secret reference (");
     expect([hasCanary(literal.stderr), literal.stderr.includes("Metabase is starting")]).toEqual([
       false,
       false,

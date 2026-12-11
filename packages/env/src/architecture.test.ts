@@ -107,7 +107,7 @@ describe("packages/env stands alone", () => {
         .map((file) => relative(SRC, file))
         .filter((file) => file.startsWith(TESTING))
         .toSorted(),
-    ).toEqual(["testing/fake-mb.ts", "testing/fake-metabase.ts"]);
+    ).toEqual(["testing/emit-lines.ts", "testing/fake-mb.ts", "testing/fake-metabase.ts"]);
   });
 
   it("spawns processes only in runtime/", () => {

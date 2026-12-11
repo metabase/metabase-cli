@@ -11,11 +11,13 @@ import { type DatabaseFlag, DEFAULT_BOOT_TIMEOUT_MS } from "./args";
 import type { Environment } from "./handoff";
 import { run } from "./run";
 import { StageError } from "./stage";
+import { emitLines } from "./testing/emit-lines";
 import {
   fakeJavaHome,
   fakeMetabaseHome,
   HEALTHY,
   left,
+  NO_SYNC_TASK,
   NOT_SET_UP,
   PROPERTIES,
   PROPERTIES_ROUTE,
@@ -101,8 +103,7 @@ async function attempt(setup: RunSetup): Promise<Attempt> {
   try {
     await run({
       options: {
-        jar,
-        sha256: jarSha256,
+        jar: { kind: "file", path: jar, sha256: jarSha256 },
         content: setup.contentRef === undefined ? null : { kind: "git", ref: setup.contentRef },
         databases: setup.databases ?? [],
         bootTimeoutMs: setup.bootTimeoutMs ?? DEFAULT_BOOT_TIMEOUT_MS,
@@ -112,8 +113,9 @@ async function attempt(setup: RunSetup): Promise<Attempt> {
       cwd: setup.cwd ?? scratch,
       env: { JAVA_HOME: setup.home, PATH: process.env["PATH"], ...setup.env },
       platform: process.platform,
+      cache: join(scratch, "cache"),
       signal: interrupt.signal,
-      say,
+      emit: emitLines(say),
     });
   } catch (error) {
     return { error, lines };
@@ -346,6 +348,7 @@ describe("run against a Metabase that answers", () => {
     const { error, lines } = await attempt({
       home: await fakeMetabaseHome(scratch, "reads-back-another-branch", {
         ...HEALTHY,
+        ...NO_SYNC_TASK,
         "GET /api/session/properties": {
           status: 200,
           body: {

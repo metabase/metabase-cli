@@ -13,6 +13,7 @@ import { DEFAULT_BOOT_TIMEOUT_MS } from "./args";
 import type { Instance } from "./instance";
 import type { Jvm } from "./runtime/jvm";
 import { type ChildExit, StageError } from "./stage";
+import { emitLines } from "./testing/emit-lines";
 import { type FakeMbBehaviour, fakeMb, type MbCall, mbCalls } from "./testing/fake-mb";
 import {
   fakeMetabaseHome,
@@ -141,8 +142,7 @@ async function runUp(name: string, mb: FakeMbBehaviour, act: Act): Promise<Serve
   try {
     outcome = await up({
       options: {
-        jar,
-        sha256: jarSha256,
+        jar: { kind: "file", path: jar, sha256: jarSha256 },
         content: null,
         databases: [],
         bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
@@ -151,8 +151,9 @@ async function runUp(name: string, mb: FakeMbBehaviour, act: Act): Promise<Serve
       cwd: scratch,
       env: { ...CALLER_ENV, JAVA_HOME: home, PATH: [bin, process.env["PATH"]].join(":") },
       platform: process.platform,
+      cache: join(scratch, "cache"),
       signal: interrupt.signal,
-      say,
+      emit: emitLines(say),
       pid: PID,
       reloads,
     });
@@ -401,7 +402,7 @@ describe("serve", () => {
       url: "http://127.0.0.1:1",
       apiKey: "mb_fake",
       jvm: RUNNING_JVM,
-      say,
+      emit: emitLines(say),
       reloadContent: async (signal) => {
         loads += 1;
         if (!signal.aborted) {
@@ -414,8 +415,7 @@ describe("serve", () => {
     const served = serve(
       {
         options: {
-          jar,
-          sha256: jarSha256,
+          jar: { kind: "file", path: jar, sha256: jarSha256 },
           content: { kind: "file", path: "." },
           databases: [],
           bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
@@ -424,8 +424,9 @@ describe("serve", () => {
         cwd: scratch,
         env: {},
         platform: process.platform,
+        cache: join(scratch, "cache"),
         signal: interrupt.signal,
-        say,
+        emit: emitLines(say),
         pid: PID,
         reloads,
       },

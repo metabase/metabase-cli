@@ -48,7 +48,7 @@ describe("jvmEnvironment", () => {
 });
 
 describe("jvmProperties", () => {
-  it("carries the secrets and fixes remote sync, read-only on the run's branch, for content", () => {
+  it("carries the secrets and fixes remote sync, read-only on the run's branch, under both names, for content", () => {
     expect(
       jvmProperties({
         token: "license",
@@ -64,6 +64,11 @@ describe("jvmProperties", () => {
       "mb.git.sync.branch": "mb-env",
       "mb.git.sync.type": "read-only",
       "mb.git.sync.auto.import": "false",
+      "mb.remote.sync.url": "/tmp/mb-env-abc/content.git",
+      "mb.remote.sync.branch": "mb-env",
+      "mb.remote.sync.type": "read-only",
+      "mb.remote.sync.auto.import": "false",
+      "mb.remote.sync.transforms": "true",
     });
   });
 

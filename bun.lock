@@ -55,6 +55,7 @@
         "mb-env": "./dist/mb-env.mjs",
       },
       "dependencies": {
+        "yaml": "^2.8.4",
         "zod": "^4.0.0",
       },
       "devDependencies": {

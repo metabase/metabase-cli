@@ -509,6 +509,12 @@ method's own options type is that one minus the `query` it builds itself. Both c
 `@metabase/client/paginate`, alongside the `paginatePages(client, path, itemSchema, opts)` walk the
 methods are built on.
 
+`openDownload(url, { signal })` opens a GET of a file served outside any Metabase API, such as a
+Metabase release jar, and answers its body as a `ReadableStream<Uint8Array>` to hash or write as it
+arrives. Redirects are followed. A server that does not answer is a `NetworkError`, and one that
+answers other than 2xx an `HttpError` with the status, worded as a download's answer rather than an
+endpoint's. It reads no body into memory and adds no credential.
+
 `pollUntil(fn, done, opts)` is the only wait loop. `parseJson(text, schema, opts)` is the only
 `JSON.parse`. `normalizeUrl`, `displayUrl`, and `assertEndpointOrigin` are the URL helpers; base URLs
 may carry a subpath, so request paths are joined by concatenation and an instance URL is never

@@ -63,22 +63,34 @@ interface JvmPropertiesInput {
 // The system properties the JVM reads on its stdin, so none reaches a command line, an environment
 // or the disk. A setting a system property sets is one Metabase's API cannot change, so
 // `<command>`'s admin key cannot repoint remote sync: read-only, without auto-import, on one branch.
+// Its settings are named `remote-sync-*` on some servers and `git-sync-*` on others, and a jar does
+// not say which before it boots, so each is named both ways and a server reads the names it knows.
+// A server with `remoteSyncTransformsSetting` imports transforms only with that setting on; others
+// have no such setting.
 export function jvmProperties(input: JvmPropertiesInput): Record<string, string> {
   const token = input.token === null ? {} : { "mb.premium.embedding.token": input.token };
-  const gitSync =
+  const remoteSync =
     input.contentRepo === null
       ? {}
       : {
-          "mb.git.sync.url": input.contentRepo,
-          "mb.git.sync.branch": CONTENT_BRANCH,
-          "mb.git.sync.type": READ_ONLY,
-          "mb.git.sync.auto.import": "false",
+          ...syncProperties("git", input.contentRepo),
+          ...syncProperties("remote", input.contentRepo),
+          "mb.remote.sync.transforms": "true",
         };
   return {
     "mb.encryption.secret.key": input.encryptionKey,
     "mb.analytics.uuid": input.instanceId,
     ...token,
-    ...gitSync,
+    ...remoteSync,
+  };
+}
+
+function syncProperties(prefix: "git" | "remote", contentRepo: string): Record<string, string> {
+  return {
+    [`mb.${prefix}.sync.url`]: contentRepo,
+    [`mb.${prefix}.sync.branch`]: CONTENT_BRANCH,
+    [`mb.${prefix}.sync.type`]: READ_ONLY,
+    [`mb.${prefix}.sync.auto.import`]: "false",
   };
 }
 

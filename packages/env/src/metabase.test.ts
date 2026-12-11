@@ -4,7 +4,7 @@ import { createClient, type MetabaseClient } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Connection } from "./connection";
-import { connectDatabase, importCommit, type SyncWait } from "./metabase";
+import { connectDatabase, importCommit, type SyncWait, waitForIdleRemoteSync } from "./metabase";
 import { StageError } from "./stage";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -46,6 +46,22 @@ function finishedImport(version: string): unknown {
   };
 }
 
+function runningImport(): unknown {
+  return {
+    id: 1,
+    sync_task_type: "import",
+    status: "running",
+    progress: null,
+    started_at: "2026-12-10T00:00:00Z",
+    ended_at: null,
+    version: null,
+    error_message: null,
+    outcome: null,
+    initiated_by_user: null,
+    last_heartbeat_at: null,
+  };
+}
+
 interface StageFailure {
   stage: string;
   message: string;
@@ -57,6 +73,10 @@ let admin: MetabaseClient;
 let lastTask: unknown = null;
 // Whether the fake answers a read of the database's sync, which never completes, at once or late.
 let syncReadsLate = false;
+// How many reads of the current task find one running, as 1.64 runs its boot-time import, and
+// whether each such read is answered late.
+let runningReads = 0;
+let taskReadsLate = false;
 
 beforeAll(async () => {
   server = createServer((request, response) => {
@@ -71,6 +91,9 @@ beforeAll(async () => {
       answer({ is_superuser: true, worktree: null });
     } else if (route === "POST /api/ee/remote-sync/import") {
       answer(ALREADY_UP_TO_DATE);
+    } else if (route === "GET /api/ee/remote-sync/current-task" && runningReads > 0) {
+      runningReads -= 1;
+      setTimeout(() => answer(runningImport()), taskReadsLate ? LATE_ANSWER_MS : 0);
     } else if (route === "GET /api/ee/remote-sync/current-task" && lastTask !== null) {
       answer(lastTask);
     } else if (route === "POST /api/database") {
@@ -179,5 +202,68 @@ describe("connectDatabase waiting on a first sync that does not finish", () => {
     expect(failure?.message).toContain("could not connect Warehouse: ");
     expect(failure?.message).toContain("Request timed out after 100ms");
     expect(failure?.message).not.toContain("did not finish its first sync");
+  });
+});
+
+async function idleWaitFailure(wait: Omit<SyncWait, "signal">): Promise<StageFailure | null> {
+  try {
+    await waitForIdleRemoteSync(admin, { ...wait, signal: NO_INTERRUPT });
+    return null;
+  } catch (error) {
+    if (error instanceof StageError) {
+      return { stage: error.stage, message: error.message };
+    }
+    throw error;
+  }
+}
+
+describe("waitForIdleRemoteSync", () => {
+  it("waits out a sync task Metabase runs, as 1.64 does as it boots", async () => {
+    lastTask = null;
+    taskReadsLate = false;
+    runningReads = 2;
+
+    const failure = await idleWaitFailure({
+      intervalMs: 20,
+      timeoutMs: 5_000,
+      requestTimeoutMs: 1_000,
+    });
+
+    expect({ failure, runningReads }).toEqual({ failure: null, runningReads: 0 });
+  });
+
+  it("names the whole wait when it runs out", async () => {
+    lastTask = null;
+    taskReadsLate = false;
+    runningReads = Number.MAX_SAFE_INTEGER;
+    try {
+      expect(
+        await idleWaitFailure({ intervalMs: 20, timeoutMs: 200, requestTimeoutMs: 1_000 }),
+      ).toEqual({ stage: "import", message: "Metabase's own sync task still ran after 0.2s" });
+    } finally {
+      runningReads = 0;
+    }
+  });
+
+  it("gives one read's own timeout, not the wait's, when that read runs out of time", async () => {
+    lastTask = null;
+    // Every read late, the client's retries of a timed-out read included.
+    taskReadsLate = true;
+    runningReads = Number.MAX_SAFE_INTEGER;
+    try {
+      const failure = await idleWaitFailure({
+        intervalMs: 20,
+        timeoutMs: 20_000,
+        requestTimeoutMs: 100,
+      });
+
+      expect(failure?.stage).toBe("import");
+      expect(failure?.message).toContain("waiting for Metabase's own sync task failed: ");
+      expect(failure?.message).toContain("Request timed out after 100ms");
+      expect(failure?.message).not.toContain("still ran after");
+    } finally {
+      taskReadsLate = false;
+      runningReads = 0;
+    }
   });
 });
