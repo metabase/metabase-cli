@@ -2,8 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "timeline-event",
-  description: "Manage events on Metabase timelines",
-  details: "List a timeline's events with `mb timeline events <timeline-id>`.",
+  description: "Manage timeline events; list with `mb timeline events`",
   skills: [{ skill: "core", purpose: "required event fields and timeline collection scoping" }],
   subCommands: {
     get: () => import("./get").then((mod) => mod.default),
