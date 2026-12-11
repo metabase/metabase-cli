@@ -156,3 +156,17 @@ export const HttpServiceVariableUpdateInput = z
   })
   .strict();
 export type HttpServiceVariableUpdateInput = z.infer<typeof HttpServiceVariableUpdateInput>;
+
+/** The text of a service file to write as Metabase writes it. */
+export const HttpServiceGenerateInput = z.object({ contents: z.string() }).strict();
+export type HttpServiceGenerateInput = z.infer<typeof HttpServiceGenerateInput>;
+
+// Metabase keeps every service in the repository's top-level services/ directory, so a path
+// anywhere else, or one that climbs out of it, isn't one a caller should write.
+const SERVICE_FILE_PATH = /^services\/[^/\\]+\.yaml$/;
+
+/** A service file as Metabase writes it: its path in the synced repository and its text. */
+export const HttpServiceFile = z
+  .object({ path: z.string().regex(SERVICE_FILE_PATH), contents: z.string() })
+  .strict();
+export type HttpServiceFile = z.infer<typeof HttpServiceFile>;

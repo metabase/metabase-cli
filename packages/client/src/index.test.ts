@@ -33,6 +33,7 @@ import {
   HttpActionGenerateInput,
   HttpActionTestInput,
   HttpError,
+  HttpServiceGenerateInput,
   HttpServiceSecretCreateInput,
   HttpServiceSecretUpdateInput,
   HttpServiceVariableCreateInput,
@@ -139,6 +140,7 @@ const writePath = {
   GlossaryUpdateInput: pin<GlossaryUpdateInput>(GlossaryUpdateInput),
   HttpActionGenerateInput: pin<HttpActionGenerateInput>(HttpActionGenerateInput),
   HttpActionTestInput: pin<HttpActionTestInput>(HttpActionTestInput),
+  HttpServiceGenerateInput: pin<HttpServiceGenerateInput>(HttpServiceGenerateInput),
   HttpServiceSecretCreateInput: pin<HttpServiceSecretCreateInput>(HttpServiceSecretCreateInput),
   HttpServiceSecretUpdateInput: pin<HttpServiceSecretUpdateInput>(HttpServiceSecretUpdateInput),
   HttpServiceVariableCreateInput: pin<HttpServiceVariableCreateInput>(

@@ -4,6 +4,7 @@ import {
   type HttpActionTestInput,
   HttpActionTestRun,
 } from "../domain/http-action";
+import { HttpServiceFile, type HttpServiceGenerateInput } from "../domain/http-service";
 import type { RequestOptions, Transport } from "../http/transport";
 import { explainer } from "../version/refusal";
 
@@ -50,5 +51,27 @@ export function httpActionResource(transport: Transport) {
     });
   }
 
-  return { test: explain("test", test), generate: explain("generate", generate) };
+  /**
+   * The file of the service whose file text is `contents`, as Metabase writes it: its `path` in the
+   * synced repository and its `contents`, those an export writes once an import reads `contents`.
+   * It is checked as an import checks it, and so is every HTTP action of the instance that calls
+   * the service, against the service as sent: a change that would break one is refused, naming it.
+   * Nothing is saved. Superusers only.
+   */
+  async function generateService(
+    params: HttpServiceGenerateInput,
+    options: RequestOptions = {},
+  ): Promise<HttpServiceFile> {
+    return transport.requestParsed(HttpServiceFile, "/api/ee/http-action/generate-service", {
+      ...options,
+      method: "POST",
+      body: params,
+    });
+  }
+
+  return {
+    test: explain("test", test),
+    generate: explain("generate", generate),
+    generateService: explain("generateService", generateService),
+  };
 }

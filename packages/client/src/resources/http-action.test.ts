@@ -56,6 +56,23 @@ const JSON_REQUEST_HEADERS = {
 
 const TEST_URL = "https://mb.example.com/metabase/api/ee/http-action/test";
 const GENERATE_URL = "https://mb.example.com/metabase/api/ee/http-action/generate";
+const GENERATE_SERVICE_URL = "https://mb.example.com/metabase/api/ee/http-action/generate-service";
+
+const SERVICE_TEXT = `name: CRM
+entity_id: cRmSeRvIcE0ExAmPlE0x1
+request: { url: "https://crm.example.com/api/v2" }   # the CRM's REST API
+`;
+
+const GENERATED_SERVICE = {
+  path: "services/crm.yaml",
+  contents: `entity_id: cRmSeRvIcE0ExAmPlE0x1
+name: CRM
+request:
+  url: https://crm.example.com/api/v2
+serdes/meta:
+- model: HttpService
+`,
+};
 
 const HAND_WRITTEN_FILE = `name: linearProjects
 entity_id: IwaI5-PYmhsiVnX69YEH2
@@ -277,6 +294,49 @@ describe("HTTP action resource wire requests", () => {
     const { mb } = clientOver([jsonResponse({ ...GENERATED_FILE, path })]);
 
     const error = await thrownBy(() => mb.httpAction.generate({ contents: HAND_WRITTEN_FILE }));
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.userMessage).toContain("\n  path: Invalid string: must match pattern");
+  });
+
+  it("generates a service file from its text and reads the path and text Metabase writes", async () => {
+    const { mb, capture } = clientOver([jsonResponse(GENERATED_SERVICE)]);
+
+    const file = await mb.httpAction.generateService({ contents: SERVICE_TEXT });
+
+    expect(file).toEqual(GENERATED_SERVICE);
+    expect(capture.calls).toEqual([
+      {
+        url: GENERATE_SERVICE_URL,
+        method: "POST",
+        headers: JSON_REQUEST_HEADERS,
+        body: JSON.stringify({ contents: SERVICE_TEXT }),
+      },
+    ]);
+  });
+
+  it("passes a service change that would break an action through with the server's message", async () => {
+    const message =
+      'The HTTP action "updateDeal" would break: http_action.response.cache: A PUT request writes, so it can\'t cache its result.';
+    const { mb } = clientOver([jsonResponse({ message }, 400)]);
+
+    const error = await thrownBy(() => mb.httpAction.generateService({ contents: SERVICE_TEXT }));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.status).toBe(400);
+    expect(error.userMessage).toBe(message);
+  });
+
+  it.each([
+    "crm.yaml",
+    "services/../crm.yaml",
+    "services/crm/crm.yaml",
+    "collections/crm.yaml",
+    "services/crm.yml",
+  ])("refuses a generated service file at %s, outside the services directory", async (path) => {
+    const { mb } = clientOver([jsonResponse({ ...GENERATED_SERVICE, path })]);
+
+    const error = await thrownBy(() => mb.httpAction.generateService({ contents: SERVICE_TEXT }));
 
     assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
     expect(error.userMessage).toContain("\n  path: Invalid string: must match pattern");

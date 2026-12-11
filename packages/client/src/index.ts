@@ -337,6 +337,8 @@ export {
 export {
   HttpService,
   HttpServiceCompact,
+  HttpServiceFile,
+  HttpServiceGenerateInput,
   HttpServiceOrigin,
   HttpServiceSecret,
   HttpServiceSecretCreateInput,
