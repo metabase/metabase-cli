@@ -1,0 +1,294 @@
+import { readdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { basename, dirname, join, relative } from "node:path";
+
+import { z } from "zod";
+
+import { HttpActionType } from "@metabase/client/domain/http-action";
+import { ConfigError, isFileNotFoundError, ValidationError } from "@metabase/client/errors";
+
+import { loadedModule, loadModules, statOrNull, writeProjectFile } from "./data-app-project";
+import { parseYaml } from "./yaml";
+
+const DATA_ACTIONS_DIR = join("collections", "data_actions");
+const DEFINITION_FILE = "metabase.http-actions.ts";
+
+const DATA_APPS_DIR = "data_apps";
+
+/**
+ * An HTTP action as a definition file exports it: the keys of its YAML file but `collection_id`,
+ * which its folder decides. Metabase checks the rest, so only what tells an action apart is read.
+ */
+const HttpActionDefinitionInput = z
+  .object({ type: HttpActionType, entity_id: z.string().optional() })
+  .loose();
+type HttpActionDefinitionInput = z.infer<typeof HttpActionDefinitionInput>;
+
+const HttpActionExport = z.object({ type: HttpActionType }).loose();
+
+const DefinitionModules = z.array(loadedModule(z.record(z.string(), z.unknown())));
+
+export interface LoadedDefinition {
+  file: string;
+  exportName: string;
+  definition: HttpActionDefinitionInput;
+}
+
+function emptyWhenMissing(error: unknown): string[] {
+  if (isFileNotFoundError(error)) {
+    return [];
+  }
+  throw error;
+}
+
+/** Every `metabase.http-actions.ts` under `collections/data_actions/`, relative to `root`, sorted. */
+export async function findDefinitionFiles(root: string): Promise<string[]> {
+  const entries = await readdir(join(root, DATA_ACTIONS_DIR), { recursive: true }).catch(
+    emptyWhenMissing,
+  );
+  return entries
+    .filter((entry) => basename(entry) === DEFINITION_FILE)
+    .map((entry) => join(DATA_ACTIONS_DIR, entry))
+    .toSorted();
+}
+
+// Node 20.6 strips no types, and the repository's package.json may make `.js` CommonJS, so the
+// definitions load as a data app's code does: with its Vite.
+async function viteAppDir(root: string): Promise<string> {
+  const slugs = await readdir(join(root, DATA_APPS_DIR)).catch(emptyWhenMissing);
+  for (const slug of slugs.toSorted()) {
+    const dir = join(root, DATA_APPS_DIR, slug);
+    if ((await statOrNull(join(dir, "node_modules", "vite", "package.json"))) !== null) {
+      return dir;
+    }
+  }
+  throw new ConfigError(
+    "Install a data app's dependencies (`npm install` in `data_apps/<slug>`) first: definitions load with its Vite.",
+  );
+}
+
+function definitionOf(file: string, exportName: string, value: unknown): LoadedDefinition | null {
+  if (!HttpActionExport.safeParse(value).success) {
+    return null;
+  }
+  const parsed = HttpActionDefinitionInput.safeParse(value);
+  if (!parsed.success) {
+    throw new ValidationError(
+      `${file}: the export ${exportName} is not an HTTP action's definition`,
+      { source: file, zodIssues: parsed.error.issues },
+    );
+  }
+  return { file, exportName, definition: parsed.data };
+}
+
+/**
+ * The HTTP action definitions the `files` (relative to `root`) export, file by file: each export
+ * whose `type` is `http_action`. Other exports are left out.
+ */
+export async function loadDefinitionFiles(
+  root: string,
+  files: readonly string[],
+): Promise<LoadedDefinition[]> {
+  const dir = await viteAppDir(root);
+  const modules = await loadModules(
+    dir,
+    files.map((file) => join(root, file)),
+    DefinitionModules,
+  );
+  return modules.flatMap(({ path, exports }) => {
+    const file = relative(root, path);
+    return Object.entries(exports).flatMap(([exportName, value]) => {
+      const definition = definitionOf(file, exportName, value);
+      return definition === null ? [] : [definition];
+    });
+  });
+}
+
+const FolderFile = z.object({ entity_id: z.string() }).loose();
+
+/**
+ * The entity ID of the folder holding the definition file `file`: that of its folder's file,
+ * `<folder>.yaml` beside the folder's directory, or null at the Data actions root.
+ */
+export async function folderCollectionId(root: string, file: string): Promise<string | null> {
+  const folder = dirname(file);
+  if (folder === DATA_ACTIONS_DIR) {
+    return null;
+  }
+  const path = `${folder}.yaml`;
+  const text = await readFile(join(root, path), "utf8").catch((error: unknown) => {
+    if (isFileNotFoundError(error)) {
+      throw new ConfigError(`Write the folder's file \`${path}\` first.`);
+    }
+    throw error;
+  });
+  return parseYaml(text, FolderFile, { source: path }).entity_id;
+}
+
+const ActionFileHead = z
+  .object({ type: z.string().optional(), entity_id: z.string().optional() })
+  .loose();
+
+/** An HTTP action file of the repository: its path, relative to the root, and its action's entity ID. */
+export interface HttpActionYamlFile {
+  path: string;
+  entityId: string;
+}
+
+/** Every HTTP action file under `collections/data_actions/`, at any depth, sorted by path. */
+export async function findHttpActionFiles(root: string): Promise<HttpActionYamlFile[]> {
+  const entries = await readdir(join(root, DATA_ACTIONS_DIR), { recursive: true }).catch(
+    emptyWhenMissing,
+  );
+  const files: HttpActionYamlFile[] = [];
+  for (const entry of entries.filter((name) => name.endsWith(".yaml")).toSorted()) {
+    const path = join(DATA_ACTIONS_DIR, entry);
+    const head = parseYaml(await readFile(join(root, path), "utf8"), ActionFileHead, {
+      source: path,
+    });
+    if (head.type !== "http_action") {
+      continue;
+    }
+    if (head.entity_id === undefined) {
+      throw new ConfigError(`${path} holds an HTTP action without an entity_id`);
+    }
+    files.push({ path, entityId: head.entity_id });
+  }
+  return files;
+}
+
+/** An HTTP action file Metabase generated: its name in `dir`, the definition file's directory. */
+export interface GeneratedHttpActionFile {
+  dir: string;
+  entityId: string;
+  fileName: string;
+  contents: string;
+}
+
+interface HttpActionFilesChange<T extends GeneratedHttpActionFile> {
+  // Each with the files of its action it took the place of.
+  written: { file: T; path: string; replaced: string[] }[];
+  refused: { file: T; reason: string }[];
+  removed: string[];
+}
+
+async function fileIdentity(path: string): Promise<string | null> {
+  try {
+    const { dev, ino } = await stat(path, { bigint: true });
+    return `${dev}:${ino}`;
+  } catch (error) {
+    if (isFileNotFoundError(error)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+interface Target<T> {
+  file: T;
+  entityId: string;
+  path: string;
+  // The file already at `path`: an HTTP action's, something else's, or none.
+  occupant: HttpActionYamlFile | "other" | null;
+}
+
+function conflictOf<T>(
+  target: Target<T>,
+  targets: readonly Target<T>[],
+  kept: ReadonlySet<string>,
+): string | null {
+  const sharing = targets.find((other) => other !== target && other.path === target.path);
+  if (sharing !== undefined) {
+    return `${target.path} is also the file of the action ${sharing.entityId}: give one of them another name.`;
+  }
+  if (target.occupant === "other") {
+    return `${target.path} holds something other than an HTTP action: give the action another name.`;
+  }
+  const holder = target.occupant?.entityId;
+  if (holder !== undefined && holder !== target.entityId && kept.has(holder)) {
+    return `${target.path} holds the action ${holder}, whose definition was refused: give this action another name, or fix that one first.`;
+  }
+  return null;
+}
+
+/**
+ * Replaces the HTTP action files of the repository at `root`, `existing`, with `generated`: each is
+ * written as its file name in its directory, and every other file goes but those of the actions in
+ * `kept`, whose definitions were refused. A generated file that would take the place of another
+ * action's that stays, or of a file that isn't an HTTP action's, or that two actions share, is
+ * refused, and its action's files stay too.
+ */
+export async function replaceHttpActionFiles<T extends GeneratedHttpActionFile>(
+  root: string,
+  existing: readonly HttpActionYamlFile[],
+  generated: readonly T[],
+  kept: ReadonlySet<string>,
+): Promise<HttpActionFilesChange<T>> {
+  const byIdentity = new Map<string, HttpActionYamlFile>();
+  for (const file of existing) {
+    const identity = await fileIdentity(join(root, file.path));
+    if (identity !== null) {
+      byIdentity.set(identity, file);
+    }
+  }
+  const targets: Target<T>[] = [];
+  for (const file of generated) {
+    const path = join(file.dir, file.fileName);
+    // On a disk that ignores case, a name that differs only in case is the same file.
+    const identity = await fileIdentity(join(root, path));
+    const occupant = identity === null ? null : (byIdentity.get(identity) ?? "other");
+    targets.push({ file, entityId: file.entityId, path, occupant });
+  }
+
+  const staying = new Set(kept);
+  const refused: HttpActionFilesChange<T>["refused"] = [];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const target of targets.filter(({ entityId }) => !staying.has(entityId))) {
+      const reason = conflictOf(target, targets, staying);
+      if (reason !== null) {
+        refused.push({ file: target.file, reason });
+        staying.add(target.entityId);
+        changed = true;
+      }
+    }
+  }
+
+  const writing = targets.filter(({ entityId }) => !staying.has(entityId));
+  const written = new Set<string>();
+  for (const target of writing) {
+    const path = join(root, target.path);
+    await writeProjectFile(path, target.file.contents);
+    const occupant = target.occupant;
+    if (occupant !== null && occupant !== "other" && occupant.path !== target.path) {
+      await rename(join(root, occupant.path), path);
+    }
+    const identity = await fileIdentity(path);
+    if (identity !== null) {
+      written.add(identity);
+    }
+  }
+
+  const leaving = existing.filter(({ entityId }) => !staying.has(entityId));
+  for (const file of leaving) {
+    const identity = await fileIdentity(join(root, file.path));
+    // A file written over, or renamed in place, is the new one.
+    if (identity !== null && !written.has(identity)) {
+      await rm(join(root, file.path));
+    }
+  }
+
+  return {
+    written: writing.map(({ file, entityId, path }) => ({
+      file,
+      path,
+      replaced: leaving
+        .filter((old) => old.entityId === entityId && old.path !== path)
+        .map((old) => old.path),
+    })),
+    refused,
+    removed: leaving
+      .filter((file) => !writing.some(({ entityId }) => entityId === file.entityId))
+      .map((file) => file.path),
+  };
+}

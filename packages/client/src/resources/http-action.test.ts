@@ -74,17 +74,25 @@ serdes/meta:
 `,
 };
 
-const HAND_WRITTEN_FILE = `name: linearProjects
-entity_id: IwaI5-PYmhsiVnX69YEH2
-type: http_action
-http_action:   # a page of projects, from Linear's service
-  service: 912P1K0v8o8pu4tx42FtX
-  request: { method: POST, body: { type: graphql, query: "query { projects { nodes { id } } }" } }
-`;
+// A definition as a definition file holds it, with the collection its folder gives it.
+const DEFINITION = {
+  entity_id: "IwaI5-PYmhsiVnX69YEH2",
+  name: "linearProjects",
+  type: "http_action",
+  collection_id: "Hq3vN8sLk2WpZ6tRm9YcB",
+  http_action: {
+    service: "912P1K0v8o8pu4tx42FtX",
+    request: {
+      method: "POST",
+      body: { type: "graphql", query: "query { projects { nodes { id } } }" },
+    },
+  },
+};
 
 const GENERATED_FILE = {
-  path: "collections/data_actions/linear_projects/linearprojects.yaml",
-  contents: `entity_id: IwaI5-PYmhsiVnX69YEH2
+  file_name: "linearprojects.yaml",
+  contents: `collection_id: Hq3vN8sLk2WpZ6tRm9YcB
+entity_id: IwaI5-PYmhsiVnX69YEH2
 http_action:
   request:
     body:
@@ -254,10 +262,10 @@ describe("HTTP action resource wire requests", () => {
     });
   });
 
-  it("generates an action file from its text and reads the path and text Metabase writes, and its status", async () => {
+  it("generates an action file from its definition and reads the file name and text Metabase writes, and its status", async () => {
     const { mb, capture } = clientOver([jsonResponse(GENERATED_FILE)]);
 
-    const file = await mb.httpAction.generate({ contents: HAND_WRITTEN_FILE });
+    const file = await mb.httpAction.generate({ definition: DEFINITION });
 
     expect(file).toEqual(GENERATED_FILE);
     expect(capture.calls).toEqual([
@@ -265,39 +273,39 @@ describe("HTTP action resource wire requests", () => {
         url: GENERATE_URL,
         method: "POST",
         headers: JSON_REQUEST_HEADERS,
-        body: JSON.stringify({ contents: HAND_WRITTEN_FILE }),
+        body: JSON.stringify({ definition: DEFINITION }),
       },
     ]);
   });
 
+  it.each(["linearprojects.yaml", "linear_projects_2.yaml", "linear.projects.yaml"])(
+    "takes a generated file named %s",
+    async (fileName) => {
+      const { mb } = clientOver([jsonResponse({ ...GENERATED_FILE, file_name: fileName })]);
+
+      expect(await mb.httpAction.generate({ definition: DEFINITION })).toEqual({
+        ...GENERATED_FILE,
+        file_name: fileName,
+      });
+    },
+  );
+
   it.each([
-    "collections/data_actions/requestdiscount.yaml",
-    "collections/data_actions/discounts/requestdiscount.yaml",
-    "collections/data_actions/discounts/2024/requestdiscount.yaml",
-  ])("takes a generated file at %s", async (path) => {
-    const { mb } = clientOver([jsonResponse({ ...GENERATED_FILE, path })]);
+    "collections/data_actions/linearprojects.yaml",
+    "../linearprojects.yaml",
+    "linear\\linearprojects.yaml",
+    "linearprojects.yml",
+  ])(
+    "refuses a generated file named %s, which isn't a file name in the folder",
+    async (fileName) => {
+      const { mb } = clientOver([jsonResponse({ ...GENERATED_FILE, file_name: fileName })]);
 
-    expect(await mb.httpAction.generate({ contents: HAND_WRITTEN_FILE })).toEqual({
-      ...GENERATED_FILE,
-      path,
-    });
-  });
+      const error = await thrownBy(() => mb.httpAction.generate({ definition: DEFINITION }));
 
-  it.each([
-    "http-actions/linearprojects.yaml",
-    "collections/main/linearprojects.yaml",
-    "collections/data_actions/../../.github/workflows/run.yaml",
-    "collections/data_actions/./linearprojects.yaml",
-    "collections/data_actions/linear\\linearprojects.yaml",
-    "collections/data_actions/linearprojects.yml",
-  ])("refuses a generated file at %s, outside the Data actions collections", async (path) => {
-    const { mb } = clientOver([jsonResponse({ ...GENERATED_FILE, path })]);
-
-    const error = await thrownBy(() => mb.httpAction.generate({ contents: HAND_WRITTEN_FILE }));
-
-    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
-    expect(error.userMessage).toContain("\n  path: Invalid string: must match pattern");
-  });
+      assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+      expect(error.userMessage).toContain("\n  file_name: Invalid string: must match pattern");
+    },
+  );
 
   it("generates a service file from its text and reads the path and text Metabase writes", async () => {
     const { mb, capture } = clientOver([jsonResponse(GENERATED_SERVICE)]);

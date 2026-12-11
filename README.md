@@ -1307,7 +1307,7 @@ mb data-app set-enabled sales-overview false
 
 ### `mb nano-id`
 
-Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entityId` of a data app's `defineQuery` and `defineAction` definitions. Needs no server.
+Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entityId` of a data app's `defineQuery` and `defineAction` definitions, and the `entity_id` of an HTTP action's definition. Needs no server.
 
 ```sh
 mb nano-id
@@ -1316,14 +1316,14 @@ mb nano-id --count 5 --json
 
 ## HTTP actions
 
-An HTTP action calls an outside service for a data app, through a service: a built-in one, such as Slack or Linear, or one whose file lives in `services/` of the synced repository (see _HTTP services_). Its own file lives in the Data actions collections of the synced repository: `collections/data_actions/<folder>/<name>.yaml` in a folder, whose `entity_id` is its `collection_id`, or `collections/data_actions/<name>.yaml` at the root, without a `collection_id`. It reaches Metabase through an import of the repository. An app runs only the actions its `data_app.yaml` lists in `allowed_http_actions`, for a viewer one of whose groups can view the action's folder, or the Data actions root for an action there. HTTP actions need Metabase v67 and the `data-apps` premium feature. The `http-action` skill covers writing one.
+An HTTP action calls an outside service for a data app, through a service: a built-in one, such as Slack or Linear, or one whose file lives in `services/` of the synced repository (see _HTTP services_). Each folder of the Data actions collections of the synced repository defines its actions in its `metabase.http-actions.ts`, an export each with the keys of the action's file, and `mb http-action generate` writes the files Metabase imports from them: `collections/data_actions/<folder>/<name>.yaml` in a folder, whose `entity_id` is their `collection_id`, or `collections/data_actions/<name>.yaml` at the root, without a `collection_id`. An action reaches Metabase through an import of the repository. An app runs only the actions its `data_app.yaml` lists in `allowed_http_actions`, for a viewer one of whose groups can view the action's folder, or the Data actions root for an action there. HTTP actions need Metabase v67 and the `data-apps` premium feature. The `http-action` skill covers writing one.
 
-### `mb http-action generate <file>`
+### `mb http-action generate`
 
-Rewrite an action file as Metabase writes it, from the root of the synced repository. Metabase reads the file as a pull would, checks it as an import does, and answers the text an export writes for it and its path, in the directory of its Data actions folder. The folder must be on the instance, so a new folder's file is imported first. The file is rewritten with that text at that path, and the given file is removed when Metabase names it differently; a file already at that path that holds another action is left alone, and the command fails. Metabase's key order and layout replace the file's own, and its comments go. A file written this way reads as unchanged once the repository is imported, so the next push leaves it alone and a later edit to it in git isn't a conflict. A key Metabase doesn't know, a file without an `entity_id`, and anything an import refuses fail with the server's message, and the file stays as it is. A file written is followed by whether the action could run on the instance once imported: it needs setup while a secret or variable it uses has no value there, each named. Nothing changes in Metabase until the repository is imported. Admins only.
+Write the action files of the repository's definitions as Metabase writes them, from the root of the synced repository, after `npm install` in one of its data apps: the definitions load with its Vite. Each definition is sent with the entity ID of its folder, from the folder's `<folder>.yaml`, as `collection_id`, none at the root; the folder needn't be on the instance yet. Metabase checks it as an import does and answers the text an export writes for it and its file name, and the file is written in the directory of the definition file, in place of the action's file wherever it was, so a renamed or moved definition leaves one file. The action files no definition holds are removed. A definition Metabase refuses is named with the server's message, and its action's files stay as they are, as do those of two definitions whose files Metabase names alike. A file written is followed by whether the action could run on the instance once imported: it needs setup while a secret or variable it uses has no value there, each named. Before any call, a folder of action files without a `metabase.http-actions.ts`, a definition without an `entity_id` (with a fresh one to give it), two definitions with one `entity_id` and a definition with a `collection_id` are refused, and the command exits `2`. It exits `1` when a definition was refused or an action isn't ready to run. Nothing changes in Metabase until the repository is imported. Admins only.
 
 ```sh
-mb http-action generate collections/data_actions/discounts/request_discount.yaml
+mb http-action generate
 ```
 
 ### `mb http-action test [<id-or-entity-id>]`

@@ -5,13 +5,13 @@ export type HttpActionType = z.infer<typeof HttpActionType>;
 
 // The server checks a definition as a save would and names each wrong part by its path, so the
 // client carries it as written.
-const HttpActionDefinition = z.record(z.string(), z.unknown());
+const AsWritten = z.record(z.string(), z.unknown());
 
 /** An HTTP action that isn't saved: its type and its definition, which names the service it calls. */
 export const HttpActionDraft = z
   .object({
     type: HttpActionType,
-    http_action: HttpActionDefinition.optional(),
+    http_action: AsWritten.optional(),
   })
   .strict();
 export type HttpActionDraft = z.infer<typeof HttpActionDraft>;
@@ -43,13 +43,16 @@ const DraftActionTest = z
 export const HttpActionTestInput = z.union([SavedActionTest, DraftActionTest]);
 export type HttpActionTestInput = z.infer<typeof HttpActionTestInput>;
 
-/** The text of an HTTP action file to write as Metabase writes it. */
-export const HttpActionGenerateInput = z.object({ contents: z.string() }).strict();
+/**
+ * An HTTP action's definition to write as Metabase writes its file: the keys of the file, its
+ * templates as written, with the entity ID of its folder as `collection_id`, none at the root.
+ */
+export const HttpActionGenerateInput = z.object({ definition: AsWritten }).strict();
 export type HttpActionGenerateInput = z.infer<typeof HttpActionGenerateInput>;
 
-// Metabase keeps every HTTP action under collections/data_actions/, at the root or in its folder's
-// directory, so a path anywhere else, or one that climbs out with a dot segment, isn't one a caller should write.
-const ACTION_FILE_PATH = /^collections\/data_actions\/(?:(?!\.\.?\/)[^/\\]+\/)*[^/\\]+\.yaml$/;
+// Metabase names the file in the directory of the action's folder, so a name with a path separator
+// isn't one a caller should write.
+const ACTION_FILE_NAME = /^[^/\\]+\.yaml$/;
 
 /**
  * Whether an HTTP action can run on the instance: `needs-setup` while a secret or variable it uses
@@ -62,12 +65,12 @@ export const HttpActionStatus = z
 export type HttpActionStatus = z.infer<typeof HttpActionStatus>;
 
 /**
- * An HTTP action file as Metabase writes it: its path in the synced repository and its text, and
+ * An HTTP action file as Metabase writes it: its name in its folder's directory and its text, and
  * whether the action could run on the instance once imported.
  */
 export const HttpActionFile = z
   .object({
-    path: z.string().regex(ACTION_FILE_PATH),
+    file_name: z.string().regex(ACTION_FILE_NAME),
     contents: z.string(),
     status: HttpActionStatus,
   })
