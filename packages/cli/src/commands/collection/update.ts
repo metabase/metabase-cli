@@ -6,6 +6,7 @@ import { renderSummary } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 import { readUpdateInput, updateFlags } from "./update-flags";
 
@@ -18,8 +19,12 @@ export default defineMetabaseCommand({
     name: "update",
     description: "Rename, describe, move, trash, or restore a collection by id (partial)",
   },
-  details:
-    "Patches only what you send: `--name`, `--description` or `--clear-description`, `--parent-id` (`root` moves it to the top level), `--archived true|false`, or a JSON body with any of `name`, `description`, `parent_id`, `authority_level`, `archived`. A patch that leaves `archived` out keeps the collection's stored state on every server: Metabase 65 and older read an absent `archived` as false, so there the collection is read first and its current state sent, while 66 keeps it itself. An archived collection stays archived unless you pass `--archived false`. The server ignores `parent_id` in a request that trashes a collection, so moving and trashing a live collection together is sent as the move and then the trash. A collection enters the Trash only by being trashed, so a `--parent-id` that names the Trash (looked up with one more request whenever `--parent-id` is a collection id) is read as the trash alone with `--archived true` and refused otherwise. Setting `authority_level` needs admin and the Official Collections feature. Takes the integer id only; `root`, `trash`, and entity ids are refused.",
+  details: [
+    "Patches only what you send: `--name`, `--description` or `--clear-description`, `--parent-id` (`root` moves it to the top level), `--archived true|false`, or a JSON body with any of `name`, `description`, `parent_id`, `authority_level`, `archived`; flags and a body can't be combined (exit 2).",
+    `A patch that leaves \`archived\` out keeps the collection's stored state on every server: one with ${featureMention("collectionUpdateAbsentArchivedRestores")} reads an absent \`archived\` as false, so there the collection is read first and its current state sent, while a newer one keeps it itself.`,
+    "An archived collection stays archived unless you pass `--archived false`. The server ignores `parent_id` in a request that trashes a collection, so moving and trashing a live collection together is sent as the move and then the trash. A collection enters the Trash only by being trashed, so a `--parent-id` that names the Trash (looked up with one more request whenever `--parent-id` is a collection id) is read as the trash alone with `--archived true` and refused otherwise. Setting `authority_level` needs admin and the Official Collections feature. Takes the integer id only; `root`, `trash`, and entity ids are refused.",
+  ].join(" "),
+  docs: "If the trash fails after the move, the error says the collection moved but isn't in the Trash. In a body, `description: null` clears the description and `parent_id: null` moves the collection to the top level.",
   requires: ["collection.get", "collection.update", "collection.archive"],
   args: {
     ...outputFlags,

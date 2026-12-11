@@ -6,13 +6,16 @@ import { worktreeView } from "../../output/views/worktree";
 import { windowList } from "../../output/window";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { featureMention } from "../../runtime/command-help";
 
 export const WorktreeListEnvelope = listEnvelopeSchema(WorktreeCompact);
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List remote-sync worktrees" },
-  details:
-    "Lists the worktrees other than the main app, ordered by branch, each with the users who checked it out (`--full` adds its creator). Admins only. Worktrees exist from Metabase 66 with the `remote_sync` token; older servers have none and refuse the command.",
+  details: [
+    "Lists the worktrees other than the main app, ordered by branch, each with the users who checked it out (`--full` adds its creator). Admins only.",
+    `Worktrees need ${featureMention("remoteSyncWorktrees")}; a server without it has none and refuses the command.`,
+  ].join(" "),
   requires: ["worktree.list"],
   args: {
     ...outputFlags,

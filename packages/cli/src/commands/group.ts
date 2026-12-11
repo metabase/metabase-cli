@@ -9,6 +9,9 @@ interface CommandGroupDef {
   alias?: string;
   defaultCommand?: string;
   details?: string;
+  // Unlike a command's, a group's docs may hold `##` headings: its reference page prints them
+  // before the commands, each of which opens a `##` section of its own.
+  docs?: string;
   skills?: readonly SkillPointer[];
   subCommands: SubCommandsDef;
 }
@@ -26,6 +29,7 @@ export function defineCommandGroup(def: CommandGroupDef): CommandDef {
   setMetabaseAugment(cmd, {
     examples: [],
     details: def.details ?? null,
+    docs: def.docs ?? null,
     skills: def.skills ?? [],
     input: null,
     outputSchema: null,

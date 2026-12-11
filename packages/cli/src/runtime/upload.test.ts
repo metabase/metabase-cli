@@ -13,10 +13,9 @@ describe("requireUploadFilePath", () => {
     expect(requireUploadFilePath("data.csv")).toBe("data.csv");
   });
 
-  it("rejects a missing or blank path with ConfigError", () => {
-    expect(() => requireUploadFilePath(undefined)).toThrow(ConfigError);
+  it("rejects a blank path with ConfigError", () => {
     expect(() => requireUploadFilePath("   ")).toThrow(
-      "provide the CSV file to upload with --file <path>",
+      new ConfigError("provide the CSV file to upload with --file <path>"),
     );
   });
 });

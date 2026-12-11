@@ -2,11 +2,11 @@
 import { parseArgs, runMain } from "citty";
 import type { ArgsDef, CommandDef } from "citty";
 
-import { assertRequiredPositionals, separatePositionals } from "./commands/argv";
+import { assertRequiredArguments } from "./commands/argv";
 import { asksForJson, routeArgv } from "./commands/argv-route";
+import { normalizeArgv } from "./commands/command-line";
 import { resolveOutputFormat } from "./commands/context";
 import type { Format } from "./output/types";
-import { hoistGlobalFlags } from "./commands/global-flags";
 import { trustSystemCa } from "./core/system-ca";
 import main from "./main";
 import { reportError } from "./output/error";
@@ -19,7 +19,7 @@ async function run(): Promise<void> {
   installInterruptHandler((code) => process.exit(code));
   trustSystemCa();
   const argv = process.argv.slice(2);
-  const rawArgs = await normalizeArgv(argv);
+  const rawArgs = await normalizeArgv(main, argv);
   const wantsJson = asksForJson(rawArgs);
 
   const showHelp = async <T extends ArgsDef = ArgsDef>(
@@ -64,7 +64,7 @@ async function refusedLeafArgv(rawArgs: readonly string[]): Promise<boolean> {
   }
   const leafArgs = rawArgs.slice(leaf.argsStart);
   try {
-    assertRequiredPositionals(leafArgs, leaf.argsDef);
+    assertRequiredArguments(leafArgs, leaf.argsDef);
     return false;
   } catch (error) {
     reportError(error, reportFormat(leafArgs, leaf.argsDef));
@@ -90,16 +90,6 @@ function reportFormat(leafArgs: readonly string[], argsDef: ArgsDef): Format | u
   } catch {
     return undefined;
   }
-}
-
-async function normalizeArgv(argv: readonly string[]): Promise<string[]> {
-  const hoisted = hoistGlobalFlags(argv);
-  const leaf = await resolveLeafArgv(main, hoisted);
-  if (leaf === null) {
-    return hoisted;
-  }
-  const leafArgs = separatePositionals(hoisted.slice(leaf.argsStart), leaf.argsDef);
-  return [...hoisted.slice(0, leaf.argsStart), ...leafArgs];
 }
 
 void run().catch((error: unknown) => {

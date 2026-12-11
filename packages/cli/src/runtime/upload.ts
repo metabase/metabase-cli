@@ -6,8 +6,8 @@ import type { CsvFile } from "@metabase/client/resources/csv-upload";
 
 import { fileNotFoundError } from "./input";
 
-export function requireUploadFilePath(file: string | undefined): string {
-  if (typeof file !== "string" || file.trim() === "") {
+export function requireUploadFilePath(file: string): string {
+  if (file.trim() === "") {
     throw new ConfigError("provide the CSV file to upload with --file <path>");
   }
   return file;

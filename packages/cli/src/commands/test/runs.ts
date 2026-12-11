@@ -17,6 +17,7 @@ import {
   outputFlags,
   profileFlag,
 } from "../flags";
+import { featureMention } from "../../runtime/command-help";
 import { defineMetabaseCommand } from "../runtime";
 import { TEST_REF_FORM } from "./ref-forms";
 import { runScope } from "./run-scope";
@@ -27,8 +28,10 @@ const DEFAULT_RUN_LIMIT = 20;
 
 export default defineMetabaseCommand({
   meta: { name: "runs", description: "List the runs of data tests, newest first" },
-  details:
-    "Lists the runs of one test with --id, or of every test of one type with --type. A run's `status` is `started` while it is in flight, then `passed`, `failed`, `error` or `timeout`. The runs of a deleted test are not listed. Needs Metabase 66 or newer.",
+  details: [
+    "Lists the runs of one test with --id, or of every test of one type with --type. A run's `status` is `started` while it is in flight, then `passed`, `failed`, `error` or `timeout`. The runs of a deleted test are not listed.",
+    `Needs ${featureMention("dataTestRuns")}.`,
+  ].join(" "),
   requires: ["dataTestRun.list"],
   args: {
     ...outputFlags,

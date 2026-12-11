@@ -44,9 +44,10 @@ const skillContentView: ResourceView<SkillContent> = {
 export default defineMetabaseCommand({
   meta: {
     name: "get",
-    description:
-      "Print one or more skills' SKILL.md content, as the server can use it: a skill it lacks the features for is reported under `unavailable`, and a section it cannot use is left out. The server is the one the command would connect to, the one MB_URL names or else the profile's: as the profile last recorded it, else probed without a credential; when it cannot be read, the skills print unfiltered and a notice on stderr says why. Pass comma-separated names, or --all for every non-hidden skill. A named skill prints whole unless --max-bytes is given; --all keeps the default cap. --unfiltered prints the selection as written, regardless of the server. --full includes references and templates.",
+    description: "Print one or more skills' `SKILL.md` content",
   },
+  details:
+    "Pass comma-separated names, or `--all` for every non-hidden skill; a missing or unknown name exits 2. A skill the server can't use is reported under `unavailable`, and a section it can't use is left out. The server is the one the command would connect to, the one MB_URL names or else the profile's: as the profile last recorded it, else probed without a credential; when it cannot be read, the skills print unfiltered and a notice on stderr says why. Text output is never capped. In JSON, a named skill prints whole unless you pass `--max-bytes`, but `--all` keeps the default cap, which one long skill can fill. Every skill at once is far more than a context window should take: to read them all, pass `--max-bytes 0` and write the output to a file. `--unfiltered` prints the selection as written, whatever the server. `--full` adds references and templates.",
   requires: [],
   args: {
     ...outputFlags,
@@ -69,7 +70,7 @@ export default defineMetabaseCommand({
     "mb skills get core",
     "mb skills get core --full",
     "mb skills get git-sync,transform --json",
-    "mb skills get --all --json",
+    "mb skills get --all --json --max-bytes 0 > skills.json",
     "mb skills get transform --unfiltered",
   ],
   async run({ args, ctx }) {

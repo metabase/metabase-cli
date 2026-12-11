@@ -6,8 +6,12 @@ import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
 
+import { NODE_ID_RULE } from "./create";
+
 export default defineMetabaseCommand({
   meta: { name: "update", description: "Update a document by id" },
+  details: NODE_ID_RULE,
+  docs: "The body takes any of the `create` keys, plus `archived`, and changes only the keys you send. A `document` key replaces the whole body.",
   requires: ["document.update"],
   args: {
     ...outputFlags,

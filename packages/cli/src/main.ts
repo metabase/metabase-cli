@@ -65,6 +65,7 @@ setMetabaseAugment(main, {
   examples: [],
   details:
     "When its output is not a terminal, `mb skills get` prints JSON, with each skill's markdown in an escaped string. To read a skill as markdown, add --format text: `mb skills get core --format text`.",
+  docs: null,
   skills: [
     { skill: "core", purpose: "auth, conventions, and per-resource footguns" },
     {

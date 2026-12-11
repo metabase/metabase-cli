@@ -10,6 +10,7 @@ export default defineMetabaseCommand({
     name: "rescan-values",
     description: "Trigger a rescan of cached field values for a database",
   },
+  docs: 'Queues an async rescan and returns immediately. Prints `{ id, status: "ok" }`.',
   requires: ["database.rescanValues"],
   args: {
     ...outputFlags,

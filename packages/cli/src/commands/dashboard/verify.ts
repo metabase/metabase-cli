@@ -13,6 +13,10 @@ export default defineMetabaseCommand({
   },
   details:
     "Records a moderation review on the dashboard (admins only). Verified content carries a check mark in the product and ranks higher in search. Each call adds a review and makes it the dashboard's most recent one; `--remove` records a review with no status, which withdraws the verification. `--text` stores a note with the review. `dashboard get <id> --fields moderation_reviews` reads the reviews, newest first. Prints the review.",
+  docs: [
+    "The `status` of the first review (`verified` or `null`) is the current state.",
+    "To find only verified content, run `mb search --verified`.",
+  ].join("\n\n"),
   requires: ["moderationReview.create"],
   args: {
     ...outputFlags,
