@@ -10,6 +10,7 @@ import {
   parseInvocation,
   releaseToFetch,
   runOptions,
+  upOptions,
   USAGE,
 } from "./args";
 import { withConfig } from "./config";
@@ -19,8 +20,16 @@ import { fetchJar } from "./fetch";
 import { cacheDir } from "./pins";
 import { run } from "./run";
 import { EXIT_CODES, exitCodeFor, StageError } from "./stage";
+import { RELOAD, up } from "./up";
 
 const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+const RELOAD_SIGNAL = "SIGUSR1";
+
+// Listened for before anything else runs: with no listener, Node opens its inspector on SIGUSR1,
+// through which any local process could run code inside mb-env, which holds the license token and
+// the database secrets. Only `up` acts on it.
+const reloads = new EventTarget();
+process.on(RELOAD_SIGNAL, () => reloads.dispatchEvent(new Event(RELOAD)));
 
 type Command = Exclude<Invocation, { kind: "help" }>;
 
@@ -44,20 +53,29 @@ function report(error: unknown, emit: Emit): number {
 
 async function dispatch(invocation: Command, signal: AbortSignal, emit: Emit): Promise<number> {
   const settings = await withConfig(invocation.config, invocation.settings);
-  const cwd = process.cwd();
   const env = process.env;
-  const cache = cacheDir(env, homedir(), process.platform);
+  const caller = {
+    cwd: process.cwd(),
+    env,
+    platform: process.platform,
+    cache: cacheDir(env, homedir(), process.platform),
+    signal,
+    emit,
+  };
   switch (invocation.kind) {
     case "run": {
-      const options = runOptions(settings, invocation);
-      return run({ options, cwd, env, cache, signal, emit });
+      return run({ ...caller, options: runOptions(settings, invocation) });
+    }
+    case "up": {
+      const options = upOptions(settings, invocation);
+      return up({ ...caller, options, pid: process.pid, reloads });
     }
     case "fetch": {
-      await fetchJar({ release: releaseToFetch(settings), cache, signal, emit });
+      await fetchJar({ release: releaseToFetch(settings), cache: caller.cache, signal, emit });
       return EXIT_CODES.ok;
     }
     case "doctor": {
-      return doctor({ options: doctorOptions(settings), cwd, env, cache, emit });
+      return doctor({ ...caller, options: doctorOptions(settings) });
     }
   }
 }
@@ -71,11 +89,13 @@ async function execute(invocation: Command): Promise<number> {
   });
   const interrupt = new AbortController();
   // The first interrupt, of any kind, stops `<command>` and Metabase cleanly. With every handler
-  // gone, a second one ends mb-env at once, and the lifeline stops Metabase.
-  const onInterrupt = (): void => {
-    for (const signal of INTERRUPTS) {
-      process.removeListener(signal, onInterrupt);
+  // gone, a second one ends mb-env at once, and the lifeline stops Metabase. `run` exits 130 for
+  // it; `up`, once ready, exits 0, since a signal is how it ends.
+  const onInterrupt = (signal: NodeJS.Signals): void => {
+    for (const name of INTERRUPTS) {
+      process.removeListener(name, onInterrupt);
     }
+    emit({ type: "env.interrupt", signal });
     interrupt.abort();
   };
   for (const signal of INTERRUPTS) {
@@ -87,12 +107,6 @@ async function execute(invocation: Command): Promise<number> {
     code = await dispatch(invocation, interrupt.signal, emit);
   } catch (error) {
     code = interrupt.signal.aborted ? EXIT_CODES.interrupt : report(error, emit);
-  }
-  // A Ctrl-C reaches `<command>` too, which may exit before mb-env's own handler runs; the stop
-  // that follows lets the handler run, so the interrupt still decides the code.
-  if (interrupt.signal.aborted) {
-    emit({ type: "env.interrupted" });
-    code = EXIT_CODES.interrupt;
   }
   emit({ type: "env.end", exit_code: code, ms: performance.now() - started });
   return code;

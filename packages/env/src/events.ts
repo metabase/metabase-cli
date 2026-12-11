@@ -1,36 +1,35 @@
 import { InternalError } from "@metabase/client";
 import { z } from "zod";
 
+import type { Redactor } from "./redact";
 import { type ChildExit, STAGES } from "./stage";
 
 export const ENV_EVENT_VERSION = 1;
 
 const MS_PER_SECOND = 1_000;
-const SHORT_COMMIT = 12;
+// How many hex digits of a commit the lines show.
+export const SHORT_COMMIT = 12;
 
 // `mb ci run`'s envelope: a sequence number, the invocation's id, and when it happened. The first
 // event carries the stream's version.
-const envelope = {
+const Envelope = z.strictObject({
   seq: z.number().int().nonnegative(),
   job: z.string(),
   at: z.iso.datetime(),
-};
+});
 
 const Start = z.strictObject({
-  ...envelope,
   type: z.literal("env.start"),
   v: z.literal(ENV_EVENT_VERSION),
-  command: z.enum(["run", "fetch", "doctor"]),
+  command: z.enum(["run", "up", "fetch", "doctor"]),
 });
 
-const Warning = z.strictObject({
-  ...envelope,
-  type: z.literal("env.warning"),
-  message: z.string(),
-});
+const Warning = z.strictObject({ type: z.literal("env.warning"), message: z.string() });
+
+// The first interrupt, which stops `<command>` and Metabase cleanly.
+const Interrupt = z.strictObject({ type: z.literal("env.interrupt"), signal: z.string() });
 
 const FetchStart = z.strictObject({
-  ...envelope,
   type: z.literal("env.fetch.start"),
   release: z.string(),
   url: z.string(),
@@ -39,7 +38,6 @@ const FetchStart = z.strictObject({
 
 // `downloaded` is false when the cache already held the pinned jar.
 const Fetched = z.strictObject({
-  ...envelope,
   type: z.literal("env.fetched"),
   release: z.string(),
   path: z.string(),
@@ -49,40 +47,68 @@ const Fetched = z.strictObject({
 
 // `fail` makes `doctor` exit 3; `warn` names something a run may need.
 const CheckStatus = z.enum(["ok", "warn", "fail"]);
-export type CheckStatus = z.infer<typeof CheckStatus>;
 
 const DoctorCheck = z.strictObject({
-  ...envelope,
   type: z.literal("env.doctor.check"),
   check: z.enum(["java", "token", "jar", "mb", "op"]),
   status: CheckStatus,
   detail: z.string(),
 });
 
+// `content` is the source as `--content` names it, `git:<ref>` or `file:<path>`.
+const Snapshotted = z.strictObject({
+  type: z.literal("env.snapshotted"),
+  content: z.string(),
+  commit: z.string(),
+});
+
 const JvmStart = z.strictObject({
-  ...envelope,
   type: z.literal("env.jvm.start"),
   pid: z.number().int().positive(),
   run_dir: z.string(),
 });
 
-const Healthy = z.strictObject({ ...envelope, type: z.literal("env.healthy"), url: z.string() });
+// Healthy, and proved to be the JVM mb-env started.
+const Healthy = z.strictObject({ type: z.literal("env.healthy"), url: z.string() });
+
+const Connected = z.strictObject({ type: z.literal("env.connected"), database: z.string() });
 
 const Imported = z.strictObject({
-  ...envelope,
   type: z.literal("env.imported"),
-  ref: z.string(),
+  content: z.string(),
   commit: z.string(),
 });
 
+// `up` serves Metabase as the profile, and `pid` reloads it on SIGUSR1.
+const Ready = z.strictObject({
+  type: z.literal("env.ready"),
+  profile: z.string(),
+  url: z.string(),
+  pid: z.number().int().positive(),
+});
+
+const ReloadStart = z.strictObject({ type: z.literal("env.reload.start") });
+
+const ReloadNone = z.strictObject({ type: z.literal("env.reload.none") });
+
+const Reloaded = z.strictObject({
+  type: z.literal("env.reloaded"),
+  content: z.string(),
+  commit: z.string(),
+});
+
+// `up` serves the content it last loaded.
+const ReloadFailed = z.strictObject({
+  type: z.literal("env.reload.failed"),
+  message: z.string(),
+});
+
 const CommandStart = z.strictObject({
-  ...envelope,
   type: z.literal("env.command.start"),
   argv: z.array(z.string()),
 });
 
 const CommandExit = z.strictObject({
-  ...envelope,
   type: z.literal("env.command.exit"),
   command: z.string(),
   code: z.number().int(),
@@ -90,7 +116,6 @@ const CommandExit = z.strictObject({
 
 // A command a signal ended has no exit code.
 const CommandKilled = z.strictObject({
-  ...envelope,
   type: z.literal("env.command.killed"),
   command: z.string(),
   signal: z.string(),
@@ -98,51 +123,71 @@ const CommandKilled = z.strictObject({
 
 // `stopped_jvm` is false when the run ended before it started Metabase.
 const Stopped = z.strictObject({
-  ...envelope,
   type: z.literal("env.stopped"),
   run_dir: z.string(),
   stopped_jvm: z.boolean(),
 });
 
+const ProfileRemoved = z.strictObject({
+  type: z.literal("env.profile.removed"),
+  profile: z.string(),
+});
+
 // `stage` is null for a failure no stage claims.
 const Failure = z.strictObject({
-  ...envelope,
   type: z.literal("env.error"),
   stage: z.enum(STAGES).nullable(),
   message: z.string(),
 });
 
-const Interrupted = z.strictObject({ ...envelope, type: z.literal("env.interrupted") });
-
 const End = z.strictObject({
-  ...envelope,
   type: z.literal("env.end"),
   exit_code: z.number().int().nonnegative(),
   ms: z.number().nonnegative(),
 });
 
-export const EnvEvent = z.discriminatedUnion("type", [
+const BODIES = [
   Start,
   Warning,
+  Interrupt,
   FetchStart,
   Fetched,
   DoctorCheck,
+  Snapshotted,
   JvmStart,
   Healthy,
+  Connected,
   Imported,
+  Ready,
+  ReloadStart,
+  ReloadNone,
+  Reloaded,
+  ReloadFailed,
   CommandStart,
   CommandExit,
   CommandKilled,
   Stopped,
+  ProfileRemoved,
   Failure,
-  Interrupted,
   End,
-]);
+] as const;
+
+// An event as mb-env emits it, before the envelope.
+export const EnvEventBody = z.discriminatedUnion("type", BODIES);
+export type EnvEventBody = z.infer<typeof EnvEventBody>;
+
+function inEnvelope() {
+  const [first, ...rest] = BODIES.map((body) => body.extend(Envelope.shape));
+  if (first === undefined) {
+    throw new InternalError("mb-env declares no event");
+  }
+  return z.discriminatedUnion("type", [first, ...rest]);
+}
+
+// An event as `--json` writes it: its body in the envelope.
+export const EnvEvent = inEnvelope();
 export type EnvEvent = z.infer<typeof EnvEvent>;
 
-type EnvelopeKey = keyof typeof envelope;
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-export type EnvEventBody = DistributiveOmit<EnvEvent, EnvelopeKey>;
 export type Emit = (body: EnvEventBody) => void;
 
 type CommandEnd = Extract<EnvEventBody, { type: "env.command.exit" | "env.command.killed" }>;
@@ -184,14 +229,42 @@ export function createEmitter(options: EmitterOptions): Emit {
   };
 }
 
+// An emitter that masks every secret in every text an event carries, as a run's output must: a
+// database's secrets can come back in Metabase's errors.
+export function redactingEmit(emit: Emit, redact: Redactor): Emit {
+  return (body) => emit(EnvEventBody.parse(redactTexts(body, redact)));
+}
+
+function redactTexts(value: unknown, redact: Redactor): unknown {
+  if (typeof value === "string") {
+    return redact(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactTexts(item, redact));
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([name, item]) => [name, redactTexts(item, redact)]),
+    );
+  }
+  return value;
+}
+
+function short(commit: string): string {
+  return commit.slice(0, SHORT_COMMIT);
+}
+
 // The line a person reads for the event, or null for one that only a program needs.
-export function eventText(event: EnvEvent): string | null {
+export function eventText(event: EnvEventBody): string | null {
   switch (event.type) {
     case "env.start": {
       return null;
     }
     case "env.warning": {
       return `warning: ${event.message}`;
+    }
+    case "env.interrupt": {
+      return `${event.signal} received, stopping`;
     }
     case "env.fetch.start": {
       return `downloading ${event.release} from ${event.url}`;
@@ -203,14 +276,35 @@ export function eventText(event: EnvEvent): string | null {
     case "env.doctor.check": {
       return `${event.status} ${event.check}: ${event.detail}`;
     }
+    case "env.snapshotted": {
+      return `snapshotted ${event.content} as ${short(event.commit)}`;
+    }
     case "env.jvm.start": {
       return `Metabase is starting (pid ${String(event.pid)}, run folder ${event.run_dir})`;
     }
     case "env.healthy": {
-      return `Metabase is healthy at ${event.url}`;
+      return `Metabase is healthy at ${event.url}, and it is the one mb-env started`;
+    }
+    case "env.connected": {
+      return `connected ${event.database}`;
     }
     case "env.imported": {
-      return `imported git:${event.ref} (${event.commit.slice(0, SHORT_COMMIT)})`;
+      return `imported ${event.content} (${short(event.commit)})`;
+    }
+    case "env.ready": {
+      return `ready: mb -p ${event.profile} reaches ${event.url}; pid ${String(event.pid)} reloads the content on SIGUSR1 and stops on SIGINT, SIGTERM or SIGHUP`;
+    }
+    case "env.reload.start": {
+      return "reloading the content";
+    }
+    case "env.reload.none": {
+      return "nothing to reload: up started without --content";
+    }
+    case "env.reloaded": {
+      return `reloaded ${event.content} (${short(event.commit)})`;
+    }
+    case "env.reload.failed": {
+      return `reload failed, still serving the last content: ${event.message}`;
     }
     case "env.command.start": {
       return `running ${event.argv.join(" ")}`;
@@ -226,11 +320,11 @@ export function eventText(event: EnvEvent): string | null {
         ? `stopped Metabase and deleted ${event.run_dir}`
         : `deleted ${event.run_dir}`;
     }
+    case "env.profile.removed": {
+      return `removed the mb profile ${event.profile}`;
+    }
     case "env.error": {
       return event.stage === null ? event.message : `${event.stage} failed: ${event.message}`;
-    }
-    case "env.interrupted": {
-      return "interrupted";
     }
     case "env.end": {
       return `exit ${String(event.exit_code)} after ${(event.ms / MS_PER_SECOND).toFixed(1)}s`;

@@ -17,7 +17,7 @@ export const Settings = z.strictObject({
   sha256: z.string().optional(),
   content: z.string().optional(),
   "boot-timeout": z.string().optional(),
-  // `<name>=<secret reference>` entries, as `--db` will take them; a reference is safe to commit.
+  // `<name>=<secret reference>` entries, as `--db` takes them; a reference is safe to commit.
   db: z.array(z.string()).optional(),
 });
 export type Settings = z.infer<typeof Settings>;

@@ -26,14 +26,18 @@ export function parseRelease(text: string): Release {
   if (isRelease(text)) {
     return text;
   }
+  // No refusal quotes the text: an argument may be a secret typed out of place.
   const pinned = RELEASES.join(", ");
   if (FLOATING.test(text)) {
     throw new StageError(
       "usage",
-      `--metabase takes a full release, not ${text}, which names no one jar: one of ${pinned}`,
+      `--metabase takes a full release, not a major.minor one, which names no one jar: one of ${pinned}`,
     );
   }
-  throw new StageError("usage", `mb-env pins no jar for --metabase ${text}: it pins ${pinned}`);
+  throw new StageError(
+    "usage",
+    `mb-env pins no jar for that --metabase release; it pins ${pinned}`,
+  );
 }
 
 export function jarUrl(release: Release): string {

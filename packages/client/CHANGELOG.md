@@ -2,6 +2,11 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- `database.create` adds a database connection from `DatabaseCreateInput` (`{name, engine, details}`), on the barrel. The server tests the connection before it saves one.
+- `SessionSettings` carries `analytics-uuid`, the instance's id, which an anonymous caller can read before setup and the API cannot change.
+
 ## 0.11.0
 
 - Breaking: `metadataSync.request`, `metadataSync.changes` and `metadataSync.apply` speak format version 2 of the metadata copy, and the `metadataSync` feature holds from Metabase 67. Metabase 66 has the routes in version 1, which the client does not read: `metadataSync.request` refuses it before the request, with a `CapabilityError`. `metadataSync.apply` sends the answer, and Metabase 66 refuses it with a 422, which arrives as an `HttpError`.

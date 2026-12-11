@@ -1,7 +1,15 @@
 import { InternalError } from "@metabase/client";
 import { describe, expect, it } from "vitest";
 
-import { commandEnd, createEmitter, type Emit, type EnvEvent, eventText } from "./events";
+import {
+  commandEnd,
+  createEmitter,
+  type Emit,
+  type EnvEvent,
+  eventText,
+  redactingEmit,
+} from "./events";
+import { redactorFor } from "./redact";
 
 const AT = new Date("2026-12-10T12:00:00.000Z");
 
@@ -60,7 +68,10 @@ describe("eventText", () => {
     const events: EnvEvent[] = [
       { ...envelope, type: "env.start", v: 1, command: "run" },
       { ...envelope, type: "env.jvm.start", pid: 42, run_dir: "/tmp/mb-env-a" },
-      { ...envelope, type: "env.imported", ref: "HEAD", commit: "0123456789abcdef0123" },
+      { ...envelope, type: "env.imported", content: "git:HEAD", commit: "0123456789abcdef0123" },
+      { ...envelope, type: "env.healthy", url: "http://127.0.0.1:3000" },
+      { ...envelope, type: "env.ready", profile: "wt-a", url: "http://127.0.0.1:3000", pid: 4242 },
+      { ...envelope, type: "env.stopped", run_dir: "/tmp/mb-env-a", stopped_jvm: false },
       { ...envelope, type: "env.command.exit", command: "sh", code: 1 },
       { ...envelope, type: "env.command.killed", command: "sh", signal: "SIGKILL" },
       { ...envelope, type: "env.doctor.check", check: "mb", status: "warn", detail: "no mb" },
@@ -73,6 +84,9 @@ describe("eventText", () => {
       null,
       "Metabase is starting (pid 42, run folder /tmp/mb-env-a)",
       "imported git:HEAD (0123456789ab)",
+      "Metabase is healthy at http://127.0.0.1:3000, and it is the one mb-env started",
+      "ready: mb -p wt-a reaches http://127.0.0.1:3000; pid 4242 reloads the content on SIGUSR1 and stops on SIGINT, SIGTERM or SIGHUP",
+      "deleted /tmp/mb-env-a",
       "sh exited 1",
       "sh was killed by SIGKILL",
       "warn mb: no mb",
@@ -98,5 +112,23 @@ describe("commandEnd", () => {
     expect(() => commandEnd("sh", { code: null, signal: null })).toThrow(
       new InternalError("sh ended with neither an exit code nor a signal"),
     );
+  });
+});
+
+describe("redactingEmit", () => {
+  it("masks a secret in every text an event carries", () => {
+    const events: EnvEvent[] = [];
+    const emit = redactingEmit(
+      createEmitter({ job: "job-1", now: () => AT, write: (event) => events.push(event) }),
+      redactorFor(["hunter2"]),
+    );
+
+    emit({ type: "env.reload.failed", message: "the import ended errored: hunter2 refused" });
+    emit({ type: "env.command.start", argv: ["psql", "postgres://u:hunter2@h/db"] });
+
+    expect(events.map(eventText)).toEqual([
+      "reload failed, still serving the last content: the import ended errored: <redacted> refused",
+      "running psql postgres://u:<redacted>@h/db",
+    ]);
   });
 });

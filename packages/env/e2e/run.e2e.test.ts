@@ -1,6 +1,16 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,10 +21,13 @@ import { execa } from "execa";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { AuthStatus } from "../../cli/src/commands/auth/status";
+import { DatabaseListEnvelope } from "../../cli/src/commands/db/list";
 import { ProfilesFile } from "../../cli/src/core/auth/profile-record";
 import { SyncStatus } from "../../cli/src/commands/git-sync/status";
 import { TransformListEnvelope } from "../../cli/src/commands/transform/list";
 import { isErrno } from "../src/runtime/process";
+import { SHORT_COMMIT } from "../src/events";
 
 // Each run boots a Metabase from the jar these name: a 1.66 Enterprise jar and its SHA-256. A
 // staging license token also needs `MB_RUN_MODE=dev`, which is passed on with the store URL.
@@ -22,6 +35,10 @@ const JAR_VARIABLE = "MB_ENV_E2E_JAR";
 const SHA256_VARIABLE = "MB_ENV_E2E_JAR_SHA256";
 const TOKEN_VARIABLE = "MB_PREMIUM_EMBEDDING_TOKEN";
 const STORE_URL_VARIABLE = "METASTORE_DEV_SERVER_URL";
+// A postgres the run connects with `--db`, as a URL whose password is long enough to serve as the
+// canary that must reach no output and no environment of the command.
+const POSTGRES_VARIABLE = "MB_ENV_E2E_POSTGRES_URL";
+const MIN_CANARY_LENGTH = 16;
 // macOS sets `__CF_USER_TEXT_ENCODING` in every process, so it is passed on to keep the command's
 // environment comparable.
 const PASSED_ON = [
@@ -88,6 +105,8 @@ const ORDER_TOTALS = {
 };
 
 const ChildEnvironment = z.record(z.string(), z.string());
+// What a fake server logs of each request it gets, as the unit tests' fake Metabase does.
+const RecordedRequest = z.object({ method: z.string(), path: z.string(), body: z.string() });
 const ProbeReport = z.object({ putExit: z.number().nullable(), status: z.string() });
 
 // With the key mb-env hands over, points git-sync at another branch and reads the status back,
@@ -122,6 +141,8 @@ interface Prerequisites {
   jar: string;
   sha256: string;
   path: string;
+  postgresUrl: string;
+  canary: string;
 }
 
 interface Workspace {
@@ -155,16 +176,30 @@ function readPrerequisites(): Prerequisites {
   const jar = process.env[JAR_VARIABLE];
   const sha256 = process.env[SHA256_VARIABLE];
   const path = process.env["PATH"];
+  const postgresUrl = process.env[POSTGRES_VARIABLE];
   const missing = [
     ...(jar === undefined ? [JAR_VARIABLE] : []),
     ...(sha256 === undefined ? [SHA256_VARIABLE] : []),
     ...(path === undefined ? ["PATH"] : []),
+    ...(postgresUrl === undefined ? [POSTGRES_VARIABLE] : []),
     ...(process.env[TOKEN_VARIABLE] === undefined ? [TOKEN_VARIABLE] : []),
   ];
-  if (jar === undefined || sha256 === undefined || path === undefined || missing.length > 0) {
+  if (
+    jar === undefined ||
+    sha256 === undefined ||
+    path === undefined ||
+    postgresUrl === undefined ||
+    missing.length > 0
+  ) {
     throw new Error(`env-e2e needs ${missing.join(", ")} set`);
   }
-  return { jar, sha256, path };
+  const canary = decodeURIComponent(new URL(postgresUrl).password);
+  if (canary.length < MIN_CANARY_LENGTH) {
+    throw new Error(
+      `${POSTGRES_VARIABLE} needs a password of ${String(MIN_CANARY_LENGTH)} characters or more`,
+    );
+  }
+  return { jar, sha256, path, postgresUrl, canary };
 }
 
 async function git(cwd: string, args: string[]): Promise<void> {
@@ -549,7 +584,7 @@ describe("mb-env interrupted", () => {
     const { exitCode } = await run;
 
     expect(exitCode).toBe(130);
-    expect(stderr).toContain("mb-env: interrupted");
+    expect(stderr).toContain("mb-env: SIGINT received, stopping");
     expect(await left(jvm)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });
 
@@ -656,6 +691,716 @@ describe("mb-env interrupted", () => {
     } finally {
       // The command shares mb-env's process group and outlives it.
       signalGroup(group, "SIGKILL");
+    }
+  });
+});
+
+// A fake secret manager on PATH that prints the postgres URL for exactly one reference, as the real
+// one does, and fails for any other. `op` and the keychains are not available here, so their
+// lookups are faked; mb-env's handling of what they print is not.
+async function fakeSecretManager(program: string, args: string): Promise<void> {
+  const file = join(workspace.bin, program);
+  await writeFile(
+    file,
+    `#!/bin/sh\nif [ "$*" = '${args}' ]; then printf '%s\\n' '${prerequisites.postgresUrl}'; else exit 1; fi\n`,
+  );
+  await chmod(file, 0o755);
+}
+
+// Every file under `root`, `.git` included, by its bytes and modification time.
+async function digest(root: string): Promise<string> {
+  const hash = createHash("sha256");
+  for (const file of (await readdir(root, { recursive: true, encoding: "utf8" })).toSorted()) {
+    const info = await stat(join(root, file));
+    hash.update(`${file}\0${String(info.mtimeMs)}\0`);
+    if (info.isFile()) {
+      hash.update(await readFile(join(root, file)));
+    }
+  }
+  return hash.digest("hex");
+}
+
+function hasCanary(text: string): boolean {
+  return text.includes(prerequisites.canary);
+}
+
+describe("mb-env run --db", () => {
+  let result: MbEnvResult;
+  let out: string;
+
+  beforeAll(async () => {
+    out = join(workspace.root, "db-run");
+    await mkdir(out);
+    await fakeSecretManager("op", "read op://Engineering/warehouse/url");
+    await fakeSecretManager("security", "find-generic-password -s mb-env-e2e -a warehouse -w");
+    await fakeSecretManager("secret-tool", "lookup service mb-env-e2e account warehouse");
+    result = await runMbEnv(
+      mbEnvArgs(
+        [
+          "--content",
+          "git:HEAD",
+          "--db",
+          "Warehouse=env:WAREHOUSE_URL",
+          "--db",
+          "Warehouse (op)=op://Engineering/warehouse/url",
+          "--db",
+          "Warehouse (keychain)=keychain:mb-env-e2e/warehouse",
+        ],
+        [
+          "sh",
+          "-c",
+          'mb db list --json > "$1" && mb transform list --json > "$2" && node -e "process.stdout.write(JSON.stringify(process.env))" > "$3"',
+          "sh",
+          join(out, "databases.json"),
+          join(out, "transforms.json"),
+          join(out, "env.json"),
+        ],
+      ),
+      { WAREHOUSE_URL: prerequisites.postgresUrl },
+    );
+  }, RUN_TIMEOUT_MS);
+
+  it("connects a database through each kind of secret reference", async () => {
+    expect(result.exitCode).toBe(0);
+    const databases = parseJson(
+      await readFile(join(out, "databases.json"), "utf8"),
+      DatabaseListEnvelope,
+    );
+    expect(databases).toEqual({
+      data: [
+        { id: expect.any(Number), name: "Warehouse", engine: "postgres" },
+        { id: expect.any(Number), name: "Warehouse (keychain)", engine: "postgres" },
+        { id: expect.any(Number), name: "Warehouse (op)", engine: "postgres" },
+      ],
+      returned: 3,
+      offset: 0,
+      total: 3,
+      has_more: false,
+      next_offset: null,
+    });
+  });
+
+  it("connects the databases before the import, so content finds its database by name", async () => {
+    const databases = parseJson(
+      await readFile(join(out, "databases.json"), "utf8"),
+      DatabaseListEnvelope,
+    );
+    const transforms = parseJson(
+      await readFile(join(out, "transforms.json"), "utf8"),
+      TransformListEnvelope,
+    );
+    const warehouse = databases.data.find(({ name }) => name === "Warehouse");
+    expect(transforms.data.map(({ target_db_id }) => target_db_id)).toEqual([warehouse?.id]);
+  });
+
+  it("keeps the canary password out of the output and the command's environment", async () => {
+    const env = parseJson(await readFile(join(out, "env.json"), "utf8"), ChildEnvironment);
+    expect({
+      stderr: hasCanary(result.stderr),
+      stdout: hasCanary(result.stdout),
+      variables: Object.entries(env)
+        .filter(([, value]) => hasCanary(value))
+        .map(([name]) => name),
+      referencedVariable: "WAREHOUSE_URL" in env,
+    }).toEqual({ stderr: false, stdout: false, variables: [], referencedVariable: false });
+  });
+
+  it("exits 2 for a literal connection URL, quoting none of it and booting nothing", async () => {
+    const literal = await runMbEnv(
+      mbEnvArgs(["--db", `Warehouse=${prerequisites.postgresUrl}`], ["true"]),
+    );
+
+    expect(literal.exitCode).toBe(2);
+    expect(literal.stderr).toContain("mb-env: usage failed: --db 1 of 1: not a secret reference (");
+    expect([hasCanary(literal.stderr), literal.stderr.includes("Metabase is starting")]).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it("exits 6 when the database refuses the connection, with its secrets masked", async () => {
+    const wrong = new URL(prerequisites.postgresUrl);
+    wrong.pathname = "/no_such_database";
+    const refused = await runMbEnv(mbEnvArgs(["--db", "Warehouse=env:WAREHOUSE_URL"], ["true"]), {
+      WAREHOUSE_URL: wrong.href,
+    });
+
+    expect(refused.exitCode).toBe(6);
+    expect(refused.stderr).toContain("mb-env: setup failed: could not connect Warehouse: ");
+    expect(hasCanary(refused.stderr)).toBe(false);
+  });
+});
+
+// mb-env reads the port from its JVM's log, and here the "JVM" is a listener that is not Metabase:
+// it answers health and the session properties, setup token included, as Metabase does.
+const SQUATTER = `
+import { appendFileSync } from "node:fs";
+import { createServer } from "node:http";
+const requests = process.argv.at(-1);
+const server = createServer((request, response) => {
+  let body = "";
+  request.on("data", (chunk) => { body += chunk; });
+  request.on("end", () => {
+    const path = request.url.split("?")[0];
+    appendFileSync(requests, JSON.stringify({ method: request.method, path, body }) + "\\n");
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify(request.url.startsWith("/api/health") ? { status: "ok" } : {
+      version: { tag: "v1.66.0" }, "has-user-setup": false, "setup-token": "squatted",
+      "analytics-uuid": "a-squatter", "mcp-enabled?": false, "ai-features-enabled?": false,
+    }));
+  });
+});
+server.listen(0, "127.0.0.1", () => {
+  console.log("Started oejs.ServerConnector@1{HTTP/1.1, (http/1.1)}{127.0.0.1:" + server.address().port + "}");
+});
+`;
+
+describe("mb-env run against a port another listener answers", () => {
+  it("exits 5 before it sends setup or a database a single request", async () => {
+    const home = join(workspace.root, "squatter-java");
+    const requests = join(workspace.root, "squatter.requests");
+    const script = join(workspace.root, "squatter.mjs");
+    await mkdir(join(home, "bin"), { recursive: true });
+    await writeFile(script, SQUATTER);
+    await writeFile(requests, "");
+    // Asked for its settings, as mb-env does before the boot, it names its own home.
+    await writeFile(
+      join(home, "bin", "java"),
+      [
+        "#!/bin/sh",
+        `if [ "$1" = "-XshowSettings:properties" ]; then echo "    java.home = ${home}" >&2; exit 0; fi`,
+        `exec "${process.execPath}" "${script}" "${requests}"`,
+        "",
+      ].join("\n"),
+    );
+    await chmod(join(home, "bin", "java"), 0o755);
+
+    const squatted = await runMbEnv(mbEnvArgs(["--db", "Warehouse=env:WAREHOUSE_URL"], ["true"]), {
+      JAVA_HOME: home,
+      WAREHOUSE_URL: prerequisites.postgresUrl,
+    });
+
+    expect(squatted.exitCode).toBe(5);
+    expect(squatted.stderr).toContain(
+      "is not the Metabase mb-env started: it reports another instance id",
+    );
+    const sent = (await readFile(requests, "utf8")).split("\n").filter((line) => line !== "");
+    const routes = sent.map((line) => {
+      const { method, path } = parseJson(line, RecordedRequest);
+      return `${method} ${path}`;
+    });
+    expect([...new Set(routes)]).toEqual(["GET /api/health", "GET /api/session/properties"]);
+    expect([hasCanary(squatted.stderr), sent.some(hasCanary)]).toEqual([false, false]);
+  });
+});
+
+describe("mb-env run with file: content", () => {
+  it("loads an uncommitted edit and leaves the repository untouched", async () => {
+    const edited = join(workspace.root, "edited");
+    await cp(workspace.repo, edited, { recursive: true });
+    const transform = join(edited, "collections/transforms/transforms/order_totals.yaml");
+    const text = await readFile(transform, "utf8");
+    await writeFile(transform, text.replace("name: Order totals", "name: Order totals, edited"));
+    const before = await digest(edited);
+
+    const fromFiles = await runMbEnv(
+      mbEnvArgs(["--content", "file:."], ["mb", "transform", "list", "--json"]),
+      {},
+      edited,
+    );
+
+    expect(fromFiles.exitCode).toBe(0);
+    expect(fromFiles.stderr).toContain("mb-env: snapshotted file:. as ");
+    expect(parseJson(fromFiles.stdout, TransformListEnvelope)).toEqual({
+      ...ORDER_TOTALS,
+      data: [{ ...ORDER_TOTALS.data[0], name: "Order totals, edited" }],
+    });
+    expect(await digest(edited)).toBe(before);
+  });
+});
+
+// `up`'s ready line: the profile, the URL and mb-env's pid.
+const READY_LINE = /mb-env: ready: mb -p (\S+) reaches (http:\/\/127\.0\.0\.1:\d+); pid (\d+) /;
+const RELOAD_LINE = /^mb-env: (reloading the content|reloaded .*|reload failed.*)$/;
+const RELOADING = "mb-env: reloading the content";
+// What `security find-generic-password` exits with when the keychain holds no such item.
+const KEYCHAIN_ITEM_NOT_FOUND = 44;
+const KEYCHAIN_SERVICE = "metabase-cli";
+const TRANSFORM_FILE = "collections/transforms/transforms/order_totals.yaml";
+const BROKEN_FILE = "collections/transforms/broken.yaml";
+
+function startUpProcess(profile: string, flags: string[], cwd: string) {
+  return execa(
+    "node",
+    [
+      MB_ENV,
+      "up",
+      "--jar",
+      prerequisites.jar,
+      "--sha256",
+      prerequisites.sha256,
+      ...flags,
+      "--save-profile",
+      profile,
+    ],
+    { cwd, env: mbEnvEnvironment({}), extendEnv: false, reject: false, detached: true },
+  );
+}
+
+interface UpSession {
+  child: ReturnType<typeof startUpProcess>;
+  stderr(): string;
+  // mb-env's pid, as the ready line names it.
+  pid: number;
+  url: string;
+  jvm: StartedJvm;
+}
+
+// `up` started in its own process group, once it says it is ready.
+async function startUp(profile: string, flags: string[], cwd: string): Promise<UpSession> {
+  const child = startUpProcess(profile, flags, cwd);
+  let stderr = "";
+  let exited = false;
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString("utf8");
+  });
+  void child.finally(() => {
+    exited = true;
+  });
+  await pollUntil(
+    async () => ({ stderr, exited }),
+    (state) => READY_LINE.test(state.stderr) || state.exited,
+    { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
+  );
+  const ready = READY_LINE.exec(stderr);
+  if (ready?.[2] === undefined || ready[3] === undefined) {
+    throw new Error(`mb-env up was never ready:\n${stderr}`);
+  }
+  return {
+    child,
+    stderr: () => stderr,
+    pid: Number(ready[3]),
+    url: ready[2],
+    jvm: jvmNamedIn(stderr),
+  };
+}
+
+function reloadLines(stderr: string): string[] {
+  return stderr.split("\n").filter((line) => RELOAD_LINE.test(line));
+}
+
+// Asks for a reload, then waits until the reloads it set going are all done.
+async function reload(session: UpSession): Promise<string[]> {
+  const before = reloadLines(session.stderr()).length;
+  process.kill(session.pid, "SIGUSR1");
+  const lines = await pollUntil(
+    async () => reloadLines(session.stderr()),
+    (now) => now.length > before && now.at(-1) !== RELOADING,
+    { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
+  );
+  return lines.slice(before);
+}
+
+// `mb` as the person runs it: their config home, no Metabase in the environment, no token.
+async function mbCli(args: string[]): Promise<MbEnvResult> {
+  const { [TOKEN_VARIABLE]: _token, ...env } = mbEnvEnvironment({});
+  const { exitCode, stdout, stderr } = await execa("node", [MB_CLI, ...args], {
+    cwd: workspace.root,
+    env,
+    extendEnv: false,
+    reject: false,
+    timeout: RUN_TIMEOUT_MS,
+  });
+  return { exitCode, stdout, stderr };
+}
+
+// A profile the person saved before `up`, which `up` must leave alone. Its server refuses at once.
+const NEIGHBOUR = "neighbour";
+
+async function saveNeighbour(): Promise<void> {
+  const { [TOKEN_VARIABLE]: _token, ...env } = mbEnvEnvironment({});
+  const { exitCode, stderr } = await execa(
+    "node",
+    [
+      MB_CLI,
+      "auth",
+      "login",
+      "--url",
+      "http://127.0.0.1:9",
+      "-p",
+      NEIGHBOUR,
+      "--api-key",
+      "-",
+      "--skip-verify",
+    ],
+    {
+      cwd: workspace.root,
+      env: { ...env, MB_CLI_DISABLE_KEYRING: "1" },
+      extendEnv: false,
+      reject: false,
+      input: "mb_neighbour",
+    },
+  );
+  if (exitCode !== 0) {
+    throw new Error(`mb auth login -p ${NEIGHBOUR} exited ${String(exitCode)}:\n${stderr}`);
+  }
+}
+
+async function transformNames(profile: string): Promise<string[]> {
+  const listed = await mbCli(["-p", profile, "transform", "list", "--json"]);
+  if (listed.exitCode !== 0) {
+    throw new Error(
+      `mb -p ${profile} transform list exited ${String(listed.exitCode)}:\n${listed.stderr}`,
+    );
+  }
+  return parseJson(listed.stdout, TransformListEnvelope).data.map(({ name }) => name);
+}
+
+// The profiles `mb auth list` would list, read from the file it lists them from. The command itself
+// would probe every saved profile's server, the seeded prod one included, and write the result back.
+async function savedProfiles(): Promise<string[]> {
+  const file = await readFile(profilesFile(workspace.configHome), "utf8");
+  return parseJson(file, ProfilesFile).profiles.map(({ name }) => name);
+}
+
+// The exit code of a keychain lookup for the API key `mb` would keep for the profile. It reads the
+// item's attributes only, never its secret.
+async function keychainLookup(profile: string): Promise<number | undefined> {
+  const { exitCode } = await execa(
+    "security",
+    ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", `profile:${profile}:apiKey`],
+    { reject: false, stdout: "ignore", stderr: "ignore" },
+  );
+  return exitCode;
+}
+
+async function rename(repo: string, name: string): Promise<void> {
+  const file = join(repo, TRANSFORM_FILE);
+  const text = await readFile(file, "utf8");
+  await writeFile(file, text.replace(/^name: .*$/m, `name: ${name}`));
+}
+
+interface StoppedUp {
+  exitCode: number | undefined;
+  stderr: string;
+  profiles: string[];
+  left: Left;
+}
+
+async function stopUp(session: UpSession, signal: NodeJS.Signals): Promise<StoppedUp> {
+  process.kill(session.pid, signal);
+  const { exitCode, stderr } = await session.child;
+  return { exitCode, stderr, profiles: await savedProfiles(), left: await left(session.jvm) };
+}
+
+describe("mb-env up --save-profile with file: content, reloaded and stopped by SIGTERM", () => {
+  const profile = "wt-a";
+  let repo: string;
+  let session: UpSession;
+  let whileUp: {
+    pidIsMbEnv: boolean;
+    names: string[];
+    status: z.infer<typeof AuthStatus>;
+    keychain: number | undefined;
+  };
+  let second: MbEnvResult & { profilesUnchanged: boolean };
+  let reloads: {
+    edited: string[];
+    editedNames: string[];
+    broken: string[];
+    aliveAfterBroken: boolean;
+    namesAfterBroken: string[];
+    fixed: string[];
+    fixedNames: string[];
+    burst: string[];
+    burstNames: string[];
+  };
+  let stopped: StoppedUp;
+  let keychainAfter: number | undefined;
+  let profilesBefore: string[];
+
+  beforeAll(async () => {
+    repo = join(workspace.root, "up-files");
+    await cp(workspace.repo, repo, { recursive: true });
+    await saveNeighbour();
+    profilesBefore = await savedProfiles();
+    session = await startUp(profile, ["--content", "file:."], repo);
+    try {
+      const status = await mbCli(["auth", "status", "-p", profile, "--json"]);
+      whileUp = {
+        pidIsMbEnv: session.pid === session.child.pid,
+        names: await transformNames(profile),
+        status: parseJson(status.stdout, AuthStatus),
+        keychain: process.platform === "darwin" ? await keychainLookup(profile) : undefined,
+      };
+
+      const profilesFileBefore = await readFile(profilesFile(workspace.configHome));
+      const collision = await runMbEnv(
+        [
+          MB_ENV,
+          "up",
+          "--jar",
+          prerequisites.jar,
+          "--sha256",
+          prerequisites.sha256,
+          "--save-profile",
+          profile,
+        ],
+        {},
+        repo,
+      );
+      second = {
+        ...collision,
+        profilesUnchanged: (await readFile(profilesFile(workspace.configHome))).equals(
+          profilesFileBefore,
+        ),
+      };
+
+      await rename(repo, "Order totals, reloaded");
+      const edited = await reload(session);
+      const editedNames = await transformNames(profile);
+      await writeFile(join(repo, BROKEN_FILE), "name: [unclosed\n");
+      const broken = await reload(session);
+      const aliveAfterBroken = isAlive(session.pid);
+      const namesAfterBroken = await transformNames(profile);
+      await rm(join(repo, BROKEN_FILE));
+      await rename(repo, "Order totals, fixed");
+      const fixed = await reload(session);
+      const fixedNames = await transformNames(profile);
+      await rename(repo, "Order totals, burst");
+      const burstStart = reloadLines(session.stderr()).length;
+      process.kill(session.pid, "SIGUSR1");
+      process.kill(session.pid, "SIGUSR1");
+      process.kill(session.pid, "SIGUSR1");
+      const burstNames = await pollUntil(
+        async () => transformNames(profile),
+        (names) => names.includes("Order totals, burst"),
+        { intervalMs: 1_000, timeoutMs: RUN_TIMEOUT_MS },
+      );
+      const burst = await pollUntil(
+        async () => reloadLines(session.stderr()).slice(burstStart),
+        (lines) => lines.at(-1) !== RELOADING,
+        { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
+      );
+      reloads = {
+        edited,
+        editedNames,
+        broken,
+        aliveAfterBroken,
+        namesAfterBroken,
+        fixed,
+        fixedNames,
+        burst,
+        burstNames,
+      };
+
+      stopped = await stopUp(session, "SIGTERM");
+      keychainAfter = process.platform === "darwin" ? await keychainLookup(profile) : undefined;
+    } finally {
+      signalGroup(session.child.pid ?? session.pid, "SIGKILL");
+    }
+  }, RUN_TIMEOUT_MS * 2);
+
+  it("serves the content to mb -p <name> while it runs, and names its own pid", () => {
+    expect({
+      pidIsMbEnv: whileUp.pidIsMbEnv,
+      names: whileUp.names,
+      profile: whileUp.status.profile,
+      present: whileUp.status.present,
+      url: whileUp.status.url,
+      method: whileUp.status.method,
+    }).toEqual({
+      pidIsMbEnv: true,
+      names: ["Order totals"],
+      profile,
+      present: true,
+      url: session.url,
+      method: "apiKey",
+    });
+  });
+
+  it("exits 2 before it boots when another up names the same profile, leaving the profile as it was", () => {
+    expect({
+      exitCode: second.exitCode,
+      booted: second.stderr.includes("Metabase is starting"),
+      profilesUnchanged: second.profilesUnchanged,
+    }).toEqual({ exitCode: 2, booted: false, profilesUnchanged: true });
+    expect(second.stderr).toContain(
+      `mb-env: usage failed: the mb profile ${profile} exists already, and up never overwrites one. If an up that could not clean up left it, remove it with: mb auth logout -p ${profile} --yes`,
+    );
+  });
+
+  it("loads an edit on SIGUSR1", () => {
+    expect({ lines: reloads.edited, names: reloads.editedNames }).toEqual({
+      lines: [
+        RELOADING,
+        expect.stringMatching(
+          new RegExp(`^mb-env: reloaded file:\\. \\([0-9a-f]{${String(SHORT_COMMIT)}}\\)$`),
+        ),
+      ],
+      names: ["Order totals, reloaded"],
+    });
+  });
+
+  it("keeps serving the last content when a reload fails, and loads the fix on the next SIGUSR1", () => {
+    expect({
+      broken: reloads.broken,
+      alive: reloads.aliveAfterBroken,
+      namesAfterBroken: reloads.namesAfterBroken,
+      fixed: reloads.fixed,
+      fixedNames: reloads.fixedNames,
+    }).toEqual({
+      broken: [
+        RELOADING,
+        expect.stringMatching(
+          /^mb-env: reload failed, still serving the last content: the import ended errored: /,
+        ),
+      ],
+      alive: true,
+      namesAfterBroken: ["Order totals, reloaded"],
+      fixed: [RELOADING, expect.stringMatching(/^mb-env: reloaded file:\. /)],
+      fixedNames: ["Order totals, fixed"],
+    });
+  });
+
+  it("never runs two reloads at once when SIGUSR1 comes in a burst, and loads the last edit", () => {
+    const pairs = reloads.burst.filter((_, index) => index % 2 === 0);
+    const ends = reloads.burst.filter((_, index) => index % 2 === 1);
+    expect({
+      starts: pairs.every((line) => line === RELOADING),
+      ends: ends.every((line) => line.startsWith("mb-env: reloaded file:. ")),
+      balanced: pairs.length === ends.length,
+      names: reloads.burstNames,
+    }).toEqual({ starts: true, ends: true, balanced: true, names: ["Order totals, burst"] });
+  });
+
+  it("exits 0 on SIGTERM, removing its profile, the JVM and the run folder, and no other profile", () => {
+    expect({
+      before: profilesBefore,
+      exitCode: stopped.exitCode,
+      profiles: stopped.profiles,
+      left: stopped.left,
+    }).toEqual({
+      before: [PROD_PROFILE.name, NEIGHBOUR],
+      exitCode: 0,
+      profiles: [PROD_PROFILE.name, NEIGHBOUR],
+      left: { jvmAlive: false, runFolderLeft: false },
+    });
+    expect(stopped.stderr).toContain(`mb-env: removed the mb profile ${profile}\n`);
+  });
+
+  it.runIf(process.platform === "darwin")("writes no keychain item for the profile", () => {
+    expect([whileUp.keychain, keychainAfter]).toEqual([
+      KEYCHAIN_ITEM_NOT_FOUND,
+      KEYCHAIN_ITEM_NOT_FOUND,
+    ]);
+  });
+});
+
+describe("mb-env up stopped by SIGINT", () => {
+  it("exits 0, removing the profile, the JVM and the run folder", async () => {
+    const before = await savedProfiles();
+    const session = await startUp("wt-int", [], workspace.repo);
+    try {
+      const names = await transformNames("wt-int");
+
+      const stopped = await stopUp(session, "SIGINT");
+
+      expect({
+        names,
+        exitCode: stopped.exitCode,
+        profiles: stopped.profiles,
+        left: stopped.left,
+      }).toEqual({
+        names: [],
+        exitCode: 0,
+        profiles: before,
+        left: { jvmAlive: false, runFolderLeft: false },
+      });
+    } finally {
+      signalGroup(session.child.pid ?? session.pid, "SIGKILL");
+    }
+  });
+});
+
+describe("mb-env up with git: content, reloaded and stopped by SIGHUP", () => {
+  it("loads the commit the ref names after it moves, then exits 0 on SIGHUP, removing the profile", async () => {
+    const clone = join(workspace.root, "up-git");
+    await execFileAsync("git", ["clone", "--quiet", `file://${workspace.repo}`, clone]);
+    const profilesBefore = await savedProfiles();
+    const session = await startUp("wt-hup", ["--content", "git:HEAD"], clone);
+    try {
+      const before = await transformNames("wt-hup");
+      await rename(clone, "Order totals, committed");
+      await git(clone, ["commit", "--quiet", "--all", "--message", "rename"]);
+      const commit = (
+        await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: clone })
+      ).stdout.trim();
+
+      const lines = await reload(session);
+      const after = await transformNames("wt-hup");
+      const stopped = await stopUp(session, "SIGHUP");
+
+      expect({
+        before,
+        lines,
+        after,
+        exitCode: stopped.exitCode,
+        profiles: stopped.profiles,
+        left: stopped.left,
+      }).toEqual({
+        before: ["Order totals"],
+        lines: [RELOADING, `mb-env: reloaded git:HEAD (${commit.slice(0, SHORT_COMMIT)})`],
+        after: ["Order totals, committed"],
+        exitCode: 0,
+        profiles: profilesBefore,
+        left: { jvmAlive: false, runFolderLeft: false },
+      });
+    } finally {
+      signalGroup(session.child.pid ?? session.pid, "SIGKILL");
+    }
+  });
+});
+
+describe("mb-env up killed with kill -9", () => {
+  it("leaves no JVM and no run folder, and the next up names the logout for the profile it left", async () => {
+    const profile = "wt-kill";
+    const before = await savedProfiles();
+    const session = await startUp(profile, [], workspace.repo);
+    try {
+      session.child.kill("SIGKILL");
+      await session.child;
+      const gone = await left(session.jvm);
+      const profilesLeft = await savedProfiles();
+
+      const next = await runMbEnv([
+        MB_ENV,
+        "up",
+        "--jar",
+        prerequisites.jar,
+        "--sha256",
+        prerequisites.sha256,
+        "--save-profile",
+        profile,
+      ]);
+      const logout = await mbCli(["auth", "logout", "-p", profile, "--yes"]);
+
+      expect({
+        gone,
+        profilesLeft,
+        exitCode: next.exitCode,
+        logout: logout.exitCode,
+        profiles: await savedProfiles(),
+      }).toEqual({
+        gone: { jvmAlive: false, runFolderLeft: false },
+        profilesLeft: [...before, profile],
+        exitCode: 2,
+        logout: 0,
+        profiles: before,
+      });
+      expect(next.stderr).toContain(`remove it with: mb auth logout -p ${profile} --yes`);
+    } finally {
+      signalGroup(session.child.pid ?? session.pid, "SIGKILL");
     }
   });
 });

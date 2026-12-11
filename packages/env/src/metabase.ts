@@ -13,6 +13,7 @@ import {
 import packageJson from "../package.json" with { type: "json" };
 
 import { MS_PER_SECOND } from "./args";
+import type { Connection } from "./connection";
 import { boundPort, CONTENT_BRANCH, LOOPBACK, READ_ONLY } from "./jvm-config";
 import type { Jvm } from "./runtime/jvm";
 import { describeExit, inStage, StageError } from "./stage";
@@ -32,6 +33,9 @@ const API_KEY_NAME = "mb-env";
 const ADMIN_GROUP = "admin";
 const IMPORT_SUCCEEDED = "successful";
 const TRANSFORMS_SETTING = "remote-sync-transforms";
+const SYNC_TIMEOUT_MS = 10 * 60_000;
+const SYNC_COMPLETE = "complete";
+const SYNC_ABORTED = "aborted";
 
 interface SetUp {
   admin: MetabaseClient;
@@ -114,6 +118,25 @@ function isHttpTimeout(error: unknown): boolean {
   return error instanceof TimeoutError && error.developerDetail.kind === "http";
 }
 
+// `/api/health` answering ok proves nothing about who answers. Before any credential goes out, the
+// server must report the instance id only the JVM mb-env started got, on its stdin; the API cannot
+// change it, and an anonymous caller can read it before setup.
+export async function proveOwnership(
+  url: string,
+  instanceId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await inStage("metabase", `the server at ${url} failed the port proof`, signal, async () => {
+    const settings = await clientFor(url, { kind: "anonymous" }, signal).session.settings();
+    if (settings["analytics-uuid"] !== instanceId) {
+      throw new StageError(
+        "metabase",
+        `the server at ${url} is not the Metabase mb-env started: it reports another instance id`,
+      );
+    }
+  });
+}
+
 // The first admin, through the setup token, whose password nobody keeps, and an admin API key for
 // `<command>`.
 export async function setUp(url: string, signal: AbortSignal): Promise<SetUp> {
@@ -137,6 +160,48 @@ export async function setUp(url: string, signal: AbortSignal): Promise<SetUp> {
     const key = await admin.apiKey.create({ name: API_KEY_NAME, group_id: administrators.id });
     return { admin, apiKey: key.unmasked_key };
   });
+}
+
+// One database, connected and synced, so content that names its tables finds them. The server
+// tests a connection before it saves it.
+export async function connectDatabase(
+  admin: MetabaseClient,
+  { input }: Connection,
+  signal: AbortSignal,
+): Promise<void> {
+  await inStage("setup", `could not connect ${input.name}`, signal, async () => {
+    const { id } = await admin.database.create(input);
+    await waitSynced(admin, id, input.name, signal);
+  });
+}
+
+async function waitSynced(
+  admin: MetabaseClient,
+  id: number,
+  name: string,
+  signal: AbortSignal,
+): Promise<void> {
+  let status: string | null;
+  try {
+    status = await pollUntil(
+      async (polling) =>
+        (await admin.database.get(id, {}, { signal: polling })).initial_sync_status ?? null,
+      (current) => current === SYNC_COMPLETE || current === SYNC_ABORTED,
+      { intervalMs: POLL_INTERVAL_MS, timeoutMs: SYNC_TIMEOUT_MS, signal },
+    );
+  } catch (error) {
+    if (error instanceof TimeoutError) {
+      throw new StageError(
+        "setup",
+        `${name} did not finish its first sync within ${String(SYNC_TIMEOUT_MS / MS_PER_SECOND)}s`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+  if (status !== SYNC_COMPLETE) {
+    throw new StageError("setup", `${name}'s first sync ended ${String(status)}`);
+  }
 }
 
 // Imports the branch's tip, which must be `commit`, after checking that remote sync reads back as

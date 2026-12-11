@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { parseJson } from "@metabase/client";
+import { parseJson, pollUntil } from "@metabase/client";
 import { execa } from "execa";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -31,6 +31,21 @@ const MB_ENV = join(PACKAGE, "dist", "mb-env.mjs");
 const MB_CLI = resolve(PACKAGE, "..", "cli", "dist", "cli.mjs");
 const FIXTURE = join(PACKAGE, "e2e", "release-fixture");
 const RUN_TIMEOUT_MS = 300_000;
+const UP_PROFILE = "release-check";
+const READY_EVENT = '"type":"env.ready"';
+// The events every `up` writes once, in order; a warning, such as one for the run mode, may come
+// between them.
+const UP_MILESTONES: ReadonlySet<string> = new Set([
+  "env.start",
+  "env.jvm.start",
+  "env.healthy",
+  "env.imported",
+  "env.ready",
+  "env.interrupt",
+  "env.stopped",
+  "env.profile.removed",
+  "env.end",
+]);
 // A clean cache downloads about 850 MB.
 const FETCH_TIMEOUT_MS = 600_000;
 const RELEASE_CHECK = {
@@ -283,11 +298,57 @@ describe("mb-env run --metabase on the lane's release", () => {
   });
 });
 
+describe("mb-env up --config --json on the lane's release", () => {
+  it("serves the profile the config's Metabase holds until SIGTERM, and writes only events", async () => {
+    const config = join(workspace.root, "mb-env.config.yml");
+    await writeFile(config, `metabase: ${release}\ncontent: git:HEAD\n`);
+    const up = execa(
+      "node",
+      [MB_ENV, "up", "--config", config, "--json", "--save-profile", UP_PROFILE],
+      { cwd: workspace.repo, env: mbEnvEnvironment({}), extendEnv: false, reject: false },
+    );
+    let stderr = "";
+    up.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    try {
+      await pollUntil(
+        async () => stderr,
+        (text) => text.includes(READY_EVENT) || up.exitCode !== null,
+        { intervalMs: 500, timeoutMs: RUN_TIMEOUT_MS },
+      );
+      const listed = await execa(
+        "node",
+        [MB_CLI, "-p", UP_PROFILE, "dashboard", "list", "--json"],
+        { env: mbEnvEnvironment({}), extendEnv: false, reject: false },
+      );
+      expect(parseJson(listed.stdout, DashboardListEnvelope)).toEqual(RELEASE_CHECK);
+    } finally {
+      up.kill("SIGTERM");
+    }
+    const { exitCode } = await up;
+
+    expect(exitCode).toBe(0);
+    const types = events(stderr).map((event) => event.type);
+    expect(types.filter((type) => UP_MILESTONES.has(type))).toEqual([
+      "env.start",
+      "env.jvm.start",
+      "env.healthy",
+      "env.imported",
+      "env.ready",
+      "env.interrupt",
+      "env.stopped",
+      "env.profile.removed",
+      "env.end",
+    ]);
+  });
+});
+
 describe("mb-env fetch --metabase on a floating release", () => {
   it("refuses it with exit 2", async () => {
     const floating = await mbEnv(["fetch", "--metabase", "1.65"]);
 
     expect(floating.exitCode).toBe(2);
-    expect(floating.stderr).toContain("--metabase takes a full release, not 1.65");
+    expect(floating.stderr).toContain("--metabase takes a full release, not a major.minor one");
   });
 });

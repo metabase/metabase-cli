@@ -29,6 +29,9 @@ export const SessionSettings = SessionProperties.extend({
   "setup-token": z.string().nullable(),
   // Readable by a settings manager only.
   "site-name": z.string().optional(),
+  // The instance's id: public before setup, and fixed for the server's life when it starts with one
+  // set, since the API cannot change it.
+  "analytics-uuid": z.string(),
   // `null` where the server has neither switch to report, as on a server before 60.1.
   "mcp-enabled?": z.boolean().nullable(),
   "ai-features-enabled?": z.boolean().nullable(),
