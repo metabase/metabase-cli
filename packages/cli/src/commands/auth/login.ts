@@ -14,10 +14,6 @@ import { normalizeUrl } from "@metabase/client/url";
 
 import { DEFAULT_PROFILE } from "../../core/auth/default-profile";
 import {
-  consumeKeychainResidualWarning,
-  consumeKeyringDowngradeWarning,
-  type CredentialLocation,
-  keyringFallbackWarning,
   writeOAuthProfile,
   writeProbeFailure,
   writeProbeResult,
@@ -41,6 +37,7 @@ import { readInput, STDIN_ARG } from "../../runtime/input";
 import type { CommonContext } from "../context";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { persistWithWarning, type PersistCredential } from "./persist";
 import { renderSkew, renderUserName, renderUserRole, renderVersionTag } from "./render";
 
 export const LoginResult = z.object({
@@ -254,8 +251,6 @@ async function promptForApiKey(): Promise<string> {
   });
 }
 
-type PersistCredential = () => Promise<CredentialLocation>;
-
 async function completeLogin(
   profileName: string,
   url: string,
@@ -328,20 +323,6 @@ async function revokeUnsavedOAuthCredential(url: string, credential: Credential)
   } catch (error) {
     warn(`could not revoke the unsaved tokens server-side: ${errorMessage(error)}`);
   }
-}
-
-async function persistWithWarning(persist: PersistCredential): Promise<void> {
-  const location = await persist();
-  if (location.backend === "file") {
-    warn(keyringFallbackWarning(location));
-  }
-  const residual = consumeKeychainResidualWarning();
-  if (residual !== null) {
-    warn(residual);
-  }
-  // The location warning above already covers an at-login plaintext fallback; discard the pending
-  // downgrade notice so the command shell doesn't print the same thing a second time.
-  consumeKeyringDowngradeWarning();
 }
 
 function announceAuthorizeUrl(url: string, opened: boolean): void {
