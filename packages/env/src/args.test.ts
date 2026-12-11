@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_BOOT_TIMEOUT_MS, parseInvocation, USAGE } from "./args";
@@ -92,6 +93,7 @@ describe("parseInvocation", () => {
     [["up", ...JAR_FLAGS, "--", "true"], 'unknown command "up"; mb-env has one: run'],
     [["run", ...JAR_FLAGS], "missing -- <command> after the options"],
     [["run", ...JAR_FLAGS, "--"], "missing -- <command> after the options"],
+    [["run", ...JAR_FLAGS, "--", ""], "missing -- <command> after the options"],
     [["run", "--sha256", SHA256, "--", "true"], "--jar is required"],
     [["run", "--jar", "metabase.jar", "--", "true"], "--sha256 is required"],
     [
@@ -130,5 +132,59 @@ describe("parseInvocation", () => {
     expect(error.stage).toBe("usage");
     expect(error.message).toContain(message);
     expect(error.message.endsWith(`\n\n${USAGE}`)).toBe(true);
+  });
+});
+
+describe("parseInvocation, for any input", () => {
+  it("hands every argument after the first -- to the command, as it was given", () => {
+    fc.assert(
+      fc.property(fc.string({ minLength: 1 }), fc.array(fc.string()), (command, commandArgs) => {
+        const invocation = parseInvocation(["run", ...JAR_FLAGS, "--", command, ...commandArgs]);
+        expect(invocation).toEqual({
+          kind: "run",
+          options: {
+            jar: "metabase.jar",
+            sha256: SHA256.toLowerCase(),
+            contentRef: null,
+            bootTimeoutMs: DEFAULT_BOOT_TIMEOUT_MS,
+            command,
+            commandArgs,
+          },
+        });
+      }),
+    );
+  });
+
+  it("reads a --boot-timeout of up to 24h in seconds, minutes or hours", () => {
+    const units = [
+      { unit: "s", ms: 1_000, most: 86_400 },
+      { unit: "m", ms: 60_000, most: 1_440 },
+      { unit: "h", ms: 3_600_000, most: 24 },
+    ];
+    for (const { unit, ms, most } of units) {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: most }), (amount) => {
+          const invocation = parseInvocation([
+            "run",
+            ...JAR_FLAGS,
+            "--boot-timeout",
+            `${String(amount)}${unit}`,
+            "--",
+            "true",
+          ]);
+          expect(invocation.kind === "run" ? invocation.options.bootTimeoutMs : null).toBe(
+            amount * ms,
+          );
+        }),
+      );
+      fc.assert(
+        fc.property(fc.integer({ min: most + 1, max: 1_000_000_000 }), (amount) => {
+          const time = `${String(amount)}${unit}`;
+          expect(
+            usageFailure(["run", ...JAR_FLAGS, "--boot-timeout", time, "--", "true"]).message,
+          ).toContain(`--boot-timeout is at most 24h, not "${time}"`);
+        }),
+      );
+    }
   });
 });

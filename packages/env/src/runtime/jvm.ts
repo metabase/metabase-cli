@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -54,11 +54,16 @@ interface JvmLaunch {
 }
 
 // The JVM the caller's `java` runs, or null when it does not run. A version manager's shim resolves
-// only in the caller's environment, which the JVM itself never gets, so the launch runs the binary
-// the shim names as `java.home`.
-export async function javaBinary(java: string, env: Environment): Promise<string | null> {
+// only in the caller's environment and directory, where a `.tool-versions` or `.mise.toml` may pin
+// a JDK, and the JVM itself gets neither, so the launch runs the binary the shim names as
+// `java.home`.
+export async function javaBinary(
+  java: string,
+  cwd: string,
+  env: Environment,
+): Promise<string | null> {
   try {
-    const { stderr } = await captureOutput(java, SHOW_PROPERTIES, "/", env);
+    const { stderr } = await captureOutput(java, SHOW_PROPERTIES, cwd, env);
     const home = JAVA_HOME_LINE.exec(stderr)?.[1];
     return home === undefined ? null : join(home.trim(), "bin", "java");
   } catch (error) {
@@ -100,13 +105,18 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
     launch.jar,
   ];
   const output = await open(log, "a", LOG_FILE_MODE);
-  const child = spawn(BASH, [BASH_NO_RC, "-c", RELAY, "mb-env-jvm", ...args], {
-    cwd: launch.runDir,
-    env: launch.env,
-    detached: true,
-    stdio: ["pipe", output.fd, output.fd],
-  });
-  await output.close();
+  let spawned: ChildProcess;
+  try {
+    spawned = spawn(BASH, [BASH_NO_RC, "-c", RELAY, "mb-env-jvm", ...args], {
+      cwd: launch.runDir,
+      env: launch.env,
+      detached: true,
+      stdio: ["pipe", output.fd, output.fd],
+    });
+  } finally {
+    await output.close();
+  }
+  const child = spawned;
   let ended: ChildExit | null = null;
   const exited = new Promise<ChildExit>((resolve, reject) => {
     child.once("exit", (code, signal) => {
@@ -122,7 +132,11 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
   }
   const pid = spawnedPid;
   // A JVM that exits before it reads its options closes the pipe; its exit says why.
-  stdin.on("error", () => undefined);
+  stdin.on("error", (error) => {
+    if (!isErrno(error, "EPIPE")) {
+      throw error;
+    }
+  });
   stdin.end(optionsFile(launch.properties));
 
   async function stop(): Promise<void> {
