@@ -39,9 +39,10 @@ const skillSummaryView: ResourceView<SkillSummaryJson> = {
 export default defineMetabaseCommand({
   meta: {
     name: "list",
-    description:
-      "List CLI-bundled skills — always consult the matching skill before acting on a task; they are the source of truth for every workflow. Skills the server cannot use are left out. The server is the one the command would connect to, the one MB_URL names or else the profile's: as the profile last recorded it, else probed without a credential; when it cannot be read, nothing is left out and a notice on stderr says why. --unfiltered lists every skill.",
+    description: "List CLI-bundled skills",
   },
+  details:
+    "Always consult the matching skill before acting on a task: the skills are the source of truth for every workflow. Skills the server can't use are left out. The server is the one the command would connect to, the one MB_URL names or else the profile's: as the profile last recorded it, else probed without a credential; when it cannot be read, nothing is left out and a notice on stderr says why. `--unfiltered` lists every skill.",
   requires: [],
   args: { ...outputFlags, ...listFlags, ...profileFlag, ...unfilteredFlag },
   outputSchema: SkillListEnvelope,

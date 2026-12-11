@@ -2,7 +2,7 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.12.0
+## 0.13.0
 
 - `dataTest` replaces `transformTest`, which is gone. `dataTest.list`, `get`, `create`, `update`, `delete` and `run` take the test's type first (`transform`, `card`, `segment`, `measure` or `action`) and reach that type's own routes, so `transformTest.get(id)` is `dataTest.get("transform", id)`. `create` takes the id of the entity tested and a `DataTestDefinition`, which names no `<type>_id`; an action test's definition also carries `parameters`. A type the server lacks is explained by its feature: `cardTests`, `segmentTests`, `measureTests` or `actionTests`, each from Metabase 66.
 - The `./domain/transform-test` and `./resources/transform-test` entry points are gone, with `transformTestResource` and `TransformTestListParams`.
@@ -18,6 +18,17 @@ Notable changes to `@metabase/client`.
 - An `HttpError` redacts a credential the server echoed escaped or encoded, in a body of any type and in any mix of forms: JSON escapes (`\u0063`, `\/`, `\"`, `\\`), URL encoding (`%2B`, `%2f`) and a form's `+` for a space. A JSON body whose parsed form still gives a credential back whole is kept as its redacted re-serialization.
 - Every request goes below the configured URL's path without that URL's query or fragment, the OAuth discovery and its read of the server's properties included. A path appended after them landed inside them, so a token the query held travelled in every request and reached every `HttpError` message that names the request's path; a request's own query still does. `requestBase(url)` (`./url`) is the URL requests go below, and throws a `ConfigError` that quotes no part of a URL it cannot parse.
 - `transformTestTransformFailedCode`, on Metabase 65 with the `transforms-testing` token, says a transform test whose transform does not run is refused with `transform-failed`; later servers say `query-failed`.
+
+## 0.12.0
+
+- The `ConfigError` that `discoverLoginMetadata` and `discoverMetadata` throw for a server without OAuth login (`OAUTH_UNSUPPORTED_MESSAGE`) names Metabase v62.3.3 as the release it needs: the first whose discovery advertises the full-access scope. `OAUTH_MINIMUM_RELEASE` on `@metabase/client/http/oauth` is that release, `"v62.3.3"`.
+- `featureImplies(feature, other)` on `@metabase/client/version/features` says whether every supported server that holds `feature` also holds `other`: the majors its rule spans lie within the other's, and it needs the other's token feature, if the other needs one. Two features that imply each other hold on the same servers.
+- `CSV_BYTE_ORDER_MARK_FEATURE` on `@metabase/client/domain/query` is the feature `csv_include_bom` needs, `exportCsvByteOrderMark`, which `card.exportQuery` and `dataset.exportQuery` refuse the parameter without.
+- `dependencyKeepsArchivedSources` on `@metabase/client/version/features` holds on a server whose dependency graph keeps archived and dropped sources: `graph` includes archived upstream entities, the unreferenced and breaking listings keep dropped and hidden tables, and the breaking listing keeps archived sources. It needs Metabase 63 and the `dependencies` token feature.
+- `dependencyTransformErrorSources` on `@metabase/client/version/features` holds on a server whose query analysis traces an error back to a transform, so a transform can be a source in `dependency.breakingPages` and `dependency.broken`. It needs Metabase 63 and the `dependencies` token feature. The rule places a server by its major, so the feature is also false on the earlier patch releases that already trace such errors: 60.10.1 and later on 60, 61.5 and later on 61, and 62.2 and later on 62.
+- `transformJobRunSkipsFreshDependencies`, `tableEntityTypeEditSurvivesAnalysis` and `groupDeleteChecksId` on `@metabase/client/version/features` name three differences between servers that no rule named. A job run skips the dependencies that are already fresh, unless `run_all` is set, from Metabase 63. The scheduled analysis leaves an edited `entity_type` of a table alone from Metabase 64. `group.delete` of an id that names no group is a 404 from Metabase 66; an older server reports it deleted.
+- `timelineExtendedIcons` on `@metabase/client/version/features` holds on a server whose timelines and timeline events take the icons `mail_at`, `info`, `note` and `event`. It needs Metabase 64.
+- `TableListFilter` on `@metabase/client/domain/table` names the `table.list` filters an older server drops unread, and `TABLE_LIST_FILTER_FEATURES` gives the feature each one needs. `table.list` refuses a filter set to `true` on a server without that feature; a `false` one needs none.
 
 ## 0.11.0
 

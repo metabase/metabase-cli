@@ -2,9 +2,11 @@ import { type CommandDef, defineCommand } from "citty";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { errorMessage } from "@metabase/client/errors";
 import { type MethodKey, methodRequirements } from "@metabase/client/version/requirements";
 
 import { defineCommandGroup } from "../commands/group";
+import { assertScriptCommands } from "../commands/guide-commands";
 import { defineMetabaseCommand } from "../commands/runtime";
 import { loadAllSkills } from "../core/skills";
 import main from "../main";
@@ -587,6 +589,15 @@ function allEntries(): Promise<CommandHelpEntry[]> {
   return cachedEntries;
 }
 
+async function exampleRefusal(example: string): Promise<string | null> {
+  try {
+    await assertScriptCommands(example, 1, "example", main);
+    return null;
+  } catch (error) {
+    return `${example}: ${errorMessage(error)}`;
+  }
+}
+
 describe("command tree contract", () => {
   it("indexes every leaf command", async () => {
     const index = await buildHelpIndex(main, []);
@@ -621,6 +632,12 @@ describe("command tree contract", () => {
       withoutExamples: [],
       withoutOutputSchema: [],
     });
+  });
+
+  it("shows only examples the CLI takes", async () => {
+    const examples = (await allEntries()).flatMap((entry) => entry.examples);
+    const refusals = await Promise.all(examples.map(exampleRefusal));
+    expect(refusals.filter((refusal) => refusal !== null)).toEqual([]);
   });
 
   it("declares an input schema on every command that accepts a JSON body", async () => {
@@ -820,7 +837,7 @@ describe("help content of the command tree", () => {
     expect(await helpHeader(["test"])).toEqual({
       description: "Manage data tests — fixtures and expectations that check an entity's query",
       details:
-        "`--id` names the entity under test for `list` and `create`, as <type>:<id>, such as transform:5, and the test for `get`, `update`, `delete`, `run` and `runs`, as <type>-test:<id>, such as transform-test:7. `<type>` is transform, card, segment, measure or action. `create` returns the test's numeric `id`; write it as `<type>-test:<id>` for the other commands. No `mb test` command takes a test id as a positional argument; `get-run` takes a run id, not a test id, as one. The commands of an entity under test take its id only as a positional argument, never through `--id`: `mb transform get 5`, `mb card get 12`, `mb segment get 3`. `runs` and `get-run` need Metabase 66 or newer. A bare `list` leaves out a type the server is too old to test, and fails on a server that cannot test transforms.",
+        "`--id` names the entity under test for `list` and `create`, as <type>:<id>, such as transform:5, and the test for `get`, `update`, `delete`, `run` and `runs`, as <type>-test:<id>, such as transform-test:7. `<type>` is transform, card, segment, measure or action. `create` returns the test's numeric `id`; write it as `<type>-test:<id>` for the other commands. No `mb test` command takes a test id as a positional argument; `get-run` takes a run id, not a test id, as one. The commands of an entity under test take its id only as a positional argument, never through `--id`: `mb transform get 5`, `mb card get 12`, `mb segment get 3`. `runs` and `get-run` need `dataTestRuns` (v66+, token transforms-testing). A bare `list` leaves out a type the server is too old to test, and fails on a server that cannot test transforms.",
       skills: [
         {
           skill: "data-test",
@@ -835,7 +852,7 @@ describe("help content of the command tree", () => {
     expect(await helpHeader(["test-suite"])).toEqual({
       description: "Manage test suites — named sets of data tests run together",
       details:
-        '`--id` is the suite\'s numeric id, from `mb test-suite list`. A member names its test by `test_type` and `test_id`, the two parts of the `<type>-test:<id>` that `mb test` takes: transform-test:7 is `{"test_type":"transform","test_id":7}`. A member can name its test by `test_type` and `test_entity_id` instead. Test suites need Metabase 66 or newer.',
+        '`--id` is the suite\'s numeric id, from `mb test-suite list`. A member names its test by `test_type` and `test_id`, the two parts of the `<type>-test:<id>` that `mb test` takes: transform-test:7 is `{"test_type":"transform","test_id":7}`. A member can name its test by `test_type` and `test_entity_id` instead. Test suites need `testSuites` (v66+, token transforms-testing).',
       skills: [
         { skill: "data-test", purpose: "build and run test suites, and write the tests they run" },
       ],

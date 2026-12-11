@@ -724,6 +724,7 @@ describe("walkCommandPath", () => {
     expect(await walkCommandPath(root, ["foo", "bar", "123"], {})).toEqual({
       segments: ["mb", "foo", "bar"],
       unknownToken: null,
+      unknownIndex: null,
       command: leaf,
       parent: group,
       argsStart: 2,
@@ -755,6 +756,7 @@ describe("walkCommandPath", () => {
     expect(await walkCommandPath(root, ["foo", "--format", "json", "bar"], shared)).toEqual({
       segments: ["mb", "foo", "bar"],
       unknownToken: null,
+      unknownIndex: null,
       command: leaf,
       parent: group,
       argsStart: 4,

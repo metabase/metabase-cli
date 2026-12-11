@@ -45,7 +45,7 @@ export async function routeArgv(root: CommandDef, argv: readonly string[]): Prom
   const wantsHelp = argv.some((arg) => HELP_FLAGS.has(arg));
   const walked = wantsHelp ? argv : hoistGlobalFlags(argv);
   const path = await walkCommandPath(root, walked, wantsHelp ? GLOBAL_FLAG_ARGS : {});
-  const afterFlag = isValueSlot(walked, path.argsStart - 1);
+  const afterFlag = path.unknownIndex !== null && isValueSlot(walked, path.unknownIndex - 1);
   const unknown = wantsHelp && afterFlag ? null : path.unknownToken;
   if (unknown !== null) {
     const successor = path.command === root ? REMOVED_COMMANDS.get(unknown) : undefined;
