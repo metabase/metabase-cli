@@ -1,11 +1,12 @@
 import { dirname } from "node:path";
 
 import { CONTENT_BRANCH } from "./jvm-config";
-import type { Environment } from "./handoff";
+import { type Environment, withoutToken } from "./handoff";
 import { capture, ProcessFailure } from "./runtime/process";
 import { StageError } from "./stage";
 
 const GIT = "git";
+const GIT_VARIABLE_PREFIX = "GIT_";
 const EMPTY_COMMIT_AUTHOR = [
   "-c",
   "user.name=mb-env",
@@ -20,13 +21,22 @@ export interface Content {
   commit: string;
 }
 
+// For a git call on the run's own repository, which is git's only subject: a `GIT_DIR` the caller
+// exports, as a hook does, would otherwise send the call to the caller's repository. A call on the
+// caller's repository keeps its `GIT_*` variables, which name the repository the caller means.
+function runRepoGitEnv(env: Environment): Environment {
+  return Object.fromEntries(
+    Object.entries(withoutToken(env)).filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX)),
+  );
+}
+
 export async function resolveContent(cwd: string, ref: string, env: Environment): Promise<Content> {
   try {
     const commit = await capture(
       GIT,
       ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`],
       cwd,
-      env,
+      withoutToken(env),
     );
     return { ref, commit };
   } catch (error) {
@@ -42,20 +52,21 @@ export async function resolveContent(cwd: string, ref: string, env: Environment)
 // the tracked branch as they boot, and an import that creates a user, as content naming its author
 // does, ends the setup token. Its HEAD names the branch, without which JGit cannot clone it.
 export async function createContentRepo(repo: string, env: Environment): Promise<void> {
-  await copying("an empty commit", async () => {
+  const runRepoEnv = runRepoGitEnv(env);
+  await copying("check", "an empty commit", async () => {
     await capture(
       GIT,
       ["init", "--quiet", "--bare", `--initial-branch=${CONTENT_BRANCH}`, repo],
       dirname(repo),
-      env,
+      runRepoEnv,
     );
     // A shallow clone, which CI checks out, pushes only to a repository that takes shallow history.
-    await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, env);
+    await capture(GIT, ["config", "receive.shallowUpdate", "true"], repo, runRepoEnv);
     const emptyTree = await capture(
       GIT,
       ["hash-object", "-w", "-t", "tree", "/dev/null"],
       repo,
-      env,
+      runRepoEnv,
     );
     const empty = await capture(
       GIT,
@@ -69,9 +80,9 @@ export async function createContentRepo(repo: string, env: Environment): Promise
         EMPTY_COMMIT_MESSAGE,
       ],
       repo,
-      env,
+      runRepoEnv,
     );
-    await capture(GIT, ["update-ref", `refs/heads/${CONTENT_BRANCH}`, empty], repo, env);
+    await capture(GIT, ["update-ref", `refs/heads/${CONTENT_BRANCH}`, empty], repo, runRepoEnv);
   });
 }
 
@@ -82,24 +93,31 @@ export async function pushContent(
   repo: string,
   env: Environment,
 ): Promise<void> {
-  await copying(commit, () =>
-    // `--no-verify`: the person's pre-push hook is for their remotes, not for this one.
+  await copying("import", commit, () =>
+    // `--no-verify`: the person's pre-push hook is for their remotes, not for this one. The push
+    // reads the caller's repository, as `resolveContent` did; git clears the caller's `GIT_DIR`
+    // for the receiving side.
     capture(
       GIT,
       ["push", "--quiet", "--force", "--no-verify", repo, `${commit}:refs/heads/${CONTENT_BRANCH}`],
       source,
-      env,
+      withoutToken(env),
     ),
   );
 }
 
-async function copying(what: string, work: () => Promise<unknown>): Promise<void> {
+// Before the boot a failed copy is a check's; after setup, the import's.
+async function copying(
+  stage: "check" | "import",
+  what: string,
+  work: () => Promise<unknown>,
+): Promise<void> {
   try {
     await work();
   } catch (error) {
     if (error instanceof ProcessFailure) {
       throw new StageError(
-        "import",
+        stage,
         `could not copy ${what} into the run's repository: ${error.message}`,
       );
     }

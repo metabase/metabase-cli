@@ -11,13 +11,19 @@ const REMOVED: ReadonlySet<string> = new Set([
   "METABASE_WORKTREE_ID",
 ]);
 
-export interface Handoff {
+interface Handoff {
   url: string;
   apiKey: string;
   runId: string;
 }
 
 export type Environment = Record<string, string | undefined>;
+
+// The caller's environment for a program mb-env runs on its own behalf (git, java, mb): every
+// variable but the license token, which none of them, nor a hook they run, needs.
+export function withoutToken(env: Environment): Environment {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => name !== TOKEN_VARIABLE));
+}
 
 // A login inside `<command>` writes this profile, never `default`, and keeps it out of the
 // keychain, whose entries are named by profile only.

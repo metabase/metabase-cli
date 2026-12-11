@@ -15,7 +15,7 @@ mb-env run --jar ./metabase.jar --sha256 <hex> --content git:HEAD -- mb transfor
 - `--metabase <release>` runs a pinned release's jar from the cache that `fetch` fills. A release the cache lacks exits 3 and names the `mb-env fetch` to run. `--jar <path> --sha256 <hex>` runs any local jar instead.
 - `--content git:<ref>` loads the commit `<ref>` names in the current directory's repository through remote sync, read-only, on a branch `<command>` cannot repoint. A shallow clone works. Without `--content`, Metabase starts empty. Metabase boots on an empty commit and imports `<ref>` after setup, because 1.64 and 1.65 import the tracked branch as they boot.
 - `--boot-timeout` takes a time such as `90s`, `5m` or `1h` (default `5m`).
-- Requirements: Java (`$JAVA_HOME/bin/java`, else `java` on `PATH`), an Enterprise jar, git, and, with `--content`, a license token with `remote_sync` in `MB_PREMIUM_EMBEDDING_TOKEN`. A staging token also needs `MB_RUN_MODE=dev`, which opens `/api/testing` without sign-in on loopback; `mb-env` passes `MB_RUN_MODE` and `METASTORE_DEV_SERVER_URL` on to Metabase and warns about a run mode other than `prod`.
+- Requirements: Java (`$JAVA_HOME/bin/java`, else `java` on `PATH`, which may be a version manager's shim), an Enterprise jar, git, and, with `--content`, a license token with `remote_sync` in `MB_PREMIUM_EMBEDDING_TOKEN`. A staging token also needs `MB_RUN_MODE=dev`, which opens `/api/testing` without sign-in on loopback; `mb-env` passes `MB_RUN_MODE` and `METASTORE_DEV_SERVER_URL` on to Metabase and warns about a run mode other than `prod`.
 - Even after `kill -9` of `mb-env`, a lifeline stops Metabase and deletes its folder.
 - macOS and Linux only.
 
@@ -79,17 +79,17 @@ boot-timeout: 10m
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                        |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | `<command>` exited 0, the jar is fetched, or every doctor check passed                                                                                         |
-| 1    | An unclassified failure                                                                                                                                        |
-| 2    | A bad flag or config file, a floating or unpinned release, or a command with no `run` before `--`                                                              |
-| 3    | No Java, a missing jar, a SHA-256 mismatch, a release not in the cache, a ref that names no commit, no license token for `--content`, or a failed doctor check |
-| 4    | The download failed, or its SHA-256 differs from the pin                                                                                                       |
-| 5    | Metabase exited before it was healthy, missed `--boot-timeout`, or exited while `<command>` ran                                                                |
-| 6    | Setup or the API key failed                                                                                                                                    |
-| 7    | The settings read back wrong, the content could not be copied, or the import failed or loaded another commit                                                   |
-| 10   | `<command>` exited non-zero, died from a signal, or could not start                                                                                            |
-| 130  | Interrupted, however `<command>` then ended                                                                                                                    |
+| Code | Meaning                                                                                                                                                                                                                                                           |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | `<command>` exited 0, the jar is fetched, or every doctor check passed                                                                                                                                                                                            |
+| 1    | An unclassified failure                                                                                                                                                                                                                                           |
+| 2    | A bad flag or config file, a floating or unpinned release, or a command with no `run` before `--`                                                                                                                                                                 |
+| 3    | No Java or a `java` that does not run, a missing jar, a SHA-256 mismatch, a release not in the cache, a ref that names no commit, a run's repository that could not be made, no `<command>` on `PATH`, no license token for `--content`, or a failed doctor check |
+| 4    | The download failed, or its SHA-256 differs from the pin                                                                                                                                                                                                          |
+| 5    | Metabase exited before it was healthy, missed `--boot-timeout`, or exited during setup, the import or `<command>`                                                                                                                                                 |
+| 6    | Setup or the API key failed                                                                                                                                                                                                                                       |
+| 7    | The settings read back wrong, the commit could not be copied into the run's repository, or the import failed or loaded another commit                                                                                                                             |
+| 10   | `<command>` exited non-zero, died from a signal, or could not start                                                                                                                                                                                               |
+| 130  | Interrupted, however `<command>` then ended                                                                                                                                                                                                                       |
 
 `mb-env` does not pass `<command>`'s own exit code through: a command that exits 5 would read as a failed boot.

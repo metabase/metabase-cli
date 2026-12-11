@@ -1,20 +1,21 @@
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { errorMessage } from "@metabase/client";
 
 import type { RunOptions } from "./args";
 import { type Content, createContentRepo, pushContent, resolveContent } from "./content";
 import type { Emit } from "./events";
-import { childEnv, type Environment, runProfile, TOKEN_VARIABLE } from "./handoff";
+import { childEnv, type Environment, runProfile, TOKEN_VARIABLE, withoutToken } from "./handoff";
 import { checkJar } from "./jar";
 import { findJava } from "./java";
 import { jvmEnvironment, jvmProperties } from "./jvm-config";
 import { importCommit, setUp, waitHealthy } from "./metabase";
 import { type Jvm, startJvm } from "./runtime/jvm";
-import { capture, findOnPath, startCommand } from "./runtime/process";
+import { capture, findOnPath, isExecutable, startCommand } from "./runtime/process";
 import { type ChildExit, commandExitCode, describeExit, EXIT_CODES, StageError } from "./stage";
 
 const RUN_DIR_PREFIX = "mb-env-";
@@ -26,6 +27,9 @@ const LOG_TAIL_LINES = 30;
 const DEBUG_MARK = " DEBUG ";
 const REDACTED = "<redacted>";
 const PROD_RUN_MODE = "prod";
+// How long a failed setup or import waits for a JVM that is going down, so its death, not the
+// request that noticed it, names the failure.
+const JVM_EXIT_GRACE_MS = 1_000;
 
 export interface RunContext {
   options: RunOptions;
@@ -66,6 +70,8 @@ export async function run(context: RunContext): Promise<number> {
     });
     const secrets = checked.token === null ? [encryptionKey] : [encryptionKey, checked.token];
     warnOnRunMode(context);
+    // A Ctrl-C during the checks or the copy boots nothing.
+    context.signal.throwIfAborted();
     const started = await startJvm({
       java: checked.java,
       jar: checked.jar,
@@ -110,11 +116,26 @@ async function check({ options, cwd, env, cache }: RunContext): Promise<Checked>
       `${TOKEN_VARIABLE} is not set; --content needs an Enterprise license token with remote sync`,
     );
   }
-  const java = await findJava(env);
+  const callerEnv = withoutToken(env);
+  const java = await findJava(callerEnv);
+  await findCommand(options.command, cwd, env["PATH"]);
   const content =
     options.contentRef === null ? null : await resolveContent(cwd, options.contentRef, env);
   const jar = await checkJar(options.jar, cwd, cache);
   return { java, jar, token, content };
+}
+
+// Checked before the boot, so a mistyped command costs no Metabase.
+async function findCommand(command: string, cwd: string, path: string | undefined): Promise<void> {
+  if (command.includes("/")) {
+    if (!(await isExecutable(resolve(cwd, command)))) {
+      throw new StageError("check", `no executable at ${command}`);
+    }
+    return;
+  }
+  if ((await findOnPath(command, path)) === null) {
+    throw new StageError("check", `no ${command} on PATH`);
+  }
 }
 
 // The run's own repository for the commit, or null for a Metabase that starts empty.
@@ -144,7 +165,8 @@ function warnOnRunMode({ env, emit }: RunContext): void {
 }
 
 // A failed stage names Metabase's own reason, which is in its log, and the run folder's deletion
-// would take the log with it.
+// would take the log with it. A JVM that died meanwhile is the reason, whatever the request that
+// noticed said.
 async function explained<T>(
   jvm: Jvm,
   secrets: readonly string[],
@@ -157,11 +179,26 @@ async function explained<T>(
     if (signal.aborted || !(error instanceof StageError)) {
       throw error;
     }
+    const exit = error.stage === "metabase" ? null : await exitWithin(jvm, JVM_EXIT_GRACE_MS);
     const tail = await logTail(jvm, secrets);
+    if (exit !== null) {
+      throw new StageError(
+        "metabase",
+        `Metabase ${describeExit(exit)} during ${error.stage}\nMetabase's log ends:\n${tail}`,
+        { cause: error },
+      );
+    }
     throw new StageError(error.stage, `${error.message}\nMetabase's log ends:\n${tail}`, {
       cause: error,
     });
   }
+}
+
+async function exitWithin(jvm: Jvm, ms: number): Promise<ChildExit | null> {
+  if (jvm.exit() === null) {
+    await Promise.race([jvm.exited, once(AbortSignal.timeout(ms), "abort")]);
+  }
+  return jvm.exit();
 }
 
 async function logTail(jvm: Jvm, secrets: readonly string[]): Promise<string> {
@@ -209,6 +246,7 @@ async function runCommand(
   return commandExitCode(exit);
 }
 
+// The folder goes before the logout, which runs `mb` and could outlast a second interrupt.
 async function stop(
   jvm: Jvm | null,
   runDir: string,
@@ -219,11 +257,11 @@ async function stop(
   if (jvm !== null) {
     await jvm.stop();
   }
+  await rm(runDir, { recursive: true, force: true });
+  emit({ type: "env.stopped", run_dir: runDir });
   if (handoff !== null) {
     await logOut(handoff, profile, env, emit);
   }
-  await rm(runDir, { recursive: true, force: true });
-  emit({ type: "env.stopped", run_dir: runDir });
 }
 
 // A login inside `<command>` wrote this profile; a logout of an absent one changes nothing.

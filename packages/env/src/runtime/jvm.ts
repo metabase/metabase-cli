@@ -4,10 +4,11 @@ import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import type { Environment } from "../handoff";
 import { optionsFile, PORT_LOG_CONFIG } from "../jvm-config";
 import type { ChildExit } from "../stage";
 
-import { isErrno } from "./process";
+import { captureOutput, isErrno, ProcessFailure } from "./process";
 
 const BASH = "/bin/bash";
 // Bash reads ~/.bashrc when its stdin is a socket, as Node's pipe is, taking it for a remote shell;
@@ -17,7 +18,9 @@ const LIFELINE_POLL_SECONDS = 1;
 // macOS has no parent-death signal, so a lifeline in the JVM's process group polls mb-env's pid
 // ($1). Once mb-env is gone, even after `kill -9`, it kills the JVM ($2), waits for it to go, and
 // deletes the run folder ($3), whose state nobody will read. It ends by itself once the JVM is gone.
-const LIFELINE = `while kill -0 "$2"; do if ! kill -0 "$1"; then kill -KILL "$2"; while kill -0 "$2"; do /bin/sleep ${String(LIFELINE_POLL_SECONDS)}; done; /bin/rm -rf -- "$3"; exit 0; fi; /bin/sleep ${String(LIFELINE_POLL_SECONDS)}; done`;
+// It ignores the SIGTERM mb-env's stop sends the group, so a second Ctrl-C that ends mb-env during
+// the stop still leaves it to clean up; the stop's SIGKILL still reaches it.
+const LIFELINE = `trap "" TERM; while kill -0 "$2"; do if ! kill -0 "$1"; then kill -KILL "$2"; while kill -0 "$2"; do /bin/sleep ${String(LIFELINE_POLL_SECONDS)}; done; /bin/rm -rf -- "$3"; exit 0; fi; /bin/sleep ${String(LIFELINE_POLL_SECONDS)}; done`;
 // The Java launcher reads more options from its stdin (`@/dev/stdin`), so the secrets in them reach
 // neither its command line nor its environment. Linux refuses to open Node's socket pair as
 // /dev/stdin, so cat copies it into a real pipe. The JVM takes the shell's pid by `exec`.
@@ -37,8 +40,10 @@ const LOG_FILE_MODE = 0o600;
 const LOG_CONFIG_FILE = "log4j2-port.xml";
 const TMP_DIR = "tmp";
 const STOP_GRACE_MS = 30_000;
+const SHOW_PROPERTIES = ["-XshowSettings:properties", "-version"];
+const JAVA_HOME_LINE = /^\s*java\.home = (.+)$/m;
 
-export interface JvmLaunch {
+interface JvmLaunch {
   java: string;
   jar: string;
   runDir: string;
@@ -46,6 +51,22 @@ export interface JvmLaunch {
   env: Record<string, string>;
   // System properties, sent on stdin.
   properties: Readonly<Record<string, string>>;
+}
+
+// The JVM the caller's `java` runs, or null when it does not run. A version manager's shim resolves
+// only in the caller's environment, which the JVM itself never gets, so the launch runs the binary
+// the shim names as `java.home`.
+export async function javaBinary(java: string, env: Environment): Promise<string | null> {
+  try {
+    const { stderr } = await captureOutput(java, SHOW_PROPERTIES, "/", env);
+    const home = JAVA_HOME_LINE.exec(stderr)?.[1];
+    return home === undefined ? null : join(home.trim(), "bin", "java");
+  } catch (error) {
+    if (error instanceof ProcessFailure || isErrno(error, "ENOENT") || isErrno(error, "EACCES")) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export interface Jvm {

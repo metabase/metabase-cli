@@ -32,7 +32,7 @@ const READ_ONLY = "read-only";
 const IMPORT_SUCCEEDED = "successful";
 const TRANSFORMS_SETTING = "remote-sync-transforms";
 
-export interface SetUp {
+interface SetUp {
   admin: MetabaseClient;
   apiKey: string;
 }

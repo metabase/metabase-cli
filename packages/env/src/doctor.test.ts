@@ -27,7 +27,9 @@ let jarSha256: string;
 beforeAll(async () => {
   scratch = await mkdtemp(join(tmpdir(), "mb-env-doctor-test-"));
   javaHome = join(scratch, "java");
-  await executable(join(javaHome, "bin", "java"), JAVA_25);
+  // Asked for its settings, as mb-env does to resolve it, it names its own home as `java.home`.
+  const settings = `if [ "$1" = "-XshowSettings:properties" ]; then echo "    java.home = ${javaHome}" >&2; exit 0; fi`;
+  await executable(join(javaHome, "bin", "java"), `${settings}\n${JAVA_25}`);
   bin = join(scratch, "bin");
   await executable(join(bin, "mb"), "exit 0");
   jar = join(scratch, "metabase.jar");

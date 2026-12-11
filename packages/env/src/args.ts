@@ -33,13 +33,13 @@ Exit codes: 0 ok, 1 unclassified, 2 usage, 3 check, 4 fetch, 5 Metabase, 6 setup
 `;
 
 export const DEFAULT_BOOT_TIMEOUT_MS = 5 * 60_000;
-// The longest delay a Node timer keeps; a longer one fires after 1 ms.
-const MAX_TIMER_MS = 2_147_483_647;
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
 const GIT_PREFIX = "git:";
 const OP_REFERENCE = "=op://";
 const DURATION = /^([1-9][0-9]*)(s|m|h)$/;
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
+// Within what a Node timer can wait, which a longer wait would overrun at once.
+const MAX_BOOT_TIMEOUT_MS = 24 * UNIT_MS.h;
 const COMMAND_SEPARATOR = "--";
 const RUN = "run";
 const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
@@ -233,8 +233,8 @@ function durationMs(text: string): number {
     throw usageError(`--boot-timeout takes a time such as 90s, 5m or 1h, not "${text}"`);
   }
   const ms = Number(amount) * UNIT_MS[unit];
-  if (ms > MAX_TIMER_MS) {
-    throw usageError(`--boot-timeout ${text} is longer than a timer can wait`);
+  if (ms > MAX_BOOT_TIMEOUT_MS) {
+    throw usageError(`--boot-timeout is at most 24h, not "${text}"`);
   }
   return ms;
 }

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import type { Environment } from "./handoff";
+import { javaBinary } from "./runtime/jvm";
 import { capture, findOnPath, isExecutable } from "./runtime/process";
 import { StageError } from "./stage";
 
@@ -10,20 +11,23 @@ import { StageError } from "./stage";
 const VERSION_LINE = /^\S+ (\d+)(?:[.\s+-]|$)/;
 
 // `$JAVA_HOME/bin/java` first, as `actions/setup-java` and version managers set it, then `java` on
-// `PATH`. The JVM's environment carries no `PATH`, so a version manager's shim would not resolve.
+// `PATH`, run once in the caller's environment to name the binary it is: the JVM's own environment
+// carries no `PATH`, in which a version manager's shim would not resolve.
 export async function findJava(env: Environment): Promise<string> {
   const home = env["JAVA_HOME"];
-  if (home !== undefined && home !== "") {
-    const java = join(home, "bin", "java");
-    if (await isExecutable(java)) {
-      return java;
-    }
-  }
-  const java = await findOnPath("java", env["PATH"]);
+  const fromHome =
+    home !== undefined && home !== "" && (await isExecutable(join(home, "bin", "java")))
+      ? join(home, "bin", "java")
+      : null;
+  const java = fromHome ?? (await findOnPath("java", env["PATH"]));
   if (java === null) {
     throw new StageError("check", "no java: set JAVA_HOME or put java on PATH");
   }
-  return java;
+  const binary = await javaBinary(java, env);
+  if (binary === null) {
+    throw new StageError("check", `${java} does not run, or names no java.home`);
+  }
+  return binary;
 }
 
 // The Java feature release `java` runs, such as 21, or null when its version line names none.

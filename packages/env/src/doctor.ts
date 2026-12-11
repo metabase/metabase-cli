@@ -1,5 +1,5 @@
 import type { Emit, EnvEventBody } from "./events";
-import { type Environment, TOKEN_VARIABLE } from "./handoff";
+import { type Environment, TOKEN_VARIABLE, withoutToken } from "./handoff";
 import { checkJar, type JarChoice } from "./jar";
 import { findJava, javaMajor } from "./java";
 import { findOnPath, ProcessFailure } from "./runtime/process";
@@ -47,7 +47,9 @@ export async function doctor({ options, cwd, env, cache, emit }: DoctorContext):
   return failed ? EXIT_CODES.check : EXIT_CODES.ok;
 }
 
-async function javaCheck(env: Environment): Promise<Finding> {
+// java runs in the caller's environment, as a run resolves it, but without the license token.
+async function javaCheck(callerEnv: Environment): Promise<Finding> {
+  const env = withoutToken(callerEnv);
   let java: string;
   try {
     java = await findJava(env);

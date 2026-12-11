@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-import { isFileNotFoundError } from "@metabase/client";
+import { errorMessage, isFileNotFoundError } from "@metabase/client";
 
 import { cachedJar, PINNED_JARS, type Release } from "./pins";
 import { isErrno } from "./runtime/process";
@@ -24,27 +24,43 @@ export interface PinnedJar {
 
 export type JarChoice = JarFile | PinnedJar;
 
-// A file's SHA-256, or null when there is no file at `path`. Hashing a jar takes seconds.
-export async function fileSha256(path: string): Promise<string | null> {
+function isUnreadable(error: unknown): boolean {
+  return isFileNotFoundError(error) || isErrno(error, "EISDIR") || isErrno(error, "EACCES");
+}
+
+// Hashing a jar takes seconds.
+async function sha256Of(path: string): Promise<string> {
   const hash = createHash("sha256");
+  await pipeline(createReadStream(path), hash);
+  return hash.digest("hex");
+}
+
+// A file's SHA-256, or null when there is no file at `path` to read.
+export async function fileSha256(path: string): Promise<string | null> {
   try {
-    await pipeline(createReadStream(path), hash);
+    return await sha256Of(path);
   } catch (error) {
-    if (isFileNotFoundError(error) || isErrno(error, "EISDIR")) {
+    if (isUnreadable(error)) {
       return null;
     }
     throw error;
   }
-  return hash.digest("hex");
 }
 
 // The path of the jar `choice` names, once its SHA-256 is the one it must have.
 export async function checkJar(choice: JarChoice, cwd: string, cache: string): Promise<string> {
   if (choice.kind === "file") {
     const path = resolve(cwd, choice.path);
-    const actual = await fileSha256(path);
-    if (actual === null) {
-      throw new StageError("check", `no jar at ${path}`);
+    let actual: string;
+    try {
+      actual = await sha256Of(path);
+    } catch (error) {
+      if (isUnreadable(error)) {
+        throw new StageError("check", `cannot read a jar at ${path}: ${errorMessage(error)}`, {
+          cause: error,
+        });
+      }
+      throw error;
     }
     if (actual !== choice.sha256) {
       throw new StageError("check", `${path} has SHA-256 ${actual}, not ${choice.sha256}`);
