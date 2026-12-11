@@ -1,4 +1,5 @@
 import { ConfigError } from "@metabase/client/errors";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import type { Format } from "./types";
 
 interface FormatInputs {
@@ -13,7 +14,10 @@ export function resolveFormat({ json, format, isTty }: FormatInputs): Format {
     throw new ConfigError(`invalid --format value: "${explicit}" (expected: auto, json, text)`);
   }
   if (json && explicit !== null && explicit !== "json") {
-    throw new ConfigError(`--json conflicts with --format ${explicit}`);
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      `--json conflicts with --format ${explicit}`,
+    );
   }
   if (json) {
     return "json";

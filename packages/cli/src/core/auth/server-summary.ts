@@ -73,6 +73,14 @@ const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS"]);
 // (`current`), or the save failed (`stale`).
 export type ProfileState = "current" | "stale";
 
+// A read is safe to repeat; a write the server answered may have landed, and repeating it could
+// apply it twice.
+export type RetrySafety = "safe" | "may-have-applied";
+
+export function retrySafety(method: string): RetrySafety {
+  return SAFE_METHODS.has(method) ? "safe" : "may-have-applied";
+}
+
 // What a feature switch reads off a probe.
 type ServerIdentity = Pick<ServerInfo, "version" | "tokenFeatures">;
 
@@ -85,10 +93,8 @@ export function sameServer(a: ServerIdentity, b: ServerIdentity): boolean {
 }
 
 // What a fresh probe says that the cached one did not, with what to do about a request of `method`
-// read under the cached one, or `null` when the two are the same server. A read is safe to repeat;
-// a write the server answered may have landed, and repeating it could apply it twice. A profile
-// left `stale` would choose the same shape again, so a read is worth repeating only once the save
-// can land.
+// read under the cached one, or `null` when the two are the same server. A profile left `stale`
+// would choose the same shape again, so a read is worth repeating only once the save can land.
 export function serverChangeNote(
   cached: ServerIdentity,
   fresh: ServerIdentity,
@@ -98,7 +104,7 @@ export function serverChangeNote(
   if (sameServer(cached, fresh)) {
     return null;
   }
-  const remedy = changeRemedy(SAFE_METHODS.has(method), profile);
+  const remedy = changeRemedy(retrySafety(method), profile);
   const before = describeVersion(cached.version);
   const after = describeVersion(fresh.version);
   if (before !== after) {
@@ -107,13 +113,13 @@ export function serverChangeNote(
   return `The server's premium features changed since the last probe; ${remedy}`;
 }
 
-function changeRemedy(isSafe: boolean, profile: ProfileState): string {
+function changeRemedy(retry: RetrySafety, profile: ProfileState): string {
   if (profile === "current") {
-    return isSafe
+    return retry === "safe"
       ? `${PROFILE_REFRESHED} — retry the command.`
       : `${PROFILE_REFRESHED}, but the request may have been applied — check before retrying.`;
   }
-  return isSafe
+  return retry === "safe"
     ? `${PROFILE_STALE} — retry the command once it can be.`
     : `${PROFILE_STALE}, and the request may have been applied — check before retrying.`;
 }

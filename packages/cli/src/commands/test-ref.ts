@@ -2,6 +2,7 @@ import { DATA_TEST_TYPES, DataTestType } from "@metabase/client/domain/data-test
 import { ConfigError } from "@metabase/client/errors";
 
 import { type DataTestRef, REF_SEPARATOR, TEST_SUFFIX } from "../core/data-test";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { parseEnumFlag } from "./parse-enum";
 import { parseId } from "./parse-id";
 
@@ -63,7 +64,10 @@ export function parseTypeFlag(
 ): DataTestType | null {
   const onlyType = type === undefined ? null : parseEnumFlag(type, DataTestType, "--type");
   if (ref !== null && onlyType !== null && ref.type !== onlyType) {
-    throw new ConfigError(`--id ${id} is not of type ${onlyType}; drop --type or --id`);
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      `--id ${id} is not of type ${onlyType}; drop --type or --id`,
+    );
   }
   return onlyType;
 }

@@ -421,11 +421,15 @@ describe("dashboard card-reference check", () => {
   });
 
   it("propagates a non-HTTP failure untouched", async () => {
-    const network = new NetworkError("Could not reach Metabase: connect ECONNREFUSED", {
-      method: "GET",
-      url: "https://mb.example.com/metabase/api/card/1",
-      cause: "connect ECONNREFUSED",
-    });
+    const network = new NetworkError(
+      "Could not reach Metabase: connect ECONNREFUSED",
+      "unreachable",
+      {
+        method: "GET",
+        url: "https://mb.example.com/metabase/api/card/1",
+        cause: "connect ECONNREFUSED",
+      },
+    );
     const { client } = createFakeClient({
       routes: [{ path: "/api/card/1", reply: { kind: "error", error: network } }],
     });

@@ -3,6 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 
+import { CodedConfigError } from "./coded-config-error";
+
 export interface InputSources {
   flag?: string | undefined;
   file?: string | undefined;
@@ -42,7 +44,10 @@ export async function readInput(sources: InputSources): Promise<string> {
 
   const required = sources.required ?? true;
   if (required) {
-    throw new ConfigError(`input required: provide one of ${SOURCE_LIST}`);
+    throw new CodedConfigError(
+      "usage.missing-argument",
+      `input required: provide one of ${SOURCE_LIST}`,
+    );
   }
   return "";
 }

@@ -10,6 +10,7 @@ import { createServerProfile, type ServerProfile } from "@metabase/client/versio
 
 import { profilesFilePath } from "../core/auth/storage";
 import { probeAt, setupTempConfigHome, type TempConfigHome } from "../core/auth/temp-config-home";
+import type { ErrorCode } from "../runtime/coded-config-error";
 import { getQuerySchemaBundle } from "../core/schema/validate";
 import main from "../main";
 import { getMetabaseAugment } from "../runtime/command-augment";
@@ -142,6 +143,7 @@ describe("schema command", () => {
     expect(run.exitCode).toBe(2);
     expect(errorEnvelopeOf(run)).toEqual(
       configErrorEnvelope(
+        "usage.missing-argument",
         "card is a command group; name one of its commands: list, get, query, alerts, create, update, verify, archive",
       ),
     );
@@ -151,7 +153,9 @@ describe("schema command", () => {
     const run = await runSchema(["card", "creat"]);
 
     expect(run.exitCode).toBe(2);
-    expect(errorEnvelopeOf(run)).toEqual(configErrorEnvelope("unknown command: card creat"));
+    expect(errorEnvelopeOf(run)).toEqual(
+      configErrorEnvelope("usage.unknown-command", "unknown command: card creat"),
+    );
   });
 
   it("refuses the input of a command that takes no body, pointing at --output", async () => {
@@ -160,6 +164,7 @@ describe("schema command", () => {
     expect(run.exitCode).toBe(2);
     expect(errorEnvelopeOf(run)).toEqual(
       configErrorEnvelope(
+        "usage.invalid-value",
         "card get takes no JSON body, so it has no input schema; pass --output for the schema of what it prints",
       ),
     );
@@ -233,8 +238,8 @@ function errorEnvelopeOf(run: SchemaRun): unknown {
   return parseJson(run.stderr, z.unknown(), { source: "stderr" });
 }
 
-function configErrorEnvelope(message: string): unknown {
-  return { ok: false, error: { category: "config", message, exitCode: 2 } };
+function configErrorEnvelope(code: ErrorCode, message: string): unknown {
+  return { ok: false, error: { category: "config", code, message, remedies: [], exitCode: 2 } };
 }
 
 const LEAVES = (await buildHelpIndex(main, [])).commands.map((entry) => entry.command);

@@ -1,5 +1,6 @@
 import { AbortError, ConfigError, InternalError } from "@metabase/client/errors";
 
+import { CodedConfigError } from "./coded-config-error";
 import {
   ProcessInterruptedError,
   ProcessNotFoundError,
@@ -30,13 +31,14 @@ async function withGit<T>(
     return await spawn();
   } catch (error) {
     if (error instanceof ProcessNotFoundError) {
-      throw new ConfigError("git is not installed or not on PATH");
+      throw new CodedConfigError("environment.missing-tool", "git is not installed or not on PATH");
     }
     if (error instanceof ProcessInterruptedError) {
       throw new AbortError(`interrupted while git ${args.join(" ")} ran in ${repo}`);
     }
     if (error instanceof ProcessTimeoutError) {
-      throw new ConfigError(
+      throw new CodedConfigError(
+        "timeout",
         `git ${args.join(" ")} did not finish within ${GIT_TIMEOUT_MS / 1000} s in ${repo}`,
       );
     }
@@ -53,7 +55,10 @@ function runGit(repo: string, args: readonly string[], signal: AbortSignal): Pro
 async function git(repo: string, args: readonly string[], signal: AbortSignal): Promise<string> {
   const result = await runGit(repo, args, signal);
   if (result.exitCode !== 0) {
-    throw new ConfigError(`git ${args.join(" ")} failed in ${repo}: ${result.stderr.trim()}`);
+    throw new CodedConfigError(
+      "environment.tool-failed",
+      `git ${args.join(" ")} failed in ${repo}: ${result.stderr.trim()}`,
+    );
   }
   return result.stdout;
 }
@@ -61,7 +66,10 @@ async function git(repo: string, args: readonly string[], signal: AbortSignal): 
 export async function repositoryRoot(repo: string, signal: AbortSignal): Promise<string> {
   const result = await runGit(repo, ["rev-parse", "--show-toplevel"], signal);
   if (result.exitCode !== 0) {
-    throw new ConfigError(`--repo ${repo} is not inside a git work tree: ${result.stderr.trim()}`);
+    throw new CodedConfigError(
+      "usage.invalid-value",
+      `--repo ${repo} is not inside a git work tree: ${result.stderr.trim()}`,
+    );
   }
   return result.stdout.trim();
 }
@@ -81,7 +89,10 @@ export async function resolveCommit(
     throw new ConfigError(`${flag} ${ref} is not a commit in ${repo}`);
   }
   if (result.exitCode !== 0) {
-    throw new ConfigError(`git rev-parse failed in ${repo}: ${result.stderr.trim()}`);
+    throw new CodedConfigError(
+      "environment.tool-failed",
+      `git rev-parse failed in ${repo}: ${result.stderr.trim()}`,
+    );
   }
   return result.stdout.trim();
 }
@@ -93,7 +104,10 @@ export async function checkedOutCommit(repo: string, signal: AbortSignal): Promi
     return null;
   }
   if (result.exitCode !== 0) {
-    throw new ConfigError(`git rev-parse HEAD failed in ${repo}: ${result.stderr.trim()}`);
+    throw new CodedConfigError(
+      "environment.tool-failed",
+      `git rev-parse HEAD failed in ${repo}: ${result.stderr.trim()}`,
+    );
   }
   return result.stdout.trim();
 }
@@ -111,7 +125,10 @@ export async function mergeBase(
     );
   }
   if (result.exitCode !== 0) {
-    throw new ConfigError(`git merge-base failed in ${repo}: ${result.stderr.trim()}`);
+    throw new CodedConfigError(
+      "environment.tool-failed",
+      `git merge-base failed in ${repo}: ${result.stderr.trim()}`,
+    );
   }
   return result.stdout.trim();
 }
@@ -168,7 +185,10 @@ export async function filesMatching(
     return [];
   }
   if (result.exitCode !== 0) {
-    throw new ConfigError(`git grep failed in ${repo}: ${result.stderr.trim()}`);
+    throw new CodedConfigError(
+      "environment.tool-failed",
+      `git grep failed in ${repo}: ${result.stderr.trim()}`,
+    );
   }
   const prefix = `${commit}:`;
   return result.stdout
@@ -213,7 +233,10 @@ export async function readFilesAt(
     }),
   );
   if (result.exitCode !== 0) {
-    throw new ConfigError(`git cat-file --batch failed in ${repo}: ${result.stderr.trim()}`);
+    throw new CodedConfigError(
+      "environment.tool-failed",
+      `git cat-file --batch failed in ${repo}: ${result.stderr.trim()}`,
+    );
   }
   const output = result.stdout;
   let offset = 0;

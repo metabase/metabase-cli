@@ -1,11 +1,11 @@
 import { DATA_TEST_TYPES, DataTestType, testedEntityId } from "@metabase/client/domain/data-test";
-import { ConfigError } from "@metabase/client/errors";
 
 import { type AnyTest, isUnsupportedTestType } from "../../core/data-test";
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
 import { type ListedTest, TestListItem, testListItemView } from "../../output/views/data-test";
 import { windowList } from "../../output/window";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
 import { parseEntityRef, parseTypeFlag } from "../test-ref";
@@ -57,7 +57,8 @@ export default defineMetabaseCommand({
     const includeArchived = args["include-archived"] === true;
     const named = entity?.type ?? onlyType;
     if (includeArchived && named !== null && !isArchivable(named)) {
-      throw new ConfigError(
+      throw new CodedConfigError(
+        "usage.conflicting-flags",
         `--include-archived does not apply to ${named} tests, only to these types: ${ARCHIVABLE_TYPES.join(", ")}`,
       );
     }

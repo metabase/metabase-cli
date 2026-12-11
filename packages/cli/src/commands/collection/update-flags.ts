@@ -7,6 +7,7 @@ import { CollectionUpdateInput } from "@metabase/client/domain/collection";
 import { ConfigError } from "@metabase/client/errors";
 import { isBlank } from "@metabase/client/predicates";
 
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { givenValue } from "../../runtime/input";
 import { bodyInputFlags } from "../body-flags";
 import { parseEnumFlag } from "../parse-enum";
@@ -48,7 +49,10 @@ export async function readUpdateInput(
     return readBody({ flag: args.body, file: args.file });
   }
   if (givenValue(args.body) !== null || givenValue(args.file) !== null) {
-    throw new ConfigError(`${given.join(", ")} cannot be combined with --body or --file`);
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      `${given.join(", ")} cannot be combined with --body or --file`,
+    );
   }
   return patch;
 }
@@ -62,7 +66,10 @@ function patchFromFlags(args: FlagValues<typeof updateFlags>): FlagPatch {
     patch.name = requireText(args.name, "--name");
   }
   if (args.description !== undefined && clearDescription) {
-    throw new ConfigError("--description cannot be combined with --clear-description");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--description cannot be combined with --clear-description",
+    );
   }
   if (args.description !== undefined) {
     given.push("--description");

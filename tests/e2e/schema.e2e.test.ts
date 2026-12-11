@@ -4,6 +4,7 @@ import { z } from "zod";
 import { parseJson } from "@metabase/client/json";
 
 import { schemaJson } from "../../packages/cli/src/commands/schema";
+import type { ErrorCode } from "../../packages/cli/src/runtime/coded-config-error";
 import { getQuerySchemaBundle } from "../../packages/cli/src/core/schema/validate";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
@@ -15,8 +16,8 @@ const GatedProperty = z.object({
   properties: z.object({ data_sensitivity: z.object({ description: z.string() }) }),
 });
 
-function configErrorEnvelope(message: string): unknown {
-  return { ok: false, error: { category: "config", message, exitCode: 2 } };
+function configErrorEnvelope(code: ErrorCode, message: string): unknown {
+  return { ok: false, error: { category: "config", code, message, remedies: [], exitCode: 2 } };
 }
 
 describe("schema e2e", () => {
@@ -101,6 +102,7 @@ describe("schema e2e", () => {
     expect(result.stdout).toBe("");
     expect(parseJson(result.stderr, z.unknown())).toEqual(
       configErrorEnvelope(
+        "usage.missing-argument",
         "card is a command group; name one of its commands: list, get, query, alerts, create, update, verify, archive",
       ),
     );
@@ -116,6 +118,7 @@ describe("schema e2e", () => {
     expect(result.stdout).toBe("");
     expect(parseJson(result.stderr, z.unknown())).toEqual(
       configErrorEnvelope(
+        "usage.invalid-value",
         "card get takes no JSON body, so it has no input schema; pass --output for the schema of what it prints",
       ),
     );

@@ -1,9 +1,17 @@
 import type { Credential, CredentialRefresher } from "@metabase/client/auth/credential";
 import { createClient } from "@metabase/client/client";
-import { errorMessage, MetabaseError, NetworkError, TimeoutError } from "@metabase/client/errors";
+import {
+  errorMessage,
+  MetabaseError,
+  NetworkError,
+  TimeoutError,
+  toMetabaseError,
+} from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
 import { probeServer, type ServerInfo } from "@metabase/client/version/probe";
 
+import type { ErrorCode } from "../../runtime/coded-config-error";
+import { errorCodeFor } from "../error-code";
 import { USER_AGENT } from "../user-agent";
 import { type ProbedUser, type ProfileFailureKind } from "./profile-record";
 
@@ -21,6 +29,8 @@ export interface VerifyFailure {
   ok: false;
   which: VerifyWhich;
   kind: ProfileFailureKind;
+  // What the rest of the CLI calls the same error; `kind` is the coarser record a profile keeps.
+  code: ErrorCode;
   status?: number;
   // The request that failed. A proxy or gateway in front of Metabase typically blocks one route
   // rather than the host, and neither a server's own message nor a transport failure names it.
@@ -72,6 +82,7 @@ export async function verifyAndProbe(
 }
 
 function failure(error: unknown, which: VerifyWhich): VerifyFailure {
+  const code = errorCodeFor(toMetabaseError(error));
   if (error instanceof HttpError) {
     // Only a 401 is a credential Metabase did not take; a 403 here comes from whatever answered
     // instead of Metabase, which serves every identified user their own record.
@@ -80,6 +91,7 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       ok: false,
       which,
       kind,
+      code,
       status: error.status,
       endpoint: error.developerDetail.url,
       message: error.userMessage,
@@ -90,6 +102,7 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       ok: false,
       which,
       kind: "network",
+      code,
       endpoint: error.developerDetail.url,
       message: error.userMessage,
     };
@@ -100,12 +113,13 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       ok: false,
       which,
       kind: "network",
+      code,
       ...(detail.kind === "http" && { endpoint: detail.url }),
       message: error.userMessage,
     };
   }
   if (error instanceof MetabaseError) {
-    return { ok: false, which, kind: "server", message: error.userMessage };
+    return { ok: false, which, kind: "server", code, message: error.userMessage };
   }
-  return { ok: false, which, kind: "server", message: errorMessage(error) };
+  return { ok: false, which, kind: "server", code, message: errorMessage(error) };
 }

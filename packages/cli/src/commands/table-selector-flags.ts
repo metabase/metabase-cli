@@ -1,5 +1,6 @@
 import { ConfigError } from "@metabase/client/errors";
 import { TableSchemaId, TableSelectors } from "@metabase/client/domain/table";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { LIST_SEPARATOR } from "../runtime/csv";
 import type { FlagValues } from "./flag-values";
 import { listFlag } from "./flags";
@@ -56,7 +57,10 @@ export function parseTableSelectors(args: TableSelectorArgs): TableSelectors {
     selectors.schema_ids = args.schemas.split(LIST_SEPARATOR).map(parseSchemaId);
   }
   if (Object.keys(selectors).length === 0) {
-    throw new ConfigError("provide at least one selector: --table-ids, --db-ids, or --schemas");
+    throw new CodedConfigError(
+      "usage.missing-argument",
+      "provide at least one selector: --table-ids, --db-ids, or --schemas",
+    );
   }
   return selectors;
 }
