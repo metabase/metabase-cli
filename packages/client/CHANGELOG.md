@@ -2,11 +2,12 @@
 
 Notable changes to `@metabase/client`.
 
-## Unreleased
+## 0.14.0
 
 - `openDownload(url, { signal })`, on the barrel, opens a GET of a file served outside any Metabase API, such as a release jar, and answers its body as a stream. A server that does not answer is a `NetworkError`; one that answers other than 2xx is an `HttpError` worded as a download's answer.
 - `database.create` adds a database connection from `DatabaseCreateInput` (`{name, engine, details}`), on the barrel. The server tests the connection before it saves one.
 - `SessionSettings` carries `analytics-uuid`, the instance's id, which an anonymous caller can read before setup and the API cannot change.
+- `tablePageById`, from Metabase 62: the web app serves a table's page at `/table/<id>`; an older one needs the table's database id in the link.
 
 ## 0.13.0
 
