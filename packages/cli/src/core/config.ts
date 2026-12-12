@@ -7,7 +7,7 @@ import {
 import { refreshOAuthCredential } from "@metabase/client/auth/oauth-session";
 import { ConfigError } from "@metabase/client/errors";
 import type { WorktreeChoice } from "@metabase/client/http/transport";
-import { normalizeUrl } from "@metabase/client/url";
+import { normalizeUrl, requestBase } from "@metabase/client/url";
 import { z } from "zod";
 
 import { STDIN_ARG } from "../runtime/input";
@@ -164,7 +164,9 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
 }
 
 // The URL alone, by the same precedence as `resolveConfig`, for a command that only names the
-// server, as a link does: it reads no credential, so it never refreshes one over the network.
+// server, as a link does: it reads no credential, so it never refreshes one over the network. It
+// is the base every request goes below, so a path appended to it never lands inside a query or a
+// fragment.
 export async function resolveServerUrl(flags: UrlFlags): Promise<ResolvedServerUrl> {
   const profile = resolveProfileName(flags.profile);
   const env = readEnvCredentials();
@@ -175,7 +177,7 @@ export async function resolveServerUrl(flags: UrlFlags): Promise<ResolvedServerU
       `No Metabase URL for profile "${profile}". Run \`mb auth login --profile ${profile}\`, set ${ENV_URL}, or pass --url.`,
     );
   }
-  return { url: normalizeUrl(url.value), profile };
+  return { url: requestBase(normalizeUrl(url.value)), profile };
 }
 
 // A stored OAuth credential's bearer/refresh tokens are bound to the issuer that minted them.

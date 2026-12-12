@@ -67,14 +67,14 @@ Against an older server the CLI detects the missing OAuth support and falls back
 
 On success the server is probed once — the rendered output shows the user, role (`Admin`/`User`), Metabase version and skew (`--json` adds `edition`, `knownRange` and `features`), and the probe is cached in `<configDir>/profiles.json` so later commands skip re-probing. Failure of either the auth probe (`/api/user/current`) or the server probe (`/api/session/properties`) rejects the login; an existing profile keeps its last-known-good credential and gains a `lastFailure` entry.
 
-| Flag                     | Description                                                                                                                                                               |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--url <url>`            | Metabase URL, including any subpath if the instance is hosted under one (`https://my.org.com/metabase`), with no query or fragment. Falls back to `MB_URL`, then prompts. |
-| `--api-key <value>`      | API key. Skips the browser flow. Visible in shell history — pipe on stdin instead; `--api-key -` reads the key from piped stdin.                                          |
-| `--client-id <id>`       | Pre-registered OAuth client id (only needed when dynamic client registration is disabled on the server).                                                                  |
-| `--profile <name>`, `-p` | Profile to write to (default: `$MB_PROFILE`, else `default`).                                                                                                             |
-| `--skip-verify`          | Save without contacting the server (no probe, no cache).                                                                                                                  |
-| `--worktree <id>`        | Remote-sync worktree the profile works in, `main` or a worktree id, stored on the profile. Falls back to `MB_WORKTREE_ID`; a login naming none stores none.               |
+| Flag                     | Description                                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--url <url>`            | Metabase URL, including any subpath if the instance is hosted under one (`https://my.org.com/metabase`). Falls back to `MB_URL`, then prompts.              |
+| `--api-key <value>`      | API key. Skips the browser flow. Visible in shell history — pipe on stdin instead; `--api-key -` reads the key from piped stdin.                            |
+| `--client-id <id>`       | Pre-registered OAuth client id (only needed when dynamic client registration is disabled on the server).                                                    |
+| `--profile <name>`, `-p` | Profile to write to (default: `$MB_PROFILE`, else `default`).                                                                                               |
+| `--skip-verify`          | Save without contacting the server (no probe, no cache).                                                                                                    |
+| `--worktree <id>`        | Remote-sync worktree the profile works in, `main` or a worktree id, stored on the profile. Falls back to `MB_WORKTREE_ID`; a login naming none stores none. |
 
 Non-interactive (non-TTY) login requires an API key; resolution order: `--api-key` → piped stdin → `MB_API_KEY` (first non-empty wins). Without one, non-interactive login fails rather than prompting.
 
@@ -2353,7 +2353,7 @@ URL=$(mb open table 7 --format text) # capture the bare URL in a shell variable
 | `transform`     | `/data-studio/transforms/<id>`                                                                                                                         |
 | `transform-job` | `/data-studio/transforms/jobs/<id>`                                                                                                                    |
 
-The path is joined to the instance URL as configured, so an instance hosted under a subpath keeps it (`https://my.org/metabase/dashboard/12`). The URL comes from `--url`, `MB_URL` or the profile's stored URL, by the same precedence as every other command. Every type but `card` and `table` needs no API key and sends no request. A card is read from the server (`GET /api/card/:id`) for its type. A table needs no request when the profile's cached probe of the server has `tablePageById`. In every other case (the cached probe lacks the feature, the profile holds no probe, or `MB_URL` or `--url` names a URL other than the profile's), `open` reads the table's database id from the server (`GET /api/table/:id`) and links `/question#?db=<db-id>&table=<id>`, which every supported Metabase version serves. When the profile holds no probe of the URL, `open` probes the server (`GET /api/session/properties`) before that read. A request takes the credential any other command needs.
+The path is joined to the instance URL as configured, without any query or fragment it carries, so an instance hosted under a subpath keeps it (`https://my.org/metabase/dashboard/12`). The URL comes from `--url`, `MB_URL` or the profile's stored URL, by the same precedence as every other command. Every type but `card` and `table` needs no API key and sends no request. A card is read from the server (`GET /api/card/:id`) for its type. A table needs no request when the profile's cached probe of the server has `tablePageById`. In every other case (the cached probe lacks the feature, the profile holds no probe, or `MB_URL` or `--url` names a URL other than the profile's), `open` reads the table's database id from the server (`GET /api/table/:id`) and links `/question#?db=<db-id>&table=<id>`, which every supported Metabase version serves. When the profile holds no probe of the URL, `open` probes the server (`GET /api/session/properties`) before that read. A request takes the credential any other command needs.
 
 When stdout is a terminal, `open` launches a browser on the URL and also prints it. Under `--no-browser`, or when stdout is not a terminal, it only prints the URL. Who runs `open` makes no difference: run by a script or an agent whose stdout is a terminal, it launches a browser unless given `--no-browser`. When the platform's opener (`open` on macOS, `cmd /c start` on Windows, `xdg-open` elsewhere) cannot be started, `open` warns on stderr, prints the URL and exits `0`. An opener that starts and then fails gives no warning.
 
@@ -2374,7 +2374,7 @@ Exit codes:
 - `2` — the command refused, for one of these reasons:
   - an unknown type, or a type without an id;
   - an id that is not a positive integer, or one above 9007199254740991;
-  - no URL to link to, or a URL that is not `http://` or `https://` or that carries a query or a fragment;
+  - no URL to link to, or a URL that is not `http://` or `https://`;
   - for a card or a table, no credential, or a credential or connection setting that every request command refuses (`--api-key -` or an invalid `--worktree`, for example);
   - as for every command, an unknown or invalid flag, or an extra argument.
 - `130` — interrupted (Ctrl+C) during a request.

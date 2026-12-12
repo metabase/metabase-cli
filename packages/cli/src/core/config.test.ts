@@ -362,6 +362,20 @@ describe("resolveServerUrl", () => {
     expect(server).toEqual({ url: "https://my.org/metabase", profile: "default" });
   });
 
+  it("drops the query a --url carries", async () => {
+    const server = await resolveServerUrl({
+      profile: undefined,
+      url: "https://my.org/metabase/?token=abc",
+    });
+    expect(server).toEqual({ url: "https://my.org/metabase", profile: "default" });
+  });
+
+  it("drops the fragment an MB_URL carries", async () => {
+    process.env["MB_URL"] = "https://my.org/metabase#home";
+    const server = await resolveServerUrl({ profile: undefined, url: undefined });
+    expect(server).toEqual({ url: "https://my.org/metabase", profile: "default" });
+  });
+
   it("throws NotAuthenticatedError naming only the URL when none resolves", async () => {
     const error = await resolveServerUrl({ profile: undefined, url: undefined }).catch(
       (thrown: unknown) => thrown,

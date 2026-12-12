@@ -233,6 +233,16 @@ describe("open command: printing and launching", () => {
     });
   });
 
+  it("links below the path of a URL that carries a query, leaving the query out", async () => {
+    process.env["MB_URL"] = "https://mb.example.com/metabase/?token=abc";
+    expect(await run(["dashboard", "12", "--format", "text"], OFF_A_TERMINAL)).toEqual({
+      stdout: `${dashboardUrl}\n`,
+      stderr: "",
+      exitCode: 0,
+      launched: [],
+    });
+  });
+
   it("links the home page with no type", async () => {
     expect(await run(["--format", "text"], OFF_A_TERMINAL)).toEqual({
       stdout: "https://mb.example.com/metabase/\n",
@@ -278,7 +288,7 @@ describe("open command: refusing what it cannot link", () => {
   it("exits 2 on an id past the largest safe integer, launching nothing", async () => {
     expect(await run(["dashboard", HUGE_ID, "--format", "text"], ON_A_TERMINAL)).toEqual({
       stdout: "",
-      stderr: `invalid id: "${HUGE_ID}" (must be ≤ 9007199254740991)\n`,
+      stderr: `invalid id: "${HUGE_ID}" (larger than 9007199254740991)\n`,
       exitCode: 2,
       launched: [],
     });
