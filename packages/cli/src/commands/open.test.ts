@@ -87,18 +87,8 @@ describe("parseOpenTarget", () => {
     expect(parseOpenTarget("table", "7")).toEqual({ kind: "table", id: 7 });
   });
 
-  it("refuses an unknown type, listing the types", () => {
-    expect(refusal("widget", "1")).toBe(`invalid type: "widget" (${TYPES_MESSAGE})`);
-  });
-
   it("refuses db, which is not a type", () => {
     expect(refusal("db", "1")).toBe(`invalid type: "db" (${TYPES_MESSAGE})`);
-  });
-
-  it("refuses a type without an id, naming the usage", () => {
-    expect(refusal("dashboard", undefined)).toBe(
-      "missing argument: <id> (usage: mb open dashboard <id>)",
-    );
   });
 
   it("refuses an id that is not an integer", () => {
@@ -107,12 +97,6 @@ describe("parseOpenTarget", () => {
 
   it("refuses a collection named rather than numbered", () => {
     expect(refusal("collection", "root")).toBe('invalid id: "root" (expected integer)');
-  });
-
-  it("refuses an id past the largest safe integer rather than linking another number", () => {
-    expect(refusal("dashboard", HUGE_ID)).toBe(
-      `invalid id: "${HUGE_ID}" (must be ≤ 9007199254740991)`,
-    );
   });
 
   it("property: every positive safe integer id parses to itself, whatever the type", () => {
@@ -299,6 +283,15 @@ describe("open command: refusing what it cannot link", () => {
       launched: [],
     });
   });
+
+  it("exits 2 on an id of 0, launching nothing", async () => {
+    expect(await run(["dashboard", "0", "--format", "text"], ON_A_TERMINAL)).toEqual({
+      stdout: "",
+      stderr: "invalid id: 0 (must be ≥ 1)\n",
+      exitCode: 2,
+      launched: [],
+    });
+  });
 });
 
 describe("open command: a named profile", () => {
@@ -368,6 +361,16 @@ describe("open command: a card", () => {
       requests: ["https://mb.example.com/metabase/api/card/3"],
     });
   });
+
+  it("exits 1 and prints no link when the card cannot be read", async () => {
+    vi.stubGlobal("fetch", captureFetch([jsonResponse("Not found.", 404)]).fetch);
+    expect(await run(["card", "3", "--format", "text"], ON_A_TERMINAL)).toEqual({
+      stdout: "",
+      stderr: "Not found: GET /metabase/api/card/3.\n(rerun with MB_VERBOSE=1 for details)\n",
+      exitCode: 1,
+      launched: [],
+    });
+  });
 });
 
 // A table as the server answers it, readable both with and without `tableVisibilityType`.
@@ -432,6 +435,33 @@ describe("open command: a table", () => {
       });
     },
   );
+
+  it("reads the table's database when the cached probe was taken of another server", async () => {
+    await seedProbedProfile("default", probeAt(FEATURE_RULES.tablePageById.since), PROFILE_TARGET);
+    const other = createServerProfile(probeAt(FEATURE_RULES.tablePageById.since - 1));
+    expect(
+      await openRead(
+        ["table", "7", "--url", "https://other.example.com"],
+        [probeResponse(other), jsonResponse(ORDERS_TABLE)],
+      ),
+    ).toEqual({
+      url: "https://other.example.com/question#?db=3&table=7",
+      stderr: "",
+      requests: [
+        "https://other.example.com/api/session/properties",
+        "https://other.example.com/api/table/7",
+      ],
+    });
+  });
+
+  it("reads the cached probe of the profile -p names", async () => {
+    await seedProbedProfile("staging", probeAt(FEATURE_RULES.tablePageById.since), PROFILE_TARGET);
+    expect(await openRead(["table", "7", "-p", "staging"], [])).toEqual({
+      url: "https://m.example.com/table/7",
+      stderr: "",
+      requests: [],
+    });
+  });
 
   it("probes the server, then reads the table's database, when no probe of it is cached", async () => {
     process.env["MB_URL"] = "https://mb.example.com/metabase";

@@ -2,20 +2,19 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { CardCompact, type CardCreateInput, type CardType } from "@metabase/client/domain/card";
 import { parseJson } from "@metabase/client/json";
-import { normalizeUrl } from "@metabase/client/url";
 import { FEATURE_RULES } from "@metabase/client/version/features";
 
 import { OpenResult } from "../../packages/cli/src/commands/open";
 import { UNREACHABLE_URL } from "../../packages/cli/src/core/auth/temp-config-home";
-import { appUrl } from "../../packages/cli/src/core/open-target";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
+import { E2E_BUILTIN_TRANSFORM_JOBS } from "./seed/ids";
 import { SEEDED } from "./seed/seeded";
 import { serverHas } from "./server-gate";
 
-// `open` sends no request for a transform or a transform job, so none with this id need exist.
+// `open` sends no request for a transform, so none with this id need exist.
 const UNREAD_ID = 4;
 const NAMED_PROFILE = "staging";
 
@@ -58,7 +57,7 @@ describe("open e2e", () => {
   }
 
   function link(path: string): string {
-    return appUrl(normalizeUrl(bootstrap.baseUrl), path);
+    return `${bootstrap.baseUrl}${path}`;
   }
 
   async function createCard(type: CardType): Promise<number> {
@@ -129,7 +128,7 @@ describe("open e2e", () => {
     ["database", SEEDED.warehouseDbId, "/browse/databases/"],
     ["collection", SEEDED.defaultCollectionId, "/collection/"],
     ["transform", UNREAD_ID, "/data-studio/transforms/"],
-    ["transform-job", UNREAD_ID, "/data-studio/transforms/jobs/"],
+    ["transform-job", E2E_BUILTIN_TRANSFORM_JOBS.HOURLY, "/data-studio/transforms/jobs/"],
   ] as const)("prints a %s's URL with no API key", async (type, id, route) => {
     const result = await runCli({
       args: ["open", type, String(id), "--json"],
