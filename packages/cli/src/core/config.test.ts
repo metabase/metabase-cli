@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted<{
@@ -40,6 +42,7 @@ import type { OAuthCredential } from "@metabase/client/auth/credential";
 import { ConfigError } from "@metabase/client/errors";
 
 import {
+  profilesFilePath,
   readProfileCredential,
   writeOAuthProfile,
   writeProbeFailure,
@@ -337,6 +340,22 @@ describe("resolveServerUrl", () => {
     const server = await resolveServerUrl({ profile: undefined, url: "" });
     expect(server).toEqual({ url: "https://saved.example.com", profile: "default" });
   });
+
+  it.each([
+    ["--url", "https://x.example.com", undefined],
+    ["MB_URL", undefined, "https://x.example.com"],
+  ] as const)(
+    "leaves an unreadable profiles.json unread when %s names the URL",
+    async (_source, flagUrl, envUrl) => {
+      mkdirSync(dirname(profilesFilePath()), { recursive: true });
+      writeFileSync(profilesFilePath(), "{ not json");
+      if (envUrl !== undefined) {
+        process.env["MB_URL"] = envUrl;
+      }
+      const server = await resolveServerUrl({ profile: undefined, url: flagUrl });
+      expect(server).toEqual({ url: "https://x.example.com", profile: "default" });
+    },
+  );
 
   it("keeps a subpath and trims the trailing slash", async () => {
     const server = await resolveServerUrl({ profile: undefined, url: "https://my.org/metabase/" });

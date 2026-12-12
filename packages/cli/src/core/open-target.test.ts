@@ -50,18 +50,6 @@ describe("table paths", () => {
   });
 });
 
-describe("appUrl", () => {
-  it("keeps the subpath of an instance hosted under one", () => {
-    expect(appUrl("https://my.org/metabase", "/dashboard/12")).toBe(
-      "https://my.org/metabase/dashboard/12",
-    );
-  });
-
-  it("keeps the subpath on the home page", () => {
-    expect(appUrl("https://my.org/metabase", "/")).toBe("https://my.org/metabase/");
-  });
-});
-
 interface LinkedId {
   id: number;
   path: string;
@@ -81,6 +69,10 @@ describe("path and URL properties", () => {
       .tuple(fc.constantFrom(...CardType.options), id)
       .map(([type, value]): LinkedId => ({ id: value, path: cardPath(type, value) })),
     id.map((value): LinkedId => ({ id: value, path: tablePagePath(value) })),
+  );
+  const linkedPath = fc.oneof(
+    fc.constant(linkPath({ kind: "home" })),
+    linkedId.map((linked) => linked.path),
   );
   const httpScheme = fc.constantFrom("http://", "https://");
   const hostname = fc
@@ -111,20 +103,8 @@ describe("path and URL properties", () => {
 
   it("property: the URL is the base, without its trailing slashes, joined to the path by one slash", () => {
     fc.assert(
-      fc.property(base, trailingSlashes, linkedId, (bare, slashes, linked) => {
-        expect(appUrl(normalizeUrl(`${bare}${slashes}`), linked.path)).toBe(
-          `${bare}${linked.path}`,
-        );
-      }),
-    );
-  });
-
-  it("property: the home page is the base with exactly one trailing slash", () => {
-    fc.assert(
-      fc.property(base, trailingSlashes, (bare, slashes) => {
-        expect(appUrl(normalizeUrl(`${bare}${slashes}`), linkPath({ kind: "home" }))).toBe(
-          `${bare}/`,
-        );
+      fc.property(base, trailingSlashes, linkedPath, (bare, slashes, path) => {
+        expect(appUrl(normalizeUrl(`${bare}${slashes}`), path)).toBe(`${bare}${path}`);
       }),
     );
   });
