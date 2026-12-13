@@ -54,6 +54,8 @@ const FIX = {
     "add the period picker to the top bar's right (_A period picker_ in `layout-blocks.md`)",
   "low-contrast":
     "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
+  "bare-money":
+    'format a column of money as money: `column_settings: moneyColumns(["net_amount"], "USD")` from `src/kit/charts.ts`, beside its `"table.columns"`, puts the symbol in every cell',
   "table-outside-card":
     "put the table in a card like the other panes (`layout-blocks.md`, the table block)",
   "crowded-bubbles":
@@ -146,6 +148,17 @@ const MIX_MAX = 0.9;
 const MIX_STEP = 0.05;
 const WHITE = [255, 255, 255];
 const BLACK = [0, 0, 0];
+
+// A column title that names an amount of money, unless it is a count or a rate ("Sales count",
+// "Discount rate") or says its currency ("Net revenue ($)", "Amount (EUR)"); and a cell that is a
+// number and nothing else.
+const MONEY_TITLE =
+  /\b(?:revenue|sales|amount|price|cost|costs|spend|spent|margin|profit|budget|paid|payment|fee|fees|salary|income|expense|expenses|refund|discount)\b/i;
+const COUNT_TITLE =
+  /\b(?:orders|items|units|count|quantity|qty|number|customers|reviews|requests|rate|percent|share|ratio)\b|%|#/i;
+const CURRENCY_MARK = /[$€£¥₹₩₪₫]|\([A-Z]{3}\)/;
+const EMPTY_CELL = /^<[a-z]+>$/;
+const BARE_NUMBER = /^[−-]?\d{1,3}(?:,\d{3})*(?:\.\d+)?$|^[−-]?\d+(?:\.\d+)?$/;
 
 const DEFAULT_AXIS_TITLE =
   /^(?:Count|Sum of .+|Average of .+|Distinct values of .+|Cumulative .+|.+: (?:Minute|Hour|Day|Week|Month|Quarter|Year|Hour of day|Day of week)|.+ → .+)$/;
@@ -246,6 +259,17 @@ function wrappedCells(table: Item<"tables">): string[] {
     row.cells.filter((cell) => cell.stampLines > 1 || (cell.lines > 1 && isFigure(cell.text))),
   );
   return [...new Set([...headers, ...body].map((cell) => cell.text))];
+}
+
+// The titles of a Metabase table's columns that name money while every filled cell shows a bare
+// number, each with its first cell. `textOf` names an empty cell by its tag.
+function bareMoneyColumns(table: Item<"metabaseTables">): string[] {
+  return table.columnTexts.flatMap(({ title, cells }) => {
+    const filled = cells.map((cell) => cell.trim()).filter((cell) => !EMPTY_CELL.test(cell));
+    const money = MONEY_TITLE.test(title) && !COUNT_TITLE.test(title) && !CURRENCY_MARK.test(title);
+    const bare = filled.length > 0 && filled.every((cell) => BARE_NUMBER.test(cell));
+    return money && bare ? [`${quoted(title)} (${quoted(filled[0])})`] : [];
+  });
 }
 
 function dataCells(cells: Item<"tables">["headers"]): number {
@@ -422,6 +446,7 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
     metabaseTables.flatMap((table) => {
       const name = `Metabase's table ${quoted(table.label)}`;
       const budget = TABLE_CELLS_MAX[view];
+      const bareMoney = bareMoneyColumns(table);
       return [
         ...when(
           table.columns > budget,
@@ -432,6 +457,11 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
           reports && table.rows > METABASE_TABLE_ROWS_MAX,
           "pager",
           `${name} shows ${table.rows} rows, past ${METABASE_TABLE_ROWS_MAX}.`,
+        ),
+        ...when(
+          bareMoney.length > 0,
+          "bare-money",
+          `${name} shows money as bare numbers: ${bareMoney.join(", ")}.`,
         ),
       ];
     }),

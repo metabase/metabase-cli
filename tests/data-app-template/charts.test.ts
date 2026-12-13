@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   boxplotSettings,
   chartSettings,
+  moneyColumns,
   scatterSettings,
   tableColumns,
+  valueColors,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/charts";
 import { tokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 
@@ -43,6 +45,39 @@ describe("chartSettings", () => {
       taro: { color: tokens.hues.purple },
     });
   });
+
+  it("gives each listed value of a breakout its own color, and a named hue over it", () => {
+    const settings = chartSettings({
+      measure: "claims",
+      xTitle: "",
+      yTitle: "Claims",
+      values: ["approved", "pending", "lime"],
+      series: { lime: "green" },
+    });
+    expect(settings.series_settings).toEqual({
+      claims: { color: tokens.accent, color_name: "accent0" },
+      approved: { color: tokens.charts[0] },
+      pending: { color: tokens.charts[1] },
+      lime: { color: tokens.hues.green },
+    });
+  });
+});
+
+describe("valueColors", () => {
+  it("colors the values in order, the accent's neighbours before its shades", () => {
+    expect(valueColors(["approved", "pending", "rejected", "paid"])).toEqual({
+      approved: tokens.charts[0],
+      pending: tokens.charts[1],
+      rejected: tokens.charts[4],
+      paid: tokens.charts[5],
+    });
+  });
+
+  it("starts over past the look's last color", () => {
+    const values = Array.from({ length: tokens.charts.length + 1 }, (_, at) => `vendor ${at}`);
+    const colors = valueColors(values);
+    expect(colors[`vendor ${tokens.charts.length}`]).toBe(colors["vendor 0"]);
+  });
 });
 
 describe("scatterSettings", () => {
@@ -67,6 +102,24 @@ describe("scatterSettings", () => {
       size: "revenue",
     });
     expect(settings["scatter.bubble"]).toBe("revenue");
+  });
+
+  it("formats the axis a money measure sits on in its currency, in whole units", () => {
+    const settings = scatterSettings({
+      x: "spend",
+      y: "orders",
+      xTitle: "Spend",
+      yTitle: "Orders",
+      currency: { x: "USD" },
+    });
+    expect(settings.column_settings).toEqual({
+      '["name","spend"]': {
+        number_style: "currency",
+        currency: "USD",
+        currency_style: "symbol",
+        decimals: 0,
+      },
+    });
   });
 });
 
@@ -156,5 +209,24 @@ describe("tableColumns", () => {
       { name: "revenue", enabled: true },
       { name: "city", enabled: false },
     ]);
+  });
+});
+
+describe("moneyColumns", () => {
+  it("formats each named column as money with its symbol in every cell", () => {
+    expect(moneyColumns(["amount", "approved_amount"], "EUR")).toEqual({
+      '["name","amount"]': {
+        number_style: "currency",
+        currency: "EUR",
+        currency_style: "symbol",
+        currency_in_header: false,
+      },
+      '["name","approved_amount"]': {
+        number_style: "currency",
+        currency: "EUR",
+        currency_style: "symbol",
+        currency_in_header: false,
+      },
+    });
   });
 });

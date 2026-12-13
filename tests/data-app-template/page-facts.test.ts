@@ -142,4 +142,32 @@ describe("collectFacts", () => {
       ],
     });
   });
+
+  it("reads each Metabase table column's title over its first cells", () => {
+    layOut();
+    document.body.innerHTML = `<section><h2>Largest claims</h2><div data-testid="table-root" data-box="600 200">
+      <div data-testid="table-header">
+        <div role="columnheader" data-header-id="employee" data-box="200 36"><div data-testid="header-cell" data-box="200 36">Employee</div></div>
+        <div role="columnheader" data-header-id="amount" data-box="200 36"><div data-testid="header-cell" data-box="200 36">Amount</div></div>
+      </div>
+      <div data-testid="table-body">
+        <div role="row"><div role="gridcell" data-column-id="employee">Ana Ruiz</div><div role="gridcell" data-column-id="amount">1,166,331.6</div></div>
+        <div role="row"><div role="gridcell" data-column-id="employee">Ben Ito</div><div role="gridcell" data-column-id="amount">980.25</div></div>
+      </div>
+    </div></section>`;
+    const facts = runInPage({ view: "desktop", listMax: 25 });
+    expect(facts).toMatchObject({
+      metabaseTables: [
+        {
+          label: "Largest claims",
+          columns: 2,
+          rows: 2,
+          columnTexts: [
+            { title: "Employee", cells: ["Ana Ruiz", "Ben Ito"] },
+            { title: "Amount", cells: ["1,166,331.6", "980.25"] },
+          ],
+        },
+      ],
+    });
+  });
 });

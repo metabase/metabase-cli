@@ -161,6 +161,7 @@ const card = useMemo(
         xTitle: "",
         yTitle: "Net revenue",
         dates: true,
+        currency: "USD",
       }),
     }) satisfies MetabaseCard,
   [query],

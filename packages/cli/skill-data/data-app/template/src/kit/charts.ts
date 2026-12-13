@@ -1,7 +1,7 @@
 import type { MetabaseCard } from "@metabase/embedding-sdk-react";
 
 import type { HueName } from "./palette";
-import { tokens } from "./tokens";
+import { toOklch, tokens } from "./tokens";
 
 type CartesianCard = Extract<
   MetabaseCard,
@@ -16,17 +16,64 @@ type TableCard = Extract<MetabaseCard, { visualization: "table" | "pivot" | "obj
 type TableColumnSettings = NonNullable<
   NonNullable<TableCard["visualizationSettings"]>["table.columns"]
 >;
+type ColumnSettingsByKey = NonNullable<
+  NonNullable<TableCard["visualizationSettings"]>["column_settings"]
+>;
 
 // The theme's first chart color by its palette name, which Metabase reads over `color`, so the
 // series follows the look's accent.
 const ACCENT_SERIES = "accent0";
 
-// A state never fills a series: values that mean good, bad or waiting (approved, pending,
-// rejected) keep the look's own series, and their name in the legend says which is which.
+// OKLCH chroma under which a chart color reads as a grey, with no hue to tell it by.
+const GREY_CHROMA = 0.03;
+const HALF_TURN = 180;
+
+// Degrees of hue between two chart colors; a grey sits a half turn from any hue.
+function hueApart(a: string, b: string): number {
+  const [first, second] = [toOklch(a), toOklch(b)];
+  const greys = [first, second].filter((color) => color.c < GREY_CHROMA).length;
+  if (greys > 0) {
+    return greys === 2 ? 0 : HALF_TURN;
+  }
+  const turn = Math.abs(first.h - second.h) % 360;
+  return Math.min(turn, 360 - turn);
+}
+
+// The look's chart colors with their hues kept apart: the accent, the second, then each next the
+// one whose hue is farthest from all before it. `tokens.charts` puts the accent's shade third, so a
+// third series in it reads as the first.
+function spreadByHue(colors: readonly string[]): string[] {
+  const spread = colors.slice(0, 2);
+  const rest = colors.slice(2);
+  while (rest.length > 0) {
+    const apart = rest.map((color) => Math.min(...spread.map((taken) => hueApart(color, taken))));
+    const farthest = apart.indexOf(Math.max(...apart));
+    spread.push(...rest.splice(farthest, 1));
+  }
+  return spread;
+}
+
+const SPREAD_COLORS = spreadByHue(tokens.charts);
+
+// A color of the look for each value a chart is broken out by, or each part of a pie, in order,
+// no two in one hue: `"pie.colors": valueColors(["active", "renovating", "paused"])`. A state never
+// fills a series: values that mean good, bad or waiting take these too, and their names in the
+// legend say which is which.
+export function valueColors(values: readonly string[]): Record<string, string> {
+  return Object.fromEntries(
+    values.map((value, at) => [value, SPREAD_COLORS[at % SPREAD_COLORS.length]]),
+  );
+}
+
 function seriesColors(series: Readonly<Record<string, HueName>>): Record<string, string> {
   return Object.fromEntries(
     Object.entries(series).map(([value, color]) => [value, tokens.hues[color]]),
   );
+}
+
+// Metabase's formatting for an axis of money: the currency's symbol, whole units.
+function axisMoney(currency: string) {
+  return { number_style: "currency", currency, currency_style: "symbol", decimals: 0 } as const;
 }
 
 // Keys Metabase applies that the SDK's settings types leave out. They travel in a spread, which
@@ -48,9 +95,12 @@ interface ChartLook {
   yTitle: string;
   // An x axis of dates: shortens month and day names, so more ticks fit.
   dates?: boolean;
-  // A chart broken out by a category draws one series per value, named by the value itself
-  // ("lime", "grape"), which `measure` doesn't reach. A value whose name implies a hue takes it,
-  // `{ lime: "green", grape: "purple" }`; every other value keeps the look's own series.
+  // A chart broken out by a category draws one series per value, named by the value itself,
+  // which `measure` doesn't reach. `values` lists them, `["approved", "pending", "rejected"]`, and
+  // gives each its own color of the look (`valueColors`). Unlisted, Metabase picks each by a hash
+  // of its name, often two shades of one hue, and paints "pending" or "cancelled" a state's red.
+  values?: readonly string[];
+  // A value whose name implies a hue takes it over that: `{ lime: "green", grape: "purple" }`.
   series?: Readonly<Record<string, HueName>>;
   // A measure on a fixed scale draws the whole scale: `[1, 5]` for stars, `[0, 100]` for a score.
   // A tenth of a star then reads as the small wobble it is.
@@ -85,6 +135,7 @@ export function chartSettings({
   xTitle,
   yTitle,
   dates = false,
+  values = [],
   series = {},
   scale,
   fitted = false,
@@ -92,8 +143,9 @@ export function chartSettings({
   currency,
   dimensions,
 }: ChartLook): CartesianSettings {
+  const colors = { ...valueColors(values), ...seriesColors(series) };
   const colored = Object.fromEntries(
-    Object.entries(seriesColors(series)).map(([value, color]) => [value, { color }]),
+    Object.entries(colors).map(([value, color]) => [value, { color }]),
   );
   const range =
     scale === undefined
@@ -118,14 +170,7 @@ export function chartSettings({
       "graph.metrics": [measure],
     }),
     ...(currency !== undefined && {
-      column_settings: {
-        [columnKey(measure)]: {
-          number_style: "currency",
-          currency,
-          currency_style: "symbol",
-          decimals: 0,
-        },
-      },
+      column_settings: { [columnKey(measure)]: axisMoney(currency) },
     }),
     "graph.x_axis.title_text": xTitle,
     "graph.y_axis.title_text": yTitle,
@@ -148,7 +193,12 @@ interface ScatterLook {
   yTitle: string;
   // A third measure that sizes each dot, such as `revenue`.
   size?: string;
+  // A measure of money by its ISO code, on the axis it sits on: `{ x: "USD" }` reads "$150,000"
+  // where Metabase's own reads "150,000".
+  currency?: AxisCurrency;
 }
+
+type AxisCurrency = Partial<Record<"x" | "y", string>>;
 
 // A scatter's axis titles. The SDK's scatter settings type leaves these keys out, though Metabase
 // applies them, so they travel in a spread, which the type doesn't check for extra keys.
@@ -159,15 +209,32 @@ interface ScatterTitles {
 
 // The settings a scatter takes, one dot per row in the look's accent: `visualizationSettings:
 // scatterSettings({ x: "orders", y: "avg_order", xTitle: "Orders", yTitle: "Average order" })`.
-export function scatterSettings({ x, y, xTitle, yTitle, size }: ScatterLook): ScatterSettings {
+export function scatterSettings({
+  x,
+  y,
+  xTitle,
+  yTitle,
+  size,
+  currency = {},
+}: ScatterLook): ScatterSettings {
   const titles: ScatterTitles = {
     "graph.x_axis.title_text": xTitle,
     "graph.y_axis.title_text": yTitle,
   };
   const bubble = size === undefined ? {} : { "scatter.bubble": size };
+  const axes: [string, string | undefined][] = [
+    [x, currency.x],
+    [y, currency.y],
+  ];
+  const money = Object.fromEntries(
+    axes.flatMap(([column, code]) =>
+      code === undefined ? [] : [[columnKey(column), axisMoney(code)]],
+    ),
+  );
   return {
     ...titles,
     ...bubble,
+    ...(Object.keys(money).length > 0 && { column_settings: money }),
     "graph.dimensions": [x],
     "graph.metrics": [y],
     series_settings: { [y]: { color: tokens.accent, color_name: ACCENT_SERIES } },
@@ -218,4 +285,17 @@ export function tableColumns(
     ...shown.map((name) => ({ name, enabled: true })),
     ...hidden.map((name) => ({ name, enabled: false })),
   ];
+}
+
+// `column_settings` that read each named result column as money in `currency`, its ISO code:
+// `column_settings: moneyColumns(["amount"], "USD")` beside `"table.columns"` shows "$1,166,331.60"
+// in every cell of a Metabase table, where Metabase's own reads "1,166,331.6".
+export function moneyColumns(columns: readonly string[], currency: string): ColumnSettingsByKey {
+  return Object.fromEntries(
+    columns.map((column) => [
+      columnKey(column),
+      // In the header, Metabase moves the symbol to the column's title and leaves the cells bare.
+      { number_style: "currency", currency, currency_style: "symbol", currency_in_header: false },
+    ]),
+  );
 }

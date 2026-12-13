@@ -61,7 +61,7 @@ Tables      [ exceptions: worst first, 10 rows ]                  last, after ev
 - **Charts.** The trend 260px (220 at 390); a pair's charts 240 to 320px, a scatter at 320, a row chart at 280, a short bar chart at 240 (220 to 260 at 390), a Metabase table as tall as its header and rows (`layout-blocks.md`). Quiet axes, titles in words, and no legend where one series makes it plain.
 - **A pie or a donut** takes a card at least about 520px wide, beside a narrow chart, never beside a table; when its labels are long or its card narrower, draw a `row` chart, whose labels have room.
 - **A scatter** plots two measures that can differ: never profit against revenue, which is a straight line by construction. No bubble size past about 15 points, where the bubbles hide each other: `npm run check:render` fails it (`crowded-bubbles`).
-- **Money** reads as money everywhere: a KPI's value through `formatMoney` (`src/kit/format.ts`), a chart's axis and tooltips through `chartSettings({ …, currency: "USD" })` (`src/kit/charts.ts`), and a Metabase table's cells through its `column_settings` with `number_style: "currency"`. "167,393" for net revenue reads as a count.
+- **Money** reads as money everywhere: a KPI's value through `formatMoney` (`src/kit/format.ts`), a chart's axis and tooltips through `chartSettings({ …, currency: "USD" })` (`src/kit/charts.ts`), and a Metabase table's cells through `column_settings: moneyColumns(["amount"], "USD")`. "167,393" for net revenue reads as a count.
 
 ## Decisions that make it look finished
 

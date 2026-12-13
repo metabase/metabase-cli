@@ -695,16 +695,27 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     return { label, headers: headRow === null ? [] : shownCells(headRow), rows };
   });
 
-  // Metabase's tables: their header cells on screen, and their body rows.
+  // Metabase's tables: their header cells on screen, their body rows, and each column's title over
+  // the text of its first few cells.
+  const SAMPLE_CELLS = 5;
   const metabaseRoots = [...document.querySelectorAll("[data-testid='table-root']")].filter(
     isShown,
   );
   const metabaseTables = metabaseRoots.map((root) => {
     const section = root.closest("section");
+    const bodyCells = [...root.querySelectorAll("[role='gridcell'][data-column-id]")];
+    const columnTexts = [...root.querySelectorAll("[role='columnheader'][data-header-id]")]
+      .filter(isShown)
+      .map((header) => {
+        const id = header.getAttribute("data-header-id");
+        const cells = bodyCells.filter((cell) => cell.getAttribute("data-column-id") === id);
+        return { title: textOf(header), cells: cells.slice(0, SAMPLE_CELLS).map(textOf) };
+      });
     return {
       label: (section === null ? null : headingIn(section)) ?? panelOf(root) ?? "A table",
       columns: [...root.querySelectorAll("[data-testid='header-cell']")].filter(isShown).length,
       rows: metabaseRowCount(root),
+      columnTexts,
     };
   });
 

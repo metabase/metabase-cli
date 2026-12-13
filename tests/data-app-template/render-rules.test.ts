@@ -375,7 +375,7 @@ describe("checkRender", () => {
   });
 
   it("holds a Metabase table to the same column budget, at 1440px and at 390px", () => {
-    const flags = { label: "Open flags", columns: 6, rows: 8 };
+    const flags = { label: "Open flags", columns: 6, rows: 8, columnTexts: [] };
     const phone = view({
       view: "mobile",
       viewportWidth: 390,
@@ -392,14 +392,45 @@ describe("checkRender", () => {
   it("flags a Metabase table of more than 10 rows on a page that reports, not in an internal app", () => {
     const page = view({
       metabaseTables: [
-        { label: "Open flags", columns: 3, rows: 43 },
-        { label: "Top regions", columns: 3, rows: 10 },
+        { label: "Open flags", columns: 3, rows: 43, columnTexts: [] },
+        { label: "Top regions", columns: 3, rows: 10, columnTexts: [] },
       ],
     });
     expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
       'Metabase\'s table "Open flags" shows 43 rows, past 10.',
     ]);
     expect(checkRender([page], TOKENS, "desk")).toEqual([]);
+  });
+
+  it("flags a Metabase table column of money whose cells show bare numbers", () => {
+    const claims = {
+      label: "Largest claims",
+      columns: 3,
+      rows: 3,
+      columnTexts: [
+        { title: "Employee", cells: ["Ana Ruiz", "Ben Ito"] },
+        { title: "Amount", cells: ["1,166,331.6", "<div>", "980.25"] },
+        { title: "Total claims", cells: ["12", "9"] },
+      ],
+    };
+    const findings = checkRender([view({ metabaseTables: [claims] })], TOKENS, "desk");
+    expect(findings.map(formatRenderFinding)).toEqual([
+      'FAIL bare-money desktop Metabase\'s table "Largest claims" shows money as bare numbers: "Amount" ("1,166,331.6"). Fix: format a column of money as money: `column_settings: moneyColumns(["net_amount"], "USD")` from `src/kit/charts.ts`, beside its `"table.columns"`, puts the symbol in every cell.',
+    ]);
+  });
+
+  it("passes a money column whose cells or title carry its currency", () => {
+    const orders = {
+      label: "Purchase orders",
+      columns: 3,
+      rows: 2,
+      columnTexts: [
+        { title: "Order amount", cells: ["$1,166,331.60", "$980.25"] },
+        { title: "Unit cost ($)", cells: ["12.50", "8.00"] },
+        { title: "Shipping (EUR)", cells: ["40.00", "35.50"] },
+      ],
+    };
+    expect(checkRender([view({ metabaseTables: [orders] })], TOKENS, "desk")).toEqual([]);
   });
 
   it("flags a panel on a fill darker than the light page behind it", () => {
