@@ -52,16 +52,15 @@ A grid of label and value pairs is for the few facts the document has no place f
 
 **Intent:** step through whole periods, one at a time, from the top bar.
 
-**Anatomy:** one control group, right-aligned in the 56px top bar (the header's right without a bar): a back chevron icon button, the period's label, and a next chevron icon button. The label opens the list of every whole period; a native `<select>` serves only when styled: `appearance: none`, the group's font, and a chevron of its own.
+**Anatomy:** right in the 56px top bar (or the header, without one), three `<button>`s 36px tall, 2px apart, in `var(--radius-control)`: back, the label, next. Only the label is framed; never a `<select>`.
 
-**Measurements:**
+- **Steps.** 36px square, no border or fill, `var(--app-text-secondary)`; `aria-label` names its target ("Previous month, Mar 2026"); `disabled` at either end of the data, the chevron then `var(--app-border)`.
+- **Label.** At least 132px wide, `padding: 0 10px 0 14px`, `1px solid var(--app-border)` on `var(--app-surface)`: a visually hidden "Month: ", the period at 14px/600 tabular, `nowrap` (`formatBucket`), a down chevron 6px on; `aria-haspopup="dialog"`, `aria-expanded`, `aria-controls`.
+- **Chevrons.** 14px inline SVG, `viewBox="0 0 14 14"`, stroked `currentColor` at 1.6, round caps, `aria-hidden`: back `M8.5 3 4.5 7l4 4`, next `M5.5 3l4 4-4 4`, down `M3.5 5.5 7 9l3.5-3.5`.
+- **Panel.** A `role="dialog"` 8px below, right-aligned, 320px wide, 16px padding, the panel radius, a shadow. Per year, a 13px/600 secondary heading over six columns of 34px buttons 4px apart ("Mar", `aria-label="March 2026"`): `disabled` at 45% opacity outside the data, the picked one filled `var(--app-accent)` in `var(--app-on-accent)`, `aria-pressed="true"`.
+- **States.** Opening focuses the picked period; a pick or Escape closes it and refocuses the label; leaving the row closes it. Under `(hover: hover)` a step fills `var(--app-surface-hover)` and the label's border turns `var(--app-border-strong)`; under `(pointer: coarse)` all three are 44px; under 560px the label drops its minimum width and the panel spans the screen, 12px in.
 
-- **Group.** All three 32px tall, on the surface, inside one hairline frame (`--app-border`) with an 8px radius, a hairline between the parts.
-- **Label.** 14px/500, tabular numerals, at a fixed minimum width (about 96px for "Sep 2026"), so the arrows hold still as the months change. It reads "Apr 2026", from `formatBucket`.
-- **Steps.** 32 × 32px icon buttons, each a 16px chevron in `currentColor` named with `aria-label` ("Previous month", "Next month"): back is `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>`, next the path `M6 3.5 10.5 8 6 12.5`.
-- **Ends.** Next is disabled at the latest whole period with data, and back at the earliest: faded to about 40%, with `aria-disabled="true"`.
-
-`npm run check:render` fails a `<select>` outside Metabase's components still drawn by the browser, its `appearance` not `none` (`bare-picker`), and a monitor's top bar holding a select with no step buttons beside it.
+`npm run check:render` fails a second frame or uneven heights (`picker-parts`), and a `<select>` showing the browser's arrow or no chevron (`bare-picker`).
 
 ## A decision pane that says what it does
 

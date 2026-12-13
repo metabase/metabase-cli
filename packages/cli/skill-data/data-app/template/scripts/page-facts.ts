@@ -161,6 +161,17 @@ function isFramed(el: Element): boolean {
   return edged(el, ["top", "right", "bottom", "left"]) || getComputedStyle(el).boxShadow !== "none";
 }
 
+// A box of its own: a border on every side, a shadow, or an opaque fill apart from the one behind
+// it. A hairline on one side divides; it frames nothing.
+function isBoxed(el: Element): boolean {
+  const fill = opaqueFill(el);
+  return (
+    ["top", "right", "bottom", "left"].every((side) => edged(el, [side])) ||
+    getComputedStyle(el).boxShadow !== "none" ||
+    (fill !== null && fill !== backdropOf(el))
+  );
+}
+
 // A border with a color above or below, as a hairline between rows draws.
 function isRuled(el: Element): boolean {
   return edged(el, ["top", "bottom"]);
@@ -288,11 +299,10 @@ function pickerGroupOf(select: Element): Element | null {
   return select.parentElement;
 }
 
-// Whether something draws a `<select>`'s chevron: the browser, its own background image, or a
-// painted svg or a pseudo-element beside it that is not a button's.
+// Whether the app draws a `<select>`'s chevron: its own background image, or a painted svg or a
+// pseudo-element beside it that is not a button's.
 function chevronOf(select: Element): boolean {
-  const style = getComputedStyle(select);
-  if (style.appearance !== "none" || style.backgroundImage !== "none") {
+  if (getComputedStyle(select).backgroundImage !== "none") {
     return true;
   }
   const holder = pickerGroupOf(select);
@@ -316,6 +326,49 @@ function chevronOf(select: Element): boolean {
     (svg) => svg.closest("button") === null && isShown(svg),
   );
   return pseudo || icons.some(drawsSomething);
+}
+
+interface PickerParts {
+  group: Element;
+  parts: Element[];
+  // Whether the group holds the picker alone, so a frame of its own is the picker's.
+  alone: boolean;
+}
+
+// A period picker's group and parts: the nearest box within a few levels of the back step that
+// also holds a next step, and its children from the one holding the back step to the one holding
+// the next, leaving out a popover laid over the page.
+function pickerPartsOf(back: Element, nexts: Element[]): PickerParts | null {
+  const GROUP_DEPTH = 4;
+  let group = back.parentElement;
+  for (let depth = 0; group !== null && depth < GROUP_DEPTH; depth += 1) {
+    const holder = group;
+    const next = nexts.find((step) => holder.contains(step));
+    if (next !== undefined) {
+      const inFlow = [...holder.children].filter((child) => {
+        const { position } = getComputedStyle(child);
+        return isShown(child) && position !== "absolute" && position !== "fixed";
+      });
+      const ends = [back, next].map((step) => inFlow.findIndex((child) => child.contains(step)));
+      const parts = inFlow.slice(Math.min(...ends), Math.max(...ends) + 1);
+      return { group: holder, parts, alone: parts.length === inFlow.length };
+    }
+    group = group.parentElement;
+  }
+  return null;
+}
+
+// What a picker's part shows: the option a `<select>` shows, its text, or the name of the icon
+// button it is.
+function partName(part: Element): string {
+  const select = part.matches("select") ? part : part.querySelector("select");
+  const option = select instanceof HTMLSelectElement ? select.selectedOptions[0] : undefined;
+  if (option !== undefined) {
+    return option.text.trim();
+  }
+  const text = part instanceof HTMLElement ? part.innerText.replace(/\s+/g, " ").trim() : "";
+  const named = part.matches("[aria-label]") ? part : part.querySelector("[aria-label]");
+  return text === "" ? (named?.getAttribute("aria-label") ?? labelOf(part)) : text.slice(0, 40);
 }
 
 // Whether an element sits in the band a top bar takes at the head of the page.
@@ -489,6 +542,7 @@ export const PAGE_HELPERS = [
   scrollsOrFixed,
   edged,
   isFramed,
+  isBoxed,
   isRuled,
   itemOf,
   hasOwnText,
@@ -501,6 +555,8 @@ export const PAGE_HELPERS = [
   opacityOf,
   pickerGroupOf,
   chevronOf,
+  pickerPartsOf,
+  partName,
   inTopBand,
   drawsSomething,
   shownLoaders,
@@ -753,13 +809,14 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     .filter((button) => !drawsSomething(button))
     .map((button) => button.getAttribute("aria-label") ?? "an unnamed button");
 
-  // The app's `<select>`s: the option shown, whether anything draws a chevron, whether it sits in
-  // the top bar, and whether step buttons sit beside it.
+  // The app's `<select>`s: the option shown, whether the browser draws its arrow, whether the app
+  // draws a chevron, whether it sits in the top bar, and whether step buttons sit beside it.
   const pickers = ownAll("select").map((select) => {
     const group = pickerGroupOf(select);
     const shown = select instanceof HTMLSelectElement ? select.selectedOptions[0] : undefined;
     return {
       label: shown?.textContent?.trim() ?? textOf(select),
+      native: getComputedStyle(select).appearance !== "none",
       chevron: chevronOf(select),
       inBar: inTopBand(select),
       steps: group !== null && group.querySelector("button") !== null,
@@ -818,6 +875,38 @@ export function collectFacts({ view, listMax }: CollectArgs) {
       .join(" ");
     return !control.matches("button") || PERIOD_WORD.test(label);
   });
+
+  // The period pickers at the head of the page, found by their back and next steps: what they
+  // show, whether the group draws a frame, and each part's name, height and frame.
+  const BACK_STEP = /\b(?:previous|prev|back|earlier)\b/i;
+  const NEXT_STEP = /\b(?:next|later|forward)\b/i;
+  const PAGER_STEP = /\bpage\b/i;
+  const steps = ownAll("button").filter((button) => {
+    const top = button.getBoundingClientRect().top + window.scrollY;
+    return top < CONTROL_BAND && !PAGER_STEP.test(partName(button));
+  });
+  const nextSteps = steps.filter((step) => NEXT_STEP.test(partName(step)));
+  const periodPickers = steps
+    .filter((step) => BACK_STEP.test(partName(step)))
+    .flatMap((back) => {
+      const found = pickerPartsOf(back, nextSteps);
+      if (found === null) {
+        return [];
+      }
+      const parts = found.parts.map((part) => ({
+        name: partName(part),
+        height: part.getBoundingClientRect().height,
+        framed: isBoxed(part) || [...part.querySelectorAll("button, select")].some(isBoxed),
+      }));
+      const label = parts.length > 2 ? parts[1].name : partName(back);
+      return [
+        {
+          label,
+          framed: found.alone && isBoxed(found.group),
+          parts,
+        },
+      ];
+    });
 
   // The app's own text on the fill it reads against, both composited, and whether its size makes
   // it large text.
@@ -985,6 +1074,7 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     buttonFills,
     blankButtons,
     pickers,
+    periodPickers,
     marks,
     bubbles,
     // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.

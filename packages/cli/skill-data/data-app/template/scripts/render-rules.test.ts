@@ -8,6 +8,7 @@ type RowFacts = TableFacts["rows"][number];
 type CellFacts = RowFacts["cells"][number];
 type RegionFacts = ViewFacts["regions"][number];
 type ButtonFacts = ViewFacts["buttons"][number];
+type PeriodPickerFacts = ViewFacts["periodPickers"][number];
 
 // A blue the app's own UI paints, such as its filled button.
 const ACCENT_UI = "#2f6fd0";
@@ -36,6 +37,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     buttonFills: [],
     blankButtons: [],
     pickers: [],
+    periodPickers: [],
     marks: [],
     bubbles: [],
     periodNamed: null,
@@ -43,6 +45,32 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     textPairs: [],
     looseTables: [],
     ...facts,
+  };
+}
+
+interface PickerShape {
+  label?: string;
+  framed: boolean;
+  partsFramed: boolean[];
+  heights?: number[];
+}
+
+// A period picker's back step, label and next step, each framed or not, by default all 36px.
+function periodPicker({
+  label = "Apr 2026",
+  framed,
+  partsFramed,
+  heights = [36, 36, 36],
+}: PickerShape): PeriodPickerFacts {
+  const names = ["Previous month", "Apr 2026", "Next month"];
+  return {
+    label,
+    framed,
+    parts: names.map((name, index) => ({
+      name,
+      height: heights[index],
+      framed: partsFramed[index],
+    })),
   };
 }
 
@@ -496,7 +524,7 @@ describe("checkRender", () => {
   });
 
   it("flags a picker with no chevron, and a monitor's top-bar picker with no steps beside it", () => {
-    const picker = { label: "Apr 2026", chevron: true, inBar: true, steps: true };
+    const picker = { label: "Apr 2026", native: false, chevron: true, inBar: true, steps: true };
     const page = view({
       pickers: [
         picker,
@@ -505,12 +533,58 @@ describe("checkRender", () => {
       ],
     });
     expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
-      'FAIL bare-picker desktop The picker "All regions" draws no chevron of its own. Fix: build the period picker of `layout-blocks.md`: a back and a next chevron icon button around the label, 32px tall in one hairline frame; a native `<select>` takes `appearance: none`, the frame\'s font and a chevron of its own.',
-      "FAIL bare-picker desktop The top bar's picker \"May 2026\" has no step buttons beside it. Fix: build the period picker of `layout-blocks.md`: a back and a next chevron icon button around the label, 32px tall in one hairline frame; a native `<select>` takes `appearance: none`, the frame's font and a chevron of its own.",
+      'FAIL bare-picker desktop The picker "All regions" draws no chevron of its own. Fix: build the period picker of `layout-blocks.md`: two ghost chevron steps around a framed `<button>` that opens the periods; any other `<select>` takes `appearance: none` and a 14px chevron of its own.',
+      'FAIL bare-picker desktop The top bar\'s picker "May 2026" has no step buttons beside it. Fix: build the period picker of `layout-blocks.md`: two ghost chevron steps around a framed `<button>` that opens the periods; any other `<select>` takes `appearance: none` and a 14px chevron of its own.',
     ]);
     expect(checkRender([page], TOKENS, "desk").map((finding) => finding.message)).toEqual([
       'The picker "All regions" draws no chevron of its own.',
     ]);
+  });
+
+  it("flags a select whose browser arrow shows, with or without a chevron of its own", () => {
+    const picker = { label: "Apr 2026", native: true, chevron: true, inBar: false, steps: true };
+    const page = view({
+      pickers: [picker, { ...picker, label: "All regions", chevron: false }],
+    });
+    expect(checkRender([page], TOKENS, "desk").map((finding) => finding.message)).toEqual([
+      'The picker "Apr 2026" shows the browser\'s own arrow.',
+      'The picker "All regions" shows the browser\'s own arrow.',
+    ]);
+  });
+
+  it("flags a period picker whose steps and label sit in frames of their own", () => {
+    const page = view({
+      periodPickers: [
+        periodPicker({ framed: false, partsFramed: [true, true, true] }),
+        periodPicker({ label: "May 2026", framed: true, partsFramed: [false, true, false] }),
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
+      'FAIL picker-parts desktop The picker "Apr 2026" draws 3 frames: "Previous month", "Apr 2026", "Next month". Fix: build the period picker of `layout-blocks.md`: the label is its one frame (`1px solid var(--app-border)` on `var(--app-surface)`), the steps are ghost buttons with no border or fill, and all three are 36px tall, 44px under `(pointer: coarse)`.',
+      'FAIL picker-parts desktop The picker "May 2026" draws 2 frames: the whole picker, "Apr 2026". Fix: build the period picker of `layout-blocks.md`: the label is its one frame (`1px solid var(--app-border)` on `var(--app-surface)`), the steps are ghost buttons with no border or fill, and all three are 36px tall, 44px under `(pointer: coarse)`.',
+    ]);
+  });
+
+  it("flags a period picker whose parts stand at different heights", () => {
+    const page = view({
+      periodPickers: [
+        periodPicker({ framed: false, partsFramed: [false, true, false], heights: [32, 38, 32] }),
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
+      'The picker "Apr 2026" sets its parts at different heights: "Previous month" 32px, "Apr 2026" 38px, "Next month" 32px.',
+    ]);
+  });
+
+  it("passes a period picker framed at its label alone, and one framed whole, its parts within 1px", () => {
+    const heights = [36, 36.5, 36];
+    const page = view({
+      periodPickers: [
+        periodPicker({ framed: false, partsFramed: [false, true, false], heights }),
+        periodPicker({ framed: true, partsFramed: [false, false, false], heights }),
+      ],
+    });
+    expect(checkRender([page], TOKENS, "monitor")).toEqual([]);
   });
 
   it("flags a mark that is empty or near-black, not a colored one with a glyph", () => {

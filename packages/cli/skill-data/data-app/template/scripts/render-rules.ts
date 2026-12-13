@@ -45,7 +45,9 @@ const FIX = {
   "filled-buttons":
     "fill one button per region: a table's rows draw their verb framed or ghost in neutral ink, and only a bulk action above the table, or the decision pane's one primary, is filled",
   "bare-picker":
-    "build the period picker of `layout-blocks.md`: a back and a next chevron icon button around the label, 32px tall in one hairline frame; a native `<select>` takes `appearance: none`, the frame's font and a chevron of its own",
+    "build the period picker of `layout-blocks.md`: two ghost chevron steps around a framed `<button>` that opens the periods; any other `<select>` takes `appearance: none` and a 14px chevron of its own",
+  "picker-parts":
+    "build the period picker of `layout-blocks.md`: the label is its one frame (`1px solid var(--app-border)` on `var(--app-surface)`), the steps are ghost buttons with no border or fill, and all three are 36px tall, 44px under `(pointer: coarse)`",
   "blank-mark":
     "fill the 26px mark with `var(--app-mark)`, the accent or, for an ink accent, the second hue, and draw a 14px glyph from the data inside it in `var(--app-on-mark)` as inline SVG",
   "missing-picker":
@@ -83,6 +85,8 @@ const DARK_FILL_MAX = 0.5;
 // Under this lightness and chroma an app's mark reads as a black square.
 const MARK_BLACK_LIGHTNESS = 0.25;
 const MARK_BLACK_CHROMA = 0.03;
+// Pixels a period picker's parts may differ in height before they show out of line.
+const PICKER_HEIGHT_TOLERANCE = 1;
 // Past this many points, a scatter's bubbles cover each other.
 const BUBBLE_POINTS_MAX = 15;
 // OKLCH lightness a panel may sit under the ground behind it, and the ground under which a look is
@@ -521,7 +525,14 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
   ({ pickers }, { monitor }) => [
     ...pickers.flatMap((picker) =>
       when(
-        !picker.chevron,
+        picker.native,
+        "bare-picker",
+        `The picker ${quoted(picker.label)} shows the browser's own arrow.`,
+      ),
+    ),
+    ...pickers.flatMap((picker) =>
+      when(
+        !picker.native && !picker.chevron,
         "bare-picker",
         `The picker ${quoted(picker.label)} draws no chevron of its own.`,
       ),
@@ -534,6 +545,27 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
       ),
     ),
   ],
+  ({ periodPickers }) =>
+    periodPickers.flatMap((picker) => {
+      const frames = [
+        ...(picker.framed ? ["the whole picker"] : []),
+        ...picker.parts.filter((part) => part.framed).map((part) => quoted(part.name)),
+      ];
+      const heights = picker.parts.map((part) => part.height);
+      const sizes = picker.parts.map((part) => `${quoted(part.name)} ${px(part.height)}`);
+      return [
+        ...when(
+          frames.length > 1,
+          "picker-parts",
+          `The picker ${quoted(picker.label)} draws ${frames.length} frames: ${frames.join(", ")}.`,
+        ),
+        ...when(
+          Math.max(...heights) - Math.min(...heights) > PICKER_HEIGHT_TOLERANCE,
+          "picker-parts",
+          `The picker ${quoted(picker.label)} sets its parts at different heights: ${sizes.join(", ")}.`,
+        ),
+      ];
+    }),
   ({ bubbles }) =>
     bubbles.flatMap((chart) =>
       when(
