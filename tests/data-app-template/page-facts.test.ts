@@ -59,26 +59,19 @@ describe("collectFacts", () => {
       overflowing: [],
       loading: 0,
       lists: [{ label: "Stores", rows: 30, paged: false }],
-      tables: [],
       metabaseTables: [],
-      buttons: [],
       regions: [],
       panels: [],
-      rowLists: [],
       uiColors: [],
       clips: [],
       legends: [],
       bars: [],
-      buttonFills: [],
       blankButtons: [],
-      pickers: [],
-      periodPickers: [],
       marks: [],
       bubbles: [],
       periodNamed: null,
       periodControl: false,
       textPairs: [],
-      looseTables: [],
     });
   });
 
@@ -93,53 +86,6 @@ describe("collectFacts", () => {
     const facts = runInPage({ view: "desktop", listMax: 25 });
     expect(facts).toMatchObject({
       charts: [{ title: null, colors: ["#4d4c4f", "#ff5c8a"], texts: [] }],
-    });
-  });
-  it("reads a period picker's parts by its steps: their names, heights and frames", () => {
-    layOut();
-    const ghost = "border: 0; background: transparent; box-shadow: none";
-    const framed = "border: 1px solid #e7e7e3; background: #ffffff; box-shadow: none";
-    const chevron = '<svg data-box="14 14"><path d="M8.5 3 4.5 7l4 4" /></svg>';
-    document.body.innerHTML = `<header style="background: #f4f4f2; box-shadow: none">
-      <div role="group" aria-label="Month" style="${ghost}">
-        <button aria-label="Previous month, Mar 2026" data-box="36 36" style="${ghost}">${chevron}</button>
-        <button aria-haspopup="dialog" data-box="132 36" style="${framed}">Apr 2026</button>
-        <button aria-label="Next month, May 2026" data-box="36 32" style="${ghost}">${chevron}</button>
-      </div>
-      <nav style="${ghost}"><button aria-label="Next page" data-box="32 32" style="${framed}">${chevron}</button></nav>
-    </header>`;
-    const facts = runInPage({ view: "desktop", listMax: 25 });
-    expect(facts).toMatchObject({
-      periodPickers: [
-        {
-          label: "Apr 2026",
-          framed: false,
-          parts: [
-            { name: "Previous month, Mar 2026", height: 36, framed: false },
-            { name: "Apr 2026", height: 36, framed: true },
-            { name: "Next month, May 2026", height: 32, framed: false },
-          ],
-        },
-      ],
-    });
-  });
-  it("counts a box around a period picker as its frame only when it holds the picker alone", () => {
-    layOut();
-    const ghost = "border: 0; background: transparent; box-shadow: none";
-    const chevron = '<svg data-box="14 14"><path d="M8.5 3 4.5 7l4 4" /></svg>';
-    const picker = `<button aria-label="Previous month" data-box="36 36" style="${ghost}">${chevron}</button>
-      <button data-box="132 36" style="${ghost}">Apr 2026</button>
-      <button aria-label="Next month" data-box="36 36" style="${ghost}">${chevron}</button>`;
-    document.body.innerHTML = `<main style="background: #f4f4f2; box-shadow: none">
-      <header style="background: #ffffff; box-shadow: none"><b data-box="80 20">Stores</b>${picker}</header>
-      <div style="background: #ffffff; box-shadow: none">${picker}</div>
-    </main>`;
-    const facts = runInPage({ view: "desktop", listMax: 25 });
-    expect(facts).toMatchObject({
-      periodPickers: [
-        { label: "Apr 2026", framed: false },
-        { label: "Apr 2026", framed: true },
-      ],
     });
   });
 
@@ -160,7 +106,6 @@ describe("collectFacts", () => {
       metabaseTables: [
         {
           label: "Largest claims",
-          columns: 2,
           rows: 2,
           columnTexts: [
             { title: "Employee", cells: ["Ana Ruiz", "Ben Ito"] },

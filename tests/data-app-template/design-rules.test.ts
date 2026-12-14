@@ -11,6 +11,7 @@ import {
   checkSource,
   checkSystem,
   formatFinding,
+  isTemplatePart,
   systemOf,
 } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
 
@@ -41,50 +42,6 @@ describe("checkSource", () => {
       ],
       [],
     ]);
-  });
-
-  it("flags a component or a class drawn as a card inside another, by its name", () => {
-    const code = [
-      "export const A = () => (",
-      '  <Panel title="Stores">',
-      '    <Panel title="Inner">x</Panel>',
-      "    <div className={styles.card}>",
-      "      <div className={styles.storeTile}>y</div>",
-      "    </div>",
-      "  </Panel>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "nested-card",
-        message: "A <Panel> inside a <Panel>: a card in a card.",
-      },
-      {
-        file: APP,
-        line: 4,
-        rule: "nested-card",
-        message: "A <div> inside a <Panel>: a card in a card.",
-      },
-      {
-        file: APP,
-        line: 5,
-        rule: "nested-card",
-        message: "A <div> inside a <div>: a card in a card.",
-      },
-    ]);
-  });
-
-  it("allows a card a component's prop renders beside it, and a header inside a card", () => {
-    const code = [
-      "export const A = () => (",
-      '  <StoreRecord title="Leeds" decision={<DecisionPanel title="Flag" onSubmit={save} />}>',
-      "    <div className={styles.cardHeader}>z</div>",
-      "  </StoreRecord>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([]);
   });
 
   it("flags a raw id rendered as a child, a rendered prop or literal text", () => {
@@ -142,6 +99,66 @@ describe("checkSource", () => {
         message: "71 words of fixed text in one <Panel>, over 60.",
       },
     ]);
+  });
+});
+
+describe("arbitrary-value", () => {
+  it("flags each class that takes an arbitrary value or property, in a string or a template", () => {
+    const code = [
+      "export const A = () => (",
+      '  <div className="w-[340px] gap-region md:grid-cols-[1fr_2fr]">',
+      "    <p className={`text-[13px] ${tone}`}>x</p>",
+      '    <span className={cn("[mask-type:luminance]", "hover:bg-[var(--x)]")} />',
+      "  </div>",
+      ");",
+    ].join("\n");
+    const findings = checkSource(APP, code);
+    expect(findings.map(({ line, rule, message }) => ({ line, rule, message }))).toEqual([
+      { line: 2, rule: "arbitrary-value", message: 'A Tailwind arbitrary value: "w-[340px]".' },
+      {
+        line: 2,
+        rule: "arbitrary-value",
+        message: 'A Tailwind arbitrary value: "md:grid-cols-[1fr_2fr]".',
+      },
+      { line: 3, rule: "arbitrary-value", message: 'A Tailwind arbitrary value: "text-[13px]".' },
+      {
+        line: 4,
+        rule: "arbitrary-value",
+        message: 'A Tailwind arbitrary value: "[mask-type:luminance]".',
+      },
+      {
+        line: 4,
+        rule: "arbitrary-value",
+        message: 'A Tailwind arbitrary value: "hover:bg-[var(--x)]".',
+      },
+    ]);
+    expect(formatFinding(findings[0])).toBe(
+      'FAIL arbitrary-value src/App.tsx:2 A Tailwind arbitrary value: "w-[340px]". Fix: compose the components in src/components/app, or use the scales in src/index.css (`text-label`, `gap-region`).',
+    );
+  });
+
+  it("passes ordinary strings with brackets, arbitrary variants on a scale's class, and page text", () => {
+    const code = [
+      'const note = "rows[0] of [draft] items, see https://example.com/a[1]";',
+      'const pane = "data-[state=open]:bg-surface in-data-[elevation=hairline]:ring-1";',
+      "export const A = () => <p className={pane}>Items [3] cost w-[340px]</p>;",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([]);
+  });
+});
+
+describe("isTemplatePart", () => {
+  it("names shadcn/ui's primitives, the data-app components and the theme bridge, not the app's own files", () => {
+    expect(
+      [
+        "src/components/ui/button.tsx",
+        "src/components/app/shell.tsx",
+        "src/index.css",
+        "src/components/DecisionBar.tsx",
+        "src/App.tsx",
+        "src/app.module.css",
+      ].map(isTemplatePart),
+    ).toEqual([true, true, true, false, false, false]);
   });
 });
 
@@ -463,33 +480,41 @@ describe("checkSystem", () => {
   const SYSTEM = [
     "System:",
     "  Intent: a quiet ledger a buyer trusts at a glance.",
-    "  Type: the look's sans; 28 title, 14 body and table, 12 labels.",
-    "  Space: 4px step; 16 inside a pane, 24 between panes.",
-    "  Shape: 8px radii; hairline borders, no shadow; a 1440px page.",
+    "  Tree: AppShell › DeskPanes(QueueList, RecordPane, DecisionBar)",
     "  Components:",
-    "    - RequestSlip (record): pending, decided; loading; the request as the slip it came on",
+    "    - RecordPane (record): pending, decided; loading; the request as the slip it came on",
     "    - DecisionBar: one primary, one neutral; pending, done, failed; the approve or reject",
   ].join("\n");
   const CODE = sources({
-    "src/components/RequestSlip.tsx": "export function RequestSlip() { return null; }",
-    "src/components/DecisionBar.tsx": "export function DecisionBar() { return null; }",
+    "src/components/app/shell.tsx": [
+      "export function AppShell() { return null; }",
+      "export function PanelHead() { return null; }",
+    ].join("\n"),
+    "src/components/app/desk.tsx": [
+      "export function RecordPane() { return null; }",
+      "export function DeskPanes() { return <QueueList />; }",
+      "export function QueueList() { return null; }",
+    ].join("\n"),
+    "src/components/ui/button.tsx": "export function Button() { return null; }",
+    "src/components/DecisionBar.tsx": "export function DecisionBar() { return <Button />; }",
     "src/components/Chip.tsx": "export const Chip = () => null;",
-    [APP]: "export const App = () => <><RequestSlip /><DecisionBar /></>;",
+    [APP]: "export const App = () => <AppShell><RecordPane /><DecisionBar /></AppShell>;",
   });
 
-  it("reads the section's lines and its components, the record's marked", () => {
+  it("reads the section's lines, its tree and its components, the record's marked", () => {
     expect(systemOf(`# Brief\n${SYSTEM}\nWaivers: none`)).toEqual({
       line: 2,
-      length: 8,
-      labels: ["Intent", "Type", "Space", "Shape", "Components"],
+      length: 6,
+      labels: ["Intent", "Tree", "Components"],
+      tree: { line: 4, text: "AppShell › DeskPanes(QueueList, RecordPane, DecisionBar)" },
       components: [
-        { name: "RequestSlip", record: true, line: 8 },
-        { name: "DecisionBar", record: false, line: 9 },
+        { name: "RecordPane", record: true, line: 6 },
+        { name: "DecisionBar", record: false, line: 7 },
       ],
     });
   });
 
-  it("flags a component src/components/ exports that the System doesn't name", () => {
+  it("flags a component the app's own src/components/ exports that the System doesn't name, not the template's parts", () => {
     expect(checkSystem(systemOf(SYSTEM), CODE)).toEqual([
       {
         file: "src/components/Chip.tsx",
@@ -503,24 +528,70 @@ describe("checkSystem", () => {
   it("flags a missing line, no components, and a component defined nowhere or drawn nowhere", () => {
     const thin = systemOf(["System:", "  Intent: calm.", "  Components:"].join("\n"));
     const undrawn = sources({
-      "src/components/RequestSlip.tsx": "export function RequestSlip() { return null; }",
+      "src/components/app/desk.tsx": "export function RecordPane() { return null; }",
     });
     expect([
       checkSystem(thin, CODE).map((finding) => finding.message),
       checkSystem(systemOf(SYSTEM), undrawn).map((finding) => finding.message),
     ]).toEqual([
       [
-        'The System has no "Type:" line.',
-        'The System has no "Space:" line.',
-        'The System has no "Shape:" line.',
-        "The System names no component: one `- Name: variants; states; why` each.",
-        "`RequestSlip` is a component the System doesn't name.",
+        'The System has no "Tree:" line.',
+        "The System names no component: one `- Name: variants and states; why` each.",
         "`DecisionBar` is a component the System doesn't name.",
         "`Chip` is a component the System doesn't name.",
       ],
       [
-        "`RequestSlip` is named in the System but no page draws it.",
+        "The Tree names no component a page draws: `AppShell`, `DeskPanes`, `QueueList`, `RecordPane`, `DecisionBar`.",
+        "`RecordPane` is named in the System but no page draws it.",
         "`DecisionBar` is named in the System but defined nowhere in src/.",
+      ],
+    ]);
+  });
+
+  it("flags a Tree that names no component, or only one the template's parts draw", () => {
+    const withTree = (tree: string) =>
+      systemOf(
+        [
+          "System:",
+          "  Intent: calm.",
+          `  Tree: ${tree}`,
+          "  Components:",
+          "    - RecordPane (record): pending; loading; the request",
+          "    - DecisionBar: one primary; pending; the approve",
+        ].join("\n"),
+      );
+    expect([
+      checkSystem(withTree("a list beside the record"), CODE),
+      checkSystem(withTree("QueueList"), CODE),
+    ]).toEqual([
+      [
+        {
+          file: "BRIEF.md",
+          line: 3,
+          rule: "system",
+          message:
+            "The Tree names no component: write the page as a tree of the components in src/components/app.",
+        },
+        {
+          file: "src/components/Chip.tsx",
+          line: 1,
+          rule: "system",
+          message: "`Chip` is a component the System doesn't name.",
+        },
+      ],
+      [
+        {
+          file: "BRIEF.md",
+          line: 3,
+          rule: "system",
+          message: "The Tree names no component a page draws: `QueueList`.",
+        },
+        {
+          file: "src/components/Chip.tsx",
+          line: 1,
+          rule: "system",
+          message: "`Chip` is a component the System doesn't name.",
+        },
       ],
     ]);
   });
@@ -529,7 +600,7 @@ describe("checkSystem", () => {
     const long = [SYSTEM, ...Array.from({ length: 30 }, (_, index) => `    - Part${index}: x`)];
     expect(
       checkSystem(systemOf(long.join("\n")), CODE).map((finding) => finding.message),
-    ).toContain("The System runs 38 lines, over 30.");
+    ).toContain("The System runs 36 lines, over 30.");
   });
 });
 
@@ -628,9 +699,7 @@ describe("checkBrief", () => {
     "Look: Metabase, accent #509ee3: the flag button and the trouble list's picked store.",
     "System:",
     "  Intent: a calm night desk where the stores in trouble stand out.",
-    "  Type: Lato; 28 title, 14 body and table, 12 labels.",
-    "  Space: 4px step; 16 inside a region, 48 between sections.",
-    "  Shape: 12px radii; a soft shadow, no borders; a 1280px page.",
+    "  Tree: AppShell › PageHeader › Section(pair: TroubleList, ChartCard) › Section(stack: DataTable)",
     "  Components:",
     "    - TroubleList: worst first; loading, empty; the stores to read first",
     "Waivers: none",

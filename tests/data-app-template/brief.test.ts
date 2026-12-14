@@ -18,22 +18,28 @@ describe("briefTemplate", () => {
     ]);
   });
 
-  it("ends with the System section, a record component first for an internal app", () => {
+  it("ends with the System section: the intent, the page's tree and its components, RecordPane first for an internal app", () => {
     const system = (playbook: "desk" | "monitor") => {
       const lines = briefTemplate(playbook, METABASE).split("\n");
       const start = lines.indexOf("System:");
       return lines.slice(start, lines.indexOf("Waivers: none"));
     };
+    const head = [
+      "System:",
+      "  Intent: <one line: what this interface should feel like to the person using it, and why>",
+      "  Tree: <the page as a component tree from src/components/app, e.g. AppShell › PageHeader › KpiRow(4 KpiTile) › ChartCard(trend) › Section(pair: ChartCard, ChartCard) › Section(stack: DataTable)>",
+      "  Components:",
+    ];
     const component =
-      "    - <component name>: <its variants>; <its states>; <why this app needs it>";
-    expect([system("desk").slice(5), system("monitor").slice(5)]).toEqual([
+      "    - <component>: <the variants and states this app uses>; <why this app needs it>";
+    expect([system("desk"), system("monitor")]).toEqual([
       [
-        "  Components:",
-        "    - <component name> (record): <the item as the document it is>; <its states>; <why>",
+        ...head,
+        "    - RecordPane (record): <the item as the document it is>; <its states>; <why>",
         component,
         component,
       ],
-      ["  Components:", component, component],
+      [...head, component, component],
     ]);
   });
 });

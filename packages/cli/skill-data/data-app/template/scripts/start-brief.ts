@@ -89,7 +89,7 @@ function run(): string[] {
     `Wrote ${BRIEF_FILE}: replace every <…> in it before writing UI code.`,
     writeLook(look),
     "Say on the Look line where the brand goes (data-app-ui, references/visual-design.md, section 2).",
-    "Then write its System: the intent, the type, space and shape tokens, and each component the app needs, with its variants, states and why (data-app-ui, references/visual-design.md, section 3). Build those components in src/components/.",
+    "Then write its System: the intent, the page as a tree of the components in src/components/app, and each component it draws, with its variants, states and why (data-app-ui, references/visual-design.md, section 3; references/components.md). Compose the page from them.",
   ];
 }
 

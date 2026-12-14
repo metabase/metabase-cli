@@ -11,8 +11,8 @@ export const FIX = {
     "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
   "color-literal":
     "use a var(--app-*) token in CSS or `tokens` in code; the look's colors are the instance's, in src/look.ts",
-  "nested-card":
-    "drop the inner frame: a heading and spacing, or the two regions side by side. A class ending in card, panel or tile reads as a frame, so a plain wrapper is named for what it holds (`visitBody`, not `visitPanel`)",
+  "arbitrary-value":
+    "compose the components in src/components/app, or use the scales in src/index.css (`text-label`, `gap-region`)",
   "raw-id": "join the entity's name in the query and show it through displayName",
   "fixed-width":
     "size layout with fr, %, minmax(0, …) or max-width; a chart takes its width from ChartFrame",
@@ -21,7 +21,7 @@ export const FIX = {
   "chart-floor":
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   signature:
-    "build the playbook's reference layout around its signature (references/playbook-<name>.md in data-app-ui), or pick the playbook the page you built fits",
+    "compose the playbook's tree around its signature (references/playbook-<name>.md in data-app-ui), or pick the playbook the page you built fits",
   "chart-settings":
     "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/kit/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
   "read-only-table":
@@ -39,7 +39,7 @@ export const FIX = {
   brief:
     "run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
   system:
-    "write BRIEF.md's System before building (data-app-ui, references/visual-design.md, section 3): the intent, the type, space and shape tokens, and one `- Name: variants; states; why` line per component the app builds, each defined in src/components/ and drawn on a page",
+    "write BRIEF.md's System before building (data-app-ui, references/visual-design.md, section 3): the intent, the page as a tree of the components in src/components/app, and one `- Name: variants and states; why` line per component the app uses, each defined in src/ and drawn on a page",
 } as const;
 
 type RuleName = keyof typeof FIX;
@@ -153,7 +153,7 @@ const PART_FILES = new Set(["src/kit/ui.tsx"]);
 const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
 const APP_FILE = "src/App.tsx";
 
-// A component or a class whose name ends in one of these draws a framed box: `<StatTile>`,
+// A component or a class whose name ends in one of these draws a region of its own: `<StatTile>`,
 // `styles.card`, `styles.storeTile`. A story's `Slide` is one too.
 const CARD_NAME = /(?:^|[-_a-z])(?:card|panel|tile|Card|Panel|Tile)$/;
 const CARD_PARTS = new Set(["Slide"]);
@@ -191,6 +191,60 @@ const RAW_ID_TEXT = /\b[a-z]+_\d+\b/;
 const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
 const CSS_WIDTH = /(?<![-\w])(width|min-width|flex-basis)\s*:\s*(\d+(?:\.\d+)?)px/g;
 const STYLE_WIDTH_KEYS = new Set(["width", "minWidth", "flexBasis"]);
+// A Tailwind class's variant (`md`, `hover`, `data-[state=open]`, `group-hover/row`, `[&>svg]`),
+// and a utility that takes an arbitrary value (`w-[340px]`, `bg-[var(--x)]/50`) or property
+// (`[mask-type:luminance]`).
+const CLASS_VARIANT = /^(?:[a-z@*][\w-]*(?:\[[^\]\s]+\])?(?:\/[\w-]+)?|\[[^\]\s]+\])$/;
+const ARBITRARY_UTILITY =
+  /^-?(?:[a-z][a-z0-9-]*-\[[^\]\s]+\]|\[[a-z][a-z-]*:[^\]\s]+\])(?:\/\S+)?$/;
+// Tailwind's important mark, before a class or after it.
+const IMPORTANT_MARK = /^!|!$/g;
+
+// The template's own parts: shadcn/ui's primitives, the data-app components a page is composed of,
+// and the theme bridge. The floor holds the app composed from them, not them.
+const TEMPLATE_PART = /^src\/(?:components\/(?:ui|app)\/|index\.css$)/;
+
+export function isTemplatePart(file: string): boolean {
+  return TEMPLATE_PART.test(file);
+}
+
+interface ClassParts {
+  variants: string[];
+  utility: string;
+}
+
+// A class split at the colons outside its brackets: `md:grid-cols-[1fr_2fr]` is the variant `md`
+// on the utility `grid-cols-[1fr_2fr]`.
+function classParts(token: string): ClassParts {
+  const variants: string[] = [];
+  let depth = 0;
+  let part = "";
+  for (const char of token) {
+    if (char === "[") {
+      depth += 1;
+    } else if (char === "]") {
+      depth -= 1;
+    }
+    if (char === ":" && depth === 0) {
+      variants.push(part);
+      part = "";
+    } else {
+      part += char;
+    }
+  }
+  return { variants, utility: part };
+}
+
+// The classes in a string that take an arbitrary value or property. Only a whole class counts, so
+// an ordinary string with brackets (`"rows[0]"`, `"[draft]"`) holds none.
+function arbitraryTokens(text: string): string[] {
+  return text.split(/\s+/).filter((token) => {
+    const { variants, utility } = classParts(token.replace(IMPORTANT_MARK, ""));
+    return (
+      ARBITRARY_UTILITY.test(utility) && variants.every((variant) => CLASS_VARIANT.test(variant))
+    );
+  });
+}
 
 function parse(file: string, text: string): ts.SourceFile {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -497,6 +551,11 @@ export function checkSource(file: string, text: string): Finding[] {
     if (!isTokenFile && COLOR_LITERAL.test(raw)) {
       add(node, "color-literal", `A color literal outside the look: "${raw.trim()}".`);
     }
+    if (!ts.isJsxText(node)) {
+      for (const token of arbitraryTokens(raw)) {
+        add(node, "arbitrary-value", `A Tailwind arbitrary value: "${token}".`);
+      }
+    }
     const rendered = renderedText(node);
     if (rendered === null) {
       return;
@@ -510,7 +569,7 @@ export function checkSource(file: string, text: string): Finding[] {
     }
   }
 
-  function visitJsx(node: JsxNode, cardDepthOwner: string | null) {
+  function visitJsx(node: JsxNode) {
     const tag = tagNameOf(node);
     if (tag === "table" && !hasRowControl(node)) {
       add(node, "read-only-table", "A <table> with no control on its rows and no cell of its own.");
@@ -521,10 +580,6 @@ export function checkSource(file: string, text: string): Finding[] {
     const navItems = navItemsOf(node, source);
     if (navItems !== null && navItems < NAV_MIN_PAGES) {
       add(node, "lone-nav", `A nav of ${plural(navItems, "page")}, under ${NAV_MIN_PAGES}.`);
-    }
-    const cardLike = isCardLike(node);
-    if (cardLike && cardDepthOwner !== null) {
-      add(node, "nested-card", `A <${tag}> inside a <${cardDepthOwner}>: a card in a card.`);
     }
     const style = attribute(node, "style");
     if (style?.initializer !== undefined) {
@@ -562,11 +617,10 @@ export function checkSource(file: string, text: string): Finding[] {
     }
   }
 
-  function visit(node: ts.Node, cardOwner: string | null, region: Region | null) {
+  function visit(node: ts.Node, region: Region | null) {
     if (isJsxNode(node)) {
-      visitJsx(node, cardOwner);
+      visitJsx(node);
       const tag = tagNameOf(node);
-      const ownsCard = isCardLike(node) ? tag : cardOwner;
       const ownsRegion =
         REGION_PARTS.has(tag) || isCardLike(node)
           ? { tag, line: lineOf(source, node), words: 0 }
@@ -577,11 +631,11 @@ export function checkSource(file: string, text: string): Finding[] {
       // A part's props render wherever the part puts them, which may be outside its frame.
       for (const property of attributesOf(node).properties) {
         const spoken = ts.isJsxAttribute(property) && SPOKEN_PROPS.has(property.name.getText());
-        visit(property, cardOwner, spoken ? null : ownsRegion);
+        visit(property, spoken ? null : ownsRegion);
       }
       const children = ts.isJsxElement(node) ? node.children : [];
       for (const child of children) {
-        visit(child, ownsCard, ownsRegion);
+        visit(child, ownsRegion);
       }
       return;
     }
@@ -600,10 +654,10 @@ export function checkSource(file: string, text: string): Finding[] {
       add(node, "raw-id", `Shows a raw id: ${node.getText()}.`);
     }
     visitText(node, region);
-    ts.forEachChild(node, (child) => visit(child, cardOwner, region));
+    ts.forEachChild(node, (child) => visit(child, region));
   }
 
-  visit(source, null, null);
+  visit(source, null);
 
   for (const region of regions) {
     const limit = WORD_LIMITS[region.tag] ?? DEFAULT_WORD_LIMIT;
@@ -1112,13 +1166,15 @@ export function checkDashboardAction(
 }
 
 // The System section's own lines, each indented under `System:`.
-const SYSTEM_LABELS = ["Intent", "Type", "Space", "Shape", "Components"] as const;
+const SYSTEM_LABELS = ["Intent", "Tree", "Components"] as const;
 // One screenful: past this the System is a spec, not a sketch.
 const SYSTEM_MAX_LINES = 30;
-// `    - RequestSlip (record): …`: a component the app builds, the record's marked.
+// `    - RecordPane (record): …`: a component the app uses, the record's marked.
 const COMPONENT_LINE = /^\s+-\s+([A-Z][A-Za-z0-9]*)(\s+\(record\))?:\s*\S/;
 const COMPONENTS_DIR = "src/components/";
 const EXPORTED_COMPONENT = /export\s+(?:default\s+)?(?:function|const)\s+([A-Z][A-Za-z0-9]*)/g;
+const TREE_LINE = /^\s+Tree:(.*)$/;
+const COMPONENT_NAME = /\b[A-Z][A-Za-z0-9]*\b/g;
 
 interface SystemComponent {
   name: string;
@@ -1126,12 +1182,30 @@ interface SystemComponent {
   line: number;
 }
 
+// A line of BRIEF.md: where it is, and what follows its label.
+interface SystemLine {
+  line: number;
+  text: string;
+}
+
 interface SystemFacts {
   // Where `System:` is in BRIEF.md, and how many lines the section runs to.
   line: number;
   length: number;
   labels: string[];
+  tree: SystemLine | null;
   components: SystemComponent[];
+}
+
+// The System's Tree line, `body` being the section's lines under `System:` at line `start`.
+function treeOf(body: string[], start: number): SystemLine | null {
+  for (const [index, line] of body.entries()) {
+    const match = TREE_LINE.exec(line);
+    if (match !== null) {
+      return { line: start + index + 2, text: match[1].trim() };
+    }
+  }
+  return null;
 }
 
 // BRIEF.md's System section, from `System:` to the next unindented line; `null` without one.
@@ -1155,7 +1229,13 @@ export function systemOf(text: string | null): SystemFacts | null {
       ? []
       : [{ name, record: match?.[2] !== undefined, line: start + index + 2 }];
   });
-  return { line: start + 1, length: body.length + 1, labels, components };
+  return {
+    line: start + 1,
+    length: body.length + 1,
+    labels,
+    tree: treeOf(body, start),
+    components,
+  };
 }
 
 function definesComponent(text: string, name: string): boolean {
@@ -1166,9 +1246,21 @@ function drawsComponent(text: string, name: string): boolean {
   return new RegExp(`<${name}[\\s/>.]`).test(text);
 }
 
-// The System section matches the code: its lines are there, it stays a screenful, and each
-// component it names is defined in src/ and drawn on a page, while every component
-// src/components/ exports is one it names.
+// What is wrong with the Tree: it names no component, or none the app's own files draw; null when
+// a page draws one it names.
+function treeGap(tree: SystemLine, pages: string[]): string | null {
+  const names = [...new Set([...tree.text.matchAll(COMPONENT_NAME)].map((match) => match[0]))];
+  if (names.length === 0) {
+    return "The Tree names no component: write the page as a tree of the components in src/components/app.";
+  }
+  const drawn = names.some((name) => pages.some((text) => drawsComponent(text, name)));
+  const listed = names.map((name) => `\`${name}\``).join(", ");
+  return drawn ? null : `The Tree names no component a page draws: ${listed}.`;
+}
+
+// The System section matches the code: its lines are there, it stays a screenful, its Tree names a
+// component a page draws, and each component it names is defined in src/ and drawn on a page,
+// while every component the app's own src/components/ exports is one it names.
 export function checkSystem(system: SystemFacts | null, sources: Map<string, string>): Finding[] {
   const file = "BRIEF.md";
   if (system === null) {
@@ -1186,7 +1278,15 @@ export function checkSystem(system: SystemFacts | null, sources: Map<string, str
     add(system.line, `The System runs ${system.length} lines, over ${SYSTEM_MAX_LINES}.`);
   }
   if (system.components.length === 0) {
-    add(system.line, "The System names no component: one `- Name: variants; states; why` each.");
+    add(system.line, "The System names no component: one `- Name: variants and states; why` each.");
+  }
+  const pages = [...sources].flatMap(([path, text]) => (isTemplatePart(path) ? [] : [text]));
+  const { tree } = system;
+  if (tree !== null) {
+    const gap = treeGap(tree, pages);
+    if (gap !== null) {
+      add(tree.line, gap);
+    }
   }
   const texts = [...sources.values()];
   for (const { name, line } of system.components) {
@@ -1198,7 +1298,7 @@ export function checkSystem(system: SystemFacts | null, sources: Map<string, str
   }
   const named = new Set(system.components.map((component) => component.name));
   for (const [path, text] of sources) {
-    if (!path.startsWith(COMPONENTS_DIR)) {
+    if (!path.startsWith(COMPONENTS_DIR) || isTemplatePart(path)) {
       continue;
     }
     for (const match of text.matchAll(EXPORTED_COMPONENT)) {

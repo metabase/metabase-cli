@@ -44,7 +44,7 @@ export function briefTemplate(
     `Playbook: ${playbookName}`,
     "Job: <the job in the request this playbook serves>",
     "Compositions:",
-    "  1. <the playbook's reference layout, adapted to this request, in one line>",
+    "  1. <the playbook's tree, adapted to this request, in one line>",
     "  2. <a variation that keeps the playbook's signature, in one line>",
     "  3. <a third, or delete this line>",
     "Pick: <1, 2 or 3>, because <why it wins for this job and this data>",
@@ -60,23 +60,22 @@ export function briefTemplate(
 }
 
 // Internal apps: a list, a record and a decision. Their System names the component that draws
-// the record, marked `(record)`.
+// the record, `RecordPane`, marked `(record)`.
 export const INTERNAL_PLAYBOOKS: readonly PlaybookName[] = ["desk", "form-tool", "board"];
 
 // The System section: this app's own small design system, written before any UI code. The look
-// covers colour and font; the rest is the app's to decide, with each component it builds and why.
+// covers colour and font and src/index.css the type and space scales; the rest is the page as a
+// tree of the template's components, and each component it uses with its variants and why.
 function systemTemplate(playbook: PlaybookName | null): string[] {
-  const component = "<component name>: <its variants>; <its states>; <why this app needs it>";
+  const component = "<component>: <the variants and states this app uses>; <why this app needs it>";
   const record =
     playbook !== null && INTERNAL_PLAYBOOKS.includes(playbook)
-      ? [`    - <component name> (record): <the item as the document it is>; <its states>; <why>`]
+      ? ["    - RecordPane (record): <the item as the document it is>; <its states>; <why>"]
       : [];
   return [
     "System:",
     "  Intent: <one line: what this interface should feel like to the person using it, and why>",
-    "  Type: the look's font; <each size in use with its job: the title, body and table, labels>",
-    "  Space: <the step, and the gaps inside a region, between regions and between sections>",
-    "  Shape: <the radii, the one elevation (a border or a shadow), the page's widths>",
+    "  Tree: <the page as a component tree from src/components/app, e.g. AppShell › PageHeader › KpiRow(4 KpiTile) › ChartCard(trend) › Section(pair: ChartCard, ChartCard) › Section(stack: DataTable)>",
     "  Components:",
     ...record,
     `    - ${component}`,

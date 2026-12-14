@@ -17,47 +17,27 @@ const FIX = {
     "fix the question the panel runs (its name, its columns, its runtime clauses) and the `dimensions` its chart settings name",
   stuck: "render the hook's `error`, and check its `enabled` is ever true",
   pager:
-    "page the list at 10 to 25 rows with its count, or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
-  "cell-wrap":
-    'keep a figure, a date and a header on one line: `white-space: nowrap`, a short date ("Dec 7") or an age ("4 days"), and fold a column into the identity cell when the rest no longer fit',
-  "row-height":
-    "keep a row to two lines, about 56px: the name on one line, ending in an ellipsis with its full text in `title`, over one 13px detail line, in 10px × 12px cell padding",
-  "column-budget":
-    "show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell's detail line, leave the rest to the record, and hide what a phone can't fit; in a Metabase table, pick them with `\"table.columns\": tableColumns(shown, hidden)` from `src/kit/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`",
-  "bare-action":
-    "draw the main verb framed and the second as a ghost, both in neutral ink and 32px high (Approve framed, Reject ghost); green and red mark a chip or a dot, never a button's label",
+    "draw the list as a `DataTable` (its own pager at 10 to 25 rows) or put a `Pager` under it, or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
   "tables-last":
     "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
-  "pair-heights":
-    "give the cards of a row one height (the row's grid stretches them, the charts in them at one height), and on a monitor put two charts of different kinds in each section, side by side",
   "dark-panel":
-    "lay the panel on the page's surface, a card in `var(--app-surface)` with the border or shadow of the other panes: a panel never sits on a fill darker than the page, and the tint (`var(--app-accent-subtle)`) marks only a picked row or a checked state",
-  "flat-list":
-    "put the list in a card like the other panes, bordered or shadowed, each row a `<button>` with `cursor: pointer`, a hover tint under `(hover: hover)` and a focus ring, the picked one filled with `var(--app-accent-subtle)` at the row's radius and marked `aria-selected` or `aria-current`",
+    "draw the region as a `Panel` or a `ChartCard` (`components.md`), at the shell's elevation: a panel never sits on a fill darker than the page, and the tint (`bg-brand-subtle`) marks only a picked row or a checked state",
   "no-colour":
-    "carry the look's color into the app's own UI with at least one of: a marker in the chart series (`tokens.charts`) beside each list row by its category, status chips toned by `toneFor`, the one filled button in `var(--app-primary)`, or the accent itself on the picked row; a tint alone is too pale to count",
+    "carry the look's color into the app's own UI with at least one of: a `QueueItem` `marker` from `tokens.charts` by the row's category, a `StatusChip` toned by `toneFor`, the one filled `Button`, or the accent on the picked row; a tint alone is too pale to count",
   "table-clipped":
-    "give a Metabase table's card the height of its header and every row it shows (its `limit` × about 36px a row, plus the header), or `limit` the question to the rows the card holds; leave its header cells to Metabase",
+    "put a Metabase table in a `ChartCard` sized `{ tableRows: n }`, n its question's `limit`, or `limit` the question to the rows the card holds; leave its header cells to Metabase",
   "legend-truncated":
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
   "loud-bar":
-    "lay the top bar on the page's surface with a hairline under it (`shell: \"quiet\"`), the accent only in the app's 26px mark: never a full-width saturated fill",
-  "filled-buttons":
-    "fill one button per region: a table's rows draw their verb framed or ghost in neutral ink, and only a bulk action above the table, or the decision pane's one primary, is filled",
-  "bare-picker":
-    "build the period picker of `layout-blocks.md`: two ghost chevron steps around a framed `<button>` that opens the periods; any other `<select>` takes `appearance: none` and a 14px chevron of its own",
-  "picker-parts":
-    "build the period picker of `layout-blocks.md`: the label is its one frame (`1px solid var(--app-border)` on `var(--app-surface)`), the steps are ghost buttons with no border or fill, and all three are 36px tall, 44px under `(pointer: coarse)`",
+    "draw the top bar with `AppShell`, white with a hairline, the accent only in its mark: never a full-width saturated fill",
   "blank-mark":
-    "fill the 26px mark with `var(--app-mark)`, the primary button's fill, and draw a 14px glyph from the data inside it in `var(--app-on-mark)` as inline SVG",
+    "pass `AppShell` a `mark`: an inline SVG glyph of the data's subject (a cup, a box) in `currentColor`; the shell fills it",
   "missing-picker":
-    "add the period picker to the top bar's right (_A period picker_ in `layout-blocks.md`)",
+    "add the period picker to the top bar's right: a `PeriodPicker` in `AppShell`'s `period` (`components.md`)",
   "low-contrast":
     "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
   "bare-money":
     'format a column of money as money: `column_settings: moneyColumns(["net_amount"], "USD")` from `src/kit/charts.ts`, beside its `"table.columns"`, puts the symbol in every cell',
-  "table-outside-card":
-    "put the table in a card like the other panes (`layout-blocks.md`, the table block)",
   "crowded-bubbles":
     "drop the dot size, or keep the size only for 15 points or fewer, such as the top 10",
   "blank-icon-button":
@@ -82,13 +62,9 @@ const CLIP_MAX = 4;
 // A bar this wide spans the page, and from this chroma its fill is saturated.
 const BAR_MIN_WIDTH = 600;
 const BAR_CHROMA_MAX = 0.08;
-// Under this OKLCH lightness a button's fill reads as a dark block, whatever its hue.
-const DARK_FILL_MAX = 0.5;
 // Under this lightness and chroma an app's mark reads as a black square.
 const MARK_BLACK_LIGHTNESS = 0.25;
 const MARK_BLACK_CHROMA = 0.03;
-// Pixels a period picker's parts may differ in height before they show out of line.
-const PICKER_HEIGHT_TOLERANCE = 1;
 // Past this many points, a scatter's bubbles cover each other.
 const BUBBLE_POINTS_MAX = 15;
 // OKLCH lightness a panel may sit under the ground behind it, and the ground under which a look is
@@ -101,40 +77,13 @@ const FILLED_PLAYBOOKS: ReadonlySet<PlaybookName> = new Set(["story-cards", "dec
 export const LIST_PAGE_MAX = 25;
 // More rows than this in a Metabase table on a page that reports make its card a spreadsheet.
 const METABASE_TABLE_ROWS_MAX = 10;
-// A body row taller than this holds more than two lines.
-const TABLE_ROW_MAX = 72;
-// More cells a row than this, the checkbox and the buttons aside, squeeze each one onto lines.
-const TABLE_CELLS_MAX: Record<ViewName, number> = { desktop: 5, mobile: 3 };
-// A label this far from grey is a color, not ink; this far, at a red or green hue, a state.
-const INK_CHROMA_MAX = 0.15;
-const STATE_CHROMA_MIN = 0.25;
-const RED_HUE_MAX = 15;
-const RED_HUE_MIN = 345;
-const GREEN_HUE_MIN = 85;
-const GREEN_HUE_MAX = 165;
 // WCAG 2's floors: 4.5:1 for text, 3:1 for large text.
 const TEXT_CONTRAST_MIN = 4.5;
 const LARGE_TEXT_CONTRAST_MIN = 3;
-// A cell that is all figure or date: an amount, a count with its unit, a percentage, a date, a
-// time, an age.
-const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?";
-const FIGURE_TEXTS = [
-  /^[−+-]?[$€£¥]?\s?\d[\d,.\s]*(?:%|[kKMB]|\s?[A-Za-z]{1,5})?$/,
-  new RegExp(
-    `^(?:[A-Z][a-z]{2,8},?\\s)?${MONTH}\\s\\d{1,2}(?:,?\\s\\d{4})?(?:,?\\s(?:at\\s)?\\d{1,2}:\\d{2}(?:\\s?[AP]M)?)?$`,
-  ),
-  new RegExp(`^\\d{1,2}\\s${MONTH}(?:,?\\s\\d{4})?$`),
-  /^\d{4}-\d{2}-\d{2}(?:[T\s][\d:.]+Z?)?$/,
-  /^\d{1,2}\/\d{1,2}\/\d{2,4}$/,
-  /^\d{1,2}:\d{2}(?:\s?[AP]M)?$/,
-  /^\d+\s?[a-z]+\sago$/,
-];
-// Cells whose tops are this close sit in one row; cards in a row this close in height read as one.
+// Cards whose tops are this close sit in one row.
 const ROW_TOLERANCE = 8;
-const PAIR_HEIGHT_TOLERANCE = 8;
 // A page with fewer charts than this has no charts for a table to come after.
 const TABLES_LAST_MIN_CHARTS = 2;
-const MONITOR_ROW_MAX = 2;
 // A color this saturated is a series color; greys, axes and gridlines sit below it. Lighter than
 // the range is a tint or a hover fill; darker is ink.
 const SERIES_SATURATION_MIN = 0.25;
@@ -221,46 +170,6 @@ export function tokenPalette(value: unknown): string[] {
   return [];
 }
 
-// A label's state hue: red or green when it is far from grey at that hue; null otherwise.
-function stateHue(rgb: number[]): "green" | "red" | null {
-  const [r, g, b] = rgb;
-  const max = Math.max(r, g, b);
-  const span = max - Math.min(r, g, b);
-  if (span / 255 < STATE_CHROMA_MIN) {
-    return null;
-  }
-  const sector =
-    max === r ? ((g - b) / span + 6) % 6 : max === g ? (b - r) / span + 2 : (r - g) / span + 4;
-  const hue = sector * 60;
-  if (hue <= RED_HUE_MAX || hue >= RED_HUE_MIN) {
-    return "red";
-  }
-  return hue >= GREEN_HUE_MIN && hue <= GREEN_HUE_MAX ? "green" : null;
-}
-
-// Why a button reads as a state's text or as no button at all; null when it reads as a button.
-function bareReason(button: Item<"buttons">): string | null {
-  const rgb = button.color === null ? null : parseHex(button.color);
-  if (rgb === null) {
-    return null;
-  }
-  const hue = stateHue(rgb);
-  if (hue !== null) {
-    return `${hue} label`;
-  }
-  const ink = (Math.max(...rgb) - Math.min(...rgb)) / 255 <= INK_CHROMA_MAX;
-  return !button.framed && !button.filled && !ink ? "bare colored text" : null;
-}
-
-function wrappedCells(table: Item<"tables">): string[] {
-  const isFigure = (text: string) => FIGURE_TEXTS.some((pattern) => pattern.test(text.trim()));
-  const headers = table.headers.filter((cell) => cell.lines > 1);
-  const body = table.rows.flatMap((row) =>
-    row.cells.filter((cell) => cell.stampLines > 1 || (cell.lines > 1 && isFigure(cell.text))),
-  );
-  return [...new Set([...headers, ...body].map((cell) => cell.text))];
-}
-
 // The titles of a Metabase table's columns that name money while every filled cell shows a bare
 // number, each with its first cell. `textOf` names an empty cell by its tag.
 function bareMoneyColumns(table: Item<"metabaseTables">): string[] {
@@ -270,10 +179,6 @@ function bareMoneyColumns(table: Item<"metabaseTables">): string[] {
     const bare = filled.length > 0 && filled.every((cell) => BARE_NUMBER.test(cell));
     return money && bare ? [`${quoted(title)} (${quoted(filled[0])})`] : [];
   });
-}
-
-function dataCells(cells: Item<"tables">["headers"]): number {
-  return cells.filter((cell) => !cell.controlsOnly).length;
 }
 
 function contrastFloor(pair: Item<"textPairs">): number {
@@ -297,19 +202,6 @@ function contrastShortfall(pair: Item<"textPairs">): string | null {
 function sideBySide(a: Item<"regions">, b: Item<"regions">): boolean {
   const apart = a.cellRight <= b.cellLeft + 1 || b.cellRight <= a.cellLeft + 1;
   return apart && Math.abs(a.cellTop - b.cellTop) <= ROW_TOLERANCE;
-}
-
-function rowsOf(regions: Item<"regions">[]): Item<"regions">[][] {
-  const rows: Item<"regions">[][] = [];
-  for (const region of regions) {
-    const row = rows.find((candidate) => candidate.some((other) => sideBySide(region, other)));
-    if (row === undefined) {
-      rows.push([region]);
-    } else {
-      row.push(region);
-    }
-  }
-  return rows;
 }
 
 function px(value: number): string {
@@ -402,57 +294,11 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         `${quoted(list.label)} lists ${list.rows} rows with no pager.`,
       ),
     ),
-  ({ tables, view, viewportWidth }) =>
-    tables.flatMap((table) => {
-      const name = quoted(table.label);
-      const wrapped = wrappedCells(table);
-      const tallest = Math.max(0, ...table.rows.map((row) => row.height));
-      const widest = Math.max(
-        dataCells(table.headers),
-        ...table.rows.map((row) => dataCells(row.cells)),
-      );
-      const budget = TABLE_CELLS_MAX[view];
-      return [
-        ...when(
-          wrapped.length > 0,
-          "cell-wrap",
-          `${name} wraps ${quotedList(wrapped, 4)} onto a second line.`,
-        ),
-        ...when(
-          view === "desktop" && tallest > TABLE_ROW_MAX,
-          "row-height",
-          `${name} has a row ${Math.round(tallest)}px tall, past ${TABLE_ROW_MAX}px.`,
-        ),
-        ...when(
-          widest > budget,
-          "column-budget",
-          `${name} shows ${widest} columns at ${viewportWidth}px, past ${budget}, the checkbox and the buttons aside.`,
-        ),
-      ];
-    }),
-  ({ buttons }) => {
-    const bare = buttons.flatMap((button) => {
-      const reason = bareReason(button);
-      return reason === null ? [] : [`${quoted(button.label)} (${reason})`];
-    });
-    const distinct = [...new Set(bare)];
-    return when(
-      distinct.length > 0,
-      "bare-action",
-      `Buttons that don't read as buttons: ${distinct.slice(0, 4).join(", ")}.`,
-    );
-  },
-  ({ metabaseTables, view, viewportWidth }, { reports }) =>
+  ({ metabaseTables }, { reports }) =>
     metabaseTables.flatMap((table) => {
       const name = `Metabase's table ${quoted(table.label)}`;
-      const budget = TABLE_CELLS_MAX[view];
       const bareMoney = bareMoneyColumns(table);
       return [
-        ...when(
-          table.columns > budget,
-          "column-budget",
-          `${name} shows ${table.columns} columns at ${viewportWidth}px, past ${budget}.`,
-        ),
         ...when(
           reports && table.rows > METABASE_TABLE_ROWS_MAX,
           "pager",
@@ -494,14 +340,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         `${quoted(panel.label)} sits on ${panel.color}, darker than the ${panel.backdrop} behind it.`,
       );
     }),
-  ({ rowLists }) =>
-    rowLists.flatMap((list) =>
-      when(
-        !list.framed && !list.separated && !list.filled,
-        "flat-list",
-        `The ${list.rows} rows from ${quoted(list.label)} sit with no frame, no hairline between them and no fill, so they don't read as clickable.`,
-      ),
-    ),
   ({ uiColors }) =>
     when(
       !uiColors.some((color) => toOklch(color).c >= HUE_CHROMA_MIN),
@@ -532,73 +370,12 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         `The bar ${quoted(bar.label)} fills ${bar.width}px with ${bar.color}.`,
       ),
     ),
-  ({ buttonFills }) => {
-    const heavy = buttonFills.filter(({ fill, backdrop }) => {
-      const { l, c } = toOklch(fill);
-      return fill !== backdrop && (c >= HUE_CHROMA_MIN || l < DARK_FILL_MAX);
-    });
-    return [...new Set(heavy.map((button) => button.region))].flatMap((region) => {
-      const labels = heavy.filter((button) => button.region === region).map(({ label }) => label);
-      return when(
-        labels.length > 1,
-        "filled-buttons",
-        `${quoted(region)} holds ${labels.length} filled buttons: ${quotedList([...new Set(labels)], 3)}.`,
-      );
-    });
-  },
   ({ blankButtons }) =>
     when(
       blankButtons.length > 0,
       "blank-icon-button",
       `Buttons that draw nothing: ${quotedList([...new Set(blankButtons)], 4)}.`,
     ),
-  ({ pickers }, { monitor }) => [
-    ...pickers.flatMap((picker) =>
-      when(
-        picker.native,
-        "bare-picker",
-        `The picker ${quoted(picker.label)} shows the browser's own arrow.`,
-      ),
-    ),
-    ...pickers.flatMap((picker) =>
-      when(
-        !picker.native && !picker.chevron,
-        "bare-picker",
-        `The picker ${quoted(picker.label)} draws no chevron of its own.`,
-      ),
-    ),
-    ...pickers.flatMap((picker) =>
-      when(
-        monitor && picker.inBar && !picker.steps,
-        "bare-picker",
-        `The top bar's picker ${quoted(picker.label)} has no step buttons beside it.`,
-      ),
-    ),
-  ],
-  ({ periodPickers }) =>
-    periodPickers.flatMap((picker) => {
-      const stepParts = picker.parts.filter(
-        (_, index) => index === 0 || index === picker.parts.length - 1,
-      );
-      const strayFrames = [
-        ...(picker.framed ? ["the whole picker"] : []),
-        ...stepParts.filter((part) => part.framed).map((part) => quoted(part.name)),
-      ];
-      const heights = picker.parts.map((part) => part.height);
-      const sizes = picker.parts.map((part) => `${quoted(part.name)} ${px(part.height)}`);
-      return [
-        ...when(
-          strayFrames.length > 0,
-          "picker-parts",
-          `The picker ${quoted(picker.label)} frames more than its label: ${strayFrames.join(", ")}.`,
-        ),
-        ...when(
-          Math.max(...heights) - Math.min(...heights) > PICKER_HEIGHT_TOLERANCE,
-          "picker-parts",
-          `The picker ${quoted(picker.label)} sets its parts at different heights: ${sizes.join(", ")}.`,
-        ),
-      ];
-    }),
   ({ bubbles }) =>
     bubbles.flatMap((chart) =>
       when(
@@ -645,48 +422,11 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
           );
     });
   },
-  ({ looseTables }) =>
-    looseTables.flatMap((table) =>
-      emit("table-outside-card", `${quoted(table)} sits on the page, in no card.`),
-    ),
-  ({ view, regions }, { monitor }) => {
-    if (view !== "desktop") {
-      return [];
-    }
-    const uneven = rowsOf(regions).flatMap((row) => {
-      const heights = row.map((region) => region.cellBottom - region.cellTop);
-      const cards = row.map(
-        (region) => `${quoted(region.label)} ${px(region.cellBottom - region.cellTop)}`,
-      );
-      return when(
-        row.length > 1 && Math.max(...heights) - Math.min(...heights) > PAIR_HEIGHT_TOLERANCE,
-        "pair-heights",
-        `Cards side by side at different heights: ${cards.join(", ")}.`,
-      );
-    });
-    const sections = monitor ? [...new Set(regions.flatMap((region) => region.section ?? []))] : [];
-    const unpaired = sections.flatMap((section) => {
-      const inSection = regions.filter((region) => region.section === section);
-      if (inSection.every((region) => region.kind === "table")) {
-        return [];
-      }
-      const widest = Math.max(...rowsOf(inSection).map((row) => row.length));
-      if (inSection.length === 1) {
-        return emit("pair-heights", `The section ${quoted(section)} holds one chart, not a pair.`);
-      }
-      return when(
-        widest > MONITOR_ROW_MAX,
-        "pair-heights",
-        `The section ${quoted(section)} puts ${widest} charts side by side, not a pair.`,
-      );
-    });
-    return [...uneven, ...unpaired];
-  },
 ];
 
 // The findings of both views. A rule the desktop and the phone both break is said once, by the
 // desktop, unless it is about width. `playbook` is the one BRIEF.md names: an internal app's table
-// may lead, a story fills its panels, and only a monitor pairs its sections' charts.
+// may lead, a story fills its panels, and only a monitor's figures ask for a period picker.
 export function checkRender(
   views: ViewFacts[],
   tokens: unknown,

@@ -1,7 +1,7 @@
-// `npm run check:design`: the floor (scripts/design-rules.ts) over src/ and BRIEF.md, the System
-// section against the components src/ defines, and the chart floor and the playbook's signature
-// over the app's pages. Prints one `FAIL` line per finding with
-// its fix, and exits 1 when there is any.
+// `npm run check:design`: the floor (scripts/design-rules.ts) over the app's own files in src/ and
+// BRIEF.md, the System section against the components src/ defines, and the chart floor and the
+// playbook's signature over the app's pages. Prints one `FAIL` line per finding with its fix, and
+// exits 1 when there is any.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -20,6 +20,7 @@ import {
   checkSource,
   checkSystem,
   formatFinding,
+  isTemplatePart,
   systemOf,
 } from "./design-rules";
 import type { Finding } from "./design-rules";
@@ -43,7 +44,11 @@ const system = systemOf(brief);
 const files = sourceFiles();
 const texts = new Map(files.map((file): [string, string] => [file, readFileSync(file, "utf8")]));
 
+// The template's own parts still count for the System and the pages that draw them.
 function check([file, text]: [string, string]): Finding[] {
+  if (isTemplatePart(file)) {
+    return [];
+  }
   return file.endsWith(".css") ? checkCss(file, text) : checkSource(file, text);
 }
 
