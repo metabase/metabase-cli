@@ -18,14 +18,14 @@ These bind every app and story, even when nothing else in this skill is read. It
 **Floor**, never waived:
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
-2. Every color and font goes through the look's tokens: `var(--app-*)`, `var(--font-*)` and `var(--story-*)` in CSS modules, `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
+2. Every color and font goes through the look's tokens: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`, `bg-brand-subtle`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
 3. No card inside a card, no emoji or glyph as an icon (draw it as inline SVG), no `transition: all`.
 4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code), or are grouped under it; rows that repeat one another merge into one with a count. Every quantity carries its unit.
 5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value (`QueryPanel`, whose `emptyTitle` says which kind of empty: "No orders this week").
-6. Widths from `fr`, `%`, `minmax(0, …)` and `max-width`: at 390px wide nothing overflows the page.
+6. The page is composed from `src/components/app` (`references/components.md`), laid out with the scales in `src/index.css`, never a Tailwind value in brackets: on a phone nothing overflows the page.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
 8. Every dashboard page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object. An internal app shows a record and runs an action instead; a story is exempt.
-9. A table of decisions (`layout-blocks.md`): at most 4 data columns at 1440px, 2 at 390px, checkbox and buttons aside; identity in one two-line cell; rows about 56px. A list the app draws needs a pager past 25 rows (page it at 10 to 25 rows with its count, or `limit` the question), and a Metabase table on a page that reports shows at most 10 rows. A report's tables come after its charts.
+9. A table the app draws is a `DataTable`: at most 4 columns, the identity first in one `IdentityCell`. A list the app draws needs a pager past 25 rows (`Pager`, or `limit` the question), and a Metabase table on a page that reports shows at most 10 rows. A report's tables come after its charts.
 10. An action looks like a button: framed or filled, labelled with what happens. One filled button per region, the decision; the rest framed or ghost in neutral ink. Never a green or red label: state colors mark the record, not its buttons.
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 12. A playbook, the look `npm run brief` writes, and a filled `BRIEF.md`, its System included, before any UI code.
@@ -42,7 +42,7 @@ These bind every app and story, even when nothing else in this skill is read. It
 - A column that says the same on every row, such as a status the title already names: say it once, in the title.
 - A toned chip on every row: a chip marks the rows that differ.
 
-**Finish**, answered and never blocking: tabular numerals on compared numbers, sentence case, a chart form that fits its data, spacing on a 4px step, a story's headlines written as claims.
+**Finish**, answered and never blocking: tabular numerals on compared numbers, sentence case, a chart form that fits its data, spacing from the scales, a story's headlines written as claims.
 
 ## Source
 
@@ -68,7 +68,7 @@ A data app is an app people do a job in, or a story people read: not a dashboard
    Else `<look>` is the instance's colors and font: `"$(for k in application-colors application-font application-font-files; do mb setting get "$k" --profile <name> --json; done | jq -sc 'map({(.key): .value}) | add')"`.
    <!-- /requires -->
 3. Fill in every line of `BRIEF.md`, its System included (`references/visual-design.md`, section 3).
-4. Build the System's components in `src/components/`, then the page, Metabase charts first; `src/kit/ui.tsx` is plumbing only. A story builds its own from _Story parts_ (`references/layout-blocks.md`).
+4. Compose the page from the System's tree (`references/components.md`), Metabase charts first; build only what no component is, from the primitives in `src/components/ui`.
 5. Pass `npm run check:design`, then polish the page (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: the playbook you built and why.
 
@@ -101,8 +101,8 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 ## Layout
 
 - The root element gets `minHeight: "100vh"` (plus `boxSizing: "border-box"` with padding) and the page background; never `height`. Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
-- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Take `width` from `ChartFrame` in `src/kit/ui.tsx`, which measures its column, never a fixed pixel width: `<ChartFrame height={320}>{(width) => <StaticQuestion card={card} width={width} height={320} />}</ChartFrame>`. A KPI needs little height: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
-- The root is `AppRoot` (`src/kit/ui.tsx`): the look's tokens, the page ground, a scoped reset. Every grid or flex child of your own gets `min-width: 0`. A table drawn in React (_A Metabase chart or your own_) stacks its rows on a phone or scrolls inside its region (`overflow-x: auto`), never the page.
+- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. A `ChartCard` (`src/components/app`) measures its column and sets the height by its `size`: `<ChartCard title="Revenue by store" size="pair">{({ width, height }) => <StaticQuestion card={card} width={width} height={height} />}</ChartCard>`; elsewhere `ChartFrame` (`src/kit/ui.tsx`) measures it. Never a fixed pixel width. A KPI needs little height: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
+- The root is `AppRoot` (`src/kit/ui.tsx`): the look's tokens, the page ground, a scoped reset. Every grid or flex child of your own gets `min-w-0`.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
 ## Theme

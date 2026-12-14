@@ -14,29 +14,33 @@ A report read from top to bottom that builds one argument from the data: how the
 | ------------------ | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
 | Opening            | The title as a claim or a name, and a standfirst of one or two sentences from the data.                      | The standfirst waits for its numbers.               |
 | Chapters (PRIMARY) | Each: a label, a headline claim with its number, two to four short paragraphs with live numbers, one figure. | A chapter whose query comes back empty is left out. |
-| Contents rail      | The chapters, the one being read marked, each a jump.                                                        | Hidden under 900px.                                 |
+| Contents rail      | The chapters, the one being read marked, each a jump.                                                        | Hidden on a phone.                                  |
 | Running head       | The title, the reading time and a progress bar.                                                              | Always visible.                                     |
 
-## Reference layout
+## The tree
+
+```
+Article(title, standfirst, chapters)      the running head, the contents rail, the column
+├─ Chapter "Spring"   headline · paragraphs with Num · Figure(value | chart)
+├─ Chapter "Summer"   …
+└─ Chapter "What it adds up to"
+```
+
+`Article` holds the page: the running head with the title, "Long read · 6 min" and a progress bar, the contents rail marking the chapter being read, and a column under 70 characters on the story's paper. It counts the reading time from the prose alone, and on a phone drops the rail. Compose inside it (`components.md`, _A long read_):
+
+- **`Chapter`.** A short `label` for the rail ("The hotels"), numbered on its own; a `headline` that is a claim with its number; two to four short paragraphs, every figure in a `Num`; then one `Figure`.
+- **`Figure`.** One number (`value`) or one chart (`chart`, a `StaticQuestion` at the width it is given), never a number alone: its `label`, what makes it news (`note`), its `source` and its `period` from `formatWindow(completeWindow(…))`.
+- **The figure's kind** follows the chapter's claim: a fitted line for a turn in a trend, bars from 0 for a few amounts an audience reads by height, a sorted `row` for a ranking.
 
 Compositions to adapt, for example:
 
-- **Column and rail.** A 65-character column, the contents rail on the left at desktop width, each figure in the column after its paragraphs. Wins for four or more chapters.
-- **Figures in the margin.** The prose column with each figure beside its paragraph at desktop width, and inline on a phone. Wins when every chapter has a small chart the prose points at.
-- **Opening figure.** One wide chart under the title that the chapters then take apart, turn by turn. Wins when the story is one series (a year's revenue) and its turns.
-
-**Build it from** _Story parts_ in `layout-blocks.md` (a figure per chapter, every number in a sentence set off, a ranking) and this anatomy:
-
-- **Running head.** Sticky at the top on the paper, a hairline (the ink at 14%) under it. A 3px progress bar, its fill the accent at `transform: scaleX(<progress>)` from the left; then a row up to 1200px wide, `padding: 12px 32px` (16px at the sides under 900px): the title in the story face at 18px italic with an ellipsis, and "Long read · 6 min" at 14px tabular in `--story-ink-muted`.
-- **Layout.** A grid `200px minmax(0, 68ch)`, centred, 64px apart, `padding: 48px 32px 96px`; under 900px one column, `padding: 24px 16px 64px`, and no rail.
-- **Rail.** Sticky at `top: 88px`: "Contents" at 12px/700, `letter-spacing: 0.1em`, uppercase, muted; the chapters as buttons on a hairline left border, `padding: 7px 12px`, 15px in `--story-ink-muted` behind a 2px transparent left border, numbered "01", "02" in tabular figures. The one being read takes the accent's border, the ink, 600 and `aria-current="true"`; a click scrolls its chapter in with `scrollIntoView({ block: "start" })`, smooth unless motion is reduced.
-- **Column.** The story face at 18px/1.65. The title at `clamp(36px, 5vw, 56px)`/700, `line-height: 1.05`, `-0.015em`, balanced; the standfirst 16px under it at 21px/1.5 in `--ink-muted`, then 24px before the first chapter.
-- **Chapter.** `padding-top: 48px`, `scroll-margin-top: 72px`. A kicker "Chapter 2 · The hotels" at 12px/700, `0.1em`, uppercase, in the emphasis color (a CSS counter numbers it); the headline at `clamp(28px, 4vw, 40px)`/700, `line-height: 1.12`, 20px over the body; paragraphs 24px apart. A figure in the column takes a 2px rule in the ink above it, 16px over its value.
-- **Reading position.** The chapter being read is the last whose top has passed 30% of the viewport's height; the progress is `-top / (height - innerHeight)` of the read, clamped to 0 to 1 (1 when it fits). Update both on `window.addEventListener("scroll", update, { capture: true, passive: true })` and on `resize`: a scroll event doesn't bubble, and the window sees it while capturing whichever element scrolls. The reading time is the words outside `<figure>` over 230 a minute, at least 1: a chart's labels are text in the page, and counted they make a long read of charts hundreds of minutes long.
+- **Column and rail.** The chapters in the column, each figure after its paragraphs. Wins for four or more chapters.
+- **Opening figure.** One wide chart in the first chapter that the later chapters take apart, turn by turn. Wins when the story is one series (a year's revenue) and its turns.
+- **A figure per claim.** Each chapter's number as its own `Figure` with `value`, its chart in a second `Figure` only where the number can't carry the claim alone. Wins when the chapters are a list of findings.
 
 ## Aesthetic direction
 
-Editorial: a reading column under 70 characters in the story face, generous leading, figures in white cards breaking the column, each chart's main series in the accent and the comparison in the second series color. The running head stays quiet.
+Editorial: a reading column under 70 characters, generous leading, charts on white plates breaking the column, each chart's main series in the accent and the comparison in the second series color. The running head stays quiet.
 
 ## Signature
 
