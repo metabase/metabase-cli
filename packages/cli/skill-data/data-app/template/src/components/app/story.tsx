@@ -262,7 +262,11 @@ export function Figure({
           </span>
         )
       )}
-      {chart && <ChartFrame height={chartHeight}>{(width) => chart(width)}</ChartFrame>}
+      {chart && (
+        <div className="rounded-xl bg-surface p-3">
+          <ChartFrame height={chartHeight}>{(width) => chart(width)}</ChartFrame>
+        </div>
+      )}
       <figcaption className="flex flex-col gap-1 font-sans text-[0.9375rem]">
         <span className="font-semibold">{label}</span>
         {note && <span>{note}</span>}

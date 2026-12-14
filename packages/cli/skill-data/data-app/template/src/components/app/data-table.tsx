@@ -93,7 +93,7 @@ interface IdentityCellProps {
 // The row's identity in one two-line cell: the name over its detail, each ending in an ellipsis.
 export function IdentityCell({ name, detail }: IdentityCellProps) {
   return (
-    <span className="flex max-w-[32ch] min-w-0 flex-col">
+    <span className="flex max-w-[32ch] min-w-0 flex-col max-sm:max-w-36">
       <span className="truncate font-medium" title={name}>
         {name}
       </span>
@@ -125,7 +125,7 @@ export function RowAction({ children, kind = "main", onClick, pending, disabled 
       onClick={onClick}
       disabled={disabled === true || pending === true}
       aria-busy={pending === true}
-      className="h-8 px-3"
+      className="h-8 px-3 max-sm:px-2"
     >
       {children}
     </Button>
@@ -216,7 +216,7 @@ export function DataTable<Row>({
                 <TableCell
                   key={column.header}
                   className={cn(
-                    "px-3 py-2.5 first:pl-3.5 last:pr-3.5 sm:first:pl-5 sm:last:pr-5",
+                    "px-2 py-2.5 first:pl-3.5 last:pr-3.5 sm:px-3 sm:first:pl-5 sm:last:pr-5",
                     column.align === "end" && "text-right tabular-nums",
                   )}
                 >
@@ -224,8 +224,8 @@ export function DataTable<Row>({
                 </TableCell>
               ))}
               {actions && (
-                <TableCell className="px-3 py-2 pr-3.5 text-right sm:pr-5">
-                  <span className="inline-flex gap-1.5">{actions(row)}</span>
+                <TableCell className="px-2 py-2 pr-3.5 text-right sm:px-3 sm:pr-5">
+                  <span className="inline-flex gap-1 sm:gap-1.5">{actions(row)}</span>
                 </TableCell>
               )}
             </TableRow>

@@ -169,7 +169,8 @@ export function PanelHead({ title, caption, control, className }: PanelHeadProps
   return (
     <div
       className={cn(
-        "mb-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1",
+        "mb-2.5 flex flex-wrap justify-between gap-x-4 gap-y-1",
+        control ? "items-center" : "items-baseline",
         className,
       )}
     >
