@@ -24,6 +24,8 @@ export type {
 } from "./http/transport";
 export type { ListResult } from "./list";
 
+export { openDownload } from "./http/download";
+export type { DownloadOptions } from "./http/download";
 export { HttpError, isHttpNotFound, SyncRefusedError } from "./http/errors";
 export type {
   FieldErrors,
@@ -216,6 +218,7 @@ export {
 export {
   Database,
   DatabaseCompact,
+  DatabaseCreateInput,
   DatabaseGetInclude,
   DatabaseListInclude,
   DatabaseSyncResult,

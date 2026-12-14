@@ -51,6 +51,13 @@ const JSON_READ_HEADERS = {
   "x-api-key": "mb_wire_test_key",
 };
 
+const JSON_WRITE_HEADERS = {
+  accept: "application/json",
+  "content-type": "application/json",
+  "user-agent": TEST_USER_AGENT,
+  "x-api-key": "mb_wire_test_key",
+};
+
 const IMMEDIATE_POLL = { intervalMs: 1, timeoutMs: 1_000 };
 
 const SERVER = createServerProfile({
@@ -150,6 +157,27 @@ describe("database resource wire requests", () => {
         method: "GET",
         headers: JSON_READ_HEADERS,
         body: null,
+      },
+    ]);
+  });
+
+  it("sends the create request with the connection details", async () => {
+    const { mb, capture } = clientOver([
+      jsonResponse({ id: 9, name: "Warehouse", engine: "postgres" }),
+    ]);
+    const body = { name: "Warehouse", engine: "postgres", details: { host: "db", port: 5432 } };
+
+    expect(await mb.database.create(body)).toEqual({
+      id: 9,
+      name: "Warehouse",
+      engine: "postgres",
+    });
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/database",
+        method: "POST",
+        headers: JSON_WRITE_HEADERS,
+        body: JSON.stringify(body),
       },
     ]);
   });

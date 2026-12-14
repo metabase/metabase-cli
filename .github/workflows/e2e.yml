@@ -66,3 +66,77 @@ jobs:
           name: metabase-logs-${{ matrix.stack }}
           path: metabase-${{ matrix.stack }}.log
           if-no-files-found: ignore
+
+  # mb-env boots Metabase as a plain JVM from a pinned jar, with an H2 app database. Each leg fetches
+  # one pinned release with `mb-env fetch` and imports a fixture that names no database into it. The
+  # `run` suite's transform names a database that does not exist, which only 1.66 imports, so that
+  # suite runs on the 1.66 leg alone. The postgres beside it is the database `--db` connects; its
+  # password is the canary the tests look for.
+  env:
+    name: env (${{ matrix.release }})
+    runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: "1.64.11"
+            tests: packages/env/e2e/releases.e2e.test.ts
+          - release: "1.65.9"
+            tests: packages/env/e2e/releases.e2e.test.ts
+          - release: "1.66.0.7-beta"
+            tests: packages/env/e2e
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: mbenv
+          POSTGRES_PASSWORD: mb-env-canary-5d1f0c7a9e3b
+          POSTGRES_DB: mbenv
+        # A port of the runner's choosing, so jobs sharing a runner cannot collide.
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U mbenv"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MB_PREMIUM_EMBEDDING_TOKEN: ${{ secrets.MB_PREMIUM_EMBEDDING_TOKEN }}
+      METASTORE_DEV_SERVER_URL: ${{ secrets.METASTORE_DEV_SERVER_URL }}
+      # As in the e2e job's Metabase: `dev` so Metabase checks the token against the dev store.
+      MB_RUN_MODE: dev
+      MB_ENV_E2E_RELEASE: ${{ matrix.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - run: bun install
+      - run: bun run build
+      - run: bun run --filter @metabase/env build
+
+      - name: Cache the pinned jar
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mb-env/jars/metabase-${{ matrix.release }}.jar
+          key: mb-env-jar-${{ matrix.release }}-${{ hashFiles('packages/env/src/pins.ts') }}
+
+      # A cached jar is checked against its pin; a missing or wrong one is downloaded again.
+      - name: Fetch the pinned jar with mb-env
+        run: |
+          node packages/env/dist/mb-env.mjs fetch --metabase "$MB_ENV_E2E_RELEASE"
+          node packages/env/dist/mb-env.mjs fetch --metabase "$MB_ENV_E2E_RELEASE" --json 2>&1 >/dev/null \
+            | jq -r 'select(.type == "env.fetched") | "MB_ENV_E2E_JAR=\(.path)\nMB_ENV_E2E_JAR_SHA256=\(.sha256)"' \
+            >> "$GITHUB_ENV"
+
+      - name: Run mb-env against the release
+        run: bunx vitest run --project env-e2e ${{ matrix.tests }}
+        # The `job` context, which names the service's host port, exists in a step, not in the job's env.
+        env:
+          MB_ENV_E2E_POSTGRES_URL: postgres://mbenv:mb-env-canary-5d1f0c7a9e3b@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/mbenv

@@ -28,8 +28,11 @@
   "include": [
     "packages/cli/src/**/*",
     "packages/client/src/**/*",
+    "packages/env/src/**/*",
+    "packages/env/e2e/**/*",
     "packages/cli/tsdown.config.ts",
     "packages/client/tsdown.config.ts",
+    "packages/env/tsdown.config.ts",
     "tests/**/*",
     "scripts/**/*"
   ]

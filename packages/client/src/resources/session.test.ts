@@ -63,6 +63,8 @@ describe("session resource wire contract", () => {
   });
 });
 
+const ANALYTICS_UUID = "6f1c2b7e-0d4a-4b8e-9a51-3c2e7d9f0a11";
+
 describe("session settings by the shape of the server that answers", () => {
   function clientAnswering(properties: object) {
     const capture = captureFetch([jsonResponse(properties)]);
@@ -74,6 +76,7 @@ describe("session settings by the shape of the server that answers", () => {
       version: { tag: "v1.66.0" },
       "has-user-setup": true,
       "setup-token": null,
+      "analytics-uuid": ANALYTICS_UUID,
       "mcp-enabled?": false,
       "ai-features-enabled?": true,
       "remote-sync-enabled": true,
@@ -83,6 +86,7 @@ describe("session settings by the shape of the server that answers", () => {
       version: { tag: "v1.66.0" },
       "has-user-setup": true,
       "setup-token": null,
+      "analytics-uuid": ANALYTICS_UUID,
       "mcp-enabled?": false,
       "ai-features-enabled?": true,
       "git-sync-enabled": true,
@@ -94,6 +98,7 @@ describe("session settings by the shape of the server that answers", () => {
       version: { tag: "v1.60.0" },
       "has-user-setup": true,
       "setup-token": null,
+      "analytics-uuid": ANALYTICS_UUID,
       "remote-sync-enabled": null,
     });
 
@@ -101,6 +106,7 @@ describe("session settings by the shape of the server that answers", () => {
       version: { tag: "v1.60.0" },
       "has-user-setup": true,
       "setup-token": null,
+      "analytics-uuid": ANALYTICS_UUID,
       "mcp-enabled?": null,
       "ai-features-enabled?": null,
       "git-sync-enabled": null,

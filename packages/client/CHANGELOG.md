@@ -4,6 +4,9 @@ Notable changes to `@metabase/client`.
 
 ## 0.14.0
 
+- `openDownload(url, { signal })`, on the barrel, opens a GET of a file served outside any Metabase API, such as a release jar, and answers its body as a stream. A server that does not answer is a `NetworkError`; one that answers other than 2xx is an `HttpError` worded as a download's answer.
+- `database.create` adds a database connection from `DatabaseCreateInput` (`{name, engine, details}`), on the barrel. The server tests the connection before it saves one.
+- `SessionSettings` carries `analytics-uuid`, the instance's id, which an anonymous caller can read before setup and the API cannot change.
 - `DataTestInput` reads an input that names a saved test fixture, `{ table, format: "fixture", fixture_id }`, where `fixture_id` is the fixture's entity id, and `DataTestDefinition` takes one. `dataTestFixtures`, from Metabase 66 with the `transforms-testing` token, says a server takes them: `dataTest.create` and `dataTest.update` explain an older server's 400 for such an input as a `CapabilityError` naming it.
 
 ## 0.13.0

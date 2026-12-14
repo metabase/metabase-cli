@@ -1,0 +1,8 @@
+name: Release check
+entity_id: 6xyy9zOlKv0wJyQ0bE6kF
+slug: release_check
+serdes/meta:
+  - id: 6xyy9zOlKv0wJyQ0bE6kF
+    label: release_check
+    model: Collection
+is_remote_synced: true

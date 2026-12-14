@@ -4,6 +4,7 @@ import type { Features } from "../version/features";
 
 import { CardType } from "./card";
 import { Table, TableCompact, tableSchema } from "./table";
+import { NonBlankText } from "./text";
 
 // A saved question standing in as a table of the Saved Questions virtual database, id `card__<id>`.
 // A database listing carries it without its columns.
@@ -106,6 +107,22 @@ export const DatabaseWithSettingsCompact = DatabaseWithSettings.pick({
       .nullable(),
   });
 export type DatabaseWithSettingsCompact = z.infer<typeof DatabaseWithSettingsCompact>;
+
+// A connection's `details` are the driver's own keys (host, project id, credentials…), so they pass
+// through unchecked; the server tests the connection before it saves one.
+const DatabaseDetails = z.record(z.string(), z.unknown());
+
+// The server also takes `schedules`, `auto_run_queries`, `cache_ttl`, `is_full_sync`, `is_on_demand`,
+// `is_stub`, `connection_source` and `provider_name` on create; each has a server default, so the body
+// is the connection alone and any other key is refused.
+export const DatabaseCreateInput = z
+  .object({
+    name: NonBlankText,
+    engine: NonBlankText,
+    details: DatabaseDetails,
+  })
+  .strict();
+export type DatabaseCreateInput = z.infer<typeof DatabaseCreateInput>;
 
 export const DatabaseUpdateInput = z
   .object({ settings: z.object({ [DATA_ACTIONS_SETTING]: z.boolean() }).strict() })
