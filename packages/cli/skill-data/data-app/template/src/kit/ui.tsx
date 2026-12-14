@@ -1,7 +1,15 @@
 // Plumbing, not parts: the root that sets the look's tokens, a data region's four states, the
 // SDK's error, and the frame that hands a Metabase chart its width. The parts a page is composed of
 // are in src/components/app, built on the shadcn/ui primitives in src/components/ui.
-import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
 import type { ReactNode } from "react";
 
@@ -25,6 +33,28 @@ export function AppRoot({ children }: AppRootProps) {
       <style>{fontFaces}</style>
       {children}
     </div>
+  );
+}
+
+// "Try again" for an error with no `refetch` of its own: a chart's query object and the SDK's error
+// slot. `Retryable` provides it by remounting what it wraps, which runs its queries again.
+const RetryContext = createContext<(() => void) | null>(null);
+
+export function useRetry(): (() => void) | null {
+  return useContext(RetryContext);
+}
+
+interface RetryableProps {
+  children: ReactNode;
+}
+
+// Wrap the page, or one region, so every error inside it offers "Try again".
+export function Retryable({ children }: RetryableProps) {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <RetryContext.Provider value={() => setAttempt((count) => count + 1)}>
+      <Fragment key={attempt}>{children}</Fragment>
+    </RetryContext.Provider>
   );
 }
 
@@ -52,12 +82,15 @@ export function Skeleton({ height, width = "100%" }: SkeletonProps) {
 
 // What a Metabase question shows in place of Metabase's own error, "Question not found" among
 // them, in the app's type and colors: `providerProps.errorComponent` in src/index.tsx. It stands
-// in for every question, so it keeps to the message it is given.
+// in for every question, so it keeps to the message it is given, and offers "Try again" inside a
+// `Retryable`.
 export function AppError({ message }: SdkErrorComponentProps) {
+  const retry = useRetry();
   return (
     <div className={styles.questionError} role="alert">
       <p className={styles.stateTitle}>This chart couldn't load</p>
       <p className={styles.stateNote}>{message}</p>
+      {retry && <Retry onRetry={retry} />}
     </div>
   );
 }
@@ -97,7 +130,8 @@ interface QueryPanelProps<T> {
   data: T | null | undefined;
   isLoading: boolean;
   error: unknown;
-  // The hook's `refetch`, which `useMetabaseQuery` returns; it backs the "Try again" button.
+  // The hook's `refetch`, which `useMetabaseQuery` returns; it backs the "Try again" button. Inside a
+  // `Retryable`, a region without one remounts instead.
   onRetry?: () => void;
   // The content's height, kept while it loads, fails or comes back empty.
   height: number;
@@ -123,6 +157,8 @@ export function QueryPanel<T>({
   children,
 }: QueryPanelProps<T>) {
   const last = useRef<T | null>(null);
+  const remount = useRetry();
+  const retry = onRetry ?? remount;
   if (data !== null && data !== undefined) {
     last.current = data;
   }
@@ -131,9 +167,9 @@ export function QueryPanel<T>({
       <div className={styles.state} style={{ minHeight: height }} role="alert">
         <p className={styles.stateTitle}>This data couldn't load</p>
         <p className={styles.stateNote}>
-          {onRetry ? "Try again in a moment." : "Reload the page to try again."}
+          {retry ? "Try again in a moment." : "Reload the page to try again."}
         </p>
-        {onRetry && <Retry onRetry={onRetry} />}
+        {retry && <Retry onRetry={retry} />}
       </div>
     );
   }
@@ -189,7 +225,7 @@ export function ChartFrame({ height, shows, children }: ChartFrameProps) {
   }, []);
 
   return (
-    <div ref={ref} className={styles.chartFrame} style={{ minHeight: height }} data-chart="">
+    <div ref={ref} className={styles.chartFrame} style={{ minHeight: height }} data-metabase="">
       {width !== null && <Fragment key={shows}>{children(width)}</Fragment>}
     </div>
   );

@@ -35,14 +35,14 @@ A default for when you have no stronger idea; a different structure that does th
 
 ```
 Article(title, standfirst, chapters)      the running head, the contents rail, the column
-├─ Chapter "Spring"   headline · paragraphs with Num · Figure(value | chart)
+├─ Chapter "Spring"   headline · paragraphs with Num accent · Figure(value | chart)
 ├─ Chapter "Summer"   …
 └─ Chapter "What it adds up to"
 ```
 
 `Article` holds the page: the running head with the title, "Long read · 6 min" and a progress bar, the contents rail marking the chapter being read, and a column under 70 characters on the story's paper. It counts the reading time from the prose alone, and on a phone drops the rail. Inside it, in the template's parts (`components.md`, _A long read_):
 
-- **`Chapter`.** A short `label` for the rail ("The hotels"), numbered on its own; a `headline` that is a claim with its number; two to four short paragraphs, every figure in a `Num`; then one `Figure`.
+- **`Chapter`.** A short `label` for the rail ("The hotels"), numbered on its own; a `headline` that is a claim with its number; two to four short paragraphs, every figure in a `Num accent`; then one `Figure`.
 - **`Figure`.** One number (`value`) or one chart (`chart`, a `StaticQuestion` at the width it is given), never a number alone: its `label`, what makes it news (`note`), its `source` and its `period` from `formatWindow(completeWindow(…))`.
 
 ## Signature

@@ -1,16 +1,21 @@
-// The parts a page is composed of. Each holds its own spacing, type and states: compose them, and
-// add your own only for what none of them is, from the same primitives (src/components/ui) and
-// the type and space scales in src/index.css.
-export { AppShell, PageHeader, Panel, PanelHead, Section } from "./shell";
-export type { Elevation, PageWidth, PanelPadding, SectionLayout } from "./shell";
+// Parts to build a page from, each holding its own spacing, type and states: use the ones that fit,
+// and build your own in src/components/ from the primitives (src/components/ui) and the scales in
+// src/index.css where they don't.
+export { AppShell, Columns, Lead, PageHeader, Panel, PanelHead, Section, Split } from "./shell";
+export type { ColumnsLayout, Elevation, PageWidth, PanelPadding } from "./shell";
 export { KpiRow, KpiTile, toneInk } from "./kpi";
 export type { KpiChange } from "./kpi";
-export { ChartCard, chartHeight } from "./chart-card";
-export type { ChartBox, ChartSize, TableSize } from "./chart-card";
+export { Chart, ChartCard, chartHeight } from "./chart-card";
+export type { ChartSize, ChartSpec, TableSize } from "./chart-card";
+export { LoadError } from "./load-error";
+export type { LoadErrorPlacement } from "./load-error";
+export { Num } from "./num";
+export { FigureList, Legend, LegendSkeleton } from "./legend";
+export type { FigureEntry, LegendItem } from "./legend";
 export { SegmentedControl } from "./segmented";
 export type { SegmentOption, SegmentedSize } from "./segmented";
 export { Chevron, DataTable, IdentityCell, Pager, RowAction } from "./data-table";
-export type { ChevronDirection, Column, Columns, RowActionKind } from "./data-table";
+export type { ChevronDirection, Column, RowActionKind, TableColumns } from "./data-table";
 export { PeriodPicker } from "./period-picker";
 export {
   Checklist,
@@ -24,13 +29,5 @@ export {
   StatusChip,
 } from "./desk";
 export type { Check, CheckState, Decision, LedgerRow, ReceiptLine } from "./desk";
-export {
-  Article,
-  Chapter,
-  ContentsRail,
-  Figure,
-  Num,
-  readingMinutes,
-  readingPosition,
-} from "./story";
+export { Article, Chapter, ContentsRail, Figure, readingMinutes, readingPosition } from "./story";
 export type { ChapterEntry, ReadingPosition } from "./story";

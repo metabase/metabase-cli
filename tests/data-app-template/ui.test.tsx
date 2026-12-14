@@ -4,9 +4,11 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  AppError,
   ChartFrame,
   PageNotice,
   QueryPanel,
+  Retryable,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
 const ROWS = [{ store: "Downtown" }];
@@ -113,5 +115,25 @@ describe("ChartFrame", () => {
     );
     expect(screen.getByText("orders")).toBeInTheDocument();
     expect(container.firstElementChild).toHaveStyle({ minHeight: "260px" });
+  });
+});
+
+describe("AppError", () => {
+  it("offers Try again inside a Retryable, remounting what it wraps", async () => {
+    let mounts = 0;
+    function Counted() {
+      mounts += 1;
+      return <AppError message="Question not found" />;
+    }
+    render(
+      <Retryable>
+        <Counted />
+      </Retryable>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This chart couldn't loadQuestion not found",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mounts).toBe(2);
   });
 });

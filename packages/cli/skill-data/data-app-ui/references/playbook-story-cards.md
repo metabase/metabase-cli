@@ -27,9 +27,9 @@ Bold and full-bleed: each card fills its ground, the story grounds from the look
 
 A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
 
-As components: `the story's own Story(deck bar, track of Card(progress ticks, headline, Figure in QueryPanel, one sentence with Num)…)`, with components.md's _Stories of cards and slides_ for the deck bar and its keys, the story grounds and the word count.
+As components: `the story's own Story(deck bar, track of Card(progress ticks, headline, Figure in QueryPanel, one sentence with Num accent)…)`, with components.md's _Stories of cards and slides_ for the deck bar and its keys, the story grounds and the word count.
 
-If you use the template's parts: `Figure`, `Num`, and a part of your own (`Story`, `Card`) built from the primitives in `src/components/ui` and the theme's scales. The card is the story's own.
+If you use the template's parts: `Figure`, `Num accent`, and a part of your own (`Story`, `Card`) built from the primitives in `src/components/ui` and the theme's scales. The card is the story's own.
 
 - **Stage.** Under the deck bar, the rest of the screen's height, tall enough that a card keeps its figure; nothing spills out of it. A sideways swipe moves the cards while an upward one scrolls the page, and a drag selects no text.
 - **Track.** Every card mounted, side by side on one track with a small gap. A card is 9:16, as tall as the stage holds with a margin, and stops growing on a large screen. The track slides so the current card sits centred, its neighbours peeking at either side, smaller and faded, and those neighbours carry `aria-hidden` and `inert`. The current card is lifted on a soft shadow in the ink.

@@ -1,8 +1,16 @@
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import type { ReactNode } from "react";
+import { StaticQuestion } from "@metabase/embedding-sdk-react";
+import type { MetabaseCard } from "@metabase/embedding-sdk-react";
+import type {
+  MetabaseQueryObject,
+  UseMetabaseQueryObjectResult,
+} from "@metabase/embedding-sdk-react/data-app";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import { ChartFrame, useNarrow } from "@/kit/ui";
 
+import { LoadError } from "./load-error";
 import { Panel } from "./shell";
 
 // A chart's height by its job, desktop then phone: the full-width trend, a chart in a pair, a
@@ -35,11 +43,6 @@ export function chartHeight(size: ChartSize | TableSize, narrow: boolean): numbe
   return narrow ? phone : desktop;
 }
 
-export interface ChartBox {
-  width: number;
-  height: number;
-}
-
 interface ChartCardProps {
   // A noun phrase for what it draws: "Net revenue by month".
   title: string;
@@ -47,28 +50,25 @@ interface ChartCardProps {
   caption?: ReactNode;
   // A control that changes only this chart, such as a `SegmentedControl`, in the caption's place.
   control?: ReactNode;
-  size: ChartSize | TableSize;
-  // The chart's values in words, for a screen reader, from rows the page already reads.
+  // One sentence under the head, from the data: "Riverside leads, 4.6 stars from 212 reviews."
+  summary?: ReactNode;
+  // The chart's values in words, for a screen reader, from rows the page already reads: Metabase's
+  // charts carry no text of their own.
   description?: string;
-  // What the chart shows when a click can change it, such as the picked measure: it remounts.
-  shows?: string;
-  // `({ width, height }) => <StaticQuestion … width={width} height={height} />`
-  children: (box: ChartBox) => ReactNode;
+  // A `Chart`, or a `Split` of a chart and its `Legend`.
+  children: ReactNode;
 }
 
-// One Metabase chart in a panel: its head, and a frame that hands the chart its width and the
-// height its size sets, held while it loads.
+// A chart in a panel with its caption: the title, a note or control on the right, a sentence under
+// it, and the chart.
 export function ChartCard({
   title,
   caption,
   control,
-  size,
+  summary,
   description,
-  shows,
   children,
 }: ChartCardProps) {
-  const narrow = useNarrow();
-  const height = chartHeight(size, narrow);
   const descriptionId = useId();
   return (
     <section
@@ -82,10 +82,49 @@ export function ChartCard({
             {description}
           </p>
         )}
-        <ChartFrame height={height} shows={shows}>
-          {(width) => children({ width, height })}
-        </ChartFrame>
+        {summary !== undefined && (
+          <p className="-mt-1 mb-3 text-body text-ink-secondary tabular-nums">{summary}</p>
+        )}
+        {children}
       </Panel>
     </section>
+  );
+}
+
+// Builds the chart's card from its query. Declare it outside the component, or in `useCallback`
+// when it reads state: a new function re-runs the question.
+export type ChartSpec = (query: MetabaseQueryObject) => MetabaseCard;
+
+interface ChartProps {
+  // What `useMetabaseQueryObject` returned.
+  result: UseMetabaseQueryObjectResult;
+  spec: ChartSpec;
+  size: ChartSize | TableSize;
+  // What the chart shows when a click can change it, such as the picked measure: it remounts.
+  shows?: string;
+}
+
+// One Metabase chart at its size's height, held while the query loads and when it fails, so the
+// page never jumps: a skeleton, then the chart at the width its column gives it, or "This chart
+// didn't load" with "Try again" inside a `Retryable`.
+export function Chart({ result, spec, size, shows }: ChartProps) {
+  const narrow = useNarrow();
+  const height = chartHeight(size, narrow);
+  const { query, error } = result;
+  const card = useMemo(() => (query === null ? null : spec(query)), [query, spec]);
+  if (error !== null && error !== undefined) {
+    return (
+      <div className="grid" style={{ height }}>
+        <LoadError what="This chart" />
+      </div>
+    );
+  }
+  if (card === null) {
+    return <Skeleton className="w-full rounded-lg" style={{ height }} />;
+  }
+  return (
+    <ChartFrame height={height} shows={shows}>
+      {(width) => <StaticQuestion card={card} width={width} height={height} />}
+    </ChartFrame>
   );
 }

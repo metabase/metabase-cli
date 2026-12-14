@@ -44,7 +44,7 @@ Lanes      | Pending      | Approved     | Shipped      | Delivered    |   Recor
            | card · age   | card · age   | card         | card         |            [ checklist · Move on   ]
 ```
 
-As components: `AppShell(elevation="shadow", width="full") › PageHeader(a filter in actions, data-app-filters) › KpiRow(KpiTile per stage, its change a status toned where items are stuck), or a ChartCard of a funnel or stacked row question › the app's Board(Lane(BoardCard…)…) beside RecordPane(Receipt or Ledger) over DecisionPane(Checklist, its primary the move)`.
+As components: `AppShell(elevation="shadow", width="full") › PageHeader(a filter in actions, data-app-filters) › KpiRow(KpiTile per stage, its change a status toned where items are stuck), or a ChartCard › Chart of a funnel or stacked row question › the app's Board(Lane(BoardCard…)…) beside RecordPane(Receipt or Ledger) over DecisionPane(Checklist, its primary the move)`.
 
 If you use the template's parts: `KpiTile` per stage, `RecordPane` with a `Receipt` or `Ledger`, `DecisionPane` with a `Checklist`, `StatusChip`, `RowAction` (`main`) for a card's move, and a part of your own (`Lane` with its count and empty state, `BoardCard` on `Card`: default, picked, stuck) built from the primitives in `src/components/ui` and the theme's scales. The lane and the card are the board's own. The System marks the record component `(record)` whichever it is, `RecordPane` or your own. Each query sits in `QueryPanel` and each move runs through `useAction` (`data-app-actions`), whatever draws them.
 

@@ -1,10 +1,13 @@
-/* Tailwind and shadcn/ui, themed by the look. Tailwind's own reset (preflight) is left out: the
-   SDK's components share the page, so the reset below is scoped to the app's root and weighs
-   nothing, and every color is the look's, through the variables the root sets
-   (src/kit/tokens.ts). Never edit this file: compose the components in src/components/app. */
+/* Tailwind and shadcn/ui, themed by the look once, here and in src/components/ui: a page uses
+   the names and never restyles a primitive. Tailwind's own reset (preflight) is left out: the
+   SDK's components share the page, so the reset below is scoped to the app's root, stops at a
+   Metabase chart and weighs nothing, and every color is the look's, through the variables the root
+   sets (src/kit/tokens.ts). */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities);
+/* source("./"): classes come from src alone, never from a build, notes or a folder around the
+   app, which would add utilities no file uses. */
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -148,13 +151,13 @@
 
   /* The reset stops at a chart's frame: Metabase draws the chart with its own styles, from the
      instance at runtime. */
-  :where([data-app-root]) :where(*):not(:where([data-chart] *)),
-  :where([data-app-root]) :where(*):not(:where([data-chart] *))::before,
-  :where([data-app-root]) :where(*):not(:where([data-chart] *))::after {
+  :where([data-app-root]) :where(*):not(:where([data-metabase] *)),
+  :where([data-app-root]) :where(*):not(:where([data-metabase] *))::before,
+  :where([data-app-root]) :where(*):not(:where([data-metabase] *))::after {
     border: 0 solid var(--border);
   }
 
-  :where([data-app-root]) :where(button, input, select, textarea):not(:where([data-chart] *)) {
+  :where([data-app-root]) :where(button, input, select, textarea):not(:where([data-metabase] *)) {
     margin: 0;
     padding: 0;
     background: transparent;
@@ -162,27 +165,27 @@
     color: inherit;
   }
 
-  :where([data-app-root]) :where(button, [role="button"]):not(:where([data-chart] *)) {
+  :where([data-app-root]) :where(button, [role="button"]):not(:where([data-metabase] *)) {
     cursor: pointer;
   }
 
-  :where([data-app-root]) :where(table):not(:where([data-chart] *)) {
+  :where([data-app-root]) :where(table):not(:where([data-metabase] *)) {
     border-collapse: collapse;
     text-indent: 0;
   }
 
-  :where([data-app-root]) :where(th):not(:where([data-chart] *)) {
+  :where([data-app-root]) :where(th):not(:where([data-metabase] *)) {
     font-weight: inherit;
     text-align: inherit;
   }
 
-  :where([data-app-root]) :where(ol, ul, menu):not(:where([data-chart] *)) {
+  :where([data-app-root]) :where(ol, ul, menu):not(:where([data-metabase] *)) {
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  :where([data-app-root]) :where(a):not(:where([data-chart] *)) {
+  :where([data-app-root]) :where(a):not(:where([data-metabase] *)) {
     color: inherit;
     text-decoration: inherit;
   }

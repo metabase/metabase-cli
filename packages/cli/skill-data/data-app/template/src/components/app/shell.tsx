@@ -90,11 +90,22 @@ export function AppShell({
   );
 }
 
+interface LeadProps {
+  children: ReactNode;
+}
+
+// The page's opening block, read as one: its header, the headline numbers and the chart they
+// switch, closer together than the sections after it.
+export function Lead({ children }: LeadProps) {
+  return <div className="flex flex-col gap-3 sm:gap-4">{children}</div>;
+}
+
 interface PageHeaderProps {
   title: string;
-  // One sentence from the data (`summarySentence`): what the figures cover, or the headline.
-  // `null` while its queries load.
-  sentence: string | null;
+  // One sentence from the data (`summarySentence`): what the figures cover, or the headline, its
+  // live figures in `Num`. A `LoadError` placed `inline` when its query fails; `null` while it
+  // loads.
+  sentence: ReactNode | null;
   // One secondary action, or the one filter the request names, on the right.
   actions?: ReactNode;
 }
@@ -108,7 +119,7 @@ export function PageHeader({ title, sentence, actions }: PageHeaderProps) {
           {sentence === null ? (
             <Skeleton className="h-[18px] w-72 max-w-full" />
           ) : (
-            <p className="text-lead text-ink-secondary">{sentence}</p>
+            <div className="text-lead text-ink-secondary">{sentence}</div>
           )}
         </div>
       </div>
@@ -117,21 +128,60 @@ export function PageHeader({ title, sentence, actions }: PageHeaderProps) {
   );
 }
 
-export type SectionLayout = "stack" | "pair" | "wide-narrow";
+export type ColumnsLayout = "stack" | "pair" | "wide-narrow" | "thirds";
 
-const SECTION_GRID: Record<SectionLayout, string> = {
+const COLUMNS_GRID: Record<ColumnsLayout, string> = {
   stack: "grid-cols-1",
   pair: "md:grid-cols-2",
   "wide-narrow": "md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
+  thirds: "md:grid-cols-3",
 };
+
+interface ColumnsProps {
+  // `pair`: two side by side at one height. `wide-narrow`: a trend beside one breakdown. `thirds`:
+  // three across. `stack`: one per row. Every layout stacks under 900px.
+  layout: ColumnsLayout;
+  // Names the group for a screen reader, when its items act together.
+  label?: string;
+  children: ReactNode;
+}
+
+// Panels side by side, a region's gap apart.
+export function Columns({ layout, label, children }: ColumnsProps) {
+  return (
+    <div
+      role={label === undefined ? undefined : "group"}
+      aria-label={label}
+      className={cn("grid grid-cols-1 gap-region", COLUMNS_GRID[layout])}
+    >
+      {children}
+    </div>
+  );
+}
+
+interface SplitProps {
+  // The figure: a chart.
+  figure: ReactNode;
+  // What sits beside it: its `Legend`, a `FigureList`.
+  aside: ReactNode;
+}
+
+// A chart beside its legend inside one panel, the legend a little wider; stacked on a phone.
+export function Split({ figure, aside }: SplitProps) {
+  return (
+    <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+      <div className="min-w-0 sm:flex-10 sm:basis-0">{figure}</div>
+      <div className="min-w-0 sm:flex-11 sm:basis-0">{aside}</div>
+    </div>
+  );
+}
 
 interface SectionProps {
   // Named for the subject it holds ("Regions", "What sold"), never a chart type.
   title: string;
   note?: ReactNode;
-  // `pair`: two panels side by side at one height, stacked under 900px. `wide-narrow`: a trend
-  // beside one breakdown. `stack`: one panel per row.
-  layout?: SectionLayout;
+  // How its panels sit: `Columns`' layouts.
+  layout?: ColumnsLayout;
   children: ReactNode;
 }
 
@@ -143,7 +193,7 @@ export function Section({ title, note, layout = "pair", children }: SectionProps
         <h2 className="text-section">{title}</h2>
         {note && <p className="text-label text-ink-secondary">{note}</p>}
       </div>
-      <div className={cn("grid grid-cols-1 gap-region", SECTION_GRID[layout])}>{children}</div>
+      <Columns layout={layout}>{children}</Columns>
     </section>
   );
 }
@@ -190,7 +240,8 @@ interface PanelProps {
   children: ReactNode;
 }
 
-// The one card: white on the page, the app's elevation, a 14px radius. Never one inside another.
+// The one card: white on the page, the app's elevation (shadcn's `Card`, themed). Never one inside
+// another.
 export function Panel({
   title,
   caption,
@@ -200,13 +251,7 @@ export function Panel({
   children,
 }: PanelProps) {
   return (
-    <Card
-      className={cn(
-        "min-w-0 gap-0 rounded-xl py-0 shadow-card ring-0 in-data-[elevation=hairline]:shadow-none in-data-[elevation=hairline]:ring-1 in-data-[elevation=hairline]:ring-border",
-        PANEL_PADDING[padding],
-        className,
-      )}
-    >
+    <Card className={cn("min-w-0 gap-0 py-0", PANEL_PADDING[padding], className)}>
       {title !== undefined && <PanelHead title={title} caption={caption} control={control} />}
       {children}
     </Card>

@@ -34,7 +34,7 @@ AppShell(elevation: hairline, width: full)
 ├─ PageHeader        title · "9 requests wait; 2 are over the $200 review threshold"
 └─ DeskPanes
    ├─ list:     QueueList(count, SegmentedControl "Pending · Decided", QueueItem…, Pager)
-   ├─ record:   RecordPane (record)(StatusChip, Receipt | Ledger | two Receipts, ChartCard spark)
+   ├─ record:   RecordPane (record)(StatusChip, Receipt | Ledger | two Receipts, Chart spark)
    └─ decision: DecisionPane(Checklist, fields, primary + alternative, caption, status with Undo)
 ```
 

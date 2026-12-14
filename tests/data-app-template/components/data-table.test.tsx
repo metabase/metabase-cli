@@ -7,7 +7,7 @@ import {
   IdentityCell,
   RowAction,
 } from "../../../packages/cli/skill-data/data-app/template/src/components/app";
-import type { Columns } from "../../../packages/cli/skill-data/data-app/template/src/components/app";
+import type { TableColumns } from "../../../packages/cli/skill-data/data-app/template/src/components/app";
 
 interface Store {
   id: string;
@@ -23,7 +23,7 @@ const STORES: Store[] = Array.from({ length: 23 }, (_, index) => ({
   revenue: `$${index + 1},000`,
 }));
 
-const COLUMNS: Columns<Store> = [
+const COLUMNS: TableColumns<Store> = [
   { header: "Store", cell: (store) => <IdentityCell name={store.name} detail={store.city} /> },
   { header: "Revenue", cell: (store) => store.revenue, align: "end" },
 ];

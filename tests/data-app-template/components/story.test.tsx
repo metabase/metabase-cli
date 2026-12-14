@@ -41,7 +41,7 @@ describe("Article", () => {
       >
         <Chapter id="c1" label="Spring" headline="March sold the most cups">
           <p>
-            We sold <Num>12,400</Num> cups.
+            We sold <Num accent>12,400</Num> cups.
           </p>
           <Figure value="12,400" label="Cups sold" source="Orders" period="Mar 2026" />
         </Chapter>

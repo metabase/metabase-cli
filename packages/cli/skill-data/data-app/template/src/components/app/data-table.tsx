@@ -140,7 +140,7 @@ export interface Column<Row> {
 }
 
 // The first column is the row's identity; at most three more, which a phone drops past the second.
-export type Columns<Row> =
+export type TableColumns<Row> =
   | readonly [Column<Row>]
   | readonly [Column<Row>, Column<Row>]
   | readonly [Column<Row>, Column<Row>, Column<Row>]
@@ -152,7 +152,7 @@ interface DataTableProps<Row> {
   control?: ReactNode;
   rows: readonly Row[];
   rowKey: (row: Row) => string;
-  columns: Columns<Row>;
+  columns: TableColumns<Row>;
   // The row's buttons, last: `RowAction`s, or one "Open".
   actions?: (row: Row) => ReactNode;
   // 10 to 25; the pager shows once the rows run past it.

@@ -27,9 +27,9 @@ Built for the back of a room: a headline large enough to read from there, one ch
 
 A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
 
-As components: `the deck's own Deck(deck bar, Slide(headline, Figure(chart: StaticQuestion), one line with Num)…, speaker notes)`, with components.md's _Stories of cards and slides_ for the deck bar and its keys, the story grounds and the word count.
+As components: `the deck's own Deck(deck bar, Slide(headline, Figure(chart: StaticQuestion), one line with Num accent)…, speaker notes)`, with components.md's _Stories of cards and slides_ for the deck bar and its keys, the story grounds and the word count.
 
-If you use the template's parts: `Figure` with a `StaticQuestion` as its `chart`, `Num` for a number in a sentence, and a part of your own (`Deck`, `Slide`) built from the primitives in `src/components/ui` and the theme's scales. The slide is the deck's own.
+If you use the template's parts: `Figure` with a `StaticQuestion` as its `chart`, `Num accent` for a number in a sentence, and a part of your own (`Deck`, `Slide`) built from the primitives in `src/components/ui` and the theme's scales. The slide is the deck's own.
 
 - **Stage.** The page is the paper with a touch of the ink. Under the deck bar, one slide centred, as large as the screen holds at 16:9, and only the current slide mounted.
 - **Slide.** 16:9, on the paper or its ground, rounded, lifted on a soft shadow in the ink, its parts in one column. The headline in the story face at `text-headline`, bold, on one or two lines; the `Figure` fills the middle; one line under it at `text-lead` in `--ink-muted`. A footer with the deck's name and the slide's number at either end, tabular, a hairline above. On a phone the slide drops its ratio and grows with its content.

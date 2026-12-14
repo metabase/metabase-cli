@@ -273,7 +273,7 @@ describe("checkRender", () => {
       ],
     });
     expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
-      "FAIL table-clipped desktop \"Lowest-rated franchises\" runs 17px past its card, so its last row shows cut. Fix: give a Metabase table's card the height of every row its question's `limit` lets through (`ChartCard` sized `{ tableRows: n }` does), or `limit` the question to the rows the card holds; leave its header cells to Metabase.",
+      "FAIL table-clipped desktop \"Lowest-rated franchises\" runs 17px past its card, so its last row shows cut. Fix: give a Metabase table's card the height of every row its question's `limit` lets through (a `Chart` sized `{ tableRows: n }` does), or `limit` the question to the rows the card holds; leave its header cells to Metabase.",
     ]);
   });
 

@@ -184,7 +184,7 @@ interface ChapterProps {
   label: string;
   // A claim with its number: "Annual plans outsold monthly in every region after March".
   headline: ReactNode;
-  // Two to four short paragraphs, numbers in `Num`, then one `Figure`.
+  // Two to four short paragraphs, numbers in `Num accent`, then one `Figure`.
   children: ReactNode;
 }
 
@@ -203,19 +203,6 @@ export function Chapter({ id, label, headline, children }: ChapterProps) {
       </h2>
       <div className="flex flex-col gap-6 text-read">{children}</div>
     </section>
-  );
-}
-
-interface NumProps {
-  children: ReactNode;
-}
-
-// A live number inside a sentence, set off from the prose.
-export function Num({ children }: NumProps) {
-  return (
-    <data className="font-bold whitespace-nowrap text-brand-ink tabular-nums underline decoration-dotted underline-offset-4">
-      {children}
-    </data>
   );
 }
 

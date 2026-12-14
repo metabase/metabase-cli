@@ -34,15 +34,39 @@ describe("PeriodPicker", () => {
     render(<Picker />);
     expect(screen.getByRole("button", { name: "Previous month, Mar 2026" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Month: Apr 2026");
+    expect(screen.getByRole("button", { name: "Month: Apr 2026" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   it("steps back one period at a time, to the first and no further", async () => {
     render(<Picker />);
     await userEvent.click(screen.getByRole("button", { name: "Previous month, Mar 2026" }));
     await userEvent.click(screen.getByRole("button", { name: "Previous month, Feb 2026" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Month: Feb 2026");
+    expect(screen.getByRole("button", { name: "Month: Feb 2026" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
+  });
+});
+
+describe("PeriodPicker's panel", () => {
+  it("lists every period by year and picks one", async () => {
+    render(<Picker />);
+    await userEvent.click(screen.getByRole("button", { name: "Month: Apr 2026" }));
+    const panel = screen.getByRole("dialog", { name: "Choose a month" });
+    expect(panel).toHaveTextContent("2026Feb 2026Mar 2026Apr 2026");
+    expect(screen.getByRole("button", { name: "Apr 2026" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Feb 2026" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Month: Feb 2026" })).toHaveFocus();
+  });
+
+  it("closes on Escape and hands focus back to the period", async () => {
+    render(<Picker />);
+    await userEvent.click(screen.getByRole("button", { name: "Month: Apr 2026" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Month: Apr 2026" })).toHaveFocus();
   });
 });
 

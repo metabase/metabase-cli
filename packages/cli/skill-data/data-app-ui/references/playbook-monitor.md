@@ -38,23 +38,27 @@ A default for when you have no stronger idea; a different structure that does th
 One page read top to bottom, in the template's parts (`components.md`):
 
 ```
-AppShell(elevation: shadow, period: PeriodPicker)
-├─ PageHeader                      title · the sentence naming the period and the charts' window
-├─ KpiRow(3–4 KpiTile, switches)   label, value, change; the picked tile sets the trend's measure
-├─ ChartCard(trend, shows: measure)
-├─ Section(pair) "Subject one"     ChartCard(pair) + ChartCard(pair) of another kind
-├─ Section(pair) "Subject two"     ChartCard + ChartCard
-└─ Section(stack) "Exceptions"     DataTable(worst first) or ChartCard({ tableRows: 10 })   last, after every chart
+Retryable
+└─ AppShell(elevation: shadow, period: PeriodPicker)
+   ├─ Lead
+   │  ├─ PageHeader                      title · sentence with Num, LoadError inline when it fails
+   │  ├─ KpiRow(3–4 KpiTile, switches)   label, value, change; the picked tile sets the trend's measure
+   │  └─ ChartCard(caption: picked value) › Chart(trend, shows: measure)
+   ├─ Section(pair) "Subject one"     ChartCard › Chart(tall) + ChartCard(control: SegmentedControl) › Chart
+   ├─ Section(pair) "Subject two"     ChartCard › Split(Chart, Legend + FigureList) + ChartCard › Chart(compact)
+   └─ Section(stack) "Exceptions"     DataTable(worst first) or ChartCard › Chart({ tableRows: 10 })   last
 ```
 
 **What each part holds.**
 
-- **`AppShell`.** The app's name and a mark drawn from the data's subject. Its `period` holds the `PeriodPicker`: `check:render` asks a monitor whose figures are for one period for a period control in the top bar, and "Through Apr 2026" as text is none (`missing-picker`). One page needs no tabs.
-- **`PageHeader`.** The title says what the page watches ("How the business is doing"), and the sentence (`summarySentence`, `formatSpan`) names the period the figures cover and the window the charts span. It never repeats a KPI. A dimension filter the request asks for (`data-app-filters`) goes in its `actions`.
+- **`Retryable`** (`src/kit/ui.tsx`) wraps the page, so a failed chart or query offers "Try again".
+- **`AppShell`.** The app's name and a mark drawn from the data's subject. Its `period` holds the `PeriodPicker`, whose period opens a panel of every month by year: `check:render` asks a monitor whose figures are for one period for a period control in the top bar, and "Through Apr 2026" as text is none (`missing-picker`). One page needs no tabs.
+- **`Lead`** holds the header, the KPI row and the trend as one block, closer together than the sections.
+- **`PageHeader`.** The title says what the page watches ("How the business is doing"), and the sentence (`summarySentence`, `formatSpan`) names the period the figures cover and the window the charts span, its figures in `Num`. It never repeats a KPI. A dimension filter the request asks for (`data-app-filters`) goes in its `actions`.
 - **`KpiRow`.** The 3 or 4 headline numbers for the period, each a `KpiTile` with its change from the previous period. When they share the trend's time axis, as a monitor's usually do, each tile takes `pressed` and `onPress` and picks the measure the trend draws, and the row's `label` names what the pick drives; tiles of unlike things, such as open tickets and an average rating, stay status tiles. A number that is 0 or empty is no tile: it is a clause in the header's sentence.
-- **Trend.** A `ChartCard` of size `trend` with `shows={measure}`, a `line` with `fitted: true` by day, week or month, ending at the last complete period. Its title names the pick ("Net revenue by month") and its caption the picked value ("Apr 2026: $167,393"). A target or the previous period as a second series.
-- **Sections.** One `Section` per subject the data holds, named after it ("Regions", "Products", "Reviews"), each two `ChartCard`s of different kinds (`visual-design.md`, _Which chart_): a sorted `row` of the top or bottom with its values (`tall`), a `scatter` of two measures per entity (`tall`), a `pie` of a few parts, a short bar chart (`compact`). A ranking's "Lowest · Highest" is a `SegmentedControl` in its card's `control`, flipping the question's `orderBy`. A breakdown whose bars come out nearly equal is a non-finding: say so in the card's caption and chart something else.
-- **Exceptions.** The rows behind the bad news, worst first: a Metabase table in a `ChartCard` sized `{ tableRows: 10 }` with `show_mini_bar` on the measure, or, when a row opens its detail or takes an action, a `DataTable` whose `actions` are a framed `RowAction` ("Flag", "Approve") and a ghost "Open". Empty: "Every region is on target", as good news.
+- **Trend.** A `ChartCard` holding a `Chart` of size `trend` with `shows={measure}`, a `line` with `fitted: true` by day, week or month, ending at the last complete period. Its title names the pick ("Net revenue by month") and its caption the picked value ("Apr 2026: $167,393"). A target or the previous period as a second series.
+- **Sections.** One `Section` per subject the data holds, named after it ("Regions", "Products", "Reviews"), each two `ChartCard`s of different kinds (`visual-design.md`, _Which chart_), each holding a `Chart` sized for it: a sorted `row` of the top or bottom with its values (`tall`), a `scatter` of two measures per entity (`tall`), a `pie` of a few parts in a `Split` beside its `Legend` and a `FigureList` of the figures that add up, a short bar chart (`compact`). A card's `summary` says in one sentence what its chart shows. A ranking's "Lowest · Highest" is a `SegmentedControl` in its card's `control`, flipping the question's `orderBy`. A breakdown whose bars come out nearly equal is a non-finding: say so in the card's caption and chart something else.
+- **Exceptions.** The rows behind the bad news, worst first: a Metabase table, a `Chart` sized `{ tableRows: 10 }` in a `ChartCard`, with `show_mini_bar` on the measure, or, when a row opens its detail or takes an action, a `DataTable` whose `actions` are a framed `RowAction` ("Flag", "Approve") and a ghost "Open". Empty: "Every region is on target", as good news.
 
 **Variations that keep the signature**, for `BRIEF.md`'s compositions: put the trend and one breakdown in a `Section` of layout `wide-narrow` when the trend is short; make the trend a `combo` of the measure and its target when the request names a target; swap a breakdown for small multiples (a few `compact` charts on one scale) when regions' shapes over time differ.
 
