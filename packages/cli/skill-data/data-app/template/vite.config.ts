@@ -2,7 +2,7 @@ import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { dataAppConfig } from "@metabase/embedding-sdk-react/data-app-dev/config";
-import { mergeConfig } from "vite";
+import { loadEnv, mergeConfig } from "vite";
 import type { Plugin } from "vite";
 
 // The preview moves past 5174 when another app's preview holds it, so it records the URL it bound
@@ -34,4 +34,29 @@ function devUrlFile(): Plugin {
   };
 }
 
-export default mergeConfig(dataAppConfig(), { plugins: [devUrlFile()] });
+// src/kit/palette.ts declares Lato from Metabase's own files under `app/fonts/`, relative to the
+// page. In Metabase that is the instance; here it is the preview, which relays it to the instance
+// `.env.local` names.
+const INSTANCE_FONTS_PATH = "/app/fonts";
+const INSTANCE_URL_KEY = "DATA_APP_MB_URL";
+
+function instanceFonts(): Plugin {
+  return {
+    name: "instance-fonts",
+    // Runs after dataAppConfig's own plugin, which sets `envDir` to the directory of `.env.local`.
+    config({ envDir }, { mode }) {
+      if (envDir === undefined) {
+        throw new Error("dataAppConfig() set no envDir, so the preview can't find the instance.");
+      }
+      const instance = loadEnv(mode, envDir, INSTANCE_URL_KEY)[INSTANCE_URL_KEY];
+      if (instance === undefined) {
+        return null;
+      }
+      return {
+        server: { proxy: { [INSTANCE_FONTS_PATH]: { target: instance, changeOrigin: true } } },
+      };
+    },
+  };
+}
+
+export default mergeConfig(dataAppConfig(), { plugins: [devUrlFile(), instanceFonts()] });

@@ -52,7 +52,7 @@ The app's colors and font are the Metabase instance's, so it reads as part of th
 - **The brand is the accent** (`var(--app-accent)`): the selection, a picked item, the app's mark, the one filled button (`var(--app-primary)`) and the first chart series. It fills a shape as it is, however pale, under whichever ink reads on it (`var(--app-on-primary)`, `var(--app-on-accent)`); text, links and focus rings take it deepened until it reads (`var(--app-accent-ink)`). Without a brand it is Metabase's blue, `#509EE3`, and its text and filled button take the deeper `#3B75A7`. Most of the screen is neutral.
 - **The chart series** (`tokens.charts`): the brand, then the instance's chart colors in their order, then Metabase's (`#509EE3`, `#88BF4D`, `#A989C5`, `#EF8C8C`, `#F9D45C`, `#F2A86F`, `#98D9D9`, `#7172AD`) for the slots left. Metabase gets them through the theme, and `valueColors` hands them to a breakout's values in that order.
 - **Light grounds and slate text**, Metabase's: white panels on a near-white page, `#F9F9FA`, with `#DCDFE0` hairlines; text `#2F3C45`, and `#656F76` for secondary labels. No dark theme, gradient, texture or tinted page.
-- **The font**: the instance's, else Lato, which the template bundles so it draws on every page, a Metabase component or not. Headings are bold rather than large.
+- **The font**: the instance's, else Lato, which the app loads from the instance so it draws on every page, a Metabase component or not. Headings are bold rather than large.
 - `src/kit/tokens.ts` derives the rest: the fill inside a panel, the selected row's tint (`var(--app-accent-subtle)`) and a row's hover (`var(--app-accent-hover)`), the strong border, the primary's hover, each state's fill, ink and chip, the identity hues, the story grounds, and `src/kit/theme.ts` the SDK's theme.
 - **Green, amber and red are states, and mark small things only**: a chip, a dot, a change, a bar in a cell. They never fill a chart or a button: a waterfall's steps take the look's first two series. `npm run check:design` fails a state's fill set as a color. A state's fill (`tokens.positive`) draws its mark, its ink (`tokens.positiveInk`) its words, and `tokens.positiveSubtle` the chip under them; `warning` and `negative` take the same three. A light look's warning fill is an amber too light for text, so a state's words always take its ink.
 - **Color is never the only code**: a tone has its number or its words beside it, a series its name in the legend or at the line's end, a status dot its label.
@@ -61,7 +61,7 @@ The app's colors and font are the Metabase instance's, so it reads as part of th
 
 <!-- requires: whitelabelLook -->
 
-The instance's own font files load from where the instance keeps them, and the app's root element declares them for the whole page, the SDK's components included. A font Metabase ships has no files the app can load: it draws where the SDK has loaded it, and Lato where it hasn't.
+Lato and the instance's own font files load from the instance, and the app's root element declares them for the whole page, the SDK's components included. Any other font Metabase ships draws where the SDK has loaded it, and Lato where it hasn't.
 
 <!-- /requires -->
 

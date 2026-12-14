@@ -2,25 +2,6 @@
    (src/kit/tokens.ts, derived from the look in src/look.ts). Every rule under the root sits in
    :where(), so it weighs nothing against the SDK's own styles or the app's components. */
 
-/* Metabase's Lato, bundled with the app so it draws on every page: the SDK declares its own only
-   once a Metabase component is on the page. Latin, regular and bold, under the SIL Open Font
-   License (fonts/OFL.txt). */
-@font-face {
-  font-family: Lato;
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("./fonts/lato-400.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: Lato;
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("./fonts/lato-700.woff2") format("woff2");
-}
-
 .root {
   min-height: 100vh;
   background: var(--app-bg);

@@ -299,13 +299,15 @@ describe("tokens.ts, for any look an instance gives", () => {
 });
 
 describe("fontFaceRules", () => {
-  it("declares each of the instance's font files under Metabase's Custom family, and nothing without files", () => {
+  it("declares each file under the family it's given, and nothing without files", () => {
     const files = [
       { src: "https://fonts.example.com/brand-400.woff2", fontWeight: 400, fontFormat: "woff2" },
     ];
-    expect([fontFaceRules(files), fontFaceRules([])]).toEqual([
-      '@font-face { font-family: "Custom"; src: url("https://fonts.example.com/brand-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }',
-      null,
+    expect([fontFaceRules("Custom", files), fontFaceRules("Custom", [])]).toEqual([
+      [
+        '@font-face { font-family: "Custom"; src: url("https://fonts.example.com/brand-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }',
+      ],
+      [],
     ]);
   });
 });

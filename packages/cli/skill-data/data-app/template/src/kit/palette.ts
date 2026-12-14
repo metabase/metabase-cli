@@ -1,7 +1,7 @@
 // What every look shares: the seeds src/look.ts holds, Metabase's own look, and the state, identity
 // and category hues no look changes. src/kit/tokens.ts derives the tints, hovers and inks from them.
 
-// One of the instance's own font files, as its `application-font-files` setting lists them.
+// A font file, as the instance's `application-font-files` setting lists its own.
 export interface FontFile {
   src: string;
   fontWeight: number;
@@ -33,8 +33,16 @@ export interface LookSeeds {
   fontFiles: readonly FontFile[];
 }
 
-// Metabase's font, which the template bundles (src/kit/fonts) so it draws on every page.
+// Metabase's font, declared from the files Metabase serves it from, so it draws on every page: the
+// SDK declares it only once one of its components is on the page.
 export const METABASE_FONT = "Lato";
+// Relative to the page: in Metabase the app's page is based at the instance's root, and the preview
+// relays the path to the instance (vite.config.ts). A Metabase that serves no files there declares
+// Lato in the app's page itself, and that rule draws instead.
+export const METABASE_FONT_FILES: readonly FontFile[] = [
+  { src: "app/fonts/Lato/lato-v16-latin-regular.woff2", fontWeight: 400, fontFormat: "woff2" },
+  { src: "app/fonts/Lato/lato-v16-latin-700.woff2", fontWeight: 700, fontFormat: "woff2" },
+];
 const SYSTEM_FONTS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 export const FONT_STACK = `${METABASE_FONT}, ${SYSTEM_FONTS}`;
 // The family Metabase declares the instance's own font files under.

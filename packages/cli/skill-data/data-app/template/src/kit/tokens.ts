@@ -10,6 +10,8 @@ import {
   CATEGORY_SEEDS,
   CUSTOM_FONT_FAMILY,
   IDENTITY_SEEDS,
+  METABASE_FONT,
+  METABASE_FONT_FILES,
   NEAR_BLACK,
   TONE_SEEDS,
   WHITE,
@@ -333,21 +335,19 @@ function rootStyle(tokens: Tokens): TokenStyle {
   return style;
 }
 
-// The `@font-face` rules for the instance's own font files, under the family Metabase gives them,
-// so the SDK's components, which name that family, draw in them too; null without files.
-export function fontFaceRules(files: readonly FontFile[]): string | null {
-  if (files.length === 0) {
-    return null;
-  }
-  const family = JSON.stringify(CUSTOM_FONT_FAMILY);
-  return files
-    .map(
-      ({ src, fontWeight, fontFormat }) =>
-        `@font-face { font-family: ${family}; src: url(${JSON.stringify(src)}) format(${JSON.stringify(fontFormat)}); font-weight: ${fontWeight}; font-style: normal; font-display: swap; }`,
-    )
-    .join("\n");
+// The `@font-face` rules for one family's files. The instance's own files go under the family
+// Metabase gives them, so the SDK's components, which name that family, draw in them too.
+export function fontFaceRules(family: string, files: readonly FontFile[]): string[] {
+  const name = JSON.stringify(family);
+  return files.map(
+    ({ src, fontWeight, fontFormat }) =>
+      `@font-face { font-family: ${name}; src: url(${JSON.stringify(src)}) format(${JSON.stringify(fontFormat)}); font-weight: ${fontWeight}; font-style: normal; font-display: swap; }`,
+  );
 }
 
 export const tokens = deriveTokens(look);
 export const rootTokenStyle = rootStyle(tokens);
-export const fontFaces = fontFaceRules(look.fontFiles);
+export const fontFaces = [
+  ...fontFaceRules(METABASE_FONT, METABASE_FONT_FILES),
+  ...fontFaceRules(CUSTOM_FONT_FAMILY, look.fontFiles),
+].join("\n");

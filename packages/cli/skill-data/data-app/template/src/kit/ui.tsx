@@ -16,12 +16,12 @@ interface AppRootProps {
 }
 
 // The app's root element: the look's tokens as `var(--app-*)` and `var(--font-*)`, the page
-// ground, and a reset scoped to the app, since the SDK's components share the page. It declares the
-// instance's own font files for the whole page, the SDK's components included.
+// ground, and a reset scoped to the app, since the SDK's components share the page. It declares
+// Lato and the instance's own font files for the whole page, the SDK's components included.
 export function AppRoot({ children }: AppRootProps) {
   return (
     <div className={styles.root} style={rootTokenStyle}>
-      {fontFaces === null ? null : <style>{fontFaces}</style>}
+      <style>{fontFaces}</style>
       {children}
     </div>
   );
