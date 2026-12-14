@@ -69,26 +69,24 @@ const [start, end] = range;
 - Label it with `formatDateRange(range)` (or `formatDate` for one end), which formats in the instance's locale; both take a dayjs `format`, and `formatDateRange` a `separator`. It returns `""` until the SDK loads. Never `new Date("YYYY-MM-DD")`: a date-only string parses as UTC and shows the previous day west of Greenwich.
 - The popover closes once both ends are picked (`closeOnSelect`); `opened` and `onOpenedChange` control it yourself. Also `defaultValue`, `minDate` and `maxDate` (`YYYY-MM-DD`), `numberOfColumns` (default 2) and `position` (default `bottom-start`). `DateRangeCalendar` takes the same value props plus `className` and `style`.
 
-A preset's range, from local dates — never `toISOString()`, which shifts the day. `lastMonths` is a rolling window, for a rows question; on a month question, `lastCompleteMonths` gives bucket starts:
+A preset counts back from the data's last date, never from today: data often ends months before today, and a window counted from today selects empty months. Read that date from a question, the `max` of the filtered date column, and keep the presets disabled until it loads. `completeWindow` from `src/periods.ts` turns it into whole, complete buckets, dropping a partial last one. A question by month filters `[firstBucket, lastBucket]`, the buckets' starts; a rows question filters `[firstBucket, lastDay]`, through the last bucket's last day. Both cover the same days:
+
+```ts
+import { completeWindow } from "./periods";
+
+// lastDate: the max of SUBMITTED_AT, read from a question; null while it loads.
+const months = completeWindow({ lastDate, unit: "month", count: 3 });
+const byMonth: [string, string] | null = months && [months.firstBucket, months.lastBucket];
+const rows: [string, string] | null = months && [months.firstBucket, months.lastDay];
+// "Last 30 days" on a rows question: completeWindow({ lastDate, unit: "day", count: 30 }).
+```
+
+**A single date or a date-time** is the one case for a library: `npm install react-datepicker`, import `react-datepicker/dist/react-datepicker.css`, and type the callback (`(date: Date | null) => …`). Pass `null`, never `new Date("")`, for an empty value. Convert a picked date from local parts, never `toISOString()`, which shifts the day:
 
 ```ts
 const ymd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const lastMonths = (n: number): [string, string] => {
-  const end = new Date();
-  const start = new Date(end.getFullYear(), end.getMonth() - n, end.getDate());
-  return [ymd(start), ymd(end)];
-};
-const lastCompleteMonths = (n: number): [string, string] => {
-  const now = new Date();
-  return [
-    ymd(new Date(now.getFullYear(), now.getMonth() - n, 1)),
-    ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
-  ];
-};
 ```
-
-**A single date or a date-time** is the one case for a library: `npm install react-datepicker`, import `react-datepicker/dist/react-datepicker.css`, type the callback (`(date: Date | null) => …`), and convert with `ymd` above. Pass `null`, never `new Date("")`, for an empty value.
 
 ## Check
 
