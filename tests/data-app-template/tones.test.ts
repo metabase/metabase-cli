@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { tokens } from "./tokens";
-import { changeTone, identityColor, toneFor } from "./tones";
+import { tokens } from "../../packages/cli/skill-data/data-app/template/src/tokens";
+import {
+  changeTone,
+  identityColor,
+  toneFor,
+} from "../../packages/cli/skill-data/data-app/template/src/tones";
 
 const HEALTH = { ok: 75, bad: 60, higherIsBetter: true };
 const DAYS_OVERDUE = { ok: 0, bad: 30, higherIsBetter: false };

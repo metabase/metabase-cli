@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { matching, oneOf, readRoute, writeRoute } from "./route";
+import {
+  matching,
+  oneOf,
+  readRoute,
+  writeRoute,
+} from "../../packages/cli/skill-data/data-app/template/src/route";
 
 const ROUTE = {
   month: matching(/^\d{4}-(0[1-9]|1[0-2])$/, "latest"),

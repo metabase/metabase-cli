@@ -50,16 +50,14 @@ describe("data app project files", () => {
     );
   });
 
-  it("leaves the template's own tests out of a new app", async () => {
+  it("starts a new app with no test files", async () => {
     const dir = join(tempDir, "sales-overview");
 
     await scaffoldDataAppProject({ dir, templateDir: TEMPLATE_DIR });
 
-    const testsIn = (root: string) =>
-      readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
-        (entry) => entry.includes(".test.") && !entry.includes("node_modules"),
-      );
-    expect([testsIn(TEMPLATE_DIR).length > 0, testsIn(dir)]).toEqual([true, []]);
+    const files = readdirSync(dir, { recursive: true, encoding: "utf8" });
+    const tests = files.filter((entry) => entry.includes(".test."));
+    expect([files.includes(join("src", "App.tsx")), tests]).toEqual([true, []]);
   });
 
   it("adds .env.local to a missing .gitignore, then to one without it, once", async () => {

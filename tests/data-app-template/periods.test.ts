@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { bucketEnd, bucketsIn, completeWindow } from "./periods";
+import {
+  bucketEnd,
+  bucketsIn,
+  completeWindow,
+} from "../../packages/cli/skill-data/data-app/template/src/periods";
 
 describe("completeWindow", () => {
   it("drops the month the data stops partway through", () => {

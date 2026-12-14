@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ChartFrame, PageNotice, QueryPanel } from "./ui";
+import {
+  ChartFrame,
+  PageNotice,
+  QueryPanel,
+} from "../../packages/cli/skill-data/data-app/template/src/ui";
 
 const ROWS = [{ store: "Downtown" }];
 

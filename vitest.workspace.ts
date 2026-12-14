@@ -24,8 +24,9 @@ export default defineWorkspace([
   {
     test: {
       name: "data-app-template",
-      include: ["tests/data-app-template/**/*.test.ts"],
+      include: ["tests/data-app-template/**/*.test.{ts,tsx}"],
       environment: "jsdom",
+      setupFiles: ["tests/data-app-template/setup.ts"],
     },
   },
   {

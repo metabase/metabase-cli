@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { boxplotSettings, chartSettings, scatterSettings, tableColumns } from "./charts";
-import { tokens } from "./tokens";
+import {
+  boxplotSettings,
+  chartSettings,
+  scatterSettings,
+  tableColumns,
+} from "../../packages/cli/skill-data/data-app/template/src/charts";
+import { tokens } from "../../packages/cli/skill-data/data-app/template/src/tokens";
 
 describe("chartSettings", () => {
   it("titles the axes in words and gives the measure the look's accent", () => {

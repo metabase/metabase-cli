@@ -5,9 +5,19 @@ import {
   creamGrounds,
   groundAndToneProblems,
   tokenProblems,
-} from "../scripts/look-rules";
-import { BANDS, GROUNDS, SHELLS, TYPES, modeOf } from "./palette";
-import type { Band, GroundTone, LookSeeds } from "./palette";
+} from "../../packages/cli/skill-data/data-app/template/scripts/look-rules";
+import {
+  BANDS,
+  GROUNDS,
+  SHELLS,
+  TYPES,
+  modeOf,
+} from "../../packages/cli/skill-data/data-app/template/src/palette";
+import type {
+  Band,
+  GroundTone,
+  LookSeeds,
+} from "../../packages/cli/skill-data/data-app/template/src/palette";
 import {
   APCA_TEXT_MIN,
   GROUND_CHROMA,
@@ -18,7 +28,7 @@ import {
   fromOklch,
   lightness,
   toOklch,
-} from "./tokens";
+} from "../../packages/cli/skill-data/data-app/template/src/tokens";
 
 // The near-white page of Metabase's own sample data app, which a light neutral look lays.
 const PAPER = "#F4F4F2";

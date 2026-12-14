@@ -12,7 +12,7 @@ import {
   formatSpan,
   formatWindow,
   summarySentence,
-} from "./format";
+} from "../../packages/cli/skill-data/data-app/template/src/format";
 
 describe("number formatters", () => {
   it("format a value", () => {
