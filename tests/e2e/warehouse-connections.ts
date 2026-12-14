@@ -4,8 +4,8 @@ import { z } from "zod";
 import { USER_AGENT } from "../../packages/cli/src/core/user-agent";
 import type { E2EBootstrap } from "./bootstrap-data";
 
-// The logins `seed/postgres-init.sql` gives the warehouse: the writer owns every table and may change
-// any, and the reader may only read.
+// The logins the warehouse seed creates: the writer owns every table and may change any, and the
+// reader may only read.
 export const WAREHOUSE_WRITER = { user: "metabase_test", password: "metabase_test" } as const;
 export const WAREHOUSE_READER = { user: "metabase_reader", password: "metabase_reader" } as const;
 

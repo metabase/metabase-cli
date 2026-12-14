@@ -91,6 +91,7 @@ const ApiKeyResponse = z.object({ unmasked_key: z.string() }).loose();
 const AdminUserResponse = z.object({ personal_collection_id: z.number().int().positive() }).loose();
 const EntityWithIdResponse = z.object({ id: z.number() }).loose();
 const BackfillStatusResponse = z.object({ complete: z.boolean() }).loose();
+const DatabaseLoginResponse = z.object({ details: z.object({ user: z.string() }).loose() }).loose();
 const FieldMeta = z.object({ id: z.number().int(), name: z.string() }).loose();
 const TableMeta = z
   .object({ id: z.number().int(), name: z.string(), fields: z.array(FieldMeta).optional() })
@@ -140,6 +141,11 @@ async function main(): Promise<void> {
     assertSnapshotMatchesSeed(reused);
     await reportSnapshotTransforms(apiKeyClient(existing.adminApiKey), server);
     await reportSnapshotWorkspaces(
+      apiKeyClient(existing.adminApiKey),
+      server,
+      existing.seeded.warehouseDbId,
+    );
+    await reportSnapshotWarehouseLogins(
       apiKeyClient(existing.adminApiKey),
       server,
       existing.seeded.warehouseDbId,
@@ -424,6 +430,10 @@ function dataTestsNeedWritableConnection(server: ServerInfo): boolean {
 // warehouse is created and synced with the writer, as on every other server, so a server that will
 // not take the writable connection still writes through the default one, and only the data test
 // suites fail. A database update starts no sync.
+function warnWarehouseLoginsShared(detail: string): void {
+  process.stderr.write(`bootstrap: data test suites will fail: ${detail}\n`);
+}
+
 async function separateWarehouseLogins(client: Transport, warehouseDbId: number): Promise<void> {
   try {
     await client.requestRaw(`/api/database/${warehouseDbId}`, {
@@ -437,12 +447,34 @@ async function separateWarehouseLogins(client: Transport, warehouseDbId: number)
     });
   } catch (error) {
     if (error instanceof HttpError) {
-      process.stderr.write(
-        `bootstrap: data test suites will fail — ${BASE_URL} refused the warehouse's writable connection (HTTP ${error.status})\n`,
+      warnWarehouseLoginsShared(
+        `${BASE_URL} refused the warehouse's read-only default login and writable connection (HTTP ${error.status}); a data-db container older than the ${WAREHOUSE_READER.user} role is rebuilt by \`bun run e2e:down\``,
       );
       return;
     }
     throw error;
+  }
+}
+
+// The logins live in the app DB, so a snapshot captured before the bootstrap separated them restores
+// a warehouse every data test is refused on. Nothing has run yet, so the live server still holds what
+// the snapshot does.
+async function reportSnapshotWarehouseLogins(
+  client: Transport,
+  server: ServerInfo,
+  warehouseDbId: number,
+): Promise<void> {
+  if (!dataTestsNeedWritableConnection(server)) {
+    return;
+  }
+  const database = await client.requestParsed(
+    DatabaseLoginResponse,
+    `/api/database/${warehouseDbId}`,
+  );
+  if (database.details.user !== WAREHOUSE_READER.user) {
+    warnWarehouseLoginsShared(
+      `snapshot ${SNAPSHOT_NAME} predates the warehouse's read-only default login; rebuild it with \`bun run e2e:down && bun run e2e:up && bun run e2e:bootstrap\``,
+    );
   }
 }
 
