@@ -26,29 +26,29 @@ The header sentence carries the count and the headline: "Two accounts need a ren
 ```
 Header    title · "Two accounts need a renewal proposal this week"
 Stats     [ renewing ARR ] [ at risk ] [ forecast ] [ proposals saved ]      optional
-Body      [ table 7fr: account · renews · health · signal · ARR ]   [ Record 5fr: name · status ·  ]
-          [ the picked row on the tint                         ]   [ meta · trend · two reasons    ]
-          [                                                    ]   [ Action: discount · term       ]
-          [                                                    ]   [ [Save renewal proposal]       ]
-          [                                                    ]   [ Runs "Save renewal proposal"  ]
-Phone     the table as a list; choosing a row opens its record and the form
+Body      [ List: account · renews ]  [ Record: name · status       ]  [ Form: discount · term      ]
+          [ the picked row filled   ]  [ meta · trend · two reasons  ]  [ [Save renewal proposal]   ]
+          [ next account · ARR      ]  [                             ]  [ Runs "Save renewal proposal" ]
+Phone     the list; choosing a row opens its record and the form, with a way back
 ```
 
-| Region | Anatomy                                                                                                                                                                                                                                           | States                                                                         |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Header | The title and one sentence from the data (`summarySentence`): the count and the headline.                                                                                                                                                         | Left out while loading.                                                        |
-| Stats  | Optional: 3 or 4 tiles about what the entries change, one with a small chart inside when the flow matters (`layout-blocks.md`).                                                                                                                   | A skeleton at its height.                                                      |
-| List   | List and detail (`layout-blocks.md`), or a compact table whose picked row sits on the tint: the name and its context in one cell, a toned score, the signal in words, the amount right-aligned. At most 4 data columns; no date or figure wraps.  | "Nothing to propose this week" as good news.                                   |
-| Record | The PRIMARY region with the form: the picked item's profile, its status chip, its meta line, the measure the entry changes as a small trend, and its reasons as lines each with a toned dot (`layout-blocks.md`, _The record as a document_).     | A skeleton while the picked row's detail loads.                                |
-| Form   | A `<form onSubmit>` under the record: sections of labelled fields when the entry has more than a few, choices from queries (`data-app-filters`), one filled button named for what it saves, and a caption naming the action (`data-app-actions`). | Choices loading; each field's error says how to fix it; pending, done, failed. |
+As components: `AppShell(width="full") › PageHeader › KpiRow(KpiTile…, optional) › DeskPanes(list: QueueList(QueueItem…), record: RecordPane(ChartCard size spark, the reasons), decision: the app's form(DecisionPane(fields)))`.
+
+| Region | Anatomy                                                                                                                                                                                                                                                                                                                                                      | States                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Header | `PageHeader`: the title and one sentence from the data (`summarySentence`), the count and the headline.                                                                                                                                                                                                                                                      | Left out while loading.                                                        |
+| Stats  | Optional: a `KpiRow` of 3 or 4 `KpiTile`s about what the entries change, and a `ChartCard` of size `spark` beside them when the flow matters.                                                                                                                                                                                                                | Each tile's `value` is `null` while it loads.                                  |
+| List   | `DeskPanes`' list: a `QueueList` of `QueueItem`s, the ones that need it most first: the name, the signal and its context in words as `detail` ("Health 42 · renews in 12 d"), the amount as `figure`. Many rows compared on their figures make a `DataTable` instead (`IdentityCell` first, at most 4 columns, an "Open" `RowAction`), the record beside it. | "Nothing to propose this week" as good news.                                   |
+| Record | The PRIMARY region with the form: a `RecordPane` with the picked item's profile, its `StatusChip`, its `meta` line, the measure the entry changes as a `ChartCard` of size `spark`, and its reasons as lines each with a toned dot.                                                                                                                          | `RecordPane`'s `loading` while the picked row's detail loads.                  |
+| Form   | `DeskPanes`' decision: a `<form onSubmit>` holding a `DecisionPane`, the fields as its children in labelled sections when the entry has more than a few, choices from queries (`data-app-filters`), `primary` named for what it saves, no `alternative`, `caption` naming the action (`data-app-actions`). The save runs once, from `onSubmit`.              | Choices loading; each field's error says how to fix it; pending, done, failed. |
 
 **Variations that keep the signature**, for `BRIEF.md`: an entry about nothing in particular (log waste at the end of a shift) drops the list and leads with the form, its record the entries already logged today; a projection chart over a one-line action bar when the user needs to see the effect of a quantity before saving; a compact form across the top with the log under it when people enter many in a row.
 
-**Components to name in the System:** the list row or table row (default, picked), the record, marked `(record)`, the field (default, focus, error, disabled), the submit bar with its one primary button and caption (idle, pending, done, failed), and the tiles if the page has them. `QueryPanel` around each query; `useAction` (`data-app-actions`) behind the submit.
+**Components to name in the System:** shipped, `DeskPanes`, `QueueList` and `QueueItem` (default, picked) or `DataTable` with `RowAction`, `RecordPane` with `StatusChip` and a `ChartCard` of size `spark`, `DecisionPane` (idle, pending, done, failed), and `KpiTile` if the page has tiles. The app's own, from the primitives in `src/components/ui` (`npx shadcn add input label`, never `select`) and the scales in `src/index.css`: the field (default, focus, error, disabled) and the reasons list. The record, marked `(record)`: `RecordPane`, or the app's own component built on it. `QueryPanel` around each query; `useAction` (`data-app-actions`) behind the submit.
 
 ## Aesthetic direction
 
-An internal tool, focused and roomy: the instance's look (`visual-design.md`, section 2), white cards on its near-white page with the tint for the stat tiles, the list's well and the picked row. Labels above fields, the one filled primary button full width at the foot of the form. Color only on scores and state, and the look's blue on the selection and the one primary.
+An internal tool, focused and roomy: the instance's look (`visual-design.md`, section 2), white panels on its near-white page with the tint for the picked row. Labels above fields, the one filled primary button at the foot of the form. Color only on scores and state, and the look's blue on the selection and the one primary.
 
 ## Signature
 
@@ -56,4 +56,4 @@ A list, the picked item's record, and the form that saves an entry about it. `np
 
 - Choices come from queries, never a hard-coded list; every field has a label and an error that says how to fix it.
 - After a save: the result in words in a status line (`role="status"`), the form ready for the next entry, and the saved entry where the list or the log shows it.
-- At 390px the list comes first, a row opens its record and form full width, and nothing overflows the page.
+- On a phone the list comes first, a row opens its record and form across the screen, and nothing overflows the page.

@@ -25,13 +25,13 @@ Compositions to adapt, for example:
 - **Number, then picture.** Pairs of cards: one with the big number, the next with the chart or the clock that explains it. Wins when 3 or 4 strong facts each have a shape (hours, months, hotels).
 - **The best of.** A card per winner (the top room type, the busiest hotel, the best month), its number on top and a short ranking of the runners-up under it. Wins when the story is about leaders.
 
-**Build it from** _Story parts_ in `layout-blocks.md` (the deck bar, a figure on each card, numbers in sentences, the story grounds), `QueryPanel` inside a figure, and this anatomy:
+**Build it from** components.md's _Stories of cards and slides_ (the deck bar and its keys, the story grounds, the word count), a `Figure` on each card with `QueryPanel` inside, `Num` for a number in a sentence, and the story's own `Story` and `Card`, from the primitives and the scales:
 
-- **Stage.** Under the deck bar, `height: max(520px, calc(100vh - 64px))`, `overflow: hidden`, `container-type: size`, `touch-action: pan-y`, `user-select: none`.
-- **Track.** Every card stays mounted, in a flex row 24px apart, centred on the stage. A card is `min(100cqh - 48px, (100cqw - 48px) * 16 / 9, 820px)` tall and 9/16 of that wide; the track moves by `translateX(calc(-1 * (index * (width + 24px) + width / 2)))` so the current one sits centred, its neighbours peeking at `scale(0.9)` and 70% opacity, `aria-hidden` and `inert`. The current card takes `box-shadow: 0 20px 44px -22px` in the ink at 55%.
-- **Card.** `padding: 24px 28px 32px`, a 28px radius, a column 20px apart, `container-type: inline-size`, filled with its ground. Along its top a tick per card, 4px tall, 6px apart, 2px radius, the ink at 28%, the ones read in full ink. The headline in the display face at `clamp(24px, 9cqi, 40px)`/800, `line-height: 1.05`, `-0.02em`, balanced; the figure fills the middle (`flex: 1`, centred), its label at `clamp(18px, 6cqi, 26px)`/700; a sentence under it at 17px/1.45 in `--ink-muted`.
-- **Pointer.** On the stage's pointer-up, unless it started on a button or a link: a swipe of 40px or more goes the way the card is pulled, and a tap goes back on the left third and on anywhere else.
-- **An hour clock**, what Metabase can't draw: 24 bars round a circle, midnight at the top, each from radius 34 out toward 92 by its share of the busiest hour, `stroke-width: 5` with round caps, over a track at 14%; bars at 55% and the busiest at 100%, in the ink; 0, 6, 12 and 18 at radius 108 in 11px `--ink-muted`; the busiest hour named in the middle at 26px/800. An hour with no row draws an empty bar.
+- **Stage.** Under the deck bar, the rest of the screen's height, never so short that a card loses its figure; nothing spills out of it. A sideways swipe moves the cards, an upward one still scrolls the page, and a drag never selects text.
+- **Track.** Every card stays mounted, side by side on one track with a small gap. A card is 9:16, as tall as the stage holds with a margin, and stops growing on a large screen. The track slides so the current card sits centred, its neighbours peeking at either side, smaller and faded, `aria-hidden` and `inert`. The current card is lifted on a soft shadow in the ink.
+- **Card.** Filled with its ground, generously rounded, its parts in one column. Along its top a thin tick per card, the ones read in full ink, the rest faint. The headline in the display face at `text-headline`, extra bold, tight and balanced; the `Figure` fills the middle, its label bold; a sentence under it at `text-lead` in `--ink-muted`.
+- **Pointer.** On the stage's pointer-up, unless it started on a button or a link: a swipe past a short drag goes the way the card is pulled, and a tap goes back on the left third and on anywhere else.
+- **An hour clock**, what Metabase can't draw: 24 bars round a circle, midnight at the top, each from an inner ring outward by its share of the busiest hour, with round caps over a faint track; the bars in the ink, lighter, and the busiest at full strength; 0, 6, 12 and 18 just outside the ring in `--ink-muted`; the busiest hour named in the middle, large and extra bold. An hour with no row draws an empty bar.
 
 ## Aesthetic direction
 
@@ -45,4 +45,4 @@ One claim per card, each with its number and one display element. `npm run check
 - One display element per card; nothing competes with it.
 - Every period is a complete window, written out.
 - An hour-of-day figure uses the hotels' local time, or says which time zone it shows.
-- Taps, swipes and the arrow keys all move through the cards, and each card fits a 390px screen.
+- Taps, swipes and the arrow keys all move through the cards, and each card fits a phone's screen.
