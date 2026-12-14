@@ -5,6 +5,7 @@ import {
   COLLECTION_PINNED_STATES,
   Collection,
   CollectionCompact,
+  CollectionDetail,
   type CollectionId,
   CollectionNamespace,
 } from "@metabase/client/domain/collection";
@@ -687,6 +688,39 @@ describe("collection e2e", () => {
     expect(result.exitCode, result.stderr).toBe(0);
     return parseJson(result.stdout, CollectionCompact);
   }
+
+  it("get --full names a nested collection's ancestors, the root first", async () => {
+    const created = await runCli({
+      args: [
+        "collection",
+        "create",
+        "--body",
+        JSON.stringify({ name: "e2e_nested", parent_id: SEEDED.defaultCollectionId }),
+        "--json",
+      ],
+      configHome: await makeIsolatedConfigHome(),
+      env: authEnv(),
+    });
+    expect(created.exitCode, created.stderr).toBe(0);
+    const { id } = parseJson(created.stdout, Collection);
+
+    const result = await runCli({
+      args: ["collection", "get", String(id), "--json", "--full"],
+      configHome: await makeIsolatedConfigHome(),
+      env: authEnv(),
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(parseJson(result.stdout, CollectionDetail).effective_ancestors).toEqual([
+      { id: "root", name: "Our analytics" },
+      {
+        id: SEEDED.defaultCollectionId,
+        name: DEFAULT_COLLECTION_NAME,
+        type: null,
+        personal_owner_id: null,
+      },
+    ]);
+  });
 
   it("update --name and --description patch the collection and get reads them back", async () => {
     const created = await createCollection("e2e_update_me");

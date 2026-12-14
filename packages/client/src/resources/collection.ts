@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   Collection,
   type CollectionCreateInput,
+  CollectionDetail,
   type CollectionId,
   CollectionItem,
   type CollectionItemFilterModel,
@@ -153,8 +154,10 @@ export function collectionResource(transport: Transport) {
   }
 
   /** Get one collection by id, entity id, or the `root`/`trash` alias. */
-  async function get(ref: CollectionId, options: RequestOptions = {}): Promise<Collection> {
-    return transport.requestParsed(Collection, `/api/collection/${refPath(ref)}`, { ...options });
+  async function get(ref: CollectionId, options: RequestOptions = {}): Promise<CollectionDetail> {
+    return transport.requestParsed(CollectionDetail, `/api/collection/${refPath(ref)}`, {
+      ...options,
+    });
   }
 
   /** Create a new collection. */
@@ -206,9 +209,9 @@ export function collectionResource(transport: Transport) {
     ref: CollectionId,
     params: CollectionUpdateInput,
     options: RequestOptions = {},
-  ): Promise<Collection> {
+  ): Promise<CollectionDetail> {
     const body = await keepingArchived(params, async () => get(ref, options), options);
-    return transport.requestParsed(Collection, `/api/collection/${refPath(ref)}`, {
+    return transport.requestParsed(CollectionDetail, `/api/collection/${refPath(ref)}`, {
       ...options,
       method: "PUT",
       body,
@@ -216,7 +219,10 @@ export function collectionResource(transport: Transport) {
   }
 
   /** Archive (soft-delete) a collection. Metabase models this as an update, not its own endpoint. */
-  async function archive(ref: CollectionId, options: RequestOptions = {}): Promise<Collection> {
+  async function archive(
+    ref: CollectionId,
+    options: RequestOptions = {},
+  ): Promise<CollectionDetail> {
     return update(ref, { archived: true }, options);
   }
 

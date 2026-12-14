@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { CollectionAncestor } from "./collection";
+
 import type { Features } from "../version/features";
 
 export const SyncTaskStatus = z.enum([
@@ -163,20 +165,12 @@ export const SyncTaskCompact = SyncTask.pick({
 }).strip();
 export type SyncTaskCompact = z.infer<typeof SyncTaskCompact>;
 
-const SyncCollectionAncestor = z.object({
-  id: z.number().int().positive(),
-  name: z.string(),
-  type: z.string().nullable(),
-  personal_owner_id: z.number().int().positive().nullable(),
-});
-type SyncCollectionAncestor = z.infer<typeof SyncCollectionAncestor>;
-
 /** A collection a changed item belongs to, with the ancestors the caller can read, root-most first. */
 export const SyncItemCollection = z.object({
   id: z.number().int().positive(),
   name: z.string(),
   type: z.string().nullable(),
-  effective_ancestors: z.array(SyncCollectionAncestor),
+  effective_ancestors: z.array(CollectionAncestor),
 });
 export type SyncItemCollection = z.infer<typeof SyncItemCollection>;
 
@@ -221,7 +215,7 @@ function fromDirtyItemWireV65(wire: z.infer<typeof SyncDirtyItemWireV65>): SyncD
 const RootCollectionV66 = z.object({ id: z.literal("root") });
 
 const SyncItemCollectionV66 = SyncItemCollection.extend({
-  effective_ancestors: z.array(z.union([RootCollectionV66, SyncCollectionAncestor])),
+  effective_ancestors: z.array(z.union([RootCollectionV66, CollectionAncestor])),
 });
 
 const CollectionOrRootV66 = z
@@ -323,8 +317,8 @@ function collectionFromV66(collection: CollectionOrRootV66): SyncItemCollection 
 }
 
 function isCollectionAncestor(
-  ancestor: z.infer<typeof RootCollectionV66> | SyncCollectionAncestor,
-): ancestor is SyncCollectionAncestor {
+  ancestor: z.infer<typeof RootCollectionV66> | CollectionAncestor,
+): ancestor is CollectionAncestor {
   return typeof ancestor.id === "number";
 }
 
