@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { ImplicitActionKind } from "./data-action";
+import { DatasetQuery } from "./query";
+
 const DATA_APP_SLUG_MAX_LENGTH = 100;
 
 // Metabase routes these under `/api/ee/apps/`, so an app with one would be unreachable.
@@ -67,33 +70,29 @@ export type DataAppUpdateInput = z.infer<typeof DataAppUpdateInput>;
 export const DataAppGeneratedFile = z.object({ path: z.string(), contents: z.string() }).strict();
 export type DataAppGeneratedFile = z.infer<typeof DataAppGeneratedFile>;
 
-export const DataAppGeneratedFiles = z.array(DataAppGeneratedFile);
-export type DataAppGeneratedFiles = z.infer<typeof DataAppGeneratedFiles>;
-
-// A `defineQuery` definition is Metabase's to read: the request carries it as the one stage of a query.
+// `name` is the TypeScript export the question or action is written as, so the server refuses one
+// that is not a JavaScript identifier, or that another definition of the request has.
 export const DataAppQueryDefinition = z
-  .object({
-    entityId: z.string(),
-    query: z.object({ stages: z.tuple([z.object({}).loose()]) }).strict(),
-  })
+  .object({ name: z.string(), entity_id: z.string(), query: DatasetQuery })
   .strict();
 export type DataAppQueryDefinition = z.infer<typeof DataAppQueryDefinition>;
 
+export const DataAppGenerateQueriesInput = z
+  .object({ queries: z.array(DataAppQueryDefinition) })
+  .strict();
+export type DataAppGenerateQueriesInput = z.infer<typeof DataAppGenerateQueriesInput>;
+
 export const DataAppActionDefinition = z
   .object({
-    entityId: z.string(),
-    kind: z.enum(["row/create", "row/update", "row/delete"]),
-    table: z.object({ id: z.number().int() }).loose(),
+    name: z.string(),
+    entity_id: z.string(),
+    kind: ImplicitActionKind,
+    table_id: z.number().int(),
   })
   .strict();
 export type DataAppActionDefinition = z.infer<typeof DataAppActionDefinition>;
 
-export const DataAppGenerateQueriesInput = z
-  .object({ collection: z.string(), queries: z.record(z.string(), DataAppQueryDefinition) })
-  .strict();
-export type DataAppGenerateQueriesInput = z.infer<typeof DataAppGenerateQueriesInput>;
-
 export const DataAppGenerateActionsInput = z
-  .object({ collection: z.string(), actions: z.record(z.string(), DataAppActionDefinition) })
+  .object({ actions: z.array(DataAppActionDefinition) })
   .strict();
 export type DataAppGenerateActionsInput = z.infer<typeof DataAppGenerateActionsInput>;

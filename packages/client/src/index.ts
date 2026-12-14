@@ -209,7 +209,6 @@ export {
   DataAppGenerateActionsInput,
   DataAppGenerateQueriesInput,
   DataAppGeneratedFile,
-  DataAppGeneratedFiles,
   DataAppQueryDefinition,
   DataAppSlug,
   DataAppSummary,
@@ -434,6 +433,7 @@ export {
 export {
   DatasetQuery,
   ExportFormat,
+  ExternalQuery,
   PivotExportFormat,
   SortDirection,
   VisualizationSettings,

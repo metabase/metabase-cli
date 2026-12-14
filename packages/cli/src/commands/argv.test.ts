@@ -178,3 +178,24 @@ describe("assertRequiredArguments", () => {
     },
   );
 });
+
+describe("the rest positional", () => {
+  const REST_ARGS: ArgsDef = {
+    json: { type: "boolean" },
+    slug: { type: "positional", required: true },
+    paths: { type: "positional", required: true },
+  };
+
+  it("takes every argument left after the positionals before it", () => {
+    expect(() =>
+      assertArgv(["sales", "collections/a.yaml", "collections/b.yaml", "--json"], REST_ARGS),
+    ).not.toThrow();
+  });
+
+  it("still needs one argument of its own", () => {
+    const error = thrownBy(() => assertRequiredArguments(["sales"], REST_ARGS));
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("missing argument: <paths> (this command takes <slug> <paths>)");
+  });
+});

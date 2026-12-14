@@ -1,42 +1,45 @@
-import { DataAppGeneratedFiles } from "@metabase/client/domain/data-app";
+import type { DataAppQueryDefinition } from "@metabase/client/domain/data-app";
 
-import { writeText } from "../../output/render";
-import {
-  loadDataAppQueries,
-  readDataAppCollectionEntityId,
-  writeDataAppCollectionFiles,
-} from "../../runtime/data-app-project";
-import { connectionFlags, profileFlag } from "../flags";
+import { entityExports, SerializedQuestion } from "../../core/data-app-definitions";
+import { dataAppCollectionDir } from "../../runtime/data-app-project";
+import { readEntities } from "../../runtime/entity-files";
+import { interruptSignal } from "../../runtime/interrupt";
+import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
+import { GeneratedFileResult, resolveForFile, writeGeneratedFile } from "./generated-file";
 import { parseSlug, slugArg } from "./slug";
+
+const QUESTION_MODEL = "Card";
 
 export default defineMetabaseCommand({
   meta: {
     name: "generate-queries",
-    description: "Write a data app's questions as its collection's files, from the repository root",
+    description: "Write a data app's src/metabase.queries.ts from its question files",
   },
   details:
-    "Run from the root of the synced git repository, after `npm install` in the app. Loads the `defineQuery` exports of the app's `src/metabase.queries.ts`, has Metabase build the question of each, named after its export and with its `entityId`, and replaces the question files of the app's collection under `collections/data_apps/` with them, leaving its action files alone. Nothing changes in Metabase until the repository is imported.",
-  skills: [{ skill: "data-app-data", purpose: "the questions the app defines" }],
-  requires: ["dataApp.generateQueries"],
-  args: { ...profileFlag, ...connectionFlags, ...slugArg },
-  outputSchema: DataAppGeneratedFiles,
+    "Run from the root of the synced git repository. Reads the question files in the app's folder under `collections/data_apps/` and writes the app's `src/metabase.queries.ts`: one `defineQuery` export per question, named after it in camel case (`Big orders` is `bigOrders`), with its entity ID and the columns it returns. The instance resolves each question's query, so the tables and fields it names must exist there. A name that gives no export is refused, with its file: one without an ASCII letter or digit, one that starts with a digit, and a reserved word of JavaScript, such as `Delete`. So are two questions whose names give the same export. Changes nothing in Metabase. Requires an admin credential.",
+  skills: [{ skill: "data-app-data", purpose: "writing the question files" }],
+  requires: ["dataApp.generateQueries", "dataset.instanceQuery"],
+  args: { ...outputFlags, ...profileFlag, ...connectionFlags, ...slugArg },
+  outputSchema: GeneratedFileResult,
   examples: ["mb data-app generate-queries sales-overview"],
-  async run({ args, getClient }) {
+  async run({ args, ctx, getClient }) {
     const slug = parseSlug(args.slug);
-    const collection = await readDataAppCollectionEntityId(slug);
-    const queries = await loadDataAppQueries(slug);
+    const questions = await readEntities(
+      [dataAppCollectionDir(slug)],
+      QUESTION_MODEL,
+      SerializedQuestion,
+    );
+    const exports = entityExports(questions);
     const client = await getClient();
-    const files = await client.dataApp.generateQueries({
-      collection,
-      queries: Object.fromEntries(
-        Object.entries(queries).map(([name, definition]) => [
-          name,
-          { entityId: definition.entityId, query: { stages: [definition] } },
-        ]),
-      ),
-    });
-    const dir = await writeDataAppCollectionFiles(slug, "Card", files);
-    writeText(`Wrote ${files.length} questions of data app ${slug} to ${dir}.`);
+    const queries: DataAppQueryDefinition[] = [];
+    for (const { exportName, file, entity } of exports) {
+      const query = await resolveForFile(file, () =>
+        client.dataset.instanceQuery(entity.dataset_query, { signal: interruptSignal }),
+      );
+      queries.push({ name: exportName, entity_id: entity.entity_id, query });
+    }
+    const file = await client.dataApp.generateQueries({ queries }, { signal: interruptSignal });
+    await writeGeneratedFile(slug, file, ctx);
   },
 });

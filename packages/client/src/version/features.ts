@@ -23,6 +23,13 @@ export const FEATURE_RULES = {
   // An enterprise build takes `data-app` as a search model without the data-apps token.
   dataAppSearch: { since: 65 },
   dataAppPdfExport: { since: 66 },
+  // Metabase writes an app's `src/metabase.queries.ts` and `src/metabase.actions.ts` from the
+  // questions and actions the request names.
+  dataAppGeneratedTypeScript: { since: 67, tokenFeature: "data-apps" },
+  // An MBQL query converts between its instance form, with ids, and the external form serialized
+  // files hold.
+  queryFormConversion: { since: 67 },
+  serializationLint: { since: 67, tokenFeature: "serialization" },
   metadataSync: { since: 67 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },

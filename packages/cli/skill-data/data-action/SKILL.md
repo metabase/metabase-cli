@@ -29,7 +29,7 @@ mb db get <id> --full --json
 
 ## Pick the collection
 
-A data action goes in a data actions collection or the data actions root (omit `collection_id`); a data app defines its own (`data-app-actions`). A regular collection is refused with `An action without a model can only go in a data actions or data app collection.` Make one with:
+A data action goes in a data actions collection or the data actions root (omit `collection_id`); a data app runs the table actions filed there, from their files in the synced repository (`data-app-actions`). A regular collection is refused with `An action without a model can only go in a data actions or data app collection.` Make one with:
 
 ```bash
 mb collection create --namespace data-actions --body '{"name":"Order actions"}' --json

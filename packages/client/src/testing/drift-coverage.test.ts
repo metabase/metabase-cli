@@ -40,6 +40,8 @@ const UNCHECKED_BODIES: readonly UncheckedBody[] = [
   { key: "dataset.query", bodyType: "unknown", reason: "a query, checked against the MBQL schema" },
   { key: "dataset.native", bodyType: null, reason: "a query, checked against the MBQL schema" },
   { key: "dataset.exportQuery", bodyType: null, reason: "built from the export params" },
+  { key: "dataset.externalQuery", bodyType: null, reason: "a query, under a single key" },
+  { key: "dataset.instanceQuery", bodyType: null, reason: "an external query, under a single key" },
   {
     key: "dataset.queryMetadata",
     bodyType: "DatasetQuery",
@@ -71,6 +73,8 @@ const UNCHECKED_BODIES: readonly UncheckedBody[] = [
   { key: "notification.archive", bodyType: null, reason: "a fixed body sent through update" },
   { key: "pulse.archive", bodyType: null, reason: "a fixed body sent through update" },
   { key: "segment.archive", bodyType: null, reason: "a fixed body sent through update" },
+  { key: "serialization.lint", bodyType: "Uint8Array", reason: "a multipart upload" },
+  { key: "serialization.normalize", bodyType: "Uint8Array", reason: "a multipart upload" },
   { key: "setting.set", bodyType: null, reason: "a setting's value, whose shape the key decides" },
   { key: "snippet.archive", bodyType: null, reason: "a fixed body sent through update" },
   { key: "table.appendCsv", bodyType: "CsvFile", reason: "a multipart upload" },

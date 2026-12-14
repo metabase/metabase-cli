@@ -680,9 +680,14 @@ describe("the shipped skills", () => {
 
     expect(bound).toEqual({
       "data-action": ["dataActionsWithoutModel"],
-      "data-app": ["dataApps"],
-      "data-app-actions": ["dataApps"],
-      "data-app-data": ["dataApps"],
+      "data-app": ["dataApps", "dataAppGeneratedTypeScript", "serializationLint"],
+      "data-app-actions": ["dataApps", "dataAppGeneratedTypeScript", "serializationLint"],
+      "data-app-data": [
+        "dataApps",
+        "dataAppGeneratedTypeScript",
+        "queryFormConversion",
+        "serializationLint",
+      ],
       "data-app-filters": ["dataApps"],
       "data-app-migration": ["dataApps", "transforms", "library", "remoteSync"],
       "data-app-testing": ["dataApps"],

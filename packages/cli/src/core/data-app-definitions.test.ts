@@ -1,0 +1,82 @@
+import { assert, describe, expect, it } from "vitest";
+
+import { ConfigError } from "@metabase/client/errors";
+
+import { entityExports, tableQuery, tableQueryTableId } from "./data-app-definitions";
+
+function sourceNamed(name: string) {
+  return { file: `collections/data_actions/${name}.yaml`, entity: { name } };
+}
+
+function refusalOf(names: readonly string[]): string {
+  let error: unknown = null;
+  try {
+    entityExports(names.map(sourceNamed));
+  } catch (caught) {
+    error = caught;
+  }
+  assert(error instanceof ConfigError, "expected ConfigError");
+  return error.message;
+}
+
+describe("data app definitions", () => {
+  it.each([
+    ["Big orders", "bigOrders"],
+    ["Orders by month (2026)", "ordersByMonth2026"],
+    ["update_order", "updateOrder"],
+    ["Revenue", "revenue"],
+    ["  Late   orders  ", "lateOrders"],
+  ])("exports %j as %s", (name, exportName) => {
+    expect(entityExports([sourceNamed(name)])).toEqual([{ exportName, ...sourceNamed(name) }]);
+  });
+
+  it("keeps the order of the entities it names", () => {
+    const exports = entityExports([sourceNamed("Late orders"), sourceNamed("Big orders")]);
+
+    expect(exports.map((entity) => entity.exportName)).toEqual(["lateOrders", "bigOrders"]);
+  });
+
+  it("refuses a name without an ASCII letter or digit, naming its file", () => {
+    expect(refusalOf(["Заказы"])).toBe(
+      'collections/data_actions/Заказы.yaml: the name "Заказы" has no ASCII letter or digit to name its export: rename it',
+    );
+  });
+
+  it("refuses a name whose export would start with a digit", () => {
+    expect(refusalOf(["2026 orders"])).toBe(
+      'collections/data_actions/2026 orders.yaml: the name "2026 orders" would be exported as `2026Orders`, which starts with a digit: rename it',
+    );
+  });
+
+  it("refuses a name whose export is a reserved word", () => {
+    expect(refusalOf(["Delete"])).toBe(
+      'collections/data_actions/Delete.yaml: the name "Delete" would be exported as `delete`, a reserved word of JavaScript: rename it',
+    );
+  });
+
+  it("refuses two entities that would share an export, naming both files", () => {
+    expect(refusalOf(["Big orders", "big-orders"])).toBe(
+      "collections/data_actions/Big orders.yaml and collections/data_actions/big-orders.yaml would both be exported as `bigOrders`: rename one",
+    );
+  });
+
+  it("builds the external query of a table from its path", () => {
+    expect(tableQuery(["Sample Database", "PUBLIC", "ORDERS"])).toEqual({
+      "lib/type": "mbql/query",
+      database: "Sample Database",
+      stages: [
+        { "lib/type": "mbql.stage/mbql", "source-table": ["Sample Database", "PUBLIC", "ORDERS"] },
+      ],
+    });
+  });
+
+  it("reads the table's id out of the instance form of its query", () => {
+    const instanceQuery = {
+      "lib/type": "mbql/query",
+      database: 1,
+      stages: [{ "lib/type": "mbql.stage/mbql", "source-table": 7 }],
+    };
+
+    expect(tableQueryTableId(instanceQuery)).toBe(7);
+  });
+});

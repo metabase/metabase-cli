@@ -2,6 +2,12 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- `dataApp.generateQueries` and `dataApp.generateActions` answer one `DataAppGeneratedFile`, an app's `src/metabase.queries.ts` or `src/metabase.actions.ts`, where they answered a list of YAML files. `DataAppGenerateQueriesInput` is `{ queries }`, each a `DataAppQueryDefinition` of the export's `name`, the question's `entity_id` and its instance `query`; `DataAppGenerateActionsInput` is `{ actions }`, each a `DataAppActionDefinition` of `name`, `entity_id`, `kind` and `table_id`. Both need `dataAppGeneratedTypeScript`, which holds from Metabase 67 with the `data-apps` token. `dataApp.generateSchema` and `DataAppGeneratedFiles` are gone: no supported server takes the request.
+- `dataset.externalQuery` converts an MBQL query with the instance's ids to the external form serialized files hold, an `ExternalQuery` (`./domain/query`, and on the barrel), and `dataset.instanceQuery` converts one back to a `DatasetQuery`. Both need `queryFormConversion`, which holds from Metabase 67.
+- `serialization.lint` uploads a `.tgz` archive of serialized content and answers a `SerializationLintReport`, one result per entity file with an error; `serialization.normalize` answers a `SerializationNormalizeReport`, the same report with the files an export writes for the archive's entities (`./domain/serialization`). Both need `serializationLint`, which holds from Metabase 67 with the `serialization` token.
+
 ## 0.14.0
 
 - `openDownload(url, { signal })`, on the barrel, opens a GET of a file served outside any Metabase API, such as a release jar, and answers its body as a stream. A server that does not answer is a `NetworkError`; one that answers other than 2xx is an `HttpError` worded as a download's answer.

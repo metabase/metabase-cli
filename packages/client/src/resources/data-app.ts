@@ -4,7 +4,7 @@ import {
   DataAppEntry,
   type DataAppGenerateActionsInput,
   type DataAppGenerateQueriesInput,
-  DataAppGeneratedFiles,
+  DataAppGeneratedFile,
   DataApp,
   type DataAppUpdateInput,
 } from "../domain/data-app";
@@ -60,31 +60,30 @@ export function dataAppResource(transport: Transport) {
     return response.text();
   }
 
-  /** An app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics. */
-  async function generateSchema(options: RequestOptions = {}): Promise<DataAppGeneratedFiles> {
-    return transport.requestParsed(DataAppGeneratedFiles, `${DATA_APPS_PATH}/generate/schema`, {
-      ...options,
-    });
-  }
-
-  /** The YAML files of the questions an app's `defineQuery` exports define, by file name in its collection's directory. */
+  /**
+   * An app's `src/metabase.queries.ts`: a `defineQuery` export per question, under its `name`,
+   * typed by the columns its query returns. Superusers only.
+   */
   async function generateQueries(
     params: DataAppGenerateQueriesInput,
     options: RequestOptions = {},
-  ): Promise<DataAppGeneratedFiles> {
-    return transport.requestParsed(DataAppGeneratedFiles, `${DATA_APPS_PATH}/generate/queries`, {
+  ): Promise<DataAppGeneratedFile> {
+    return transport.requestParsed(DataAppGeneratedFile, `${DATA_APPS_PATH}/generate/queries`, {
       ...options,
       method: "POST",
       body: params,
     });
   }
 
-  /** The YAML files of the implicit actions an app's `defineAction` exports define, by file name in its collection's directory. */
+  /**
+   * An app's `src/metabase.actions.ts`: a `defineAction` export per implicit action, under its
+   * `name`, typed by the parameters it takes. Superusers only.
+   */
   async function generateActions(
     params: DataAppGenerateActionsInput,
     options: RequestOptions = {},
-  ): Promise<DataAppGeneratedFiles> {
-    return transport.requestParsed(DataAppGeneratedFiles, `${DATA_APPS_PATH}/generate/actions`, {
+  ): Promise<DataAppGeneratedFile> {
+    return transport.requestParsed(DataAppGeneratedFile, `${DATA_APPS_PATH}/generate/actions`, {
       ...options,
       method: "POST",
       body: params,
@@ -96,7 +95,6 @@ export function dataAppResource(transport: Transport) {
     get: explain("get", get),
     update: explain("update", update),
     getBundle: explain("getBundle", getBundle),
-    generateSchema: explain("generateSchema", generateSchema),
     generateQueries: explain("generateQueries", generateQueries),
     generateActions: explain("generateActions", generateActions),
   };

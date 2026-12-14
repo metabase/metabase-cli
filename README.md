@@ -1307,7 +1307,7 @@ mb data-action execute 1 --file values.json
 
 ## Data apps
 
-A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`, with its questions and actions in its collection's files under `collections/data_apps/`, and changes in Metabase only through an import of the repository. Data apps need the `data-apps` premium feature. Admins see every app, but a disabled one opens only in Data Studio and an outdated one not at all; other users see only the apps they can open, with just their `id`, `slug`, `name`, `enabled` and `outdated`. The `data-app` skill covers building one, with `data-app-ui`, `data-app-data`, `data-app-filters`, `data-app-actions` and `data-app-testing` for its parts.
+A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`, with its questions as YAML files in its collection's folder under `collections/data_apps/` and its actions as YAML files under `collections/data_actions/`, and changes in Metabase only through an import of the repository. Data apps need the `data-apps` premium feature. Admins see every app, but a disabled one opens only in Data Studio and an outdated one not at all; other users see only the apps they can open, with just their `id`, `slug`, `name`, `enabled` and `outdated`. The `data-app` skill covers building one, with `data-app-ui`, `data-app-data`, `data-app-filters`, `data-app-actions` and `data-app-testing` for its parts.
 
 ### `mb data-app scaffold <slug>`
 
@@ -1330,28 +1330,20 @@ TAG=$(mb data-app sdk-version --format text) && npm install "@metabase/embedding
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `--registry <url>` | npm registry URL (default `https://registry.npmjs.org`); pass `"$(npm config get registry)"` to read the registry `npm install` uses |
 
-### `mb data-app generate-schema <slug>`
-
-Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs.
-
-```sh
-mb data-app generate-schema sales-overview
-```
-
 ### `mb data-app generate-queries <slug>`
 
-Run from the root of the synced repository, after `npm install` in the app. Build the question of each `defineQuery` export in `src/metabase.queries.ts`, named after the export and with its `entityId`, and replace the question files of the app's collection with them. Nothing changes in Metabase until the repository is imported.
+Run from the root of the synced repository. Write the app's `src/metabase.queries.ts` from the question files in its folder under `collections/data_apps/`: one `defineQuery` export per question, named after it in camel case, with the columns it returns. Nothing changes in Metabase.
 
 ```sh
 mb data-app generate-queries sales-overview
 ```
 
-### `mb data-app generate-actions <slug>`
+### `mb data-app generate-actions <slug> [paths]`
 
-The same for the implicit action of each `defineAction` export in `src/metabase.actions.ts`, replacing the action files of the app's collection.
+The same for `src/metabase.actions.ts`, from the files of the implicit actions the app runs, under `collections/data_actions/`: one `defineAction` export per action, with its parameters. With no path, the file is written with no action.
 
 ```sh
-mb data-app generate-actions sales-overview
+mb data-app generate-actions sales-overview collections/data_actions/update_order.yaml
 ```
 
 ### `mb data-app list`
@@ -1378,7 +1370,7 @@ mb data-app set-enabled sales-overview false
 
 ### `mb nano-id`
 
-Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entityId` of a data app's `defineQuery` and `defineAction` definitions. Needs no server.
+Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entity_id` of a serialized file written by hand, such as a data app's question or action. Needs no server.
 
 ```sh
 mb nano-id

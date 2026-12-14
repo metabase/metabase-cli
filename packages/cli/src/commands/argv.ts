@@ -158,8 +158,16 @@ function positionalEntries(argsDef: ArgsDef) {
   return Object.entries(argsDef).filter(([, def]) => def.type === "positional");
 }
 
+// The positional that takes every argument left, which a command declares last and reads from
+// citty's `_`: citty binds a positional to one argument.
+export const REST_POSITIONAL = "paths";
+
 function assertPositionalCount(positionals: readonly string[], argsDef: ArgsDef): void {
-  const declared = positionalEntries(argsDef).map(([name]) => `<${name}>`);
+  const names = positionalEntries(argsDef).map(([name]) => name);
+  if (names.at(-1) === REST_POSITIONAL) {
+    return;
+  }
+  const declared = names.map((name) => `<${name}>`);
   const extra = positionals[declared.length];
   if (extra === undefined) {
     return;

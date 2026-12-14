@@ -112,7 +112,7 @@ test("status filter updates orders table", async ({ page }) => {
 - An action spec opens the action's form and checks its fields. Submit it only when the user has said the app's database may be written to: a submitted action changes real data.
 - A failure whose cause isn't on the page is in the diagnostics feed (`data-app`, _Dev preview_).
 
-The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set in the job's environment, against the instance `src/metabase.schema.ts` was generated from: the preview runs each question and action by that instance's numeric IDs. CI installs the SDK from `package.json`, so it needs a published version there: a `file:` path to a local build resolves only on the machine that has it.
+The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set in the job's environment, against an instance that has the tables the app's questions and actions name: the preview runs each from its YAML file in the repository. CI installs the SDK from `package.json`, so it needs a published version there: a `file:` path to a local build resolves only on the machine that has it.
 
 ## Before handoff
 
