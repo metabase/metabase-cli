@@ -48,7 +48,7 @@ Phone     the table as a list; choosing a row opens its record and the form
 
 ## Aesthetic direction
 
-An internal tool, focused and roomy: the neutral look (`visual-design.md`, section 2), white cards on a white page with the tint for the stat tiles, the list's well and the picked row. Labels above fields, the one filled primary button full width at the foot of the form. Color only on scores and state, and the one highlight the look keeps.
+An internal tool, focused and roomy: Metabase's look (`visual-design.md`, section 2), white cards on its near-white page with the tint for the stat tiles, the list's well and the picked row. Labels above fields, the one filled primary button full width at the foot of the form. Color only on scores and state, and the look's blue on the selection and the one primary.
 
 ## Signature
 

@@ -64,12 +64,12 @@ describe("chartSettings", () => {
 });
 
 describe("valueColors", () => {
-  it("colors the values in order, the accent's neighbours before its shades", () => {
+  it("colors the values in Metabase's series order", () => {
     expect(valueColors(["approved", "pending", "rejected", "paid"])).toEqual({
-      approved: tokens.charts[0],
-      pending: tokens.charts[1],
-      rejected: tokens.charts[4],
-      paid: tokens.charts[5],
+      approved: "#509EE3",
+      pending: "#88BF4D",
+      rejected: "#A989C5",
+      paid: "#EF8C8C",
     });
   });
 

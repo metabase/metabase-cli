@@ -49,7 +49,7 @@ const FIX = {
   "picker-parts":
     "build the period picker of `layout-blocks.md`: the label is its one frame (`1px solid var(--app-border)` on `var(--app-surface)`), the steps are ghost buttons with no border or fill, and all three are 36px tall, 44px under `(pointer: coarse)`",
   "blank-mark":
-    "fill the 26px mark with `var(--app-mark)`, the accent or, for an ink accent, the second hue, and draw a 14px glyph from the data inside it in `var(--app-on-mark)` as inline SVG",
+    "fill the 26px mark with `var(--app-mark)`, the look's deeper blue, and draw a 14px glyph from the data inside it in `var(--app-on-mark)` as inline SVG",
   "missing-picker":
     "add the period picker to the top bar's right (_A period picker_ in `layout-blocks.md`)",
   "low-contrast":

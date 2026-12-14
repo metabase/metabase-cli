@@ -7,7 +7,7 @@ export const sdkTheme: MetabaseTheme = {
   colors: {
     brand: tokens.accent,
     "brand-hover": tokens.accentSubtle,
-    "brand-hover-light": tokens.accentSubtle,
+    "brand-hover-light": tokens.accentHover,
     "text-primary": tokens.text,
     "text-secondary": tokens.textSecondary,
     "text-tertiary": tokens.textSecondary,

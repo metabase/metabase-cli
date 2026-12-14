@@ -36,7 +36,7 @@ Compositions to adapt, for example:
 
 ## Aesthetic direction
 
-Editorial: a reading column under 70 characters in the story face, generous leading, figures in white cards breaking the column, each chart's main series in the accent and the comparison in the second hue. The running head stays quiet.
+Editorial: a reading column under 70 characters in the story face, generous leading, figures in white cards breaking the column, each chart's main series in the accent and the comparison in the second series color. The running head stays quiet.
 
 ## Signature
 

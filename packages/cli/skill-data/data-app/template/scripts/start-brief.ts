@@ -1,5 +1,5 @@
 // `npm run brief -- --playbook <name>` starts BRIEF.md with the playbook, and leaves an existing
-// BRIEF.md alone. The look's seeds are the agent's to compose, in src/look.ts.
+// BRIEF.md alone. The look is Metabase's, in src/look.ts.
 import { existsSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
@@ -36,7 +36,7 @@ function run(): string[] {
   return [
     guide,
     `Wrote ${BRIEF_FILE}: replace every <…> in it before writing UI code.`,
-    "Write its Rut line and five candidate palettes, then `npm run roll`, and put the rolled palette's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2).",
+    "src/look.ts holds Metabase's look: keep it, and say on the Look line where the brand blue goes (data-app-ui, references/visual-design.md, section 2).",
     "Then write its System: the intent, the type, space and shape tokens, and each component the app needs, with its variants, states and why (data-app-ui, references/visual-design.md, section 3). Build those components in src/components/.",
   ];
 }

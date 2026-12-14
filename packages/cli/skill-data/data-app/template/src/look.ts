@@ -1,15 +1,16 @@
-// The app's own look: seeds you compose for this app (`data-app-ui`, references/visual-design.md,
-// section 2), as `#RRGGBB`, never picked from a list. src/kit/tokens.ts derives every other color from
-// them, `npm run check:design` checks that they read and that no ground is cream, and BRIEF.md's Look
-// line names the look and says why. These starter seeds are the category default: replace them.
+// The app's look: Metabase's own colors and font, as an instance with no whitelabel colors or font
+// shows them (`data-app-ui`, references/visual-design.md, section 2). Keep it. src/kit/tokens.ts
+// derives every other color from these, and `npm run check:design` checks that they read.
 import type { LookSeeds } from "./kit/palette";
 
 export const look: LookSeeds = {
-  name: "starter",
-  band: "light",
-  ground: "neutral",
-  accent: "#2F6FD0",
-  second: "#E39A1C",
-  shell: "quiet",
-  type: "sans",
+  name: "Metabase",
+  accent: "#509EE3",
+  accentInk: "#3B75A7",
+  text: "#2F3C45",
+  textSecondary: "#656F76",
+  page: "#F9F9FA",
+  border: "#DCDFE0",
+  charts: ["#509EE3", "#88BF4D", "#A989C5", "#EF8C8C", "#F9D45C", "#F2A86F", "#98D9D9", "#7172AD"],
+  font: 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif',
 };

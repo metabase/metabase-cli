@@ -44,7 +44,7 @@ Phone      the lanes scroll sideways; a card opens its record and move in a draw
 
 ## Aesthetic direction
 
-An internal tool, orderly and spatial: the neutral look (`visual-design.md`, section 2), lanes as tinted columns on the white page, white cards inside them lifted on the soft shadow, the same width per lane. The stage colors run left to right in one order on the stage row, the charts and the lane headers, so a stage reads the same everywhere. A stuck card's age is toned; nothing else on a card is colored but its identity mark.
+An internal tool, orderly and spatial: Metabase's look (`visual-design.md`, section 2), lanes as tinted columns on its near-white page, white cards inside them lifted on the soft shadow, the same width per lane. The stage colors run left to right in one order on the stage row, the charts and the lane headers, so a stage reads the same everywhere. A stuck card's age is toned; nothing else on a card is colored but its identity mark.
 
 ## Signature
 

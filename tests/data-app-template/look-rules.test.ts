@@ -7,19 +7,19 @@ const LOOK_TEXT =
   'import type { LookSeeds } from "./kit/palette";\n\nexport const look: LookSeeds = {};\n';
 
 describe("checkLook", () => {
-  it("passes the starter look", () => {
+  it("passes Metabase's look", () => {
     expect(checkLook(look, LOOK_TEXT)).toEqual([]);
   });
 
-  it("fails a stock accent and a muddy second on the look's line", () => {
-    expect(checkLook({ ...look, accent: "#228BE6", second: "#8A8073" }, LOOK_TEXT)).toEqual([
+  it("fails secondary text too pale to read, on the look's line", () => {
+    expect(checkLook({ ...look, textSecondary: "#A3AAAF" }, LOOK_TEXT)).toEqual([
       {
         file: "src/look.ts",
         line: 3,
         rule: "look",
-        message: "A seed copied from a stock palette: #228BE6.",
+        message:
+          "Its tokens don't read: textSecondary on bg, textSecondary on surface, textSecondary on surfaceSubtle, onShellMuted on shell, storyInkMuted on storyPaper.",
       },
-      { file: "src/look.ts", line: 3, rule: "look", message: "A muddy mid-tone seed: #8A8073." },
     ]);
   });
 });

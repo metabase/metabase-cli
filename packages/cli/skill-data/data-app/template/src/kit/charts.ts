@@ -1,7 +1,7 @@
 import type { MetabaseCard } from "@metabase/embedding-sdk-react";
 
 import type { HueName } from "./palette";
-import { toOklch, tokens } from "./tokens";
+import { tokens } from "./tokens";
 
 type CartesianCard = Extract<
   MetabaseCard,
@@ -24,44 +24,14 @@ type ColumnSettingsByKey = NonNullable<
 // series follows the look's accent.
 const ACCENT_SERIES = "accent0";
 
-// OKLCH chroma under which a chart color reads as a grey, with no hue to tell it by.
-const GREY_CHROMA = 0.03;
-const HALF_TURN = 180;
-
-// Degrees of hue between two chart colors; a grey sits a half turn from any hue.
-function hueApart(a: string, b: string): number {
-  const [first, second] = [toOklch(a), toOklch(b)];
-  const greys = [first, second].filter((color) => color.c < GREY_CHROMA).length;
-  if (greys > 0) {
-    return greys === 2 ? 0 : HALF_TURN;
-  }
-  const turn = Math.abs(first.h - second.h) % 360;
-  return Math.min(turn, 360 - turn);
-}
-
-// The look's chart colors with their hues kept apart: the accent, the second, then each next the
-// one whose hue is farthest from all before it. `tokens.charts` puts the accent's shade third, so a
-// third series in it reads as the first.
-function spreadByHue(colors: readonly string[]): string[] {
-  const spread = colors.slice(0, 2);
-  const rest = colors.slice(2);
-  while (rest.length > 0) {
-    const apart = rest.map((color) => Math.min(...spread.map((taken) => hueApart(color, taken))));
-    const farthest = apart.indexOf(Math.max(...apart));
-    spread.push(...rest.splice(farthest, 1));
-  }
-  return spread;
-}
-
-const SPREAD_COLORS = spreadByHue(tokens.charts);
-
-// A color of the look for each value a chart is broken out by, or each part of a pie, in order,
-// no two in one hue: `"pie.colors": valueColors(["active", "renovating", "paused"])`. A state never
-// fills a series: values that mean good, bad or waiting take these too, and their names in the
-// legend say which is which.
+// A color of the look for each value a chart is broken out by, or each part of a pie, in
+// Metabase's series order, no two in one hue:
+// `"pie.colors": valueColors(["active", "renovating", "paused"])`. A state never fills a series:
+// values that mean good, bad or waiting take these too, and their names in the legend say which
+// is which.
 export function valueColors(values: readonly string[]): Record<string, string> {
   return Object.fromEntries(
-    values.map((value, at) => [value, SPREAD_COLORS[at % SPREAD_COLORS.length]]),
+    values.map((value, at) => [value, tokens.charts[at % tokens.charts.length]]),
   );
 }
 

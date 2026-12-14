@@ -13,7 +13,7 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Floor
 
-These bind every app and story, even when nothing else in this skill is read. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief`, `roll` and `check:design` (`data-app`, _An existing project_).
+These bind every app and story, even when nothing else in this skill is read. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief` and `check:design` (`data-app`, _An existing project_).
 
 **Floor**, never waived:
 
@@ -28,7 +28,7 @@ These bind every app and story, even when nothing else in this skill is read. It
 9. A table of decisions (`layout-blocks.md`): at most 4 data columns at 1440px, 2 at 390px, checkbox and buttons aside; identity in one two-line cell; rows about 56px. A list the app draws needs a pager past 25 rows (page it at 10 to 25 rows with its count, or `limit` the question), and a Metabase table on a page that reports shows at most 10 rows. A report's tables come after its charts.
 10. An action looks like a button: framed or filled, labelled with what happens. One filled button per region, the decision; the rest framed or ghost in neutral ink. Never a green or red label: state colors mark the record, not its buttons.
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
-12. A playbook, a look composed in `src/look.ts` (or the one the request names), and a filled `BRIEF.md`, its System included, before any UI code.
+12. A playbook, Metabase's look kept in `src/look.ts` (or the one the request names), and a filled `BRIEF.md`, its System included, before any UI code.
 13. Run `npm run check:design` after your last edit, and fix every FAIL.
 
 **Reflex**, a model's default, waived only with a reason on the brief's `Waivers:` line:
@@ -63,7 +63,7 @@ These bind every app and story, even when nothing else in this skill is read. It
 A data app is an app people do a job in, or a story people read: not a dashboard. Where its scripts exist (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
 
 1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`.
-2. `npm run brief -- --playbook <name>` starts `BRIEF.md`. Write five candidate palettes, `npm run roll`, and build the rolled one in `src/look.ts` (`references/visual-design.md`, section 2).
+2. `npm run brief -- --playbook <name>` starts `BRIEF.md`. `src/look.ts` holds Metabase's look: keep it (`references/visual-design.md`, section 2).
 3. Fill in every line of `BRIEF.md`: the compositions and the pick, the mirror test, the signature, the look, and the System, the app's own small design system (`references/visual-design.md`, section 3).
 4. Build the System's components in `src/components/`, then the page, Metabase charts first; `src/kit/ui.tsx` is plumbing only. A story builds its own from _Story parts_ (`references/layout-blocks.md`).
 5. Pass `npm run check:design`, then polish the page (`references/visual-design.md`, _Before handoff_).
@@ -104,7 +104,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Theme
 
-`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from `src/kit/tokens.ts`, which derives every color from the look in `src/look.ts`: change the look, not the theme.
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from `src/kit/tokens.ts`, which derives every color from Metabase's look in `src/look.ts`: keep the look, and never change the theme.
 
 | Key                                                    | Rule                                                                                                                            |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |

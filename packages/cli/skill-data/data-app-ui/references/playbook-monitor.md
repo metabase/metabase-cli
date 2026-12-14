@@ -52,7 +52,7 @@ Tables      [ exceptions: worst first, 10 rows ]                  last, after ev
 
 ## Measurements
 
-- **Page.** The look's page ground, `--app-bg`: on a light look, paper, #F4F4F2. Body text 14px at 1.45, figures in tabular numerals. The page's top padding 36px and bottom 56px (24 and 40 at 390).
+- **Page.** The look's page ground, `--app-bg`: Metabase's near-white, #F9F9FA. Body text 14px at 1.45, figures in tabular numerals. The page's top padding 36px and bottom 56px (24 and 40 at 390).
 - **Cards.** Fill `--app-surface`, white on paper. Radius 14px. No border: one soft two-layer shadow in the ink, `0 1px 2px` at 5% under `0 6px 20px -8px` at 8%. Padding 18px 20px 16px (14px 14px 12px at 390). Cards in a row share a height.
 - **Gaps.** 16px inside the lead (header, KPI row, trend) and between the cards of a row; 14px from a section's head to its cards; 48px between sections and between the lead and the first section (36px at 390). The gaps group the page before the headings name it.
 - **Type.** The title 28px/650 at -0.02em (24px at 390), `text-wrap: balance`. The header sentence 15px in secondary ink. A section head 18px/650 at -0.01em. A card's title 15px/600. A KPI's label 13px/500 in secondary ink, its value 28px/650 at -0.02em, tabular (22px at 390), its change 13px/500 in its tone. Body 14px. A caption 13px in secondary ink.

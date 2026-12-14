@@ -2,22 +2,15 @@
 // renders the app. Each rule names what it found and the one-line fix.
 import ts from "typescript";
 
-import {
-  CANDIDATE_LABELS,
-  INTERNAL_PLAYBOOKS,
-  PLAYBOOK_NAMES,
-  candidatesOf,
-  isPlaybookName,
-  rolledLabel,
-} from "./brief";
+import { INTERNAL_PLAYBOOKS, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
 import type { PlaybookName } from "./brief";
 
 export const FIX = {
-  look: "change the seeds in src/look.ts within the rolled candidate, never src/kit/tokens.ts (`visual-design.md`, section 2)",
+  look: "keep Metabase's look in src/look.ts as the template ships it, and never change src/kit/tokens.ts (`visual-design.md`, section 2)",
   manifest:
     "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
   "color-literal":
-    "use a var(--app-*) token in CSS or `tokens` in code; a new color is a seed in src/look.ts",
+    "use a var(--app-*) token in CSS or `tokens` in code; the look's colors are Metabase's, in src/look.ts",
   "nested-card":
     "drop the inner frame: a heading and spacing, or the two regions side by side. A class ending in card, panel or tile reads as a frame, so a plain wrapper is named for what it holds (`visitBody`, not `visitPanel`)",
   "raw-id": "join the entity's name in the query and show it through displayName",
@@ -44,7 +37,7 @@ export const FIX = {
   "lone-nav":
     "drop the nav: an app of one page builds no `<nav>`. A nav earns its place from two pages, a link each",
   brief:
-    "run `npm run brief -- --playbook <name>` to start BRIEF.md, write the Rut line and five candidate palettes, `npm run roll`, put the rolled palette's seeds in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
+    "run `npm run brief -- --playbook <name>` to start BRIEF.md, keep Metabase's look in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
   system:
     "write BRIEF.md's System before building (data-app-ui, references/visual-design.md, section 3): the intent, the type, space and shape tokens, and one `- Name: variants; states; why` line per component the app builds, each defined in src/components/ and drawn on a page",
 } as const;
@@ -928,8 +921,6 @@ export function checkCss(file: string, text: string): Finding[] {
 
 // `<the user's request, in one line>`, never a component such as `<LeadPanel>`.
 const PLACEHOLDER = /<(?=[a-z0-9])[^<>=\n]*\s[^<>=\n]*>/;
-// The name src/look.ts ships with, before a look is picked.
-const STARTER_LOOK = "starter";
 // The picks block's lines, each starting its own line. The eval reads `Playbook: <name>`.
 const BRIEF_LABELS = [
   "Request",
@@ -940,9 +931,6 @@ const BRIEF_LABELS = [
   "Pick",
   "Mirror test",
   "Signature",
-  "Rut",
-  "Palettes",
-  "Roll",
   "Look",
   "System",
   "Waivers",
@@ -967,19 +955,9 @@ interface LookNames {
 // line, two or more compositions, and the look src/look.ts holds, by name and accent.
 export function checkBrief(text: string | null, { name: lookName, accent }: LookNames): Finding[] {
   const file = "BRIEF.md";
-  const starter = lookName === STARTER_LOOK;
-  const findings: Finding[] = starter
-    ? [
-        {
-          file: "src/look.ts",
-          line: 1,
-          rule: "brief",
-          message: "The starter look: src/look.ts still holds the template's seeds.",
-        },
-      ]
-    : [];
+  const findings: Finding[] = [];
   if (text === null) {
-    return [...findings, { file, line: 1, rule: "brief", message: "BRIEF.md is missing." }];
+    return [{ file, line: 1, rule: "brief", message: "BRIEF.md is missing." }];
   }
   const lines = text.split("\n");
   const brief = (line: number, message: string) =>
@@ -1019,33 +997,11 @@ export function checkBrief(text: string | null, { name: lookName, accent }: Look
     brief(labelLine("Compositions") || 1, `${count}: sketch two or three.`);
   }
   const lookAt = labelLine("Look");
-  if (lookAt > 0 && !starter && !valueOf("Look").includes(lookName)) {
+  if (lookAt > 0 && !valueOf("Look").includes(lookName)) {
     brief(lookAt, `The Look line doesn't name "${lookName}", the look in src/look.ts.`);
   }
-  if (lookAt > 0 && !starter && !valueOf("Look").toUpperCase().includes(accent.toUpperCase())) {
+  if (lookAt > 0 && !valueOf("Look").toUpperCase().includes(accent.toUpperCase())) {
     brief(lookAt, `The Look line doesn't give the accent ${accent}, the one in src/look.ts.`);
-  }
-  const candidates = candidatesOf(text);
-  if (candidates.length < CANDIDATE_LABELS.length) {
-    brief(
-      labelLine("Palettes") || 1,
-      `${candidates.length} of ${CANDIDATE_LABELS.length} candidate palettes: write P1 to P5, each from its own reading of the subject.`,
-    );
-  }
-  const rollAt = labelLine("Roll");
-  const rolled = rolledLabel(text);
-  const built = candidates.find((candidate) => candidate.label === rolled);
-  if (rollAt > 0 && rolled === null) {
-    brief(rollAt, "No roll: run `npm run roll` once the five candidates are written.");
-  }
-  if (built !== undefined && !starter && !built.line.toUpperCase().includes(accent.toUpperCase())) {
-    brief(
-      rollAt,
-      `src/look.ts's accent ${accent} isn't in the rolled ${built.label}: build that palette.`,
-    );
-  }
-  if (rolled !== null && lookAt > 0 && !valueOf("Look").includes(rolled)) {
-    brief(lookAt, `The Look line doesn't name the rolled ${rolled}.`);
   }
   return byLine(findings);
 }
