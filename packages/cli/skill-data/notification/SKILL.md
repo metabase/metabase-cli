@@ -13,7 +13,7 @@ Metabase delivers content on a schedule two different ways, and they share almos
 | Delivers   | one **card**                                         | one **dashboard** (selected dashcards)      |
 | Fires      | on a **send condition** each time the schedule ticks | every time the schedule ticks               |
 | Schedule   | one **cron string**                                  | structured `schedule_type` + hour/day/frame |
-| Channels   | `channel/email`, `channel/slack`, `channel/http`     | `email`, `slack`, `http`                    |
+| Channels   | `channel/email`, `channel/slack`, `channel/http`     | `email`, `slack`                            |
 | Recipients | typed union (`user` / `group` / `raw-value`)         | `{id}` or `{email}`                         |
 | API        | `/api/notification`                                  | `/api/pulse`                                |
 
