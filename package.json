@@ -6,7 +6,7 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun run --filter @metabase/client build && bun run --filter @metabase/cli build",
+    "build": "bun run --filter @metabase/client build && bun run --filter @metabase/cli build && bun run --filter @metabase/env build",
     "dev": "bun run --filter @metabase/cli dev",
     "start": "bun run --filter @metabase/cli start",
     "test": "vitest run --project unit",
