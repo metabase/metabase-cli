@@ -2,19 +2,23 @@ import { z } from "zod";
 
 import {
   DATA_TEST_SCHEMAS,
+  DATA_TEST_WITH_LAST_RUN_SCHEMAS,
   type DataTest,
   type DataTestDefinition,
   type DataTestPatch,
   DataTestRunResult,
   DataTestType,
+  type DataTestWithLastRun,
 } from "../domain/data-test";
 import { ConfigError } from "../errors";
-import type { RequestOptions, Transport } from "../http/transport";
+import type { QueryValue, RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import type { FeatureName } from "../version/features";
 import { explainer, type ParameterRequirement } from "../version/refusal";
 
 const SCHEMAS: { [T in DataTestType]: z.ZodType<DataTest<T>> } = DATA_TEST_SCHEMAS;
+const WITH_LAST_RUN_SCHEMAS: { [T in DataTestType]: z.ZodType<DataTestWithLastRun<T>> } =
+  DATA_TEST_WITH_LAST_RUN_SCHEMAS;
 
 // The feature each type needs beyond the transform tests every server with data tests serves. A
 // server without it has no route for the type, so the request names no field.
@@ -65,10 +69,21 @@ export interface DataTestListParams {
   "include-archived"?: boolean;
 }
 
+function listQuery(
+  type: DataTestType,
+  entityId: number | null,
+  params: DataTestListParams,
+): Record<string, QueryValue> {
+  return {
+    [`${type}-id`]: entityId === null ? undefined : entityId,
+    "include-archived": params["include-archived"],
+  };
+}
+
 // Every path parameter here is a numeric id or a parsed test type, so no fragment needs
 // `encodeURIComponent`.
 export function dataTestResource(transport: Transport) {
-  const { explain } = explainer(transport, "dataTest");
+  const { explain, refuse } = explainer(transport, "dataTest");
 
   // A server that fixes no clock drops `now` unread and saves the test on the real clock.
   async function requireFixedClock(
@@ -99,10 +114,25 @@ export function dataTestResource(transport: Transport) {
   ): Promise<ListResult<DataTest<T>>> {
     const data = await transport.requestParsed(z.array(SCHEMAS[type]), testsPath(type), {
       ...options,
-      query: {
-        [`${type}-id`]: entityId === null ? undefined : entityId,
-        "include-archived": params["include-archived"],
-      },
+      query: listQuery(type, entityId, params),
+    });
+    return { data, total: null };
+  }
+
+  /**
+   * List the tests of one type as `list` does, each with its newest run as `last_run`, `null` for a
+   * test never run. Every type's list answers the newest runs in the one request.
+   */
+  async function listWithLastRun<T extends DataTestType>(
+    type: T,
+    entityId: number | null = null,
+    params: DataTestListParams = {},
+    options: RequestOptions = {},
+  ): Promise<ListResult<DataTestWithLastRun<T>>> {
+    const schema = z.array(WITH_LAST_RUN_SCHEMAS[type]);
+    const data = await transport.requestParsed(schema, testsPath(type), {
+      ...options,
+      query: listQuery(type, entityId, params),
     });
     return { data, total: null };
   }
@@ -187,6 +217,11 @@ export function dataTestResource(transport: Transport) {
   // survives the wrapping.
   return {
     list: explain("list", list, (type) => typeRequirements(type)),
+    // A server before 66 lists a transform test's newest run in an older shape, which names the
+    // test as `transform_test_id`, and its first release lists none. This method reads the shape
+    // 66 answers alone, so it is refused before the request rather than failing to read the
+    // answer. A server that has it serves every test type, so the type needs no check of its own.
+    listWithLastRun: refuse("listWithLastRun", listWithLastRun),
     get: explain("get", get, (type) => typeRequirements(type)),
     create: explain("create", create, (type, _entityId, definition) =>
       writeRequirements(type, definition),

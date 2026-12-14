@@ -335,6 +335,23 @@ export const DataTestRun = z
   .loose();
 export type DataTestRun = z.infer<typeof DataTestRun>;
 
+const lastRun = { last_run: DataTestRun.nullable() };
+
+// A saved test of each type with its newest run, `null` for a test never run.
+export const DATA_TEST_WITH_LAST_RUN_SCHEMAS = {
+  transform: DATA_TEST_SCHEMAS.transform.extend(lastRun),
+  card: DATA_TEST_SCHEMAS.card.extend(lastRun),
+  segment: DATA_TEST_SCHEMAS.segment.extend(lastRun),
+  measure: DATA_TEST_SCHEMAS.measure.extend(lastRun),
+  action: DATA_TEST_SCHEMAS.action.extend(lastRun),
+} satisfies Record<DataTestType, z.ZodType>;
+
+type DataTestWithLastRunShapes = {
+  [T in DataTestType]: z.infer<(typeof DATA_TEST_WITH_LAST_RUN_SCHEMAS)[T]>;
+};
+export type DataTestWithLastRun<T extends DataTestType = DataTestType> =
+  DataTestWithLastRunShapes[T];
+
 export const DataTestRunCompact = DataTestRun.pick({
   id: true,
   test_type: true,

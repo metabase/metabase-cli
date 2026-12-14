@@ -22,6 +22,14 @@ export const TEST_KINDS: readonly TestKind[] = DATA_TEST_TYPES.map(testKind);
 
 export const REF_SEPARATOR = ":";
 
+// The types whose list leaves out the tests of an archived entity unless asked; the transform test
+// list takes no such filter.
+export const ARCHIVABLE_TYPES: readonly DataTestType[] = ["card", "segment", "measure", "action"];
+
+export function isArchivable(type: DataTestType): boolean {
+  return ARCHIVABLE_TYPES.includes(type);
+}
+
 // The entity a test checks (`card:12`), or one of its tests (`card-test:34`).
 export interface DataTestRef {
   type: DataTestType;
@@ -30,6 +38,10 @@ export interface DataTestRef {
 
 export function testRefText(ref: DataTestRef): string {
   return `${testKind(ref.type)}${REF_SEPARATOR}${ref.id}`;
+}
+
+export function entityRefText(ref: DataTestRef): string {
+  return `${ref.type}${REF_SEPARATOR}${ref.id}`;
 }
 
 const { transform, card, segment, measure, action } = DATA_TEST_SCHEMAS;

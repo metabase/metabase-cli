@@ -1,6 +1,6 @@
 ---
 name: data-test-plan
-description: Plan the data tests that make sure a transform or, where the server tests them, a question, model, metric, segment, measure or action is right, from the model's declared design. The plan holds the fixture cast, the expectations, hand-derived expected rows and a coverage matrix. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written, mid-build or deployed — "write tests for my transforms", "plan tests for this question", "is my model right", "make sure this transform is right", "verify my transform", "add data quality checks". The `data-test` skill holds the `mb test` commands and body shapes; this one decides what to test.
+description: Plan the data tests that make sure a transform or, where the server tests them, a question, model, metric, segment, measure or action is right, from the model's declared design. The plan holds the fixture cast, the expectations, hand-derived expected rows and a coverage matrix. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written, mid-build or deployed — "write tests for my transforms", "plan tests for this question", "is my model right", "make sure this transform is right", "verify my transform", "add data quality checks", "test my data app". The `data-test` skill holds the `mb test` commands and body shapes; this one decides what to test.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -93,6 +93,19 @@ The vocabulary follows Kimball's dimensional modeling (grain, additivity, confor
 - "No NULL FKs / no NULL attributes" is doctrine routinely dropped. Null policy is three independent declarations — measure columns, attributes, FKs — each detected and confirmed, never presumed.
 - One-big-table is legitimate: it still has a grain, its copies still need agreement checks, its functional dependencies still hold.
 - An `ORDER BY` in the entity's query has no testable effect — the output carries no row order and the `equals` comparison is a multiset. Flag it as probable dead weight (clustering hints aside); never write an ordering expectation.
+
+<!-- requires: dataApps, dataAppDependencyGraph, dataTestRuns -->
+
+## A whole data app
+
+To test a data app, start from `mb test coverage <slug> --profile <n> --json`: every card, transform, segment, measure and query action the app depends on, directly or through other entities, each with its tests and their newest run. Plan each `uncovered` entity in turn, upstream first, since a downstream test's inputs come from the upstream test's expected rows (below). Fix each `failing` entity before you add to it.
+
+- Pass an entity's `ref` to `mb test create --id`, a test's `ref` to `mb test run --id`, and its `last_run_id` to `mb test get-run`.
+- A test's `status` is its newest run's, or `never-run`. An entity is `uncovered` (no test), `failing` (a test's newest run failed, errored or timed out), `unrun` (otherwise, a test never ran or its newest run has not finished) or `passing`. `--fields summary` prints the counts alone.
+- It runs nothing: after you run the tests, read it again.
+- It lists a Python transform, which can't be tested: record it as a gap.
+
+<!-- /requires -->
 
 ## One entity at a time
 

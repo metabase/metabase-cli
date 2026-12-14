@@ -1,7 +1,12 @@
 import { DATA_TEST_TYPES, DataTestType, testedEntityId } from "@metabase/client/domain/data-test";
 import { ConfigError } from "@metabase/client/errors";
 
-import { type AnyTest, isUnsupportedTestType } from "../../core/data-test";
+import {
+  ARCHIVABLE_TYPES,
+  type AnyTest,
+  isArchivable,
+  isUnsupportedTestType,
+} from "../../core/data-test";
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
 import { type ListedTest, TestListItem, testListItemView } from "../../output/views/data-test";
@@ -11,13 +16,6 @@ import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
 import { parseEntityRef, parseTypeFlag } from "../test-ref";
 import { defineMetabaseCommand } from "../runtime";
 import { ENTITY_REF_FORM } from "./ref-forms";
-
-// The types whose list leaves out the tests of an archived entity unless asked.
-const ARCHIVABLE_TYPES: readonly DataTestType[] = ["card", "segment", "measure", "action"];
-
-function isArchivable(type: DataTestType): boolean {
-  return ARCHIVABLE_TYPES.includes(type);
-}
 
 function listedTest(type: DataTestType, targetId: number, test: AnyTest): ListedTest {
   return { test_type: type, target_id: targetId, ...test };

@@ -442,6 +442,7 @@ const ALL_COMMANDS = [
   "test run",
   "test runs",
   "test get-run",
+  "test coverage",
   "test-suite list",
   "test-suite get",
   "test-suite create",
@@ -743,7 +744,7 @@ describe("command tree contract", () => {
     });
   });
 
-  it("declares each test command's single client method", async () => {
+  it("declares each test command's client methods", async () => {
     const entries = await allEntries();
     const requires = Object.fromEntries(
       entries
@@ -759,6 +760,10 @@ describe("command tree contract", () => {
       "test run": requiresOf("dataTest.run"),
       "test runs": requiresOf("dataTestRun.list"),
       "test get-run": requiresOf("dataTestRun.get"),
+      "test coverage": {
+        methods: ["dataApp.get", "dependency.graph", "dataTest.listWithLastRun"],
+        features: ["dataApps", "dependencyGraph", "dataTestRuns"],
+      },
     });
   });
 
@@ -837,7 +842,7 @@ describe("help content of the command tree", () => {
     expect(await helpHeader(["test"])).toEqual({
       description: "Manage data tests — fixtures and expectations that check an entity's query",
       details:
-        "`--id` names the entity under test for `list` and `create`, as <type>:<id>, such as transform:5, and the test for `get`, `update`, `delete`, `run` and `runs`, as <type>-test:<id>, such as transform-test:7. `<type>` is transform, card, segment, measure or action. `create` returns the test's numeric `id`; write it as `<type>-test:<id>` for the other commands. No `mb test` command takes a test id as a positional argument; `get-run` takes a run id, not a test id, as one. The commands of an entity under test take its id only as a positional argument, never through `--id`: `mb transform get 5`, `mb card get 12`, `mb segment get 3`. `runs` and `get-run` need `dataTestRuns` (v66+, token transforms-testing). A bare `list` leaves out a type the server is too old to test, and fails on a server that cannot test transforms.",
+        "`--id` names the entity under test for `list` and `create`, as <type>:<id>, such as transform:5, and the test for `get`, `update`, `delete`, `run` and `runs`, as <type>-test:<id>, such as transform-test:7. `<type>` is transform, card, segment, measure or action. `create` returns the test's numeric `id`; write it as `<type>-test:<id>` for the other commands. No `mb test` command takes a test id as a positional argument; `get-run` takes a run id, not a test id, as one, and `coverage` a data app's slug. The commands of an entity under test take its id only as a positional argument, never through `--id`: `mb transform get 5`, `mb card get 12`, `mb segment get 3`. `runs` and `get-run` need `dataTestRuns` (v66+, token transforms-testing). A bare `list` leaves out a type the server is too old to test, and fails on a server that cannot test transforms.",
       skills: [
         {
           skill: "data-test",
