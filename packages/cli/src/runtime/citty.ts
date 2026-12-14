@@ -31,9 +31,10 @@ export function toAliasArray(alias: string | string[] | undefined): string[] {
 }
 
 export const ARGUMENT_SEPARATOR = "--";
-export const NEGATION_PREFIX = "--no-";
-const INLINE_VALUE = "=";
 export const LONG_PREFIX = "--";
+const NEGATION_WORD = "no-";
+export const NEGATION_PREFIX = `${LONG_PREFIX}${NEGATION_WORD}`;
+const INLINE_VALUE = "=";
 export const SHORT_PREFIX = "-";
 const SHORT_ALIAS_LENGTH = 1;
 const SHORT_FLAG_LENGTH = 2;
@@ -134,7 +135,7 @@ export function takesPath(def: ArgDef): boolean {
   return "path" in def && def.path === true;
 }
 
-function flagTakes(def: ArgDef): FlagTakes {
+export function flagTakes(def: ArgDef): FlagTakes {
   if (def.type === "string" && "list" in def && def.list === true) {
     return "list";
   }
@@ -235,6 +236,33 @@ export function* readArgv(
   }
 }
 
+// Where citty looks for a group's subcommand: the first positional from `start`, past each flag and
+// the value it takes. Past `--` there is none.
+export function skipFlags(rawArgs: readonly string[], start: number, argsDef: ArgsDef): number {
+  for (const item of readArgv(rawArgs, flagSpellings(argsDef), start)) {
+    if (item.kind === "positional") {
+      return item.index;
+    }
+    if (item.kind === "separator") {
+      return rawArgs.length;
+    }
+  }
+  return rawArgs.length;
+}
+
+// Where a leading run of declared flags, with the values they take, ends: at the first positional,
+// `--` or flag not declared.
+export function leadingFlagsEnd(rawArgs: readonly string[], spellings: FlagSpellings): number {
+  let end = 0;
+  for (const item of readArgv(rawArgs, spellings)) {
+    if (item.kind !== "flag" || item.flag === null) {
+      return end;
+    }
+    end = item.end;
+  }
+  return end;
+}
+
 function readFlag(rawArgs: readonly string[], index: number, parsed: ParsedFlag): FlagItem {
   const { flag } = parsed;
   const consumesNext =
@@ -286,6 +314,11 @@ function kebabCase(words: readonly string[]): string {
 // The spelling a reader is shown for a flag key: `maxBytes` → `max-bytes`, one of those citty binds.
 export function kebabFlagName(key: string): string {
   return kebabCase(splitWords(key));
+}
+
+// The name that sets a boolean flag false, without its dashes.
+export function negatedFlagName(key: string): string {
+  return `${NEGATION_WORD}${kebabFlagName(key)}`;
 }
 
 // A one-letter alias also binds as `-x`.

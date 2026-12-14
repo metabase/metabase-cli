@@ -1,6 +1,6 @@
 import type { ArgsDef } from "citty";
 
-import { ARGUMENT_SEPARATOR, flagSpellings, readArgv } from "../runtime/citty";
+import { ARGUMENT_SEPARATOR, flagSpellings, leadingFlagsEnd } from "../runtime/citty";
 
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "./flags";
 
@@ -20,7 +20,7 @@ export const GLOBAL_FLAG_SPELLINGS = flagSpellings(GLOBAL_FLAG_ARGS);
 // at the resolved leaf, so `mb --profile staging card list` behaves like
 // `mb card list --profile staging`.
 export function hoistGlobalFlags(rawArgs: readonly string[]): string[] {
-  const end = leadingGlobalFlagsEnd(rawArgs);
+  const end = leadingFlagsEnd(rawArgs, GLOBAL_FLAG_SPELLINGS);
   if (end === 0) {
     return [...rawArgs];
   }
@@ -31,15 +31,4 @@ export function hoistGlobalFlags(rawArgs: readonly string[]): string[] {
     return [...rest, ...leading];
   }
   return [...rest.slice(0, separator), ...leading, ...rest.slice(separator)];
-}
-
-function leadingGlobalFlagsEnd(rawArgs: readonly string[]): number {
-  let end = 0;
-  for (const item of readArgv(rawArgs, GLOBAL_FLAG_SPELLINGS)) {
-    if (item.kind !== "flag" || item.flag === null) {
-      return end;
-    }
-    end = item.end;
-  }
-  return end;
 }

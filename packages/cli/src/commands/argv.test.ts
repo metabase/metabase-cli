@@ -3,7 +3,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { assertArgv, assertRequiredArguments } from "./argv";
+import { assertArgv, assertRequiredArguments, splitAtSeparator } from "./argv";
 
 const ARGS: ArgsDef = {
   format: { type: "string", default: "auto" },
@@ -234,4 +234,20 @@ describe("assertRequiredArguments", () => {
       expect(() => assertRequiredArguments(argv, REQUIRED_FLAG)).not.toThrow();
     },
   );
+});
+
+describe("splitAtSeparator", () => {
+  it("splits at the first `--`, keeping every later word as typed", () => {
+    expect(splitAtSeparator(["--json", "--", "card", "--", ""], ARGS)).toEqual({
+      before: ["--json"],
+      after: ["card", "--", ""],
+    });
+  });
+
+  it("does not split at a `--` a flag takes as its value", () => {
+    expect(splitAtSeparator(["--format", "--", "42"], ARGS)).toEqual({
+      before: ["--format", "--", "42"],
+      after: null,
+    });
+  });
 });

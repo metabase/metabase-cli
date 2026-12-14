@@ -35,6 +35,7 @@ export function defineCommandGroup(def: CommandGroupDef): CommandDef {
     input: null,
     outputSchema: null,
     requires: null,
+    readsWordsAfterSeparator: false,
   });
   return cmd;
 }

@@ -1,7 +1,7 @@
 import { renderUsage } from "citty";
 import type { ArgsDef, CommandDef, CommandMeta, SubCommandsDef } from "citty";
 
-import { flagSpellings, readArgv, resolveCitty } from "../runtime/citty";
+import { resolveCitty, skipFlags } from "../runtime/citty";
 import {
   getMetabaseAugment,
   type MetabaseAugment,
@@ -444,6 +444,7 @@ export async function walkCommandPath(
 interface LeafArgv {
   argsDef: ArgsDef;
   argsStart: number;
+  readsWordsAfterSeparator: boolean;
 }
 
 // The command a run of `rawArgs` runs and where its own tokens begin, or `null` when it lands on
@@ -461,7 +462,12 @@ export async function resolveLeafArgv(
     return null;
   }
   const argsDef = (await resolveCitty(command.args)) ?? {};
-  return { argsDef, argsStart: path.argsStart };
+  const augment = getMetabaseAugment(command);
+  return {
+    argsDef,
+    argsStart: path.argsStart,
+    readsWordsAfterSeparator: augment !== null && augment.readsWordsAfterSeparator,
+  };
 }
 
 // citty hands a group's tokens, as they are, to the group's default command.
@@ -487,16 +493,4 @@ export async function resolveBreadcrumb(
 
 export function breadcrumbOf(segments: readonly string[]): string {
   return segments.length > 0 ? segments.join(" ") : CLI_NAME;
-}
-
-function skipFlags(rawArgs: readonly string[], start: number, argsDef: ArgsDef): number {
-  for (const item of readArgv(rawArgs, flagSpellings(argsDef), start)) {
-    if (item.kind === "positional") {
-      return item.index;
-    }
-    if (item.kind === "separator") {
-      return rawArgs.length;
-    }
-  }
-  return rawArgs.length;
 }

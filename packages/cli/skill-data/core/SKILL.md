@@ -11,7 +11,7 @@ The official Metabase CLI (`mb`) drives a Metabase instance over its REST API.
 Commands by task:
 
 ```
-Connect and set up: auth setup upgrade
+Connect and set up: auth setup upgrade complete
 Explore and query: search open query dependency
 Data model: db table field upload library segment measure glossary
 Content: card dashboard document collection snippet timeline timeline-event

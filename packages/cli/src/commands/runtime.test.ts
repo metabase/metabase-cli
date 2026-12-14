@@ -367,6 +367,53 @@ describe("defineMetabaseCommand", () => {
     expect(process.exitCode).toBe(2);
   });
 
+  it("hands a command that reads the words after `--` those words, unchecked", async () => {
+    const observed = vi.fn<(words: readonly string[] | null) => void>();
+    const cmd = defineMetabaseCommand({
+      meta: { name: "echo-words", description: "reads its own words" },
+      requires: null,
+      args: { ...outputFlags, name: { type: "positional", description: "name", required: false } },
+      readsWordsAfterSeparator: true,
+      run({ wordsAfterSeparator }) {
+        observed(wordsAfterSeparator);
+      },
+    });
+
+    await runCommand(cmd, { rawArgs: ["--json", "--", "card", "--bogus", ""] });
+
+    expect({ calls: observed.mock.calls, exitCode: process.exitCode }).toEqual({
+      calls: [[["card", "--bogus", ""]]],
+      exitCode: 0,
+    });
+  });
+
+  it("still refuses the words after `--` beyond its positionals for any other command", async () => {
+    const cmd = defineMetabaseCommand({
+      meta: { name: "one-name", description: "takes one name" },
+      requires: null,
+      args: { ...outputFlags, name: { type: "positional", description: "name", required: false } },
+      run() {
+        return;
+      },
+    });
+    const stderr = captureStderr();
+
+    await runCommand(cmd, { rawArgs: ["--", "card", "list"] });
+
+    expect({ error: errorEnvelopeOf(stderr), exitCode: process.exitCode }).toEqual({
+      error: {
+        ok: false,
+        error: {
+          category: "config",
+          message:
+            'unexpected argument: "list" (this command takes <name>; quote an argument that contains spaces)',
+          exitCode: 2,
+        },
+      },
+      exitCode: 2,
+    });
+  });
+
   it("never asks the client for a profile when every declared method is baseline", async () => {
     await writeProfile({ url: "https://m.example.com", apiKey: "secret-key" });
     const capture = captureFetch([]);

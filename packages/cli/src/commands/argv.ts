@@ -49,6 +49,22 @@ export function separatePositionals(rawArgs: readonly string[], argsDef: ArgsDef
   return [...flagTokens, ARGUMENT_SEPARATOR, ...positionals];
 }
 
+interface SeparatedArgv {
+  before: string[];
+  // `null` when no `--` was typed.
+  after: string[] | null;
+}
+
+// Split at the `--` citty reads as one, never at a `--` a flag takes as its value.
+export function splitAtSeparator(rawArgs: readonly string[], argsDef: ArgsDef): SeparatedArgv {
+  for (const item of readArgv(rawArgs, commandSpellings(argsDef))) {
+    if (item.kind === "separator") {
+      return { before: rawArgs.slice(0, item.index), after: rawArgs.slice(item.index + 1) };
+    }
+  }
+  return { before: [...rawArgs], after: null };
+}
+
 // The declared flags the user typed, by key: citty fills a flag's default in whether or not it
 // was typed.
 export function givenFlagKeys(rawArgs: readonly string[], argsDef: ArgsDef): ReadonlySet<string> {

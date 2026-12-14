@@ -62,6 +62,9 @@ export interface MetabaseAugment {
   input: SchemaContract | null;
   outputSchema: ZodType | null;
   requires: CommandRequirements | null;
+  // The command reads the words after `--` itself and tells a typed `--` from none, so the entry
+  // inserts none into its argv.
+  readsWordsAfterSeparator: boolean;
 }
 
 const augments = new WeakMap<object, MetabaseAugment>();

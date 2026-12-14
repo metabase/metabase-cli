@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   choiceArg,
+  flagSpellings,
   isShortAlias,
   kebabFlagName,
+  leadingFlagsEnd,
+  negatedFlagName,
   pathArg,
   readChoices,
   resolveCitty,
+  skipFlags,
   takesPath,
   toAliasArray,
 } from "./citty";
@@ -124,5 +128,45 @@ describe("pathArg", () => {
       out: "./out.json",
       source: "./in.csv",
     });
+  });
+});
+
+describe("negatedFlagName", () => {
+  it("spells the name that sets a camelCase flag false, without its dashes", () => {
+    expect(negatedFlagName("maxBytes")).toBe("no-max-bytes");
+  });
+});
+
+describe("leadingFlagsEnd", () => {
+  const spellings = flagSpellings({
+    profile: { type: "string", description: "Named profile", alias: "p" },
+    json: { type: "boolean", description: "JSON" },
+  });
+
+  it("reaches past each declared flag and the value it takes", () => {
+    expect(leadingFlagsEnd(["--json", "-p", "prod", "card", "list"], spellings)).toBe(3);
+  });
+
+  it("stops at a flag not declared", () => {
+    expect(leadingFlagsEnd(["--json", "--bogus", "card"], spellings)).toBe(1);
+  });
+
+  it("reaches the end when the run waits for a value", () => {
+    expect(leadingFlagsEnd(["--json", "--profile"], spellings)).toBe(2);
+  });
+});
+
+describe("skipFlags", () => {
+  const args = {
+    profile: { type: "string", description: "Named profile", alias: "p" },
+    json: { type: "boolean", description: "JSON" },
+  } as const;
+
+  it("finds the first positional past each flag and the value it takes", () => {
+    expect(skipFlags(["card", "--json", "-p", "prod", "list"], 1, args)).toBe(4);
+  });
+
+  it("finds none past `--`", () => {
+    expect(skipFlags(["card", "--", "list"], 1, args)).toBe(3);
   });
 });
