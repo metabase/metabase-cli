@@ -614,6 +614,7 @@ describe("showUsage", () => {
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     });
     return root;
   }

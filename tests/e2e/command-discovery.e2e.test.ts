@@ -54,7 +54,7 @@ describe("command discovery e2e", () => {
     const end = lines.findIndex((line) => line.startsWith("Use mb <command> --help"));
 
     expect(taskSections(lines.slice(start + 1, end))).toEqual([
-      { title: "Connect and set up", commands: ["auth", "setup", "upgrade"] },
+      { title: "Connect and set up", commands: ["auth", "setup", "upgrade", "complete"] },
       { title: "Explore and query", commands: ["search", "open", "query", "dependency"] },
       {
         title: "Data model",

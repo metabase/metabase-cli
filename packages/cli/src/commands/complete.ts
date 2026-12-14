@@ -37,7 +37,7 @@ const CompletionOutput = z
 export default defineMetabaseCommand({
   meta: {
     name: "complete",
-    description: "Print the Tab completion script for bash, zsh, fish or PowerShell",
+    description: "Print the Tab completion script for a shell",
   },
   details: [
     "Add the example line for your shell to its startup file: zsh in `~/.zshrc` after `compinit`; bash in `~/.bashrc`, or `~/.bash_profile` on macOS; fish in `~/.config/fish/config.fish`; PowerShell in `$PROFILE`. The bash script needs bash 4 or later, with the bash-completion package loaded.",
