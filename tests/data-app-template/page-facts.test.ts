@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PAGE_HELPERS, collectFacts, pageScript } from "./page-facts";
-import type { CollectArgs } from "./page-facts";
+import {
+  PAGE_HELPERS,
+  collectFacts,
+  pageScript,
+} from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
+import type { CollectArgs } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
 
 // The names `pageScript` sets on the global, removed after each test.
 const HELPER_NAMES = ["__name", ...PAGE_HELPERS.map((helper) => helper.name)];

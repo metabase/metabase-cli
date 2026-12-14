@@ -5,7 +5,7 @@ export default defineConfig({
     environment: "jsdom",
     // A new app has no tests until its first component gets one.
     passWithNoTests: true,
-    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test/setup.ts"],
   },
 });

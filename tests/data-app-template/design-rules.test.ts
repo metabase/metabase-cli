@@ -12,7 +12,7 @@ import {
   checkSystem,
   formatFinding,
   systemOf,
-} from "./design-rules";
+} from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
 
 const APP = "src/App.tsx";
 const CSS = "src/app.module.css";

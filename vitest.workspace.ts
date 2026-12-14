@@ -22,6 +22,13 @@ export default defineWorkspace([
     },
   },
   {
+    test: {
+      name: "data-app-template",
+      include: ["tests/data-app-template/**/*.test.ts"],
+      environment: "jsdom",
+    },
+  },
+  {
     resolve: clientSource,
     test: {
       name: "e2e",

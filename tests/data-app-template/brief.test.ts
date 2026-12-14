@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { applyRoll, briefTemplate, candidatesOf, isPlaybookName, rolledLabel } from "./brief";
+import {
+  applyRoll,
+  briefTemplate,
+  candidatesOf,
+  isPlaybookName,
+  rolledLabel,
+} from "../../packages/cli/skill-data/data-app/template/scripts/brief";
 
 const CANDIDATES = [
   "  P1. The drinks: light neutral ground, accent #B5179E, second #2A9D5C, rounded",

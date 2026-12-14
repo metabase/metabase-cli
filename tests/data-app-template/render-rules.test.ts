@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { ViewFacts } from "./page-facts";
-import { checkRender, formatRenderFinding, tokenPalette } from "./render-rules";
+import type { ViewFacts } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
+import {
+  checkRender,
+  formatRenderFinding,
+  tokenPalette,
+} from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 
 type TableFacts = ViewFacts["tables"][number];
 type RowFacts = TableFacts["rows"][number];

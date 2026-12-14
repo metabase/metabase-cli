@@ -1,0 +1,9 @@
+{
+  // The data-app template's own settings, so its checks and their tests compile as they do in an
+  // app. `vite/client` is dropped: none of them reads it, and the repository installs no Vite.
+  "extends": "../../packages/cli/skill-data/data-app/template/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["."]
+}
