@@ -60,7 +60,7 @@ A grid of label and value pairs is for the few facts the document has no place f
 - **Panel.** A `role="dialog"` 8px below, right-aligned, 320px wide, 16px padding, the panel radius, a shadow. Per year, a 13px/600 secondary heading over six columns of 34px buttons 4px apart ("Mar", `aria-label="March 2026"`): `disabled` at 45% opacity outside the data, the picked one filled `var(--app-accent)` in `var(--app-on-accent)`, `aria-pressed="true"`.
 - **States.** Opening focuses the picked period; a pick or Escape closes it and refocuses the label; leaving the row closes it. Under `(hover: hover)` a step fills `var(--app-surface-hover)` and the label's border turns `var(--app-border-strong)`; under `(pointer: coarse)` all three are 44px; under 560px the label drops its minimum width and the panel spans the screen, 12px in.
 
-`npm run check:render` fails a second frame or uneven heights (`picker-parts`), and a `<select>` showing the browser's arrow or no chevron (`bare-picker`).
+`npm run check:render` fails a frame anywhere but the label, or uneven heights (`picker-parts`), and a `<select>` showing the browser's arrow or no chevron (`bare-picker`).
 
 ## A decision pane that says what it does
 

@@ -547,17 +547,20 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
   ],
   ({ periodPickers }) =>
     periodPickers.flatMap((picker) => {
-      const frames = [
+      const stepParts = picker.parts.filter(
+        (_, index) => index === 0 || index === picker.parts.length - 1,
+      );
+      const strayFrames = [
         ...(picker.framed ? ["the whole picker"] : []),
-        ...picker.parts.filter((part) => part.framed).map((part) => quoted(part.name)),
+        ...stepParts.filter((part) => part.framed).map((part) => quoted(part.name)),
       ];
       const heights = picker.parts.map((part) => part.height);
       const sizes = picker.parts.map((part) => `${quoted(part.name)} ${px(part.height)}`);
       return [
         ...when(
-          frames.length > 1,
+          strayFrames.length > 0,
           "picker-parts",
-          `The picker ${quoted(picker.label)} draws ${frames.length} frames: ${frames.join(", ")}.`,
+          `The picker ${quoted(picker.label)} frames more than its label: ${strayFrames.join(", ")}.`,
         ),
         ...when(
           Math.max(...heights) - Math.min(...heights) > PICKER_HEIGHT_TOLERANCE,

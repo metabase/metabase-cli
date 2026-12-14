@@ -560,8 +560,8 @@ describe("checkRender", () => {
       ],
     });
     expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
-      'FAIL picker-parts desktop The picker "Apr 2026" draws 3 frames: "Previous month", "Apr 2026", "Next month". Fix: build the period picker of `layout-blocks.md`: the label is its one frame (`1px solid var(--app-border)` on `var(--app-surface)`), the steps are ghost buttons with no border or fill, and all three are 36px tall, 44px under `(pointer: coarse)`.',
-      'FAIL picker-parts desktop The picker "May 2026" draws 2 frames: the whole picker, "Apr 2026". Fix: build the period picker of `layout-blocks.md`: the label is its one frame (`1px solid var(--app-border)` on `var(--app-surface)`), the steps are ghost buttons with no border or fill, and all three are 36px tall, 44px under `(pointer: coarse)`.',
+      'FAIL picker-parts desktop The picker "Apr 2026" frames more than its label: "Previous month", "Next month". Fix: build the period picker of `layout-blocks.md`: the label is its one frame (`1px solid var(--app-border)` on `var(--app-surface)`), the steps are ghost buttons with no border or fill, and all three are 36px tall, 44px under `(pointer: coarse)`.',
+      'FAIL picker-parts desktop The picker "May 2026" frames more than its label: the whole picker. Fix: build the period picker of `layout-blocks.md`: the label is its one frame (`1px solid var(--app-border)` on `var(--app-surface)`), the steps are ghost buttons with no border or fill, and all three are 36px tall, 44px under `(pointer: coarse)`.',
     ]);
   });
 
@@ -576,12 +576,19 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("passes a period picker framed at its label alone, and one framed whole, its parts within 1px", () => {
-    const heights = [36, 36.5, 36];
+  it("flags a period picker framed whole around unframed parts", () => {
+    const page = view({
+      periodPickers: [periodPicker({ framed: true, partsFramed: [false, false, false] })],
+    });
+    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
+      'The picker "Apr 2026" frames more than its label: the whole picker.',
+    ]);
+  });
+
+  it("passes a period picker framed at its label alone, its parts within 1px", () => {
     const page = view({
       periodPickers: [
-        periodPicker({ framed: false, partsFramed: [false, true, false], heights }),
-        periodPicker({ framed: true, partsFramed: [false, false, false], heights }),
+        periodPicker({ framed: false, partsFramed: [false, true, false], heights: [36, 36.5, 36] }),
       ],
     });
     expect(checkRender([page], TOKENS, "monitor")).toEqual([]);
