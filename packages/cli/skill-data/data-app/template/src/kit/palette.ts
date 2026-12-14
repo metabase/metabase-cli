@@ -1,5 +1,5 @@
 // What every look shares: the seeds src/look.ts holds, and the state, identity and category hues
-// no look changes. The agent composes its own seeds in src/look.ts; src/tokens.ts derives the
+// no look changes. The agent composes its own seeds in src/look.ts; src/kit/tokens.ts derives the
 // grounds, every text level, tint, chart color and story ground from them, and
 // `npm run check:design` checks that they read and that no ground is cream.
 

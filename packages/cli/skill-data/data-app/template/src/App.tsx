@@ -1,4 +1,4 @@
-import { AppRoot } from "./ui";
+import { AppRoot } from "./kit/ui";
 
 // This starter is a plain page: the request picks the layout, and the app builds its own parts.
 // Before writing UI (`data-app-ui`, its floor and references/visual-design.md):
@@ -10,7 +10,7 @@ import { AppRoot } from "./ui";
 //    intent, the type, space and shape tokens, and each component this app needs.
 // 4. Build those components in src/components/ from the tokens, then the page from them in place of
 //    the heading below, Metabase charts in `ChartFrame` and every query in `QueryPanel`
-//    (src/ui.tsx). A story builds its own parts the same way. One page has no nav.
+//    (src/kit/ui.tsx). A story builds its own parts the same way. One page has no nav.
 // 5. `npm run check:design`, and fix every FAIL.
 // 6. End your final message with BRIEF.md's "Tell the user" line: the playbook you built and why.
 export default function App() {

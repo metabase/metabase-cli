@@ -208,7 +208,7 @@ export function boxplotSettings({ measure, xTitle, yTitle }: BoxplotLook): Boxpl
 
 // `"table.columns"` for a Metabase table whose question returns more than it shows: the `shown`
 // columns in that order, and the rest of the question's columns, named in `hidden`, turned off.
-// On a phone, move a column a phone can do without to `hidden` (`useNarrow` in src/ui.tsx) rather
+// On a phone, move a column a phone can do without to `hidden` (`useNarrow` in src/kit/ui.tsx) rather
 // than scroll the table.
 export function tableColumns(
   shown: readonly string[],

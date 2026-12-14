@@ -12,12 +12,12 @@ import {
   SHELLS,
   TYPES,
   modeOf,
-} from "../../packages/cli/skill-data/data-app/template/src/palette";
+} from "../../packages/cli/skill-data/data-app/template/src/kit/palette";
 import type {
   Band,
   GroundTone,
   LookSeeds,
-} from "../../packages/cli/skill-data/data-app/template/src/palette";
+} from "../../packages/cli/skill-data/data-app/template/src/kit/palette";
 import {
   APCA_TEXT_MIN,
   GROUND_CHROMA,
@@ -28,7 +28,7 @@ import {
   fromOklch,
   lightness,
   toOklch,
-} from "../../packages/cli/skill-data/data-app/template/src/tokens";
+} from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 
 // The near-white page of Metabase's own sample data app, which a light neutral look lays.
 const PAPER = "#F4F4F2";

@@ -1,11 +1,11 @@
-// Every color and font of the app, derived once from the seeds in src/look.ts. `src/theme.ts`
+// Every color and font of the app, derived once from the seeds in src/look.ts. `src/kit/theme.ts`
 // builds the SDK theme from `tokens`; the root element spreads `rootTokenStyle`, and CSS modules
 // read `var(--app-*)`, `var(--font-*)` and `var(--story-*)`. Change the look in src/look.ts, never
 // here, then run `npm run check:design`: it checks every text color against its ground and that no
 // ground is cream.
 import type { CSSProperties } from "react";
 
-import { look } from "./look";
+import { look } from "../look";
 import {
   BLACK,
   CATEGORY_SEEDS,

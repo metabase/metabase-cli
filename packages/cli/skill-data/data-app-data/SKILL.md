@@ -51,7 +51,7 @@ The file runs to thousands of lines. Every table, field, segment, measure and me
 ## Know the data first
 
 - Before planning, profile the tables with one read-only `mb query` of native SQL (`"stages":[{"lib/type":"mbql.stage/native","native":"SELECT …"}]`; the app itself uses only `defineQuery`): each date column's `min` and `max`, and each name column's `count(distinct …)` against `count(*)`.
-- Anchor every window to the data's last date with `completeWindow` from `src/periods.ts`, never to today: the data may end months ago, and `time-interval` or "last 30 days" then returns nothing.
+- Anchor every window to the data's last date with `completeWindow` from `src/kit/periods.ts`, never to today: the data may end months ago, and `time-interval` or "last 30 days" then returns nothing.
 - Trends start and end at complete periods: a partial first or last month plots as a cliff.
 - When names repeat (`count(distinct name) < count(*)`), break out and list by id, and show a second identifier beside the name (city, region).
 - A headline number and the breakdown under it come from the same question or the same filters, so they reconcile.
@@ -135,7 +135,7 @@ const rows = data?.rows ?? []; // row.CREATED_AT, row.revenue, typed from jsType
 
 - Rows are objects keyed by column `name`. Never index them by position or cast them, and guard `null` values.
 - `data` is `null` until the first answer, and stays `null` while the query is held back with `enabled: false` — show the before-a-choice state then. Otherwise `isLoading` is true while a run is in flight (it stays false while held back), and `data.rows.length === 0` is empty.
-- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. `QueryPanel` in `src/ui.tsx` renders a panel's loading, error and empty states from the hook's result, showing a plain error with "Try again" and leaving the server's message to the diagnostics feed: `<QueryPanel data={data?.rows} isLoading={isLoading} error={error} onRetry={refetch} height={240} emptyTitle="No orders this month">{(rows) => …}</QueryPanel>`. Format every value through `src/format.ts`.
+- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. `QueryPanel` in `src/kit/ui.tsx` renders a panel's loading, error and empty states from the hook's result, showing a plain error with "Try again" and leaving the server's message to the diagnostics feed: `<QueryPanel data={data?.rows} isLoading={isLoading} error={error} onRetry={refetch} height={240} emptyTitle="No orders this month">{(rows) => …}</QueryPanel>`. Format every value through `src/kit/format.ts`.
 - Call each hook once, in the highest component that needs the data, and pass the result down. Never call a hook in a loop or a condition.
 
 ## Charts: `useMetabaseQueryObject`
@@ -147,8 +147,8 @@ import { StaticQuestion, type MetabaseCard } from "@metabase/embedding-sdk-react
 import { useMetabaseQueryObject } from "@metabase/embedding-sdk-react/data-app";
 import { useMemo } from "react";
 
-import { chartSettings } from "../charts";
-import { ChartFrame, QueryPanel } from "../ui";
+import { chartSettings } from "../kit/charts";
+import { ChartFrame, QueryPanel } from "../kit/ui";
 
 const { query, isLoading, error } = useMetabaseQueryObject(revenueByMonth);
 const card = useMemo(
@@ -181,7 +181,7 @@ return (
 );
 ```
 
-- Always pass `visualization`: without one Metabase picks a default, often a table. A chart also takes `chartSettings` from `src/charts.ts`. Which chart, its settings and its size: `data-app-ui`.
+- Always pass `visualization`: without one Metabase picks a default, often a table. A chart also takes `chartSettings` from `src/kit/charts.ts`. Which chart, its settings and its size: `data-app-ui`.
 - Build `card` with `useMemo` keyed on `query`: a new object re-runs the question. When a click picks which question or chart shows, give `ChartFrame` `shows` too (`data-app-ui`, _Layout_).
 - Render `error` wherever this hook is used: reading only `query` makes a failed question look like endless loading.
 

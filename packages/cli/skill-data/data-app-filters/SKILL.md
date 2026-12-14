@@ -69,10 +69,10 @@ const [start, end] = range;
 - Label it with `formatDateRange(range)` (or `formatDate` for one end), which formats in the instance's locale; both take a dayjs `format`, and `formatDateRange` a `separator`. It returns `""` until the SDK loads. Never `new Date("YYYY-MM-DD")`: a date-only string parses as UTC and shows the previous day west of Greenwich.
 - The popover closes once both ends are picked (`closeOnSelect`); `opened` and `onOpenedChange` control it yourself. Also `defaultValue`, `minDate` and `maxDate` (`YYYY-MM-DD`), `numberOfColumns` (default 2) and `position` (default `bottom-start`). `DateRangeCalendar` takes the same value props plus `className` and `style`.
 
-A preset counts back from the data's last date, never from today: data often ends months before today, and a window counted from today selects empty months. Read that date from a question, the `max` of the filtered date column, and keep the presets disabled until it loads. `completeWindow` from `src/periods.ts` turns it into whole, complete buckets, dropping a partial last one. A question by month filters `[firstBucket, lastBucket]`, the buckets' starts; a rows question filters `[firstBucket, lastDay]`, through the last bucket's last day. Both cover the same days:
+A preset counts back from the data's last date, never from today: data often ends months before today, and a window counted from today selects empty months. Read that date from a question, the `max` of the filtered date column, and keep the presets disabled until it loads. `completeWindow` from `src/kit/periods.ts` turns it into whole, complete buckets, dropping a partial last one. A question by month filters `[firstBucket, lastBucket]`, the buckets' starts; a rows question filters `[firstBucket, lastDay]`, through the last bucket's last day. Both cover the same days:
 
 ```ts
-import { completeWindow } from "./periods";
+import { completeWindow } from "./kit/periods";
 
 // lastDate: the max of SUBMITTED_AT, read from a question; null while it loads.
 const months = completeWindow({ lastDate, unit: "month", count: 3 });

@@ -13,7 +13,7 @@ import {
 import type { PlaybookName } from "./brief";
 
 export const FIX = {
-  look: "change the seeds in src/look.ts within the rolled candidate, never src/tokens.ts (`visual-design.md`, section 2)",
+  look: "change the seeds in src/look.ts within the rolled candidate, never src/kit/tokens.ts (`visual-design.md`, section 2)",
   manifest:
     "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
   "color-literal":
@@ -30,7 +30,7 @@ export const FIX = {
   signature:
     "build the playbook's reference layout around its signature (references/playbook-<name>.md in data-app-ui), or pick the playbook the page you built fits",
   "chart-settings":
-    "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
+    "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/kit/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
   "read-only-table":
     "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); a `<table>` of your own is for rows that carry a button, or cells that draw a component of your own Metabase's table can't",
   "state-button":
@@ -100,9 +100,9 @@ export function formatFinding({ file, line, rule, message }: Finding): string {
 
 // Files whose job is to hold the look's colors.
 const TOKEN_FILES: ReadonlySet<string> = new Set([
-  "src/palette.ts",
+  "src/kit/palette.ts",
   "src/look.ts",
-  "src/tokens.ts",
+  "src/kit/tokens.ts",
 ]);
 
 // Wider than this, a fixed width overflows a phone or strands the rest of its row.
@@ -156,7 +156,7 @@ const STORY_PLAYBOOKS = new Set<PlaybookName>(["story-cards", "deck", "long-read
 const MIN_CHARTS = 2;
 const MONITOR_MIN_CHARTS = 3;
 // The template's plumbing: what it could render counts for no page until a page renders it.
-const PART_FILES = new Set(["src/ui.tsx"]);
+const PART_FILES = new Set(["src/kit/ui.tsx"]);
 const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
 const APP_FILE = "src/App.tsx";
 

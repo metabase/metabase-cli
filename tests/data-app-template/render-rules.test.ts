@@ -384,8 +384,8 @@ describe("checkRender", () => {
     });
     const findings = checkRender([view({ metabaseTables: [flags] }), phone], TOKENS, "monitor");
     expect(findings.map(formatRenderFinding)).toEqual([
-      'FAIL column-budget desktop Metabase\'s table "Open flags" shows 6 columns at 1440px, past 5. Fix: show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell\'s detail line, leave the rest to the record, and hide what a phone can\'t fit; in a Metabase table, pick them with `"table.columns": tableColumns(shown, hidden)` from `src/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`.',
-      'FAIL column-budget mobile Metabase\'s table "Open flags" shows 4 columns at 390px, past 3. Fix: show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell\'s detail line, leave the rest to the record, and hide what a phone can\'t fit; in a Metabase table, pick them with `"table.columns": tableColumns(shown, hidden)` from `src/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`.',
+      'FAIL column-budget desktop Metabase\'s table "Open flags" shows 6 columns at 1440px, past 5. Fix: show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell\'s detail line, leave the rest to the record, and hide what a phone can\'t fit; in a Metabase table, pick them with `"table.columns": tableColumns(shown, hidden)` from `src/kit/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`.',
+      'FAIL column-budget mobile Metabase\'s table "Open flags" shows 4 columns at 390px, past 3. Fix: show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell\'s detail line, leave the rest to the record, and hide what a phone can\'t fit; in a Metabase table, pick them with `"table.columns": tableColumns(shown, hidden)` from `src/kit/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`.',
     ]);
   });
 

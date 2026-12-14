@@ -1,5 +1,5 @@
 /* Colors and fonts come only from the var(--app-*) and var(--font-*) tokens the root element sets
-   (src/tokens.ts, derived from the look in src/look.ts). Every rule under the root sits in
+   (src/kit/tokens.ts, derived from the look in src/look.ts). Every rule under the root sits in
    :where(), so it weighs nothing against the SDK's own styles or the app's components. */
 
 .root {

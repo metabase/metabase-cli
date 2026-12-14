@@ -4,7 +4,7 @@ import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import { checkLook } from "../../packages/cli/skill-data/data-app/template/scripts/look-rules";
 
 const LOOK_TEXT =
-  'import type { LookSeeds } from "../../packages/cli/skill-data/data-app/template/scripts/palette";\n\nexport const look: LookSeeds = {};\n';
+  'import type { LookSeeds } from "./kit/palette";\n\nexport const look: LookSeeds = {};\n';
 
 describe("checkLook", () => {
   it("passes the starter look", () => {

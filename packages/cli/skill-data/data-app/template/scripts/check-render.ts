@@ -9,7 +9,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
-import { tokens } from "../src/tokens";
+import { tokens } from "../src/kit/tokens";
 import { briefPlaybook } from "./design-rules";
 import { LIST_PAGE_MAX, checkRender, formatRenderFinding } from "./render-rules";
 import { collectFacts, loaderCount, pageScript } from "./page-facts";

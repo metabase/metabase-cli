@@ -84,7 +84,7 @@ function subscribeNarrow(onChange: () => void): () => void {
 }
 
 // True at a phone's width: drop a column a phone doesn't need from a Metabase table
-// (`tableColumns` in src/charts.ts) rather than scroll it, and draw a pie as a row.
+// (`tableColumns` in src/kit/charts.ts) rather than scroll it, and draw a pie as a row.
 export function useNarrow(): boolean {
   return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches);
 }

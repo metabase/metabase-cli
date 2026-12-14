@@ -1,7 +1,7 @@
 // The look's own floor, which `npm run check:design` holds src/look.ts to: every token it derives
 // reads on its ground, no ground is cream or tinted, the state fills part, and the accent and second
 // are tuned, not stock or muddy, with the chart series round them.
-import type { LookSeeds } from "../src/palette";
+import type { LookSeeds } from "../src/kit/palette";
 import {
   NON_TEXT_CONTRAST,
   TEXT_CONTRAST,
@@ -9,8 +9,8 @@ import {
   deriveTokens,
   lightness,
   toOklch,
-} from "../src/tokens";
-import type { Tokens } from "../src/tokens";
+} from "../src/kit/tokens";
+import type { Tokens } from "../src/kit/tokens";
 import type { Finding } from "./design-rules";
 
 export const LOOK_FILE = "src/look.ts";

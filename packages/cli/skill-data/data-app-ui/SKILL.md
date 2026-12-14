@@ -18,7 +18,7 @@ These bind every app and story, even when nothing else in this skill is read. It
 **Floor**, never waived:
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
-2. Every color and font goes through the look's tokens: `var(--app-*)`, `var(--font-*)` and `var(--story-*)` in CSS modules, `tokens` in code; no color literal outside `src/palette.ts`, `src/look.ts` and `src/tokens.ts`, and no font from another site.
+2. Every color and font goes through the look's tokens: `var(--app-*)`, `var(--font-*)` and `var(--story-*)` in CSS modules, `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
 3. No card inside a card, no emoji or glyph as an icon (draw it as inline SVG), no `transition: all`.
 4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code), or are grouped under it; rows that repeat one another merge into one with a count. Every quantity carries its unit.
 5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value (`QueryPanel`, whose `emptyTitle` says which kind of empty: "No orders this week").
@@ -56,7 +56,7 @@ These bind every app and story, even when nothing else in this skill is read. It
 
 - Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semanticType` in `src/metabase.schema.ts`, or the user, says so.
-- Label with names joined in the query, not ids (`displayName` in `src/format.ts` falls back to "Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists (floor 9).
+- Label with names joined in the query, not ids (`displayName` in `src/kit/format.ts` falls back to "Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists (floor 9).
 
 ## Visual design
 
@@ -65,7 +65,7 @@ A data app is an app people do a job in, or a story people read: not a dashboard
 1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`.
 2. `npm run brief -- --playbook <name>` starts `BRIEF.md`. Write five candidate palettes, `npm run roll`, and build the rolled one in `src/look.ts` (`references/visual-design.md`, section 2).
 3. Fill in every line of `BRIEF.md`: the compositions and the pick, the mirror test, the signature, the look, and the System, the app's own small design system (`references/visual-design.md`, section 3).
-4. Build the System's components in `src/components/`, then the page, Metabase charts first; `src/ui.tsx` is plumbing only. A story builds its own from _Story parts_ (`references/layout-blocks.md`).
+4. Build the System's components in `src/components/`, then the page, Metabase charts first; `src/kit/ui.tsx` is plumbing only. A story builds its own from _Story parts_ (`references/layout-blocks.md`).
 5. Pass `npm run check:design`, then polish the page (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: the playbook you built and why.
 
@@ -98,13 +98,13 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 ## Layout
 
 - The root element gets `minHeight: "100vh"` (plus `boxSizing: "border-box"` with padding) and the page background; never `height`. Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
-- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Take `width` from `ChartFrame` in `src/ui.tsx`, which measures its column, never a fixed pixel width: `<ChartFrame height={320}>{(width) => <StaticQuestion card={card} width={width} height={320} />}</ChartFrame>`. A KPI needs little height: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
-- The root is `AppRoot` (`src/ui.tsx`): the look's tokens, the page ground, a scoped reset. Every grid or flex child of your own gets `min-width: 0`. A table drawn in React (_A Metabase chart or your own_) stacks its rows on a phone or scrolls inside its region (`overflow-x: auto`), never the page.
+- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Take `width` from `ChartFrame` in `src/kit/ui.tsx`, which measures its column, never a fixed pixel width: `<ChartFrame height={320}>{(width) => <StaticQuestion card={card} width={width} height={320} />}</ChartFrame>`. A KPI needs little height: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
+- The root is `AppRoot` (`src/kit/ui.tsx`): the look's tokens, the page ground, a scoped reset. Every grid or flex child of your own gets `min-width: 0`. A table drawn in React (_A Metabase chart or your own_) stacks its rows on a phone or scrolls inside its region (`overflow-x: auto`), never the page.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
 ## Theme
 
-`src/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from `src/tokens.ts`, which derives every color from the look in `src/look.ts`: change the look, not the theme.
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from `src/kit/tokens.ts`, which derives every color from the look in `src/look.ts`: change the look, not the theme.
 
 | Key                                                    | Rule                                                                                                                            |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -115,7 +115,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 | `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                 |
 | `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus. |
 
-**Error state.** A question that can't load shows `AppError` from `src/ui.tsx`, which the template's `src/index.tsx` passes as `providerProps.errorComponent`: it replaces every SDK error, "Question not found" included: keep it generic, render its `message` as it is, and use no data hooks.
+**Error state.** A question that can't load shows `AppError` from `src/kit/ui.tsx`, which the template's `src/index.tsx` passes as `providerProps.errorComponent`: it replaces every SDK error, "Question not found" included: keep it generic, render its `message` as it is, and use no data hooks.
 
 ## SDK components
 
@@ -135,19 +135,19 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 - **Still yes when the app would compute the values** from a query's rows (a rate, a share, a net amount): a question draws only what it returns, so get them as a column or a metric in the Library (`data-app-data`) and draw that question.
 - **No:** Metabase can't draw it, or its version would change how a reader understands the data: scorecards, timelines, calendar grids, one visual no single question returns, values only the app can compute (they depend on the viewer's choices in a way no column carries), or a widget the user asked to have drawn without Metabase. A request that the app look like a design, a brand or another app is not that request. Draw it from `useMetabaseQuery` rows, with SVG or a chart library the app already has.
 - A table must be a `StaticQuestion` with `visualization: "table"` when there is no row button and no cell Metabase's table can't draw. Only rows that carry buttons, or cells that draw a component of your own, make it a table of your own from `useMetabaseQuery` rows.
-  - `"table.columns": tableColumns(shown, hidden)` (`src/charts.ts`) shows some of a question's columns; on a phone (`useNarrow()`) move one it can do without to `hidden` rather than scroll. A ranked list of entities starts from the entity's own table, so one with no rows can appear.
+  - `"table.columns": tableColumns(shown, hidden)` (`src/kit/charts.ts`) shows some of a question's columns; on a phone (`useNarrow()`) move one it can do without to `hidden` rather than scroll. A ranked list of entities starts from the entity's own table, so one with no rows can appear.
   - Metabase's table draws a plain bar per row (`column_settings: { '["name","waiting"]': { show_mini_bar: true } }`) and tints a cell by a rule (`table.column_formatting`). Its names come from a join in the query, never an id the app maps in React.
   - A `<table>` of your own earns its place with a control on its rows or a cell drawn by a component of your own (a bar with a mark at its threshold, a toned chip); `npm run check:design` fails one with neither.
 - A table the user picks a row from, to drive another panel, is drawn from `useMetabaseQuery` rows with a button per row: an SDK question reports no row click.
 - A KPI is `scalar`, `smartscalar`, `gauge` or `progress` — on a question filtered at runtime to one bucket, `scalar` (a `smartscalar` loses its comparison); put what Metabase doesn't draw (a caption, stars) beside it.
 - `InteractiveQuestion`: pass `isSaveEnabled={false}`, and `title={false}` in a panel with its own heading. Children replace its layout: `<InteractiveQuestion card={card}><InteractiveQuestion.QuestionVisualization height={360} /></InteractiveQuestion>` is the chart alone.
 
-**Chart settings.** Every `bar`, `line`, `area`, `combo` and `row` card takes `visualizationSettings: chartSettings({ measure, xTitle, yTitle, dates, series })` from `src/charts.ts`, and `npm run check:design` fails a chart card without settings:
+**Chart settings.** Every `bar`, `line`, `area`, `combo` and `row` card takes `visualizationSettings: chartSettings({ measure, xTitle, yTitle, dates, series })` from `src/kit/charts.ts`, and `npm run check:design` fails a chart card without settings:
 
 - `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; Metabase otherwise colors a series by a hash of its column's name, a different hue on each chart.
 - `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it. Metabase's own read "Ordered At: Day" and "Sum of Net Revenue".
 - `dates: true` on a time axis shortens month and day names, so more ticks fit.
-- A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. Values whose names imply a hue take it, muted under the accent: `series: { lime: "green", grape: "purple" }`, hue names from `CATEGORY_SEEDS` (`src/palette.ts`). Every other value keeps the look's chart colors, statuses included: green, amber and red mark a chip or a dot, never a chart's series, and the legend names which value is which.
+- A chart broken out by a category (a stacked bar by status, a line per channel) draws one series per value, named by the value, which `measure` doesn't reach. Values whose names imply a hue take it, muted under the accent: `series: { lime: "green", grape: "purple" }`, hue names from `CATEGORY_SEEDS` (`src/kit/palette.ts`). Every other value keeps the look's chart colors, statuses included: green, amber and red mark a chip or a dot, never a chart's series, and the legend names which value is which.
 - Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
 - A chart by hour of day breaks out by the `hour-of-day` extraction, never the `hour` bucket, and adds `"graph.x_axis.scale": "ordinal"` and `column_settings: { '["name","<column>"]': { time_style: "h A" } }`: one labelled bar per hour, "10 AM". An `hour` bucket draws a time axis that labels a bar or two with a full timestamp.
 - A money measure takes `currency: "USD"`, the data's currency.
@@ -161,7 +161,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 
 ## Pages
 
-No router library — it calls `history.pushState`, which the sandbox blocks. Wrap the app once in `<DataAppRouter>`, link with `<DataAppLink to="/customers/42">` (an `<a href>` that takes the usual anchor props), and read `{ pathname, navigate }` from `useDataAppLocation()`. There's no `useParams`: match `pathname` yourself. A page's own choices go in its path too, through `src/route.ts`.
+No router library — it calls `history.pushState`, which the sandbox blocks. Wrap the app once in `<DataAppRouter>`, link with `<DataAppLink to="/customers/42">` (an `<a href>` that takes the usual anchor props), and read `{ pathname, navigate }` from `useDataAppLocation()`. There's no `useParams`: match `pathname` yourself. A page's own choices go in its path too, through `src/kit/route.ts`.
 
 ```tsx
 const TABS = [

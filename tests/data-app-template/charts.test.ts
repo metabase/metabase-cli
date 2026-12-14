@@ -5,8 +5,8 @@ import {
   chartSettings,
   scatterSettings,
   tableColumns,
-} from "../../packages/cli/skill-data/data-app/template/src/charts";
-import { tokens } from "../../packages/cli/skill-data/data-app/template/src/tokens";
+} from "../../packages/cli/skill-data/data-app/template/src/kit/charts";
+import { tokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 
 describe("chartSettings", () => {
   it("titles the axes in words and gives the measure the look's accent", () => {

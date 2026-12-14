@@ -1,4 +1,4 @@
-import { APCA_TEXT_MIN, apcaContrast, contrast, toOklch } from "../src/tokens";
+import { APCA_TEXT_MIN, apcaContrast, contrast, toOklch } from "../src/kit/tokens";
 import { INTERNAL_PLAYBOOKS } from "./brief";
 import type { PlaybookName } from "./brief";
 import type { ViewFacts, ViewName } from "./page-facts";
@@ -23,7 +23,7 @@ const FIX = {
   "row-height":
     "keep a row to two lines, about 56px: the name on one line, ending in an ellipsis with its full text in `title`, over one 13px detail line, in 10px × 12px cell padding",
   "column-budget":
-    "show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell's detail line, leave the rest to the record, and hide what a phone can't fit; in a Metabase table, pick them with `\"table.columns\": tableColumns(shown, hidden)` from `src/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`",
+    "show at most 4 data columns at 1440px and 2 at 390px: fold codes, places and dates into the identity cell's detail line, leave the rest to the record, and hide what a phone can't fit; in a Metabase table, pick them with `\"table.columns\": tableColumns(shown, hidden)` from `src/kit/charts.ts`, and on a phone (`useNarrow`) move the rest to `hidden`",
   "bare-action":
     "draw the main verb framed and the second as a ghost, both in neutral ink and 32px high (Approve framed, Reject ghost); green and red mark a chip or a dot, never a button's label",
   "tables-last":

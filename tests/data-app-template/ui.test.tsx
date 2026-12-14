@@ -7,7 +7,7 @@ import {
   ChartFrame,
   PageNotice,
   QueryPanel,
-} from "../../packages/cli/skill-data/data-app/template/src/ui";
+} from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
 const ROWS = [{ store: "Downtown" }];
 

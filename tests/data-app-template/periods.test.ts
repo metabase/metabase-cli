@@ -4,7 +4,7 @@ import {
   bucketEnd,
   bucketsIn,
   completeWindow,
-} from "../../packages/cli/skill-data/data-app/template/src/periods";
+} from "../../packages/cli/skill-data/data-app/template/src/kit/periods";
 
 describe("completeWindow", () => {
   it("drops the month the data stops partway through", () => {

@@ -5,7 +5,7 @@ import {
   oneOf,
   readRoute,
   writeRoute,
-} from "../../packages/cli/skill-data/data-app/template/src/route";
+} from "../../packages/cli/skill-data/data-app/template/src/kit/route";
 
 const ROUTE = {
   month: matching(/^\d{4}-(0[1-9]|1[0-2])$/, "latest"),
