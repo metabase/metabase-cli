@@ -61,7 +61,7 @@ function manifestError(): string | null {
 
 const findings = [
   ...checkManifest(manifestError()),
-  ...checkLook(look, readFileSync(LOOK_FILE, "utf8")),
+  ...checkLook(look, readFileSync(LOOK_FILE, "utf8"), brief),
   ...checkBrief(brief, look),
   ...checkSystem(system, code),
   ...checkApp(code, playbook, system),

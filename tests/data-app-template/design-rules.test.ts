@@ -603,7 +603,7 @@ describe("checkBrief ideas", () => {
       checkBrief(briefWithIdeas(["Ideas: none, the request names its job."]), METABASE_LOOK),
     ).toEqual([]);
     expect(checkBrief(two, METABASE_LOOK).map(formatFinding)).toEqual([
-      `FAIL brief BRIEF.md:2 2 of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job. Fix: run \`npm run brief -- --playbook <name>\` to start BRIEF.md, keep Metabase's look in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.`,
+      `FAIL brief BRIEF.md:2 2 of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job. Fix: run \`npm run brief -- --playbook <name> --instance <the instance's look>\` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.`,
     ]);
   });
 });
@@ -611,7 +611,7 @@ describe("checkBrief ideas", () => {
 describe("checkBrief", () => {
   const LOOK = METABASE_LOOK;
   const FIX =
-    "Fix: run `npm run brief -- --playbook <name>` to start BRIEF.md, keep Metabase's look in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.";
+    "Fix: run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.";
   const FILLED = [
     "# Brief",
     "",

@@ -35,7 +35,7 @@ Compositions to adapt, for example:
 
 ## Aesthetic direction
 
-Bold and full-bleed: each card fills its ground, the story grounds from the look's blue, its chart colors and ink taking turns so no two neighbouring cards share one. One display element per card at display size, the headline over it in the story face, the source small at the foot.
+Bold and full-bleed: each card fills its ground, the story grounds from the look's brand, its chart colors and ink taking turns so no two neighbouring cards share one. One display element per card at display size, the headline over it in the story face, the source small at the foot.
 
 ## Signature
 

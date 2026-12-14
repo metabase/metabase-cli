@@ -48,7 +48,7 @@ Phone      the list; choosing a row opens its record and decision, with a way ba
 
 ## Aesthetic direction
 
-An internal tool, quiet and exact: Metabase's look (`visual-design.md`, section 2), white panels on its near-white page, columns split by hairlines rather than shadows, the record set like the paper it stands for (monospace figures between dashed rules for a receipt, the title in the display face). Color only on state: a rule not met, an amount over its threshold, the difference in a comparison, and the look's blue on the selection and the one primary. The desks that read best carry one domain object all the way through: the slip, the receipt, the ledger.
+An internal tool, quiet and exact: the instance's look (`visual-design.md`, section 2), white panels on its near-white page, columns split by hairlines rather than shadows, the record set like the paper it stands for (monospace figures between dashed rules for a receipt, the title in the display face). Color only on state: a rule not met, an amount over its threshold, the difference in a comparison, and the look's blue on the selection and the one primary. The desks that read best carry one domain object all the way through: the slip, the receipt, the ledger.
 
 ## Signature
 

@@ -15,7 +15,7 @@ export const sdkTheme: MetabaseTheme = {
     background: tokens.surface,
     "background-secondary": tokens.surface,
     border: tokens.border,
-    focus: tokens.accent,
+    focus: tokens.accentInk,
     positive: tokens.positiveInk,
     negative: tokens.negativeInk,
     charts: [...tokens.charts],

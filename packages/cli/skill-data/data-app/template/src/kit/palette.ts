@@ -1,16 +1,23 @@
 // What every look shares: the seeds src/look.ts holds, Metabase's own look, and the state, identity
-// and category hues no look changes. src/kit/tokens.ts derives the tints, hovers and inks from them,
-// and `npm run check:design` checks that every text color reads on its ground.
+// and category hues no look changes. src/kit/tokens.ts derives the tints, hovers and inks from them.
 
-// What src/look.ts holds: Metabase's colors and font, as an instance with no whitelabel colors
-// or font shows them.
+// One of the instance's own font files, as its `application-font-files` setting lists them.
+export interface FontFile {
+  src: string;
+  fontWeight: number;
+  fontFormat: string;
+}
+
+// What src/look.ts holds, as `npm run brief` writes it from the instance's whitelabel colors and
+// font: Metabase's own wherever the instance sets none.
 export interface LookSeeds {
   name: string;
-  // Metabase's brand: fills, the selected tab's underline, focus and the first chart series. It is
-  // 2.9:1 on white, so never text.
+  // The brand, as it is: fills, the selection, a picked item and the first chart series.
   accent: string;
-  // The brand deepened for text and the filled button under a white label: links, focus outlines.
+  // The color accent text and thin lines start from: tokens.ts deepens it until it reads.
   accentInk: string;
+  // The one filled button and the app's mark, under whichever ink reads on it.
+  primary: string;
   // Slate, never black: the primary and secondary text.
   text: string;
   textSecondary: string;
@@ -18,11 +25,48 @@ export interface LookSeeds {
   page: string;
   // The hairline between panels and table rows.
   border: string;
-  // Metabase's chart series, in its order.
+  // The chart series, in order: the brand, the instance's chart colors, then Metabase's.
   charts: readonly string[];
-  // The font stack: Metabase's Lato, which the SDK loads, over system fonts. No font file.
+  // The font stack, the instance's font first.
   font: string;
+  // The instance's own font files, declared for the whole page under the font's family.
+  fontFiles: readonly FontFile[];
 }
+
+// Metabase's font, which the template bundles (src/kit/fonts) so it draws on every page.
+export const METABASE_FONT = "Lato";
+const SYSTEM_FONTS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+export const FONT_STACK = `${METABASE_FONT}, ${SYSTEM_FONTS}`;
+// The family Metabase declares the instance's own font files under.
+export const CUSTOM_FONT_FAMILY = "Custom";
+
+// Metabase's chart colors, `accent0` to `accent7`, in its order.
+export const METABASE_CHARTS: readonly string[] = [
+  "#509EE3",
+  "#88BF4D",
+  "#A989C5",
+  "#EF8C8C",
+  "#F9D45C",
+  "#F2A86F",
+  "#98D9D9",
+  "#7172AD",
+];
+
+// Metabase's own look, as an instance with no whitelabel colors or font shows it. Its brand is 2.9:1
+// on white, so its text and the filled button take the brand's deeper shade.
+export const METABASE_LOOK: LookSeeds = {
+  name: "Metabase",
+  accent: "#509EE3",
+  accentInk: "#3B75A7",
+  primary: "#3B75A7",
+  text: "#2F3C45",
+  textSecondary: "#656F76",
+  page: "#F9F9FA",
+  border: "#DCDFE0",
+  charts: METABASE_CHARTS,
+  font: FONT_STACK,
+  fontFiles: [],
+};
 
 // State fills, for small marks only (a dot, a chip's edge, an inline bar), never a chart's series:
 // an amber warning, then the negative, then the positive, each a tenth of OKLCH lightness from the

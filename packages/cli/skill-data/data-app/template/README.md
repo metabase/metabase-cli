@@ -24,8 +24,9 @@ TAG=$(mb data-app sdk-version --profile <name> --registry "$(npm config get regi
 In the app:
 
 ```bash
-npm run brief -- --playbook <name>
-                    # starts BRIEF.md
+npm run brief -- --playbook <name> --instance <json>
+                    # starts BRIEF.md and writes src/look.ts; --instance takes the instance's
+                    # application-colors, application-font and application-font-files, by key, or none
 npm run dev         # preview at http://localhost:5174 or the next free port (written to .dev-url), in the sandbox Metabase runs apps in
 npm run typecheck   # type-checks src/ and the configs
 npm run test:unit   # runs the unit tests next to the components

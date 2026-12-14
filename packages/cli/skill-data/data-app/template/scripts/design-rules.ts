@@ -6,11 +6,11 @@ import { INTERNAL_PLAYBOOKS, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
 import type { PlaybookName } from "./brief";
 
 export const FIX = {
-  look: "keep Metabase's look in src/look.ts as the template ships it, and never change src/kit/tokens.ts (`visual-design.md`, section 2)",
+  look: "run `npm run brief -- --playbook <name>` to write src/look.ts again from BRIEF.md's Instance line, and never edit it or src/kit/tokens.ts: the look is the instance's (`visual-design.md`, section 2)",
   manifest:
     "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
   "color-literal":
-    "use a var(--app-*) token in CSS or `tokens` in code; the look's colors are Metabase's, in src/look.ts",
+    "use a var(--app-*) token in CSS or `tokens` in code; the look's colors are the instance's, in src/look.ts",
   "nested-card":
     "drop the inner frame: a heading and spacing, or the two regions side by side. A class ending in card, panel or tile reads as a frame, so a plain wrapper is named for what it holds (`visitBody`, not `visitPanel`)",
   "raw-id": "join the entity's name in the query and show it through displayName",
@@ -37,7 +37,7 @@ export const FIX = {
   "lone-nav":
     "drop the nav: an app of one page builds no `<nav>`. A nav earns its place from two pages, a link each",
   brief:
-    "run `npm run brief -- --playbook <name>` to start BRIEF.md, keep Metabase's look in src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
+    "run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
   system:
     "write BRIEF.md's System before building (data-app-ui, references/visual-design.md, section 3): the intent, the type, space and shape tokens, and one `- Name: variants; states; why` line per component the app builds, each defined in src/components/ and drawn on a page",
 } as const;

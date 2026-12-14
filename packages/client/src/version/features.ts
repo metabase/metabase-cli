@@ -96,6 +96,9 @@ export const FEATURE_RULES = {
   remoteSyncReadOnlyForcesImport: { since: 66, tokenFeature: "remote_sync" },
   contentTranslation: { since: 58, tokenFeature: "content_translation" },
   contentVerification: { since: 58, tokenFeature: "content_verification" },
+  // Without the token, `application-colors`, `application-font` and `application-font-files` read
+  // as unset: the instance shows Metabase's colors and font.
+  whitelabelLook: { since: 58, tokenFeature: "whitelabel" },
   transformTargetTableId: { since: 61 },
   transformSourceTablesAsList: { since: 60 },
   transformTargetTableLinkedOnCreate: { since: 61, until: 61 },

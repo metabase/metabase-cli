@@ -1,13 +1,20 @@
-// Every color and font of the app, derived once from Metabase's look in src/look.ts.
-// `src/kit/theme.ts` builds the SDK theme from `tokens`; the root element spreads `rootTokenStyle`,
-// and CSS modules read `var(--app-*)`, `var(--font-*)` and `var(--story-*)`. Keep the look in
-// src/look.ts and never change this file; `npm run check:design` checks every text color against
-// its ground.
+// Every color and font of the app, derived once from the look `npm run brief` wrote in
+// src/look.ts. `src/kit/theme.ts` builds the SDK theme from `tokens`; the root element spreads
+// `rootTokenStyle` and declares `fontFaces`, and CSS modules read `var(--app-*)`, `var(--font-*)`
+// and `var(--story-*)`. Never change this file or src/look.ts.
 import type { CSSProperties } from "react";
 
 import { look } from "../look";
-import { BLACK, CATEGORY_SEEDS, IDENTITY_SEEDS, NEAR_BLACK, TONE_SEEDS, WHITE } from "./palette";
-import type { LookSeeds } from "./palette";
+import {
+  BLACK,
+  CATEGORY_SEEDS,
+  CUSTOM_FONT_FAMILY,
+  IDENTITY_SEEDS,
+  NEAR_BLACK,
+  TONE_SEEDS,
+  WHITE,
+} from "./palette";
+import type { FontFile, LookSeeds } from "./palette";
 
 export const TEXT_CONTRAST = 4.5;
 export const NON_TEXT_CONTRAST = 3;
@@ -191,15 +198,15 @@ export function deriveTokens(seeds: LookSeeds) {
   const grounds = [ground, surface, surfaceSubtle];
   const textSecondary = seeds.textSecondary;
 
-  // The brand fills marks, the selection and the first chart series as Metabase draws it, under
-  // 3:1 on white; its text and the one filled button take the deeper brand ink, under a white label.
+  // The brand fills marks, the selection and the first chart series as it is, however pale, under
+  // whichever ink reads on it; its text and thin lines take the brand ink, deepened until it reads.
   const accent = seeds.accent;
   const accentSubtle = mix(surface, accent, SELECTED_TINT);
   const accentHover = mix(surface, accent, HOVER_TINT);
   const accentInk = reach(seeds.accentInk, NEAR_BLACK, [...grounds, accentSubtle], TEXT_TARGET);
   const labels = [WHITE, ink, NEAR_BLACK, BLACK];
   const onAccent = readableOn(accent, labels);
-  const primary = seeds.accentInk;
+  const primary = seeds.primary;
   const onPrimary = readableOn(primary, labels);
   // A primary button's hover lifts toward its card while its label still reads, and otherwise
   // deepens.
@@ -232,7 +239,7 @@ export function deriveTokens(seeds: LookSeeds) {
     ]),
   );
 
-  // A story fills its cards and title slides whole: the brand ink, a pale and a deep chart color,
+  // A story fills its cards and title slides whole: the primary, a pale and a deep chart color,
   // another pale one, and the text's own ground.
   const inks = [ink, surface, WHITE, NEAR_BLACK, BLACK];
   const storyGrounds: StoryGround[] = [
@@ -264,7 +271,7 @@ export function deriveTokens(seeds: LookSeeds) {
     borderStrong,
     shadowInk: NEAR_BLACK,
 
-    // The top bar is the panels' white, its mark the brand ink.
+    // The top bar is the panels' white, its mark the primary's fill.
     shell: surface,
     onShell: ink,
     onShellMuted: textSecondary,
@@ -274,8 +281,7 @@ export function deriveTokens(seeds: LookSeeds) {
     text: ink,
     textSecondary,
 
-    // The one filled button per region, in the brand ink; the brand marks the selection and state,
-    // nothing else.
+    // The one filled button per region; the brand marks the selection and state, nothing else.
     primary,
     primaryHover,
     onPrimary,
@@ -327,5 +333,21 @@ function rootStyle(tokens: Tokens): TokenStyle {
   return style;
 }
 
+// The `@font-face` rules for the instance's own font files, under the family Metabase gives them,
+// so the SDK's components, which name that family, draw in them too; null without files.
+export function fontFaceRules(files: readonly FontFile[]): string | null {
+  if (files.length === 0) {
+    return null;
+  }
+  const family = JSON.stringify(CUSTOM_FONT_FAMILY);
+  return files
+    .map(
+      ({ src, fontWeight, fontFormat }) =>
+        `@font-face { font-family: ${family}; src: url(${JSON.stringify(src)}) format(${JSON.stringify(fontFormat)}); font-weight: ${fontWeight}; font-style: normal; font-display: swap; }`,
+    )
+    .join("\n");
+}
+
 export const tokens = deriveTokens(look);
 export const rootTokenStyle = rootStyle(tokens);
+export const fontFaces = fontFaceRules(look.fontFiles);

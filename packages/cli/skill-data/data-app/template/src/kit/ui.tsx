@@ -5,7 +5,7 @@ import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore } fro
 import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
 import type { ReactNode } from "react";
 
-import { rootTokenStyle } from "./tokens";
+import { fontFaces, rootTokenStyle } from "./tokens";
 import styles from "./ui.module.css";
 
 // The phone breakpoint: under it a page stacks to one column.
@@ -16,10 +16,12 @@ interface AppRootProps {
 }
 
 // The app's root element: the look's tokens as `var(--app-*)` and `var(--font-*)`, the page
-// ground, and a reset scoped to the app, since the SDK's components share the page.
+// ground, and a reset scoped to the app, since the SDK's components share the page. It declares the
+// instance's own font files for the whole page, the SDK's components included.
 export function AppRoot({ children }: AppRootProps) {
   return (
     <div className={styles.root} style={rootTokenStyle}>
+      {fontFaces === null ? null : <style>{fontFaces}</style>}
       {children}
     </div>
   );

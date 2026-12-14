@@ -45,24 +45,29 @@ mb skills get data-app-ui --full --max-bytes 0 --json \
   | jq -r '.data[0].references[] | select(.path == "references/playbook-monitor.md") | .content'
 ```
 
-## 2. Keep Metabase's look
+## 2. The instance's look
 
-`src/look.ts` holds Metabase's own look, the one an instance with no whitelabel colors or font shows, so the app reads as part of Metabase. Keep it as the template ships it: the playbook, the composition and the System give the app its character, not a palette of its own.
+The app's colors and font are the Metabase instance's, so it reads as part of the Metabase it runs in: `npm run brief` writes them into `src/look.ts` from the instance's whitelabel colors and font, read once and handed in as `--instance` (`SKILL.md`, _Visual design_, step 2), and keeps the read in `BRIEF.md`'s `Instance:` line. Whatever the instance sets none of is Metabase's own. The look is data: never edit `src/look.ts` or `src/kit/tokens.ts`. `npm run check:design` fails a `src/look.ts` that differs from the look the Instance line gives, and `npm run brief` writes it again. The playbook, the composition and the System give the app its character, not its colors.
 
-- **Light grounds.** White panels on a near-white page, `#F9F9FA`, with `#DCDFE0` hairlines. No dark theme, gradient, texture or tinted page.
-- **One blue, used sparingly.** Metabase's brand, `#509EE3` (`var(--app-accent)`), marks the selection, focus, a selected tab's underline and the first chart series. It is 2.9:1 on white, so never text: links, accent text and the one filled button under its white label take the deeper `#3B75A7` (`var(--app-primary)`, `var(--app-accent-ink)`). Most of the screen is neutral.
-- **Slate text, not black.** `#2F3C45`, and `#656F76` for secondary labels.
-- **Lato.** `Lato, system-ui, -apple-system, "Segoe UI", sans-serif`: the SDK loads Lato from Metabase, and system fonts stand in until it does. Headings are bold rather than large.
-- **Metabase's chart series, in its order**: `#509EE3`, `#88BF4D`, `#A989C5`, `#EF8C8C`, `#F9D45C`, `#F2A86F`, `#98D9D9`, `#7172AD` (`tokens.charts`). Metabase gets them through the theme, and `valueColors` hands them to a breakout's values in that order.
-- `src/kit/tokens.ts` derives the rest from these: the fill inside a panel, the selected row's tint (`var(--app-accent-subtle)`) and a row's hover (`var(--app-accent-hover)`), the strong border, the primary's hover, each state's fill, ink and chip, the identity hues, the story grounds, and `src/kit/theme.ts` the SDK's theme. `npm run check:design` checks every text color against its ground.
-- **Green, amber and red are states, and mark small things only**: a chip, a dot, a change, a bar in a cell. They never fill a chart or a button: a waterfall's steps take the look's first two series. `npm run check:design` fails a state's fill set as a color. A state's fill (`tokens.positive`) draws its mark, its ink (`tokens.positiveInk`) its words, and `tokens.positiveSubtle` the chip under them; `warning` and `negative` take the same three. A light look's warning fill is an amber too light for text, so a state's words always take its ink. Color is never the only signal: a tone has its number or its words.
+- **The brand is the accent** (`var(--app-accent)`): the selection, a picked item, the app's mark, the one filled button (`var(--app-primary)`) and the first chart series. It fills a shape as it is, however pale, under whichever ink reads on it (`var(--app-on-primary)`, `var(--app-on-accent)`); text, links and focus rings take it deepened until it reads (`var(--app-accent-ink)`). Without a brand it is Metabase's blue, `#509EE3`, and its text and filled button take the deeper `#3B75A7`. Most of the screen is neutral.
+- **The chart series** (`tokens.charts`): the brand, then the instance's chart colors in their order, then Metabase's (`#509EE3`, `#88BF4D`, `#A989C5`, `#EF8C8C`, `#F9D45C`, `#F2A86F`, `#98D9D9`, `#7172AD`) for the slots left. Metabase gets them through the theme, and `valueColors` hands them to a breakout's values in that order.
+- **Light grounds and slate text**, Metabase's: white panels on a near-white page, `#F9F9FA`, with `#DCDFE0` hairlines; text `#2F3C45`, and `#656F76` for secondary labels. No dark theme, gradient, texture or tinted page.
+- **The font**: the instance's, else Lato, which the template bundles so it draws on every page, a Metabase component or not. Headings are bold rather than large.
+- `src/kit/tokens.ts` derives the rest: the fill inside a panel, the selected row's tint (`var(--app-accent-subtle)`) and a row's hover (`var(--app-accent-hover)`), the strong border, the primary's hover, each state's fill, ink and chip, the identity hues, the story grounds, and `src/kit/theme.ts` the SDK's theme.
+- **Green, amber and red are states, and mark small things only**: a chip, a dot, a change, a bar in a cell. They never fill a chart or a button: a waterfall's steps take the look's first two series. `npm run check:design` fails a state's fill set as a color. A state's fill (`tokens.positive`) draws its mark, its ink (`tokens.positiveInk`) its words, and `tokens.positiveSubtle` the chip under them; `warning` and `negative` take the same three. A light look's warning fill is an amber too light for text, so a state's words always take its ink.
 - **Color is never the only code**: a tone has its number or its words beside it, a series its name in the legend or at the line's end, a status dot its label.
-- A look the request names, such as a brand color: change only what it names in `src/look.ts` ("our brand red" is the accent and its ink), and keep the rest Metabase's.
+- A brand the request names goes in the same way, as the instance's would: `--instance '{"application-colors":{"brand":"#RRGGBB"}}'`.
 - Load no webfont (a CDN font is a `csp-violation` in the diagnostics feed), write no global selector (`body`, `h1`, `button`: the SDK's components share the page), and keep popovers inside the root element, never `createPortal(…, document.body)`, where they lose the tokens.
+
+<!-- requires: whitelabelLook -->
+
+The instance's own font files load from where the instance keeps them, and the app's root element declares them for the whole page, the SDK's components included. A font Metabase ships has no files the app can load: it draws where the SDK has loaded it, and Lato where it hasn't.
+
+<!-- /requires -->
 
 ## 3. Write the brief
 
-`npm run brief -- --playbook <name>` starts `BRIEF.md` at the app's root: the picks block, one recital of every decision, and the System, this app's own design system. Fill in every `<…>` before writing UI code, and build from it; later changes read it and don't re-pick. Keep each label at the start of its line:
+`npm run brief -- --playbook <name> --instance <look>` (section 2) starts `BRIEF.md` at the app's root: the picks block, one recital of every decision, and the System, this app's own design system. Fill in every `<…>` before writing UI code, and build from it; later changes read it and don't re-pick. Keep each label at the start of its line:
 
 - `Request:` the user's request in one line.
 - `Ideas:` `none` when the request names its job, reader or form; otherwise the letter of the idea built, why, and whether it has actions, over the three ideas as lines `A.`, `B.` and `C.` (section 0).
@@ -72,7 +77,8 @@ mb skills get data-app-ui --full --max-bytes 0 --json \
 - `Pick:` the composition you build, and why it fits this job and this data best.
 - `Mirror test:` what in this request, not habit, decided the pick.
 - `Signature:` the one object the app is known by, from the playbook: the KPI row over the charts, the list with the record and its decision, the board by stage.
-- `Look:` `Metabase` and its accent, `#509EE3`, as `npm run brief` writes them, then where the brand blue goes in this app: the primary action, the selection, the first series. `npm run check:design` checks that it names the look and its accent.
+- `Instance:` the instance read, as `npm run brief` writes it. Leave it as it is: `src/look.ts` is written from it.
+- `Look:` the look's name and accent, as `npm run brief` writes them, then where the brand goes in this app: the primary action, the selection, the first series. `npm run check:design` checks that it names the look and its accent.
 - `System:` the app's own small design system (below).
 - `Waivers:` each Reflex you waive and why (`data-app-ui`, _Floor_), or `none`.
 - `Tell the user:` the line your final message ends with: the playbook you built and why it fits ("Built a Monitor: account managers need to spot the accounts in trouble today and flag one").
@@ -82,13 +88,13 @@ mb skills get data-app-ui --full --max-bytes 0 --json \
 The template ships no layout or presentation components: a kit's parts get taken as they are, and then every app looks like the kit. Each app writes its own small system instead, with intent, and builds it. Write it before any UI code, one screenful at most:
 
 - `Intent:` one line: what the interface should feel like to the person using it, and why. "A quiet ledger a buyer trusts at a glance: the request reads like the slip it came on."
-- `Type:`, `Space:` and `Shape:` are the tokens the look leaves open; the look covers colour and font (section 2). Type: Lato, the look's face, and each size in use with its job. Space: the step and the gaps inside a region, between regions and between sections. Shape: the radii, the one elevation (a hairline border or a soft shadow, never both), and the page's widths.
+- `Type:`, `Space:` and `Shape:` are the tokens the look leaves open; the look covers colour and font (section 2). Type: the look's font, and each size in use with its job. Space: the step and the gaps inside a region, between regions and between sections. Shape: the radii, the one elevation (a hairline border or a soft shadow, never both), and the page's widths.
 - `Components:` one line per component the app builds, `- Name: variants; states; why`: its variants (primary and neutral, compact and full), the states it draws (hover, focus, selected, disabled, loading, empty, failed), and the job in this request that needs it. An internal app marks the component that draws the record `(record)`. Name only what earns its place: a desk needs four or five, a monitor three or four.
 
 ```
 System:
   Intent: a quiet ledger a finance lead trusts at a glance; the claim reads like the receipt it came on.
-  Type: Lato; 26 the title, 17 a pane's title, 14 body and rows, 12 labels.
+  Type: the look's font; 26 the title, 17 a pane's title, 14 body and rows, 12 labels.
   Space: 4px step; 12 inside a row, 20 inside a pane, 24 between panes.
   Shape: 10px radii; hairline borders, no shadow; a 1480px page, a 640px record.
   Components:
@@ -104,7 +110,7 @@ Ask of each component: does the job need it, and would a reader know what it doe
 
 Build each component the System names in `src/components/<Name>.tsx`, styled by a CSS module from the tokens, then compose the page from them, Metabase charts first, in your own grid. `src/kit/ui.tsx` is plumbing, not parts: `AppRoot` (the tokens, the page ground, a reset scoped to the app), `QueryPanel`, `PageNotice` and `Skeleton` for a data region's states, `ChartFrame` for a chart's width, `useNarrow`, and `AppError`. The helpers are `src/kit/format.ts`, `src/kit/periods.ts`, `src/kit/route.ts`, `src/kit/charts.ts` and `src/kit/tones.ts`.
 
-- **Shell.** A top bar, when the app has one, holds the app's name and mark on the left and the page's period alone on the right. It is white, the panels' surface, with a hairline under it, the blue only in the app's 26px mark: never a full-width saturated fill, which `npm run check:render` fails (`loud-bar`); an internal app may drop it and lead with its title. The mark is a 26px square, radius 8, in `var(--app-mark)`, the deeper blue the primary button takes. It holds a 14px glyph from the data in white (`var(--app-on-mark)`), drawn as inline SVG, such as a chart line: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10.5 5.5 7l2.5 2.5L12 4" /></svg>`. A cup, a store or a box serves as well; an empty fill or a near-black square does not (`blank-mark`). Text tabs start at two pages (`data-app-ui`, _Pages_), a left nav with counts only past about seven, and `npm run check:design` fails a nav of one page. The current tab is a filled chip, never an underline under a rounded one.
+- **Shell.** A top bar, when the app has one, holds the app's name and mark on the left and the page's period alone on the right. It is white, the panels' surface, with a hairline under it, the brand only in the app's 26px mark: never a full-width saturated fill, which `npm run check:render` fails (`loud-bar`); an internal app may drop it and lead with its title. The mark is a 26px square, radius 8, in `var(--app-mark)`, the primary button's fill. It holds a 14px glyph from the data in its ink (`var(--app-on-mark)`), drawn as inline SVG, such as a chart line: `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10.5 5.5 7l2.5 2.5L12 4" /></svg>`. A cup, a store or a box serves as well; an empty fill or a near-black square does not (`blank-mark`). Text tabs start at two pages (`data-app-ui`, _Pages_), a left nav with counts only past about seven, and `npm run check:design` fails a nav of one page. The current tab is a filled chip, never an underline under a rounded one.
 - **Signature.** The object the playbook names and `BRIEF.md` repeats: a monitor's KPI row over its charts, a desk's list beside the record and its decision, a board's lanes beside the picked card, a tool's record over its form.
 - **Header.** The page title, and under it one sentence written from the data: "Two accounts need a renewal this week". Build it with `summarySentence` (`src/kit/format.ts`), and hold its line in an `aria-live` region while the queries load, so the sentence is announced when a picker changes it. When the only sentence left would repeat the KPIs, state what the figures cover instead: "Figures for April 2026, from completed orders. Charts by month cover every whole month from December 2024 to April 2026." This sentence is where the period is named, with `formatSpan` for the window; no other line restates it. One secondary action, such as "Export", on the right.
 - **Numbers.** A KPI row of 3 or 4 tiles, the ones the job needs, each its value and one line from the data under it: the change ("+4 pt vs last month", toned by `changeTone`), or a status with its tone ("2 below health 60"). A number that is 0 or empty is no tile: it is a clause in the header sentence ("Nothing is out of stock").
@@ -152,7 +158,7 @@ Whatever the playbook and the look, every app and story holds these, with the ti
 - **State**: a score or status in a chip toned by `toneFor(value, { ok, bad, higherIsBetter })` (`src/kit/tones.ts`), with thresholds the request or the data gives: its words in the state's ink on its subtle fill, or a dot in its fill beside its words.
 - **Change**: toned by `changeTone`, green when the measure improves and red when it worsens, so a drop in churn is green.
 - **Identity**: a mark whose hue comes from `identityColor(name)`, the same on every page.
-- **Data**: the chart series in Metabase's order, the brand blue first, and a story's grounds, which may carry whole cards.
+- **Data**: the chart series in the look's order, the brand first, and a story's grounds, which may carry whole cards.
 - **Category**: a marker in the chart series beside each row of a list, the same category the same color (`layout-blocks.md`, _List and detail_).
 
 The app's own UI carries the look's color beyond its charts: at least one of category markers, toned status chips, the one filled button in `var(--app-primary)`, or the accent itself on the picked row, such as its marker; a tint alone is too pale to count. A page whose own UI is all ink and grey reads as unfinished, and its color comes from the look's tokens, never ad hoc. `npm run check:render` fails a view whose own UI, outside Metabase's components and the charts, paints nothing at OKLCH chroma 0.06 or more.

@@ -1,6 +1,8 @@
 // What `npm run brief` writes: the playbooks an app is built from, and BRIEF.md's picks block with
-// its System section.
+// its System section and the instance read its look comes from.
 // Each playbook is `references/playbook-<name>.md` in the `data-app-ui` skill.
+import type { LookSeeds } from "../src/kit/palette";
+
 export const PLAYBOOKS = {
   desk: "Desk",
   monitor: "Monitor",
@@ -19,8 +21,17 @@ export function isPlaybookName(name: string): name is PlaybookName {
   return Object.prototype.hasOwnProperty.call(PLAYBOOKS, name);
 }
 
+// What the brief says of the look: BRIEF.md's Instance line, and the look src/look.ts holds.
+interface BriefLook {
+  instance: string;
+  look: LookSeeds;
+}
+
 // The picks block: one recital of every decision, ending in the line the final message carries.
-export function briefTemplate(playbook: PlaybookName | null): string {
+export function briefTemplate(
+  playbook: PlaybookName | null,
+  { instance, look }: BriefLook,
+): string {
   const playbookName = playbook ?? `<one of: ${PLAYBOOK_NAMES.join(", ")}>`;
   return [
     "# Brief",
@@ -39,7 +50,8 @@ export function briefTemplate(playbook: PlaybookName | null): string {
     "Pick: <1, 2 or 3>, because <why it wins for this job and this data>",
     "Mirror test: <what in this request, not habit, decided the pick>",
     "Signature: <the one object this app is known by: the queue, the ledger, the board by day>",
-    "Look: Metabase, accent #509EE3: <where the brand blue goes in this app: the primary action, the selection, the first series>",
+    instance,
+    `Look: ${look.name}, accent ${look.accent}: <where the brand goes in this app: the primary action, the selection, the first series>`,
     ...systemTemplate(playbook),
     "Waivers: none",
     "Tell the user: <one line: the playbook built, and why it fits the request>",
@@ -62,7 +74,7 @@ function systemTemplate(playbook: PlaybookName | null): string[] {
   return [
     "System:",
     "  Intent: <one line: what this interface should feel like to the person using it, and why>",
-    "  Type: Lato; <each size in use with its job: the title, body and table, labels>",
+    "  Type: the look's font; <each size in use with its job: the title, body and table, labels>",
     "  Space: <the step, and the gaps inside a region, between regions and between sections>",
     "  Shape: <the radii, the one elevation (a border or a shadow), the page's widths>",
     "  Components:",
