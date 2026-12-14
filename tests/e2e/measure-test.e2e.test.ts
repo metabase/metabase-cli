@@ -12,7 +12,7 @@ import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
 import { TestRunListEnvelope } from "../../packages/cli/src/commands/test/runs";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { EMPTY_TEST_LIST, entityTests, testListOf } from "./data-test-cli";
+import { EMPTY_TEST_LIST, entityTests, neverRunReadKeys, testListOf } from "./data-test-cli";
 import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import {
   ORDER_ID_INPUTS,
@@ -86,8 +86,7 @@ describe.skipIf(skipReason !== null)("test e2e, measure tests", () => {
       expectations: TWO_POSITIVE_IDS,
       created_at: expect.any(String),
       updated_at: expect.any(String),
-      last_run: null,
-      can_run: true,
+      ...neverRunReadKeys("measure"),
     });
   });
 

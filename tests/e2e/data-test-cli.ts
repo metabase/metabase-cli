@@ -5,6 +5,7 @@ import { parseJson } from "@metabase/client/json";
 
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
 import type { RunCliResult } from "./run-cli";
+import { serverHas } from "./server-gate";
 
 export const EMPTY_TEST_LIST = {
   data: [],
@@ -27,6 +28,19 @@ export function testListOf(
     returned: 1,
     total: 1,
   };
+}
+
+// What a read in full adds to a test of `type` that has never run, on a database set up to run it. A
+// server that checks the database gives every type `can_run` and `database_refusal`; an older one
+// gives `can_run` to every type but transforms and actions.
+export function neverRunReadKeys(type: DataTestType): object {
+  if (serverHas("dataTestsNeedWritableConnection")) {
+    return { last_run: null, can_run: true, database_refusal: null };
+  }
+  if (type === "transform" || type === "action") {
+    return { last_run: null };
+  }
+  return { last_run: null, can_run: true };
 }
 
 type Mb = (args: string[], stdin?: string) => Promise<RunCliResult>;

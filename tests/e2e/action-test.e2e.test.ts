@@ -18,9 +18,11 @@ import {
 } from "./action-test-fixtures";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorMessage } from "./cli-error";
+import { neverRunReadKeys } from "./data-test-cli";
 import { type RunCliResult, runCliAsAdmin } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
-import { requireServer } from "./server-gate";
+import { requireServer, serverHas } from "./server-gate";
+import { updateWarehouse } from "./warehouse-connections";
 
 const skipReason = requireServer("test › action tests", ["actionTests"]);
 
@@ -121,7 +123,7 @@ describe.skipIf(skipReason !== null)("test e2e, action tests", () => {
     expect(get.exitCode, get.stderr).toBe(0);
     expect(parseJson(get.stdout, DATA_TEST_SCHEMAS.action)).toEqual({
       ...savedTest(testId, actionId),
-      last_run: null,
+      ...neverRunReadKeys("action"),
     });
   });
 
@@ -205,6 +207,7 @@ describe.skipIf(skipReason !== null)("test e2e, action tests", () => {
   });
 
   it("refuses to create an action test on a database with no writable connection", async () => {
+    await updateWarehouse(bootstrap, { write_data_details: null });
     const enabled = await mb(["db", "set-data-actions", String(SEEDED.warehouseDbId), "true"]);
     expect(enabled.exitCode, enabled.stderr).toBe(0);
     const actionId = await createAction();
@@ -213,7 +216,9 @@ describe.skipIf(skipReason !== null)("test e2e, action tests", () => {
 
     expect(create.exitCode).toBe(1);
     expect(cliErrorMessage(create.stderr)).toBe(
-      "A test of a query that modifies tables needs a writable connection on the database. Without one, the query writes through the connection that its tests run on.",
+      serverHas("dataTestsNeedWritableConnection")
+        ? "Data tests on this database require a writable connection."
+        : "A test of a query that modifies tables needs a writable connection on the database. Without one, the query writes through the connection that its tests run on.",
     );
     expect(await listTests(actionId)).toEqual(EMPTY_LIST);
   });

@@ -31,6 +31,11 @@ import {
   resolveStackId,
 } from "../defaults";
 import { E2E_GROUPS } from "../seed/ids";
+import {
+  WAREHOUSE_READER,
+  WAREHOUSE_WRITE_DETAILS,
+  WAREHOUSE_WRITER,
+} from "../warehouse-connections";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E2E_ROOT = resolve(HERE, "..");
@@ -58,18 +63,13 @@ const WAREHOUSE_CONNECTION = {
   host: "data-db",
   port: 5432,
   dbname: "warehouse",
-  user: "metabase_test",
-  password: "metabase_test",
+  ...WAREHOUSE_WRITER,
   ssl: false,
 } as const;
 // A workspace attaches only a database an admin enabled for workspaces, with the admin connection it
 // provisions through: that login creates each workspace's schema and user and grants the user reads
-// on the input schemas. The warehouse's own login is its superuser, so it serves as both.
-const WAREHOUSE_ADMIN_DETAILS = {
-  "admin-connection": true,
-  user: WAREHOUSE_CONNECTION.user,
-  password: WAREHOUSE_CONNECTION.password,
-} as const;
+// on the input schemas. The writer is the warehouse's superuser, so it serves as both.
+const WAREHOUSE_ADMIN_DETAILS = { "admin-connection": true, ...WAREHOUSE_WRITER } as const;
 const WORKSPACES_SETTING = "database-enable-workspaces";
 const DEFAULT_COLLECTION_NAME = "E2E Default";
 const ORDERS_BY_STATUS_CARD_NAME = "Orders by status";
@@ -162,6 +162,9 @@ async function main(): Promise<void> {
     await reportTransformsUsable(client);
   }
   const seeded = await seedContent(client, libraryReady(server), adminPersonalCollectionId);
+  if (dataTestsNeedWritableConnection(server)) {
+    await separateWarehouseLogins(client, seeded.warehouseDbId);
+  }
   if (workspacesReady(server)) {
     await enableWorkspaces(client, seeded.warehouseDbId);
   }
@@ -409,6 +412,38 @@ function transformsReady(server: ServerInfo): boolean {
 
 function workspacesReady(server: ServerInfo): boolean {
   return createServerProfile(server).features.workspaces;
+}
+
+function dataTestsNeedWritableConnection(server: ServerInfo): boolean {
+  return createServerProfile(server).features.dataTestsNeedWritableConnection;
+}
+
+// Such a server refuses every data test on a warehouse whose writable connection has no login of its
+// own or whose default login may change a table, so the reader becomes the default login and the
+// writer moves to the writable connection, which transforms, uploads and actions write through. The
+// warehouse is created and synced with the writer, as on every other server, so a server that will
+// not take the writable connection still writes through the default one, and only the data test
+// suites fail. A database update starts no sync.
+async function separateWarehouseLogins(client: Transport, warehouseDbId: number): Promise<void> {
+  try {
+    await client.requestRaw(`/api/database/${warehouseDbId}`, {
+      method: "PUT",
+      body: {
+        details: { ...WAREHOUSE_CONNECTION, ...WAREHOUSE_READER },
+        write_data_details: WAREHOUSE_WRITE_DETAILS,
+      },
+      idempotent: true,
+      expectContentType: "binary",
+    });
+  } catch (error) {
+    if (error instanceof HttpError) {
+      process.stderr.write(
+        `bootstrap: data test suites will fail — ${BASE_URL} refused the warehouse's writable connection (HTTP ${error.status})\n`,
+      );
+      return;
+    }
+    throw error;
+  }
 }
 
 // Only the workspace suite's provisioning lane attaches a database, so a stack that will not take
