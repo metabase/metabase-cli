@@ -1,0 +1,213 @@
+import { cn } from "cn";
+import type { ReactNode } from "react";
+
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+
+// A monitor's panels float on a soft shadow; a desk's sit flat on hairlines. One choice per app.
+export type Elevation = "shadow" | "hairline";
+// `page` centres the content at a reading dashboard's width; `full` gives a desk's panes the screen.
+export type PageWidth = "page" | "full";
+
+const WIDTH: Record<PageWidth, string> = {
+  page: "max-w-page",
+  full: "max-w-none",
+};
+
+function ChartGlyph() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2 10.5 5.5 7l2.5 2.5L12 4" />
+    </svg>
+  );
+}
+
+interface AppShellProps {
+  // The app's name, in the top bar.
+  name: string;
+  // A 14px inline SVG drawn from the data's subject (a cup, a box); a chart line by default.
+  mark?: ReactNode;
+  // What sits alone on the bar's right: the `PeriodPicker` when the figures are for one period.
+  period?: ReactNode;
+  // `false` drops the top bar: an internal app may lead with its title instead.
+  bar?: boolean;
+  elevation?: Elevation;
+  width?: PageWidth;
+  children: ReactNode;
+}
+
+// The page: a white top bar under a hairline, then the content, one column whose blocks sit a
+// region's gap apart. Inside `AppRoot`.
+export function AppShell({
+  name,
+  mark = <ChartGlyph />,
+  period,
+  bar = true,
+  elevation = "shadow",
+  width = "page",
+  children,
+}: AppShellProps) {
+  return (
+    <div data-elevation={elevation} className="min-h-screen bg-page text-body text-ink">
+      {bar && (
+        <header className="sticky top-0 z-20 h-14 border-b border-border bg-surface">
+          <div
+            className={cn(
+              "mx-auto flex h-full items-center justify-between gap-4 px-gutter-phone sm:px-gutter",
+              WIDTH[width],
+            )}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="grid size-[26px] shrink-0 place-items-center rounded-lg bg-mark text-on-mark">
+                {mark}
+              </span>
+              <span className="truncate text-card-title font-[650]">{name}</span>
+            </div>
+            {period}
+          </div>
+        </header>
+      )}
+      <main
+        className={cn(
+          "mx-auto flex flex-col gap-region px-gutter-phone pt-6 pb-10 sm:px-gutter sm:pt-9 sm:pb-14",
+          WIDTH[width],
+        )}
+      >
+        {!bar && <h1 className="sr-only">{name}</h1>}
+        {children}
+      </main>
+    </div>
+  );
+}
+
+interface PageHeaderProps {
+  title: string;
+  // One sentence from the data (`summarySentence`): what the figures cover, or the headline.
+  // `null` while its queries load.
+  sentence: string | null;
+  // One secondary action, or the one filter the request names, on the right.
+  actions?: ReactNode;
+}
+
+export function PageHeader({ title, sentence, actions }: PageHeaderProps) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-1">
+      <div className="min-w-0">
+        <h1 className="text-title text-balance max-sm:text-2xl">{title}</h1>
+        <div aria-live="polite" className="mt-2 max-w-[80ch]">
+          {sentence === null ? (
+            <Skeleton className="h-[18px] w-72 max-w-full" />
+          ) : (
+            <p className="text-lead text-ink-secondary">{sentence}</p>
+          )}
+        </div>
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+export type SectionLayout = "stack" | "pair" | "wide-narrow";
+
+const SECTION_GRID: Record<SectionLayout, string> = {
+  stack: "grid-cols-1",
+  pair: "md:grid-cols-2",
+  "wide-narrow": "md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
+};
+
+interface SectionProps {
+  // Named for the subject it holds ("Regions", "What sold"), never a chart type.
+  title: string;
+  note?: ReactNode;
+  // `pair`: two panels side by side at one height, stacked under 900px. `wide-narrow`: a trend
+  // beside one breakdown. `stack`: one panel per row.
+  layout?: SectionLayout;
+  children: ReactNode;
+}
+
+// A subject's group of panels, a section's gap below the one before it.
+export function Section({ title, note, layout = "pair", children }: SectionProps) {
+  return (
+    <section aria-label={title} className="mt-4 sm:mt-8">
+      <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-section">{title}</h2>
+        {note && <p className="text-label text-ink-secondary">{note}</p>}
+      </div>
+      <div className={cn("grid grid-cols-1 gap-region", SECTION_GRID[layout])}>{children}</div>
+    </section>
+  );
+}
+
+export type PanelPadding = "default" | "flush" | "document";
+
+const PANEL_PADDING: Record<PanelPadding, string> = {
+  default: "px-3.5 pt-3.5 pb-3 sm:px-5 sm:pt-[18px] sm:pb-4",
+  flush: "p-0",
+  document: "p-7 sm:p-9",
+};
+
+interface PanelHeadProps {
+  title: ReactNode;
+  // What the title leaves out: the scope ("Top 10"), how to read it, or the picked value.
+  caption?: ReactNode;
+  // A control that changes only this panel ("Lowest / Highest"), in the caption's place.
+  control?: ReactNode;
+  className?: string;
+}
+
+export function PanelHead({ title, caption, control, className }: PanelHeadProps) {
+  return (
+    <div
+      className={cn(
+        "mb-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1",
+        className,
+      )}
+    >
+      <h3 className="min-w-0 text-card-title">{title}</h3>
+      {control ??
+        (caption && <p className="text-label whitespace-nowrap text-ink-secondary">{caption}</p>)}
+    </div>
+  );
+}
+
+interface PanelProps {
+  title?: ReactNode;
+  caption?: ReactNode;
+  control?: ReactNode;
+  padding?: PanelPadding;
+  className?: string;
+  children: ReactNode;
+}
+
+// The one card: white on the page, the app's elevation, a 14px radius. Never one inside another.
+export function Panel({
+  title,
+  caption,
+  control,
+  padding = "default",
+  className,
+  children,
+}: PanelProps) {
+  return (
+    <Card
+      className={cn(
+        "min-w-0 gap-0 rounded-xl py-0 shadow-card ring-0 in-data-[elevation=hairline]:shadow-none in-data-[elevation=hairline]:ring-1 in-data-[elevation=hairline]:ring-border",
+        PANEL_PADDING[padding],
+        className,
+      )}
+    >
+      {title !== undefined && <PanelHead title={title} caption={caption} control={control} />}
+      {children}
+    </Card>
+  );
+}

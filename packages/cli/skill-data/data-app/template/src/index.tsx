@@ -1,5 +1,7 @@
 import type { DataAppFactory } from "@metabase/embedding-sdk-react/data-app";
 
+import "./index.css";
+
 import App from "./App";
 import { sdkTheme } from "./kit/theme";
 import { AppError } from "./kit/ui";

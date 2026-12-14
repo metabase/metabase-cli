@@ -1,7 +1,8 @@
 import { renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { dataAppConfig } from "@metabase/embedding-sdk-react/data-app-dev/config";
+import tailwindcss from "@tailwindcss/vite";
 import { loadEnv, mergeConfig } from "vite";
 import type { Plugin } from "vite";
 
@@ -59,4 +60,7 @@ function instanceFonts(): Plugin {
   };
 }
 
-export default mergeConfig(dataAppConfig(), { plugins: [devUrlFile(), instanceFonts()] });
+export default mergeConfig(dataAppConfig(), {
+  plugins: [tailwindcss(), devUrlFile(), instanceFonts()],
+  resolve: { alias: { "@": resolve(import.meta.dirname, "src") } },
+});

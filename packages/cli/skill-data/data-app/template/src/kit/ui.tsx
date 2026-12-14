@@ -1,6 +1,6 @@
 // Plumbing, not parts: the root that sets the look's tokens, a data region's four states, the
-// SDK's error, and the frame that hands a Metabase chart its width. Every layout and presentation
-// component is the app's own, named in BRIEF.md's System section and built in src/components/.
+// SDK's error, and the frame that hands a Metabase chart its width. The parts a page is composed of
+// are in src/components/app, built on the shadcn/ui primitives in src/components/ui.
 import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
 import type { ReactNode } from "react";
@@ -15,12 +15,13 @@ interface AppRootProps {
   children: ReactNode;
 }
 
-// The app's root element: the look's tokens as `var(--app-*)` and `var(--font-*)`, the page
-// ground, and a reset scoped to the app, since the SDK's components share the page. It declares
-// Lato and the instance's own font files for the whole page, the SDK's components included.
+// The app's root element: the look's tokens as `var(--app-*)` and `var(--font-*)`, which
+// src/index.css hands to shadcn's variables under `[data-app-root]`, the page ground, and a reset
+// scoped to the app, since the SDK's components share the page. It declares Lato and the
+// instance's own font files for the whole page, the SDK's components included.
 export function AppRoot({ children }: AppRootProps) {
   return (
-    <div className={styles.root} style={rootTokenStyle}>
+    <div className={styles.root} style={rootTokenStyle} data-app-root="">
       <style>{fontFaces}</style>
       {children}
     </div>
