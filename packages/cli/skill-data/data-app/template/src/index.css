@@ -146,11 +146,15 @@
     --radius: 0.625rem;
   }
 
-  :where([data-app-root]) :where(*, *::before, *::after) {
+  /* The reset stops at a chart's frame: Metabase draws the chart with its own styles, from the
+     instance at runtime. */
+  :where([data-app-root]) :where(*):not(:where([data-chart] *)),
+  :where([data-app-root]) :where(*):not(:where([data-chart] *))::before,
+  :where([data-app-root]) :where(*):not(:where([data-chart] *))::after {
     border: 0 solid var(--border);
   }
 
-  :where([data-app-root]) :where(button, input, select, textarea) {
+  :where([data-app-root]) :where(button, input, select, textarea):not(:where([data-chart] *)) {
     margin: 0;
     padding: 0;
     background: transparent;
@@ -158,27 +162,27 @@
     color: inherit;
   }
 
-  :where([data-app-root]) :where(button, [role="button"]) {
+  :where([data-app-root]) :where(button, [role="button"]):not(:where([data-chart] *)) {
     cursor: pointer;
   }
 
-  :where([data-app-root]) :where(table) {
+  :where([data-app-root]) :where(table):not(:where([data-chart] *)) {
     border-collapse: collapse;
     text-indent: 0;
   }
 
-  :where([data-app-root]) :where(th) {
+  :where([data-app-root]) :where(th):not(:where([data-chart] *)) {
     font-weight: inherit;
     text-align: inherit;
   }
 
-  :where([data-app-root]) :where(ol, ul, menu) {
+  :where([data-app-root]) :where(ol, ul, menu):not(:where([data-chart] *)) {
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  :where([data-app-root]) :where(a) {
+  :where([data-app-root]) :where(a):not(:where([data-chart] *)) {
     color: inherit;
     text-decoration: inherit;
   }

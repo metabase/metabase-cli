@@ -11,6 +11,7 @@ import {
   checkSource,
   checkSystem,
   formatFinding,
+  checkMergerImport,
   isTemplatePart,
   systemOf,
 } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
@@ -144,6 +145,27 @@ describe("arbitrary-value", () => {
       "export const A = () => <p className={pane}>Items [3] cost w-[340px]</p>;",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([]);
+  });
+});
+
+describe("checkMergerImport", () => {
+  it("flags a component importing cn from its package, as shadcn's CLI writes it", () => {
+    const text = 'import { cva } from "class-variance-authority";\nimport { cn } from "cn";\n';
+    expect(checkMergerImport("src/components/ui/input.tsx", text)).toEqual([
+      {
+        file: "src/components/ui/input.tsx",
+        line: 2,
+        rule: "direct-cn",
+        message: '`cn` imported from its package: import { cn } from "cn";',
+      },
+    ]);
+  });
+
+  it("leaves the module that configures the merger, and an import from it", () => {
+    expect([
+      checkMergerImport("src/lib/utils.ts", 'import { createCn } from "cn/config";\n'),
+      checkMergerImport("src/components/Lane.tsx", 'import { cn } from "@/lib/utils";\n'),
+    ]).toEqual([[], []]);
   });
 });
 

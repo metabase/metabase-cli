@@ -17,6 +17,7 @@ import {
   checkManifest,
   checkBrief,
   checkCss,
+  checkMergerImport,
   checkSource,
   checkSystem,
   formatFinding,
@@ -46,10 +47,11 @@ const texts = new Map(files.map((file): [string, string] => [file, readFileSync(
 
 // The template's own parts still count for the System and the pages that draw them.
 function check([file, text]: [string, string]): Finding[] {
-  if (isTemplatePart(file)) {
-    return [];
+  if (file.endsWith(".css")) {
+    return isTemplatePart(file) ? [] : checkCss(file, text);
   }
-  return file.endsWith(".css") ? checkCss(file, text) : checkSource(file, text);
+  const merger = checkMergerImport(file, text);
+  return isTemplatePart(file) ? merger : [...merger, ...checkSource(file, text)];
 }
 
 const code = new Map([...texts].filter(([file]) => !file.endsWith(".css")));

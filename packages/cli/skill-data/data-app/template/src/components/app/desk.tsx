@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";

@@ -189,7 +189,7 @@ export function ChartFrame({ height, shows, children }: ChartFrameProps) {
   }, []);
 
   return (
-    <div ref={ref} className={styles.chartFrame} style={{ minHeight: height }}>
+    <div ref={ref} className={styles.chartFrame} style={{ minHeight: height }} data-chart="">
       {width !== null && <Fragment key={shows}>{children(width)}</Fragment>}
     </div>
   );

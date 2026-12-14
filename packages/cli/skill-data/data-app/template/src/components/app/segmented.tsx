@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
