@@ -1,7 +1,16 @@
-import type { CommandMeta } from "citty";
+import { type CommandMeta, parseArgs } from "citty";
 import { describe, expect, it } from "vitest";
 
-import { isShortAlias, kebabFlagName, resolveCitty, toAliasArray } from "./citty";
+import {
+  choiceArg,
+  isShortAlias,
+  kebabFlagName,
+  pathArg,
+  readChoices,
+  resolveCitty,
+  takesPath,
+  toAliasArray,
+} from "./citty";
 
 describe("resolveCitty", () => {
   const meta: CommandMeta = { name: "demo", description: "demo cmd" };
@@ -56,5 +65,64 @@ describe("kebabFlagName", () => {
 describe("isShortAlias", () => {
   it("holds for a one-letter alias only", () => {
     expect(["p", "max-bytes", "mb"].map(isShortAlias)).toEqual([true, false, false]);
+  });
+});
+
+const shapeFlag = choiceArg({ type: "string", description: "Shape", default: "round" }, [
+  "round",
+  "square",
+]);
+const sideArg = choiceArg({ type: "positional", description: "Side", required: true }, [
+  "left",
+  "right",
+]);
+const outFlag = pathArg({ type: "string", description: "Where to write" });
+const sourceArg = pathArg({ type: "positional", description: "What to read", required: true });
+
+describe("choiceArg", () => {
+  it("declares the choices where completion reads them", () => {
+    expect([readChoices(shapeFlag), readChoices(sideArg)]).toEqual([
+      ["round", "square"],
+      ["left", "right"],
+    ]);
+  });
+
+  it("leaves citty parsing the flag and the positional as it would without the choices", () => {
+    expect(parseArgs(["right", "--shape", "oval"], { shape: shapeFlag, side: sideArg })).toEqual({
+      _: ["right"],
+      shape: "oval",
+      side: "right",
+    });
+  });
+});
+
+describe("readChoices", () => {
+  it("answers null for a flag that declares no choices", () => {
+    expect(readChoices({ type: "string", description: "Free text" })).toBeNull();
+  });
+
+  it("answers null when the choices key holds anything but a list of strings", () => {
+    const numbered = { type: "string", description: "Level", choices: [1, 2] } as const;
+    expect(readChoices(numbered)).toBeNull();
+  });
+});
+
+describe("pathArg", () => {
+  it("marks the flag and the positional where completion reads the mark, and nothing else", () => {
+    expect([takesPath(outFlag), takesPath(sourceArg), takesPath(shapeFlag)]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("leaves citty parsing the flag and the positional as it would without the mark", () => {
+    expect(
+      parseArgs(["./in.csv", "--out", "./out.json"], { out: outFlag, source: sourceArg }),
+    ).toEqual({
+      _: ["./in.csv"],
+      out: "./out.json",
+      source: "./in.csv",
+    });
   });
 });

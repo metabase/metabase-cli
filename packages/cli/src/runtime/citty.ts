@@ -1,4 +1,13 @@
-import type { ArgDef, ArgsDef, CommandDef, CommandMeta, Resolvable, SubCommandsDef } from "citty";
+import type {
+  ArgDef,
+  ArgsDef,
+  CommandDef,
+  CommandMeta,
+  PositionalArgDef,
+  Resolvable,
+  StringArgDef,
+  SubCommandsDef,
+} from "citty";
 
 type CittyValue = CommandMeta | ArgsDef | SubCommandsDef | CommandDef | string;
 
@@ -71,6 +80,58 @@ export function flagSpellings(argsDef: ArgsDef): FlagSpellings {
 // carries this marker beside its type for the argv check to read.
 export interface ListMarker {
   list: true;
+}
+
+// Likewise a flag or positional that takes one of a closed set of values can carry the set, which
+// completion offers; a flag checked against a set it does not carry offers no values.
+export interface ChoicesMarker<T extends string = string> {
+  choices: readonly T[];
+}
+
+interface StringFlagDef extends StringArgDef {
+  type: "string";
+}
+
+interface PositionalDef extends PositionalArgDef {
+  type: "positional";
+}
+
+// citty's arg type does not declare the marker, and a generic args object skips excess-property
+// checks, so a mistyped key would compile and silently offer no values. This is the one place the
+// marker is written. citty checks no value against the choices, so the command must check its
+// value itself.
+export function choiceArg<const D extends StringFlagDef | PositionalDef, const T extends string>(
+  def: D,
+  choices: readonly T[],
+): D & ChoicesMarker<T> {
+  return { ...def, choices };
+}
+
+export function readChoices(def: ArgDef): readonly string[] | null {
+  if (!("choices" in def) || !isStringList(def.choices)) {
+    return null;
+  }
+  return def.choices;
+}
+
+function isStringList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((item: unknown) => typeof item === "string");
+}
+
+// Likewise a flag or positional whose value is a path on the user's machine can carry this marker,
+// and Tab on that value asks the shell for its own file-name completion.
+export interface PathMarker {
+  path: true;
+}
+
+// The one place the path marker is written, for the same reason. It marks a path on the user's
+// machine, never one on the server, such as a collection's.
+export function pathArg<const D extends StringFlagDef | PositionalDef>(def: D): D & PathMarker {
+  return { ...def, path: true };
+}
+
+export function takesPath(def: ArgDef): boolean {
+  return "path" in def && def.path === true;
 }
 
 function flagTakes(def: ArgDef): FlagTakes {

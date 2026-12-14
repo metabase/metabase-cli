@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import type { FlagValues } from "../flag-values";
 import type { BodyReader } from "../runtime";
 
@@ -10,11 +8,20 @@ import { isBlank } from "@metabase/client/predicates";
 import { CodedConfigError } from "../../runtime/coded-config-error";
 import { givenValue } from "../../runtime/input";
 import { bodyInputFlags } from "../body-flags";
+import { choiceArg } from "../../runtime/citty";
+import { BOOLEAN_WORDS } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
 import { parseInteger } from "../parse-integer";
 
 const ROOT_PARENT = "root";
-const ArchivedWord = z.enum(["true", "false"]);
+
+const archivedFlag = choiceArg(
+  {
+    type: "string",
+    description: "true moves it to the trash, false restores it (default: leave as is)",
+  },
+  BOOLEAN_WORDS,
+);
 
 export const updateFlags = {
   ...bodyInputFlags,
@@ -28,10 +35,7 @@ export const updateFlags = {
     type: "string",
     description: `Collection to move it under, or '${ROOT_PARENT}' for the top level`,
   },
-  archived: {
-    type: "string",
-    description: "true moves it to the trash, false restores it (default: leave as is)",
-  },
+  archived: archivedFlag,
 } as const;
 
 interface FlagPatch {
@@ -85,7 +89,7 @@ function patchFromFlags(args: FlagValues<typeof updateFlags>): FlagPatch {
   }
   if (args.archived !== undefined) {
     given.push("--archived");
-    patch.archived = parseEnumFlag(args.archived, ArchivedWord, "--archived") === "true";
+    patch.archived = parseEnumFlag(args.archived, archivedFlag, "--archived") === "true";
   }
   return { given, patch };
 }

@@ -1,21 +1,17 @@
-import type { z } from "zod";
-
 import { ConfigError } from "@metabase/client/errors";
 
-interface EnumSchema<T extends string> extends z.ZodType<T> {
-  options: readonly T[];
-}
+import type { ChoicesMarker } from "../runtime/citty";
 
+// The value must be one of the choices declared beside the flag or positional, the values that
+// completion offers.
 export function parseEnumFlag<T extends string>(
   value: string,
-  schema: EnumSchema<T>,
+  arg: ChoicesMarker<T>,
   name: string,
 ): T {
-  const result = schema.safeParse(value);
-  if (result.success) {
-    return result.data;
+  const choice = arg.choices.find((candidate) => candidate === value);
+  if (choice !== undefined) {
+    return choice;
   }
-  throw new ConfigError(
-    `invalid ${name}: "${value}" (expected one of: ${schema.options.join(", ")})`,
-  );
+  throw new ConfigError(`invalid ${name}: "${value}" (expected one of: ${arg.choices.join(", ")})`);
 }

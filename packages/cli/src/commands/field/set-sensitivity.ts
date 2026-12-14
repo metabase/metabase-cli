@@ -1,9 +1,8 @@
-import { z } from "zod";
-
 import { FieldDataSensitivity, FieldWithDataSensitivity } from "@metabase/client/domain/field";
 
 import { renderSaved } from "../../output/render";
 import { fieldWithDataSensitivityView } from "../../output/views/field";
+import { choiceArg } from "../../runtime/citty";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
 import { parseId } from "../parse-id";
@@ -11,10 +10,19 @@ import { defineMetabaseCommand } from "../runtime";
 
 const NONE = "none";
 
-const SensitivityArg = z.enum([...FieldDataSensitivity.options, NONE]);
+const SENSITIVITY_LABELS = [...FieldDataSensitivity.options, NONE] as const;
+
+const labelArg = choiceArg(
+  {
+    type: "positional",
+    description: `Sensitivity label, most severe first (${FieldDataSensitivity.options.join(" | ")}), or ${NONE} to withdraw it`,
+    required: true,
+  },
+  SENSITIVITY_LABELS,
+);
 
 function parseSensitivity(value: string): FieldDataSensitivity | null {
-  const parsed = parseEnumFlag(value, SensitivityArg, "label");
+  const parsed = parseEnumFlag(value, labelArg, "label");
   return parsed === NONE ? null : parsed;
 }
 
@@ -45,11 +53,7 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     id: { type: "positional", description: "Field id", required: true },
-    label: {
-      type: "positional",
-      description: `Sensitivity label, most severe first (${FieldDataSensitivity.options.join(" | ")}), or ${NONE} to withdraw it`,
-      required: true,
-    },
+    label: labelArg,
   },
   outputSchema: FieldWithDataSensitivity,
   examples: [
