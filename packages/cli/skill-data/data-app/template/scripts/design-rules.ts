@@ -2,7 +2,7 @@
 // renders the app. Each rule names what it found and the one-line fix.
 import ts from "typescript";
 
-import { INTERNAL_PLAYBOOKS, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
+import { INTERNAL_PLAYBOOKS, NO_PLAYBOOK, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
 import type { PlaybookName } from "./brief";
 
 export const FIX = {
@@ -14,7 +14,7 @@ export const FIX = {
   "direct-cn":
     'import `cn` from "@/lib/utils", which knows the theme\'s type sizes and shadows; `npx shadcn add` writes `from "cn"` into every file it adds',
   "arbitrary-value":
-    "compose the components in src/components/app, or use the scales in src/index.css (`text-label`, `gap-region`)",
+    "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
   "raw-id": "join the entity's name in the query and show it through displayName",
   "fixed-width":
     "size layout with fr, %, minmax(0, …) or max-width; a chart takes its width from ChartFrame",
@@ -201,6 +201,8 @@ const ARBITRARY_UTILITY =
   /^-?(?:[a-z][a-z0-9-]*-\[[^\]\s]+\]|\[[a-z][a-z-]*:[^\]\s]+\])(?:\/\S+)?$/;
 // Tailwind's important mark, before a class or after it.
 const IMPORTANT_MARK = /^!|!$/g;
+
+const COMPONENTS_DIR = "src/components/";
 
 // The template's own parts: shadcn/ui's primitives, the data-app components a page is composed of,
 // and the theme bridge. The floor holds the app composed from them, not them.
@@ -564,6 +566,8 @@ export function checkMergerImport(file: string, text: string): Finding[] {
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const isTokenFile = TOKEN_FILES.has(file);
+  // An app's own part, a signature part above all, may need exact geometry the scales don't hold.
+  const isOwnPart = file.startsWith(COMPONENTS_DIR);
   const source = parse(file, text);
   const regions: Region[] = [];
   const add = (node: ts.Node, rule: RuleName, message: string) =>
@@ -577,7 +581,7 @@ export function checkSource(file: string, text: string): Finding[] {
     if (!isTokenFile && COLOR_LITERAL.test(raw)) {
       add(node, "color-literal", `A color literal outside the look: "${raw.trim()}".`);
     }
-    if (!ts.isJsxText(node)) {
+    if (!isOwnPart && !ts.isJsxText(node)) {
       for (const token of arbitraryTokens(raw)) {
         add(node, "arbitrary-value", `A Tailwind arbitrary value: "${token}".`);
       }
@@ -891,7 +895,9 @@ export function checkApp(
       ? entries.map((entry) => [entry, pageFacts(entry, facts)])
       : [[APP_FILE, app]];
   const findings: Finding[] = [];
-  const chartsOptional = isInternal(playbook);
+  // Without a playbook, an app that runs an action is a tool, whose charts are optional as an
+  // internal app's are.
+  const chartsOptional = isInternal(playbook) || (playbook === null && app.actions > 0);
   for (const [entry, page] of chartsOptional ? [] : pages) {
     const charts = page.questions > 0 ? page.charts : 0;
     if (charts < MIN_CHARTS) {
@@ -1060,8 +1066,12 @@ export function checkBrief(text: string | null, { name: lookName, accent }: Look
     }
   }
   const playbookAt = labelLine("Playbook");
-  if (playbookAt > 0 && !isPlaybookName(valueOf("Playbook"))) {
-    brief(playbookAt, `The Playbook line isn't exactly one of ${PLAYBOOK_NAMES.join(", ")}.`);
+  const named = valueOf("Playbook");
+  if (playbookAt > 0 && named !== NO_PLAYBOOK && !isPlaybookName(named)) {
+    brief(
+      playbookAt,
+      `The Playbook line isn't exactly one of ${PLAYBOOK_NAMES.join(", ")}, ${NO_PLAYBOOK}.`,
+    );
   }
   const ideasAt = labelLine("Ideas");
   const ideas = lines.filter((line) => /^\s+[A-C]\.\s+\S/.test(line)).length;
@@ -1197,7 +1207,6 @@ const SYSTEM_LABELS = ["Intent", "Tree", "Components"] as const;
 const SYSTEM_MAX_LINES = 30;
 // `    - RecordPane (record): …`: a component the app uses, the record's marked.
 const COMPONENT_LINE = /^\s+-\s+([A-Z][A-Za-z0-9]*)(\s+\(record\))?:\s*\S/;
-const COMPONENTS_DIR = "src/components/";
 const EXPORTED_COMPONENT = /export\s+(?:default\s+)?(?:function|const)\s+([A-Z][A-Za-z0-9]*)/g;
 const TREE_LINE = /^\s+Tree:(.*)$/;
 const COMPONENT_NAME = /\b[A-Z][A-Za-z0-9]*\b/g;
@@ -1277,7 +1286,7 @@ function drawsComponent(text: string, name: string): boolean {
 function treeGap(tree: SystemLine, pages: string[]): string | null {
   const names = [...new Set([...tree.text.matchAll(COMPONENT_NAME)].map((match) => match[0]))];
   if (names.length === 0) {
-    return "The Tree names no component: write the page as a tree of the components in src/components/app.";
+    return "The Tree names no component: write the page as a tree of the parts it draws.";
   }
   const drawn = names.some((name) => pages.some((text) => drawsComponent(text, name)));
   const listed = names.map((name) => `\`${name}\``).join(", ");

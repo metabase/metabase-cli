@@ -104,6 +104,12 @@ describe("checkSource", () => {
 });
 
 describe("arbitrary-value", () => {
+  it("leaves a part of the app's own its exact geometry", () => {
+    const code =
+      'export const Cup = () => <div className="h-[18rem] grid-rows-[repeat(6,1fr)]" />;';
+    expect(checkSource("src/components/Cup.tsx", code)).toEqual([]);
+  });
+
   it("flags each class that takes an arbitrary value or property, in a string or a template", () => {
     const code = [
       "export const A = () => (",
@@ -134,7 +140,7 @@ describe("arbitrary-value", () => {
       },
     ]);
     expect(formatFinding(findings[0])).toBe(
-      'FAIL arbitrary-value src/App.tsx:2 A Tailwind arbitrary value: "w-[340px]". Fix: compose the components in src/components/app, or use the scales in src/index.css (`text-label`, `gap-region`).',
+      'FAIL arbitrary-value src/App.tsx:2 A Tailwind arbitrary value: "w-[340px]". Fix: use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/.',
     );
   });
 
@@ -407,6 +413,14 @@ describe("checkApp", () => {
     expect([checkApp(app, null, null), checkApp(story, "story-cards", null)]).toEqual([[], []]);
   });
 
+  it("holds a tool without a playbook to no chart count once it runs an action", () => {
+    const tool = [
+      "const { execute } = useAction(approve);",
+      "export const App = () => <button onClick={() => execute({ id })}>Approve</button>;",
+    ].join("\n");
+    expect(checkApp(sources({ [APP]: tool }), null, null)).toEqual([]);
+  });
+
   it("counts tables, scalars and lists as no chart", () => {
     const app = sources({
       [APP]: [chart("Orders", "table"), chart("Total", "scalar"), chart("Trend", "line")].join(
@@ -591,8 +605,7 @@ describe("checkSystem", () => {
           file: "BRIEF.md",
           line: 3,
           rule: "system",
-          message:
-            "The Tree names no component: write the page as a tree of the components in src/components/app.",
+          message: "The Tree names no component: write the page as a tree of the parts it draws.",
         },
         {
           file: "src/components/Chip.tsx",
@@ -732,6 +745,10 @@ describe("checkBrief", () => {
     expect(checkBrief(FILLED, LOOK)).toEqual([]);
   });
 
+  it("passes a brief that builds without a playbook", () => {
+    expect(checkBrief(FILLED.replace("Playbook: monitor", "Playbook: none"), LOOK)).toEqual([]);
+  });
+
   it("reports a missing brief", () => {
     expect(checkBrief(null, LOOK)).toEqual([
       { file: "BRIEF.md", line: 1, rule: "brief", message: "BRIEF.md is missing." },
@@ -757,7 +774,7 @@ describe("checkBrief", () => {
       `FAIL brief BRIEF.md:1 No "Waivers:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Tell the user:" line. ${FIX}`,
       `FAIL brief BRIEF.md:2 An unfilled placeholder: <the user's request, in one line>. ${FIX}`,
-      `FAIL brief BRIEF.md:3 The Playbook line isn't exactly one of desk, monitor, board, form-tool, story-cards, deck, long-read. ${FIX}`,
+      `FAIL brief BRIEF.md:3 The Playbook line isn't exactly one of desk, monitor, board, form-tool, story-cards, deck, long-read, none. ${FIX}`,
       `FAIL brief BRIEF.md:4 1 composition: sketch two or three. ${FIX}`,
       `FAIL brief BRIEF.md:7 The Look line doesn't name "Metabase", the look in src/look.ts. ${FIX}`,
       `FAIL brief BRIEF.md:7 The Look line doesn't give the accent #509EE3, the one in src/look.ts. ${FIX}`,

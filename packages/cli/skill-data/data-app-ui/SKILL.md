@@ -11,35 +11,36 @@ Before changing an existing app, pass its checks, React 19 among them (`data-app
 
 Everything here runs inside the sandbox, the same in the dev preview as in Metabase; check each change in the preview and its diagnostics feed (`data-app`).
 
-## Floor
+## Floor, vocabulary and defaults
 
-These bind every app and story, even when nothing else in this skill is read. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief` and `check:design` (`data-app`, _An existing project_).
+The **floor** binds every app and story, even when nothing else here is read: correctness and safety. The **vocabulary** is the template's parts (`references/components.md`): use them or build your own; no check asks for one. The **defaults** are the playbooks: one good way to do each job, for when you have no stronger idea. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief` and `check:design` (`data-app`, _An existing project_).
 
 **Floor**, never waived:
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
-2. Every color and font goes through the look's tokens: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`, `bg-brand-subtle`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
-3. No card inside a card, no emoji or glyph as an icon (draw it as inline SVG), no `transition: all`.
-4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code), or are grouped under it; rows that repeat one another merge into one with a count. Every quantity carries its unit.
+2. Every color and font is the instance's look: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
+3. Type and space come from the theme's scales (`src/index.css`): no Tailwind value in brackets in a page file; a part of your own in `src/components/` may hold exact geometry. `cn` comes from `@/lib/utils`.
+4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code); rows that repeat one another merge with a count. Every quantity carries its unit.
 5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value (`QueryPanel`, whose `emptyTitle` says which kind of empty: "No orders this week").
-6. The page is composed from `src/components/app` (`references/components.md`), laid out with the scales in `src/index.css`, never a Tailwind value in brackets: on a phone nothing overflows the page.
-7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`.
-8. Every dashboard page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object. An internal app shows a record and runs an action instead; a story is exempt.
-9. A table the app draws is a `DataTable`: at most 4 columns, the identity first in one `IdentityCell`. A list the app draws needs a pager past 25 rows (`Pager`, or `limit` the question), and a Metabase table on a page that reports shows at most 10 rows. A report's tables come after its charts.
-10. An action looks like a button: framed or filled, labelled with what happens. One filled button per region, the decision; the rest framed or ghost in neutral ink. Never a green or red label: state colors mark the record, not its buttons.
+6. On a phone nothing overflows the page, no table is cut by its card and no legend is cut short.
+7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
+8. A page that reports shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object. An app that runs an action, and a story, are exempt.
+9. A list the app draws pages past 25 rows; a report's Metabase table shows at most 10 rows, after the charts.
+10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons.
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
-12. A playbook, the look `npm run brief` writes, and a filled `BRIEF.md`, its System included, before any UI code.
+12. The look `npm run brief` writes, and a filled `BRIEF.md`, its System included, before any UI code.
 13. Run `npm run check:design` after your last edit, and fix every FAIL.
 
 **Reflex**, a model's default, waived only with a reason on the brief's `Waivers:` line:
 
 - Gauges or sparklines standing in for a chart Metabase can draw.
-- On a dashboard, a list beside a record as the body.
+- On a dashboard, a list and a record as the body.
 - A sidebar shell with seven pages or fewer.
 - The accent on anything but the primary action, the selection and state.
-- A grid of identical bordered cards as the page's structure.
-- A composition picked by habit: one a neighbouring request would get unchanged.
-- A column that says the same on every row, such as a status the title already names: say it once, in the title.
+- A grid of identical bordered cards as the page's structure, or a card inside a card.
+- An emoji or glyph as an icon (draw it as inline SVG), or `transition: all`.
+- A composition a neighbouring request would get unchanged.
+- A column that says the same on every row: say it once, in the title.
 - A toned chip on every row: a chip marks the rows that differ.
 
 **Finish**, answered and never blocking: tabular numerals on compared numbers, sentence case, a chart form that fits its data, spacing from the scales, a story's headlines written as claims.
@@ -62,13 +63,13 @@ These bind every app and story, even when nothing else in this skill is read. It
 
 A data app is an app people do a job in, or a story people read: not a dashboard. Where its scripts exist (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
 
-1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`.
-2. `npm run brief -- --playbook <name> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `none` only where the instance's settings can't be read.
+1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`. With a stronger idea of the page, build that (`--playbook none`).
+2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `--instance none` only where the instance's settings can't be read.
    <!-- requires: whitelabelLook -->
    Else `<look>` is the instance's colors and font: `"$(for k in application-colors application-font application-font-files; do mb setting get "$k" --profile <name> --json; done | jq -sc 'map({(.key): .value}) | add')"`.
    <!-- /requires -->
 3. Fill in every line of `BRIEF.md`, its System included (`references/visual-design.md`, section 3).
-4. Compose the page from the System's tree (`references/components.md`), Metabase charts first; build only what no component is, from the primitives in `src/components/ui`.
+4. Build the page from the System's tree, Metabase charts first: the template's parts where they fit (`references/components.md`), your own from the primitives in `src/components/ui` and the theme's scales where they don't. A signature part is always the app's own.
 5. Pass `npm run check:design`, then polish the page (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: the playbook you built and why.
 

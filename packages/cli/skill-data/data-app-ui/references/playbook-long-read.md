@@ -17,7 +17,21 @@ A report read from top to bottom that builds one argument from the data: how the
 | Contents rail      | The chapters, the one being read marked, each a jump.                                                        | Hidden on a phone.                                  |
 | Running head       | The title, the reading time and a progress bar.                                                              | Always visible.                                     |
 
-## The tree
+## What makes it work
+
+Editorial: a reading column under 70 characters, generous leading, charts on white plates breaking the column, each chart's main series in the accent and the comparison in the second series color. The running head stays quiet.
+
+The figure's kind follows the chapter's claim: a fitted line for a turn in a trend, bars from 0 for a few amounts an audience reads by height, a sorted `row` for a ranking.
+
+Shapes that work:
+
+- **Column and rail.** The chapters in the column, each figure after its paragraphs. Suits four or more chapters.
+- **Opening figure.** One wide chart in the first chapter that the later chapters take apart, turn by turn. Suits a story that is one series (a year's revenue) and its turns.
+- **A figure per claim.** Each chapter's number as its own figure, its chart in a second only where the number can't carry the claim alone. Suits chapters that are a list of findings.
+
+## One way to build it
+
+A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
 
 ```
 Article(title, standfirst, chapters)      the running head, the contents rail, the column
@@ -26,21 +40,10 @@ Article(title, standfirst, chapters)      the running head, the contents rail, t
 └─ Chapter "What it adds up to"
 ```
 
-`Article` holds the page: the running head with the title, "Long read · 6 min" and a progress bar, the contents rail marking the chapter being read, and a column under 70 characters on the story's paper. It counts the reading time from the prose alone, and on a phone drops the rail. Compose inside it (`components.md`, _A long read_):
+`Article` holds the page: the running head with the title, "Long read · 6 min" and a progress bar, the contents rail marking the chapter being read, and a column under 70 characters on the story's paper. It counts the reading time from the prose alone, and on a phone drops the rail. Inside it, in the template's parts (`components.md`, _A long read_):
 
 - **`Chapter`.** A short `label` for the rail ("The hotels"), numbered on its own; a `headline` that is a claim with its number; two to four short paragraphs, every figure in a `Num`; then one `Figure`.
 - **`Figure`.** One number (`value`) or one chart (`chart`, a `StaticQuestion` at the width it is given), never a number alone: its `label`, what makes it news (`note`), its `source` and its `period` from `formatWindow(completeWindow(…))`.
-- **The figure's kind** follows the chapter's claim: a fitted line for a turn in a trend, bars from 0 for a few amounts an audience reads by height, a sorted `row` for a ranking.
-
-Compositions to adapt, for example:
-
-- **Column and rail.** The chapters in the column, each figure after its paragraphs. Wins for four or more chapters.
-- **Opening figure.** One wide chart in the first chapter that the later chapters take apart, turn by turn. Wins when the story is one series (a year's revenue) and its turns.
-- **A figure per claim.** Each chapter's number as its own `Figure` with `value`, its chart in a second `Figure` only where the number can't carry the claim alone. Wins when the chapters are a list of findings.
-
-## Aesthetic direction
-
-Editorial: a reading column under 70 characters, generous leading, charts on white plates breaking the column, each chart's main series in the accent and the comparison in the second series color. The running head stays quiet.
 
 ## Signature
 

@@ -21,7 +21,13 @@ The page answers these, left to right:
 
 The header sentence carries the count and the headline: "9 requests to assess; the largest is $305 from Ravi Shah". How big the queue is and whether it grows are a line in that sentence, or a small chart inside a stat, never the page's lead.
 
-## The tree
+## What makes it work
+
+An internal tool, quiet and exact: the instance's look (`visual-design.md`, section 2), white panels on hairlines on its near-white page, the record set like the paper it stands for. Color only on state: a rule not met, an amount over its threshold, the difference in a comparison, and the look's blue on the selection and the one primary. The desks that read best carry one domain object all the way through: the slip, the receipt, the ledger.
+
+## One way to build it
+
+A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
 
 ```
 AppShell(elevation: hairline, width: full)
@@ -49,10 +55,6 @@ Phone      the list; picking a row opens its record and decision, with a way bac
 | `DecisionPane` | A `Checklist` of the rules worked out from the record's data, any fields the action takes, the `primary` and its `alternative`, the `caption` naming the action, and the `status` with Undo after a decision. `safer="alternative"` when a check stops the item ("Reject" filled, "Approve anyway" framed).                                                                                                                | Pending on the button; the result in words; a failure with what to try.      |
 
 **Variations that keep the signature**, for `BRIEF.md`: many similar rows that mostly get the same decision become a `DataTable` with `RowAction`s, the record opening beside it; a queue of two sources that should agree (orders and invoices) makes the record a comparison; a `KpiRow` of the queue's counts over the panes when the user also watches the flow.
-
-## Aesthetic direction
-
-An internal tool, quiet and exact: the instance's look (`visual-design.md`, section 2), white panels on hairlines on its near-white page, the record set like the paper it stands for. Color only on state: a rule not met, an amount over its threshold, the difference in a comparison, and the look's blue on the selection and the one primary. The desks that read best carry one domain object all the way through: the slip, the receipt, the ledger.
 
 ## Signature
 

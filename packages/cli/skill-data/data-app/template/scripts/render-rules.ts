@@ -17,23 +17,23 @@ const FIX = {
     "fix the question the panel runs (its name, its columns, its runtime clauses) and the `dimensions` its chart settings name",
   stuck: "render the hook's `error`, and check its `enabled` is ever true",
   pager:
-    "draw the list as a `DataTable` (its own pager at 10 to 25 rows) or put a `Pager` under it, or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
+    "page the list at 10 to 25 rows with its count (`DataTable` and `Pager` do), or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
   "tables-last":
     "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
   "dark-panel":
-    "draw the region as a `Panel` or a `ChartCard` (`components.md`), at the shell's elevation: a panel never sits on a fill darker than the page, and the tint (`bg-brand-subtle`) marks only a picked row or a checked state",
+    "lay the panel on the page's surface, as the other panes are (`Panel` and `ChartCard` do): a panel never sits on a fill darker than the page, and the tint (`bg-brand-subtle`) marks only a picked row or a checked state",
   "no-colour":
-    "carry the look's color into the app's own UI with at least one of: a `QueueItem` `marker` from `tokens.charts` by the row's category, a `StatusChip` toned by `toneFor`, the one filled `Button`, or the accent on the picked row; a tint alone is too pale to count",
+    "carry the look's color into the app's own UI with at least one of: a category marker from `tokens.charts` beside each row, a status chip toned by `toneFor`, the one filled button, or the accent on the picked row; a tint alone is too pale to count",
   "table-clipped":
-    "put a Metabase table in a `ChartCard` sized `{ tableRows: n }`, n its question's `limit`, or `limit` the question to the rows the card holds; leave its header cells to Metabase",
+    "give a Metabase table's card the height of every row its question's `limit` lets through (`ChartCard` sized `{ tableRows: n }` does), or `limit` the question to the rows the card holds; leave its header cells to Metabase",
   "legend-truncated":
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
   "loud-bar":
-    "draw the top bar with `AppShell`, white with a hairline, the accent only in its mark: never a full-width saturated fill",
+    "lay the top bar on the page's surface with a hairline under it, the accent only in the app's mark (`AppShell` does): never a full-width saturated fill",
   "blank-mark":
-    "pass `AppShell` a `mark`: an inline SVG glyph of the data's subject (a cup, a box) in `currentColor`; the shell fills it",
+    "draw the app's mark as an inline SVG glyph of the data's subject (a cup, a box) on the mark's fill (`AppShell`'s `mark` does)",
   "missing-picker":
-    "add the period picker to the top bar's right: a `PeriodPicker` in `AppShell`'s `period` (`components.md`)",
+    "put a period picker on the top bar's right (`PeriodPicker` in `AppShell`'s `period` is one)",
   "low-contrast":
     "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
   "bare-money":

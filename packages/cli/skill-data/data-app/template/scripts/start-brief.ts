@@ -4,9 +4,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
-import { PLAYBOOKS, PLAYBOOK_NAMES, briefTemplate, isPlaybookName } from "./brief";
+import { NO_PLAYBOOK, PLAYBOOKS, PLAYBOOK_NAMES, briefTemplate, isPlaybookName } from "./brief";
 import type { LookSeeds } from "../src/kit/palette";
-import type { PlaybookName } from "./brief";
+import type { BriefPlaybook } from "./brief";
 import {
   INSTANCE_READ,
   NO_INSTANCE,
@@ -20,21 +20,23 @@ import type { InstanceLook } from "./instance-look";
 import { LOOK_FILE } from "./look-rules";
 
 const BRIEF_FILE = "BRIEF.md";
-const USAGE = `npm run brief -- --playbook <name> --instance <the instance's settings by key, as JSON, or ${NO_INSTANCE}>`;
+const USAGE = `npm run brief -- --playbook <name, or ${NO_PLAYBOOK}> --instance <the instance's settings by key, as JSON, or ${NO_INSTANCE}>`;
 
 function fail(message: string): never {
-  process.stderr.write(`${message}\n\nUsage: ${USAGE}\nPlaybooks: ${PLAYBOOK_NAMES.join(", ")}\n`);
+  process.stderr.write(
+    `${message}\n\nUsage: ${USAGE}\nPlaybooks: ${PLAYBOOK_NAMES.join(", ")}, ${NO_PLAYBOOK}\n`,
+  );
   process.exit(1);
 }
 
-function readPlaybook(value: string | undefined): PlaybookName {
+function readPlaybook(value: string | undefined): BriefPlaybook {
   if (value === undefined) {
     return fail("Pass the playbook with --playbook");
   }
-  if (!isPlaybookName(value)) {
-    return fail(`Unknown playbook "${value}"`);
+  if (value === NO_PLAYBOOK || isPlaybookName(value)) {
+    return value;
   }
-  return value;
+  return fail(`Unknown playbook "${value}"`);
 }
 
 // The read, required, so no brief starts without a look at the instance's own colors and font.
@@ -66,7 +68,10 @@ const { values } = parseArgs({
 const playbook = readPlaybook(values.playbook);
 
 function run(): string[] {
-  const guide = `Playbook: ${PLAYBOOKS[playbook]} (data-app-ui, references/playbook-${playbook}.md)`;
+  const guide =
+    playbook === NO_PLAYBOOK
+      ? "Playbook: none. Build your own idea of the page; the floor holds (data-app-ui, _Floor_), and references/components.md is there to use or not."
+      : `Playbook: ${PLAYBOOKS[playbook]} (data-app-ui, references/playbook-${playbook}.md): a default, not a script.`;
   if (existsSync(BRIEF_FILE)) {
     const brief = readFileSync(BRIEF_FILE, "utf8");
     const instance = parsed(() => instanceOf(brief), `${BRIEF_FILE}'s Instance line`);
@@ -89,7 +94,7 @@ function run(): string[] {
     `Wrote ${BRIEF_FILE}: replace every <…> in it before writing UI code.`,
     writeLook(look),
     "Say on the Look line where the brand goes (data-app-ui, references/visual-design.md, section 2).",
-    "Then write its System: the intent, the page as a tree of the components in src/components/app, and each component it draws, with its variants, states and why (data-app-ui, references/visual-design.md, section 3; references/components.md). Compose the page from them.",
+    "Then write its System: the intent, the page as a tree of the parts it draws, and each part with its variants, states and why (data-app-ui, references/visual-design.md, section 3). The template's components (references/components.md) are there to use; build your own from the theme's scales where they don't fit.",
   ];
 }
 

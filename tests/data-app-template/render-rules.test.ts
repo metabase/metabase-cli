@@ -240,7 +240,7 @@ describe("checkRender", () => {
     const card = { label: "Request", color: "#f4f4f2", backdrop: "#ffffff" };
     const findings = checkRender([view({ panels: [pane, card] })], TOKENS, "desk");
     expect(findings.map(formatRenderFinding)).toEqual([
-      'FAIL dark-panel desktop "Checks" sits on #e5e3e1, darker than the #ffffff behind it. Fix: draw the region as a `Panel` or a `ChartCard` (`components.md`), at the shell\'s elevation: a panel never sits on a fill darker than the page, and the tint (`bg-brand-subtle`) marks only a picked row or a checked state.',
+      'FAIL dark-panel desktop "Checks" sits on #e5e3e1, darker than the #ffffff behind it. Fix: lay the panel on the page\'s surface, as the other panes are (`Panel` and `ChartCard` do): a panel never sits on a fill darker than the page, and the tint (`bg-brand-subtle`) marks only a picked row or a checked state.',
     ]);
   });
 
@@ -256,7 +256,7 @@ describe("checkRender", () => {
   it("flags a page whose own UI is all ink and grey", () => {
     const grey = view({ uiColors: ["#ffffff", "#1c1b1a", "#6b6966", "#e6e4e3"] });
     expect(checkRender([grey], TOKENS, "desk").map(formatRenderFinding)).toEqual([
-      "FAIL no-colour desktop The app's own UI shows no color: its 4 backgrounds, borders and texts outside Metabase's components and the charts are all ink or grey. Fix: carry the look's color into the app's own UI with at least one of: a `QueueItem` `marker` from `tokens.charts` by the row's category, a `StatusChip` toned by `toneFor`, the one filled `Button`, or the accent on the picked row; a tint alone is too pale to count.",
+      "FAIL no-colour desktop The app's own UI shows no color: its 4 backgrounds, borders and texts outside Metabase's components and the charts are all ink or grey. Fix: carry the look's color into the app's own UI with at least one of: a category marker from `tokens.charts` beside each row, a status chip toned by `toneFor`, the one filled button, or the accent on the picked row; a tint alone is too pale to count.",
     ]);
   });
 
@@ -273,7 +273,7 @@ describe("checkRender", () => {
       ],
     });
     expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
-      'FAIL table-clipped desktop "Lowest-rated franchises" runs 17px past its card, so its last row shows cut. Fix: put a Metabase table in a `ChartCard` sized `{ tableRows: n }`, n its question\'s `limit`, or `limit` the question to the rows the card holds; leave its header cells to Metabase.',
+      "FAIL table-clipped desktop \"Lowest-rated franchises\" runs 17px past its card, so its last row shows cut. Fix: give a Metabase table's card the height of every row its question's `limit` lets through (`ChartCard` sized `{ tableRows: n }` does), or `limit` the question to the rows the card holds; leave its header cells to Metabase.",
     ]);
   });
 
@@ -341,7 +341,7 @@ describe("checkRender", () => {
   it("flags a monitor whose figures name a month with no period picker at its head", () => {
     const page = view({ periodNamed: "Apr 2026" });
     expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
-      "FAIL missing-picker desktop The figures are for \"Apr 2026\", but the top bar holds no period picker. Fix: add the period picker to the top bar's right: a `PeriodPicker` in `AppShell`'s `period` (`components.md`).",
+      "FAIL missing-picker desktop The figures are for \"Apr 2026\", but the top bar holds no period picker. Fix: put a period picker on the top bar's right (`PeriodPicker` in `AppShell`'s `period` is one).",
     ]);
   });
 

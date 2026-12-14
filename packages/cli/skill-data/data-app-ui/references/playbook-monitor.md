@@ -19,9 +19,23 @@ The page answers these, top to bottom:
 3. **What drives it?** The measure broken down by the subjects the data holds, such as its regions, its products and its customers, a section for each, each with two charts of different kinds.
 4. **What needs attention?** The exceptions, worst first, each with its number against its threshold, and the detail one click away.
 
-## The tree
+## What makes it work
 
-One page, no nav, read top to bottom (`components.md`):
+- **The KPI tiles are the trend's switch.** One chart then answers the question each number raises, "how did it get here?", instead of four charts no one compares.
+- **A section pairs two charts of different kinds.** One chart per subject reads thin, three crowd the row, and two of one kind say the same thing twice: a ranking beside a relation, or a split beside a trend, gives the subject two angles.
+- **Tables come after the charts.** Tables are for checking, not reading: one near the top pushes the picture below the fold and makes the page a spreadsheet.
+- **One accent, meaning "the measure you picked".** The picked tile, the trend's line and the picker's period take it; every other series keeps the look's chart colors, and status color lives in the exceptions alone.
+- **The change line carries a sign and a tone.** "+4.2% vs March", "−312 vs March": the sign, with a real minus, says the direction to a reader who can't tell the colors apart, and the tone (`changeTone`, with `higherIsBetter: false` for a measure that should fall, such as escalations or response time) says whether that is good. No change, or none to compare, is `neutral`, never a 0% in green.
+- **Captions** say what the title leaves out: the scope ("Top 10", "All time", "Every month, 1 to 5 stars"), how to read the chart ("One dot per region"), or the picked value. The title stays a noun phrase, and a card on another span than the page's says so in its caption.
+- **A pie** reads best in a card beside a narrow chart: Metabase cuts its legend short in a wide or a cramped one; on a phone (`useNarrow`) the same question draws as a `row`, whose labels have room.
+- **A scatter** plots two measures that can differ: never profit against revenue, which is a straight line by construction. No bubble size past about 15 points (`crowded-bubbles`).
+- **Money** reads as money everywhere: a tile's value through `formatMoney` (`src/kit/format.ts`), a chart's axis and tooltips through `chartSettings({ …, currency: "USD" })` (`src/kit/charts.ts`), and a Metabase table's cells through `column_settings: moneyColumns(["amount"], "USD")`.
+
+## One way to build it
+
+A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
+
+One page read top to bottom, in the template's parts (`components.md`):
 
 ```
 AppShell(elevation: shadow, period: PeriodPicker)
@@ -35,30 +49,18 @@ AppShell(elevation: shadow, period: PeriodPicker)
 
 **What each part holds.**
 
-- **`AppShell`.** The app's name and a mark drawn from the data's subject. Its `period` is the `PeriodPicker`, required whenever the figures are for one period: "Through Apr 2026" as text is no picker (`missing-picker`). No tabs, no nav.
+- **`AppShell`.** The app's name and a mark drawn from the data's subject. Its `period` holds the `PeriodPicker`: `check:render` asks a monitor whose figures are for one period for a period control in the top bar, and "Through Apr 2026" as text is none (`missing-picker`). One page needs no tabs.
 - **`PageHeader`.** The title says what the page watches ("How the business is doing"), and the sentence (`summarySentence`, `formatSpan`) names the period the figures cover and the window the charts span. It never repeats a KPI. A dimension filter the request asks for (`data-app-filters`) goes in its `actions`.
 - **`KpiRow`.** The 3 or 4 headline numbers for the period, each a `KpiTile` with its change from the previous period. When they share the trend's time axis, as a monitor's usually do, each tile takes `pressed` and `onPress` and picks the measure the trend draws, and the row's `label` names what the pick drives; tiles of unlike things, such as open tickets and an average rating, stay status tiles. A number that is 0 or empty is no tile: it is a clause in the header's sentence.
 - **Trend.** A `ChartCard` of size `trend` with `shows={measure}`, a `line` with `fitted: true` by day, week or month, ending at the last complete period. Its title names the pick ("Net revenue by month") and its caption the picked value ("Apr 2026: $167,393"). A target or the previous period as a second series.
 - **Sections.** One `Section` per subject the data holds, named after it ("Regions", "Products", "Reviews"), each two `ChartCard`s of different kinds (`visual-design.md`, _Which chart_): a sorted `row` of the top or bottom with its values (`tall`), a `scatter` of two measures per entity (`tall`), a `pie` of a few parts, a short bar chart (`compact`). A ranking's "Lowest · Highest" is a `SegmentedControl` in its card's `control`, flipping the question's `orderBy`. A breakdown whose bars come out nearly equal is a non-finding: say so in the card's caption and chart something else.
 - **Exceptions.** The rows behind the bad news, worst first: a Metabase table in a `ChartCard` sized `{ tableRows: 10 }` with `show_mini_bar` on the measure, or, when a row opens its detail or takes an action, a `DataTable` whose `actions` are a framed `RowAction` ("Flag", "Approve") and a ghost "Open". Empty: "Every region is on target", as good news.
 
-## Decisions that make it look finished
-
-- **The KPI tiles are the trend's switch.** One chart then answers the question each number raises, "how did it get here?", instead of four charts no one compares.
-- **Every section pairs two charts of different kinds.** One chart per subject reads thin, three crowd the row, and two of one kind say the same thing twice: a ranking beside a relation, or a split beside a trend, gives the subject two angles.
-- **Tables come after the charts.** Tables are for checking, not reading: one near the top pushes the picture below the fold and makes the page a spreadsheet.
-- **One accent, meaning "the measure you picked".** The picked tile, the trend's line and the picker's period take it; every other series keeps the look's chart colors, and status color lives in the exceptions alone.
-- **The change line carries a sign and a tone.** "+4.2% vs March", "−312 vs March": the sign, with a real minus, says the direction to a reader who can't tell the colors apart, and the tone (`changeTone`, with `higherIsBetter: false` for a measure that should fall, such as escalations or response time) says whether that is good. No change, or none to compare, is `neutral`, never a 0% in green.
-- **Captions** say what the title leaves out: the scope ("Top 10", "All time", "Every month, 1 to 5 stars"), how to read the chart ("One dot per region"), or the picked value. The title stays a noun phrase, and a card on another span than the page's says so in its caption.
-- **A pie** takes a card in a `pair` beside a narrow chart, never beside a table; on a phone (`useNarrow`) the same question draws as a `row`, whose labels have room.
-- **A scatter** plots two measures that can differ: never profit against revenue, which is a straight line by construction. No bubble size past about 15 points (`crowded-bubbles`).
-- **Money** reads as money everywhere: a tile's value through `formatMoney` (`src/kit/format.ts`), a chart's axis and tooltips through `chartSettings({ …, currency: "USD" })` (`src/kit/charts.ts`), and a Metabase table's cells through `column_settings: moneyColumns(["amount"], "USD")`.
-
-**Variations that keep the signature**, for `BRIEF.md`: put the trend and one breakdown in a `Section` of layout `wide-narrow` when the trend is short; make the trend a `combo` of the measure and its target when the request names a target; swap a breakdown for small multiples (a few `compact` charts on one scale) when regions' shapes over time differ.
+**Variations that keep the signature**, for `BRIEF.md`'s compositions: put the trend and one breakdown in a `Section` of layout `wide-narrow` when the trend is short; make the trend a `combo` of the measure and its target when the request names a target; swap a breakdown for small multiples (a few `compact` charts on one scale) when regions' shapes over time differ.
 
 ## Signature
 
-A `KpiRow` over three or more Metabase charts, with the exceptions under them. When the data has rows people decide on, the exceptions carry their action: each row's framed Approve or Flag, run through `useAction`. `npm run check:design` fails a monitor with fewer than 3 charts, and one built for a request with no job, or whose app defines an action, that runs no action (`dashboard-action`). Also check:
+Headline numbers over three or more Metabase charts, with the exceptions under them. When the data has rows people decide on, the exceptions carry their action: each row's framed Approve or Flag, run through `useAction`. `npm run check:design` fails a monitor with fewer than 3 charts, and one built for a request with no job, or whose app defines an action, that runs no action (`dashboard-action`). Also check:
 
 - The KPI row's numbers, the trend and every section cover the same period, named on the page, ending at the last complete period. A section on another span (all time, the last stock count) says so in its caption.
 - Rows people work through one by one make the page a desk (`playbook-desk.md`), whose queue leads.

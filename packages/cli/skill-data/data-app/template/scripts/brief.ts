@@ -21,6 +21,12 @@ export function isPlaybookName(name: string): name is PlaybookName {
   return Object.prototype.hasOwnProperty.call(PLAYBOOKS, name);
 }
 
+// `--playbook none`: no default to start from, only the floor and the components as vocabulary,
+// for a model with its own idea of the page.
+export const NO_PLAYBOOK = "none";
+
+export type BriefPlaybook = PlaybookName | typeof NO_PLAYBOOK;
+
 // What the brief says of the look: BRIEF.md's Instance line, and the look src/look.ts holds.
 interface BriefLook {
   instance: string;
@@ -29,10 +35,10 @@ interface BriefLook {
 
 // The picks block: one recital of every decision, ending in the line the final message carries.
 export function briefTemplate(
-  playbook: PlaybookName | null,
+  playbook: BriefPlaybook | null,
   { instance, look }: BriefLook,
 ): string {
-  const playbookName = playbook ?? `<one of: ${PLAYBOOK_NAMES.join(", ")}>`;
+  const playbookName = playbook ?? `<one of: ${PLAYBOOK_NAMES.join(", ")}, ${NO_PLAYBOOK}>`;
   return [
     "# Brief",
     "",
@@ -44,8 +50,8 @@ export function briefTemplate(
     `Playbook: ${playbookName}`,
     "Job: <the job in the request this playbook serves>",
     "Compositions:",
-    "  1. <the playbook's tree, adapted to this request, in one line>",
-    "  2. <a variation that keeps the playbook's signature, in one line>",
+    "  1. <a composition for this job and data, in one line: the playbook's default adapted, or your own>",
+    "  2. <a different one, in one line>",
     "  3. <a third, or delete this line>",
     "Pick: <1, 2 or 3>, because <why it wins for this job and this data>",
     "Mirror test: <what in this request, not habit, decided the pick>",
@@ -59,23 +65,23 @@ export function briefTemplate(
   ].join("\n");
 }
 
-// Internal apps: a list, a record and a decision. Their System names the component that draws
-// the record, `RecordPane`, marked `(record)`.
+// Internal apps: a list, a record and a decision. Their System marks the component that draws the
+// record `(record)`: the template's `RecordPane` or one of the app's own.
 export const INTERNAL_PLAYBOOKS: readonly PlaybookName[] = ["desk", "form-tool", "board"];
 
 // The System section: this app's own small design system, written before any UI code. The look
 // covers colour and font and src/index.css the type and space scales; the rest is the page as a
-// tree of the template's components, and each component it uses with its variants and why.
-function systemTemplate(playbook: PlaybookName | null): string[] {
+// tree of the parts it draws, the template's or its own, and each with its variants and why.
+function systemTemplate(playbook: BriefPlaybook | null): string[] {
   const component = "<component>: <the variants and states this app uses>; <why this app needs it>";
   const record =
-    playbook !== null && INTERNAL_PLAYBOOKS.includes(playbook)
-      ? ["    - RecordPane (record): <the item as the document it is>; <its states>; <why>"]
+    playbook !== null && isPlaybookName(playbook) && INTERNAL_PLAYBOOKS.includes(playbook)
+      ? ["    - <component> (record): <the item as the document it is>; <its states>; <why>"]
       : [];
   return [
     "System:",
     "  Intent: <one line: what this interface should feel like to the person using it, and why>",
-    "  Tree: <the page as a component tree from src/components/app, e.g. AppShell › PageHeader › KpiRow(4 KpiTile) › ChartCard(trend) › Section(pair: ChartCard, ChartCard) › Section(stack: DataTable)>",
+    "  Tree: <the page as a tree of the parts it draws: the template's (references/components.md), your own, or both>",
     "  Components:",
     ...record,
     `    - ${component}`,
