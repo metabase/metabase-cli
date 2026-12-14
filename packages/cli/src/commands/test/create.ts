@@ -1,4 +1,4 @@
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { AnyTest } from "../../core/data-test";
 import { anyTestView } from "../../output/views/data-test";
 import { interruptSignal } from "../../runtime/interrupt";
@@ -46,6 +46,6 @@ export default defineMetabaseCommand({
       signal: interruptSignal,
     });
     const ref = testRefText({ type: entity.type, id: created.id });
-    renderSummary(created, anyTestView, `Created ${ref} "${printable(created.name)}".`, ctx);
+    renderSaved(created, anyTestView, `Created ${ref} "${printable(created.name)}".`, ctx);
   },
 });

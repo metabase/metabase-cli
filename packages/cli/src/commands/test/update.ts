@@ -1,4 +1,4 @@
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { AnyTest } from "../../core/data-test";
 import { anyTestView } from "../../output/views/data-test";
 import { interruptSignal } from "../../runtime/interrupt";
@@ -40,6 +40,6 @@ export default defineMetabaseCommand({
     const updated = await client.dataTest.update(ref.type, ref.id, patch, {
       signal: interruptSignal,
     });
-    renderSummary(updated, anyTestView, `Updated ${testRefText(ref)}.`, ctx);
+    renderSaved(updated, anyTestView, `Updated ${testRefText(ref)}.`, ctx);
   },
 });

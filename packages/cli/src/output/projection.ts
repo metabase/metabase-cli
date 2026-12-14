@@ -1,4 +1,4 @@
-import { ConfigError } from "@metabase/client/errors";
+import { ConfigError, InternalError } from "@metabase/client/errors";
 import { isPlainObject } from "@metabase/client/predicates";
 
 import type { RenderOptions } from "./types";
@@ -106,6 +106,50 @@ function setPath(target: Record<string, unknown>, parts: string[], value: unknow
       cursor = next;
     }
   }
+}
+
+interface SavedTruncation {
+  reason: "max_bytes";
+  bytes: number;
+  omitted: string[];
+}
+
+interface SavedFit {
+  [key: string]: unknown;
+  truncated: SavedTruncation;
+}
+
+// The fields of a saved record's projection that fit under `maxBytes` as `measure` counts them, in
+// order, beside a marker naming the rest. Each field is measured beside a marker that also names
+// every field still to come, the longest the marker can grow, so the output stays under the cap. The
+// `id` is kept even where it alone overflows the cap: a caller that cannot name what it saved has
+// lost it.
+export function fitSavedFields(
+  projected: unknown,
+  bytes: number,
+  maxBytes: number,
+  measure: (value: unknown) => number,
+): SavedFit {
+  if (!isPlainObject(projected)) {
+    throw new InternalError("a saved record projects to an object");
+  }
+  const entries = Object.entries(projected);
+  const kept: Record<string, unknown> = {};
+  const omitted: string[] = [];
+  for (const [index, [key, value]] of entries.entries()) {
+    const undecided = entries.slice(index + 1).map(([name]) => name);
+    const marker: SavedTruncation = {
+      reason: "max_bytes",
+      bytes,
+      omitted: [...omitted, ...undecided],
+    };
+    if (key === "id" || measure({ ...kept, [key]: value, truncated: marker }) <= maxBytes) {
+      kept[key] = value;
+    } else {
+      omitted.push(key);
+    }
+  }
+  return { ...kept, truncated: { reason: "max_bytes", bytes, omitted } };
 }
 
 export { isPlainObject };

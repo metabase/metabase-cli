@@ -4,8 +4,14 @@ import { ConfigError, FailedResultError } from "@metabase/client/errors";
 import type { ColumnDef, ResourceView } from "./view";
 
 import { type CapFit, capListEnvelope, fitWithinCap } from "./cap";
-import { itemOversizeMessage, listTruncationNotice, warn } from "./notice";
-import { applyProjection, isPlainObject, pickPath, projectForList } from "./projection";
+import { itemOversizeMessage, listTruncationNotice, savedOversizeNotice, warn } from "./notice";
+import {
+  applyProjection,
+  fitSavedFields,
+  isPlainObject,
+  pickPath,
+  projectForList,
+} from "./projection";
 import {
   escapeJsonForTerminal,
   escapeRunnerCommands,
@@ -97,6 +103,59 @@ export function renderSummary<T>(
   opts: RenderOptions,
 ): void {
   writeWithinMaxBytes(summaryBody(item, view, summaryText, opts), opts);
+}
+
+// renderSummary for a write the server has already saved, which must not read as a failure the
+// caller would answer by sending the write again. Over the cap it exits 0: JSON keeps the leading
+// fields that fit and names the rest under `truncated.omitted`, and text prints the summary alone.
+// A `--fields` path the record lacks falls back to the default fields, with a warning.
+export function renderSaved<T>(
+  item: T,
+  view: ResourceView<T>,
+  summaryText: string,
+  opts: RenderOptions,
+): void {
+  const body = savedBody(item, view, summaryText, opts);
+  if (body === null) {
+    renderSaved(item, view, summaryText, { ...opts, fields: undefined });
+    return;
+  }
+  if (oversizeMessage(body, opts) === null) {
+    process.stdout.write(body);
+    return;
+  }
+  const bytes = Buffer.byteLength(body, "utf8");
+  if (opts.format !== "json") {
+    process.stdout.write(escapeRunnerCommands(summaryText) + "\n");
+    warn(savedOversizeNotice(bytes, opts.maxBytes, "everything but this summary"));
+    return;
+  }
+  const projected = applyProjection(item, view, opts.full, opts.fields);
+  const fit = fitSavedFields(projected, bytes, opts.maxBytes, lineBytes);
+  process.stdout.write(jsonLine(fit));
+  warn(savedOversizeNotice(bytes, opts.maxBytes, fit.truncated.omitted.join(", ")));
+}
+
+// The saved record as the flags ask for it, or null when `--fields` names a path it lacks.
+function savedBody<T>(
+  item: T,
+  view: ResourceView<T>,
+  summaryText: string,
+  opts: RenderOptions,
+): string | null {
+  try {
+    return summaryBody(item, view, summaryText, opts);
+  } catch (error) {
+    if (opts.fields === undefined || !(error instanceof ConfigError)) {
+      throw error;
+    }
+    warn(`Saved, but ${error.message}; the output shows the default fields instead.`);
+    return null;
+  }
+}
+
+function lineBytes(value: unknown): number {
+  return Buffer.byteLength(jsonLine(value), "utf8");
 }
 
 // The message of a verdict that did not pass, given `oversize`: the cap message, or null when the

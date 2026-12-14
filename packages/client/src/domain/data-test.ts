@@ -42,7 +42,21 @@ const DataTestRowsInput = z
   })
   .loose();
 
-export const DataTestInput = z.discriminatedUnion("format", [DataTestSqlInput, DataTestRowsInput]);
+// The rows of a saved test fixture, named by the fixture's entity id, which a run reads as it reads
+// the same rows written in the test.
+const DataTestFixtureInput = z
+  .object({
+    table: DataTestTable,
+    format: z.literal("fixture"),
+    fixture_id: z.string().min(1),
+  })
+  .loose();
+
+export const DataTestInput = z.discriminatedUnion("format", [
+  DataTestSqlInput,
+  DataTestRowsInput,
+  DataTestFixtureInput,
+]);
 export type DataTestInput = z.infer<typeof DataTestInput>;
 
 const DataTestEqualsSqlExpectation = z
@@ -254,6 +268,7 @@ const DataTestInputWrite = z.discriminatedUnion("format", [
     table: DataTestTableWrite,
     columns: z.array(DataTestColumnWrite).min(1),
   }).strict(),
+  DataTestFixtureInput.extend({ table: DataTestTableWrite }).strict(),
 ]);
 
 const DataTestExpectationWrite = z.discriminatedUnion("type", [
