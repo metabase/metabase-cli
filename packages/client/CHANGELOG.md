@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- `tablePageById`, from Metabase 62: the web app serves a table's page at `/table/<id>`; an older one needs the table's database id in the link.
+
 ## 0.15.0
 
 - `mcpServer` on `@metabase/client/version/features` holds on a server with an MCP server at `/api/metabase-mcp`, from Metabase 60, and `mcpServerOAuthOnly` on one whose MCP server takes only OAuth tokens, from Metabase 65.
