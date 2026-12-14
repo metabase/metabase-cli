@@ -132,6 +132,20 @@ describe("DecisionPane", () => {
     expect(onUndo).toHaveBeenCalledTimes(1);
   });
 
+  it("submits its form when the primary is a submit", async () => {
+    const onSubmit = vi.fn((event: SubmitEvent) => event.preventDefault());
+    render(
+      <form onSubmit={(event) => onSubmit(event.nativeEvent)}>
+        <DecisionPane
+          primary={{ label: "Save entry", type: "submit" }}
+          caption='Runs "Log entry"'
+        />
+      </form>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save entry" }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it("holds a pending decision's button", () => {
     render(
       <DecisionPane

@@ -333,7 +333,10 @@ export function Checklist({ checks }: ChecklistProps) {
 export interface Decision {
   // Named for what happens: "Approve 40 kg", "Reject".
   label: string;
-  onClick: () => void;
+  // Leave it out for a `submit` that saves through its form's `onSubmit`.
+  onClick?: () => void;
+  // `submit` inside a `<form onSubmit>`, so Enter in a field saves too.
+  type?: "button" | "submit";
   pending?: boolean;
   disabled?: boolean;
 }
@@ -378,6 +381,7 @@ export function DecisionPane({
           {alternative && (
             <Button
               variant={primaryFilled ? "outline" : "default"}
+              type={alternative.type ?? "button"}
               onClick={alternative.onClick}
               disabled={alternative.disabled === true || alternative.pending === true}
               aria-busy={alternative.pending === true}
@@ -388,6 +392,7 @@ export function DecisionPane({
           )}
           <Button
             variant={primaryFilled ? "default" : "outline"}
+            type={primary.type ?? "button"}
             onClick={primary.onClick}
             disabled={primary.disabled === true || primary.pending === true}
             aria-busy={primary.pending === true}
