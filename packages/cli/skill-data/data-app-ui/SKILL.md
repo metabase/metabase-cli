@@ -63,7 +63,7 @@ These bind every app and story, even when nothing else in this skill is read. It
 A data app is an app people do a job in, or a story people read: not a dashboard. Where its scripts exist (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
 
 1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`.
-2. `npm run brief -- --playbook <name> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `none` gives Metabase's own.
+2. `npm run brief -- --playbook <name> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `none` only where the instance's settings can't be read.
    <!-- requires: whitelabelLook -->
    Else `<look>` is the instance's colors and font: `"$(for k in application-colors application-font application-font-files; do mb setting get "$k" --profile <name> --json; done | jq -sc 'map({(.key): .value}) | add')"`.
    <!-- /requires -->
