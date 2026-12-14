@@ -1,6 +1,7 @@
-// `npm run check:render [url]`: opens the running preview (`npm run dev`) at a desktop and a phone
-// width, reads what the page drew, and holds it to scripts/render-rules.ts. Prints one `FAIL` line
-// per finding with its fix, exits 1 when there is any, and leaves both screenshots in `.render/`.
+// `npm run check:render [url]`: opens the running preview (`npm run dev`, at the URL it wrote to
+// `.dev-url` when no URL is given) at a desktop and a phone width, reads what the page drew, and
+// holds it to scripts/render-rules.ts. Prints one `FAIL` line per finding with its fix, exits 1
+// when there is any, and leaves both screenshots in `.render/`.
 // It reads the page only: it never clicks, so no action runs.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,8 +16,10 @@ import { LIST_PAGE_MAX, checkRender, formatRenderFinding } from "./render-rules"
 import { collectFacts, loaderCount, pageScript } from "./page-facts";
 import type { ViewFacts, ViewName } from "./page-facts";
 
-const DEFAULT_URL = "http://localhost:5174/";
 const OUT_DIR = ".render";
+// `npm run dev` writes the URL it bound to here (vite.config.ts): Vite moves past 5174 when another
+// app's preview holds it, so a fixed default would open someone else's app.
+const DEV_URL_FILE = ".dev-url";
 const BRIEF_FILE = "BRIEF.md";
 const VIEWS: Record<ViewName, { width: number; height: number }> = {
   desktop: { width: 1440, height: 900 },
@@ -86,8 +89,18 @@ function cannotRun(message: string): void {
   process.exitCode = EXIT_CANNOT_RUN;
 }
 
+function readDevUrl(): string | null {
+  return existsSync(DEV_URL_FILE) ? readFileSync(DEV_URL_FILE, "utf8").trim() : null;
+}
+
 async function main(): Promise<void> {
-  const url = process.argv[2] ?? process.env.PLAYWRIGHT_BASE_URL ?? DEFAULT_URL;
+  const url = process.argv[2] ?? process.env.PLAYWRIGHT_BASE_URL ?? readDevUrl();
+  if (url === null) {
+    cannotRun(
+      `no preview to open: start \`npm run dev\` in this app, which writes its URL to ${DEV_URL_FILE}, or pass the preview's URL: \`npm run check:render -- <url>\`.`,
+    );
+    return;
+  }
   mkdirSync(OUT_DIR, { recursive: true });
   const browser = await chromium.launch().catch((error: unknown) => {
     cannotRun(

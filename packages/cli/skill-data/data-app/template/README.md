@@ -27,7 +27,7 @@ In the app:
 npm run brief -- --playbook <name>
                     # starts BRIEF.md
 npm run roll        # picks one of BRIEF.md's five candidate palettes at random
-npm run dev         # preview at http://localhost:5174, in the sandbox Metabase runs apps in
+npm run dev         # preview at http://localhost:5174 or the next free port (written to .dev-url), in the sandbox Metabase runs apps in
 npm run typecheck   # type-checks src/ and the configs
 npm run test:unit   # runs the unit tests next to the components
 npm run check:design # checks src/ and BRIEF.md against the floor; prints a FAIL line per finding
