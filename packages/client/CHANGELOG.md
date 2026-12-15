@@ -17,6 +17,7 @@ Notable changes to `@metabase/client`.
 - `networkErrorKind(error)`, exported from `@metabase/client/http/errors`, answers the `NetworkErrorKind` of a failed `fetch` the caller made itself, so a caller that reaches a host other than Metabase can raise a `NetworkError` with its own message and the same `kind` the client would give it.
 - Breaking: the `NetworkError` constructor takes `kind` as its second argument, `new NetworkError(message, kind, developerDetail)`, so code that constructs one, such as a test double, passes it.
 - A 2xx answer with no body to stream, such as a 204 to an export, is a `ResponseShapeError` with a `decoded` detail naming the URL, where it was a `NetworkError`: the server answered.
+- A stream `requestStream` answers runs for as long as the server keeps sending: `timeoutMs` bounds the wait for the headers and then each wait for the next chunk, never the whole download.
 - `openDownload(url, { signal })`, on the barrel, opens a GET of a file served outside any Metabase API, such as a release jar, and answers its body as a stream. A server that does not answer is a `NetworkError`; one that answers other than 2xx is an `HttpError` worded as a download's answer.
 - `database.create` adds a database connection from `DatabaseCreateInput` (`{name, engine, details}`), on the barrel. The server tests the connection before it saves one.
 - `SessionSettings` carries `analytics-uuid`, the instance's id, which an anonymous caller can read before setup and the API cannot change.

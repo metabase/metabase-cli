@@ -363,6 +363,7 @@ for (const login of logins) {
 `requestRaw` answers the `Response` for a caller that wants a header or a status code, and
 `requestStream` a `ReadableStream` for a download. All three take the same `TransportRequestOptions`,
 so `method`, `query`, `body` and `expectContentType` are set the way a resource method sets them.
+A stream's `timeoutMs` bounds the wait for the headers and then each wait for the next chunk, never the whole download: a body that sends nothing for that long fails with a `TimeoutError`, and one that breaks off with a `NetworkError`.
 
 `@metabase/client` re-exports the curated surface below, and the samples above import from it. The
 package manifest's `exports` map names what is also reachable directly at `@metabase/client/<path>` —

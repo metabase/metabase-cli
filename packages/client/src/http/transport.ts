@@ -11,7 +11,14 @@ import {
 } from "../errors";
 import { JSON_CONTENT_TYPE, JsonText } from "../json";
 import { isThenable } from "../predicates";
-import { abortReason, combineAborts, throwIfAborted, untilAborted } from "../signal";
+import {
+  abortReason,
+  combineAborts,
+  type Deadline,
+  startDeadline,
+  throwIfAborted,
+  untilAborted,
+} from "../signal";
 import { normalizeUrl, requestBase } from "../url";
 import type { FeatureName } from "../version/features";
 import { CapabilityError } from "../version/capability-error";
@@ -34,6 +41,7 @@ import {
 } from "../auth/credential";
 
 import { HttpError, isRetryableStatus, UNAUTHORIZED_STATUS } from "./errors";
+import { guardIdle } from "./idle-stream";
 import {
   buildNetworkError,
   isConnectionClosed,
@@ -247,9 +255,9 @@ interface ExecOutcome<T> {
 }
 
 // What an attempt makes of a response the server accepted. It runs inside the attempt, under the
-// request's timeout, so a body that drops or stalls after the headers is resent and classified as
-// a request that never answered would be.
-type ResponseRead<T> = (response: Response) => Promise<T>;
+// request's deadline, so a body that drops or stalls after the headers is resent and classified as
+// a request that never answered would be. A read that hands the body on clears the deadline.
+type ResponseRead<T> = (response: Response, deadline: Deadline) => Promise<T>;
 
 export interface TextResponse {
   status: number;
@@ -259,6 +267,13 @@ export interface TextResponse {
 }
 
 const keepResponse: ResponseRead<Response> = async (response) => response;
+
+// A stream may run for as long as it keeps sending, so its deadline ends at the headers and
+// `guardIdle` bounds the wait between chunks instead.
+const releaseBody: ResponseRead<Response> = async (response, deadline) => {
+  deadline.clear();
+  return response;
+};
 
 const readText: ResponseRead<TextResponse> = async (response) => ({
   status: response.status,
@@ -421,8 +436,8 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     read: ResponseRead<T>,
   ): Promise<RetryOutcome<T>> {
     const hasRetriesLeft = attempt < prepared.retries;
-    const timeoutSignal = AbortSignal.timeout(prepared.timeoutMs);
-    const combined = combineAborts(timeoutSignal, prepared.cancelSignal);
+    const deadline = startDeadline(prepared.timeoutMs);
+    const combined = combineAborts(deadline.signal, prepared.cancelSignal);
 
     let response: Response;
     try {
@@ -448,7 +463,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       if (isResendable && (hasRetriesLeft || isStaleSocketFirstTry)) {
         return { kind: "retry", delayMs: backoffDelay({ attempt }) };
       }
-      throw attemptFailure(error, prepared, timeoutSignal);
+      throw attemptFailure(error, prepared, deadline.signal);
     }
 
     // Retrying a POST whose response was lost double-creates: a status code is only grounds for
@@ -481,13 +496,13 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
 
     assertContentType(response, prepared);
     try {
-      return { kind: "success", value: await read(response) };
+      return { kind: "success", value: await read(response, deadline) };
     } catch (error) {
       throwIfAborted(prepared.cancelSignal);
       if (prepared.idempotent && hasRetriesLeft) {
         return { kind: "retry", delayMs: backoffDelay({ attempt }) };
       }
-      throw attemptFailure(error, prepared, timeoutSignal);
+      throw attemptFailure(error, prepared, deadline.signal);
     }
   }
 
@@ -833,7 +848,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
           path,
           { ...opts, expectContentType: opts?.expectContentType ?? "binary" },
           scope,
-          keepResponse,
+          releaseBody,
         );
         if (!response.body) {
           // The server answered, so nothing about the network failed.
@@ -843,7 +858,17 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
             value: null,
           });
         }
-        return classifyBodyFailure(response.body, prepared);
+        return guardIdle(response.body, {
+          idleMs: prepared.timeoutMs,
+          stalled: () =>
+            new TimeoutError(`The response stopped arriving for ${prepared.timeoutMs}ms`, {
+              kind: "http",
+              method: prepared.method,
+              url: prepared.url,
+              timeoutMs: prepared.timeoutMs,
+            }),
+          failed: (error) => bodyFailure(error, prepared),
+        });
       },
     };
   }

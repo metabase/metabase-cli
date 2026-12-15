@@ -6,6 +6,7 @@ import {
   ExportFormat,
   PivotExportFormat,
 } from "@metabase/client/domain/query";
+import { DEFAULT_TIMEOUT_MS } from "@metabase/client/http/transport";
 import type { CardExportParams } from "@metabase/client/resources/card";
 import { featureMention } from "../runtime/command-help";
 
@@ -14,6 +15,8 @@ import { parseEnumFlag } from "./parse-enum";
 
 const PIVOT_FORMATS = PivotExportFormat.options.join(" or ");
 const PIVOT_FORMAT_VALUES = PivotExportFormat.options.map((format) => `\`${format}\``).join(" or ");
+
+export const STREAM_DETAILS = `A stream runs for as long as the server keeps sending. One that sends nothing for ${DEFAULT_TIMEOUT_MS} ms, or breaks off, exits 1 and leaves what arrived on stdout, so check the exit code before you use the output.`;
 
 const exportOnlyFlags = {
   "format-rows": {
