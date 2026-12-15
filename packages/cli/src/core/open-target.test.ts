@@ -4,14 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CardType } from "@metabase/client/domain/card";
 import { normalizeUrl } from "@metabase/client/url";
 
-import {
-  appUrl,
-  cardPath,
-  linkPath,
-  OpenType,
-  tablePagePath,
-  tableQuestionPath,
-} from "./open-target";
+import { appUrl, cardPath, linkPath, OpenType, tableQuestionPath } from "./open-target";
 
 describe("linkPath", () => {
   it("links the home page to the root path", () => {
@@ -40,11 +33,7 @@ describe("cardPath", () => {
   });
 });
 
-describe("table paths", () => {
-  it("names a table's page by its id alone", () => {
-    expect(tablePagePath(7)).toBe("/table/7");
-  });
-
+describe("tableQuestionPath", () => {
   it("names a table's ad-hoc question by its database and its id", () => {
     expect(tableQuestionPath(3, 7)).toBe("/question#?db=3&table=7");
   });
@@ -68,7 +57,9 @@ describe("path and URL properties", () => {
     fc
       .tuple(fc.constantFrom(...CardType.options), id)
       .map(([type, value]): LinkedId => ({ id: value, path: cardPath(type, value) })),
-    id.map((value): LinkedId => ({ id: value, path: tablePagePath(value) })),
+    fc
+      .tuple(id, id)
+      .map(([dbId, value]): LinkedId => ({ id: value, path: tableQuestionPath(dbId, value) })),
   );
   const linkedPath = fc.oneof(
     fc.constant(linkPath({ kind: "home" })),
@@ -96,7 +87,7 @@ describe("path and URL properties", () => {
   it("property: every positive safe integer id ends its path unchanged", () => {
     fc.assert(
       fc.property(linkedId, (linked) => {
-        expect(linked.path.endsWith(`/${linked.id}`)).toBe(true);
+        expect(/\d+$/.exec(linked.path)?.[0]).toBe(String(linked.id));
       }),
     );
   });

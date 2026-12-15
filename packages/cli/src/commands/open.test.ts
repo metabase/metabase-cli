@@ -11,7 +11,6 @@ import {
   jsonResponse,
   probeResponse,
 } from "@metabase/client/testing/fetch-capture";
-import { FEATURE_RULES } from "@metabase/client/version/features";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import { createServerProfile } from "@metabase/client/version/profile";
 
@@ -402,76 +401,17 @@ const ORDERS_TABLE = {
 const PROFILE_TARGET: SeedTarget = { url: "https://m.example.com", apiKey: "secret-key" };
 
 describe("open command: a table", () => {
-  it("links a table by its id alone, sending no request, when the cached probe has tablePageById", async () => {
-    await seedProbedProfile("default", probeAt(FEATURE_RULES.tablePageById.since), PROFILE_TARGET);
-    expect(await openRead(["table", "7"], [])).toEqual({
-      url: "https://m.example.com/table/7",
-      stderr: "",
-      requests: [],
-    });
-  });
-
-  it("reads the table's database with one request when the cached probe lacks tablePageById", async () => {
-    await seedProbedProfile(
-      "default",
-      probeAt(FEATURE_RULES.tablePageById.since - 1),
-      PROFILE_TARGET,
-    );
-    expect(await openRead(["table", "7"], [jsonResponse(ORDERS_TABLE)])).toEqual({
-      url: "https://m.example.com/question#?db=3&table=7",
-      stderr: "",
-      requests: ["https://m.example.com/api/table/7"],
-    });
-  });
-
-  it.each([
-    ["an empty MB_URL", [], ""],
-    ["an empty --url", ["--url", ""], undefined],
-  ] as const)(
-    "reads the profile's cached probe under %s, as it reads the profile's URL",
-    async (_case, flags, envUrl) => {
-      if (envUrl !== undefined) {
-        process.env["MB_URL"] = envUrl;
-      }
-      await seedProbedProfile(
-        "default",
-        probeAt(FEATURE_RULES.tablePageById.since),
-        PROFILE_TARGET,
-      );
-      expect(await openRead(["table", "7", ...flags], [])).toEqual({
-        url: "https://m.example.com/table/7",
+  it.each([KNOWN_RANGE.min, KNOWN_RANGE.max])(
+    "reads the table's database and links its ad-hoc question on a server of major %i",
+    async (major) => {
+      await seedProbedProfile("default", probeAt(major), PROFILE_TARGET);
+      expect(await openRead(["table", "7"], [jsonResponse(ORDERS_TABLE)])).toEqual({
+        url: "https://m.example.com/question#?db=3&table=7",
         stderr: "",
-        requests: [],
+        requests: ["https://m.example.com/api/table/7"],
       });
     },
   );
-
-  it("reads the table's database when the cached probe was taken of another server", async () => {
-    await seedProbedProfile("default", probeAt(FEATURE_RULES.tablePageById.since), PROFILE_TARGET);
-    const other = createServerProfile(probeAt(FEATURE_RULES.tablePageById.since - 1));
-    expect(
-      await openRead(
-        ["table", "7", "--url", "https://other.example.com"],
-        [probeResponse(other), jsonResponse(ORDERS_TABLE)],
-      ),
-    ).toEqual({
-      url: "https://other.example.com/question#?db=3&table=7",
-      stderr: "",
-      requests: [
-        "https://other.example.com/api/session/properties",
-        "https://other.example.com/api/table/7",
-      ],
-    });
-  });
-
-  it("reads the cached probe of the profile -p names", async () => {
-    await seedProbedProfile("staging", probeAt(FEATURE_RULES.tablePageById.since), PROFILE_TARGET);
-    expect(await openRead(["table", "7", "-p", "staging"], [])).toEqual({
-      url: "https://m.example.com/table/7",
-      stderr: "",
-      requests: [],
-    });
-  });
 
   it("probes the server, then reads the table's database, when no probe of it is cached", async () => {
     process.env["MB_URL"] = "https://mb.example.com/metabase";

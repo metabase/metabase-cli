@@ -1,17 +1,14 @@
 import { z } from "zod";
 
 import { ConfigError } from "@metabase/client/errors";
-import { createServerProfile } from "@metabase/client/version/profile";
 
-import { readCachedProbe } from "../core/auth/cached-server";
-import { resolveServerUrl, type ResolvedServerUrl } from "../core/config";
+import { resolveServerUrl } from "../core/config";
 import {
   appUrl,
   cardPath,
   linkPath,
   OpenType,
   type OpenTarget,
-  tablePagePath,
   tableQuestionPath,
 } from "../core/open-target";
 import { warn } from "../output/notice";
@@ -31,7 +28,7 @@ export default defineMetabaseCommand({
     description: "Open Metabase content in the browser, or print its URL",
   },
   details:
-    "With no type, opens the instance's home page. When stdout is a terminal the URL opens in a browser and is printed; under --no-browser, or when stdout is not a terminal, it is only printed. The URL is built from --url, MB_URL or the profile's stored URL. A card's path depends on its type, so the card is read from the server. A table's link is /table/<id>, with no request, when the profile's cached probe of the server has tablePageById; otherwise the table's database is read from the server and the link is /question#?db=<db-id>&table=<id>. Every other type needs no credential and no request.",
+    "With no type, opens the instance's home page. When stdout is a terminal the URL opens in a browser and is printed; under --no-browser, or when stdout is not a terminal, it is only printed. The URL is built from --url, MB_URL or the profile's stored URL. A card's path depends on its type and a table's link names its database, so a card or a table is read from the server. Every other type needs no credential and no request.",
   skills: [{ skill: "core", purpose: "handing a link back to the user" }],
   requires: ["card.get", "table.get"],
   args: {
@@ -63,8 +60,8 @@ export default defineMetabaseCommand({
   ],
   async run({ args, ctx, getClient }) {
     const target = parseOpenTarget(args.type, args.id);
-    const server = await resolveServerUrl(ctx);
-    const url = appUrl(server.url, await targetPath(target, server, getClient));
+    const serverUrl = await resolveServerUrl(ctx);
+    const url = appUrl(serverUrl, await targetPath(target, getClient));
     if (args.browser !== false && process.stdout.isTTY === true) {
       await launchBrowser(url);
     }
@@ -92,37 +89,18 @@ export function parseOpenTarget(type: string | undefined, id: string | undefined
   return { kind: "item", type: openType, id: parsedId };
 }
 
-async function targetPath(
-  target: OpenTarget,
-  server: ResolvedServerUrl,
-  getClient: ClientGetter,
-): Promise<string> {
+async function targetPath(target: OpenTarget, getClient: ClientGetter): Promise<string> {
   if (target.kind === "card") {
     const client = await getClient();
     const card = await client.card.get(target.id);
     return cardPath(card.type, target.id);
   }
   if (target.kind === "table") {
-    return tablePath(target.id, server, getClient);
+    const client = await getClient();
+    const table = await client.table.get(target.id);
+    return tableQuestionPath(table.db_id, target.id);
   }
   return linkPath(target);
-}
-
-// `/table/<id>` needs a server with `tablePageById`, which only a cached probe can show without a
-// request. Without a cached probe that shows it, the link is the ad-hoc question, which every
-// supported server serves but which needs the table's database id, so the table is read.
-async function tablePath(
-  id: number,
-  server: ResolvedServerUrl,
-  getClient: ClientGetter,
-): Promise<string> {
-  const probe = await readCachedProbe(server.profile, server.url);
-  if (probe !== null && createServerProfile(probe).features.tablePageById) {
-    return tablePagePath(id);
-  }
-  const client = await getClient();
-  const table = await client.table.get(id);
-  return tableQuestionPath(table.db_id, id);
 }
 
 async function launchBrowser(url: string): Promise<void> {

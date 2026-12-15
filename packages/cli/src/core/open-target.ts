@@ -41,7 +41,6 @@ type LinkTarget = HomeTarget | ItemTarget;
 export type OpenTarget = LinkTarget | CardTarget | TableTarget;
 
 const HOME_PATH = "/";
-const TABLE_ROUTE = "/table/";
 // The hash holds an ad-hoc question: here, one on a table identified by its database id and its id.
 const AD_HOC_QUESTION_ROUTE = "/question#";
 
@@ -69,10 +68,6 @@ export function linkPath(target: LinkTarget): string {
 
 export function cardPath(type: CardType, id: number): string {
   return `${CARD_ROUTES[type]}${id}`;
-}
-
-export function tablePagePath(id: number): string {
-  return `${TABLE_ROUTE}${id}`;
 }
 
 export function tableQuestionPath(dbId: number, tableId: number): string {

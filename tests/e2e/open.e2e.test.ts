@@ -2,17 +2,13 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { CardCompact, type CardCreateInput, type CardType } from "@metabase/client/domain/card";
 import { parseJson } from "@metabase/client/json";
-import { FEATURE_RULES } from "@metabase/client/version/features";
 
 import { OpenResult } from "../../packages/cli/src/commands/open";
-import { UNREACHABLE_URL } from "../../packages/cli/src/core/auth/temp-config-home";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
-import { cliErrorCategory, cliErrorMessage } from "./cli-error";
+import { cliErrorMessage } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
-import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
 import { E2E_BUILTIN_TRANSFORM_JOBS } from "./seed/ids";
 import { SEEDED } from "./seed/seeded";
-import { serverHas } from "./server-gate";
 
 // `open` sends no request for a transform, so none with this id need exist.
 const UNREAD_ID = 4;
@@ -184,23 +180,7 @@ describe("open e2e", () => {
     });
   });
 
-  it("links a table by the path tablePageById selects for this server, reading the probe of the profile -p names", async () => {
-    const configHome = await makeIsolatedConfigHome();
-    await loginNamedProfile(configHome);
-
-    const result = await runCli({
-      args: ["open", "table", String(SEEDED.tables.orders), "-p", NAMED_PROFILE, "--json"],
-      configHome,
-    });
-
-    const path = serverHas("tablePageById")
-      ? `/table/${SEEDED.tables.orders}`
-      : `/question#?db=${SEEDED.warehouseDbId}&table=${SEEDED.tables.orders}`;
-    expect(result.exitCode, result.stderr).toBe(0);
-    expect(parseJson(result.stdout, OpenResult)).toEqual({ url: link(path) });
-  });
-
-  it("reads a table's database from the server when no probe of it is cached", async () => {
+  it("reads a table's database and links the table's ad-hoc question", async () => {
     const result = await runCli({
       args: ["open", "table", String(SEEDED.tables.orders), "--json"],
       configHome: await makeIsolatedConfigHome(),
@@ -211,36 +191,6 @@ describe("open e2e", () => {
     expect(parseJson(result.stdout, OpenResult)).toEqual({
       url: link(`/question#?db=${SEEDED.warehouseDbId}&table=${SEEDED.tables.orders}`),
     });
-  });
-
-  it("links a table by its id alone with no request when the cached probe has tablePageById", async () => {
-    const configHome = await makeIsolatedConfigHome();
-    await seedProbedProfile(configHome, FEATURE_RULES.tablePageById.since);
-
-    const result = await runCli({
-      args: ["open", "table", String(SEEDED.tables.orders), "--json"],
-      configHome,
-    });
-
-    expect(result.exitCode, result.stderr).toBe(0);
-    expect(parseJson(result.stdout, OpenResult)).toEqual({
-      url: `${UNREACHABLE_URL}/table/${SEEDED.tables.orders}`,
-    });
-  });
-
-  it("asks the server for a table's database when the cached probe lacks tablePageById", async () => {
-    const configHome = await makeIsolatedConfigHome();
-    await seedProbedProfile(configHome, FEATURE_RULES.tablePageById.since - 1);
-
-    const result = await runCli({
-      args: ["open", "table", String(SEEDED.tables.orders), "--json"],
-      configHome,
-    });
-
-    expect(result.exitCode).toBe(1);
-    expect(cliErrorCategory(result.stderr)).toBe("network");
-    expect(cliErrorMessage(result.stderr)).toBe(UNREACHABLE_SEED_MESSAGE);
-    expect(result.stdout).toBe("");
   });
 
   it("refuses an unknown type, listing the types it takes (exit 2)", async () => {

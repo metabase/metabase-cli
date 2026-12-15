@@ -2358,18 +2358,18 @@ mb open card 3 --no-browser          # print the URL, launch nothing
 URL=$(mb open table 7 --format text) # capture the bare URL in a shell variable
 ```
 
-| Type            | Page                                                                                                                                                   |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `card`          | `/question/<id>`, `/model/<id>` or `/metric/<id>`, by the card's type, which `open` reads from the server.                                             |
-| `dashboard`     | `/dashboard/<id>`                                                                                                                                      |
-| `collection`    | `/collection/<id>`                                                                                                                                     |
-| `document`      | `/document/<id>`                                                                                                                                       |
-| `database`      | `/browse/databases/<id>`                                                                                                                               |
-| `table`         | `/table/<id>` when the profile's cached probe of the server has `tablePageById` (Metabase 62 and later); `/question#?db=<db-id>&table=<id>` otherwise. |
-| `transform`     | `/data-studio/transforms/<id>`                                                                                                                         |
-| `transform-job` | `/data-studio/transforms/jobs/<id>`                                                                                                                    |
+| Type            | Page                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `card`          | `/question/<id>`, `/model/<id>` or `/metric/<id>`, by the card's type, which `open` reads from the server. |
+| `dashboard`     | `/dashboard/<id>`                                                                                          |
+| `collection`    | `/collection/<id>`                                                                                         |
+| `document`      | `/document/<id>`                                                                                           |
+| `database`      | `/browse/databases/<id>`                                                                                   |
+| `table`         | `/question#?db=<db-id>&table=<id>`, with the table's database id, which `open` reads from the server.      |
+| `transform`     | `/data-studio/transforms/<id>`                                                                             |
+| `transform-job` | `/data-studio/transforms/jobs/<id>`                                                                        |
 
-The path is joined to the instance URL as configured, without any query or fragment it carries, so an instance hosted under a subpath keeps it (`https://my.org/metabase/dashboard/12`). The URL comes from `--url`, `MB_URL` or the profile's stored URL, by the same precedence as every other command. Every type but `card` and `table` needs no API key and sends no request. A card is read from the server (`GET /api/card/:id`) for its type. A table needs no request when the profile's cached probe of the server has `tablePageById`. In every other case (the cached probe lacks the feature, the profile holds no probe, or `MB_URL` or `--url` names a URL other than the profile's), `open` reads the table's database id from the server (`GET /api/table/:id`) and links `/question#?db=<db-id>&table=<id>`, which every supported Metabase version serves. When the profile holds no probe of the URL, `open` probes the server (`GET /api/session/properties`) before that read. A request takes the credential any other command needs.
+The path is joined to the instance URL as configured, without any query or fragment it carries, so an instance hosted under a subpath keeps it (`https://my.org/metabase/dashboard/12`). The URL comes from `--url`, `MB_URL` or the profile's stored URL, by the same precedence as every other command. Every type but `card` and `table` needs no API key and sends no request. A card is read from the server (`GET /api/card/:id`) for its type, and a table (`GET /api/table/:id`) for its database id. When the profile holds no probe of the URL, `open` probes the server (`GET /api/session/properties`) before that read. A request takes the credential any other command needs.
 
 When stdout is a terminal, `open` launches a browser on the URL and also prints it. Under `--no-browser`, or when stdout is not a terminal, it only prints the URL. Who runs `open` makes no difference: run by a script or an agent whose stdout is a terminal, it launches a browser unless given `--no-browser`. When the platform's opener (`open` on macOS, `cmd /c start` on Windows, `xdg-open` elsewhere) cannot be started, `open` warns on stderr, prints the URL and exits `0`. An opener that starts and then fails gives no warning.
 
@@ -2380,7 +2380,7 @@ Output: the URL on stdout. Text mode prints it bare on one line; JSON mode print
 | `[type]`       | `card`, `dashboard`, `collection`, `document`, `database`, `table`, `transform` or `transform-job`. |
 | `[id]`         | The item's id, a positive integer, required with a type.                                            |
 | `--no-browser` | Only print the URL, even on a terminal.                                                             |
-| `--profile`    | The profile whose stored URL, and cached probe, `open` reads.                                       |
+| `--profile`    | The profile whose stored URL and credential `open` uses.                                            |
 | `--url`        | The Metabase URL to link to.                                                                        |
 
 Exit codes:
