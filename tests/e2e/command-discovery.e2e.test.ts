@@ -87,9 +87,9 @@ describe("command discovery e2e", () => {
           "transform",
           "transform-job",
           "transform-tag",
+          "transform-index",
           "test",
           "test-suite",
-          "transform-index",
         ],
       },
       {

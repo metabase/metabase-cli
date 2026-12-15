@@ -16,7 +16,7 @@ Explore and query: search query dependency
 Data model: db table field upload library segment measure glossary
 Content: card dashboard document collection snippet timeline timeline-event
 Delivery and apps: alert subscription data-app data-action
-Transforms: transform transform-job transform-tag test test-suite transform-index
+Transforms: transform transform-job transform-tag transform-index test test-suite
 Version control and checks: git-sync worktree workspace ci lint
 Administration: group api-key setting content-translation
 Agent helpers: skills schema eid uuid nano-id
