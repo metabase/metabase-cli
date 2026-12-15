@@ -65,37 +65,6 @@ function toHex(color: string): string | null {
   return channels === null || channels[3] === 0 ? null : hexOf(channels.map(Math.round));
 }
 
-// `rgba()`'s fourth channel or `color()`'s `/ alpha`; a color without one is opaque.
-function isOpaque(color: string): boolean {
-  const alpha =
-    /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(color) ?? /\/\s*([\d.]+)\)$/.exec(color);
-  return alpha === null || Number(alpha[1]) >= 1;
-}
-
-// An element's own opaque fill as `#rrggbb`; null when it has none.
-function opaqueFill(el: Element): string | null {
-  const fill = getComputedStyle(el).backgroundColor;
-  const hex = toHex(fill);
-  return hex !== null && isOpaque(fill) ? hex : null;
-}
-
-// The nearest opaque fill behind an element; null when nothing behind it is filled, as for the
-// page's own ground.
-function fillBehind(el: Element): string | null {
-  for (let at = el.parentElement; at !== null; at = at.parentElement) {
-    const fill = opaqueFill(at);
-    if (fill !== null) {
-      return fill;
-    }
-  }
-  return null;
-}
-
-// The nearest opaque fill behind an element, or the canvas's white.
-function backdropOf(el: Element): string {
-  return fillBehind(el) ?? "#ffffff";
-}
-
 function panelOf(el: Element): string | null {
   return el.closest("section[aria-label]")?.getAttribute("aria-label") ?? null;
 }
@@ -168,21 +137,6 @@ function cardLabel(el: Element): string {
   return labelOf(el);
 }
 
-// How far a table's last row runs past the first box around it that clips, or how far that box
-// scrolls; 0 when nothing around it clips.
-function clipOf(row: Element): number {
-  const bottom = row.getBoundingClientRect().bottom;
-  for (let at = row.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-    if (getComputedStyle(at).overflowY !== "visible") {
-      return Math.max(
-        at.scrollHeight - at.clientHeight,
-        bottom - at.getBoundingClientRect().bottom,
-      );
-    }
-  }
-  return 0;
-}
-
 // `top` laid over the opaque `under` at its alpha times `opacity`: an opaque color.
 function composite(top: number[], under: number[], opacity: number): number[] {
   const alpha = top[3] * opacity;
@@ -217,12 +171,6 @@ function opacityOf(el: Element): number {
     opacity *= Number(getComputedStyle(at).opacity);
   }
   return opacity;
-}
-
-// Whether an element sits in the band a top bar takes at the head of the page.
-function inTopBand(el: Element): boolean {
-  const TOP_BAND = 80;
-  return el.getBoundingClientRect().top + window.scrollY < TOP_BAND;
 }
 
 // A button draws something: its text, an image, a painted svg shape, a filled child, or a
@@ -275,34 +223,6 @@ export function loaderCount(): number {
   return shownLoaders().length;
 }
 
-// The largest box around `el` that holds none of `others`, such as the card a chart sits in.
-function cellOf(el: Element, others: Element[]): Element {
-  let cell = el;
-  for (
-    let parent = cell.parentElement;
-    parent !== null && parent !== document.body;
-    parent = parent.parentElement
-  ) {
-    if (others.some((other) => other !== el && parent.contains(other))) {
-      break;
-    }
-    cell = parent;
-  }
-  return cell;
-}
-
-// The heading of the outermost `section` that holds the cell and more than it.
-function sectionOf(cell: Element): string | null {
-  let label: string | null = null;
-  for (let at = cell.parentElement; at !== null; at = at.parentElement) {
-    const heading = at.matches("section") ? headingIn(at) : null;
-    if (heading !== null) {
-      label = heading;
-    }
-  }
-  return label;
-}
-
 // The body rows of a Metabase table: it draws only those in view, so one that scrolls holds as many
 // as its scroll height fits.
 function metabaseRowCount(root: Element): number {
@@ -330,10 +250,6 @@ export const PAGE_HELPERS = [
   channelsOf,
   hexOf,
   toHex,
-  isOpaque,
-  opaqueFill,
-  fillBehind,
-  backdropOf,
   panelOf,
   textOf,
   labelOf,
@@ -343,15 +259,11 @@ export const PAGE_HELPERS = [
   scrollsOrFixed,
   hasOwnText,
   cardLabel,
-  clipOf,
   composite,
   groundOf,
   opacityOf,
-  inTopBand,
   drawsSomething,
   shownLoaders,
-  cellOf,
-  sectionOf,
   metabaseRowCount,
 ];
 
@@ -518,54 +430,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     };
   });
 
-  // Each chart and table, placed by its own box and by its cell: the largest box around it that
-  // holds no other chart or table, such as its card. `section` is the heading of the outermost
-  // `section` around the cell.
-  const SDK_TABLE = "table, [role='grid'], [role='table'], [data-testid='table-root']";
-  const sdkRoots = [...document.querySelectorAll(".mb-wrapper")].filter(
-    (root) =>
-      !inFrame(root) &&
-      (root.parentElement?.closest(".mb-wrapper") ?? null) === null &&
-      root.querySelector(`${FRAME}, h1`) === null,
-  );
-  const regionEls = [...frames, ...sdkRoots, ...document.querySelectorAll("table")].filter(
-    (el, index, all) =>
-      isShown(el) &&
-      all.indexOf(el) === index &&
-      !(el.matches("table") && (inMetabase(el) || inFrame(el))) &&
-      (el.matches("table") || isBigSvg(el)),
-  );
-  const regions = regionEls.map((el) => {
-    const box = el.getBoundingClientRect();
-    const cell = cellOf(el, regionEls);
-    const cellBox = cell.getBoundingClientRect();
-    const isTable = el.matches(SDK_TABLE) || el.querySelector(SDK_TABLE) !== null;
-    return {
-      kind: isTable ? ("table" as const) : ("chart" as const),
-      label: headingIn(cell) ?? panelOf(el) ?? `A ${el.tagName.toLowerCase()}`,
-      top: box.top + window.scrollY,
-      bottom: box.bottom + window.scrollY,
-      cellTop: cellBox.top + window.scrollY,
-      cellLeft: cellBox.left,
-      cellRight: cellBox.right,
-      section: sectionOf(cell),
-    };
-  });
-
-  // How far each table's rows, Metabase's or the app's, run past what its card shows.
-  const clipped = (holder: Element, rows: Element[]) => {
-    const last = rows[rows.length - 1];
-    return last === undefined ? [] : [{ label: cardLabel(holder), hidden: clipOf(last) }];
-  };
-  const clips = [
-    ...metabaseRoots.flatMap((root) =>
-      clipped(root, [...root.querySelectorAll("[data-testid='table-body'] [role='row']")]),
-    ),
-    ...[...document.querySelectorAll("table")]
-      .filter((table) => isShown(table) && !inMetabase(table))
-      .flatMap((table) => clipped(table, [...table.querySelectorAll("tbody tr")].filter(isShown))),
-  ];
-
   // A chart legend's labels that end in an ellipsis.
   const legends = [...document.querySelectorAll("[data-testid='chart-legend']")]
     .filter(isShown)
@@ -584,34 +448,9 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     .filter((button) => !drawsSomething(button))
     .map((button) => button.getAttribute("aria-label") ?? "an unnamed button");
 
-  // The app's mark: a small filled square in the top bar's left, the text beside it, its fill, and
-  // whether it draws a glyph.
-  const MARK_SIZE = { min: 20, max: 40 };
-  const marks = [...document.querySelectorAll("#root *")].flatMap((el) => {
-    const box = el.getBoundingClientRect();
-    const square = Math.abs(box.width - box.height) <= 2;
-    const sized = box.width >= MARK_SIZE.min && box.width <= MARK_SIZE.max;
-    const left = box.left < window.innerWidth / 2;
-    const control = el.closest("button, select, input, label") !== null;
-    if (!square || !sized || !left || control || !inTopBand(el) || inMetabase(el) || !isShown(el)) {
-      return [];
-    }
-    const color = opaqueFill(el);
-    if (color === null || color === backdropOf(el)) {
-      return [];
-    }
-    const holder = el.parentElement;
-    return [
-      { label: holder === null ? textOf(el) : labelOf(holder), color, draws: drawsSomething(el) },
-    ];
-  });
-
-  // The head of the page: the header and the KPI row name the period, and the top bar or the
-  // header's first line holds its picker.
+  // The head of the page: the header and the KPI row name the period.
   const NAMED_BAND = 480;
-  const CONTROL_BAND = 160;
   const MONTH_YEAR = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}\b/;
-  const PERIOD_WORD = /day|month|period|week|quarter|year|range/i;
   const named: string[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -637,21 +476,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
       return [{ label, end, lastDate }];
     },
   );
-  const periodControl = [
-    ...document.querySelectorAll(
-      "select, [role='listbox'], [role='combobox'], button, [data-window-end]",
-    ),
-  ].some((control) => {
-    const top = control.getBoundingClientRect().top + window.scrollY;
-    if (top >= CONTROL_BAND || inMetabase(control) || !isShown(control)) {
-      return false;
-    }
-    const label = [control.getAttribute("aria-label"), textOf(control)]
-      .filter((part) => part !== null)
-      .join(" ");
-    return !control.matches("button") || PERIOD_WORD.test(label);
-  });
-
   // The app's own text on the fill it reads against, both composited, and whether its size makes
   // it large text.
   const LARGE_PX = 24;
@@ -692,15 +516,11 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     lists,
     ownTables,
     metabaseTables,
-    regions,
-    clips,
     legends,
     blankButtons,
-    marks,
     bubbles,
     // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.
     periodNamed: named.length === 0 ? null : named[0],
-    periodControl,
     windows,
     textPairs,
   };

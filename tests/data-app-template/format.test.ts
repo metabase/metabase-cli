@@ -35,26 +35,21 @@ describe("number formatters", () => {
   });
 });
 
-describe("date formatters", () => {
-  it("format the day a value is written with", () => {
-    expect(formatDay("2026-05-01T23:30:00-07:00")).toBe("May 1, 2026");
-  });
-
-  it("show a missing or unreadable date as a dash", () => {
-    expect([formatDay(null), formatDay("last month")]).toEqual(["–", "–"]);
-  });
+it("formats the day a date is written with, and a missing or unreadable one as a dash", () => {
+  expect([
+    formatDay("2026-05-01T23:30:00-07:00"),
+    formatDay(null),
+    formatDay("last month"),
+  ]).toEqual(["May 1, 2026", "–", "–"]);
 });
 
 describe("formatWindow", () => {
-  it("writes the days a complete window covers", () => {
+  it("writes the days a complete window covers, and a dash for one still to be found", () => {
     expect([
       formatWindow({ firstBucket: "2025-01-01", lastBucket: "2025-12-01", lastDay: "2025-12-31" }),
       formatWindow({ firstBucket: "2024-10-01", lastBucket: "2025-09-01", lastDay: "2025-09-30" }),
-    ]).toEqual(["Jan 1 – Dec 31, 2025", "Oct 1, 2024 – Sep 30, 2025"]);
-  });
-
-  it("shows a window still to be found as a dash", () => {
-    expect(formatWindow(null)).toBe("–");
+      formatWindow(null),
+    ]).toEqual(["Jan 1 – Dec 31, 2025", "Oct 1, 2024 – Sep 30, 2025", "–"]);
   });
 });
 
@@ -84,21 +79,18 @@ describe("formatSigned", () => {
 });
 
 describe("displayName", () => {
-  it("prefers the name field", () => {
-    expect(displayName("  Downtown ", { noun: "Store", id: 154 })).toBe("Downtown");
-  });
-
-  it("falls back to the noun and id only when the name is empty", () => {
+  it("prefers the name field, and falls back to the noun and id only when it is empty", () => {
     expect([
+      displayName("  Downtown ", { noun: "Store", id: 154 }),
       displayName(null, { noun: "Store", id: 154 }),
       displayName("", { noun: "Store", id: "A7" }),
       displayName(undefined, { noun: "Store", id: null }),
-    ]).toEqual(["Store 154", "Store A7", "Unknown store"]);
+    ]).toEqual(["Downtown", "Store 154", "Store A7", "Unknown store"]);
   });
 });
 
 describe("summarySentence", () => {
-  it("joins the clauses that hold as sentences", () => {
+  it("joins the clauses that hold as sentences, and is null when none holds", () => {
     expect(
       summarySentence([
         "2 stores need a reorder this week",
@@ -107,9 +99,6 @@ describe("summarySentence", () => {
         null,
       ]),
     ).toBe("2 stores need a reorder this week. Nothing is out of stock.");
-  });
-
-  it("is null when no clause holds", () => {
     expect(summarySentence([false, null, " "])).toBeNull();
   });
 });

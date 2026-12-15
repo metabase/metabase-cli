@@ -69,14 +69,10 @@ describe("collectFacts", () => {
       loading: 0,
       lists: [{ label: "Stores", rows: 30, paged: false }],
       metabaseTables: [],
-      regions: [],
-      clips: [],
       legends: [],
       blankButtons: [],
-      marks: [],
       bubbles: [],
       periodNamed: null,
-      periodControl: false,
       textPairs: [],
     });
   });

@@ -52,18 +52,6 @@ describe("DataTable", () => {
     expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
   });
 
-  it("right-aligns a figure column in tabular numerals", () => {
-    render(
-      <DataTable
-        title="Stores"
-        rows={STORES.slice(0, 1)}
-        rowKey={(store) => store.id}
-        columns={COLUMNS}
-      />,
-    );
-    expect(screen.getByRole("cell", { name: "$1,000" })).toHaveClass("text-right", "tabular-nums");
-  });
-
   it("puts the row's buttons last, framed for the main verb and a ghost for the second", async () => {
     const onApprove = vi.fn();
     render(

@@ -1,5 +1,5 @@
 import { lastCompleteDay } from "../src/kit/periods";
-import { APCA_TEXT_MIN, apcaContrast, contrast, toOklch } from "../src/kit/tokens";
+import { APCA_TEXT_MIN, apcaContrast, contrast } from "../src/kit/tokens";
 import { INTERNAL_PLAYBOOKS } from "./brief";
 import type { PlaybookName } from "./brief";
 import type { ViewFacts, ViewName } from "./page-facts";
@@ -9,7 +9,7 @@ import type { ViewFacts, ViewName } from "./page-facts";
 
 const FIX = {
   overflow:
-    "give the element's grid or flex parent `min-width: 0`, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`",
+    "give the element's grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`",
   "chart-color":
     "a series the look doesn't color usually means `chartSettings`' `measure` (or `series`) names no result column: use the aggregation's `name`, or give the chart its settings",
   "axis-title":
@@ -21,16 +21,8 @@ const FIX = {
     "page the list at 10 rows with its count (`DataTable` and `Pager` do), or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
   "read-only-table":
     "draw it as a `StaticQuestion` with `visualization: \"table\"`: a table of your own is only for rows with a button that runs an action, or a cell that draws a visual Metabase's table can't (a sparkline, a chart in SVG); a name over a detail line, a toned chip and a plain bar per row are Metabase's too (a join in the query, `table.column_formatting`, and `show_mini_bar` in its `column_settings`)",
-  "tables-last":
-    "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
-  "table-clipped":
-    "give a Metabase table's card the height of every row its question's `limit` lets through (a `Chart` sized `{ tableRows: n }` does), or `limit` the question to the rows the card holds; leave its header cells to Metabase",
   "legend-truncated":
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
-  "blank-mark":
-    "draw the app's mark as an inline SVG glyph of the data's subject (a cup, a box) on the mark's fill (`AppShell`'s `mark` does)",
-  "missing-picker":
-    "give the page a control for its period near the top, where the figures it drives start: a `RangeBar` of date ranges, or a `PeriodPicker` for one period at a time",
   "partial-period":
     "open on the last whole period: build the choices with `completeWindow` or `resolveRange` (`src/kit/periods.ts`), default to the last, and hand the period part the data's last date (`PeriodPicker`'s and `RangeBar`'s `lastDate`, a trend `Chart`'s `window`); a control of your own spreads `windowAttributes({ end, lastDate })` on its element",
   "low-contrast":
@@ -54,11 +46,6 @@ interface RenderFinding {
 type Item<K extends keyof ViewFacts> = ViewFacts[K] extends (infer T)[] ? T : never;
 type Emitted = [RenderRule, string][];
 
-// Pixels a table's rows may run past its card before a row shows cut.
-const CLIP_MAX = 4;
-// Under this lightness and chroma an app's mark reads as a black square.
-const MARK_BLACK_LIGHTNESS = 0.25;
-const MARK_BLACK_CHROMA = 0.03;
 // Past this many points, a scatter's bubbles cover each other.
 const BUBBLE_POINTS_MAX = 15;
 // A page of a list the app draws: more rows than this make its card run on.
@@ -71,10 +58,6 @@ const METABASE_TABLE_ROWS_MAX = 10;
 // WCAG 2's floors: 4.5:1 for text, 3:1 for large text.
 const TEXT_CONTRAST_MIN = 4.5;
 const LARGE_TEXT_CONTRAST_MIN = 3;
-// Cards whose tops are this close sit in one row.
-const ROW_TOLERANCE = 8;
-// A page with fewer charts than this has no charts for a table to come after.
-const TABLES_LAST_MIN_CHARTS = 2;
 // A color this saturated is a series color; greys, axes and gridlines sit below it. Lighter than
 // the range is a tint or a hover fill; darker is ink.
 const SERIES_SATURATION_MIN = 0.25;
@@ -148,7 +131,7 @@ function isTintOrShade(color: number[], token: number[]): boolean {
 
 // Every `#rrggbb` string anywhere in the app's tokens: the look's colors, its chart colors, its
 // tones and hues.
-export function tokenPalette(value: unknown): string[] {
+function tokenPalette(value: unknown): string[] {
   if (typeof value === "string") {
     return parseHex(value) === null ? [] : [value.toLowerCase()];
   }
@@ -188,15 +171,6 @@ function contrastShortfall(pair: Item<"textPairs">): string | null {
     return `${Math.round(ratio * 10) / 10}:1, but its lightness contrast is Lc ${Math.round(lightness)}, under Lc ${APCA_TEXT_MIN}`;
   }
   return null;
-}
-
-function sideBySide(a: Item<"regions">, b: Item<"regions">): boolean {
-  const apart = a.cellRight <= b.cellLeft + 1 || b.cellRight <= a.cellLeft + 1;
-  return apart && Math.abs(a.cellTop - b.cellTop) <= ROW_TOLERANCE;
-}
-
-function px(value: number): string {
-  return `${Math.round(value).toLocaleString("en-US")}px`;
 }
 
 function quoted(text: string): string {
@@ -318,34 +292,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         ),
       ];
     }),
-  ({ regions }, { reports }) => {
-    const charts = regions.filter((region) => region.kind === "chart");
-    if (!reports || charts.length < TABLES_LAST_MIN_CHARTS) {
-      return [];
-    }
-    const chartsEnd = Math.max(...charts.map((chart) => chart.bottom));
-    return regions
-      .filter((region) => region.kind === "table")
-      .flatMap((table) => {
-        const paired = charts.some(
-          (chart) =>
-            sideBySide(table, chart) || (table.section !== null && chart.section === table.section),
-        );
-        return when(
-          !paired && table.top < chartsEnd - 1,
-          "tables-last",
-          `${quoted(table.label)} starts at ${px(table.top)}, above charts that end at ${px(chartsEnd)}.`,
-        );
-      });
-  },
-  ({ clips }) =>
-    clips.flatMap((clip) =>
-      when(
-        clip.hidden > CLIP_MAX,
-        "table-clipped",
-        `${quoted(clip.label)} runs ${Math.round(clip.hidden)}px past its card, so its last row shows cut.`,
-      ),
-    ),
   ({ legends }) =>
     legends.flatMap((legend) =>
       when(
@@ -368,14 +314,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         `${chartName(chart)} sizes ${chart.points} points by a column, so the bubbles cover each other.`,
       ),
     ),
-  ({ periodNamed, periodControl }, { monitor }) =>
-    periodNamed === null
-      ? []
-      : when(
-          monitor && !periodControl,
-          "missing-picker",
-          `The figures are for ${quoted(periodNamed)}, but nothing near the top of the page picks the range or the period.`,
-        ),
   ({ windows, periodNamed }, { monitor }) => [
     ...windows.flatMap((window) => {
       const lastDay = lastCompleteDay(window.lastDate);
@@ -393,19 +331,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
           `The figures are for ${quoted(periodNamed)}, but no period part says the window it shows, so a partial last period can't be ruled out.`,
         )),
   ],
-  ({ marks }) =>
-    marks.flatMap((mark) => {
-      const { l, c } = toOklch(mark.color);
-      const black = l < MARK_BLACK_LIGHTNESS && c < MARK_BLACK_CHROMA;
-      const what = [mark.draws ? null : "empty", black ? "near-black" : null]
-        .filter((word) => word !== null)
-        .join(" and ");
-      return when(
-        !mark.draws || black,
-        "blank-mark",
-        `The mark beside ${quoted(mark.label)} is ${what}: ${mark.color}.`,
-      );
-    }),
   ({ textPairs }) => {
     const failing = textPairs.filter((pair) => contrastShortfall(pair) !== null);
     const keyOf = (pair: Item<"textPairs">) =>

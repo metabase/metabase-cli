@@ -9,34 +9,26 @@ import {
   checkManifest,
   checkSource,
   formatFinding,
-  checkMergerImport,
   isTemplatePart,
 } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
+import type { Finding } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
 
 const APP = "src/App.tsx";
 const CSS = "src/app.module.css";
 
-function words(count: number): string {
-  return Array.from({ length: count }, () => "word").join(" ");
+function at({ line, rule, message }: Finding): string {
+  return `${line} ${rule} ${message}`;
 }
+
+const sources = (entries: Record<string, string>) => new Map(Object.entries(entries));
 
 describe("checkSource", () => {
   it("flags a color literal outside the look's files, and allows it inside them", () => {
     const code = 'const style = { color: "#B0263E", background: "rgb(0, 0, 0)" };';
-    expect([checkSource(APP, code), checkSource("src/look.ts", code)]).toEqual([
+    expect([checkSource(APP, code).map(at), checkSource("src/look.ts", code)]).toEqual([
       [
-        {
-          file: APP,
-          line: 1,
-          rule: "color-literal",
-          message: 'A color literal outside the look: "#B0263E".',
-        },
-        {
-          file: APP,
-          line: 1,
-          rule: "color-literal",
-          message: 'A color literal outside the look: "rgb(0, 0, 0)".',
-        },
+        '1 color-literal A color literal outside the look: "#B0263E".',
+        '1 color-literal A color literal outside the look: "rgb(0, 0, 0)".',
       ],
       [],
     ]);
@@ -53,61 +45,26 @@ describe("checkSource", () => {
       "  </div>",
       ");",
     ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      { file: APP, line: 3, rule: "raw-id", message: "Shows a raw id: row.store_id." },
-      { file: APP, line: 4, rule: "raw-id", message: "Shows a raw id: row.customerId." },
-      { file: APP, line: 5, rule: "raw-id", message: 'Shows a raw id: "store_12".' },
+    expect(checkSource(APP, code).map(at)).toEqual([
+      "3 raw-id Shows a raw id: row.store_id.",
+      "4 raw-id Shows a raw id: row.customerId.",
+      '5 raw-id Shows a raw id: "store_12".',
     ]);
   });
 
-  it("flags a fixed width on a chart or in a style, and allows a measured one", () => {
+  it("flags a pie at every width, not one that draws as a row on a phone", () => {
     const code = [
-      "export const A = () => (",
-      '  <div style={{ width: "960px", minWidth: 200 }}>',
-      "    <StaticQuestion card={card} width={600} height={320} />",
-      "    <StaticQuestion card={card} width={width} height={320} />",
-      "  </div>",
-      ");",
+      'const fixed = { query, visualization: "pie", visualizationSettings: { "pie.metric": "count" } };',
+      'const switched = { query, visualization: narrow ? "row" : "pie", visualizationSettings: settings };',
     ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      { file: APP, line: 2, rule: "fixed-width", message: "A fixed width of 960px." },
-      { file: APP, line: 3, rule: "fixed-width", message: "A fixed width of 600px." },
-    ]);
-  });
-
-  it("flags too much fixed text in one region, more for a chapter, none for speaker notes", () => {
-    const code = [
-      "export const A = () => (",
-      "  <>",
-      '    <Panel title="Stores">',
-      `      <p>${words(70)}</p>`,
-      "    </Panel>",
-      '    <Chapter label="The year" headline="A good year">',
-      `      <p>${words(100)}</p>`,
-      "    </Chapter>",
-      `    <Slide headline="Sales grew" notes={<p>${words(80)}</p>} />`,
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "text-heavy",
-        message: "71 words of fixed text in one <Panel>, over 60.",
-      },
+    expect(checkSource(APP, code).map(at)).toEqual([
+      "1 pie-phone A pie at every width: on a phone its legend loses the names.",
     ]);
   });
 });
 
 describe("arbitrary-value", () => {
-  it("leaves a part of the app's own its exact geometry", () => {
-    const code =
-      'export const Cup = () => <div className="h-[18rem] grid-rows-[repeat(6,1fr)]" />;';
-    expect(checkSource("src/components/Cup.tsx", code)).toEqual([]);
-  });
-
-  it("flags each class that takes an arbitrary value or property, in a string or a template", () => {
+  it("flags each class in a page file that takes an arbitrary value or property, with its fix, and leaves a part of the app's own its exact geometry", () => {
     const code = [
       "export const A = () => (",
       '  <div className="w-[340px] gap-region md:grid-cols-[1fr_2fr]">',
@@ -117,28 +74,22 @@ describe("arbitrary-value", () => {
       ");",
     ].join("\n");
     const findings = checkSource(APP, code);
-    expect(findings.map(({ line, rule, message }) => ({ line, rule, message }))).toEqual([
-      { line: 2, rule: "arbitrary-value", message: 'A Tailwind arbitrary value: "w-[340px]".' },
-      {
-        line: 2,
-        rule: "arbitrary-value",
-        message: 'A Tailwind arbitrary value: "md:grid-cols-[1fr_2fr]".',
-      },
-      { line: 3, rule: "arbitrary-value", message: 'A Tailwind arbitrary value: "text-[13px]".' },
-      {
-        line: 4,
-        rule: "arbitrary-value",
-        message: 'A Tailwind arbitrary value: "[mask-type:luminance]".',
-      },
-      {
-        line: 4,
-        rule: "arbitrary-value",
-        message: 'A Tailwind arbitrary value: "hover:bg-[var(--x)]".',
-      },
-    ]);
-    expect(formatFinding(findings[0])).toBe(
-      'FAIL arbitrary-value src/App.tsx:2 A Tailwind arbitrary value: "w-[340px]". Fix: use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/.',
-    );
+    expect({
+      found: findings.map(at),
+      formatted: formatFinding(findings[0]),
+      ownPart: checkSource("src/components/Cup.tsx", code),
+    }).toEqual({
+      found: [
+        '2 arbitrary-value A Tailwind arbitrary value: "w-[340px]".',
+        '2 arbitrary-value A Tailwind arbitrary value: "md:grid-cols-[1fr_2fr]".',
+        '3 arbitrary-value A Tailwind arbitrary value: "text-[13px]".',
+        '4 arbitrary-value A Tailwind arbitrary value: "[mask-type:luminance]".',
+        '4 arbitrary-value A Tailwind arbitrary value: "hover:bg-[var(--x)]".',
+      ],
+      formatted:
+        'FAIL arbitrary-value src/App.tsx:2 A Tailwind arbitrary value: "w-[340px]". Fix: use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/.',
+      ownPart: [],
+    });
   });
 
   it("passes ordinary strings with brackets, arbitrary variants on a scale's class, and page text", () => {
@@ -148,27 +99,6 @@ describe("arbitrary-value", () => {
       "export const A = () => <p className={pane}>Items [3] cost w-[340px]</p>;",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([]);
-  });
-});
-
-describe("checkMergerImport", () => {
-  it("flags a component importing cn from its package", () => {
-    const text = 'import { useState } from "react";\nimport { cn } from "cn";\n';
-    expect(checkMergerImport("src/components/Lane.tsx", text)).toEqual([
-      {
-        file: "src/components/Lane.tsx",
-        line: 2,
-        rule: "direct-cn",
-        message: '`cn` imported from its package: import { cn } from "cn";',
-      },
-    ]);
-  });
-
-  it("leaves the module that configures the merger, and an import from it", () => {
-    expect([
-      checkMergerImport("src/lib/utils.ts", 'import { createCn } from "cn/engine";\n'),
-      checkMergerImport("src/components/Lane.tsx", 'import { cn } from "@/lib/utils";\n'),
-    ]).toEqual([[], []]);
   });
 });
 
@@ -187,110 +117,6 @@ describe("isTemplatePart", () => {
   });
 });
 
-describe("chart-settings", () => {
-  it("flags a chart card without visualizationSettings, not a table or a chart that has them", () => {
-    const code = [
-      "export function A() {",
-      '  const trend = useMemo(() => ({ query, visualization: "line" }), [query]);',
-      '  const list = useMemo(() => ({ query, visualization: "table" }), [query]);',
-      "  const bars = useMemo(",
-      "    () => ({",
-      "      query,",
-      '      visualization: "bar",',
-      '      visualizationSettings: chartSettings({ measure: "count", xTitle: "", yTitle: "Orders" }),',
-      "    }),",
-      "    [query],",
-      "  );",
-      "  return null;",
-      "}",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 2,
-        rule: "chart-settings",
-        message: "A chart card with Metabase's default axis titles and series color.",
-      },
-    ]);
-  });
-});
-
-describe("pie-phone", () => {
-  it("flags a pie at every width, not one that draws as a row on a phone", () => {
-    const code = [
-      "export function A() {",
-      "  const narrow = useNarrow();",
-      '  const fixed = { query, visualization: "pie", visualizationSettings: { "pie.metric": "count" } };',
-      '  const switched = { query, visualization: narrow ? "row" : "pie", visualizationSettings: settings };',
-      "  return null;",
-      "}",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "pie-phone",
-        message: "A pie at every width: on a phone its legend loses the names.",
-      },
-    ]);
-  });
-});
-
-describe("lone-nav", () => {
-  it("flags a nav mapped from one page, and a hand-built nav of one link", () => {
-    const code = [
-      'const PAGES = [{ path: "/", label: "Overview" }] as const;',
-      "export const App = () => (",
-      "  <>",
-      "    <nav>{PAGES.map((page) => <DataAppLink key={page.path} to={page.path}>{page.label}</DataAppLink>)}</nav>",
-      "    <nav>",
-      '      <a href="/">Overview</a>',
-      "    </nav>",
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      { file: APP, line: 4, rule: "lone-nav", message: "A nav of 1 page, under 2." },
-      { file: APP, line: 5, rule: "lone-nav", message: "A nav of 1 page, under 2." },
-    ]);
-  });
-
-  it("passes a nav of two pages, and one whose pages this file can't count", () => {
-    const code = [
-      "export const App = () => (",
-      "  <>",
-      '    <nav><a href="/">Overview</a><a href="/stores">Stores</a></nav>',
-      "    <nav>{pages.map((page) => <a key={page.path} href={page.path}>{page.label}</a>)}</nav>",
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([]);
-  });
-});
-
-describe("read-only-table", () => {
-  it("flags a table of plain text cells, not one with a row control or a cell of its own", () => {
-    const code = [
-      "export const A = () => (",
-      "  <>",
-      "    <table><tbody>{rows.map((row) => <tr key={row.id}><td>{row.store}</td></tr>)}</tbody></table>",
-      "    <table><tbody>{rows.map((row) => <tr key={row.id}><td><button onClick={() => approve(row)}>Approve</button></td></tr>)}</tbody></table>",
-      "    <table><tbody>{rows.map((row) => <tr key={row.id} onClick={() => pick(row)}><td>{row.store}</td></tr>)}</tbody></table>",
-      "    <table><tbody>{rows.map((row) => <tr key={row.id}><td><PrepBar value={row.prep} /></td></tr>)}</tbody></table>",
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "read-only-table",
-        message: "A <table> with no control on its rows and no cell of its own.",
-      },
-    ]);
-  });
-});
-
 describe("state-button", () => {
   it("flags a button toned or styled by a state, not a neutral or a primary one", () => {
     const code = [
@@ -304,19 +130,9 @@ describe("state-button", () => {
       "  </>",
       ");",
     ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "state-button",
-        message: "A <Button> painted in a state's color.",
-      },
-      {
-        file: APP,
-        line: 4,
-        rule: "state-button",
-        message: "A <button> painted in a state's color.",
-      },
+    expect(checkSource(APP, code).map(at)).toEqual([
+      "3 state-button A <Button> painted in a state's color.",
+      "4 state-button A <button> painted in a state's color.",
     ]);
   });
 
@@ -329,18 +145,62 @@ describe("state-button", () => {
       ".primaryButton { background: var(--app-primary); }",
       ".statusLine { color: var(--app-negative-ink); }",
     ].join("\n");
-    expect(checkCss(CSS, css)).toEqual([
+    expect(checkCss(CSS, css).map(at)).toEqual([
+      "1 state-button `.rowActions .button[data-tone]` paints a button in a state's color.",
+      "4 state-button `.approve` paints a button in a state's color.",
+    ]);
+  });
+});
+
+describe("checkCss", () => {
+  it("flags a color literal, not one in a comment", () => {
+    const css = ["/* #123456 in a comment is fine */", ".page {", "  color: #fff;", "}"].join("\n");
+    expect(checkCss(CSS, css).map(at)).toEqual([
+      "3 color-literal A color literal outside the look.",
+    ]);
+  });
+});
+
+describe("checkActions", () => {
+  const ACTIONS = [
+    'import { defineAction } from "@metabase/embedding-sdk-react/data-app";',
+    'export const approveRequest = defineAction({ entityId: "a", kind: "row/update", table: requests });',
+    'export const flagStore = defineAction({ entityId: "b", kind: "row/create", table: flags });',
+  ].join("\n");
+
+  it("passes actions run from the page by whatever name their execute takes, and an app with no actions", () => {
+    const page = [
+      "const { execute, isExecuting } = useAction(approveRequest);",
+      "const flag = useAction(flagStore);",
+      'async function onApprove() { await execute({ id, status: "approved" }); }',
+      "const onFlag = () => flag.execute({ store_id });",
+    ].join("\n");
+    const empty = 'import { defineAction } from "@metabase/embedding-sdk-react/data-app";\n';
+    expect([
+      ...checkActions(ACTIONS, sources({ [APP]: page })),
+      ...checkActions(null, new Map()),
+      ...checkActions(empty, new Map()),
+    ]).toEqual([]);
+  });
+
+  it("fails an action no page reaches and a hook whose execute is never called", () => {
+    const page = [
+      "",
+      "const { execute: approve, error } = useAction(approveRequest);",
+      "return <p>{String(error)}</p>;",
+    ].join("\n");
+    expect(checkActions(ACTIONS, sources({ [APP]: page }))).toEqual([
       {
-        file: CSS,
-        line: 1,
-        rule: "state-button",
-        message: "`.rowActions .button[data-tone]` paints a button in a state's color.",
+        file: APP,
+        line: 2,
+        rule: "action-wiring",
+        message: "`approveRequest` is taken with useAction but never run.",
       },
       {
-        file: CSS,
-        line: 4,
-        rule: "state-button",
-        message: "`.approve` paints a button in a state's color.",
+        file: "src/metabase.actions.ts",
+        line: 3,
+        rule: "action-wiring",
+        message: "`flagStore` is defined but no page runs it.",
       },
     ]);
   });
@@ -356,75 +216,23 @@ function chart(name: string, visualization: string): string {
   ].join("\n");
 }
 
-const sources = (entries: Record<string, string>) => new Map(Object.entries(entries));
-
-describe("checkActions", () => {
-  const ACTIONS = [
-    'import { defineAction } from "@metabase/embedding-sdk-react/data-app";',
-    'export const approveRequest = defineAction({ entityId: "a", kind: "row/update", table: requests });',
-    'export const flagStore = defineAction({ entityId: "b", kind: "row/create", table: flags });',
-  ].join("\n");
-
-  it("passes actions run from the page, by whatever name their execute takes", () => {
-    const page = [
-      "const { execute, isExecuting } = useAction(approveRequest);",
-      "const flag = useAction(flagStore);",
-      'async function onApprove() { await execute({ id, status: "approved" }); }',
-      "const onFlag = () => flag.execute({ store_id });",
-    ].join("\n");
-    expect(checkActions(ACTIONS, new Map([["src/App.tsx", page]]))).toEqual([]);
-  });
-
-  it("fails an action no page reaches and a hook whose execute is never called", () => {
-    const page = [
-      "",
-      "const { execute: approve, error } = useAction(approveRequest);",
-      "return <p>{String(error)}</p>;",
-    ].join("\n");
-    expect(checkActions(ACTIONS, new Map([["src/App.tsx", page]]))).toEqual([
-      {
-        file: "src/App.tsx",
-        line: 2,
-        rule: "action-wiring",
-        message: "`approveRequest` is taken with useAction but never run.",
-      },
-      {
-        file: "src/metabase.actions.ts",
-        line: 3,
-        rule: "action-wiring",
-        message: "`flagStore` is defined but no page runs it.",
-      },
-    ]);
-  });
-
-  it("passes an app with no actions file, and the template's empty one", () => {
-    const empty = 'import { defineAction } from "@metabase/embedding-sdk-react/data-app";\n';
-    expect([checkActions(null, new Map()), checkActions(empty, new Map())]).toEqual([[], []]);
-  });
-});
-
 describe("checkApp", () => {
-  it("passes an app page with two Metabase charts, and asks a story for none", () => {
-    const app = sources({ [APP]: `${chart("Trend", "line")}\n${chart("Mix", "bar")}` });
-    const story = sources({ [APP]: chart("Trend", "table") });
-    expect([checkApp(app, null), checkApp(story, "story-cards")]).toEqual([[], []]);
-  });
-
-  it("holds a tool without a playbook to no chart count once it runs an action", () => {
+  it("passes a page with two Metabase charts, a story with none, and a tool without a playbook that runs an action", () => {
     const tool = [
       "const { execute } = useAction(approve);",
       "export const App = () => <button onClick={() => execute({ id })}>Approve</button>;",
     ].join("\n");
-    expect(checkApp(sources({ [APP]: tool }), null)).toEqual([]);
+    const twoCharts = `${chart("Trend", "line")}\n${chart("Mix", "bar")}`;
+    expect([
+      ...checkApp(sources({ [APP]: twoCharts }), null),
+      ...checkApp(sources({ [APP]: chart("Trend", "table") }), "story-cards"),
+      ...checkApp(sources({ [APP]: tool }), null),
+    ]).toEqual([]);
   });
 
   it("counts tables, scalars and lists as no chart", () => {
-    const app = sources({
-      [APP]: [chart("Orders", "table"), chart("Total", "scalar"), chart("Trend", "line")].join(
-        "\n",
-      ),
-    });
-    expect(checkApp(app, null)).toEqual([
+    const page = [chart("Orders", "table"), chart("Total", "scalar"), chart("Trend", "line")];
+    expect(checkApp(sources({ [APP]: page.join("\n") }), "monitor")).toEqual([
       {
         file: APP,
         line: 1,
@@ -449,34 +257,7 @@ describe("checkApp", () => {
         "export const Orders = () => <Trend />;",
       ].join("\n"),
     });
-    expect(checkApp(app, null)).toEqual([
-      {
-        file: "src/pages/Orders.tsx",
-        line: 1,
-        rule: "chart-floor",
-        message: "This page draws 1 Metabase chart, under 2.",
-      },
-    ]);
-  });
-
-  it("holds a monitor to the chart floor alone, how many more charts being its layout's", () => {
-    expect([
-      checkApp(sources({ [APP]: chart("Trend", "line") }), "monitor"),
-      checkApp(
-        sources({ [APP]: [chart("Trend", "line"), chart("Mix", "bar")].join("\n") }),
-        "monitor",
-      ),
-    ]).toEqual([
-      [
-        {
-          file: APP,
-          line: 1,
-          rule: "chart-floor",
-          message: "This page draws 1 Metabase chart, under 2.",
-        },
-      ],
-      [],
-    ]);
+    expect(checkApp(app, null).map((finding) => finding.file)).toEqual(["src/pages/Orders.tsx"]);
   });
 
   it("holds an internal tool to an action and a form-led tool to its form, their charts optional", () => {
@@ -486,27 +267,13 @@ describe("checkApp", () => {
       "const Decide = () => <button onClick={() => execute({ id })}>Approve</button>;",
     ].join("\n");
     expect([
-      checkApp(sources({ [APP]: list }), "desk"),
+      checkApp(sources({ [APP]: list }), "desk").map(at),
       checkApp(sources({ [APP]: `${list}\n${acts}` }), "desk"),
-      checkApp(sources({ [APP]: `${list}\n${acts}` }), "form-tool"),
+      checkApp(sources({ [APP]: `${list}\n${acts}` }), "form-tool").map(at),
     ]).toEqual([
-      [
-        {
-          file: "BRIEF.md",
-          line: 1,
-          rule: "tool-action",
-          message: "A desk people act in, with no `useAction` run from a button or a form.",
-        },
-      ],
+      ["1 tool-action A desk people act in, with no `useAction` run from a button or a form."],
       [],
-      [
-        {
-          file: "BRIEF.md",
-          line: 1,
-          rule: "tool-action",
-          message: "A form-tool people act in, with no `<form>` the entry is saved from.",
-        },
-      ],
+      ["1 tool-action A form-tool people act in, with no `<form>` the entry is saved from."],
     ]);
   });
 });
@@ -521,37 +288,8 @@ describe("briefPlaybook", () => {
   });
 });
 
-describe("checkCss", () => {
-  it("flags color literals and fixed layout widths", () => {
-    const css = [
-      "/* #123456 in a comment is fine */",
-      ".page {",
-      "  width: 1200px;",
-      "  max-width: 960px;",
-      "  color: #fff;",
-      "  grid-template-columns: 400px minmax(0, 1fr);",
-      "}",
-      ".grid {",
-      "  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));",
-      "  width: 248px;",
-      "}",
-      "@media (min-width: 900px) {",
-      "}",
-    ].join("\n");
-    expect(checkCss(CSS, css)).toEqual([
-      { file: CSS, line: 3, rule: "fixed-width", message: "width: 1200px." },
-      { file: CSS, line: 5, rule: "color-literal", message: "A color literal outside the look." },
-      { file: CSS, line: 6, rule: "fixed-width", message: "A 400px grid column." },
-    ]);
-  });
-});
-
-const METABASE_LOOK = { name: "Metabase", accent: "#509EE3" };
-
 describe("checkBrief", () => {
-  const LOOK = METABASE_LOOK;
-  const FIX =
-    "Fix: run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.";
+  const LOOK = { name: "Metabase", accent: "#509EE3" };
   const FILLED = [
     "# Brief",
     "",
@@ -563,18 +301,15 @@ describe("checkBrief", () => {
     "Tell the user: Built a Monitor: managers need the stores in trouble first, with a flag on each.",
   ].join("\n");
 
-  it("passes a filled brief that names its playbook and the look", () => {
-    expect(checkBrief(FILLED, LOOK)).toEqual([]);
-  });
-
-  it("passes a brief that builds without a playbook", () => {
-    expect(checkBrief(FILLED.replace("Playbook: monitor", "Playbook: none"), LOOK)).toEqual([]);
+  it("passes a filled brief that names its playbook, or none, and the look", () => {
+    expect([
+      ...checkBrief(FILLED, LOOK),
+      ...checkBrief(FILLED.replace("Playbook: monitor", "Playbook: none"), LOOK),
+    ]).toEqual([]);
   });
 
   it("reports a missing brief", () => {
-    expect(checkBrief(null, LOOK)).toEqual([
-      { file: "BRIEF.md", line: 1, rule: "brief", message: "BRIEF.md is missing." },
-    ]);
+    expect(checkBrief(null, LOOK).map(at)).toEqual(["1 brief BRIEF.md is missing."]);
   });
 
   it("flags placeholders, missing lines, a playbook the eval can't read and another look", () => {
@@ -584,35 +319,37 @@ describe("checkBrief", () => {
       "Playbook: monitor, because it watches stores",
       "Look: Ember, because it is warm.",
     ].join("\n");
-    expect(checkBrief(brief, LOOK).map(formatFinding)).toEqual([
-      `FAIL brief BRIEF.md:1 No "Job:" line. ${FIX}`,
-      `FAIL brief BRIEF.md:1 No "Idea:" line. ${FIX}`,
-      `FAIL brief BRIEF.md:1 No "Tell the user:" line. ${FIX}`,
-      `FAIL brief BRIEF.md:2 An unfilled placeholder: <the user's request, in one line>. ${FIX}`,
-      `FAIL brief BRIEF.md:3 The Playbook line isn't exactly one of desk, monitor, board, form-tool, story-cards, deck, long-read, none. ${FIX}`,
-      `FAIL brief BRIEF.md:4 The Look line doesn't name "Metabase", the look in src/look.ts. ${FIX}`,
-      `FAIL brief BRIEF.md:4 The Look line doesn't give the accent #509EE3, the one in src/look.ts. ${FIX}`,
+    expect(checkBrief(brief, LOOK).map(at)).toEqual([
+      '1 brief No "Job:" line.',
+      '1 brief No "Idea:" line.',
+      '1 brief No "Tell the user:" line.',
+      "2 brief An unfilled placeholder: <the user's request, in one line>.",
+      "3 brief The Playbook line isn't exactly one of desk, monitor, board, form-tool, story-cards, deck, long-read, none.",
+      '4 brief The Look line doesn\'t name "Metabase", the look in src/look.ts.',
+      "4 brief The Look line doesn't give the accent #509EE3, the one in src/look.ts.",
     ]);
   });
 });
 
 describe("checkManifest", () => {
-  it("places the parser's error at its line and column", () => {
-    const error = [
+  it("places the parser's error at its line and column, an unplaced one on line 1, and passes a manifest that parses", () => {
+    const placed = [
       "Could not parse /repo/data_apps/boba-ops/data_app.yaml: bad indentation of a mapping entry (5:64)",
       "",
       " 5 |  ... t a glance for an area ops lead: revenue, orders, margin and",
     ].join("\n");
-    expect(checkManifest(error).map(formatFinding)).toEqual([
-      "FAIL manifest data_app.yaml:5 The manifest doesn't parse, so `npm run dev` serves nothing: bad indentation of a mapping entry at column 64. Fix: quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it.",
-    ]);
-  });
-
-  it("passes a manifest that parses, and reports an unplaced error on its first line", () => {
     expect([
-      ...checkManifest(null),
+      ...checkManifest(placed),
       ...checkManifest('data_app.yaml: "slug" must be a string'),
+      ...checkManifest(null),
     ]).toEqual([
+      {
+        file: "data_app.yaml",
+        line: 5,
+        rule: "manifest",
+        message:
+          "The manifest doesn't parse, so `npm run dev` serves nothing: bad indentation of a mapping entry at column 64.",
+      },
       {
         file: "data_app.yaml",
         line: 1,

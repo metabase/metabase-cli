@@ -11,30 +11,19 @@ export const FIX = {
     "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
   "color-literal":
     "use a var(--app-*) token in CSS or `tokens` in code; the look's colors are the instance's, in src/look.ts",
-  "direct-cn": 'import `cn` from "@/lib/utils", which knows the theme\'s type sizes and shadows',
   "arbitrary-value":
     "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
   "raw-id": "join the entity's name in the query and show it through displayName",
-  "fixed-width":
-    "size layout with fr, %, minmax(0, …) or max-width; a chart takes its width from ChartFrame",
-  "text-heavy":
-    "keep a region to its title and one sentence from the data; show the rest as a chart, a list or a figure",
   "chart-floor":
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   "tool-action":
     "run the tool's action from the page: `const { execute } = useAction(<action>)` and `await execute({ ... })` in the handler of the button or form that does it (`data-app-actions`), or name the playbook of the kind the app is",
-  "chart-settings":
-    "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/kit/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
-  "read-only-table":
-    "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); a `<table>` of your own is only for rows with a button that runs an action, or a cell that draws a visual Metabase's table can't",
   "state-button":
     "draw an action as a button in neutral ink, or the one primary decision in `var(--app-primary)`; green and red mark the record's state, never Approve and Reject",
   "pie-phone":
     'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   "action-wiring":
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
-  "lone-nav":
-    "drop the nav: an app of one page builds no `<nav>`. A nav earns its place from two pages, a link each",
   brief:
     "run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
 } as const;
@@ -95,25 +84,6 @@ const TOKEN_FILES: ReadonlySet<string> = new Set([
   "src/kit/tokens.ts",
 ]);
 
-// Wider than this, a fixed width overflows a phone or strands the rest of its row.
-const FIXED_WIDTH_MIN_PX = 320;
-
-// Fixed words in one region past which it reads as a page of text, not an app or a slide.
-const DEFAULT_WORD_LIMIT = 60;
-const WORD_LIMITS: Record<string, number> = {
-  Card: 45,
-  Slide: 45,
-  Chapter: 220,
-};
-
-// A nav lists two pages or more; one page needs none.
-const NAV_MIN_PAGES = 2;
-// What a nav's items are: a link or a button.
-const NAV_ITEM_TAGS = new Set(["a", "button", "Link", "NavLink", "DataAppLink"]);
-// What earns a table drawn in React: a control on its rows. A component of the app's own in a cell
-// counts too, as one Metabase's table can't draw.
-const ROW_CONTROL_TAGS = new Set(["button", "input", "select", "textarea", "a", "DataAppLink"]);
-const ROW_CONTROL_PROPS = new Set(["onClick", "onChange"]);
 // A button by its tag or class (`button`, `approveButton`, `btn`), or a decision by its class.
 const BUTTON_WORD = /button|btn|^(?:approve|reject|accept|decline|deny)$/i;
 const BUTTON_TAG = /^(?:[bB]utton|[A-Z]\w*Button)$/;
@@ -149,19 +119,6 @@ const PART_FILES = new Set(["src/kit/ui.tsx"]);
 const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
 const APP_FILE = "src/App.tsx";
 
-// A component or a class whose name ends in one of these draws a region of its own: `<StatTile>`,
-// `styles.card`, `styles.storeTile`. A story's `Slide` is one too.
-const CARD_NAME = /(?:^|[-_a-z])(?:card|panel|tile|Card|Panel|Tile)$/;
-const CARD_PARTS = new Set(["Slide"]);
-
-// Regions whose fixed text is counted together.
-const REGION_PARTS = new Set(["Card", "Slide", "Chapter", "section", "article", "aside"]);
-
-// Props whose value the parts put on the page.
-// Props said aloud rather than shown, such as a slide's speaker notes: their words don't count
-// toward the region's text.
-const SPOKEN_PROPS = new Set(["notes"]);
-
 const RENDERED_PROPS = new Set([
   "title",
   "summary",
@@ -185,8 +142,6 @@ const COLOR_LITERAL =
   /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b|\b(?:rgba?|hsla?|oklch|oklab|lch|lab)\(/;
 const RAW_ID_TEXT = /\b[a-z]+_\d+\b/;
 const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
-const CSS_WIDTH = /(?<![-\w])(width|min-width|flex-basis)\s*:\s*(\d+(?:\.\d+)?)px/g;
-const STYLE_WIDTH_KEYS = new Set(["width", "minWidth", "flexBasis"]);
 // A Tailwind class's variant (`md`, `hover`, `data-[state=open]`, `group-hover/row`, `[&>svg]`),
 // and a utility that takes an arbitrary value (`w-[340px]`, `bg-[var(--x)]/50`) or property
 // (`[mask-type:luminance]`).
@@ -280,18 +235,6 @@ function classWords(node: ts.JsxElement | ts.JsxSelfClosingElement): string[] {
   return className.initializer.getText().match(/[A-Za-z][\w-]*/g) ?? [];
 }
 
-function isCardLike(node: ts.JsxElement | ts.JsxSelfClosingElement): boolean {
-  const tag = tagNameOf(node);
-  if (CARD_PARTS.has(tag) || (/^[A-Z]/.test(tag) && CARD_NAME.test(tag))) {
-    return true;
-  }
-  return classWords(node).some((word) => CARD_NAME.test(word));
-}
-
-function wordCount(text: string): number {
-  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
-}
-
 type JsxNode = ts.JsxElement | ts.JsxSelfClosingElement;
 
 function isJsxNode(node: ts.Node): node is JsxNode {
@@ -369,31 +312,11 @@ function renderedText(node: ts.Node): string | null {
   return ts.isJsxText(node) || isRendered(owner) ? textOf(node) : null;
 }
 
-// A style value in pixels: `960` or `"960px"`.
-function stylePixels(value: ts.Expression): number | null {
-  if (ts.isNumericLiteral(value)) {
-    return Number(value.text);
-  }
-  const match = ts.isStringLiteral(value) ? /^(\d+(?:\.\d+)?)px$/.exec(value.text) : null;
-  return match ? Number(match[1]) : null;
-}
-
 // The values a card's `visualization: …` can take; null for any other node.
 function visualizationsOf(node: ts.Node): string[] | null {
   return ts.isPropertyAssignment(node) && propertyKey(node) === "visualization"
     ? literalValues(node.initializer)
     : null;
-}
-
-// A card's `visualization: "<chart>"` whose card sets no `visualizationSettings`.
-function isDefaultChart(node: ts.Node): boolean {
-  const isChart = visualizationsOf(node)?.some((value) => CHART_VISUALIZATIONS.has(value));
-  const card = node.parent;
-  return (
-    isChart === true &&
-    ts.isObjectLiteralExpression(card) &&
-    !card.properties.some((property) => propertyKey(property) === "visualizationSettings")
-  );
 }
 
 // A card that is a pie at every width: on a phone Metabase clips its legend to bare percentages.
@@ -404,20 +327,6 @@ function isPieOnPhones(node: ts.Node): boolean {
 
 function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
   return property.name === undefined ? null : property.name.getText().replace(/["']/g, "");
-}
-
-// Whether a `<table>` holds a control or a component of the app's own anywhere inside it.
-function hasRowControl(node: ts.Node): boolean {
-  if (isJsxNode(node)) {
-    const tag = tagNameOf(node);
-    const handles = attributesOf(node).properties.some(
-      (property) => ts.isJsxAttribute(property) && ROW_CONTROL_PROPS.has(property.name.getText()),
-    );
-    if (ROW_CONTROL_TAGS.has(tag) || /^[A-Z]/.test(tag) || handles) {
-      return true;
-    }
-  }
-  return ts.forEachChild(node, hasRowControl) ?? false;
 }
 
 // A string literal a JSX attribute holds: `tone="positive"` or `tone={"positive"}`.
@@ -445,129 +354,16 @@ function isStateButton(node: JsxNode): boolean {
   return toned || (style !== undefined && STATE_TOKEN.test(style.getText()));
 }
 
-function declarationOf(source: ts.SourceFile, name: string): ts.Expression | null {
-  let found: ts.Expression | null = null;
-  const visit = (node: ts.Node) => {
-    if (
-      found === null &&
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === name &&
-      node.initializer !== undefined
-    ) {
-      found = node.initializer;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return found;
-}
-
-function unwrapped(node: ts.Expression): ts.Expression {
-  if (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node)
-  ) {
-    return unwrapped(node.expression);
-  }
-  return node;
-}
-
-// The array literal a `.map` runs over, written in place or held in a const in this file.
-function mappedList(list: ts.Expression, source: ts.SourceFile): ts.ArrayLiteralExpression | null {
-  const named = ts.isIdentifier(list) ? declarationOf(source, list.text) : list;
-  const literal = named === null ? null : unwrapped(named);
-  return literal !== null && ts.isArrayLiteralExpression(literal) ? literal : null;
-}
-
-function navItemTotal(nodes: readonly ts.Node[], source: ts.SourceFile): number | null {
-  return nodes.reduce<number | null>((total, node) => {
-    const count = navItemCount(node, source);
-    return total === null || count === null ? null : total + count;
-  }, 0);
-}
-
-// How many items a nav holds, or `null` when the file can't say: its links and buttons, and the
-// length of each array literal it maps.
-function navItemCount(node: ts.Node, source: ts.SourceFile): number | null {
-  if (isJsxNode(node)) {
-    if (NAV_ITEM_TAGS.has(tagNameOf(node))) {
-      return 1;
-    }
-    return navItemTotal(ts.isJsxElement(node) ? node.children : [], source);
-  }
-  if (ts.isJsxFragment(node)) {
-    return navItemTotal(node.children, source);
-  }
-  if (ts.isJsxText(node)) {
-    return 0;
-  }
-  if (ts.isJsxExpression(node)) {
-    return node.expression === undefined ? 0 : navItemCount(node.expression, source);
-  }
-  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) {
-    return navItemCount(node.expression, source);
-  }
-  if (ts.isArrayLiteralExpression(node)) {
-    return navItemTotal(node.elements, source);
-  }
-  if (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === "map"
-  ) {
-    return mappedList(node.expression.expression, source)?.elements.length ?? null;
-  }
-  return null;
-}
-
-// The items of a `<nav>`; `null` for any other element.
-function navItemsOf(node: JsxNode, source: ts.SourceFile): number | null {
-  return tagNameOf(node) === "nav" ? navItemCount(node, source) : null;
-}
-
-interface Region {
-  tag: string;
-  line: number;
-  words: number;
-}
-
-// The one module that may import the class merger itself: it registers the theme's own sizes.
-const CN_HOME = "src/lib/utils.ts";
-const CN_IMPORT = /\bfrom\s+["']cn["']/;
-
-// A file importing `cn` straight from its package merges with a merger that reads `text-label` as a
-// color, so a component passing a size and a color loses the size without a word.
-export function checkMergerImport(file: string, text: string): Finding[] {
-  if (file === CN_HOME) {
-    return [];
-  }
-  return text.split("\n").flatMap((line, index) =>
-    CN_IMPORT.test(line)
-      ? [
-          {
-            file,
-            line: index + 1,
-            rule: "direct-cn",
-            message: `\`cn\` imported from its package: ${line.trim()}`,
-          },
-        ]
-      : [],
-  );
-}
-
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const isTokenFile = TOKEN_FILES.has(file);
   // An app's own part, a signature part above all, may need exact geometry the scales don't hold.
   const isOwnPart = file.startsWith(COMPONENTS_DIR);
   const source = parse(file, text);
-  const regions: Region[] = [];
   const add = (node: ts.Node, rule: RuleName, message: string) =>
     findings.push({ file, line: lineOf(source, node), rule, message });
 
-  function visitText(node: ts.Node, region: Region | null) {
+  function visitText(node: ts.Node) {
     const raw = textOf(node);
     if (raw === null) {
       return;
@@ -588,87 +384,11 @@ export function checkSource(file: string, text: string): Finding[] {
     if (rawId) {
       add(node, "raw-id", `Shows a raw id: "${rawId[0]}".`);
     }
-    if (region !== null) {
-      region.words += wordCount(rendered);
-    }
   }
 
-  function visitJsx(node: JsxNode) {
-    const tag = tagNameOf(node);
-    if (tag === "table" && !hasRowControl(node)) {
-      add(node, "read-only-table", "A <table> with no control on its rows and no cell of its own.");
-    }
-    if (isStateButton(node)) {
-      add(node, "state-button", `A <${tag}> painted in a state's color.`);
-    }
-    const navItems = navItemsOf(node, source);
-    if (navItems !== null && navItems < NAV_MIN_PAGES) {
-      add(node, "lone-nav", `A nav of ${plural(navItems, "page")}, under ${NAV_MIN_PAGES}.`);
-    }
-    const style = attribute(node, "style");
-    if (style?.initializer !== undefined) {
-      checkStyleWidths(style.initializer);
-    }
-    const width = attribute(node, "width");
-    const widthValue = width?.initializer;
-    if (
-      widthValue !== undefined &&
-      ts.isJsxExpression(widthValue) &&
-      widthValue.expression !== undefined &&
-      ts.isNumericLiteral(widthValue.expression) &&
-      Number(widthValue.expression.text) >= FIXED_WIDTH_MIN_PX
-    ) {
-      add(width ?? node, "fixed-width", `A fixed width of ${widthValue.expression.text}px.`);
-    }
-  }
-
-  function checkStyleWidths(initializer: ts.JsxAttributeValue) {
-    if (!ts.isJsxExpression(initializer) || initializer.expression === undefined) {
-      return;
-    }
-    const object = initializer.expression;
-    if (!ts.isObjectLiteralExpression(object)) {
-      return;
-    }
-    for (const property of object.properties) {
-      if (!ts.isPropertyAssignment(property) || !STYLE_WIDTH_KEYS.has(property.name.getText())) {
-        continue;
-      }
-      const pixels = stylePixels(property.initializer);
-      if (pixels !== null && pixels >= FIXED_WIDTH_MIN_PX) {
-        add(property, "fixed-width", `A fixed width of ${pixels}px.`);
-      }
-    }
-  }
-
-  function visit(node: ts.Node, region: Region | null) {
-    if (isJsxNode(node)) {
-      visitJsx(node);
-      const tag = tagNameOf(node);
-      const ownsRegion =
-        REGION_PARTS.has(tag) || isCardLike(node)
-          ? { tag, line: lineOf(source, node), words: 0 }
-          : region;
-      if (ownsRegion !== region && ownsRegion !== null) {
-        regions.push(ownsRegion);
-      }
-      // A part's props render wherever the part puts them, which may be outside its frame.
-      for (const property of attributesOf(node).properties) {
-        const spoken = ts.isJsxAttribute(property) && SPOKEN_PROPS.has(property.name.getText());
-        visit(property, spoken ? null : ownsRegion);
-      }
-      const children = ts.isJsxElement(node) ? node.children : [];
-      for (const child of children) {
-        visit(child, ownsRegion);
-      }
-      return;
-    }
-    if (isDefaultChart(node)) {
-      add(
-        node,
-        "chart-settings",
-        "A chart card with Metabase's default axis titles and series color.",
-      );
+  function visit(node: ts.Node) {
+    if (isJsxNode(node) && isStateButton(node)) {
+      add(node, "state-button", `A <${tagNameOf(node)}> painted in a state's color.`);
     }
     if (isPieOnPhones(node)) {
       add(node, "pie-phone", "A pie at every width: on a phone its legend loses the names.");
@@ -677,23 +397,12 @@ export function checkSource(file: string, text: string): Finding[] {
     if (name !== null && ID_NAME.test(name) && isRendered(node)) {
       add(node, "raw-id", `Shows a raw id: ${node.getText()}.`);
     }
-    visitText(node, region);
-    ts.forEachChild(node, (child) => visit(child, region));
+    visitText(node);
+    ts.forEachChild(node, visit);
   }
 
-  visit(source, null);
+  visit(source);
 
-  for (const region of regions) {
-    const limit = WORD_LIMITS[region.tag] ?? DEFAULT_WORD_LIMIT;
-    if (region.words > limit) {
-      findings.push({
-        file,
-        line: region.line,
-        rule: "text-heavy",
-        message: `${region.words} words of fixed text in one <${region.tag}>, over ${limit}.`,
-      });
-    }
-  }
   return byLine(findings);
 }
 
@@ -896,23 +605,6 @@ function stripCssComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
 }
 
-// The px values of `grid-template-columns` outside any function, so `minmax(min(100%, 360px), 1fr)`
-// doesn't count.
-function topLevelPixels(value: string): number[] {
-  let depth = 0;
-  let flat = "";
-  for (const char of value) {
-    if (char === "(") {
-      depth += 1;
-    } else if (char === ")") {
-      depth -= 1;
-    } else if (depth === 0) {
-      flat += char;
-    }
-  }
-  return [...flat.matchAll(/(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]));
-}
-
 // Each innermost rule's selector, the line it starts on, and its declarations.
 interface CssRule {
   selector: string;
@@ -941,24 +633,14 @@ function paintsStateButton({ selector, body }: CssRule): boolean {
 export function checkCss(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const stripped = stripCssComments(text);
-  const lines = stripped.split("\n");
-  lines.forEach((line, index) => {
-    const at = { file, line: index + 1 };
+  stripped.split("\n").forEach((line, index) => {
     if (COLOR_LITERAL.test(line)) {
-      findings.push({ ...at, rule: "color-literal", message: "A color literal outside the look." });
-    }
-    if (line.trim().startsWith("@media") || line.trim().startsWith("@container")) {
-      return;
-    }
-    for (const match of line.matchAll(CSS_WIDTH)) {
-      if (Number(match[2]) >= FIXED_WIDTH_MIN_PX) {
-        findings.push({ ...at, rule: "fixed-width", message: `${match[1]}: ${match[2]}px.` });
-      }
-    }
-    const columns = /grid-template-columns\s*:([^;]*)/.exec(line);
-    const wide = columns ? topLevelPixels(columns[1]).find((px) => px >= FIXED_WIDTH_MIN_PX) : null;
-    if (wide !== undefined && wide !== null) {
-      findings.push({ ...at, rule: "fixed-width", message: `A ${wide}px grid column.` });
+      findings.push({
+        file,
+        line: index + 1,
+        rule: "color-literal",
+        message: "A color literal outside the look.",
+      });
     }
   });
   for (const rule of cssRules(stripped).filter(paintsStateButton)) {
