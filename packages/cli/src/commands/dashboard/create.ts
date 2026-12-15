@@ -64,16 +64,11 @@ export default defineMetabaseCommand({
       );
       return;
     }
-    try {
-      const updated = await client.dashboard.update(created.id, { dashcards, tabs });
-      renderSaved(
-        updated,
-        dashboardView,
-        `Created dashboard ${updated.id} "${updated.name}".`,
-        ctx,
-      );
-    } catch (error) {
-      throw wrapChainedDashboardWriteError(error, created.id);
-    }
+    const updated = await client.dashboard
+      .update(created.id, { dashcards, tabs })
+      .catch((error: unknown) => {
+        throw wrapChainedDashboardWriteError(error, created.id);
+      });
+    renderSaved(updated, dashboardView, `Created dashboard ${updated.id} "${updated.name}".`, ctx);
   },
 });
