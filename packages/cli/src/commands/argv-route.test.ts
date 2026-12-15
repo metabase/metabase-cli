@@ -7,10 +7,9 @@ import { resolveCommandPath } from "../runtime/command-help";
 import { CodedConfigError } from "../runtime/coded-config-error";
 import { asksForJson, routeArgv, unknownCommandError } from "./argv-route";
 
-const ROOT_COMMANDS =
-  "Available: auth, db, table, field, upload, content-translation, card, dashboard, subscription, data-action, data-app, api-key, alert, collection, library, document, glossary, group, transform, transform-index, transform-job, transform-tag, test, test-suite, ci, lint, setting, search, git-sync, workspace, worktree, setup, snippet, segment, measure, dependency, timeline, timeline-event, eid, query, schema, uuid, nano-id, upgrade, skills";
+const ROOT_HINT = "Run mb --help to see the commands";
 const CARD_COMMANDS = "Available: list, get, query, alerts, create, update, verify, archive";
-const TRANSFORM_TEST_REMOVED = `unknown command: transform-test (use mb test, such as mb test list --type transform)\n${ROOT_COMMANDS}`;
+const TRANSFORM_TEST_REMOVED = `unknown command: transform-test (use mb test, such as mb test list --type transform)\n${ROOT_HINT}`;
 
 async function unknownMessage(root: CommandDef, argv: readonly string[]): Promise<string> {
   const route = await routeArgv(root, argv);
@@ -84,7 +83,7 @@ describe("routeArgv under help", () => {
       kind: "unknown-command",
       error: new CodedConfigError(
         "usage.unknown-command",
-        `unknown command: transforms\nDid you mean: mb transform?\n${ROOT_COMMANDS}`,
+        `unknown command: transforms\nDid you mean: mb transform?\n${ROOT_HINT}`,
       ),
     });
   });
@@ -100,7 +99,7 @@ describe("routeArgv under help", () => {
       kind: "unknown-command",
       error: new CodedConfigError(
         "usage.unknown-command",
-        `unknown command: transforms\nDid you mean: mb transform?\n${ROOT_COMMANDS}`,
+        `unknown command: transforms\nDid you mean: mb transform?\n${ROOT_HINT}`,
       ),
     });
   });
@@ -159,6 +158,7 @@ describe("routeArgv on an unknown command", () => {
   }
 
   function tree(): CommandDef {
+    const hidden = defineCommand({ meta: { name: "secret", hidden: true } });
     const group = defineCommand({
       meta: { name: "foo", alias: "f" },
       subCommands: {
@@ -167,6 +167,7 @@ describe("routeArgv on an unknown command", () => {
         get: leaf("get"),
         delete: leaf("delete"),
         archive: leaf("archive"),
+        secret: hidden,
       },
     });
     const aliased = defineCommand({
@@ -177,20 +178,16 @@ describe("routeArgv on an unknown command", () => {
       meta: { name: "quux" },
       subCommands: { bar: leaf("bar") },
     });
-    const hidden = defineCommand({
-      meta: { name: "secret", hidden: true },
-      subCommands: { bar: leaf("bar") },
-    });
     return defineCommand<ArgsDef>({
       meta: { name: "mb" },
       args: { profile: { type: "string" } },
-      subCommands: { foo: group, db: aliased, qux: renamed, secret: hidden },
+      subCommands: { foo: group, db: aliased, qux: renamed },
     });
   }
 
-  it("names an unknown token at the root and lists the root's commands", async () => {
+  it("names an unknown token at the root and points to the root's help", async () => {
     expect(await unknownMessage(tree(), ["nope"])).toBe(
-      "unknown command: nope\nAvailable: foo, db, qux",
+      "unknown command: nope\nRun mb --help to see the commands",
     );
   });
 
@@ -208,7 +205,7 @@ describe("routeArgv on an unknown command", () => {
 
   it("suggests the nearest command at the root", async () => {
     expect(await unknownMessage(tree(), ["fooo"])).toBe(
-      "unknown command: fooo\nDid you mean: mb foo?\nAvailable: foo, db, qux",
+      "unknown command: fooo\nDid you mean: mb foo?\nRun mb --help to see the commands",
     );
   });
 
@@ -256,13 +253,13 @@ describe("routeArgv on an unknown command", () => {
 
   it("suggests an alias when it is the nearest spelling", async () => {
     expect(await unknownMessage(tree(), ["databse"])).toBe(
-      "unknown command: databse\nDid you mean: mb database?\nAvailable: foo, db, qux",
+      "unknown command: databse\nDid you mean: mb database?\nRun mb --help to see the commands",
     );
   });
 
   it("spells a command by the key it is registered under", async () => {
     expect(await unknownMessage(tree(), ["qix"])).toBe(
-      "unknown command: qix\nDid you mean: mb qux?\nAvailable: foo, db, qux",
+      "unknown command: qix\nDid you mean: mb qux?\nRun mb --help to see the commands",
     );
   });
 
@@ -307,8 +304,8 @@ describe("routeArgv on an unknown command", () => {
   });
 
   it("never suggests or lists a hidden command", async () => {
-    expect(await unknownMessage(tree(), ["secrt"])).toBe(
-      "unknown command: secrt\nAvailable: foo, db, qux",
+    expect(await unknownMessage(tree(), ["foo", "secrt"])).toBe(
+      "unknown command: foo secrt\nAvailable: bar, baz, get, delete, archive",
     );
   });
 });
@@ -316,7 +313,7 @@ describe("routeArgv on an unknown command", () => {
 describe("routeArgv on an unknown command of the shipped tree", () => {
   it("suggests the top-level command a typo is near", async () => {
     expect(await unknownMessage(main, ["dashbord", "list"])).toBe(
-      `unknown command: dashbord\nDid you mean: mb dashboard?\n${ROOT_COMMANDS}`,
+      `unknown command: dashbord\nDid you mean: mb dashboard?\n${ROOT_HINT}`,
     );
   });
 
@@ -364,13 +361,13 @@ describe("routeArgv on an unknown command of the shipped tree", () => {
 
   it("suggests a command's alias when the typo is nearest it", async () => {
     expect(await unknownMessage(main, ["databse", "list"])).toBe(
-      `unknown command: databse\nDid you mean: mb database?\n${ROOT_COMMANDS}`,
+      `unknown command: databse\nDid you mean: mb database?\n${ROOT_HINT}`,
     );
   });
 
   it("suggests the one command a typo begins", async () => {
     expect(await unknownMessage(main, ["dash", "list"])).toBe(
-      `unknown command: dash\nDid you mean: mb dashboard?\n${ROOT_COMMANDS}`,
+      `unknown command: dash\nDid you mean: mb dashboard?\n${ROOT_HINT}`,
     );
   });
 
@@ -382,12 +379,12 @@ describe("routeArgv on an unknown command of the shipped tree", () => {
 
   it("suggests nothing for a typo that begins several commands", async () => {
     expect(await unknownMessage(main, ["data", "list"])).toBe(
-      `unknown command: data\n${ROOT_COMMANDS}`,
+      `unknown command: data\n${ROOT_HINT}`,
     );
   });
 
   it("suggests nothing for a typo equally near several commands", async () => {
-    expect(await unknownMessage(main, ["aud"])).toBe(`unknown command: aud\n${ROOT_COMMANDS}`);
+    expect(await unknownMessage(main, ["aud"])).toBe(`unknown command: aud\n${ROOT_HINT}`);
   });
 
   it("lists a group's commands when no name is near", async () => {

@@ -135,16 +135,29 @@ export async function unknownCommandError(unknown: UnknownCommand): Promise<Code
   const siblings = await visibleSubCommands(unknown.siblings);
   const path = [...parents, token].join(" ");
   const suggested = successor === null ? suggestSubCommand(token, siblings) : null;
-  const keys = siblings.map((sibling) => sibling.key);
   const lines = [
     successor === null ? `unknown command: ${path}` : `unknown command: ${path} (${successor})`,
     suggested === null ? null : didYouMean([CLI_NAME, ...parents, suggested].join(" ")),
-    keys.length === 0 ? null : `Available: ${keys.join(", ")}`,
+    whereToLook(parents, siblings),
   ];
   return new CodedConfigError(
     "usage.unknown-command",
     lines.filter((line) => line !== null).join("\n"),
   );
+}
+
+// The root has too many commands to list in an error, and its help sorts them by task.
+function whereToLook(
+  parents: readonly string[],
+  siblings: readonly SubCommandNames[],
+): string | null {
+  if (parents.length === 0) {
+    return `Run ${CLI_NAME} --help to see the commands`;
+  }
+  if (siblings.length === 0) {
+    return null;
+  }
+  return `Available: ${siblings.map((sibling) => sibling.key).join(", ")}`;
 }
 
 // Spelled by registry key and alias, never `meta.name`: the key is what resolves a command.

@@ -28,7 +28,15 @@ Did you mean: mb card get?
 Available: list, get, query, alerts, create, update, verify, archive
 ```
 
-The first line names the path that failed. The second line suggests a command when one is closest, and the last line lists the commands available at that level. Here the command to run is [`mb card get`](../card.md#mb-card-get).
+The first line names the path that failed. The second line suggests a command when one is closest, and the last line lists the group's commands. Here the command to run is [`mb card get`](../card.md#mb-card-get).
+
+For an unknown top-level command, the last line points to the help instead. `mb dashbord list` prints this error:
+
+```text
+unknown command: dashbord
+Did you mean: mb dashboard?
+Run mb --help to see the commands
+```
 
 A command that an earlier release had names its successor in place of a suggestion: `mb transform-test` prints `unknown command: transform-test (use mb test, such as mb test list --type transform)`.
 

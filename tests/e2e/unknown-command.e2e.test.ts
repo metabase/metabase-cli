@@ -13,11 +13,10 @@ import { configErrorEnvelope } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli, type RunCliResult } from "./run-cli";
 
 type CliOutcome = Omit<RunCliResult, "configHome">;
-const ROOT_COMMANDS =
-  "Available: auth, db, table, field, upload, content-translation, card, dashboard, subscription, data-action, data-app, api-key, alert, collection, library, document, glossary, group, transform, transform-index, transform-job, transform-tag, test, test-suite, ci, lint, setting, search, git-sync, workspace, worktree, setup, snippet, segment, measure, dependency, timeline, timeline-event, eid, query, schema, uuid, nano-id, upgrade, skills";
+const ROOT_HINT = "Run mb --help to see the commands";
 const CARD_COMMANDS = "Available: list, get, query, alerts, create, update, verify, archive";
-const UNKNOWN_TRANSFORMS = `unknown command: transforms\nDid you mean: mb transform?\n${ROOT_COMMANDS}`;
-const TRANSFORM_TEST_REMOVED = `unknown command: transform-test (use mb test, such as mb test list --type transform)\n${ROOT_COMMANDS}`;
+const UNKNOWN_TRANSFORMS = `unknown command: transforms\nDid you mean: mb transform?\n${ROOT_HINT}`;
+const TRANSFORM_TEST_REMOVED = `unknown command: transform-test (use mb test, such as mb test list --type transform)\n${ROOT_HINT}`;
 const CARD_FROB = `unknown command: card frob\n${CARD_COMMANDS}`;
 
 function jsonEnvelope(code: ErrorCode, message: string): string {
