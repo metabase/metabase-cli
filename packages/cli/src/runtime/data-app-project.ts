@@ -142,8 +142,7 @@ const SerializedCollection = z.object({ entity_id: z.string() }).loose();
 // is never held to the schema this app's is read by.
 const CollectionContent = z.object({ collection_id: z.string().nullable().optional() }).loose();
 
-/** The entity ID of the collection the app's `data_app.yaml` names, from `root`. */
-export async function readDataAppCollection(root: string, slug: string): Promise<string> {
+async function readDataAppCollection(root: string, slug: string): Promise<string> {
   const path = join(root, dataAppDir(slug), DATA_APP_MANIFEST_FILE);
   const text = await readFile(path, "utf8").catch((error: unknown) => {
     if (isFileNotFoundError(error)) {
