@@ -680,14 +680,9 @@ describe("the shipped skills", () => {
 
     expect(bound).toEqual({
       "data-action": ["dataActionsWithoutModel"],
-      "data-app": ["dataApps", "dataAppGeneratedTypeScript", "serializationLint"],
-      "data-app-actions": ["dataApps", "dataAppGeneratedTypeScript", "serializationLint"],
-      "data-app-data": [
-        "dataApps",
-        "dataAppGeneratedTypeScript",
-        "queryFormConversion",
-        "serializationLint",
-      ],
+      "data-app": ["dataApps"],
+      "data-app-actions": ["dataApps"],
+      "data-app-data": ["dataApps"],
       "data-app-filters": ["dataApps"],
       "data-app-migration": ["dataApps", "transforms", "library", "remoteSync"],
       "data-app-testing": ["dataApps"],
@@ -728,6 +723,24 @@ describe("the shipped skills", () => {
       "visualization",
     ]);
     expect(withMarkersLeft).toEqual([]);
+  });
+
+  // A server generates an app's files one way: its TypeScript from its YAML files, or the YAML
+  // files from its TypeScript, so each server is shown only the flow it runs.
+  const DATA_APP_TOKENS = { "data-apps": true, serialization: true };
+  it.each([
+    ["data-app", "The app defines those in its source", "mb serialization normalize"],
+    ["data-app-data", "## Sources: the semantic layer only", "mb serialization external-query"],
+    ["data-app-actions", "table: orders,", "mb data-app generate-actions <slug>"],
+    ["data-app-testing", "a column of the action's table", "one of the action's `parameters`"],
+  ])("shows %s's flow by the way the server generates", (name, exportsFlow, filesFlow) => {
+    const skill = findSkillByName(loadAllSkills(), name);
+    const read = (major: number) =>
+      readSkillContent(skill, { includeExtras: true, profile: profileAt(major, DATA_APP_TOKENS) })
+        .body;
+
+    expect([read(66).includes(exportsFlow), read(66).includes(filesFlow)]).toEqual([true, false]);
+    expect([read(67).includes(exportsFlow), read(67).includes(filesFlow)]).toEqual([false, true]);
   });
 });
 

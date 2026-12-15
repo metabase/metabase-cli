@@ -41,7 +41,11 @@ mb nano-id --count <n>                                            # entity IDs f
 ```
 
 The app's questions and actions are YAML files in its folder under
-`collections/data_apps/`. The app ships through git: commit
+`collections/data_apps/`. Against Metabase 65 or 66, the two generate
+commands write those files from `src/metabase.queries.ts` and
+`src/metabase.actions.ts` instead, after `npm install`, and
+`mb data-app generate-schema <slug>` writes the `src/metabase.schema.ts` they
+are written against. The app ships through git: commit
 `data_apps/<slug>/`, `dist/index.js` included, with those files, and push; the
 next git-sync import loads them.
 

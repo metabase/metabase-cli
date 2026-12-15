@@ -81,7 +81,17 @@ await userEvent.click(screen.getByRole("button", { name: "Mark as refunded" }));
 expect(updateOrderMock.lastCall()?.parameters).toEqual({ id: 1, status: "refunded" });
 ```
 
+<!-- requires: dataAppSchemaGeneration -->
+
 The response is what the action's kind answers (`data-app-actions`): `created-row` for an insert, `rows-updated` for an update, `rows-deleted` for a delete. `calls()` lists every call, `lastCall()` the latest. A parameter that isn't a column of the action's table, or whose value doesn't match the column's `jsType`, fails the call instead of reaching the mock.
+
+<!-- /requires -->
+
+<!-- requires: dataAppGeneratedTypeScript -->
+
+The response is what the action's kind answers (`data-app-actions`): `created-row` for an insert, `rows-updated` for an update, `rows-deleted` for a delete. `calls()` lists every call, `lastCall()` the latest. A parameter that isn't one of the action's `parameters`, a required one left out, or a value that doesn't match its `jsType` fails the call instead of reaching the mock.
+
+<!-- /requires -->
 
 ## End-to-end tests
 
@@ -112,7 +122,17 @@ test("status filter updates orders table", async ({ page }) => {
 - An action spec opens the action's form and checks its fields. Submit it only when the user has said the app's database may be written to: a submitted action changes real data.
 - A failure whose cause isn't on the page is in the diagnostics feed (`data-app`, _Dev preview_).
 
+<!-- requires: dataAppSchemaGeneration -->
+
+The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set in the job's environment, against the instance `src/metabase.schema.ts` was generated from: the preview runs each question and action by that instance's numeric IDs. CI installs the SDK from `package.json`, so it needs a published version there: a `file:` path to a local build resolves only on the machine that has it.
+
+<!-- /requires -->
+
+<!-- requires: dataAppGeneratedTypeScript -->
+
 The same specs run in CI, with `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` set in the job's environment, against an instance that has the tables the app's questions and actions name: the preview runs each from its YAML file in the repository. CI installs the SDK from `package.json`, so it needs a published version there: a `file:` path to a local build resolves only on the machine that has it.
+
+<!-- /requires -->
 
 ## Before handoff
 
