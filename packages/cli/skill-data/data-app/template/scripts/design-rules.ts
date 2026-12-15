@@ -560,7 +560,7 @@ export function checkMergerImport(file: string, text: string): Finding[] {
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const isTokenFile = TOKEN_FILES.has(file);
-  // An app's own part, a signature part above all, may need exact geometry the scales don't hold.
+  // An app's own part may need exact geometry the scales don't hold.
   const isOwnPart = file.startsWith(COMPONENTS_DIR);
   const source = parse(file, text);
   const regions: Region[] = [];
@@ -697,7 +697,7 @@ export function checkSource(file: string, text: string): Finding[] {
   return byLine(findings);
 }
 
-// What one source file draws that the chart floor and the playbook signatures count.
+// What one source file draws that the chart floor and an internal tool's action count.
 interface PageFacts {
   charts: number;
   questions: number;
