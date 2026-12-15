@@ -48,7 +48,7 @@ export default defineMetabaseCommand({
   docs: [
     "The script asks `mb` for the candidates on every Tab, so completion follows every upgrade. `mb` never edits a startup file.",
     "zsh shows a description beside each command name, and bash shows the names alone. The fish script passes the descriptions to fish; the PowerShell script shows them when Tab is bound to `MenuComplete` or `Complete`, and not under `TabCompleteNext`, which cycles through the candidates.",
-    "At the value of `--file`, and of `ci run --repo` and `--results`, the flags that take a path on your machine, zsh completes file names, after the flag and after `--file=`; the fish script asks fish for its own file completion; the PowerShell script returns no candidate, which leaves the word to PowerShell; and the bash script is registered without `-o default`, so bash completes no file names there either. On a request that fails, the zsh and bash scripts offer nothing, and the fish script falls back to fish's own file completion.",
+    "At the value of `--file`, and of `ci run --repo` and `--results`, the flags that take a path on your machine, zsh completes file names, after the flag and after `--file=`; the fish script asks fish for its own file completion; the PowerShell script returns no candidate, which leaves the word to PowerShell; and bash completes file names. On a request that fails, the zsh script offers nothing, and bash and fish complete file names.",
     "In the bash 3.2 that macOS ships, the line loads nothing and prints no error; install a newer bash, from Homebrew for example. A macOS terminal starts bash as a login shell, which reads `~/.bash_profile` and not `~/.bashrc`.",
   ].join("\n\n"),
   requires: null,

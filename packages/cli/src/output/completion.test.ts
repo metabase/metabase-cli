@@ -51,16 +51,21 @@ function isInstalled(binary: string): boolean {
 }
 
 function printedScript(shell: CompletionShell): string {
-  const lines: string[] = [];
+  const written: string[] = [];
   const log = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
-    lines.push(String(line));
+    written.push(`${String(line)}\n`);
+  });
+  const write = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+    written.push(String(chunk));
+    return true;
   });
   try {
     printCompletionScript(shell);
   } finally {
     log.mockRestore();
+    write.mockRestore();
   }
-  return lines.join("\n");
+  return written.join("");
 }
 
 describe("printCompletions", () => {
@@ -81,6 +86,13 @@ describe("printCompletions", () => {
 });
 
 describe("printCompletionScript", () => {
+  it("ends the bash script by registering its function with file names as the fallback", () => {
+    const script = printedScript("bash");
+
+    expect(script).toContain("\n__mb_complete() {\n");
+    expect(script.endsWith("\ncomplete -o default -F __mb_complete mb\n")).toBe(true);
+  });
+
   for (const check of SHELL_CHECKS) {
     it(`prints a ${check.shell} script that asks \`mb complete --\` on every Tab`, () => {
       expect(printedScript(check.shell)).toContain(check.invocation);
