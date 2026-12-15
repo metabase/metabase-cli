@@ -33,6 +33,7 @@ import {
   requirementFailure,
   requireServer,
   requireServerWithout,
+  serverHas,
   DOWNGRADE_REMEDY,
 } from "./server-gate";
 import { updateWarehouse } from "./warehouse-connections";
@@ -598,6 +599,18 @@ const noWritableConnectionSkipReason = requireServer(
 const NO_WRITABLE_CONNECTION = "Data tests on this database require a writable connection.";
 const NO_WRITABLE_CONNECTION_CODE = "card-test.shared-write-login";
 
+// The refusal a test read in full carries for the warehouse without its writable connection.
+function noWritableConnectionRefusal(): object {
+  if (serverHas("databaseRefusalSnakeCase")) {
+    return {
+      message: NO_WRITABLE_CONNECTION,
+      error_code: NO_WRITABLE_CONNECTION_CODE,
+      database_id: SEEDED.warehouseDbId,
+    };
+  }
+  return { message: NO_WRITABLE_CONNECTION, "error-code": NO_WRITABLE_CONNECTION_CODE };
+}
+
 // Every test opens on a warehouse with a writable connection, so a test saved there stays saved
 // once the connection is dropped, as it does when an admin drops it.
 describe.skipIf(noWritableConnectionSkipReason !== null)(
@@ -618,10 +631,7 @@ describe.skipIf(noWritableConnectionSkipReason !== null)(
         ...test,
         last_run: null,
         can_run: false,
-        database_refusal: {
-          message: NO_WRITABLE_CONNECTION,
-          "error-code": NO_WRITABLE_CONNECTION_CODE,
-        },
+        database_refusal: noWritableConnectionRefusal(),
       });
     });
 

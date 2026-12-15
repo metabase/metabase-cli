@@ -13,6 +13,12 @@ A test runs only on a database set up for tests. The server checks the setup whe
 
 A database with a workspace schema is refused for none of these but `routing-database`. Only a database whose driver lists table privileges, such as Postgres, is checked for `writable-default-login`.
 
-`mb test get --full` shows a test's database check before any run: `database_refusal` is `null`, or the `message` and `error-code` every run of the test gets from how its database is set up, and then `can_run` is `false`. It does not check the default login's privileges, so a run can still be refused for `writable-default-login`. A suite run reports a member refused for any of these as `refused`, with its `error_code` and `message`.
+`mb test get --full` shows a test's database check before any run: `database_refusal` is `null`, or the refusal that every run of the test gets from how its database is set up, and then `can_run` is `false`. This check does not read the default login's privileges, so a run can still be refused for `writable-default-login`. A suite run reports a member refused for any of these as `refused`, with its `error_code` and `message`.
+
+<!-- /requires -->
+
+<!-- requires: databaseRefusalSnakeCase -->
+
+A `database_refusal` holds the refusal's `message`, `error_code` and `database_id`.
 
 <!-- /requires -->

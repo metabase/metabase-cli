@@ -8,7 +8,7 @@ import { DatabaseWithSettings } from "@metabase/client/domain/database";
 import { CurrentUser } from "@metabase/client/domain/user";
 import { errorMessage, isFileNotFoundError, MetabaseError } from "@metabase/client/errors";
 import { createTransport, type Transport } from "@metabase/client/http/transport";
-import { HttpError } from "@metabase/client/http/errors";
+import { BAD_REQUEST_STATUS, HttpError } from "@metabase/client/http/errors";
 import { tryDiscoverMetadata } from "@metabase/client/http/oauth";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries } from "@metabase/client/http/retry";
 import { parseJsonResult } from "@metabase/client/json";
@@ -424,16 +424,20 @@ function dataTestsNeedWritableConnection(server: ServerInfo): boolean {
   return createServerProfile(server).features.dataTestsNeedWritableConnection;
 }
 
-// Such a server refuses every data test on a warehouse whose writable connection has no login of its
-// own or whose default login may change a table, so the reader becomes the default login and the
-// writer moves to the writable connection, which transforms, uploads and actions write through. The
-// warehouse is created and synced with the writer, as on every other server, so a server that will
-// not take the writable connection still writes through the default one, and only the data test
-// suites fail. A database update starts no sync.
+// A connection test that fails answers 400, as it does for a data-db container created before the
+// reader role existed.
+const STALE_DATA_DB_HINT = `a data-db container older than the ${WAREHOUSE_READER.user} role refuses its login, so rebuild with \`bun run e2e:down && bun run e2e:up && bun run e2e:bootstrap\``;
+
 function warnWarehouseLoginsShared(detail: string): void {
   process.stderr.write(`bootstrap: data test suites will fail: ${detail}\n`);
 }
 
+// Such a server refuses every data test on a warehouse whose writable connection does not differ from
+// its default one, or whose default login may change a table, so the reader becomes the default login
+// and the writer moves to the writable connection, which transforms, uploads and actions write
+// through. The warehouse is created and synced with the writer, as on every other server, so a server
+// that will not take the writable connection still writes through the default one, and only the data
+// test suites fail. A database update starts no sync.
 async function separateWarehouseLogins(client: Transport, warehouseDbId: number): Promise<void> {
   try {
     await client.requestRaw(`/api/database/${warehouseDbId}`, {
@@ -447,8 +451,9 @@ async function separateWarehouseLogins(client: Transport, warehouseDbId: number)
     });
   } catch (error) {
     if (error instanceof HttpError) {
+      const refused = `${BASE_URL} refused the warehouse's read-only default login and writable connection (HTTP ${error.status})`;
       warnWarehouseLoginsShared(
-        `${BASE_URL} refused the warehouse's read-only default login and writable connection (HTTP ${error.status}); a data-db container older than the ${WAREHOUSE_READER.user} role is rebuilt by \`bun run e2e:down\``,
+        error.status === BAD_REQUEST_STATUS ? `${refused}; ${STALE_DATA_DB_HINT}` : refused,
       );
       return;
     }
