@@ -42,16 +42,20 @@ type ArgvRoute = HelpRoute | UnknownCommandRoute | GroupRoute | RunRoute;
 // sit anywhere in the verb chain, such as `mb card --format json --help`, so the walk skips global
 // flags and their values at every command, with no hoisting to part a flag from its value. A token
 // right after a flag may be a value the flag was meant to take, such as
-// `mb test --id transform-test:7 get --help` or a misspelled `--apikey <key>`, so under help it is
-// never echoed: help names the command reached so far. A help flag takes no value, unless it
-// follows a flag that may take it as one. citty's help resolver reads none of these rules, so the
-// help printed is that of the command the walk reached.
+// `mb test --id transform-test:7 get --help` or a misspelled `--apikey <key>`, so it is never
+// echoed: help names the command reached so far, and a run names the flag. A help flag takes no
+// value, unless it follows a flag that may take it as one. citty's help resolver reads none of
+// these rules, so the help printed is that of the command the walk reached.
 export async function routeArgv(root: CommandDef, argv: readonly string[]): Promise<ArgvRoute> {
   const wantsHelp = argv.some((arg) => HELP_FLAGS.has(arg));
   const walked = wantsHelp ? argv : hoistGlobalFlags(argv);
   const path = await walkCommandPath(root, walked, wantsHelp ? GLOBAL_FLAG_ARGS : {});
-  const afterFlag = path.unknownIndex !== null && isValueSlot(walked, path.unknownIndex - 1);
-  const unknown = wantsHelp && afterFlag ? null : path.unknownToken;
+  const valueFlag =
+    path.unknownIndex === null ? null : flagTakingValueAt(walked, path.unknownIndex - 1);
+  if (valueFlag !== null && !wantsHelp) {
+    return { kind: "unknown-command", error: flagInsideCommand(valueFlag) };
+  }
+  const unknown = valueFlag === null ? path.unknownToken : null;
   if (unknown !== null) {
     const successor = path.command === root ? REMOVED_COMMANDS.get(unknown) : undefined;
     const message = `unknown command: ${unknown}`;
@@ -80,22 +84,35 @@ export function commandGroupError(named: string, commands: readonly string[]): C
   );
 }
 
-// Whether the token at `index` is a flag that may take the token after it as a value. A flag that
-// already holds a value, such as `--format=json` or `-pprod`, or a global flag that takes none,
-// such as `--json`, may not. A token ending in `=`, such as `--api-key=` or `-p=`, or a negated
-// `--no-api-key` may: the next token can be the value meant for it.
-function isValueSlot(argv: readonly string[], index: number): boolean {
+// The token at `index` when it is a flag that may take the token after it as a value, else null.
+// A flag that already holds a value, such as `--format=json` or `-pprod`, or a global flag that
+// takes none, such as `--json`, may not. A token ending in `=`, such as `--api-key=` or `-p=`, or a
+// negated `--no-api-key` may: the next token can be the value meant for it.
+function flagTakingValueAt(argv: readonly string[], index: number): string | null {
   const token = argv[index];
   if (token === undefined || !isFlagToken(token)) {
-    return false;
+    return null;
   }
   if (HELP_FLAGS.has(token)) {
-    return isValueSlot(argv, index - 1);
+    return flagTakingValueAt(argv, index - 1);
   }
   const { flag, inlineValue } = parseFlagToken(token, GLOBAL_FLAG_SPELLINGS);
   const holdsValue = inlineValue !== null && !token.endsWith("=");
   const takesNone = flag !== null && flag.takes === "nothing";
-  return !holdsValue && !takesNone;
+  return holdsValue || takesNone ? null : token;
+}
+
+// A flag inside the verb chain took the next word as its value, which may be a secret, such as an
+// API key, so the refusal names the flag and never the word.
+function flagInsideCommand(token: string): CodedConfigError {
+  const { name, flag } = parseFlagToken(token, GLOBAL_FLAG_SPELLINGS);
+  if (flag === null) {
+    return new CodedConfigError("usage.unknown-flag", `unknown flag: ${name}`);
+  }
+  return new CodedConfigError(
+    "usage.invalid-value",
+    `${name} goes before or after the command, never inside it`,
+  );
 }
 
 // Whether the output flags before any `--` ask for JSON, which help and the unknown-command error

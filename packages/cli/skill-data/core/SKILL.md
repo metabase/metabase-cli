@@ -43,7 +43,7 @@ Profile names are arbitrary local labels (`prod`, `staging`).
 ```bash
 ✅ mb table list --profile prod --json
 ✅ mb --profile prod table list
-❌ mb table --profile prod list  # → unknown command: prod
+❌ mb table --profile prod list  # → --profile goes before or after the command, never inside it
 ```
 
 **`--wait` for async operations.** `transform run`, `git-sync import`, and similar verbs return immediately; pass `--wait` whenever the next step depends on completion, or you race the operation and see "not ready" / transient connection refusals.
