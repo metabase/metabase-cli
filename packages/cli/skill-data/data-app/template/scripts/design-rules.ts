@@ -18,8 +18,6 @@ export const FIX = {
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   signature:
     "give the page what its playbook's job needs (Signature, in references/playbook-<name>.md in data-app-ui), in its layout or your own, or name the playbook whose job the page does",
-  "read-only-table":
-    "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); a `<table>` of your own is only for rows with a button that runs an action, or a cell that draws a visual Metabase's table can't",
   "state-button":
     "draw an action as a button in neutral ink, or the one primary decision in `var(--app-primary)`; green and red mark the record's state, never Approve and Reject",
   "pie-phone":
@@ -90,10 +88,6 @@ const TOKEN_FILES: ReadonlySet<string> = new Set([
   "src/kit/tokens.ts",
 ]);
 
-// What earns a table drawn in React: a control on its rows. A component of the app's own in a cell
-// counts too, as one Metabase's table can't draw.
-const ROW_CONTROL_TAGS = new Set(["button", "input", "select", "textarea", "a", "DataAppLink"]);
-const ROW_CONTROL_PROPS = new Set(["onClick", "onChange"]);
 // A button by its tag or class (`button`, `approveButton`, `btn`), or a decision by its class.
 const BUTTON_WORD = /button|btn|^(?:approve|reject|accept|decline|deny)$/i;
 const BUTTON_TAG = /^(?:[bB]utton|[A-Z]\w*Button)$/;
@@ -339,20 +333,6 @@ function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
   return property.name === undefined ? null : property.name.getText().replace(/["']/g, "");
 }
 
-// Whether a `<table>` holds a control or a component of the app's own anywhere inside it.
-function hasRowControl(node: ts.Node): boolean {
-  if (isJsxNode(node)) {
-    const tag = tagNameOf(node);
-    const handles = attributesOf(node).properties.some(
-      (property) => ts.isJsxAttribute(property) && ROW_CONTROL_PROPS.has(property.name.getText()),
-    );
-    if (ROW_CONTROL_TAGS.has(tag) || /^[A-Z]/.test(tag) || handles) {
-      return true;
-    }
-  }
-  return ts.forEachChild(node, hasRowControl) ?? false;
-}
-
 // A string literal a JSX attribute holds: `tone="positive"` or `tone={"positive"}`.
 function attributeText(node: JsxNode, name: string): string | null {
   const value = attribute(node, name)?.initializer;
@@ -410,19 +390,9 @@ export function checkSource(file: string, text: string): Finding[] {
     }
   }
 
-  function visitJsx(node: JsxNode) {
-    const tag = tagNameOf(node);
-    if (tag === "table" && !hasRowControl(node)) {
-      add(node, "read-only-table", "A <table> with no control on its rows and no cell of its own.");
-    }
-    if (isStateButton(node)) {
-      add(node, "state-button", `A <${tag}> painted in a state's color.`);
-    }
-  }
-
   function visit(node: ts.Node) {
-    if (isJsxNode(node)) {
-      visitJsx(node);
+    if (isJsxNode(node) && isStateButton(node)) {
+      add(node, "state-button", `A <${tagNameOf(node)}> painted in a state's color.`);
     }
     if (isPieOnPhones(node)) {
       add(node, "pie-phone", "A pie at every width: on a phone its legend loses the names.");

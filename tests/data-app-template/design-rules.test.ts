@@ -146,29 +146,6 @@ describe("pie-phone", () => {
   });
 });
 
-describe("read-only-table", () => {
-  it("flags a table of plain text cells, not one with a row control or a cell of its own", () => {
-    const code = [
-      "export const A = () => (",
-      "  <>",
-      "    <table><tbody>{rows.map((row) => <tr key={row.id}><td>{row.store}</td></tr>)}</tbody></table>",
-      "    <table><tbody>{rows.map((row) => <tr key={row.id}><td><button onClick={() => approve(row)}>Approve</button></td></tr>)}</tbody></table>",
-      "    <table><tbody>{rows.map((row) => <tr key={row.id} onClick={() => pick(row)}><td>{row.store}</td></tr>)}</tbody></table>",
-      "    <table><tbody>{rows.map((row) => <tr key={row.id}><td><PrepBar value={row.prep} /></td></tr>)}</tbody></table>",
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "read-only-table",
-        message: "A <table> with no control on its rows and no cell of its own.",
-      },
-    ]);
-  });
-});
-
 describe("state-button", () => {
   it("flags a button toned or styled by a state, not a neutral or a primary one", () => {
     const code = [
