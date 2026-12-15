@@ -90,22 +90,78 @@ describe("lintTest errors", () => {
     ]);
   });
 
-  it("lets a sql input generate rows from a table function, a subquery or a CTE", () => {
-    const generated = [
-      "SELECT number AS id FROM numbers(4)",
-      "SELECT * FROM (SELECT 1 AS id)",
-      "WITH g AS (SELECT number AS id FROM numbers(4)) SELECT * FROM g",
-    ].map((sql) => ({ table: ORDERS_INPUT.table, format: "sql", sql }));
-    expect(lint([], { inputs: generated }).errors).toEqual([]);
+  it.each([
+    ["a table function", "SELECT number AS id FROM numbers(4)"],
+    ["a subquery of literals", "SELECT * FROM (SELECT 1 AS id)"],
+    ["a CTE", "WITH g AS (SELECT number AS id FROM numbers(4)) SELECT * FROM g"],
+    ["a comment", "-- one row per day from the start date\nSELECT 1 AS id"],
+    ["a string literal", "SELECT 1 AS id, 'moved from backlog' AS note"],
+    [
+      "a recursive CTE with a column list",
+      "WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 4) SELECT n AS id FROM s",
+    ],
+    ["MySQL's DUAL", "SELECT 1 AS id FROM DUAL"],
+    ["ClickHouse's system.one", "SELECT 1 AS id FROM system.one"],
+    ["ClickHouse's system.numbers", "SELECT number AS id FROM system.numbers LIMIT 4"],
+    ["EXTRACT", "SELECT EXTRACT(YEAR FROM d) AS id FROM (SELECT DATE '2026-01-01' AS d)"],
+    ["TRIM", "SELECT TRIM(BOTH ' ' FROM s) AS id FROM (SELECT ' 1 ' AS s)"],
+  ])("lets a sql input generate rows with %s", (_shape, sql) => {
+    const generated = { table: ORDERS_INPUT.table, format: "sql", sql };
+    expect(lint([], { inputs: [generated] }).errors).toEqual([]);
+  });
+
+  it.each([
+    ["behind a CTE", "WITH g AS (SELECT id FROM raw.orders) SELECT * FROM g"],
+    ["in a subquery", "SELECT * FROM (SELECT id FROM raw.orders) o"],
+    ["in a scalar subquery", "SELECT (SELECT max(id) FROM raw.orders) AS id"],
+    ["beside an EXTRACT", "SELECT EXTRACT(YEAR FROM o.d) AS id FROM raw.orders o"],
+  ])("still finds a real table %s", (_shape, sql) => {
+    const snapshot = { table: ORDERS_INPUT.table, format: "sql", sql };
+    expect(lint([], { inputs: [snapshot] }).errors).toEqual([
+      "transform-test:1 sql input for orders reads the real table raw.orders: its rows drift with live data, so cast them as rows",
+    ]);
+  });
+
+  it.each([
+    ["WHERE false", "SELECT o.id FROM mart.orders o WHERE false"],
+    ["WHERE 0", "SELECT o.id FROM mart.orders o WHERE 0"],
+  ])("fails an empty expectation with %s", (_shape, sql) => {
+    expect(lint([empty(sql)]).errors).toEqual([
+      'transform-test:1 empty "check" has a constant-false WHERE, so it can never return a row',
+    ]);
+  });
+
+  it.each([
+    [
+      "a transform's target table in a comment",
+      TRANSFORM,
+      TARGET,
+      "-- mart.orders\nSELECT 1 WHERE 1 < 0",
+    ],
+    ["{{output}} in a comment", { kind: "question" }, null, "-- {{output}}\nSELECT 1 WHERE 1 < 0"],
+  ])("does not count %s as reading the output", (_shape, entity, target, sql) => {
+    expect(lint([empty(sql)], { entity, target }).errors).toEqual([
+      'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
+    ]);
+  });
+
+  it("fails an action's empty expectation that reads none of the tables it modifies", () => {
+    const action = { entity: { kind: "action" }, target: null };
+    expect(lint([empty("SELECT p.id FROM raw.payments p WHERE p.id < 0")], action).errors).toEqual([
+      'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
+    ]);
   });
 });
 
 describe("lintTest warnings", () => {
-  it("warns on an expected float printed from arithmetic", () => {
-    expect(lint([equals([{ id: 1, total: 0.30000000000000004 }])]).warnings).toEqual([
-      'transform-test:1 equals "output" expects 0.30000000000000004, a float printed from arithmetic: derive it by hand',
-    ]);
-  });
+  it.each([0.30000000000000004, 0.7999999999])(
+    "warns on %s, an expected float printed from arithmetic",
+    (value) => {
+      expect(lint([equals([{ id: 1, total: value }])]).warnings).toEqual([
+        `transform-test:1 equals "output" expects ${value}, a float printed from arithmetic: derive it by hand`,
+      ]);
+    },
+  );
 
   it("warns on an equals that repeats an input's rows, in any order", () => {
     expect(

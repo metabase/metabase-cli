@@ -25,7 +25,7 @@ It reads `mb test coverage <app-slug> --json` for the entities behind the app, r
 
 | Exit | Meaning                                                                                                                                                                                    |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0    | Every entity clears the depth floor and every test passes.                                                                                                                                 |
+| 0    | Every entity clears the depth floor, no test has a lint error, and every test passes.                                                                                                      |
 | 1    | Not. Each `FAIL` line names the entity and what it lacks: `no test`, a depth rule, a lint error, a test the server refused, or a test that did not pass with the expectations that failed. |
 | 2    | The gate could not check: `mb` is missing or failed, Metabase did not answer, the slug is unknown, or coverage lists nothing. Fix the cause. Exit 2 is never a test gap.                   |
 
@@ -47,13 +47,13 @@ A test's cases are the distinct rows of its largest `rows` input or of its large
 
 The floor counts cases; the lint finds parts of a test that cannot fail. An error is a `FAIL` line; a warning is a `warn` line and does not fail the gate, because a correct test can trip it.
 
-| Line says                                       | Level   | Means                                                                                              | Fix                                                                                                                      |
-| ----------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `empty "..." never reads the output`            | error   | the SQL reads only inputs, so it passes whatever the entity does                                   | read the output: a transform's target table, `{{output}}` for a card, segment or measure, a modified table for an action |
-| `empty "..." has a constant-false WHERE`        | error   | `WHERE 1 = 0`, `WHERE false` or `WHERE 0` can never return a row                                   | state the invariant as the rows that break it                                                                            |
-| `sql input for ... reads the real table ...`    | error   | the fixture is live data: its expected rows can only come from a run, and they drift with the data | cast the rows as a `rows` input; a `sql` input may only generate rows (`numbers(4)`, a subquery)                         |
-| `equals "..." expects ..., a float printed ...` | warning | a value such as `0.30000000000000004` was likely copied from a run                                 | derive the value by hand from the fixture rows                                                                           |
-| `equals "..." repeats an input's rows`          | warning | the expected rows equal an input's, so the test proves only that rows pass through                 | fine for a card that only selects columns; otherwise cast a row the entity changes, drops or adds                        |
+| Line says                                       | Level   | Means                                                                                              | Fix                                                                                                                                |
+| ----------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `empty "..." never reads the output`            | error   | the SQL reads only inputs, so it passes whatever the entity does                                   | read the output: a transform's target table, `{{output}}` for a card, segment or measure, a modified table for an action           |
+| `empty "..." has a constant-false WHERE`        | error   | `WHERE 1 = 0`, `WHERE false` or `WHERE 0` can never return a row                                   | state the invariant as the rows that break it                                                                                      |
+| `sql input for ... reads the real table ...`    | error   | the fixture is live data: its expected rows can only come from a run, and they drift with the data | cast the rows as a `rows` input; a `sql` input may only generate rows: a table function, a recursive CTE or a subquery of literals |
+| `equals "..." expects ..., a float printed ...` | warning | a value such as `0.30000000000000004` was likely copied from a run                                 | derive the value by hand from the fixture rows                                                                                     |
+| `equals "..." repeats an input's rows`          | warning | the expected rows equal an input's, so the test proves only that rows pass through                 | fine for a card that only selects columns; otherwise cast a row the entity changes, drops or adds                                  |
 
 A test can clear both and still prove little. A teeth check (below) is the last word.
 
@@ -62,8 +62,9 @@ A test can clear both and still prove little. A teeth check (below) is the last 
 1. Run the gate. Each `FAIL` line is a piece of work.
 2. Do transforms before cards, and within a kind, upstream first: a card's fixture rows come from the expected rows of the transform it reads (`data-test-plan`, _One entity at a time_). The gate lists entities by kind and name, not by lineage.
 3. For `no test` or a depth rule: plan the entity with `data-test-plan`, write the test with `data-test`, run it with `mb test run --id <test-ref>` until it passes, and prove its teeth. To change a test, `mb test update` it: running `mb test create` again saves a second copy.
-4. For a test that does not pass: read its run with `mb test get-run <last_run_id>`, where `mb test coverage <app-slug> --json` gives the test's `last_run_id`. Its `missing-rows`, `extra-rows` and `cell-mismatches` show the difference. Decide whether the entity or the test is wrong. Never change an expected value to match the entity's output (`data-test-plan`, _When a check exposes a live bug_).
-5. Run the gate again. Stop only when it exits 0.
+4. For a lint error: fix the test as the lint table says, with `mb test update`.
+5. For a test that does not pass: read its run with `mb test get-run <last_run_id>`, where `mb test coverage <app-slug> --json` gives the test's `last_run_id`. Its `missing-rows`, `extra-rows` and `cell-mismatches` show the difference. Decide whether the entity or the test is wrong. Never change an expected value to match the entity's output (`data-test-plan`, _When a check exposes a live bug_).
+6. Run the gate again. Stop only when it exits 0.
 
 An entity the server cannot test (a Python transform; `mb test create` refuses it with `unsupported-transform`) keeps the gate at exit 1. Cover every other entity, then report that entity and the gate's last output to the user. Do not report the app as covered.
 

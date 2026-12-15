@@ -5,12 +5,28 @@
 const CONSTANT_FALSE_WHERE =
   /\bwhere\s+(?:1\s*=\s*0|false|0)\s*(?:$|[);]|\b(?:and|group|order|limit|having|union)\b)/i;
 const OUTPUT_PLACEHOLDER = /\{\{\s*output\s*\}\}/i;
+// Comments and string literals can hold any word, so no check reads them.
+const COMMENT_OR_STRING = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g;
+// FROM inside these calls names a part of a value, not a table: EXTRACT(YEAR FROM d).
+const FROM_IN_ARGUMENTS = /\b(?:extract|trim|substring)\s*\([^()]*\)/gi;
 // A table after FROM or JOIN: not a table function (`numbers(4)`, `values(...)`) or a subquery.
-// It also matches the FROM inside EXTRACT(... FROM col): parse the SQL once that bites.
 const READ_TABLE = /\b(?:from|join)\s+([a-z_][\w.]*)(?![\w.]|\s*\()/gi;
-const CTE_NAME = /\b([a-z_]\w*)\s+as\s*\(/gi;
+// `name AS (`, or with a column list, `name(n) AS (`, as a recursive CTE declares it.
+const CTE_NAME = /\b([a-z_]\w*)\s*(?:\([^()]*\))?\s+as\s*\(/gi;
+// Tables that hold no data to snapshot: MySQL's placeholder and ClickHouse's generators.
+const ROWLESS_TABLES = new Set([
+  "dual",
+  "system.one",
+  "system.numbers",
+  "system.numbers_mt",
+  "system.zeros",
+]);
 // The tail of a float printed from arithmetic, such as 0.30000000000000004 or 0.7999999999.
 const PRINTED_FLOAT = /\.\d*(?:[1-9]0{5,}[1-9]\d{0,2}|9{5,}\d{0,3})$/;
+
+function code(sql) {
+  return sql.replace(COMMENT_OR_STRING, " ");
+}
 
 function tableNames(table) {
   return [`${table.schema}.${table.name}`.toLowerCase(), table.name.toLowerCase()];
@@ -31,10 +47,11 @@ function namesTheOutput(sql, entity, body, target) {
 }
 
 function tablesRead(sql) {
-  const ctes = new Set([...sql.matchAll(CTE_NAME)].map((match) => match[1].toLowerCase()));
-  return [...sql.matchAll(READ_TABLE)]
+  const text = code(sql).replace(FROM_IN_ARGUMENTS, "0");
+  const ctes = new Set([...text.matchAll(CTE_NAME)].map((match) => match[1].toLowerCase()));
+  return [...text.matchAll(READ_TABLE)]
     .map((match) => match[1])
-    .filter((name) => !ctes.has(name.toLowerCase()));
+    .filter((name) => !ctes.has(name.toLowerCase()) && !ROWLESS_TABLES.has(name.toLowerCase()));
 }
 
 function projectedRows(rows, columns) {
@@ -68,10 +85,13 @@ export function lintTest(ref, entity, body, target) {
   }
   for (const expectation of body.expectations) {
     const label = `${ref} ${expectation.type} "${expectation.name}"`;
-    if (expectation.type === "empty" && !namesTheOutput(expectation.sql, entity, body, target)) {
+    if (
+      expectation.type === "empty" &&
+      !namesTheOutput(code(expectation.sql), entity, body, target)
+    ) {
       errors.push(`${label} never reads the output, so it passes whatever the entity does`);
     }
-    if (expectation.type === "empty" && CONSTANT_FALSE_WHERE.test(expectation.sql)) {
+    if (expectation.type === "empty" && CONSTANT_FALSE_WHERE.test(code(expectation.sql))) {
       errors.push(`${label} has a constant-false WHERE, so it can never return a row`);
     }
     if (expectation.type !== "equals" || expectation.format !== "rows") {

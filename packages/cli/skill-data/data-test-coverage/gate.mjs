@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The data-test-coverage gate: exits 0 only when every entity behind a data app has tests that
-// clear the depth floor in depth.mjs and every one of those tests passes when run now.
+// clear the depth floor in depth.mjs, no test has an error in lint.mjs, and every test passes when
+// run now.
 //
 //   node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--mb <path>] [mb flags, such as --profile <name>]
 //
@@ -35,7 +36,7 @@ const NO_VERDICT_CATEGORIES = new Set([
 
 const USAGE = `usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--mb <path>] [mb flags, such as --profile <name>]
 kinds: ${KINDS.join(", ")}
-exit: 0 every entity deep enough and every test green; 1 not; 2 could not check
+exit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check
 `;
 
 class CannotCheck extends Error {}
