@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { execFile, execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type DatabaseFlag, DEFAULT_BOOT_TIMEOUT_MS } from "./args";
 import type { Environment } from "./handoff";
 import { run } from "./run";
-import { probeTrace } from "./runtime/jvm";
 import { StageError } from "./stage";
 import { emitLines } from "./testing/emit-lines";
 import {
@@ -81,74 +79,6 @@ let scratch: string;
 let jar: string;
 let jarSha256: string;
 
-// PROBE (temporary): what the processes are doing when the exits-at-once test stalls.
-const PROBE_ROUNDS = 80;
-const PROBE_AFTER_MS = 4_000;
-const liveLines: string[] = [];
-let probePhase = "idle";
-
-function procRead(path: string): string {
-  try {
-    return readFileSync(path, "utf8").trim();
-  } catch (error) {
-    return `<${String(error)}>`;
-  }
-}
-
-function procFds(pid: string): string {
-  try {
-    return readdirSync(`/proc/${pid}/fd`)
-      .map((fd) => {
-        try {
-          return `${fd}->${readlinkSync(`/proc/${pid}/fd/${fd}`)}`;
-        } catch (error) {
-          return `${fd}-><${String(error)}>`;
-        }
-      })
-      .join(" ");
-  } catch (error) {
-    return `<${String(error)}>`;
-  }
-}
-
-function probeDump(started: number): string {
-  const out: string[] = [
-    `PROBE at ${String(Date.now() - started)}ms phase=${probePhase} worker=${String(process.pid)}`,
-    `lines: ${JSON.stringify(liveLines)}`,
-    `trace: ${probeTrace.slice(-40).join(" | ")}`,
-  ];
-  let ps: string;
-  try {
-    ps = execFileSync("ps", ["-eo", "pid,ppid,pgid,sid,stat,etimes,wchan:32,args"], {
-      encoding: "utf8",
-    });
-  } catch (error) {
-    ps = `ps failed: ${String(error)}`;
-  }
-  const rows = ps.split("\n").filter((row, index) => {
-    if (index === 0) {
-      return true;
-    }
-    const fields = row.trim().split(/\s+/);
-    return (
-      fields[1] === String(process.pid) ||
-      /mb-env|exits-at-once|never-binds|bin\/cat|bin\/sleep|defunct/.test(row)
-    );
-  });
-  out.push(...rows);
-  for (const row of rows.slice(1)) {
-    const pid = row.trim().split(/\s+/)[0];
-    if (pid === undefined) {
-      continue;
-    }
-    out.push(
-      `pid ${pid} wchan=${procRead(`/proc/${pid}/wchan`)} syscall=${procRead(`/proc/${pid}/syscall`)}`,
-      `pid ${pid} fds: ${procFds(pid)}`,
-    );
-  }
-  return out.join("\n");
-}
-
 beforeAll(async () => {
   scratch = await mkdtemp(join(tmpdir(), "mb-env-run-test-"));
   jar = join(scratch, "metabase.jar");
@@ -166,7 +96,6 @@ async function attempt(setup: RunSetup): Promise<Attempt> {
   const lines: string[] = [];
   const say = (line: string): void => {
     lines.push(line);
-    liveLines.push(line);
     if (setup.interruptOnStart !== undefined && STARTED_LINE.test(line)) {
       setup.interruptOnStart.abort();
     }
@@ -266,44 +195,30 @@ describe("run before the boot", () => {
 });
 
 describe("run against a JVM that never becomes healthy", () => {
-  for (const round of Array.from({ length: PROBE_ROUNDS }, (_, index) => index)) {
-    it(`fails the Metabase stage at --boot-timeout and leaves no JVM and no run folder (${String(round)})`, async () => {
-      const { error, lines } = await attempt({
-        home: await fakeJavaHome(scratch, "never-binds", NEVER_BINDS),
-        bootTimeoutMs: BOOT_TIMEOUT_MS,
-      });
-
-      expect(stageAndMessage(error)).toEqual({
-        stage: "metabase",
-        message: `Metabase was not healthy within 1.5s${LOG_ENDS}`,
-      });
-      expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  it("fails the Metabase stage at --boot-timeout and leaves no JVM and no run folder", async () => {
+    const { error, lines } = await attempt({
+      home: await fakeJavaHome(scratch, "never-binds", NEVER_BINDS),
+      bootTimeoutMs: BOOT_TIMEOUT_MS,
     });
 
-    it(`fails the Metabase stage with the log's last words when the JVM exits (${String(round)})`, async () => {
-      const started = Date.now();
-      liveLines.length = 0;
-      probePhase = "home";
-      const watchdog = setTimeout(() => {
-        process.stderr.write(`${probeDump(started)}\n`);
-      }, PROBE_AFTER_MS);
-      try {
-        const home = await fakeJavaHome(scratch, "exits-at-once", EXITS_AT_ONCE);
-        probePhase = `attempt@${String(Date.now() - started)}`;
-        const { error, lines } = await attempt({ home });
-        probePhase = `left@${String(Date.now() - started)}`;
-
-        expect(stageAndMessage(error)).toEqual({
-          stage: "metabase",
-          message: `Metabase exited 1 before it was healthy${LOG_ENDS}Unable to locate a Java Runtime.\n`,
-        });
-        expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
-        probePhase = `done@${String(Date.now() - started)}`;
-      } finally {
-        clearTimeout(watchdog);
-      }
+    expect(stageAndMessage(error)).toEqual({
+      stage: "metabase",
+      message: `Metabase was not healthy within 1.5s${LOG_ENDS}`,
     });
-  }
+    expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
+
+  it("fails the Metabase stage with the log's last words when the JVM exits", async () => {
+    const { error, lines } = await attempt({
+      home: await fakeJavaHome(scratch, "exits-at-once", EXITS_AT_ONCE),
+    });
+
+    expect(stageAndMessage(error)).toEqual({
+      stage: "metabase",
+      message: `Metabase exited 1 before it was healthy${LOG_ENDS}Unable to locate a Java Runtime.\n`,
+    });
+    expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
+  });
 
   it("gets its secrets on stdin and shows every secret redacted in the log's last words, and nothing else", async () => {
     const { error } = await attempt({
