@@ -16,21 +16,36 @@ function largest(numbers) {
   return numbers.reduce((max, n) => Math.max(max, n), 0);
 }
 
-// A test's cases: its largest fixture table or its largest pinned output, whichever is larger. A
-// `sql` or `fixture` input and a `sql` equals count for nothing: their size is unknown until a run.
+// Four copies of one row prove one case.
+function distinctRows(rows) {
+  return new Set(rows.map((row) => JSON.stringify(row, Object.keys(row).toSorted()))).size;
+}
+
+// `mb test create` run twice saves two identical tests, which prove what one does.
+function distinctBodies(bodies) {
+  const byContent = new Map(
+    bodies.map((body) => [JSON.stringify([body.inputs, body.expectations]), body]),
+  );
+  return [...byContent.values()];
+}
+
+// A test's cases: the distinct rows of its largest fixture table or of its largest pinned output,
+// whichever is larger. A `sql` or `fixture` input and a `sql` equals count for nothing: their size
+// is unknown until a run.
 export function casesOf(body) {
   const fixtureRows = body.inputs
     .filter((input) => input.format === "rows")
-    .map((input) => input.rows.length);
+    .map((input) => distinctRows(input.rows));
   const pinnedRows = body.expectations
     .filter((expectation) => expectation.type === "equals" && expectation.format === "rows")
-    .map((expectation) => expectation.rows.length);
+    .map((expectation) => distinctRows(expectation.rows));
   return largest([...fixtureRows, ...pinnedRows]);
 }
 
 // What keeps `entity` (a `mb test coverage` entity) short of the floor, given the bodies of all
 // its tests; an empty list when nothing does.
-export function depthProblems(entity, bodies) {
+export function depthProblems(entity, savedBodies) {
+  const bodies = distinctBodies(savedBodies);
   if (bodies.length === 0) {
     return ["no test"];
   }

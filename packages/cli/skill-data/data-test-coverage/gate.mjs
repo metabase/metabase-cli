@@ -2,9 +2,10 @@
 // The data-test-coverage gate: exits 0 only when every entity behind a data app has tests that
 // clear the depth floor in depth.mjs and every one of those tests passes when run now.
 //
-//   node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [mb flags, such as --profile <name>]
+//   node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--mb <path>] [mb flags, such as --profile <name>]
 //
-// It calls `mb` on PATH and passes it every flag it does not take itself.
+// It calls the mb that `--mb` names, else `mb` on PATH, and passes it every flag it does not take
+// itself.
 
 import { spawnSync } from "node:child_process";
 
@@ -18,8 +19,20 @@ const KINDS = ["transform", "model", "metric", "question", "segment", "measure",
 // `mb test list --include-archived` refuses transform tests, and coverage lists archived entities.
 const ARCHIVABLE_TYPES = new Set(["card", "segment", "measure", "action"]);
 const MB_OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
+// mb error categories that say nothing about a test: the gate could not reach a verdict. A server
+// refusal (`http`, such as `unsupported-transform`) stays a verdict on the test.
+const NO_VERDICT_CATEGORIES = new Set([
+  "network",
+  "timeout",
+  "abort",
+  "config",
+  "capability",
+  "response-shape",
+  "internal",
+  "unknown",
+]);
 
-const USAGE = `usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [mb flags, such as --profile <name>]
+const USAGE = `usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--mb <path>] [mb flags, such as --profile <name>]
 kinds: ${KINDS.join(", ")}
 exit: 0 every entity deep enough and every test green; 1 not; 2 could not check
 `;
@@ -31,10 +44,19 @@ function parseArgs(argv) {
   if (slug === undefined || slug.startsWith("-")) {
     throw new CannotCheck(USAGE.trimEnd());
   }
-  const mbArgs = [];
+  const flags = [];
   let kinds = null;
+  let command = "mb";
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
+    if (arg === "--mb" || arg.startsWith("--mb=")) {
+      const value = arg === "--mb" ? rest[++i] : arg.slice("--mb=".length);
+      if (value === undefined || value === "") {
+        throw new CannotCheck("--mb takes the path of the mb to run");
+      }
+      command = value;
+      continue;
+    }
     if (arg === "--kind" || arg.startsWith("--kind=")) {
       const value = arg === "--kind" ? rest[++i] : arg.slice("--kind=".length);
       kinds = (value ?? "").split(",").filter((kind) => kind !== "");
@@ -44,55 +66,81 @@ function parseArgs(argv) {
       }
       continue;
     }
-    mbArgs.push(arg);
+    flags.push(arg);
   }
-  return { slug, kinds, mbArgs };
+  return { slug, kinds, cli: { command, flags } };
 }
 
-function mb(args, mbArgs) {
-  const result = spawnSync("mb", [...args, ...mbArgs], {
+function mb(args, cli) {
+  const result = spawnSync(cli.command, [...args, ...cli.flags], {
     encoding: "utf8",
     maxBuffer: MB_OUTPUT_LIMIT_BYTES,
   });
   if (result.error !== undefined) {
-    throw new CannotCheck(`could not start mb: ${result.error.message}`);
+    throw new CannotCheck(`could not start ${cli.command}: ${result.error.message}`);
   }
   return result;
 }
 
-// mb's JSON error envelope carries the message; anything else is passed on as it came.
-function mbErrorMessage(result) {
+function parseJson(text, source) {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
+    throw new CannotCheck(`${source} printed no valid JSON: ${error.message}`);
+  }
+}
+
+// mb's JSON error envelope, or, with `category: null`, the text of a failure that printed none.
+function mbError(result) {
   const text = result.stderr.trim() || result.stdout.trim();
   try {
-    const message = JSON.parse(text).error.message;
-    if (typeof message === "string") {
-      return message;
+    const error = JSON.parse(text)?.error;
+    if (typeof error?.message === "string") {
+      return {
+        category: typeof error.category === "string" ? error.category : null,
+        message: error.message,
+      };
     }
   } catch (error) {
-    if (!(error instanceof SyntaxError || error instanceof TypeError)) {
+    if (!(error instanceof SyntaxError)) {
       throw error;
     }
   }
-  return text;
+  return { category: null, message: text };
 }
 
-function mbJson(args, mbArgs) {
-  const result = mb(args, mbArgs);
+function mbJson(args, cli) {
+  const result = mb(args, cli);
+  const source = `mb ${args.join(" ")}`;
   if (result.status !== 0) {
-    throw new CannotCheck(`mb ${args.join(" ")} failed: ${mbErrorMessage(result)}`);
+    throw new CannotCheck(`${source} failed: ${mbError(result).message}`);
   }
-  return JSON.parse(result.stdout);
+  return parseJson(result.stdout, source);
 }
 
-function testBodies(types, mbArgs) {
+function coverageOf(slug, cli) {
+  const coverage = mbJson(["test", "coverage", slug, "--json", "--max-bytes", "0"], cli);
+  const wellFormed =
+    Array.isArray(coverage?.entities) &&
+    coverage.entities.every((entity) => Array.isArray(entity?.tests));
+  if (!wellFormed) {
+    throw new CannotCheck(`mb test coverage ${slug} printed no entities with their tests`);
+  }
+  return coverage;
+}
+
+function testBodies(types, cli) {
   const bodies = new Map();
   for (const type of types) {
     const args = ["test", "list", "--type", type, "--full", "--json", "--max-bytes", "0"];
     if (ARCHIVABLE_TYPES.has(type)) {
       args.push("--include-archived");
     }
-    const page = mbJson(args, mbArgs);
-    if (page.has_more !== false) {
+    const page = mbJson(args, cli);
+    if (page?.has_more !== false || !Array.isArray(page.data)) {
       throw new CannotCheck(`mb ${args.join(" ")} returned a partial list`);
     }
     for (const body of page.data) {
@@ -105,15 +153,20 @@ function testBodies(types, mbArgs) {
   return bodies;
 }
 
-// ponytail: one run at a time, about a second a test on the demo stack; run them in parallel once an
-// app's tests make the gate too slow for a commit hook.
-function runProblem(ref, mbArgs) {
-  const result = mb(["test", "run", "--id", ref, "--json", "--max-bytes", "0"], mbArgs);
+// One run at a time, about a second a test on the demo stack. Run them in parallel once an app's
+// tests make the gate too slow for a commit hook.
+function runProblem(ref, cli) {
+  const args = ["test", "run", "--id", ref, "--json", "--max-bytes", "0"];
+  const result = mb(args, cli);
   const stdout = result.stdout.trim();
   if (stdout === "") {
-    return `${ref} did not run: ${mbErrorMessage(result)}`;
+    const error = mbError(result);
+    if (error.category === null || NO_VERDICT_CATEGORIES.has(error.category)) {
+      throw new CannotCheck(`mb ${args.join(" ")} failed: ${error.message}`);
+    }
+    return `${ref} did not run: ${error.message}`;
   }
-  const run = JSON.parse(stdout);
+  const run = parseJson(stdout, `mb ${args.join(" ")}`);
   if (run.status === "passed") {
     return null;
   }
@@ -127,8 +180,8 @@ function runProblem(ref, mbArgs) {
 }
 
 function gate(argv) {
-  const { slug, kinds, mbArgs } = parseArgs(argv);
-  const coverage = mbJson(["test", "coverage", slug, "--json", "--max-bytes", "0"], mbArgs);
+  const { slug, kinds, cli } = parseArgs(argv);
+  const coverage = coverageOf(slug, cli);
   const entities = coverage.entities.filter(
     (entity) => kinds === null || kinds.includes(entity.kind),
   );
@@ -136,7 +189,7 @@ function gate(argv) {
     const what = kinds === null ? "no entity" : `no ${kinds.join(" or ")}`;
     throw new CannotCheck(`mb test coverage lists ${what} behind ${slug}: nothing to gate`);
   }
-  const bodies = testBodies([...new Set(entities.map((entity) => entity.type))], mbArgs);
+  const bodies = testBodies([...new Set(entities.map((entity) => entity.type))], cli);
 
   const lines = [];
   let shallow = 0;
@@ -151,7 +204,7 @@ function gate(argv) {
       return body;
     });
     const depth = depthProblems(entity, entityBodies);
-    const runs = entity.tests.map((test) => runProblem(test.ref, mbArgs)).filter((p) => p !== null);
+    const runs = entity.tests.map((test) => runProblem(test.ref, cli)).filter((p) => p !== null);
     testCount += entity.tests.length;
     shallow += depth.length > 0 ? 1 : 0;
     red += runs.length;
@@ -172,9 +225,9 @@ function gate(argv) {
 try {
   process.exitCode = gate(process.argv.slice(2));
 } catch (error) {
-  if (!(error instanceof CannotCheck || error instanceof SyntaxError)) {
-    throw error;
-  }
-  process.stderr.write(`gate: ${error.message}\n`);
+  // Anything the gate did not expect is a fault in the gate, never a verdict on the app's tests.
+  const detail =
+    error instanceof CannotCheck ? error.message : `unexpected error: ${error?.stack ?? error}`;
+  process.stderr.write(`gate: ${detail}\n`);
   process.exitCode = EXIT_CANNOT_CHECK;
 }

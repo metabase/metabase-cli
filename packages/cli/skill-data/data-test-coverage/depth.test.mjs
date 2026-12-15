@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import { casesOf, depthProblems } from "./depth.mjs";
 
-function rows(count) {
-  return Array.from({ length: count }, (_, i) => ({ id: i }));
+function rows(count, firstId = 0) {
+  return Array.from({ length: count }, (_, i) => ({ id: firstId + i }));
 }
 
-function rowsInput(count) {
-  return { table: { schema: "s", name: "t" }, format: "rows", columns: [], rows: rows(count) };
+function rowsInput(count, firstId = 0) {
+  return {
+    table: { schema: "s", name: "t" },
+    format: "rows",
+    columns: [],
+    rows: rows(count, firstId),
+  };
 }
 
 function equals(count) {
@@ -24,10 +29,16 @@ describe("casesOf", () => {
     ).toBe(5);
   });
 
-  it("counts a sql input and a sql equals as nothing, since their size is unknown before a run", () => {
+  it("counts sql and fixture inputs and a sql equals as nothing, since their size is unknown before a run", () => {
     const sqlInput = { table: { schema: "s", name: "t" }, format: "sql", sql: "SELECT 1" };
+    const fixtureInput = { table: { schema: "s", name: "u" }, format: "fixture", fixture_id: 3 };
     const sqlEquals = { type: "equals", name: "output", format: "sql", sql: "SELECT 1" };
-    expect(casesOf({ inputs: [sqlInput], expectations: [sqlEquals] })).toBe(0);
+    expect(casesOf({ inputs: [sqlInput, fixtureInput], expectations: [sqlEquals] })).toBe(0);
+  });
+
+  it("counts four copies of one row as one case", () => {
+    const copies = { ...rowsInput(1), rows: [{ id: 0 }, { id: 0 }, { id: 0 }, { id: 0 }] };
+    expect(casesOf({ inputs: [copies], expectations: [equals(1)] })).toBe(1);
   });
 });
 
@@ -58,14 +69,28 @@ describe("depthProblems", () => {
   });
 
   it("adds up the cases of every test of the entity", () => {
-    const small = { inputs: [rowsInput(2)], expectations: [equals(1), EMPTY] };
-    expect(depthProblems(TRANSFORM, [small, small])).toEqual([]);
+    const first = { inputs: [rowsInput(2)], expectations: [equals(1), EMPTY] };
+    const second = { inputs: [rowsInput(2, 2)], expectations: [equals(1), EMPTY] };
+    expect(depthProblems(TRANSFORM, [first, second])).toEqual([]);
   });
 
   it("asks no cast of an entity whose tests read no table", () => {
     expect(depthProblems(TRANSFORM, [{ inputs: [], expectations: [equals(1), EMPTY] }])).toEqual(
       [],
     );
+  });
+
+  it("asks a question for an invariant", () => {
+    expect(
+      depthProblems({ kind: "question" }, [{ inputs: [rowsInput(4)], expectations: [equals(2)] }]),
+    ).toEqual(["no empty expectation: state an invariant the output must hold"]);
+  });
+
+  it("counts a test saved twice once", () => {
+    const test = { inputs: [rowsInput(4)], expectations: [equals(1)] };
+    expect(depthProblems({ kind: "measure" }, [test, structuredClone(test)])).toEqual([
+      "1 test(s), needs 2: one value hides offsetting errors, so give the zero case a test of its own",
+    ]);
   });
 
   it("asks no invariant of a segment", () => {

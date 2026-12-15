@@ -1,11 +1,13 @@
 ---
 name: data-app-testing
-description: Test a Metabase data app — a unit test next to each component with Vitest, Testing Library and the SDK's `MetabaseTestProvider`, its questions and actions mocked from the exports of `src/metabase.queries.ts` and `src/metabase.actions.ts`, and runtime clauses in a `<Component>.query.ts` file the component and its test share; a Playwright spec per page against the dev preview and real data. Triggers — "test the data app", "add tests", "mock a query", "the test fails with No mock for query", "add an e2e test", "run the Playwright tests". Creating and releasing the app is `data-app`; its hooks are `data-app-data` and `data-app-actions`.
+description: Test a Metabase data app — a unit test next to each component with Vitest, Testing Library and the SDK's `MetabaseTestProvider`, its questions and actions mocked from the exports of `src/metabase.queries.ts` and `src/metabase.actions.ts`, and runtime clauses in a `<Component>.query.ts` file the component and its test share; a Playwright spec per page against the dev preview and real data. Triggers — "test the data app", "add tests", "mock a query", "the test fails with No mock for query", "add an e2e test", "run the Playwright tests". Creating and releasing the app is `data-app`; its hooks are `data-app-data` and `data-app-actions`. Testing the data behind the app, its cards, transforms, segments and measures, is `data-test-coverage`.
 allowed-tools: Read, Write, Edit, Bash
 requires: [dataApps]
 ---
 
 # Testing a data app
+
+This skill tests the app's own code. To test the data behind it, every card, transform, segment and measure the app depends on, load `data-test-coverage` (`mb skills get data-test-coverage --format text`).
 
 ## Unit tests
 
