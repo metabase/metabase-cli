@@ -78,7 +78,8 @@ export function RangeBar({
     ...(lastDay === null ? {} : { maxDate: lastDay }),
   };
   const picked = value.kind === "preset" ? value.key : value.kind;
-  const window = shown === null || lastDate === null ? null : { end: shown.end, lastDate };
+  const window =
+    shown === null || lastDate === null ? null : { end: shown.end, lastDate, unit: "day" as const };
   // A half-picked range shows as it is; otherwise the calendar opens on the range in view.
   const calendarValue: DateRangeValue =
     draft[0] !== null || shown === null ? draft : [shown.start, shown.end];

@@ -70,7 +70,7 @@ export function PeriodPicker({
   // Periods named by their first day, as `bucketsIn` gives them, say where they end.
   const window =
     index >= 0 && lastDate !== null && calendarDay(value) !== null
-      ? { end: bucketEnd(value, unit), lastDate }
+      ? { end: bucketEnd(value, unit), lastDate, unit }
       : null;
 
   useEffect(() => {

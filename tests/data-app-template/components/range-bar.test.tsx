@@ -48,6 +48,7 @@ describe("RangeBar", () => {
       picked: screen.getByRole("button", { name: "3 months" }),
       end: bar.getAttribute("data-window-end"),
       lastDate: bar.getAttribute("data-last-date"),
+      unit: bar.getAttribute("data-window-unit"),
     }).toEqual({
       options: [
         ["30 days", "30D"],
@@ -58,6 +59,7 @@ describe("RangeBar", () => {
       picked: expect.objectContaining({ ariaPressed: "true" }),
       end: "2026-04-30",
       lastDate: LAST_DATE,
+      unit: "day",
     });
   });
 

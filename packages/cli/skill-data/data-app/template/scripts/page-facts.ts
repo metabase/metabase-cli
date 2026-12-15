@@ -505,7 +505,7 @@ export function collectFacts({ view, listMax }: CollectArgs) {
         return [];
       }
       const label = el.getAttribute("aria-label") ?? cardLabel(el);
-      return [{ label, end, lastDate }];
+      return [{ label, end, lastDate, unit: el.getAttribute("data-window-unit") }];
     },
   );
   // The app's own text on the fill it reads against, both composited, and whether its size makes

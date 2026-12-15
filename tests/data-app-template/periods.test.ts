@@ -6,7 +6,9 @@ import {
   bucketsIn,
   completeWindow,
   lastCompleteDay,
+  lastDayOfBucket,
   resolveRange,
+  trendOfQuery,
   trendUnitFor,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/periods";
 
@@ -139,6 +141,65 @@ const DATA = {
   firstDate: "2024-12-01T08:12:00+07:00",
   lastDate: "2026-05-01T05:59:51+07:00",
 };
+
+describe("lastDayOfBucket", () => {
+  it("gives the last day of the bucket a day falls in", () => {
+    expect([
+      lastDayOfBucket("2026-04-30", "week"),
+      lastDayOfBucket("2026-04-25", "week"),
+      lastDayOfBucket("2026-02-10T08:00:00+07:00", "month"),
+      lastDayOfBucket("2026-04-30", "day"),
+      lastDayOfBucket("not a date", "week"),
+    ]).toEqual(["2026-05-02", "2026-04-25", "2026-02-28", "2026-04-30", null]);
+  });
+});
+
+// A query of one stage, its breakouts and filters as given.
+function stage(breakout: unknown[], filters: unknown[]): unknown {
+  return { "lib/type": "mbql/query", stages: [{ breakout, filters }] };
+}
+
+describe("trendOfQuery", () => {
+  const orderedAt = ["field", { "base-type": "type/DateTimeWithLocalTZ" }, 75];
+  const byWeek = ["field", { "lib/uuid": "b1", "temporal-unit": "week" }, 75];
+  const status = ["field", { "base-type": "type/Text" }, 76];
+
+  it("reads a trend's unit and the end of the between filter on its column", () => {
+    expect(
+      trendOfQuery(
+        stage(
+          [byWeek],
+          [
+            ["=", {}, status, "completed"],
+            ["between", {}, orderedAt, "2026-02-01", "2026-04-30"],
+          ],
+        ),
+      ),
+    ).toEqual({ unit: "week", end: "2026-04-30" });
+  });
+
+  it("reads a saved question's path references alike", () => {
+    const path = ["Boba", "public", "orders", "ordered_at"];
+    const query = stage(
+      [["field", { "temporal-unit": "month" }, path]],
+      [["between", {}, ["field", {}, path], "2026-01-01", "2026-03-31"]],
+    );
+    expect(trendOfQuery(query)).toEqual({ unit: "month", end: "2026-03-31" });
+  });
+
+  it("has no end when no between filter bounds the trend's column", () => {
+    const query = stage([byWeek], [["between", {}, ["field", {}, 80], "2026-02-01", "2026-04-30"]]);
+    expect(trendOfQuery(query)).toEqual({ unit: "week", end: null });
+  });
+
+  it("is null for a question with no temporal breakout, and for another shape", () => {
+    expect([
+      trendOfQuery(stage([status], [])),
+      trendOfQuery({ type: "native", native: { query: "select 1" } }),
+      trendOfQuery(null),
+    ]).toEqual([null, null, null]);
+  });
+});
 
 describe("lastCompleteDay", () => {
   it("ends the day before a last date that stops partway through its day", () => {

@@ -100,8 +100,8 @@ interface ChartFrameProps {
   // remounts when it changes: a kept question draws the new card's settings over the old rows for
   // a frame, and series keyed to a column those rows lack flash in a fallback color.
   shows?: string;
-  // A chart over time: its last point's last day and the data's last date, for
-  // `npm run check:render`, which fails a last point the data covers only partway.
+  // A chart over time: its last point's last day, the data's last date and its bucket, for
+  // `npm run check:render`, which fails a last point the data or the window covers only partway.
   window?: WindowEnd | null;
   children: (width: number) => ReactNode;
 }

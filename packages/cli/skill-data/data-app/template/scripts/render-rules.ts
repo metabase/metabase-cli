@@ -1,4 +1,4 @@
-import { lastCompleteDay } from "../src/kit/periods";
+import { isPeriodUnit, lastCompleteDay, lastDayOfBucket } from "../src/kit/periods";
 import { APCA_TEXT_MIN, apcaContrast, contrast } from "../src/kit/tokens";
 import { INTERNAL_PLAYBOOKS } from "./brief";
 import type { PlaybookName } from "./brief";
@@ -26,7 +26,7 @@ const FIX = {
   "legend-truncated":
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
   "partial-period":
-    "open on the last whole period: build the choices with `completeWindow` or `resolveRange` (`src/kit/periods.ts`), default to the last, and hand the period part the data's last date (`PeriodPicker`'s and `RangeBar`'s `lastDate`, a trend `Chart`'s `window`); a control of your own spreads `windowAttributes({ end, lastDate })` on its element",
+    "open on the last whole period: build the choices with `completeWindow` or `resolveRange` (`src/kit/periods.ts`), default to the last, and hand the period part the data's last date (`PeriodPicker`'s and `RangeBar`'s `lastDate`, a trend `Chart`'s `window`); a trend's question keeps to `range.trend`'s whole buckets (`between` its `firstBucket` and `lastDay`), not the range's days; a control of your own spreads `windowAttributes({ end, lastDate, unit })` on its element",
   "low-contrast":
     "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
   "bare-money":
@@ -406,10 +406,19 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
   ({ windows, periodNamed }, { monitor }) => [
     ...windows.flatMap((window) => {
       const lastDay = lastCompleteDay(window.lastDate);
+      if (lastDay !== null && window.end > lastDay) {
+        return emit(
+          "partial-period",
+          `${quoted(window.label)} runs through ${window.end}, but the data ends at ${window.lastDate}: its last period holds only part of it.`,
+        );
+      }
+      const { unit } = window;
+      const bucketLast =
+        unit !== null && isPeriodUnit(unit) ? lastDayOfBucket(window.end, unit) : null;
       return when(
-        lastDay !== null && window.end > lastDay,
+        bucketLast !== null && bucketLast > window.end,
         "partial-period",
-        `${quoted(window.label)} runs through ${window.end}, but the data ends at ${window.lastDate}: its last period holds only part of it.`,
+        `${quoted(window.label)} ends on ${window.end}, partway through its last ${unit} (to ${bucketLast}): its last point holds only part of one.`,
       );
     }),
     ...(periodNamed === null

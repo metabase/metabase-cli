@@ -8,7 +8,8 @@ import type {
 } from "@metabase/embedding-sdk-react/data-app";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import type { WindowEnd } from "@/kit/periods";
+import { trendOfQuery } from "@/kit/periods";
+import type { QueryTrend, WindowEnd } from "@/kit/periods";
 import { ChartFrame, useNarrow } from "@/kit/ui";
 
 import { LoadError } from "./load-error";
@@ -105,7 +106,24 @@ interface ChartProps {
   shows?: string;
   // A trend: `{ end: range.trend.lastDay, lastDate }`, so `npm run check:render` can tell a last
   // point the data covers only partway.
-  window?: WindowEnd | null;
+  window?: TrendWindow | null;
+}
+
+export type TrendWindow = Omit<WindowEnd, "unit">;
+
+// What the frame says of the window: the question's own bucket and its filter's last day, which
+// outrank the end the page declares; a chart with no temporal breakout says only that end.
+export function frameWindow(
+  window: TrendWindow | null,
+  trend: QueryTrend | null,
+): WindowEnd | null {
+  if (window === null) {
+    return null;
+  }
+  if (trend === null) {
+    return { ...window, unit: "day" };
+  }
+  return { end: trend.end ?? window.end, lastDate: window.lastDate, unit: trend.unit };
 }
 
 // One Metabase chart at its size's height, held while the query loads and when it fails, so the
@@ -116,6 +134,7 @@ export function Chart({ result, spec, size, shows, window = null }: ChartProps) 
   const height = chartHeight(size, narrow);
   const { query, error } = result;
   const card = useMemo(() => (query === null ? null : spec(query)), [query, spec]);
+  const trend = useMemo(() => trendOfQuery(query), [query]);
   if (error !== null && error !== undefined) {
     return (
       <div className="grid" style={{ height }}>
@@ -127,7 +146,7 @@ export function Chart({ result, spec, size, shows, window = null }: ChartProps) 
     return <Skeleton className="w-full rounded-lg" style={{ height }} />;
   }
   return (
-    <ChartFrame height={height} shows={shows} window={window}>
+    <ChartFrame height={height} shows={shows} window={frameWindow(window, trend)}>
       {(width) => <StaticQuestion card={card} width={width} height={height} />}
     </ChartFrame>
   );

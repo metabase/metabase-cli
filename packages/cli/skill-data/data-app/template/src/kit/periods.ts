@@ -1,5 +1,10 @@
 // Windows anchored to the data's own dates, never to today: the data may end months ago.
-export type PeriodUnit = "day" | "week" | "month" | "quarter";
+const PERIOD_UNITS = ["day", "week", "month", "quarter"] as const;
+export type PeriodUnit = (typeof PERIOD_UNITS)[number];
+
+export function isPeriodUnit(value: string): value is PeriodUnit {
+  return PERIOD_UNITS.some((unit) => unit === value);
+}
 
 type DateValue = string | Date;
 
@@ -189,23 +194,96 @@ export function lastCompleteDay(lastDate: DateValue): string | null {
   return isoDay(hasTimeOfDay(lastDate) ? addDays(day, -1) : day);
 }
 
+// The last day of the `unit` holding `day`: "2026-04-30" by week is "2026-05-02", its Saturday.
+// `null` for no date.
+export function lastDayOfBucket(day: DateValue, unit: PeriodUnit): string | null {
+  const calendar = calendarDay(day);
+  return calendar === null ? null : bucketEnd(isoDay(bucketStart(calendar, unit)), unit);
+}
+
+// What a trend's question keeps to, read from the query `useMetabaseQueryObject` built: the unit of
+// its first temporal breakout, and the last day a `between` filter on that column lets through,
+// `null` when none bounds it.
+export interface QueryTrend {
+  unit: PeriodUnit;
+  end: string | null;
+}
+
+function temporalUnitOf(clause: unknown): PeriodUnit | null {
+  if (!Array.isArray(clause) || clause[0] !== "field") {
+    return null;
+  }
+  const options: unknown = clause[1];
+  if (typeof options !== "object" || options === null || !("temporal-unit" in options)) {
+    return null;
+  }
+  const unit = options["temporal-unit"];
+  return typeof unit === "string" && isPeriodUnit(unit) ? unit : null;
+}
+
+// A field clause's column, whatever its options: `["field", options, ref]`.
+function columnOf(clause: unknown): string | null {
+  return Array.isArray(clause) && clause[0] === "field" ? JSON.stringify(clause[2]) : null;
+}
+
+// The end of a `["between", options, column, start, end]` filter on `column`; null for any other.
+function betweenEnd(filter: unknown, column: string | null): string | null {
+  if (!Array.isArray(filter) || filter[0] !== "between" || columnOf(filter[2]) !== column) {
+    return null;
+  }
+  const end: unknown = filter[4];
+  return typeof end === "string" ? end : null;
+}
+
+// `null` for a question with no temporal breakout, or a query of another shape.
+export function trendOfQuery(query: unknown): QueryTrend | null {
+  if (typeof query !== "object" || query === null || !("stages" in query)) {
+    return null;
+  }
+  const stage: unknown = Array.isArray(query.stages) ? query.stages[0] : null;
+  if (typeof stage !== "object" || stage === null || !("breakout" in stage)) {
+    return null;
+  }
+  const breakouts: unknown[] = Array.isArray(stage.breakout) ? stage.breakout : [];
+  const breakout = breakouts.find((clause) => temporalUnitOf(clause) !== null);
+  const unit = temporalUnitOf(breakout);
+  if (unit === null) {
+    return null;
+  }
+  const column = columnOf(breakout);
+  const filters: unknown[] =
+    "filters" in stage && Array.isArray(stage.filters) ? stage.filters : [];
+  const ends = filters.flatMap((filter) => {
+    const end = betweenEnd(filter, column);
+    return end === null ? [] : [end];
+  });
+  return { unit, end: ends.length === 0 ? null : ends[0] };
+}
+
 // What a period part says of the window it shows, for `npm run check:render`: the last day the
-// window covers, and the data's last date as the page's min and max question read it.
+// window covers, the data's last date as the page's min and max question read it, and the unit
+// the window is counted in, a trend's bucket ("day" for a range of days).
 export interface WindowEnd {
   end: string;
   lastDate: string;
+  unit: PeriodUnit;
 }
 
 export interface WindowAttributes {
   "data-window-end"?: string;
   "data-last-date"?: string;
+  "data-window-unit"?: PeriodUnit;
 }
 
 // Spread on the element that shows the window. Nothing while the window or the date is loading.
 export function windowAttributes(window: WindowEnd | null): WindowAttributes {
   return window === null
     ? {}
-    : { "data-window-end": window.end, "data-last-date": window.lastDate };
+    : {
+        "data-window-end": window.end,
+        "data-last-date": window.lastDate,
+        "data-window-unit": window.unit,
+      };
 }
 
 // A range bar's preset: the last `count` whole buckets of `unit`, counted back from the data's
