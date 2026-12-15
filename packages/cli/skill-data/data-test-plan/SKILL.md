@@ -98,12 +98,12 @@ The vocabulary follows Kimball's dimensional modeling (grain, additivity, confor
 
 ## A whole data app
 
-To test a data app, start from `mb test coverage <slug> --profile <n> --json`: every card, transform, segment, measure and query action the app depends on, directly or through other entities, each with its tests and their newest run. Plan each `uncovered` entity in turn, upstream first, since a downstream test's inputs come from the upstream test's expected rows (below). Fix each `failing` entity before you add to it.
+To test a data app, start from `mb test coverage <slug> --profile <n> --json`: every card, transform, segment, measure and query action the app depends on, directly or through other entities, each with its tests and their newest run. Plan each `uncovered` entity in turn, upstream first, since a downstream test's inputs come from the upstream test's expected rows (below). The report is in kind-then-name order, not dependency order: take the order from the `edges` of `mb dependency graph data-app <app.id> --profile <n> --json`, each of which runs from an entity to one it reads. Fix each `failing` entity before you add to it.
 
 - Pass an entity's `ref` to `mb test create --id`, a test's `ref` to `mb test run --id`, and its `last_run_id` to `mb test get-run`.
 - A test's `status` is its newest run's, or `never-run`. An entity is `uncovered` (no test), `failing` (a test's newest run failed, errored or timed out), `unrun` (otherwise, a test never ran or its newest run has not finished) or `passing`. `--fields summary` prints the counts alone.
 - It runs nothing: after you run the tests, read it again.
-- It lists a Python transform, which can't be tested: record it as a gap.
+- `mb test coverage` reports a Python transform as `uncovered`, like any other transform, though it can't be tested. `mb transform get <id>` shows a transform's `source_type`: record a `python` one as a gap instead of planning tests for it.
 
 <!-- /requires -->
 

@@ -160,7 +160,10 @@ function byKindThenName(a: TestableEntity, b: TestableEntity): number {
   return kind !== 0 ? kind : byName(a.name, b.name) || a.id - b.id;
 }
 
-/** The entities of a dependency graph's `nodes` a data test can cover, in report order. */
+/**
+ * The nodes of a dependency graph whose type a data test covers, implicit actions left out, in
+ * report order. A Python transform is kept, since a node does not say a transform's source type.
+ */
 export function testableEntities(nodes: readonly DependencyNode[]): TestableEntity[] {
   return nodes
     .map(testableEntity)
