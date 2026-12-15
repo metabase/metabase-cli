@@ -1,4 +1,8 @@
-import { Collection, CollectionUpdateInput } from "@metabase/client/domain/collection";
+import {
+  Collection,
+  CollectionDetail,
+  CollectionUpdateInput,
+} from "@metabase/client/domain/collection";
 import { ConfigError, MetabaseError, ResponseShapeError } from "@metabase/client/errors";
 import { chainRequestFailure } from "@metabase/client/http/errors";
 import { collectionView } from "../../output/views/collection";
@@ -34,7 +38,7 @@ export default defineMetabaseCommand({
     id: { type: "positional", description: "Collection id", required: true },
   },
   inputSchema: CollectionUpdateInput,
-  outputSchema: Collection,
+  outputSchema: CollectionDetail,
   examples: [
     'mb collection update 4 --name "Marketing"',
     'mb collection update 4 --description "Campaign reporting" --parent-id 2',

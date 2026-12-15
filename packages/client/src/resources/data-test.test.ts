@@ -564,6 +564,41 @@ describe("data-test resource refusals of a card test", () => {
     assert(error instanceof HttpError, "expected HttpError");
     expect(error.placeholders).toEqual(["{{orders}}"]);
   });
+
+  const DATABASE_REFUSAL = {
+    message:
+      "Data tests on this database require a read-only default connection, apart from temporary tables. Its login may change public.orders (insert, update, delete).",
+    "error-code": "card-test.writable-default-login",
+  };
+
+  // A 422 is no feature's refusal, so the client sends no probe to explain it.
+  it.each([
+    ["create", (mb: MetabaseClient) => mb.dataTest.create("card", 7, DEFINITION)],
+    [
+      "update",
+      (mb: MetabaseClient) =>
+        mb.dataTest.update("card", 12, { expectations: DEFINITION.expectations }),
+    ],
+    ["run", (mb: MetabaseClient) => mb.dataTest.run("card", 12)],
+  ])(
+    "surfaces a refusal of the card's database on %s as the server's message and code, asking nothing more",
+    async (_method, call) => {
+      const { mb, capture } = clientOver(
+        [jsonResponse(DATABASE_REFUSAL, UNPROCESSABLE_STATUS)],
+        LICENSED_66,
+      );
+
+      const error = await thrownBy(() => call(mb));
+
+      assert(error instanceof HttpError, "expected HttpError");
+      expect([error.status, error.errorCode, error.userMessage]).toEqual([
+        UNPROCESSABLE_STATUS,
+        "card-test.writable-default-login",
+        DATABASE_REFUSAL.message,
+      ]);
+      expect(capture.calls).toHaveLength(1);
+    },
+  );
 });
 
 describe("data-test resource path", () => {

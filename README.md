@@ -46,6 +46,20 @@ mb auth status
 The command sections below aren't kept up to date. For a command's arguments, flags and examples,
 run `mb <command> --help`.
 
+## A throwaway Metabase: `mb-env`
+
+[`@metabase/env`](packages/env/README.md) ships `mb-env`, which boots a throwaway local Enterprise Metabase and loads one commit or working tree of a content repository into it. It runs on macOS and Linux and needs Java 21 or later. `--content` also needs a license token with `remote_sync` in `MB_PREMIUM_EMBEDDING_TOKEN`.
+
+```sh
+npm install -g @metabase/env    # or run any command without installing: npx @metabase/env <command>
+mb-env fetch  --metabase 1.66.0.7-beta
+mb-env doctor --metabase 1.66.0.7-beta
+mb-env run    --metabase 1.66.0.7-beta --content git:HEAD -- mb transform list --json
+mb-env up     --metabase 1.66.0.7-beta --content file:. --save-profile wt-a
+```
+
+`fetch` downloads a pinned release and checks its SHA-256. `doctor` checks what a run needs. `run` points `mb` at the throwaway Metabase for one command and stops Metabase when the command exits. `up` keeps it running as the `mb` profile `wt-a` until a signal stops it. [`packages/env/README.md`](packages/env/README.md) has every option, the pinned releases, the `--json` events and the exit codes.
+
 ## Output
 
 Every `list` and `get` verb takes the same output flags (`--json`, `--format`, `--full`, `--fields` and `--max-bytes`), and every `list` verb also takes a window (`--limit` and `--offset`). `mb <command> --help` explains them, and the per-command flag tables below list only what is specific to that command.

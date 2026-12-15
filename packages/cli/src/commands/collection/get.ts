@@ -1,4 +1,4 @@
-import { Collection } from "@metabase/client/domain/collection";
+import { CollectionDetail } from "@metabase/client/domain/collection";
 import { collectionView } from "../../output/views/collection";
 import { renderItem } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -23,7 +23,7 @@ export default defineMetabaseCommand({
       required: true,
     },
   },
-  outputSchema: Collection,
+  outputSchema: CollectionDetail,
   examples: [
     "mb collection get 4",
     "mb collection get root --json",

@@ -9,7 +9,7 @@
     "directory": "packages/env"
   },
   "bin": {
-    "mb-env": "./dist/mb-env.mjs"
+    "mb-env": "dist/mb-env.mjs"
   },
   "files": [
     "dist"

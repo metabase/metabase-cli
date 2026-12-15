@@ -20,6 +20,11 @@ const COLLECTION = {
   entity_id: "voo1If9y8Sld0lXej6xl0",
 };
 
+const COLLECTION_DETAIL = {
+  ...COLLECTION,
+  effective_ancestors: [{ id: "root", name: "Our analytics" }],
+};
+
 const COLLECTION_ITEM = {
   id: 12,
   model: "card",
@@ -107,7 +112,7 @@ describe("collection resource wire requests", () => {
   });
 
   it("sends the get request for a numeric id", async () => {
-    const { mb, capture } = clientOver([jsonResponse(COLLECTION)]);
+    const { mb, capture } = clientOver([jsonResponse(COLLECTION_DETAIL)]);
 
     await mb.collection.get(4);
 
@@ -122,7 +127,9 @@ describe("collection resource wire requests", () => {
   });
 
   it("sends the get request for the root alias", async () => {
-    const { mb, capture } = clientOver([jsonResponse({ id: "root", name: "Our analytics" })]);
+    const { mb, capture } = clientOver([
+      jsonResponse({ id: "root", name: "Our analytics", effective_ancestors: [] }),
+    ]);
 
     await mb.collection.get("root");
 
@@ -137,7 +144,7 @@ describe("collection resource wire requests", () => {
   });
 
   it("percent-encodes a string ref instead of letting it reshape the path", async () => {
-    const { mb, capture } = clientOver([jsonResponse(COLLECTION)]);
+    const { mb, capture } = clientOver([jsonResponse(COLLECTION_DETAIL)]);
 
     await mb.collection.get("a/b?c d");
 
@@ -167,7 +174,7 @@ describe("collection resource wire requests", () => {
   });
 
   it("sends the update request as a PUT carrying only the patched fields", async () => {
-    const { mb, capture } = clientOver([jsonResponse(COLLECTION)]);
+    const { mb, capture } = clientOver([jsonResponse(COLLECTION_DETAIL)]);
 
     await mb.collection.update(4, { name: "Renamed", archived: false });
 
@@ -182,7 +189,7 @@ describe("collection resource wire requests", () => {
   });
 
   it("sends the archive request as the same PUT with archived set", async () => {
-    const { mb, capture } = clientOver([jsonResponse({ ...COLLECTION, archived: true })]);
+    const { mb, capture } = clientOver([jsonResponse({ ...COLLECTION_DETAIL, archived: true })]);
 
     await mb.collection.archive(4);
 
