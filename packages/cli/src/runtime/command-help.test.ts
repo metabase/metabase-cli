@@ -372,6 +372,7 @@ const ALL_COMMANDS = [
   "data-app sdk-version",
   "data-app list",
   "data-app get",
+  "data-app generate-schema",
   "data-app generate-queries",
   "data-app generate-actions",
   "data-app set-enabled",

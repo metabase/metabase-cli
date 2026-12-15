@@ -23,6 +23,7 @@ export default defineCommandGroup({
     "sdk-version": () => import("./sdk-version").then((mod) => mod.default),
     list: () => import("./list").then((mod) => mod.default),
     get: () => import("./get").then((mod) => mod.default),
+    "generate-schema": () => import("./generate-schema").then((mod) => mod.default),
     "generate-queries": () => import("./generate-queries").then((mod) => mod.default),
     "generate-actions": () => import("./generate-actions").then((mod) => mod.default),
     "set-enabled": () => import("./set-enabled").then((mod) => mod.default),

@@ -1,13 +1,18 @@
-import { z } from "zod";
+import { z, type ZodType } from "zod";
 
 import {
   DataAppEntry,
   type DataAppGenerateActionsInput,
   type DataAppGenerateQueriesInput,
+  type DataAppGeneratedActions,
   DataAppGeneratedActionsFile,
+  DataAppGeneratedFiles,
+  type DataAppGeneratedQueries,
   DataAppGeneratedQueriesFile,
   DataApp,
   type DataAppUpdateInput,
+  dataAppGenerationFeature,
+  isDataAppExportsInput,
 } from "../domain/data-app";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
@@ -61,42 +66,65 @@ export function dataAppResource(transport: Transport) {
     return response.text();
   }
 
-  /**
-   * An app's `src/metabase.queries.ts`: a `defineQuery` export per question, under its `name`,
-   * typed by the columns its query returns. Superusers only.
-   */
-  async function generateQueries(
-    params: DataAppGenerateQueriesInput,
-    options: RequestOptions = {},
-  ): Promise<DataAppGeneratedQueriesFile> {
-    return transport.requestParsed(
-      DataAppGeneratedQueriesFile,
-      `${DATA_APPS_PATH}/generate/queries`,
-      {
-        ...options,
-        method: "POST",
-        body: params,
-      },
-    );
+  /** An app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics. */
+  async function generateSchema(options: RequestOptions = {}): Promise<DataAppGeneratedFiles> {
+    return transport.requestParsed(DataAppGeneratedFiles, `${DATA_APPS_PATH}/generate/schema`, {
+      ...options,
+    });
+  }
+
+  // A server answers the input of the other generation with a 400 about its shape, which names
+  // neither the generation nor the server's version.
+  async function generate<T>(
+    schema: ZodType<T>,
+    generated: "queries" | "actions",
+    params: DataAppGenerateQueriesInput | DataAppGenerateActionsInput,
+    options: RequestOptions,
+  ): Promise<T> {
+    await transport.requireFeatures([dataAppGenerationFeature(params)], options);
+    return transport.requestParsed(schema, `${DATA_APPS_PATH}/generate/${generated}`, {
+      ...options,
+      method: "POST",
+      body: params,
+    });
   }
 
   /**
-   * An app's `src/metabase.actions.ts`: a `defineAction` export per implicit action, under its
-   * `name`, typed by the parameters it takes. Superusers only.
+   * From the questions of an app's YAML files, its `src/metabase.queries.ts`: a `defineQuery`
+   * export per question, under its `name`, typed by the columns its query returns. From its
+   * `defineQuery` exports, on a server that generates from them, the YAML files of the questions
+   * they define, by file name in its collection's directory. Superusers only.
    */
+  function generateQueries<P extends DataAppGenerateQueriesInput>(
+    params: P,
+    options?: RequestOptions,
+  ): Promise<DataAppGeneratedQueries<P>>;
+  async function generateQueries(
+    params: DataAppGenerateQueriesInput,
+    options: RequestOptions = {},
+  ): Promise<DataAppGeneratedQueriesFile | DataAppGeneratedFiles> {
+    const schema: ZodType<DataAppGeneratedQueriesFile | DataAppGeneratedFiles> =
+      isDataAppExportsInput(params) ? DataAppGeneratedFiles : DataAppGeneratedQueriesFile;
+    return generate(schema, "queries", params, options);
+  }
+
+  /**
+   * From the implicit actions of an app's YAML files, its `src/metabase.actions.ts`: a
+   * `defineAction` export per action, under its `name`, typed by the parameters it takes. From its
+   * `defineAction` exports, on a server that generates from them, the YAML files of the actions
+   * they define, by file name in its collection's directory. Superusers only.
+   */
+  function generateActions<P extends DataAppGenerateActionsInput>(
+    params: P,
+    options?: RequestOptions,
+  ): Promise<DataAppGeneratedActions<P>>;
   async function generateActions(
     params: DataAppGenerateActionsInput,
     options: RequestOptions = {},
-  ): Promise<DataAppGeneratedActionsFile> {
-    return transport.requestParsed(
-      DataAppGeneratedActionsFile,
-      `${DATA_APPS_PATH}/generate/actions`,
-      {
-        ...options,
-        method: "POST",
-        body: params,
-      },
-    );
+  ): Promise<DataAppGeneratedActionsFile | DataAppGeneratedFiles> {
+    const schema: ZodType<DataAppGeneratedActionsFile | DataAppGeneratedFiles> =
+      isDataAppExportsInput(params) ? DataAppGeneratedFiles : DataAppGeneratedActionsFile;
+    return generate(schema, "actions", params, options);
   }
 
   return {
@@ -104,6 +132,7 @@ export function dataAppResource(transport: Transport) {
     get: explain("get", get),
     update: explain("update", update),
     getBundle: explain("getBundle", getBundle),
+    generateSchema: explain("generateSchema", generateSchema),
     generateQueries: explain("generateQueries", generateQueries),
     generateActions: explain("generateActions", generateActions),
   };

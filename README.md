@@ -1330,9 +1330,17 @@ TAG=$(mb data-app sdk-version --format text) && npm install "@metabase/embedding
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `--registry <url>` | npm registry URL (default `https://registry.npmjs.org`); pass `"$(npm config get registry)"` to read the registry `npm install` uses |
 
+### `mb data-app generate-schema <slug>`
+
+Against Metabase 65 or 66, run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs. Later servers have no schema to write.
+
+```sh
+mb data-app generate-schema sales-overview
+```
+
 ### `mb data-app generate-queries <slug>`
 
-Run from the root of the synced repository. Write the app's `src/metabase.queries.ts` from the question files under `collections/data_apps/` whose `collection_id` is the app's collection: one `defineQuery` export per question, named after it as it is when that is a JavaScript identifier and otherwise in camel case, with the columns it returns. Nothing changes in Metabase.
+Run from the root of the synced repository. Write the app's `src/metabase.queries.ts` from the question files under `collections/data_apps/` whose `collection_id` is the app's collection: one `defineQuery` export per question, named after it as it is when that is a JavaScript identifier and otherwise in camel case, with the columns it returns. Nothing changes in Metabase. Against Metabase 65 or 66, which generate the other way, it builds the question files of the app's collection from the `defineQuery` exports of `src/metabase.queries.ts` instead, after `npm install` in the app.
 
 ```sh
 mb data-app generate-queries sales-overview
@@ -1340,7 +1348,7 @@ mb data-app generate-queries sales-overview
 
 ### `mb data-app generate-actions <slug>`
 
-The same for `src/metabase.actions.ts`, from the files of the app's implicit actions: one `defineAction` export per action, with its parameters.
+The same for `src/metabase.actions.ts`, from the files of the app's implicit actions: one `defineAction` export per action, with its parameters. Against Metabase 65 or 66, it builds the app's action files from the `defineAction` exports of `src/metabase.actions.ts`.
 
 ```sh
 mb data-app generate-actions sales-overview

@@ -3,8 +3,19 @@ import { z } from "zod";
 import { ImplicitActionKind } from "@metabase/client/domain/data-action";
 import { type DatasetQuery, ExternalQuery } from "@metabase/client/domain/query";
 import { ConfigError } from "@metabase/client/errors";
+import { featureGap, type ServerProfile } from "@metabase/client/version/profile";
 
 const ENTITY_ID = z.string().regex(/^[A-Za-z0-9_-]{21}$/, "must be a 21-character entity ID");
+
+/**
+ * Whether `server` generates the files of an app's questions and actions from its TypeScript
+ * exports, rather than its TypeScript from those files. A server of those majors without the
+ * data-apps token is one, so its refusal names the token rather than a version.
+ */
+export function generatesFromExports(server: ServerProfile): boolean {
+  const gap = featureGap(server, "dataAppSchemaGeneration");
+  return gap === null || gap.kind === "token";
+}
 
 /** What a data app reads of a question's serialized file. */
 export const SerializedQuestion = z

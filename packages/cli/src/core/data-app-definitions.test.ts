@@ -1,8 +1,41 @@
 import { assert, describe, expect, it } from "vitest";
 
+import type { TokenFeatures } from "@metabase/client/domain/session-properties";
 import { ConfigError } from "@metabase/client/errors";
+import { createServerProfile } from "@metabase/client/version/profile";
 
-import { entityExports, tableQuery, tableQueryTableId } from "./data-app-definitions";
+import {
+  entityExports,
+  generatesFromExports,
+  tableQuery,
+  tableQueryTableId,
+} from "./data-app-definitions";
+
+function eeServerAt(major: number, tokenFeatures: TokenFeatures) {
+  return createServerProfile({
+    edition: "ee",
+    version: { kind: "release", tag: `v1.${major}.0`, major, patch: 0 },
+    date: null,
+    hash: null,
+    tokenFeatures,
+  });
+}
+
+describe("the way a server generates an app's files", () => {
+  it.each([
+    [65, { "data-apps": true }, true],
+    [66, { "data-apps": true }, true],
+    [66, { "data-apps": false }, true],
+    [67, { "data-apps": true }, false],
+    [67, { "data-apps": false }, false],
+    [64, { "data-apps": true }, false],
+  ])(
+    "on v%i with %j, generates from the app's TypeScript exports: %s",
+    (major, tokenFeatures, expected) => {
+      expect(generatesFromExports(eeServerAt(major, tokenFeatures))).toBe(expected);
+    },
+  );
+});
 
 function sourceNamed(name: string) {
   return { file: `collections/data_actions/${name}.yaml`, entity: { name } };
