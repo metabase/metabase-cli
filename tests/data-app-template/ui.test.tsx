@@ -119,7 +119,7 @@ describe("ChartFrame", () => {
 });
 
 describe("AppError", () => {
-  it("offers Try again inside a Retryable, remounting what it wraps", async () => {
+  it("says the chart couldn't load, never the server's message, and offers Try again inside a Retryable", async () => {
     let mounts = 0;
     function Counted() {
       mounts += 1;
@@ -130,9 +130,7 @@ describe("AppError", () => {
         <Counted />
       </Retryable>,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "This chart couldn't loadQuestion not found",
-    );
+    expect(screen.getByRole("alert").textContent).toBe("This chart couldn't loadTry again");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(mounts).toBe(2);
   });

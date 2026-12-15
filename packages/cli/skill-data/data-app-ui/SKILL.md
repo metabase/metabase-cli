@@ -118,7 +118,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 | `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                 |
 | `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus. |
 
-**Error state.** A question that can't load shows `AppError` from `src/kit/ui.tsx`, which the template's `src/index.tsx` passes as `providerProps.errorComponent`: it replaces every SDK error, "Question not found" included: keep it generic, render its `message` as it is, and use no data hooks.
+**Error state.** A question that can't load shows `AppError` from `src/kit/ui.tsx`, which the template's `src/index.tsx` passes as `providerProps.errorComponent`: it replaces every SDK error, "Question not found" included: keep it generic, "This chart couldn't load" and, inside a `Retryable`, "Try again", never the server's `message`, which the diagnostics feed keeps (`data-app`, _The diagnostics feed_); use no data hooks.
 
 ## SDK components
 

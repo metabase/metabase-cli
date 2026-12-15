@@ -82,14 +82,14 @@ export function Skeleton({ height, width = "100%" }: SkeletonProps) {
 
 // What a Metabase question shows in place of Metabase's own error, "Question not found" among
 // them, in the app's type and colors: `providerProps.errorComponent` in src/index.tsx. It stands
-// in for every question, so it keeps to the message it is given, and offers "Try again" inside a
-// `Retryable`.
-export function AppError({ message }: SdkErrorComponentProps) {
+// in for every question, so it says what failed in the reader's words and offers "Try again"
+// inside a `Retryable`, as `QueryPanel` and `LoadError` do. The server's message is for whoever
+// builds the app: the diagnostics feed keeps it, as the failed request's `sdk-call` entry.
+export function AppError(_props: SdkErrorComponentProps) {
   const retry = useRetry();
   return (
     <div className={styles.questionError} role="alert">
       <p className={styles.stateTitle}>This chart couldn't load</p>
-      <p className={styles.stateNote}>{message}</p>
       {retry && <Retry onRetry={retry} />}
     </div>
   );
