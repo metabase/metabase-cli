@@ -1,6 +1,6 @@
 import { Glossary, GlossaryUpdateInput } from "@metabase/client/domain/glossary";
 import { glossaryView } from "../../output/views/glossary";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -31,7 +31,7 @@ export default defineMetabaseCommand({
     const body = await readEntryInput(args, readBody);
     const client = await getClient();
     const updated = await client.glossary.update(id, body);
-    renderSummary(
+    renderSaved(
       updated,
       glossaryView,
       `Updated glossary entry ${updated.id} "${updated.term}".`,

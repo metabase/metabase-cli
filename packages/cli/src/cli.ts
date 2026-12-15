@@ -47,6 +47,17 @@ async function run(): Promise<void> {
     reportError(route.error, wantsJson ? "json" : undefined);
     return;
   }
+  if (route.kind === "group") {
+    // Help on stdout would read as a success to a caller that asked for JSON and named no command.
+    if (wantsJson) {
+      reportError(route.error, "json");
+      return;
+    }
+    // citty would read the value of a flag after the group, such as `--api-key <key>`, as one of
+    // its commands and echo it, so it is handed the group alone.
+    await runMain(main, { showUsage: showUsageWithBreadcrumb, rawArgs: route.commandPath });
+    return;
+  }
   if (route.kind === "help") {
     await showHelp(route.command, route.parent, route.breadcrumb);
     return;

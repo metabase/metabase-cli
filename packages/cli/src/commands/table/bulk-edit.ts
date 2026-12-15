@@ -5,7 +5,7 @@ import {
   TableSelectors,
 } from "@metabase/client/domain/table";
 import { ConfigError } from "@metabase/client/errors";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { tableBulkEditResultView } from "../../output/views/table";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -72,7 +72,7 @@ export default defineMetabaseCommand({
     const plan = planBulkEdit(body);
     const client = await getClient();
     const result = await client.table.bulkEdit(body);
-    renderSummary(
+    renderSaved(
       result,
       tableBulkEditResultView,
       `Accepted ${plan.edits.join(", ")} for the tables selected by ${plan.selectors.join(", ")}; the server does not report which tables matched.`,

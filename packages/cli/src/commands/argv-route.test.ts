@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { ConfigError } from "@metabase/client/errors";
-
 import main from "../main";
 import { resolveCommandPath } from "../runtime/command-help";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { asksForJson, routeArgv } from "./argv-route";
 
 async function helpRoute(segments: string[]): Promise<Awaited<ReturnType<typeof routeArgv>>> {
@@ -70,7 +69,7 @@ describe("routeArgv under help", () => {
   it("refuses an unknown command asked for help", async () => {
     expect(await routeArgv(main, ["transforms", "--help"])).toStrictEqual({
       kind: "unknown-command",
-      error: new ConfigError("unknown command: transforms"),
+      error: new CodedConfigError("usage.unknown-command", "unknown command: transforms"),
     });
   });
 
@@ -84,14 +83,15 @@ describe("routeArgv under help", () => {
   ])("refuses an unknown command after %s", async (_flag, argv, unknown) => {
     expect(await routeArgv(main, argv)).toStrictEqual({
       kind: "unknown-command",
-      error: new ConfigError(`unknown command: ${unknown}`),
+      error: new CodedConfigError("usage.unknown-command", `unknown command: ${unknown}`),
     });
   });
 
   it("names mb test for transform-test after a global flag that takes no value", async () => {
     expect(await routeArgv(main, ["--json", "transform-test", "--help"])).toStrictEqual({
       kind: "unknown-command",
-      error: new ConfigError(
+      error: new CodedConfigError(
+        "usage.unknown-command",
         "unknown command: transform-test (use mb test, such as mb test list --type transform)",
       ),
     });
@@ -100,7 +100,8 @@ describe("routeArgv under help", () => {
   it("names mb test for transform-test when --help precedes it", async () => {
     expect(await routeArgv(main, ["--help", "transform-test"])).toStrictEqual({
       kind: "unknown-command",
-      error: new ConfigError(
+      error: new CodedConfigError(
+        "usage.unknown-command",
         "unknown command: transform-test (use mb test, such as mb test list --type transform)",
       ),
     });
@@ -119,7 +120,7 @@ describe("routeArgv off help", () => {
   it("names no successor for a removed command name below the first command", async () => {
     expect(await routeArgv(main, ["card", "transform-test"])).toStrictEqual({
       kind: "unknown-command",
-      error: new ConfigError("unknown command: transform-test"),
+      error: new CodedConfigError("usage.unknown-command", "unknown command: transform-test"),
     });
   });
 });

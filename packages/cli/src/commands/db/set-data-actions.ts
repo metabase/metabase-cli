@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { DatabaseWithSettings } from "@metabase/client/domain/database";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { databaseDataActionsView } from "../../output/views/database";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
@@ -40,7 +40,7 @@ export default defineMetabaseCommand({
     const database = await client.database.update(id, {
       settings: { "database-enable-actions": enabled },
     });
-    renderSummary(
+    renderSaved(
       database,
       databaseDataActionsView,
       `${enabled ? "Enabled" : "Disabled"} data actions for database ${database.id} "${database.name}".`,

@@ -1,6 +1,6 @@
 import { UploadResult } from "@metabase/client/domain/upload";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { uploadResultView } from "../../output/views/upload";
 import { readCsvFile, requireUploadFilePath } from "../../runtime/upload";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -33,7 +33,7 @@ export default defineMetabaseCommand({
     const file = await readCsvFile(requireUploadFilePath(args.file));
     const client = await getClient();
     const result = await client.upload.createFromCsv(file, { collection_id: collectionId });
-    renderSummary(
+    renderSaved(
       result,
       uploadResultView,
       `Uploaded "${file.filename}" — created model ${result.model_id} (table ${result.table_id}).`,

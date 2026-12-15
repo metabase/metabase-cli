@@ -63,6 +63,7 @@ function probingTransport(): { transport: Transport; reads: () => number } {
     requestParsed: notOnThisPath,
     requestJsonText: notOnThisPath,
     requestRaw: notOnThisPath,
+    requestText: notOnThisPath,
     requestStream: notOnThisPath,
     server: notOnThisPath,
     async verifiedServer() {

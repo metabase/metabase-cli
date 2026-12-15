@@ -1,7 +1,7 @@
 import { SyncBranchCreated } from "@metabase/client/domain/git-sync";
 import { ConfigError } from "@metabase/client/errors";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { syncBranchCreatedView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -36,7 +36,7 @@ export default defineMetabaseCommand({
     }
     const mb = await getClient();
     const result = await mb.gitSync.createBranch({ name });
-    renderSummary(result, syncBranchCreatedView, createdSummary(result), ctx);
+    renderSaved(result, syncBranchCreatedView, createdSummary(result), ctx);
   },
 });
 

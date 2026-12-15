@@ -256,7 +256,7 @@ async function ensureAdminSessionId(): Promise<string> {
 async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
   return runWithRetries(async (attempt) => {
     try {
-      return { kind: "success", response: await seedFetch(url, init) };
+      return { kind: "success", value: await seedFetch(url, init) };
     } catch (error) {
       if (attempt >= DEFAULT_MAX_RETRIES) {
         const method = init.method ?? "GET";

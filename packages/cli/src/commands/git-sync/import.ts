@@ -1,9 +1,9 @@
 import { SyncImportResult } from "@metabase/client/domain/git-sync";
-import { ConfigError } from "@metabase/client/errors";
 import type { SyncImportParams } from "@metabase/client/resources/git-sync";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved, renderSavedVerdict } from "../../output/render";
 import { syncImportView } from "../../output/views/git-sync";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import { featureMention } from "../../runtime/command-help";
@@ -11,7 +11,7 @@ import { gitSyncWaitFlags, parseWaitFlags } from "../wait-flags";
 
 import { branchFlag } from "./branch-flag";
 import { mergeRefusal } from "./merge-refusal";
-import { formatSyncTask, taskPollOptions, throwIfFailedTask, WAITS_FOR_TASK } from "./sync-task";
+import { formatSyncTask, taskFailure, taskPollOptions, WAITS_FOR_TASK } from "./sync-task";
 
 export default defineMetabaseCommand({
   meta: {
@@ -60,7 +60,10 @@ export default defineMetabaseCommand({
   async run({ args, ctx, getClient }) {
     const wait = parseWaitFlags(args);
     if (args.merge && args.force) {
-      throw new ConfigError("--merge cannot be combined with --force");
+      throw new CodedConfigError(
+        "usage.conflicting-flags",
+        "--merge cannot be combined with --force",
+      );
     }
     const branch = branchFlag(args.branch);
     const params: SyncImportParams = {};
@@ -85,14 +88,21 @@ export default defineMetabaseCommand({
         result.task_id === null
           ? (result.message ?? "Already up to date; nothing to import.")
           : `Started import task #${result.task_id}.`;
-      renderSummary(result, syncImportView, text, ctx);
+      renderSaved(result, syncImportView, text, ctx);
       return;
     }
 
     const final = result.final ?? null;
     const text =
       final === null ? `Import task #${result.task_id} finished.` : formatSyncTask(final);
-    renderSummary(result, syncImportView, text, ctx);
-    throwIfFailedTask(final, "import");
+    renderSavedVerdict(
+      {
+        item: result,
+        view: syncImportView,
+        summaryText: text,
+        failure: taskFailure(final, "import"),
+      },
+      ctx,
+    );
   },
 });

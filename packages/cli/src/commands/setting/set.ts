@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { SettingValue } from "@metabase/client/domain/setting";
 import { settingValueView } from "../../output/views/setting";
-import { formatScalar, renderSummary } from "../../output/render";
+import { formatScalar, renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -46,6 +46,6 @@ export default defineMetabaseCommand({
     const item: SettingValue = { key, value };
     const message =
       value === null ? `Cleared "${key}".` : `Set "${key}" to ${formatScalar(value)}.`;
-    renderSummary(item, settingValueView, message, ctx);
+    renderSaved(item, settingValueView, message, ctx);
   },
 });

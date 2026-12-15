@@ -4,7 +4,7 @@ import {
   CollectionNamespace,
 } from "@metabase/client/domain/collection";
 import { collectionView } from "../../output/views/collection";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
@@ -41,7 +41,7 @@ export default defineMetabaseCommand({
     }
     const client = await getClient();
     const created = await client.collection.create(body);
-    renderSummary(
+    renderSaved(
       created,
       collectionView,
       `Created collection ${created.id} "${created.name}".`,

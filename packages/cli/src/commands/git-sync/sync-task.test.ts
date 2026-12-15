@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { SyncTask } from "@metabase/client/domain/git-sync";
 
-import { formatSyncTask, throwIfFailedTask } from "./sync-task";
+import { formatSyncTask, taskFailure } from "./sync-task";
 
 function task(overrides: Partial<SyncTask>): SyncTask {
   return SyncTask.parse({
@@ -48,39 +48,42 @@ describe("formatSyncTask", () => {
   });
 });
 
-describe("throwIfFailedTask", () => {
-  it("throws with the verb, the status and the server's message for a failed task", () => {
-    expect(() =>
-      throwIfFailedTask(task({ status: "errored", error_message: "remote rejected" }), "export"),
-    ).toThrow("git-sync export errored: remote rejected");
+describe("taskFailure", () => {
+  it("names the verb, the status and the server's message for a failed task", () => {
+    const failure = taskFailure(
+      task({ status: "errored", error_message: "remote rejected" }),
+      "export",
+    );
+    expect(failure?.(null)).toBe("git-sync export errored: remote rejected");
   });
 
-  it("throws without a detail suffix when the server reported no message", () => {
-    expect(() => throwIfFailedTask(task({ status: "conflict" }), "import")).toThrow(
+  it("leaves out a detail suffix when the server reported no message", () => {
+    expect(taskFailure(task({ status: "conflict" }), "import")?.(null)).toContain(
       "git-sync import conflict",
     );
   });
 
   it("names the divergence and points a conflict at the remedies rather than a retry", () => {
-    expect(() => throwIfFailedTask(task({ status: "conflict", conflicts: [] }), "export")).toThrow(
+    expect(taskFailure(task({ status: "conflict", conflicts: [] }), "export")?.(null)).toBe(
       "git-sync export conflict: the remote branch changed since the last sync. Never retry it: the server may count the remote's commit as synced, so a retry, --merge included, may not see its changes. Keep the remote's side with import --force, Metabase's with export --force, or both through a reviewed PR from a new branch: see `mb skills get git-sync`, \"After a conflict task\".",
     );
   });
 
   it("names the server's conflict labels ahead of the remedy", () => {
-    expect(() =>
-      throwIfFailedTask(
-        task({ status: "conflict", conflicts: ["Card A (collections/a.yaml)"] }),
-        "export",
-      ),
-    ).toThrow("git-sync export conflict: Card A (collections/a.yaml). Never retry it:");
+    const failure = taskFailure(
+      task({ status: "conflict", conflicts: ["Card A (collections/a.yaml)"] }),
+      "export",
+    );
+    expect(failure?.(null)).toContain(
+      "git-sync export conflict: Card A (collections/a.yaml). Never retry it:",
+    );
   });
 
-  it("does not throw for a cancelled task, which is not a failure", () => {
-    expect(() => throwIfFailedTask(task({ status: "cancelled" }), "task")).not.toThrow();
+  it("is null for a cancelled task, which is not a failure", () => {
+    expect(taskFailure(task({ status: "cancelled" }), "task")).toBeNull();
   });
 
-  it("does not throw when the server has no task at all", () => {
-    expect(() => throwIfFailedTask(null, "task")).not.toThrow();
+  it("is null when the server has no task at all", () => {
+    expect(taskFailure(null, "task")).toBeNull();
   });
 });

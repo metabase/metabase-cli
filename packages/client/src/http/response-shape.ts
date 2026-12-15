@@ -1,6 +1,6 @@
 import type { ZodType } from "zod";
 
-import { ConfigError, ResponseShapeError, ValidationError } from "../errors";
+import { ResponseShapeError, ValidationError } from "../errors";
 import { parseJsonResult } from "../json";
 import type { Skew } from "../version/profile";
 
@@ -39,5 +39,14 @@ export async function parseJsonResponse<T>(
       serverSkew: context.serverSkew,
     });
   }
-  throw new ConfigError(`${context.url}: invalid JSON in a response of ${text.length} characters`);
+  throw new ResponseShapeError(
+    `${context.url}: invalid JSON in a response of ${text.length} characters`,
+    {
+      kind: "unparseable",
+      method: context.method,
+      url: context.url,
+      status: context.status,
+      length: text.length,
+    },
+  );
 }

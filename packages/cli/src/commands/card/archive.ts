@@ -1,6 +1,6 @@
 import { CardDetail } from "@metabase/client/domain/card";
 import { cardView } from "../../output/views/card";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -21,6 +21,6 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     const updated = await client.card.archive(id);
-    renderSummary(updated, cardView, `Archived card ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, cardView, `Archived card ${updated.id} "${updated.name}".`, ctx);
   },
 });

@@ -1,6 +1,6 @@
 import { Document } from "@metabase/client/domain/document";
 import { documentView } from "../../output/views/document";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { copyFlags, parseCopyFlags } from "../copy-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -31,7 +31,7 @@ export default defineMetabaseCommand({
     const target = parseCopyFlags(args);
     const client = await getClient();
     const copied = await client.document.copy(id, target);
-    renderSummary(
+    renderSaved(
       copied,
       documentView,
       `Copied document ${id} to ${copied.id} "${copied.name}".`,

@@ -1,8 +1,8 @@
 import type { ZodType } from "zod";
 
-import { ConfigError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
+import { CodedConfigError } from "./coded-config-error";
 import { DEFAULT_FLAG_NAME, givenValue, readInput, type InputSources } from "./input";
 
 export interface BodySources extends InputSources {
@@ -27,6 +27,9 @@ function assertSingleSource(sources: BodySources): void {
     provided.push("positional");
   }
   if (provided.length > 1) {
-    throw new ConfigError(`multiple body sources given (${provided.join(", ")}); pass exactly one`);
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      `multiple body sources given (${provided.join(", ")}); pass exactly one`,
+    );
   }
 }

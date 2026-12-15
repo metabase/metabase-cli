@@ -1,6 +1,6 @@
 import { DataAction, DataActionCreateInput } from "@metabase/client/domain/data-action";
 import { dataActionView } from "../../output/views/data-action";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -35,7 +35,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.dataAction.create(body);
-    renderSummary(
+    renderSaved(
       created,
       dataActionView,
       `Created data action ${created.id} "${created.name}".`,

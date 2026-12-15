@@ -1,6 +1,6 @@
 import { Measure } from "@metabase/client/domain/measure";
 import { measureView } from "../../output/views/measure";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { revisionMessageFlag } from "../revision-message-flag";
@@ -22,6 +22,6 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     const updated = await client.measure.archive(id, { revision_message: args.revisionMessage });
-    renderSummary(updated, measureView, `Archived measure ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, measureView, `Archived measure ${updated.id} "${updated.name}".`, ctx);
   },
 });

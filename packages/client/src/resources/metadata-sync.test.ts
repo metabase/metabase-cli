@@ -195,7 +195,7 @@ describe("metadata-sync resource wire requests", () => {
 
     const error = await thrownBy(() => mb.metadataSync.changes(REQUEST));
 
-    assert(error instanceof ConfigError, "expected ConfigError");
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
     expect(error.message).toBe(
       `https://mb.example.com/metabase/api/warehouse/metadata/changes: invalid JSON in a response of ${text.length} characters`,
     );

@@ -16,7 +16,7 @@ export async function fetchOptionalParsed<T>(
   schema: ZodType<T>,
   options: OptionalParsedOptions = {},
 ): Promise<T | null> {
-  const response = await client.requestRaw(path, {
+  const response = await client.requestText(path, {
     ...options,
     method: "GET",
     expectContentType: "binary",
@@ -24,8 +24,7 @@ export async function fetchOptionalParsed<T>(
   if (response.status === NO_CONTENT_STATUS) {
     return null;
   }
-  const text = await response.text();
-  return parseJsonOrPlain(text, response.headers.get("content-type"), schema, {
+  return parseJsonOrPlain(response.text, response.headers.get("content-type"), schema, {
     source: response.url,
   });
 }

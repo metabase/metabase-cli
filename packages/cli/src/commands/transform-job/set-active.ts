@@ -3,7 +3,7 @@ import { z } from "zod";
 import { TransformJobActiveResult } from "@metabase/client/domain/transform-job";
 
 import type { ResourceView } from "../../output/view";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
 import { defineMetabaseCommand } from "../runtime";
@@ -43,7 +43,7 @@ export default defineMetabaseCommand({
     const client = await getClient();
     const result = await client.transformJob.setActive(active);
     const label = active ? "Activated" : "Deactivated";
-    renderSummary(
+    renderSaved(
       result,
       transformJobActiveView,
       `${label} all transform jobs (${result.updated} updated, ${result.failed} failed).`,

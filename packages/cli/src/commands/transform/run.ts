@@ -1,7 +1,6 @@
 import { isTransformRunFailed, TransformRunResult } from "@metabase/client/domain/transform";
-import { FailedResultError } from "@metabase/client/errors";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved, renderSavedVerdict, verdictFailure } from "../../output/render";
 import type { ResourceView } from "../../output/view";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -58,27 +57,36 @@ export default defineMetabaseCommand({
         result.run_id === null
           ? result.message
           : `Started run ${result.run_id} for transform ${id}.`;
-      renderSummary(result, transformRunResultView, started, ctx);
+      renderSaved(result, transformRunResultView, started, ctx);
       return;
     }
 
     // Waiting was asked for, so the absence of a run to report on means none was started.
     if (result.run_id === null || result.final === null) {
-      renderSummary(result, transformRunResultView, result.message, ctx);
-      throw new FailedResultError(`transform run did not start: ${result.message}`);
+      renderSavedVerdict(
+        {
+          item: result,
+          view: transformRunResultView,
+          summaryText: result.message,
+          failure: verdictFailure(`transform run did not start: ${result.message}`),
+        },
+        ctx,
+      );
+      return;
     }
 
     const status = result.final.status;
-    renderSummary(
-      result,
-      transformRunResultView,
-      summaryLine(id, result.run_id, status, syncTarget, result.target_table_id),
+    renderSavedVerdict(
+      {
+        item: result,
+        view: transformRunResultView,
+        summaryText: summaryLine(id, result.run_id, status, syncTarget, result.target_table_id),
+        failure: isTransformRunFailed(status)
+          ? verdictFailure(`transform run ${result.run_id} ${status}`)
+          : null,
+      },
       ctx,
     );
-
-    if (isTransformRunFailed(status)) {
-      throw new FailedResultError(`transform run ${result.run_id} ${status}`);
-    }
   },
 });
 

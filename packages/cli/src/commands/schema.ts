@@ -31,6 +31,7 @@ import {
 } from "../runtime/command-augment";
 import { CLI_NAME, resolveCommandPath } from "../runtime/command-help";
 import { NOTE_SEPARATOR, notePaths, type PathNote, toJsonSchema } from "../runtime/json-schema";
+import { commandGroupError } from "./argv-route";
 import { formatFlags, profileFlag, urlFlag } from "./flags";
 import { defineMetabaseCommand } from "./runtime";
 
@@ -216,9 +217,7 @@ async function resolveLeaf(path: readonly string[]): Promise<CommandDef> {
   if (subCommands === undefined) {
     return command;
   }
-  const named = path.join(" ");
-  const names = Object.keys(subCommands).join(", ");
-  throw new ConfigError(`${named} is a command group; name one of its commands: ${names}`);
+  throw commandGroupError(path.join(" "), Object.keys(subCommands));
 }
 
 function readContract(augment: MetabaseAugment | null, side: Side): SchemaContract | null {

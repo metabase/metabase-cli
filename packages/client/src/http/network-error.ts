@@ -1,4 +1,4 @@
-import { errorMessage, NetworkError } from "../errors";
+import { errorMessage, NetworkError, type NetworkErrorKind } from "../errors";
 
 interface NetworkTarget {
   host: string;
@@ -27,14 +27,29 @@ const CONNECTION_CLOSED_CODES: ReadonlySet<string> = new Set([
   "EPIPE",
 ]);
 
+// Node names a failed certificate check from a closed list and reports any other verify failure as
+// `UNSPECIFIED`. The `CERT` marker catches most of that list; this set holds the rest of it, and
+// `EPROTO` for a handshake that never got as far as a certificate.
 const TLS_ERROR_CODES: ReadonlySet<string> = new Set([
   "EPROTO",
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "SELF_SIGNED_CERT_IN_CHAIN",
   "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "CERT_HAS_EXPIRED",
-  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY",
+  "UNABLE_TO_GET_CRL",
+  "UNABLE_TO_DECRYPT_CRL_SIGNATURE",
+  "CRL_SIGNATURE_FAILURE",
+  "CRL_NOT_YET_VALID",
+  "CRL_HAS_EXPIRED",
+  "ERROR_IN_CRL_LAST_UPDATE_FIELD",
+  "ERROR_IN_CRL_NEXT_UPDATE_FIELD",
+  "OUT_OF_MEM",
+  "INVALID_CA",
+  "PATH_LENGTH_EXCEEDED",
+  "INVALID_PURPOSE",
+  "HOSTNAME_MISMATCH",
+  "UNSPECIFIED",
 ]);
+const TLS_CODE_MARKER = "CERT";
+const TLS_CODE_PREFIXES: readonly string[] = ["ERR_TLS_", "ERR_SSL_"];
 
 // Map a fetch transport failure (DNS, refused, reset, TLS) to a NetworkError with a host-aware
 // hint. Shared by the typed client and the OAuth protocol boundary so both surface the same
@@ -43,11 +58,33 @@ export function buildNetworkError(error: unknown, method: string, url: string): 
   const fallback = errorMessage(error);
   const code = failureCode(error);
   const target = networkTarget(url);
-  return new NetworkError(networkMessage(code, target, fallback), {
+  const kind = networkErrorKind(error);
+  return new NetworkError(networkMessage(code, kind, target, fallback), kind, {
     method,
     url,
     cause: code ?? fallback,
   });
+}
+
+// Tells a TLS failure from an unreachable host for any fetch, so a caller that phrases its own
+// message for a host other than Metabase still reports the same kind.
+export function networkErrorKind(error: unknown): NetworkErrorKind {
+  const code = failureCode(error);
+  return code !== null && isTlsCode(code) ? "tls" : "unreachable";
+}
+
+function isTlsCode(code: string): boolean {
+  return (
+    TLS_ERROR_CODES.has(code) ||
+    code.includes(TLS_CODE_MARKER) ||
+    TLS_CODE_PREFIXES.some((prefix) => code.startsWith(prefix))
+  );
+}
+
+// A read cut off by the request's own `AbortSignal.timeout` rejects with the DOMException that
+// signal aborts with.
+export function isTimeoutAbort(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "TimeoutError";
 }
 
 export function isConnectionClosed(error: unknown): boolean {
@@ -55,11 +92,16 @@ export function isConnectionClosed(error: unknown): boolean {
   return code !== null && CONNECTION_CLOSED_CODES.has(code);
 }
 
-function networkMessage(code: string | null, target: NetworkTarget, fallback: string): string {
+function networkMessage(
+  code: string | null,
+  kind: NetworkErrorKind,
+  target: NetworkTarget,
+  fallback: string,
+): string {
   if (code === null) {
     return `Could not reach Metabase: ${fallback}`;
   }
-  if (TLS_ERROR_CODES.has(code)) {
+  if (kind === "tls") {
     return (
       `Could not reach Metabase: TLS error contacting ${target.host} (${code}) — ` +
       `the certificate could not be verified, or https:// was used against a plain-HTTP server. ` +

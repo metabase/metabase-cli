@@ -104,6 +104,7 @@ export function cardResource(transport: Transport) {
     return transport.requestParsed(CardQueryResult, `/api/card/${id}/query`, {
       ...options,
       method: "POST",
+      readOnly: true,
       body: { parameters: params.parameters, ignore_cache: params.ignore_cache },
     });
   }
@@ -138,6 +139,7 @@ export function cardResource(transport: Transport) {
     return transport.requestStream(`/api/card/${id}/query/${format}`, {
       ...options,
       method: "POST",
+      readOnly: true,
       body,
     });
   }

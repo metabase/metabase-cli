@@ -6,14 +6,17 @@ import {
   ExportFormat,
   PivotExportFormat,
 } from "@metabase/client/domain/query";
-import { ConfigError } from "@metabase/client/errors";
+import { DEFAULT_TIMEOUT_MS } from "@metabase/client/http/transport";
 import type { CardExportParams } from "@metabase/client/resources/card";
 import { featureMention } from "../runtime/command-help";
 
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { parseEnumFlag } from "./parse-enum";
 
 const PIVOT_FORMATS = PivotExportFormat.options.join(" or ");
 const PIVOT_FORMAT_VALUES = PivotExportFormat.options.map((format) => `\`${format}\``).join(" or ");
+
+export const STREAM_DETAILS = `A stream runs for as long as the server keeps sending. One that sends nothing for ${DEFAULT_TIMEOUT_MS} ms, or breaks off, exits 1 and leaves what arrived on stdout, so check the exit code before you use the output.`;
 
 const exportOnlyFlags = {
   "format-rows": {
@@ -64,16 +67,22 @@ export function readExportRequest(args: FlagValues<typeof exportFlags>): ExportR
   if (raw === undefined || raw === "") {
     const stray = EXPORT_ONLY_FLAGS.find((flag) => args[flag]);
     if (stray !== undefined) {
-      throw new ConfigError(`--${stray} requires --export-format`);
+      throw new CodedConfigError("usage.missing-argument", `--${stray} requires --export-format`);
     }
     return null;
   }
   const format = parseEnumFlag(raw, ExportFormat, "--export-format");
   if (args["csv-include-bom"] && format !== "csv") {
-    throw new ConfigError("--csv-include-bom requires --export-format csv");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--csv-include-bom requires --export-format csv",
+    );
   }
   if (args["pivot-results"] && !PivotExportFormat.safeParse(format).success) {
-    throw new ConfigError(`--pivot-results requires --export-format ${PIVOT_FORMATS}`);
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      `--pivot-results requires --export-format ${PIVOT_FORMATS}`,
+    );
   }
   return {
     format,
@@ -91,15 +100,27 @@ export function readExportRequest(args: FlagValues<typeof exportFlags>): ExportR
  */
 export function assertStreamedOutput(ctx: CommonContext): void {
   if (ctx.full) {
-    throw new ConfigError("--full cannot be combined with --export-format");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--full cannot be combined with --export-format",
+    );
   }
   if (ctx.fields !== undefined) {
-    throw new ConfigError("--fields cannot be combined with --export-format");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--fields cannot be combined with --export-format",
+    );
   }
   if (ctx.maxBytesGiven) {
-    throw new ConfigError("--max-bytes cannot be combined with --export-format");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--max-bytes cannot be combined with --export-format",
+    );
   }
   if (ctx.range.limit !== undefined) {
-    throw new ConfigError("--limit cannot be combined with --export-format");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--limit cannot be combined with --export-format",
+    );
   }
 }

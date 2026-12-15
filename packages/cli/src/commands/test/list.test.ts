@@ -53,7 +53,9 @@ function refusalOf(feature: string, since: number): unknown {
     ok: false,
     error: {
       category: "capability",
+      code: "server.feature-missing",
       message: NO_TRANSFORMS_TESTING,
+      remedies: [],
       exitCode: 2,
       detail: {
         reason: "missing-token-feature",
