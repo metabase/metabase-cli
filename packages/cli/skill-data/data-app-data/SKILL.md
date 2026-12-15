@@ -170,7 +170,7 @@ mb data-app generate-queries <slug> --profile <name>
 This reads every question file of the app's folder, has the instance resolve each query and name its columns, and writes `data_apps/<slug>/src/metabase.queries.ts`, whole. A question whose database, table or field the instance lacks is refused, with its file. The file:
 
 ```text
-// Generated from the app's YAML files. Do not edit: change those and generate this file again.
+// Generated from the app's question files by `mb data-app generate-queries <slug>`. Do not edit: change those files and run the command again.
 import { defineQuery } from "@metabase/embedding-sdk-react/data-app";
 
 export const bigOrders = defineQuery({

@@ -68,7 +68,7 @@ Each action is one file in `collections/data_apps/data_app__<slug>/`, the folder
    ```
 
    ```text
-   // Generated from the app's YAML files. Do not edit: change those and generate this file again.
+   // Generated from the app's action files by `mb data-app generate-actions <slug>`. Do not edit: change those files and run the command again.
    import { defineAction } from "@metabase/embedding-sdk-react/data-app";
 
    export const updateOrder = defineAction({
