@@ -1,6 +1,6 @@
 // Plumbing, not parts: the root that sets the look's tokens, a data region's four states, the
 // SDK's error, and the frame that hands a Metabase chart its width. The parts a page is composed of
-// are in src/components/app, built on the shadcn/ui primitives in src/components/ui.
+// are in src/components/app, built on the primitives in src/components/ui.
 import {
   createContext,
   Fragment,
@@ -25,26 +25,14 @@ interface AppRootProps {
   children: ReactNode;
 }
 
-function cssProperty(name: string): string {
-  return name.startsWith("--")
-    ? name
-    : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-}
-
-// Base UI draws a shadcn/ui popup (a Select's list, a menu, a dialog) in a node it adds to <body>,
-// outside the root, so that node takes the root's tokens as well.
-const portalTokens = `[data-base-ui-portal] { ${Object.entries(rootTokenStyle)
-  .map(([name, value]) => `${cssProperty(name)}: ${value};`)
-  .join(" ")} }`;
-
 // The app's root element: the look's tokens as `var(--app-*)` and `var(--font-*)`, which
-// src/index.css hands to shadcn's variables under `[data-app-root]`, the page ground, and a reset
+// src/index.css hands to the primitives' variables under `[data-app-root]`, the page ground, and a reset
 // scoped to the app, since the SDK's components share the page. It declares Lato and the
 // instance's own font files for the whole page, the SDK's components included.
 export function AppRoot({ children }: AppRootProps) {
   return (
     <div className={styles.root} style={rootTokenStyle} data-app-root="">
-      <style>{`${fontFaces}\n${portalTokens}`}</style>
+      <style>{fontFaces}</style>
       {children}
     </div>
   );

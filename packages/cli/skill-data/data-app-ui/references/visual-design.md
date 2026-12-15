@@ -85,7 +85,7 @@ Lato and the instance's own font files load from the instance, and the app's roo
 
 ### The System
 
-The template ships a vocabulary: the shadcn/ui primitives in `src/components/ui`, and the data-app parts built from them in `src/components/app` (`references/components.md`), all in the instance's look. The System says what this app draws, its parts the template's or its own, one screenful at most:
+The template ships a vocabulary: the primitives in `src/components/ui`, and the data-app parts built from them in `src/components/app` (`references/components.md`), all in the instance's look. The System says what this app draws, its parts the template's or its own, one screenful at most:
 
 - `Intent:` one line: what the interface should feel like to the person using it, and why. "A buyer clears the day's requests in one sitting and trusts each decision."
 - `Tree:` the page as a tree of the parts it draws, with the variants that matter, for example: `AppShell › PageHeader › KpiRow(4 KpiTile) › Lead(PageHeader, KpiRow(4 KpiTile), ChartCard › Chart(trend)) › Section(pair: ChartCard, ChartCard) › Section(stack: DataTable)`.

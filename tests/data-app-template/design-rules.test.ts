@@ -155,11 +155,11 @@ describe("arbitrary-value", () => {
 });
 
 describe("checkMergerImport", () => {
-  it("flags a component importing cn from its package, as shadcn's CLI writes it", () => {
-    const text = 'import { cva } from "class-variance-authority";\nimport { cn } from "cn";\n';
-    expect(checkMergerImport("src/components/ui/input.tsx", text)).toEqual([
+  it("flags a component importing cn from its package", () => {
+    const text = 'import { useState } from "react";\nimport { cn } from "cn";\n';
+    expect(checkMergerImport("src/components/Lane.tsx", text)).toEqual([
       {
-        file: "src/components/ui/input.tsx",
+        file: "src/components/Lane.tsx",
         line: 2,
         rule: "direct-cn",
         message: '`cn` imported from its package: import { cn } from "cn";',
@@ -176,7 +176,7 @@ describe("checkMergerImport", () => {
 });
 
 describe("isTemplatePart", () => {
-  it("names shadcn/ui's primitives, the data-app components and the theme bridge, not the app's own files", () => {
+  it("names the primitives, the data-app components and the theme bridge, not the app's own files", () => {
     expect(
       [
         "src/components/ui/button.tsx",

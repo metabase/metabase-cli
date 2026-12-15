@@ -48,8 +48,7 @@ function byYear(periods: readonly string[]): YearGroup[] {
 
 // Step through whole periods one at a time, back and next, each step naming where it goes; the
 // period itself opens a panel of every period by year. The panel is the app's own, its keys
-// handled on the picker: the data-app sandbox unmounts an app that listens on the document, as
-// shadcn's Popover does.
+// handled on the picker: the data-app sandbox unmounts an app that listens on the document.
 export function PeriodPicker({
   unit,
   periods,

@@ -11,8 +11,7 @@ export const FIX = {
     "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
   "color-literal":
     "use a var(--app-*) token in CSS or `tokens` in code; the look's colors are the instance's, in src/look.ts",
-  "direct-cn":
-    'import `cn` from "@/lib/utils", which knows the theme\'s type sizes and shadows; `npx shadcn add` writes `from "cn"` into every file it adds',
+  "direct-cn": 'import `cn` from "@/lib/utils", which knows the theme\'s type sizes and shadows',
   "arbitrary-value":
     "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
   "raw-id": "join the entity's name in the query and show it through displayName",
@@ -203,7 +202,7 @@ const IMPORTANT_MARK = /^!|!$/g;
 
 const COMPONENTS_DIR = "src/components/";
 
-// The template's own parts: shadcn/ui's primitives, the data-app components a page is composed of,
+// The template's own parts: the primitives, the data-app components a page is composed of,
 // and the theme bridge. The floor holds the app composed from them, not them.
 const TEMPLATE_PART = /^src\/(?:components\/(?:ui|app)\/|index\.css$)/;
 

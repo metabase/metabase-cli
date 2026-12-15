@@ -38,7 +38,7 @@ AppShell
 └─ DeskPanes
    ├─ QueueList › QueueItem
    ├─ RecordPane (record) › StatusChip, Chart
-   └─ form › DecisionPane
+   └─ form › Label, Input, NativeSelect, DateInput, Textarea › DecisionPane
 ```
 
 ## Signature

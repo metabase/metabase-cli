@@ -251,7 +251,7 @@ interface PanelProps {
 
 const InPanel = createContext(false);
 
-// The one card: the app's elevation on the page (shadcn's `Card`, themed). Inside another panel,
+// The one card: the app's elevation on the page (the `Card` primitive). Inside another panel,
 // such as a chart in a record, it draws flat as a part of that card: never a card in a card.
 export function Panel({
   title,

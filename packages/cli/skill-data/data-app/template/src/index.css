@@ -1,17 +1,16 @@
-/* Tailwind and shadcn/ui, themed by the look once, here and in src/components/ui: a page uses
+/* Tailwind and the primitives in src/components/ui, themed by the look once, here: a page uses
    the names and never restyles a primitive. Tailwind's own reset (preflight) is left out: the
    SDK's components share the page, so the reset below is scoped to the app's root, stops at a
    Metabase chart and weighs nothing, and every color is the look's, through the variables the root
-   sets (src/kit/tokens.ts). A popup shadcn/ui builds on Base UI (a Select's list, a menu, a dialog)
-   is drawn in a node Base UI adds to <body>, outside the root, so `[data-base-ui-portal]` takes
-   the same variables and reset. */
+   sets (src/kit/tokens.ts). */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 /* source("./"): classes come from src alone, never from a build, notes or a folder around the
    app, which would add utilities no file uses. */
 @import "tailwindcss/utilities.css" layer(utilities) source("./");
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+/* A separator or a toggle group says its direction in `data-orientation`. */
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
 /* The merge tables `npm run cn:tables` writes are data, not markup: their strings read as classes. */
 @source not "./lib/cn-tables.ts";
 
@@ -35,7 +34,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* The look's own colors, beyond shadcn's names. */
+  /* The look's own colors, beyond the primitives' names. */
   --color-page: var(--app-bg);
   --color-surface: var(--app-surface);
   --color-surface-subtle: var(--app-surface-subtle);
@@ -131,8 +130,7 @@
 }
 
 @layer base {
-  [data-app-root],
-  [data-base-ui-portal] {
+  [data-app-root] {
     --background: var(--app-bg);
     --foreground: var(--app-text);
     --card: var(--app-surface);
@@ -156,14 +154,13 @@
 
   /* The reset stops at a chart's frame: Metabase draws the chart with its own styles, from the
      instance at runtime. */
-  :where([data-app-root], [data-base-ui-portal]) :where(*):not(:where([data-metabase] *)),
-  :where([data-app-root], [data-base-ui-portal]) :where(*):not(:where([data-metabase] *))::before,
-  :where([data-app-root], [data-base-ui-portal]) :where(*):not(:where([data-metabase] *))::after {
+  :where([data-app-root]) :where(*):not(:where([data-metabase] *)),
+  :where([data-app-root]) :where(*):not(:where([data-metabase] *))::before,
+  :where([data-app-root]) :where(*):not(:where([data-metabase] *))::after {
     border: 0 solid var(--border);
   }
 
-  :where([data-app-root], [data-base-ui-portal])
-    :where(button, input, select, textarea):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(button, input, select, textarea):not(:where([data-metabase] *)) {
     margin: 0;
     padding: 0;
     background: transparent;
@@ -171,29 +168,27 @@
     color: inherit;
   }
 
-  :where([data-app-root], [data-base-ui-portal])
-    :where(button, [role="button"]):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(button, [role="button"]):not(:where([data-metabase] *)) {
     cursor: pointer;
   }
 
-  :where([data-app-root], [data-base-ui-portal]) :where(table):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(table):not(:where([data-metabase] *)) {
     border-collapse: collapse;
     text-indent: 0;
   }
 
-  :where([data-app-root], [data-base-ui-portal]) :where(th):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(th):not(:where([data-metabase] *)) {
     font-weight: inherit;
     text-align: inherit;
   }
 
-  :where([data-app-root], [data-base-ui-portal])
-    :where(ol, ul, menu):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(ol, ul, menu):not(:where([data-metabase] *)) {
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  :where([data-app-root], [data-base-ui-portal]) :where(a):not(:where([data-metabase] *)) {
+  :where([data-app-root]) :where(a):not(:where([data-metabase] *)) {
     color: inherit;
     text-decoration: inherit;
   }

@@ -85,6 +85,25 @@ describe("SegmentedControl", () => {
     expect(onChange).toHaveBeenCalledWith("highest");
   });
 
+  it("is one tab stop, the picked option, and the arrow keys, Home and End move focus without picking", async () => {
+    const onChange = vi.fn();
+    const ranges = [...OPTIONS, { value: "middle", label: "Middle" }] as const;
+    render(<SegmentedControl label="Order" options={ranges} value="highest" onChange={onChange} />);
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Highest" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("button", { name: "Middle" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("button", { name: "Lowest" })).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    expect(screen.getByRole("button", { name: "Middle" })).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    expect(screen.getByRole("button", { name: "Lowest" })).toHaveFocus();
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    expect(onChange).toHaveBeenCalledWith("lowest");
+  });
+
   it("keeps one option picked when the picked one is pressed again", async () => {
     const onChange = vi.fn();
     render(<SegmentedControl label="Order" options={OPTIONS} value="lowest" onChange={onChange} />);

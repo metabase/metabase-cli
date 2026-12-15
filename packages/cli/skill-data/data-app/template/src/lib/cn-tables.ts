@@ -25,11 +25,11 @@ const DZ = (s: string): Int32Array => {
     }
     return out
 }
-const GROUP_COUNT = 145
+const GROUP_COUNT = 139
 const customValidatorNames: string[] = []
-const edgeStart = PS(U("D030003002140000020000300021200120002000710020000003001060000002200214000012003020003002030001000"))
-const labelStart = PS(U(":11184111671111119114684114411111855332311114411413111171165671111111132511111123481344322524567"))
-const labelText = "@containerabcdurationeasefghinset-leadingmoprstunderlinewzlignnimateuto-rowsasisgorderttom-bltyol-startursorilterlexontaprid-xy-colsrowsxyax-wbin-lrtx-screenhwpacityriginutline-offsetblrtxyioghtngundedw-blrt-spantartcroll-mthizeadowrinkextoprackingnsformitionlate-y-offset"
+const edgeStart = PS(U("C0300030014000020000300021200120000710020000003001060000002200214000012003020003002030001000"))
+const labelStart = PS(U(":111841117111111911468415111118553323111144413111171165671111111132511111123481344322524567"))
+const labelText = "@containerabcdurationeasefghleadingmoprstunderlinewzlignnimateuto-rowsasisgorder-bltyol-startursorilterlexontaprid-xy-colsrowsax-wbin-lrtx-screenhwpacityriginutline-offsetblrtxyioghtngundedw-blrt-spantartcroll-mthizeadowrinkextoprackingnsformitionlate-y-offset"
 // pre-order tree: targets derived from edge counts via subtree sizes
 const edgeTarget = (() => {
     const N = edgeStart.length - 1
@@ -48,21 +48,21 @@ const edgeTarget = (() => {
     }
     return out
 })()
-const nodeGroup = U("020000000080:;<=0000000C|000000|0000000000P00000000000Z00000000000e0g0hijk0000000op0000000vw0000", 1)
+const nodeGroup = U("02000000080:;<=000000By000000y0000000M00000000000W00000000000b0d0efgh0000000lm0000000st0000", 1)
 // vlists = op-pattern pool + per-list refs; the engine indexes these directly
-const vlistPat = PS(U("12353634333551336"))
-const vlistOps = U("932325483250325B:0325B:4325632532542H<C=18432588328GA8B:032")
-const vlistRef = U("011123456666781911:;222887772<=27<22229159222222275>>>>>882?97@711179<8")
-const vlistGroup = DZ("02020202002000020020020020020020020020002002020020202002020020020020020020020002000200020020000020020002000020020020020020020200200200200200200200200200200200020020020020020020020020020020020020020002002002000202020200020020000200")
+const vlistPat = PS(U("12353633335451336"))
+const vlistOps = U("932325483250325B:0325B:632532542H<C=143258432588328GA8B:032")
+const vlistRef = U("011123456666718119:22277;2<=2;<222281582222222;5>>>>>772?8;@;111;8<7")
+const vlistGroup = DZ("02020202002000020020020020020020020020020200202020020200200200200200200200020020000020020002000020020020020020020200200200200200200200200200200200020020020020020020020020020020020020020002002002000202020200020020000200")
 // nodeVlist rebuilt sparse: (anchor deltas, vlist ids)
 const nodeVlist = (() => {
-    const out = new Int32Array(97).fill(-1)
-    const A = DZ("024224244222242224224426224224224222224222222222262442222424422424422422")
-    const V = DZ("022222222222222222222222222222222222222222222222222222222022222222222222")
+    const out = new Int32Array(92).fill(-1)
+    const A = DZ("024224224222422242244262224224222224222222222262442222424422424422422")
+    const V = DZ("022222222222222222222222222222222222222222222222222222022222222222222")
     for (let i = 0; i < A.length; i++) out[A[i]!] = V[i]!
     return out
 })()
-const SETS = " block contents flow-root hidden inline inline-block inline-flex inline-grid inline-table list-item table table-caption table-cell table-column table-column-group table-footer-group table-header-group table-row table-row-group| not-sr-only sr-only|overflow- auto clip hidden scroll visible|overflow-x- auto clip hidden scroll visible| absolute fixed relative static sticky|justify- around baseline between center center-safe end end-safe evenly normal start stretch|justify-self- auto center center-safe end end-safe start stretch|items- baseline baseline-last center center-safe end end-safe start stretch|self- auto baseline baseline-last center center-safe end end-safe start stretch|place-items- baseline center center-safe end end-safe start stretch| italic not-italic| proportional-nums tabular-nums| line-through no-underline overline|decoration- dashed dotted double solid wavy| capitalize lowercase normal-case uppercase|truncate |whitespace- break-spaces normal nowrap pre pre-line pre-wrap|caption- bottom top|pointer-events- auto none|resize  -none -x -y|select- all auto none text| normal size| baseline bottom middle sub super text-bottom text-top top| bounce none ping pulse spin| auto fr gutter gutter-phone max min px region section section-phone| auto full gutter gutter-phone measure page px record region section section-phone|clip- border content padding text| dashed dotted double hidden none solid| collapse separate| auto full gutter gutter-phone px region section section-phone|auto | alias all-scroll auto cell col-resize context-menu copy crosshair default e-resize ew-resize grab grabbing help move n-resize ne-resize nesw-resize no-drop none not-allowed ns-resize nw-resize nwse-resize pointer progress row-resize s-resize se-resize sw-resize text vertical-text w-resize wait zoom-in zoom-out|initial | in in-out initial linear out|none | col col-reverse row row-reverse| nowrap wrap wrap-reverse| auto initial none| black bold extrabold extralight light medium normal semibold thin| gutter gutter-phone px region section section-phone| none subgrid| auto dvh dvw fit full gutter gutter-phone lh lvh lvw max min px region screen section section-phone svh svw| gutter gutter-phone loose none normal px region relaxed section section-phone snug tight| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min none page prose px record region section section-phone svh svw| md sm| auto gutter gutter-phone px region section section-phone| auto dvh dvw fit full gutter gutter-phone lh lvh lvw max min none px region screen section section-phone svh svw| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min none page px record region screen section section-phone svh svw| bottom bottom-left bottom-right center left left-bottom left-top right right-bottom right-top top top-left top-right|inset | 2xl full lg md none sm xl|full | card card-raised inner none| auto dvh dvw fit full gutter gutter-phone lvh lvw max min px region section section-phone svh svw| base body card-title display figure headline kicker label lead read section standfirst title| center end justify left right start| clip ellipsis| balance nowrap pretty wrap| normal tight tighter wide wider widest| cpu gpu none| all colors none opacity shadow transform| full gutter gutter-phone px region section section-phone| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min page px record region screen section section-phone svh svw".split('|').map((s) => {
+const SETS = " block contents flow-root hidden inline inline-block inline-flex inline-grid inline-table list-item table table-caption table-cell table-column table-column-group table-footer-group table-header-group table-row table-row-group| not-sr-only sr-only|overflow- auto clip hidden scroll visible|overflow-x- auto clip hidden scroll visible| absolute fixed relative static sticky|justify- around baseline between center center-safe end end-safe evenly normal start stretch|justify-self- auto center center-safe end end-safe start stretch|items- baseline baseline-last center center-safe end end-safe start stretch|self- auto baseline baseline-last center center-safe end end-safe start stretch|place-items- baseline center center-safe end end-safe start stretch| italic not-italic| proportional-nums tabular-nums| line-through no-underline overline|decoration- dashed dotted double solid wavy| capitalize lowercase normal-case uppercase|truncate |whitespace- break-spaces normal nowrap pre pre-line pre-wrap|caption- bottom top|appearance- auto none|field-sizing- content fixed|pointer-events- auto none|resize  -none -x -y|select- all auto none text| normal size| baseline bottom middle sub super text-bottom text-top top| bounce none ping pulse spin| auto fr gutter gutter-phone max min px region section section-phone| auto full gutter gutter-phone measure page px record region section section-phone|clip- border content padding text| dashed dotted double hidden none solid| collapse separate|auto | alias all-scroll auto cell col-resize context-menu copy crosshair default e-resize ew-resize grab grabbing help move n-resize ne-resize nesw-resize no-drop none not-allowed ns-resize nw-resize nwse-resize pointer progress row-resize s-resize se-resize sw-resize text vertical-text w-resize wait zoom-in zoom-out|initial | in in-out initial linear out|none | col col-reverse row row-reverse| nowrap wrap wrap-reverse| auto initial none| black bold extrabold extralight light medium normal semibold thin| gutter gutter-phone px region section section-phone| none subgrid| auto dvh dvw fit full gutter gutter-phone lh lvh lvw max min px region screen section section-phone svh svw| gutter gutter-phone loose none normal px region relaxed section section-phone snug tight| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min none page prose px record region section section-phone svh svw| md sm| auto gutter gutter-phone px region section section-phone| auto dvh dvw fit full gutter gutter-phone lh lvh lvw max min none px region screen section section-phone svh svw| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min none page px record region screen section section-phone svh svw| bottom bottom-left bottom-right center left left-bottom left-top right right-bottom right-top top top-left top-right| auto full gutter gutter-phone px region section section-phone|inset | 2xl full lg md none sm xl|full | card card-raised inner none| auto dvh dvw fit full gutter gutter-phone lvh lvw max min px region section section-phone svh svw| base body card-title display figure headline kicker label lead read section standfirst title| center end justify left right start| clip ellipsis| balance nowrap pretty wrap| normal tight tighter wide wider widest| cpu gpu none| all colors none opacity shadow transform| full gutter gutter-phone px region section section-phone| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min page px record region screen section section-phone svh svw".split('|').map((s) => {
     const tails = s.split(' ')
     const prefix = tails.shift()!
     for (let i = 0; i < tails.length; i++) {
@@ -70,14 +70,14 @@ const SETS = " block contents flow-root hidden inline inline-block inline-flex i
     }
     return tails
 })
-const AA = DZ("00000000000000000000024224240<4222420024426224224224222226242222226244222242444400024422422")
-const AG = DZ("Æ22222222222222222222ë2222æ22Ù22222Ò2Ñ24222222222022222224ª¡222222222222022242|ILy2222222")
-const AS = DZ("022222222222222222222222222222222222222200202G0J2222230006YH000000CX20000WZYBJ22222gj222mpo")
-const litAnchor = new Int32Array(615)
-const litGroup = new Int32Array(615)
-const litPool = new Int32Array(615)
+const AA = DZ("0000000000000000000000024224220>2224200244262224224222226242222226244222242444400024422422")
+const AG = DZ("À2222222222222222222222é2222ä22×2222Ò2Ñ242222222022222224®¥222222222222022242MP}2222222")
+const AS = DZ("022222222222222222222222222222222222222220020222222230006WF000000D220000Y\\[BL22222AD222orq")
+const litAnchor = new Int32Array(595)
+const litGroup = new Int32Array(595)
+const litPool = new Int32Array(595)
 let poolText = ''
-const poolOffsets = new Int32Array(542)
+const poolOffsets = new Int32Array(550)
 {
     const tailRef = new Map()
     let nextRef = 0
@@ -100,11 +100,11 @@ const poolOffsets = new Int32Array(542)
     }
 }
 // conflict adjacency (engine builds claim bitmask CSR at init)
-const adjGid = DZ("0>28>6<2B<:282222<2HB")
-const adjStart = PS(U("1::432444:44>22222121"))
-const adjTgt = DZ("2İęĜ222ģĦĩ2Ī222222222G2ģ37Ą2Ô2¢22þ2Ñ1L2¬222µ132´2³1¸2µ5Ä2«132²2222222125632326fJ")
-const patGid = U("q")
-const patTgt = U("N")
+const adjGid = DZ("0>28<6L<:282222<2HB")
+const adjStart = PS(U("1::4324:44>22222121"))
+const adjTgt = DZ("2ĤčĐ222ėĚĝ2Ğ222222222G2ė37ø{2Þ2Ë1L2¦222¯132®2­1²2¯5¾2¥132¬2222222125632322j@")
+const patGid = U("n")
+const patTgt = U("K")
 const postfixLookupGroups = U("1")
 const orderSensitiveModifiers = "* ** after backdrop before details-content file first-letter first-line marker placeholder selection"
 export default {
