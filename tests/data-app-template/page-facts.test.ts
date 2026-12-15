@@ -72,7 +72,6 @@ describe("collectFacts", () => {
       regions: [],
       legends: [],
       blankButtons: [],
-      marks: [],
       bubbles: [],
       periodNamed: null,
       textPairs: [],

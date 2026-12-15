@@ -45,7 +45,6 @@ function monitorPage(periodNamed: string, windows: Window[]): ViewFacts {
     regions: [],
     legends: [],
     blankButtons: [],
-    marks: [],
     bubbles: [],
     periodNamed,
     windows,

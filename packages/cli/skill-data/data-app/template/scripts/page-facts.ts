@@ -65,37 +65,6 @@ function toHex(color: string): string | null {
   return channels === null || channels[3] === 0 ? null : hexOf(channels.map(Math.round));
 }
 
-// `rgba()`'s fourth channel or `color()`'s `/ alpha`; a color without one is opaque.
-function isOpaque(color: string): boolean {
-  const alpha =
-    /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(color) ?? /\/\s*([\d.]+)\)$/.exec(color);
-  return alpha === null || Number(alpha[1]) >= 1;
-}
-
-// An element's own opaque fill as `#rrggbb`; null when it has none.
-function opaqueFill(el: Element): string | null {
-  const fill = getComputedStyle(el).backgroundColor;
-  const hex = toHex(fill);
-  return hex !== null && isOpaque(fill) ? hex : null;
-}
-
-// The nearest opaque fill behind an element; null when nothing behind it is filled, as for the
-// page's own ground.
-function fillBehind(el: Element): string | null {
-  for (let at = el.parentElement; at !== null; at = at.parentElement) {
-    const fill = opaqueFill(at);
-    if (fill !== null) {
-      return fill;
-    }
-  }
-  return null;
-}
-
-// The nearest opaque fill behind an element, or the canvas's white.
-function backdropOf(el: Element): string {
-  return fillBehind(el) ?? "#ffffff";
-}
-
 function panelOf(el: Element): string | null {
   return el.closest("section[aria-label]")?.getAttribute("aria-label") ?? null;
 }
@@ -204,12 +173,6 @@ function opacityOf(el: Element): number {
   return opacity;
 }
 
-// Whether an element sits in the band a top bar takes at the head of the page.
-function inTopBand(el: Element): boolean {
-  const TOP_BAND = 80;
-  return el.getBoundingClientRect().top + window.scrollY < TOP_BAND;
-}
-
 // A button draws something: its text, an image, a painted svg shape, a filled child, or a
 // pseudo-element's content.
 function drawsSomething(button: Element): boolean {
@@ -315,10 +278,6 @@ export const PAGE_HELPERS = [
   channelsOf,
   hexOf,
   toHex,
-  isOpaque,
-  opaqueFill,
-  fillBehind,
-  backdropOf,
   panelOf,
   textOf,
   labelOf,
@@ -331,7 +290,6 @@ export const PAGE_HELPERS = [
   composite,
   groundOf,
   opacityOf,
-  inTopBand,
   drawsSomething,
   shownLoaders,
   cellOf,
@@ -554,28 +512,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     .filter((button) => !drawsSomething(button))
     .map((button) => button.getAttribute("aria-label") ?? "an unnamed button");
 
-  // The app's mark: a small filled square in the top bar's left, the text beside it, its fill, and
-  // whether it draws a glyph.
-  const MARK_SIZE = { min: 20, max: 40 };
-  const marks = [...document.querySelectorAll("#root *")].flatMap((el) => {
-    const box = el.getBoundingClientRect();
-    const square = Math.abs(box.width - box.height) <= 2;
-    const sized = box.width >= MARK_SIZE.min && box.width <= MARK_SIZE.max;
-    const left = box.left < window.innerWidth / 2;
-    const control = el.closest("button, select, input, label") !== null;
-    if (!square || !sized || !left || control || !inTopBand(el) || inMetabase(el) || !isShown(el)) {
-      return [];
-    }
-    const color = opaqueFill(el);
-    if (color === null || color === backdropOf(el)) {
-      return [];
-    }
-    const holder = el.parentElement;
-    return [
-      { label: holder === null ? textOf(el) : labelOf(holder), color, draws: drawsSomething(el) },
-    ];
-  });
-
   // The head of the page: the header and the KPI row name the period.
   const NAMED_BAND = 480;
   const MONTH_YEAR = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}\b/;
@@ -647,7 +583,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     regions,
     legends,
     blankButtons,
-    marks,
     bubbles,
     // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.
     periodNamed: named.length === 0 ? null : named[0],

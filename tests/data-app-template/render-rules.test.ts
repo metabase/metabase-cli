@@ -26,7 +26,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     regions: [],
     legends: [],
     blankButtons: [],
-    marks: [],
     bubbles: [],
     periodNamed: null,
     windows: [],
@@ -278,22 +277,6 @@ describe("checkRender", () => {
     const page = view({ blankButtons: ["Previous page", "Next page", "Next page"] });
     expect(checkRender([page], TOKENS, "desk").map((finding) => finding.message)).toEqual([
       'Buttons that draw nothing: "Previous page", "Next page".',
-    ]);
-  });
-
-  it("flags a mark that is empty or near-black, not a colored one with a glyph", () => {
-    const page = view({
-      marks: [
-        { label: "Boba network health", color: "#000000", draws: false },
-        { label: "Claims", color: "#1c1b1a", draws: true },
-        { label: "Spend", color: "#8b4fd6", draws: false },
-        { label: "Orders", color: "#8b4fd6", draws: true },
-      ],
-    });
-    expect(checkRender([page], TOKENS, "monitor").map((finding) => finding.message)).toEqual([
-      'The mark beside "Boba network health" is empty and near-black: #000000.',
-      'The mark beside "Claims" is near-black: #1c1b1a.',
-      'The mark beside "Spend" is empty: #8b4fd6.',
     ]);
   });
 

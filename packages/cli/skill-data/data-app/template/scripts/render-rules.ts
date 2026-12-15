@@ -1,5 +1,5 @@
 import { lastCompleteDay } from "../src/kit/periods";
-import { APCA_TEXT_MIN, apcaContrast, contrast, toOklch } from "../src/kit/tokens";
+import { APCA_TEXT_MIN, apcaContrast, contrast } from "../src/kit/tokens";
 import { INTERNAL_PLAYBOOKS } from "./brief";
 import type { PlaybookName } from "./brief";
 import type { ViewFacts, ViewName } from "./page-facts";
@@ -25,8 +25,6 @@ const FIX = {
     "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
   "legend-truncated":
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
-  "blank-mark":
-    "draw the app's mark as an inline SVG glyph of the data's subject (a cup, a box) on the mark's fill (`AppShell`'s `mark` does)",
   "partial-period":
     "open on the last whole period: build the choices with `completeWindow` or `resolveRange` (`src/kit/periods.ts`), default to the last, and hand the period part the data's last date (`PeriodPicker`'s and `RangeBar`'s `lastDate`, a trend `Chart`'s `window`); a control of your own spreads `windowAttributes({ end, lastDate })` on its element",
   "low-contrast":
@@ -50,9 +48,6 @@ interface RenderFinding {
 type Item<K extends keyof ViewFacts> = ViewFacts[K] extends (infer T)[] ? T : never;
 type Emitted = [RenderRule, string][];
 
-// Under this lightness and chroma an app's mark reads as a black square.
-const MARK_BLACK_LIGHTNESS = 0.25;
-const MARK_BLACK_CHROMA = 0.03;
 // Past this many points, a scatter's bubbles cover each other.
 const BUBBLE_POINTS_MAX = 15;
 // A page of a list the app draws: more rows than this make its card run on.
@@ -371,19 +366,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
           `The figures are for ${quoted(periodNamed)}, but no period part says the window it shows, so a partial last period can't be ruled out.`,
         )),
   ],
-  ({ marks }) =>
-    marks.flatMap((mark) => {
-      const { l, c } = toOklch(mark.color);
-      const black = l < MARK_BLACK_LIGHTNESS && c < MARK_BLACK_CHROMA;
-      const what = [mark.draws ? null : "empty", black ? "near-black" : null]
-        .filter((word) => word !== null)
-        .join(" and ");
-      return when(
-        !mark.draws || black,
-        "blank-mark",
-        `The mark beside ${quoted(mark.label)} is ${what}: ${mark.color}.`,
-      );
-    }),
   ({ textPairs }) => {
     const failing = textPairs.filter((pair) => contrastShortfall(pair) !== null);
     const keyOf = (pair: Item<"textPairs">) =>
