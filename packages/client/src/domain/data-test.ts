@@ -337,7 +337,6 @@ export type DataTestRun = z.infer<typeof DataTestRun>;
 
 const lastRun = { last_run: DataTestRun.nullable() };
 
-// A saved test of each type with its newest run, `null` for a test never run.
 export const DATA_TEST_WITH_LAST_RUN_SCHEMAS = {
   transform: DATA_TEST_SCHEMAS.transform.extend(lastRun),
   card: DATA_TEST_SCHEMAS.card.extend(lastRun),

@@ -11,7 +11,7 @@ import {
   type DataTestWithLastRun,
 } from "../domain/data-test";
 import { ConfigError } from "../errors";
-import type { QueryValue, RequestOptions, Transport } from "../http/transport";
+import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import type { FeatureName } from "../version/features";
 import { explainer, type ParameterRequirement } from "../version/refusal";
@@ -69,17 +69,6 @@ export interface DataTestListParams {
   "include-archived"?: boolean;
 }
 
-function listQuery(
-  type: DataTestType,
-  entityId: number | null,
-  params: DataTestListParams,
-): Record<string, QueryValue> {
-  return {
-    [`${type}-id`]: entityId === null ? undefined : entityId,
-    "include-archived": params["include-archived"],
-  };
-}
-
 // Every path parameter here is a numeric id or a parsed test type, so no fragment needs
 // `encodeURIComponent`.
 export function dataTestResource(transport: Transport) {
@@ -101,6 +90,23 @@ export function dataTestResource(transport: Transport) {
     await transport.requireFeatures(features, options);
   }
 
+  async function listParsed<R>(
+    schema: z.ZodType<R>,
+    type: DataTestType,
+    entityId: number | null,
+    params: DataTestListParams,
+    options: RequestOptions,
+  ): Promise<ListResult<R>> {
+    const data = await transport.requestParsed(z.array(schema), testsPath(type), {
+      ...options,
+      query: {
+        [`${type}-id`]: entityId === null ? undefined : entityId,
+        "include-archived": params["include-archived"],
+      },
+    });
+    return { data, total: null };
+  }
+
   /**
    * List the tests of one type the caller can read, optionally only those of one entity. The tests of
    * an archived card, segment, measure or action are left out unless `include-archived` is true; a
@@ -112,16 +118,12 @@ export function dataTestResource(transport: Transport) {
     params: DataTestListParams = {},
     options: RequestOptions = {},
   ): Promise<ListResult<DataTest<T>>> {
-    const data = await transport.requestParsed(z.array(SCHEMAS[type]), testsPath(type), {
-      ...options,
-      query: listQuery(type, entityId, params),
-    });
-    return { data, total: null };
+    return listParsed(SCHEMAS[type], type, entityId, params, options);
   }
 
   /**
    * List the tests of one type as `list` does, each with its newest run as `last_run`, `null` for a
-   * test never run. Every type's list answers the newest runs in the one request.
+   * test never run. The runs come in the list's one answer, with no request per test.
    */
   async function listWithLastRun<T extends DataTestType>(
     type: T,
@@ -129,12 +131,7 @@ export function dataTestResource(transport: Transport) {
     params: DataTestListParams = {},
     options: RequestOptions = {},
   ): Promise<ListResult<DataTestWithLastRun<T>>> {
-    const schema = z.array(WITH_LAST_RUN_SCHEMAS[type]);
-    const data = await transport.requestParsed(schema, testsPath(type), {
-      ...options,
-      query: listQuery(type, entityId, params),
-    });
-    return { data, total: null };
+    return listParsed(WITH_LAST_RUN_SCHEMAS[type], type, entityId, params, options);
   }
 
   /** Get a test of one type by id. */
@@ -217,10 +214,10 @@ export function dataTestResource(transport: Transport) {
   // survives the wrapping.
   return {
     list: explain("list", list, (type) => typeRequirements(type)),
-    // A server before 66 lists a transform test's newest run in an older shape, which names the
-    // test as `transform_test_id`, and its first release lists none. This method reads the shape
-    // 66 answers alone, so it is refused before the request rather than failing to read the
-    // answer. A server that has it serves every test type, so the type needs no check of its own.
+    // Before 66, 65.0 lists no newest run, and 65.1 and later list it in an older shape that names
+    // the test as `transform_test_id` and has no `test_type`. This method reads only the shape of
+    // 66, so it is refused before the request rather than failing to read the answer. A server with
+    // `dataTestRuns` serves every test type, so the type needs no check of its own.
     listWithLastRun: refuse("listWithLastRun", listWithLastRun),
     get: explain("get", get, (type) => typeRequirements(type)),
     create: explain("create", create, (type, _entityId, definition) =>
