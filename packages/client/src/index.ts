@@ -44,6 +44,7 @@ export {
   MetabaseError,
   NetworkError,
   PartialWriteError,
+  PermissionError,
   ResponseShapeError,
   TimeoutError,
   toMetabaseError,
@@ -55,6 +56,7 @@ export type {
   ErrorCategory,
   HttpTimeoutDetail,
   NetworkErrorDetail,
+  NetworkErrorKind,
   PartialWriteAnswer,
   PartialWriteDetail,
   PartialWriteReported,
@@ -62,6 +64,7 @@ export type {
   ResponseShapeErrorDetail,
   TimeoutErrorDetail,
   UnknownErrorDetail,
+  UnparseableResponseShapeDetail,
   ValidationErrorDetail,
   ZodResponseShapeDetail,
 } from "./errors";

@@ -54,7 +54,7 @@ describe("warn", () => {
 
     warn("x\n\u0085::error::G");
 
-    expect(stderr).toBe("x\n\u0085\\u003a:error::G\n");
+    expect(stderr).toBe("x\n\\u0085::error::G\n");
   });
 
   it("never prints any part of a quoted URL's password that holds a space", () => {

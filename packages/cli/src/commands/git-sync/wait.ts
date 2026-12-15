@@ -1,6 +1,6 @@
 import { DEFAULT_INTERVAL_MS, DEFAULT_TIMEOUT_MS } from "@metabase/client/poll";
 
-import { renderSummary } from "../../output/render";
+import { renderSummary, renderVerdict } from "../../output/render";
 import { syncTaskView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -11,8 +11,8 @@ import {
   syncTaskIdleView,
   SyncTaskIdle,
   SyncTaskOrIdle,
+  taskFailure,
   taskPollOptions,
-  throwIfFailedTask,
 } from "./sync-task";
 
 export const WaitResult = SyncTaskOrIdle;
@@ -53,7 +53,14 @@ export default defineMetabaseCommand({
       return;
     }
 
-    renderSummary(final, syncTaskView, formatSyncTask(final), ctx);
-    throwIfFailedTask(final, "task");
+    renderVerdict(
+      {
+        item: final,
+        view: syncTaskView,
+        summaryText: formatSyncTask(final),
+        failure: taskFailure(final, "task"),
+      },
+      ctx,
+    );
   },
 });

@@ -6,7 +6,7 @@ import {
 import { ConfigError, MetabaseError, ResponseShapeError } from "@metabase/client/errors";
 import { chainRequestFailure } from "@metabase/client/http/errors";
 import { collectionView } from "../../output/views/collection";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -56,7 +56,7 @@ export default defineMetabaseCommand({
       typeof input.parent_id === "number" ? await client.collection.get(TRASH_REF) : null;
     const patch = withoutTrashParent(input, trash);
     const render = (updated: Collection): void => {
-      renderSummary(
+      renderSaved(
         updated,
         collectionView,
         `Updated collection ${updated.id} "${updated.name}".`,

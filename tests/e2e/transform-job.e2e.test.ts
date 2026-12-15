@@ -1,7 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { isTransformRunTerminal } from "@metabase/client/domain/transform";
 import { TransformJobCompact } from "@metabase/client/domain/transform-job";
 import { parseJson } from "@metabase/client/json";
+import { pollUntil } from "@metabase/client/poll";
 
 import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
 import { TransformJobListEnvelope } from "../../packages/cli/src/commands/transform-job/list";
@@ -11,6 +13,7 @@ import {
 } from "../../packages/cli/src/commands/transform-job/run";
 import { TransformJobActiveResult } from "../../packages/cli/src/commands/transform-job/set-active";
 import { TransformJobTransformsEnvelope } from "../../packages/cli/src/commands/transform-job/transforms";
+import { TransformRunListEnvelope } from "../../packages/cli/src/commands/transform/runs";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { cliErrorMessage } from "./cli-error";
@@ -362,6 +365,26 @@ describe.skipIf(skipReason !== null)("transform-job e2e", () => {
     expect(result.exitCode, result.stderr).toBe(0);
   }
 
+  // A run outlives the test that starts it unless the test waits. One that finishes after the next
+  // test's restore links its output table to the transform that test creates under the same id.
+  async function waitForJobTransformRun(): Promise<void> {
+    const configHome = await makeIsolatedConfigHome();
+    await pollUntil(
+      async () => {
+        const result = await runCli({
+          args: ["transform", "runs", "--transform-id", String(JOB_TRANSFORM_COMPACT.id), "--json"],
+          configHome,
+          env: authEnv(),
+        });
+        expect(result.exitCode, result.stderr).toBe(0);
+        return parseJson(result.stdout, TransformRunListEnvelope);
+      },
+      (runs) =>
+        runs.data.length > 0 && runs.data.every((run) => isTransformRunTerminal(run.status)),
+      { intervalMs: 500, timeoutMs: 60_000 },
+    );
+  }
+
   it("run starts a job that resolves to transforms", async () => {
     await createJobTransform();
 
@@ -372,6 +395,7 @@ describe.skipIf(skipReason !== null)("transform-job e2e", () => {
     });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseJson(result.stdout, TransformJobRunResult)).toEqual(STARTED_RUN);
+    await waitForJobTransformRun();
   });
 
   it("run --force-refresh starts a job that resolves to transforms", async () => {
@@ -384,6 +408,7 @@ describe.skipIf(skipReason !== null)("transform-job e2e", () => {
     });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseJson(result.stdout, TransformJobRunResult)).toEqual(STARTED_RUN);
+    await waitForJobTransformRun();
   });
 
   it("run reports a job that resolves to no transforms", async () => {
@@ -406,6 +431,7 @@ describe.skipIf(skipReason !== null)("transform-job e2e", () => {
     });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toBe(startedRunText(DAILY_JOB_ID));
+    await waitForJobTransformRun();
   });
 
   it("run in text says whether a job with no transforms started", async () => {

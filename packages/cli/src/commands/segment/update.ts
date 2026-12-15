@@ -1,6 +1,6 @@
 import { Segment, SegmentUpdateInput } from "@metabase/client/domain/segment";
 import { segmentView } from "../../output/views/segment";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -38,6 +38,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.segment.update(id, body);
-    renderSummary(updated, segmentView, `Updated segment ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, segmentView, `Updated segment ${updated.id} "${updated.name}".`, ctx);
   },
 });

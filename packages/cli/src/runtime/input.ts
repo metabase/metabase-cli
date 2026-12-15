@@ -3,6 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 
+import { CodedConfigError } from "./coded-config-error";
+
 export interface InputSources {
   flag?: string | undefined;
   file?: string | undefined;
@@ -42,7 +44,10 @@ export async function readInput(sources: InputSources): Promise<string> {
 
   const required = sources.required ?? true;
   if (required) {
-    throw new ConfigError(`input required: provide one of ${SOURCE_LIST}`);
+    throw new CodedConfigError(
+      "usage.missing-argument",
+      `input required: provide one of ${SOURCE_LIST}`,
+    );
   }
   return "";
 }
@@ -54,15 +59,27 @@ async function readFileSource(path: string): Promise<string> {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    if (isFileNotFoundError(error)) {
-      throw fileNotFoundError(path);
-    }
-    throw error;
+    throw fileReadError(path, error);
   }
 }
 
-export function fileNotFoundError(path: string): ConfigError {
-  return new ConfigError(`--file not found: ${path}`);
+// A `--file` the OS cannot read, missing, a directory or unreadable, is the caller's path to fix.
+export function fileReadError(path: string, error: unknown): unknown {
+  if (isFileNotFoundError(error)) {
+    return new ConfigError(`--file not found: ${path}`);
+  }
+  if (isSystemError(error)) {
+    return new ConfigError(`--file cannot be read: ${path} (${error.message})`);
+  }
+  return error;
+}
+
+interface SystemError extends Error {
+  code: string;
+}
+
+function isSystemError(error: unknown): error is SystemError {
+  return error instanceof Error && "code" in error && typeof error.code === "string";
 }
 
 async function drainStdin(): Promise<string> {

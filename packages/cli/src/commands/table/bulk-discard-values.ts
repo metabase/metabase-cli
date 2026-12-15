@@ -1,4 +1,4 @@
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import {
   TableSelectionDiscardResult,
   tableSelectionDiscardResultView,
@@ -43,7 +43,7 @@ export default defineMetabaseCommand({
         "Discard the cached field values of every selected table, custom display values included?",
     });
     if (!confirmed) {
-      renderSummary(
+      renderSaved(
         { accepted: false, aborted: true, ...selectors },
         tableSelectionDiscardResultView,
         "Aborted; no field values were discarded.",
@@ -52,7 +52,7 @@ export default defineMetabaseCommand({
       return;
     }
     const result = await client.table.bulkDiscardValues(selectors);
-    renderSummary(
+    renderSaved(
       { ...result, aborted: false },
       tableSelectionDiscardResultView,
       selectionSummary("Field-values discard", selectors),

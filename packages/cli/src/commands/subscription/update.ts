@@ -1,6 +1,6 @@
 import { Pulse, PulseUpdateInput, SUBSCRIPTION_FILTERS_GATE } from "@metabase/client/domain/pulse";
 import { pulseView } from "../../output/views/pulse";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -37,6 +37,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.pulse.update(id, body);
-    renderSummary(updated, pulseView, `Updated subscription ${updated.id}.`, ctx);
+    renderSaved(updated, pulseView, `Updated subscription ${updated.id}.`, ctx);
   },
 });

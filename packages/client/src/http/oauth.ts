@@ -2,14 +2,14 @@ import { z } from "zod";
 
 import { SessionProperties } from "../domain/session-properties";
 import { JSON_CONTENT_TYPE, parseJsonResult } from "../json";
-import { ConfigError, errorMessage, TimeoutError } from "../errors";
+import { ConfigError, TimeoutError, ValidationError } from "../errors";
 import { combineAborts, throwIfAborted } from "../signal";
 import { assertEndpointOrigin, requestBase } from "../url";
 import { PROBE_PATH, serverInfoFromProperties } from "../version/probe";
 import { createServerProfile } from "../version/profile";
 
 import { HttpError, isRedirectStatus, isRetryableStatus } from "./errors";
-import { buildNetworkError } from "./network-error";
+import { buildNetworkError, isTimeoutAbort } from "./network-error";
 
 const DISCOVERY_PATH = "/.well-known/oauth-authorization-server";
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
@@ -45,12 +45,7 @@ async function oauthFetch(request: OAuthRequest): Promise<Response> {
   } catch (error) {
     throwIfAborted(request.signal);
     if (timeoutSignal.aborted) {
-      throw new TimeoutError(`OAuth request timed out after ${OAUTH_TIMEOUT_MS}ms`, {
-        kind: "http",
-        method: request.method,
-        url: request.url,
-        timeoutMs: OAUTH_TIMEOUT_MS,
-      });
+      throw oauthTimedOut(request);
     }
     throw buildNetworkError(error, request.method, request.url);
   }
@@ -66,6 +61,15 @@ async function oauthFetch(request: OAuthRequest): Promise<Response> {
     });
   }
   return response;
+}
+
+function oauthTimedOut(request: OAuthRequest): TimeoutError {
+  return new TimeoutError(`OAuth request timed out after ${OAUTH_TIMEOUT_MS}ms`, {
+    kind: "http",
+    method: request.method,
+    url: request.url,
+    timeoutMs: OAUTH_TIMEOUT_MS,
+  });
 }
 
 // The CLI always authorizes with the single full-access scope; it never requests anything narrower,
@@ -133,29 +137,33 @@ export interface TokenRevocation {
   userAgent: string;
 }
 
-// The request's signal also cuts off its body, so a read failing after an abort is the abort.
+// The request's signal also cuts off its body, so a read failing after an abort is the abort, and
+// one failing after the timeout is the timeout. Only a body that arrived whole is the server's word.
 async function readJson<T>(
   response: Response,
   schema: z.ZodType<T>,
   source: string,
-  signal: AbortSignal | undefined,
+  request: OAuthRequest,
 ): Promise<T> {
-  let raw: unknown;
+  let text: string;
   try {
-    raw = await response.json();
+    text = await response.text();
   } catch (error) {
-    throwIfAborted(signal);
-    // The runtime's message for invalid JSON quotes the text around the fault, which can be a token.
-    if (error instanceof SyntaxError) {
-      throw new ConfigError(`${source}: invalid JSON response`);
+    throwIfAborted(request.signal);
+    if (isTimeoutAbort(error)) {
+      throw oauthTimedOut(request);
     }
-    throw new ConfigError(`${source}: invalid JSON response (${errorMessage(error)})`);
+    throw buildNetworkError(error, request.method, request.url);
   }
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
+  const parsed = parseJsonResult(text, schema);
+  if (parsed.ok) {
+    return parsed.value;
+  }
+  // The runtime's message for invalid JSON quotes the text around the fault, which can be a token.
+  if (parsed.error instanceof ValidationError) {
     throw new ConfigError(`${source}: unexpected response shape`);
   }
-  return parsed.data;
+  throw new ConfigError(`${source}: invalid JSON response`);
 }
 
 async function failure(
@@ -206,7 +214,7 @@ async function postForm<T>(
   if (!response.ok) {
     throw await failure(response, source, request);
   }
-  return readJson(response, schema, source, signal);
+  return readJson(response, schema, source, request);
 }
 
 // The release whose discovery first advertises the full-access scope; see `grantsFullAccessScope`.
@@ -215,8 +223,8 @@ export const OAUTH_MINIMUM_RELEASE = "v62.3.3";
 export const OAUTH_UNSUPPORTED_MESSAGE = `this Metabase does not support OAuth login (requires Metabase ${OAUTH_MINIMUM_RELEASE} or newer)`;
 
 // Pre-v60 Metabase answers the discovery path with the SPA shell (200 text/html) or a 404, so "no
-// OAuth server" is any other non-2xx or non-JSON response. A redirect and a network-level failure
-// throw: neither says what the server supports.
+// OAuth server" is any other non-2xx or non-JSON response. A redirect, a network-level failure and
+// a transient status (5xx, 429, 408) throw: none says what the server supports.
 // The well-known path is appended after any subpath (base + /.well-known/...), not inserted
 // between host and path as RFC 8414 prescribes — Metabase routes it like /api/*, so a
 // subpath-hosted instance serves discovery under its prefix.
@@ -225,20 +233,23 @@ async function fetchMetadata(
   userAgent: string,
   signal?: AbortSignal,
 ): Promise<OAuthServerMetadata | null> {
-  const url = `${requestBase(baseUrl)}${DISCOVERY_PATH}`;
-  const response = await oauthFetch({
-    url,
+  const request: OAuthRequest = {
+    url: `${requestBase(baseUrl)}${DISCOVERY_PATH}`,
     method: "GET",
     userAgent,
     headers: { accept: JSON_CONTENT_TYPE },
     signal,
-  });
+  };
+  const response = await oauthFetch(request);
+  if (!response.ok && isRetryableStatus(response.status)) {
+    throw await failure(response, "OAuth discovery", request);
+  }
   const contentType = response.headers.get("content-type") ?? "";
   if (!response.ok || !contentType.includes("json")) {
     await response.body?.cancel().catch(() => undefined);
     return null;
   }
-  return readJson(response, OAuthServerMetadata, "OAuth discovery", signal);
+  return readJson(response, OAuthServerMetadata, "OAuth discovery", request);
 }
 
 // Pin every endpoint we will send secrets to back to the configured base URL's origin before any
@@ -282,7 +293,7 @@ async function grantsFullAccessScope(
   if (!response.ok) {
     throw await failure(response, "Server properties", request);
   }
-  const properties = await readJson(response, SessionProperties, "Server properties", signal);
+  const properties = await readJson(response, SessionProperties, "Server properties", request);
   const profile = createServerProfile(serverInfoFromProperties(properties));
   return profile.features.oauthFullAccessScopeUnadvertised;
 }
@@ -345,7 +356,7 @@ export async function registerClient(input: ClientRegistration): Promise<Registe
   if (!response.ok) {
     throw await failure(response, "OAuth client registration", request);
   }
-  return readJson(response, RegisteredClient, "OAuth client registration", input.signal);
+  return readJson(response, RegisteredClient, "OAuth client registration", request);
 }
 
 export function exchangeCode(input: CodeExchange): Promise<OAuthTokens> {

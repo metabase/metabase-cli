@@ -14,6 +14,7 @@ import type { ProfileLastProbe } from "../core/auth/profile-record";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import {
   type ProfileState,
+  type RetrySafety,
   sameServer,
   serverChangeNote,
   skewNotice,
@@ -134,7 +135,11 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
           }
           return cachedConfig;
         };
-        const run: RunState = { server: null, profileSave: Promise.resolve("current") };
+        const run: RunState = {
+          server: null,
+          profileSave: Promise.resolve("current"),
+          retry: "safe",
+        };
         const noticeSkew = createSkewNotifier();
         const skipPreflight = ctx.skipPreflight ?? readEnv(ENV_SKIP_PREFLIGHT) === "1";
         // Imported here rather than at the top of the file so the resource namespaces
@@ -164,6 +169,12 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
                 }
               },
               ...(skipPreflight && { onPreflightSkipped: createPreflightSkipWarner() }),
+              guard: ({ readOnly }) => {
+                if (!readOnly) {
+                  run.retry = "may-have-applied";
+                }
+                return undefined;
+              },
               signal: interruptSignal,
             },
           );
@@ -341,6 +352,10 @@ function createProbeSaver(profileName: string, cached: ProfileLastProbe): ProbeS
 interface RunState {
   server: RunServer | null;
   profileSave: Promise<ProfileState>;
+  // Whether the run has sent a request that is not a read, which may have been applied. A read
+  // failing after a write (a wait polling the run a POST started) is as unsafe to repeat as the
+  // write itself. A query Metabase serves over POST is a read: its resource method declares it one.
+  retry: RetrySafety;
 }
 
 // A probe still in flight when the command ends may yet queue a save, which the process exiting
@@ -386,8 +401,9 @@ async function diagnoseFailure(error: unknown, run: RunState): Promise<unknown> 
   if (fresh === null) {
     return error;
   }
-  const note = serverChangeNote(cachedProbe, fresh, detail.method, await run.profileSave);
-  return note === null ? error : new ProfileRefreshedError(error, note);
+  const profile = await run.profileSave;
+  const note = serverChangeNote(cachedProbe, fresh, run.retry, profile);
+  return note === null ? error : new ProfileRefreshedError(error, note, run.retry, profile);
 }
 
 function isSkewSymptom(error: unknown): error is ResponseShapeError | HttpError {

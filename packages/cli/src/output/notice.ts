@@ -1,8 +1,8 @@
 import { maskUrlUserinfo } from "../core/userinfo";
-import { escapeRunnerCommands } from "./table";
+import { printableLines } from "./table";
 
 export function warn(message: string): void {
-  process.stderr.write(escapeRunnerCommands(maskUrlUserinfo(message)) + "\n");
+  process.stderr.write(printableLines(maskUrlUserinfo(message)) + "\n");
 }
 
 // What sending a call the client's own checks would have refused risks, said both where the flag is
@@ -45,6 +45,14 @@ const SAVED_OVERSIZE_REMEDY =
 
 export function savedOversizeNotice(bytes: number, maxBytes: number, omitted: string): string {
   return `Saved. The response is ${bytes} bytes, over the ${maxBytes}-byte --max-bytes cap, so the output leaves out ${omitted}; ${SAVED_OVERSIZE_REMEDY}`;
+}
+
+// A write that applied and failed: its result is read back, never produced again by a rerun.
+const APPLIED_OVERSIZE_REMEDY =
+  "read it back with its get command, narrowed with --fields or under a larger --max-bytes (0 prints it whole), and don't send the write again";
+
+export function appliedOversizeMessage(bytes: number, maxBytes: number): string {
+  return itemOversizeMessage(bytes, maxBytes, APPLIED_OVERSIZE_REMEDY);
 }
 
 export function itemOversizeMessage(bytes: number, maxBytes: number, hint?: string): string {

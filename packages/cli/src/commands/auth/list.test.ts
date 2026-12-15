@@ -194,6 +194,7 @@ describe("auth list command", () => {
       ok: false,
       which: "user",
       kind: "auth",
+      code: "auth.rejected",
       status: 401,
       message: "Invalid or unauthorized API key",
     });
@@ -255,6 +256,7 @@ describe("auth list command", () => {
       ok: false,
       which: "user",
       kind: "auth",
+      code: "auth.rejected",
       status: 401,
       message: "Invalid or unauthorized API key",
     });
@@ -303,6 +305,7 @@ describe("auth list command", () => {
       ok: false,
       which: "server",
       kind: "network",
+      code: "network.unreachable",
       message: "Could not reach Metabase: getaddrinfo ENOTFOUND",
     });
     await runCommand(authListCommand, { rawArgs: ["--json"] });

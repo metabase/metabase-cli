@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 import { z, type ZodType } from "zod";
 
-import { AbortError, ConfigError, errorMessage, InternalError } from "./errors";
+import { AbortError, errorMessage, InternalError, ResponseShapeError } from "./errors";
 import { type Transport, type ClientCredentials, createTransport } from "./http/transport";
 import { TEST_USER_AGENT } from "./testing/fetch-capture";
 import { type Page, type PaginateOptions, paginatePages } from "./paginate";
@@ -308,7 +308,7 @@ describe("paginate", () => {
       (caught: unknown) => caught,
     );
 
-    expect(error).toBeInstanceOf(ConfigError);
+    expect(error).toBeInstanceOf(ResponseShapeError);
     expect(errorMessage(error)).toBe(
       "the endpoint returned the same first row at offset 3 as at the previous offset; it is ignoring the offset parameter, so paging cannot advance",
     );
@@ -323,7 +323,7 @@ describe("paginate", () => {
       (caught: unknown) => caught,
     );
 
-    expect(error).toBeInstanceOf(ConfigError);
+    expect(error).toBeInstanceOf(ResponseShapeError);
     expect(errorMessage(error)).toBe(
       "the endpoint returned the same first row at offset 3 as at the previous offset; it is ignoring the offset parameter, so paging cannot advance",
     );

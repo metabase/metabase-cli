@@ -36,6 +36,7 @@ export function replacementResource(transport: Transport) {
     return transport.requestParsed(ReplacementCheck, "/api/ee/replacement/check-replace-source", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: params,
     });
   }

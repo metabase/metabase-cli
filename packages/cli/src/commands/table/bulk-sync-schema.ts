@@ -1,6 +1,6 @@
 import { TableSelectionResult } from "@metabase/client/domain/table";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { tableSelectionResultView } from "../../output/views/table";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -33,11 +33,6 @@ export default defineMetabaseCommand({
     const selectors = parseTableSelectors(args);
     const client = await getClient();
     const result = await client.table.bulkSyncSchema(selectors);
-    renderSummary(
-      result,
-      tableSelectionResultView,
-      selectionSummary("Schema sync", selectors),
-      ctx,
-    );
+    renderSaved(result, tableSelectionResultView, selectionSummary("Schema sync", selectors), ctx);
   },
 });

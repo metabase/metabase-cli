@@ -11,7 +11,8 @@ import {
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
-import { runProcess } from "./process";
+import { CodedConfigError } from "./coded-config-error";
+import { ProcessNotFoundError, runProcess } from "./process";
 import { parseYamlResult } from "./yaml";
 
 const PackageManifest = z.object({}).loose();
@@ -232,9 +233,18 @@ async function loadDefinitions<T>(slug: string, file: string, schema: z.ZodType<
   const dir = dataAppDir(slug);
   const result = await runProcess("node", ["--input-type=module", "-e", definitionsLoader(file)], {
     cwd: dir,
+  }).catch((error: unknown) => {
+    if (error instanceof ProcessNotFoundError) {
+      throw new CodedConfigError(
+        "environment.missing-tool",
+        "node is not installed or not on PATH",
+      );
+    }
+    throw error;
   });
   if (result.exitCode !== 0) {
-    throw new ConfigError(
+    throw new CodedConfigError(
+      "environment.tool-failed",
       `could not load ${join(dir, file)} (run \`npm install\` there first): ${result.stderr.trim()}`,
     );
   }

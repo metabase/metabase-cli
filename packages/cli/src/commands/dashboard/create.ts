@@ -4,7 +4,7 @@ import {
   DashboardLayoutInput,
 } from "@metabase/client/domain/dashboard";
 import { dashboardView } from "../../output/views/dashboard";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -56,7 +56,7 @@ export default defineMetabaseCommand({
     await preflightDashcardCardReferences(client, dashcards);
     const created = await client.dashboard.create(createOnly);
     if (dashcards === undefined && tabs === undefined) {
-      renderSummary(
+      renderSaved(
         created,
         dashboardView,
         `Created dashboard ${created.id} "${created.name}".`,
@@ -64,16 +64,11 @@ export default defineMetabaseCommand({
       );
       return;
     }
-    try {
-      const updated = await client.dashboard.update(created.id, { dashcards, tabs });
-      renderSummary(
-        updated,
-        dashboardView,
-        `Created dashboard ${updated.id} "${updated.name}".`,
-        ctx,
-      );
-    } catch (error) {
-      throw wrapChainedDashboardWriteError(error, created.id);
-    }
+    const updated = await client.dashboard
+      .update(created.id, { dashcards, tabs })
+      .catch((error: unknown) => {
+        throw wrapChainedDashboardWriteError(error, created.id);
+      });
+    renderSaved(updated, dashboardView, `Created dashboard ${updated.id} "${updated.name}".`, ctx);
   },
 });

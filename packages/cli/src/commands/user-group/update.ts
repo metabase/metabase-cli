@@ -2,7 +2,7 @@ import {
   PermissionGroupUpdateInput,
   SavedPermissionGroup,
 } from "@metabase/client/domain/permission";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { savedPermissionGroupView } from "../../output/views/permission";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -30,7 +30,7 @@ export default defineMetabaseCommand({
     const body = await readGroupInput(args, readBody);
     const client = await getClient();
     const updated = await client.group.update(id, body);
-    renderSummary(
+    renderSaved(
       updated,
       savedPermissionGroupView,
       `Renamed group ${updated.id} to "${updated.name}".`,

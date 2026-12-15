@@ -6,7 +6,7 @@ import {
 } from "@metabase/client/domain/table";
 import { featureMention } from "../../runtime/command-help";
 import { tableView } from "../../output/views/table";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -41,11 +41,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.table.update(id, body);
-    renderSummary(
-      updated,
-      tableView,
-      `Updated table ${updated.id} "${updated.display_name}".`,
-      ctx,
-    );
+    renderSaved(updated, tableView, `Updated table ${updated.id} "${updated.display_name}".`, ctx);
   },
 });

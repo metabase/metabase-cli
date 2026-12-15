@@ -10,6 +10,7 @@ import type { WorktreeChoice } from "@metabase/client/http/transport";
 import { normalizeUrl } from "@metabase/client/url";
 import { z } from "zod";
 
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { STDIN_ARG } from "../runtime/input";
 import { USER_AGENT } from "./user-agent";
 import { DEFAULT_PROFILE } from "./auth/default-profile";
@@ -73,7 +74,8 @@ const WorktreeText = z.union([
 export function parseWorktree(text: string, origin: string): WorktreeChoice {
   const parsed = WorktreeText.safeParse(text);
   if (!parsed.success) {
-    throw new ConfigError(
+    throw new CodedConfigError(
+      "usage.invalid-value",
       `invalid ${origin}: "${text}" (expected main or a positive integer worktree id)`,
     );
   }
@@ -111,11 +113,16 @@ export function readEnvCredentials(): EnvCredentials {
 
 // No URL or no credential resolves for the profile. Distinct from other config errors so a caller
 // that reports its own outcome, such as `ci run`, can end with that outcome rather than a config error.
-export class NotAuthenticatedError extends ConfigError {}
+export class NotAuthenticatedError extends CodedConfigError {
+  constructor(message: string) {
+    super("auth.not-logged-in", message);
+  }
+}
 
 export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig> {
   if (flags.apiKey === STDIN_ARG) {
-    throw new ConfigError(
+    throw new CodedConfigError(
+      "usage.invalid-value",
       `--api-key - reads stdin only for \`mb auth login\`; log in a profile or set ${ENV_API_KEY} instead`,
     );
   }
@@ -173,7 +180,8 @@ function assertOAuthUrlMatchesIssuer(
     return;
   }
   const shown = maskUserinfo(requestUrl);
-  throw new ConfigError(
+  throw new CodedConfigError(
+    "usage.conflicting-flags",
     `profile "${profile}" is a browser-login (OAuth) profile bound to ${maskUserinfo(issuer)}, but the request URL is ${shown}. ` +
       `Drop --url/${ENV_URL} to use the profile's own URL, or run \`mb auth login --url ${shown}\` to authenticate there.`,
   );
@@ -242,7 +250,8 @@ export function createCredentialRefresher(profile: string): CredentialRefresher 
       return await refreshAndPersist(profile, stored.url, stored.credential);
     } catch (error) {
       if (error instanceof ConfigError) {
-        throw new ConfigError(
+        throw new CodedConfigError(
+          "auth.not-logged-in",
           `${error.message} — run \`mb auth login --profile ${profile}\` to log in again`,
         );
       }

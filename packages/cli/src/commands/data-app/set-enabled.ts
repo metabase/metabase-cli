@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { DataApp } from "@metabase/client/domain/data-app";
 import { dataAppView } from "../../output/views/data-app";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
 import { defineMetabaseCommand } from "../runtime";
@@ -37,6 +37,6 @@ export default defineMetabaseCommand({
     const enabled = parseEnumFlag(args.enabled, EnabledWord, "enabled") === "true";
     const client = await getClient();
     const app = await client.dataApp.update(slug, { enabled });
-    renderSummary(app, dataAppView, `${enabled ? "Enabled" : "Disabled"} data app ${slug}.`, ctx);
+    renderSaved(app, dataAppView, `${enabled ? "Enabled" : "Disabled"} data app ${slug}.`, ctx);
   },
 });

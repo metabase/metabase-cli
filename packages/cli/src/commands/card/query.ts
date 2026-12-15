@@ -1,14 +1,19 @@
 import { z } from "zod";
 
 import { CardQueryResult } from "@metabase/client/domain/card";
-import { ConfigError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
 import { formatQueryResult } from "../../output/query-result";
 import { renderSummary } from "../../output/render";
 import { pipeToStdout } from "../../output/stream";
 import { cardQueryView } from "../../output/views/card";
-import { assertStreamedOutput, exportFlags, readExportRequest } from "../export-flags";
+import { CodedConfigError } from "../../runtime/coded-config-error";
+import {
+  assertStreamedOutput,
+  STREAM_DETAILS,
+  exportFlags,
+  readExportRequest,
+} from "../export-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { parseOptionalInteger } from "../parse-integer";
@@ -22,8 +27,10 @@ export default defineMetabaseCommand({
     description:
       "Run a saved card and return results (json envelope, or stream CSV/JSON/XLSX via --export-format)",
   },
-  details:
+  details: [
     "With `--export-format`, the export streams to stdout, capped at the server's download row limit, and `--full`, `--fields`, `--max-bytes`, `--limit` and `--ignore-cache` are refused (exit 2).",
+    STREAM_DETAILS,
+  ].join(" "),
   docs: "Without `--export-format`, text output is a table of the rows, and JSON output is the result (`status`, `row_count`, `data: { rows, cols }`, …), which `--full` prints as Metabase sends it. Rows stop at the server's row limit; when they're cut, `data.rows_truncated` (`pivot_rows_truncated` for a pivot) gives the limit. A cached result carries the time it was computed in `cached`.",
   requires: ["card.exportQuery", "card.query"],
   args: {
@@ -66,7 +73,8 @@ export default defineMetabaseCommand({
     if (exportRequest !== null) {
       assertStreamedOutput(ctx);
       if (args["ignore-cache"]) {
-        throw new ConfigError(
+        throw new CodedConfigError(
+          "usage.conflicting-flags",
           "--ignore-cache has no effect with --export-format: an export always runs the query against the database",
         );
       }
