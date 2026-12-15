@@ -5,7 +5,6 @@ import {
   AppShell,
   PageHeader,
   Panel,
-  Section,
 } from "../../../packages/cli/skill-data/data-app/template/src/components/app";
 
 describe("AppShell", () => {
@@ -55,18 +54,6 @@ describe("PageHeader", () => {
   it("holds the sentence's line with a skeleton while it loads", () => {
     const { container } = render(<PageHeader title="Shops" sentence={null} />);
     expect(container.querySelector('[data-slot="skeleton"]')).toBeInTheDocument();
-  });
-});
-
-describe("Section", () => {
-  it("names its region after the subject it holds", () => {
-    render(
-      <Section title="Regions" note="Last 12 months">
-        <Panel title="Revenue by region">Chart</Panel>
-      </Section>,
-    );
-    const region = screen.getByRole("region", { name: "Regions" });
-    expect(region).toHaveTextContent("RegionsLast 12 monthsRevenue by regionChart");
   });
 });
 

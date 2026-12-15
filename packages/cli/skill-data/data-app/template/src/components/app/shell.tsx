@@ -99,16 +99,6 @@ export function AppShell({
   );
 }
 
-interface LeadProps {
-  children: ReactNode;
-}
-
-// The page's opening block, read as one: its header, the headline numbers and the chart they
-// switch, closer together than the sections after it.
-export function Lead({ children }: LeadProps) {
-  return <div className="flex flex-col gap-3 sm:gap-4">{children}</div>;
-}
-
 interface PageHeaderProps {
   title: string;
   // One sentence from the data (`summarySentence`): what the figures cover, or the headline, its
@@ -137,37 +127,6 @@ export function PageHeader({ title, sentence, actions }: PageHeaderProps) {
   );
 }
 
-export type ColumnsLayout = "stack" | "pair" | "wide-narrow" | "thirds";
-
-const COLUMNS_GRID: Record<ColumnsLayout, string> = {
-  stack: "grid-cols-1",
-  pair: "md:grid-cols-2",
-  "wide-narrow": "md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-  thirds: "md:grid-cols-3",
-};
-
-interface ColumnsProps {
-  // `pair`: two side by side at one height. `wide-narrow`: a trend beside one breakdown. `thirds`:
-  // three across. `stack`: one per row. Every layout stacks under 900px.
-  layout: ColumnsLayout;
-  // Names the group for a screen reader, when its items act together.
-  label?: string;
-  children: ReactNode;
-}
-
-// Panels side by side, a region's gap apart.
-export function Columns({ layout, label, children }: ColumnsProps) {
-  return (
-    <div
-      role={label === undefined ? undefined : "group"}
-      aria-label={label}
-      className={cn("grid grid-cols-1 gap-region", COLUMNS_GRID[layout])}
-    >
-      {children}
-    </div>
-  );
-}
-
 interface SplitProps {
   // The figure: a chart.
   figure: ReactNode;
@@ -182,28 +141,6 @@ export function Split({ figure, aside }: SplitProps) {
       <div className="min-w-0 sm:flex-10 sm:basis-0">{figure}</div>
       <div className="min-w-0 sm:flex-11 sm:basis-0">{aside}</div>
     </div>
-  );
-}
-
-interface SectionProps {
-  // Named for the subject it holds ("Regions", "What sold"), never a chart type.
-  title: string;
-  note?: ReactNode;
-  // How its panels sit: `Columns`' layouts.
-  layout?: ColumnsLayout;
-  children: ReactNode;
-}
-
-// A subject's group of panels, a section's gap below the one before it.
-export function Section({ title, note, layout = "pair", children }: SectionProps) {
-  return (
-    <section aria-label={title} className="mt-4 sm:mt-8">
-      <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-section">{title}</h2>
-        {note && <p className="text-label text-ink-secondary">{note}</p>}
-      </div>
-      <Columns layout={layout}>{children}</Columns>
-    </section>
   );
 }
 

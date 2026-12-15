@@ -1,46 +1,22 @@
 # Playbook: Desk
 
-## The job
+An internal tool for a queue of things that each need a decision: refunds to approve, expense claims to approve or reject, variances to reconcile, accounts to follow up. The user works it one item at a time: pick the next, read it, check it against the rules, decide.
 
-An internal app for a queue of things that each need a decision: refunds to approve, expense claims to approve or reject, variances to reconcile, accounts to follow up. The user works it one item at a time: pick the next, read it as the document it is, check it against the rules, decide.
+**Pick it when** the request names a queue, a review, approve, reject, triage, reconcile, follow up, or a decision per item. Not when items are checked at a glance and acted on elsewhere (Monitor), or when they move through stages (Board).
 
-**Pick it when** the request names a queue, a review, approve, reject, triage, reconcile, follow up, or a decision per item. Not when items are checked at a glance and acted on elsewhere (Monitor), or when they move through stages (Board). For example:
+## Good practice
 
-- "An app to approve or reject pending expense claims."
-- "Review refund requests and decide each one."
-- "Reconcile orders against their invoices."
+- **Put the next action within reach.** The item to work on is open when the page loads, the next one opens after each decision, and the decision is in sight without hunting for it: the user's job is to clear the queue.
+- **Order by what matters.** Most urgent first, each item saying why it is here and how long it has waited, so the user trusts the order.
+- **Show the item as what it is.** An order as its lines and their total, a request as the slip it came on, an invoice beside what was ordered: the user checks the thing itself, not a grid of its fields.
+- **Show the rules the decision rests on,** each worked out from the item's data ("$14 above the review threshold"), so every decision can be checked. When a rule stops the item, the safer decision is the prominent one.
+- **Say what happened.** After a decision, the outcome in words, the item leaves the queue or changes status, and Undo where the action allows it.
+- **The form is yours.** A list beside the record, one item at a time, a table that decides inline, a stack of slips: whatever this queue's items and decisions read best as. The record's query runs for the item in view only.
 
-## Information design
+## Floor
 
-The page answers these, in the order its user asks them:
-
-1. **Which one is next?** The list, most urgent first, each row with why it is here.
-2. **What is it?** The picked item drawn as its own document: the order as its receipt, the request as the slip it came on, the invoice beside what was ordered.
-3. **Does it meet the rules?** A checklist of the rules the decision rests on, each worked out from the item's data.
-4. **Decide.** The inputs the decision needs, then one button.
-
-The header sentence carries the count and the headline: "9 requests to assess; the largest is $305 from Ravi Shah".
-
-## One way to build it
-
-A default tree. A better one for the same job wins: write it in `BRIEF.md`'s Compositions under this playbook. The job, the questions above, the signature's checks and the floor stay.
-
-```
-AppShell
-├─ PageHeader
-└─ DeskPanes
-   ├─ QueueList › QueueItem, Pager
-   ├─ RecordPane (record) › StatusChip, Receipt | Ledger
-   └─ DecisionPane › Checklist
-```
-
-## Signature
-
-A list, the picked item's record as its document, and a decision that runs an action. `npm run check:design` fails a desk whose System marks no `(record)` component or whose page doesn't draw it, or without an action it runs; charts are optional. Also check:
-
-- The first rows are the ones that matter most, and each says why it is in the queue and how long it has waited.
-- Every rule in the checklist comes from the request or the data's meaning, worked out from the record, never typed in.
-- A decision runs an action and the item leaves the list or changes status; nothing changes only in local state.
-- The first row is picked when the page opens, and the next one after a decision; the record's query runs for the picked row only.
-- When a check stops the item, the safer decision is the primary one (`DecisionPane`'s `safer="alternative"`).
-- An empty queue is the header's sentence ("Nothing waits for approval").
+- A decision that changes only local state: every decision runs an action, and the app runs one (`check:design`: `tool-action`, `action-wiring`).
+- A rule or threshold typed in rather than taken from the request or the data's meaning.
+- Decisions painted in a state's colours: Approve is not green and Reject is not red (`check:design`: `state-button`).
+- A queue past a page with no pager (`check:render`), or a table the app draws with no button on its rows (`check:render`: `read-only-table`).
+- An empty queue drawn as an empty table: it is good news, said in words ("Nothing waits for approval").

@@ -70,8 +70,8 @@ const playbook = readPlaybook(values.playbook);
 function run(): string[] {
   const guide =
     playbook === NO_PLAYBOOK
-      ? "Playbook: none, for a request no playbook's job fits. Build your own idea of the page; the floor holds (data-app-ui, _Floor_), and references/components.md is there to use or not."
-      : `Playbook: ${PLAYBOOKS[playbook]} (data-app-ui, references/playbook-${playbook}.md). Its job, questions and signature hold; its layout is a default, and a better one for the same job wins in BRIEF.md's Compositions.`;
+      ? "Playbook: none, for a request no kind fits. The floor holds (data-app-ui, _Kind and floor_); the page is yours."
+      : `Playbook: ${PLAYBOOKS[playbook]} (data-app-ui, references/playbook-${playbook}.md): the kind's good practice and its floor. The page is yours.`;
   if (existsSync(BRIEF_FILE)) {
     const brief = readFileSync(BRIEF_FILE, "utf8");
     const instance = parsed(() => instanceOf(brief), `${BRIEF_FILE}'s Instance line`);
@@ -94,7 +94,6 @@ function run(): string[] {
     `Wrote ${BRIEF_FILE}: replace every <…> in it before writing UI code.`,
     writeLook(look),
     "Say on the Look line where the brand goes (data-app-ui, references/visual-design.md, section 2).",
-    "Then write its System: the intent, the page as a tree of the parts it draws, and each part with its variants, states and why (data-app-ui, references/visual-design.md, section 3). The template's components (references/components.md) are there to use; build your own from the theme's scales where they don't fit.",
   ];
 }
 

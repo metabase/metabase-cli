@@ -1,5 +1,4 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -7,7 +6,6 @@ import {
   ChartCard,
   chartHeight,
 } from "../../../packages/cli/skill-data/data-app/template/src/components/app";
-import { Retryable } from "../../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
 describe("chartHeight", () => {
   it("sets a trend's height by the screen", () => {
@@ -51,26 +49,17 @@ describe("Chart", () => {
     expect(spec).not.toHaveBeenCalled();
   });
 
-  it("says the chart didn't load at its height, and tries again inside a Retryable", async () => {
-    let mounts = 0;
-    function Counted() {
-      mounts += 1;
-      return (
-        <Chart
-          result={{ query: null, error: new Error("400"), isLoading: false }}
-          spec={spec}
-          size="trend"
-        />
-      );
-    }
+  it("says the chart didn't load at its height", () => {
     render(
-      <Retryable>
-        <Counted />
-      </Retryable>,
+      <Chart
+        result={{ query: null, error: new Error("400"), isLoading: false }}
+        spec={spec}
+        size="trend"
+      />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent("This chart didn’t load.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This chart didn’t load. Reload the page to try again.",
+    );
     expect(screen.getByRole("alert").parentElement).toHaveStyle({ height: "260px" });
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(mounts).toBe(2);
   });
 });

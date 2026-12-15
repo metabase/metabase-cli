@@ -3,24 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  Columns,
   FigureList,
   Legend,
   LoadError,
   Num,
 } from "../../../packages/cli/skill-data/data-app/template/src/components/app";
-
-describe("Columns", () => {
-  it("names a group whose items act together", () => {
-    render(
-      <Columns layout="pair" label="Measures">
-        <p>One</p>
-        <p>Two</p>
-      </Columns>,
-    );
-    expect(screen.getByRole("group", { name: "Measures" })).toHaveTextContent("OneTwo");
-  });
-});
 
 describe("LoadError", () => {
   it("says what didn't load and retries with the query's refetch", async () => {

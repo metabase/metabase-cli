@@ -1,15 +1,7 @@
 // Plumbing, not parts: the root that sets the look's tokens, a data region's four states, the
 // SDK's error, and the frame that hands a Metabase chart its width. The parts a page is composed of
 // are in src/components/app, built on the primitives in src/components/ui.
-import {
-  createContext,
-  Fragment,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
 import type { ReactNode } from "react";
 
@@ -38,28 +30,6 @@ export function AppRoot({ children }: AppRootProps) {
   );
 }
 
-// "Try again" for an error with no `refetch` of its own: a chart's query object and the SDK's error
-// slot. `Retryable` provides it by remounting what it wraps, which runs its queries again.
-const RetryContext = createContext<(() => void) | null>(null);
-
-export function useRetry(): (() => void) | null {
-  return useContext(RetryContext);
-}
-
-interface RetryableProps {
-  children: ReactNode;
-}
-
-// Wrap the page, or one region, so every error inside it offers "Try again".
-export function Retryable({ children }: RetryableProps) {
-  const [attempt, setAttempt] = useState(0);
-  return (
-    <RetryContext.Provider value={() => setAttempt((count) => count + 1)}>
-      <Fragment key={attempt}>{children}</Fragment>
-    </RetryContext.Provider>
-  );
-}
-
 interface RetryProps {
   onRetry: () => void;
 }
@@ -84,15 +54,12 @@ export function Skeleton({ height, width = "100%" }: SkeletonProps) {
 
 // What a Metabase question shows in place of Metabase's own error, "Question not found" among
 // them, in the app's type and colors: `providerProps.errorComponent` in src/index.tsx. It stands
-// in for every question, so it says what failed in the reader's words and offers "Try again"
-// inside a `Retryable`, as `QueryPanel` and `LoadError` do. The server's message is for whoever
-// builds the app: the diagnostics feed keeps it, as the failed request's `sdk-call` entry.
+// in for every question, so it says what failed in the reader's words. The server's message is for
+// whoever builds the app: the diagnostics feed keeps it, as the failed request's `sdk-call` entry.
 export function AppError(_props: SdkErrorComponentProps) {
-  const retry = useRetry();
   return (
     <div className={styles.questionError} role="alert">
       <p className={styles.stateTitle}>This chart couldn't load</p>
-      {retry && <Retry onRetry={retry} />}
     </div>
   );
 }
@@ -125,73 +92,6 @@ function subscribeNarrow(onChange: () => void): () => void {
 // (`tableColumns` in src/kit/charts.ts) rather than scroll it, and draw a pie as a row.
 export function useNarrow(): boolean {
   return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches);
-}
-
-interface QueryPanelProps<T> {
-  // What the region draws: a hook's `data?.rows`, or the `query` of `useMetabaseQueryObject`.
-  data: T | null | undefined;
-  isLoading: boolean;
-  error: unknown;
-  // The hook's `refetch`, which `useMetabaseQuery` returns; it backs the "Try again" button. Inside a
-  // `Retryable`, a region without one remounts instead.
-  onRetry?: () => void;
-  // The content's height, kept while it loads, fails or comes back empty.
-  height: number;
-  // Which kind of empty: "No orders this week", "No accounts match these filters".
-  emptyTitle: string;
-  emptyNote?: ReactNode;
-  children: ReactNode | ((data: T) => ReactNode);
-}
-
-// One query's states: a skeleton while it first loads, a plain error with "Try again", an empty
-// state for no rows or a query held back, and the content once there is data. A refetch, such as
-// the refresh after an action, keeps the last rows on the page, marked busy, so a queue doesn't
-// blink to a skeleton and drop its focus after every decision. The server's own message stays off
-// the page: the preview's diagnostics feed reports the failed request.
-export function QueryPanel<T>({
-  data,
-  isLoading,
-  error,
-  onRetry,
-  height,
-  emptyTitle,
-  emptyNote,
-  children,
-}: QueryPanelProps<T>) {
-  const last = useRef<T | null>(null);
-  const remount = useRetry();
-  const retry = onRetry ?? remount;
-  if (data !== null && data !== undefined) {
-    last.current = data;
-  }
-  if (error !== null && error !== undefined) {
-    return (
-      <div className={styles.state} style={{ minHeight: height }} role="alert">
-        <p className={styles.stateTitle}>This data couldn't load</p>
-        <p className={styles.stateNote}>
-          {retry ? "Try again in a moment." : "Reload the page to try again."}
-        </p>
-        {retry && <Retry onRetry={retry} />}
-      </div>
-    );
-  }
-  const shown = isLoading ? last.current : data;
-  if (isLoading && shown === null) {
-    return <Skeleton height={height} />;
-  }
-  if (shown === null || shown === undefined || (Array.isArray(shown) && shown.length === 0)) {
-    return (
-      <div className={styles.state} style={{ minHeight: height }}>
-        <p className={styles.stateTitle}>{emptyTitle}</p>
-        {emptyNote && <p className={styles.stateNote}>{emptyNote}</p>}
-      </div>
-    );
-  }
-  return (
-    <div className={styles.queryContent} aria-busy={isLoading}>
-      {typeof children === "function" ? children(shown) : children}
-    </div>
-  );
 }
 
 interface ChartFrameProps {

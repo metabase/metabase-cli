@@ -1,47 +1,24 @@
 # Playbook: Monitor
 
-## The job
+A dashboard: a page people check to see how things are going, whether anything is wrong, and what to look at next. Sales by region, open escalations, response times, late invoices, regions behind target.
 
-A page people check to see how things are going and whether anything is wrong, then drill into what is: sales by region, open escalations, slow response times, late invoices, regions behind target.
+**Pick it when** the request says dashboard, monitor, overview, live, ops, status, health or "at a glance", or asks how something is trending or whether anything is late, low or failing. Not when each item needs a decision made in the app: that is an internal tool (Desk).
 
-**Pick it when** the request says monitor, dashboard, overview, live, ops, status, health or "at a glance", or asks how something is trending or whether anything is late, low or failing. Not when each item needs a decision made in the app (Desk). For example:
+## Good practice
 
-- "A dashboard for account managers to see how their accounts are doing."
-- "A live operations view: sign-ups today, escalations, response times."
-- "Show me how the business is going, and which regions need attention."
+- **Lead with what changed.** The first screen answers "how are we doing?" with the few figures the reader checks, each against the period before it, so a number reads as better or worse rather than just big. A figure that is 0 or empty is a sentence ("Nothing is out of stock"), not a tile.
+- **Show where it is heading.** The main measure over time, at a grain that fits the range, so a change reads as a trend rather than a blip.
+- **Explain what drives it.** The measure broken down by the subjects the data holds (regions, products, customers), each in the chart that answers its question (_Which chart_ in `visual-design.md`). A breakdown that comes out nearly flat is a non-finding: say so in a line and chart something else.
+- **Point at what needs attention.** The exceptions, worst first, each with its number against its threshold and the detail one click away. When the data has rows people decide on, each exception carries its action (Approve, Flag) through `useAction`: the reader acts where they notice.
+- **One range for the page.** Every figure covers the range the page names, ending at the last complete period (`resolveRange`), with each change compared with the range before it. A region on another span says so in its note ("All time").
+- **The form is yours.** How many figures lead, whether the trend is one chart or several, whether the exceptions are a table, a ranked bar or a map, what the page is called and how it is arranged: decide from this data and this reader, not from another dashboard.
 
-## Information design
+## Floor
 
-The page answers these, in the order its user asks them:
-
-1. **How are we doing?** The 3 or 4 headline numbers for the range, each with its change from the range before it, as long.
-2. **Where is it heading?** The main measure over time.
-3. **What drives it?** The measure broken down by the subjects the data holds, such as its regions, its products and its customers, a section for each, each with two charts of different kinds.
-4. **What needs attention?** The exceptions, worst first, each with its number against its threshold, and the detail one click away.
-
-## One way to build it
-
-A default tree. A better one for the same job wins: write it in `BRIEF.md`'s Compositions under this playbook. The job, the questions above, the signature's checks and the floor stay.
-
-```
-Retryable
-└─ AppShell › RangeBar
-   ├─ Lead
-   │  ├─ PageHeader
-   │  ├─ KpiRow › KpiTile
-   │  └─ ChartCard › Chart
-   ├─ Section › ChartCard › Chart
-   └─ Section › DataTable, its rows' action; with none, ChartCard › Chart({ tableRows: 10 })
-```
-
-## Signature
-
-The headline numbers with their change, the main measure over time, and the exceptions, worst first. When the data has rows people decide on, the exceptions carry their action: each row's Approve or Flag, run through `useAction`. `npm run check:design` fails a monitor built for a request with no job, or whose app defines an action, that runs no action (`dashboard-action`), and, like every page that reports, one that draws fewer than two Metabase charts. Also check:
-
-- The KPI row's numbers, the trend and every section cover the same range, named on the page, ending at the last complete period. A section on another span (all time, the last stock count) says so in its caption.
-- Rows people work through one by one make the page a desk (`playbook-desk.md`), whose queue leads.
-- Every threshold in the exceptions comes from the request or the data's meaning, never invented.
-- The figures follow the page's range: `resolveRange` gives the days they cover, each KPI's change compares with `previous`, the range before it (none for All time), and the trend runs by `trendUnit` over `trend`'s whole buckets, its `Chart` given `window`. `check:render` fails a monitor whose figures cover a span with no range bar or period picker near the top (`missing-picker`), and one whose period or trend ends partway through the data (`partial-period`).
-- A breakdown whose bars come out nearly equal is a non-finding: say so and chart something else.
-- A scatter plots two measures that can differ, never profit against revenue, a straight line by construction.
-- Money reads as money in a tile (`formatMoney`), on a chart's axis (`chartSettings`' `currency`) and in a Metabase table's cells (`moneyColumns`).
+- A page with fewer than two Metabase charts (`check:design`: `chart-floor`).
+- A period or trend that ends partway through the data, so a partial period reads as a collapse (`check:render`: `partial-period`), or figures over a span with no range or period control.
+- A threshold the request or the data's meaning doesn't give.
+- A scatter of two measures that can't differ, such as profit against revenue.
+- Money that doesn't read as money: a figure without `formatMoney`, an axis without `chartSettings`' `currency`, a Metabase table without `moneyColumns`.
+- Gauges or sparklines standing in for a chart Metabase can draw.
+- Rows people work through one by one: that page is an internal tool, whose list leads.

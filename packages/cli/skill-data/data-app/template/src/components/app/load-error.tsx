@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { useRetry } from "@/kit/ui";
 
 export type LoadErrorPlacement = "block" | "inline";
 
@@ -13,7 +12,7 @@ const PLACEMENT: Record<LoadErrorPlacement, string> = {
 interface LoadErrorProps {
   // What is missing, as the reader knows it: "This chart", "The monthly figures".
   what: string;
-  // The failed query's `refetch`; inside a `Retryable`, a remount when there is none.
+  // The failed query's `refetch`, behind "Try again".
   onRetry?: () => void;
   placement?: LoadErrorPlacement;
 }
@@ -21,15 +20,13 @@ interface LoadErrorProps {
 // A failed load in the reader's words, and "Try again" when trying again can help. The server's own
 // message names tables and SQL: it stays in the preview's diagnostics.
 export function LoadError({ what, onRetry, placement = "block" }: LoadErrorProps) {
-  const remount = useRetry();
-  const retry = onRetry ?? remount;
   return (
     <div className={PLACEMENT[placement]} role="alert">
       <span>
-        {what} didn’t load.{retry === null && " Reload the page to try again."}
+        {what} didn’t load.{onRetry === undefined && " Reload the page to try again."}
       </span>
-      {retry !== null && (
-        <Button variant="outline" size="sm" onClick={retry}>
+      {onRetry !== undefined && (
+        <Button variant="outline" size="sm" onClick={onRetry}>
           Try again
         </Button>
       )}

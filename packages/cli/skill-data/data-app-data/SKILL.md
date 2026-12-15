@@ -135,7 +135,7 @@ const rows = data?.rows ?? []; // row.CREATED_AT, row.revenue, typed from jsType
 
 - Rows are objects keyed by column `name`. Never index them by position or cast them, and guard `null` values.
 - `data` is `null` until the first answer, and stays `null` while the query is held back with `enabled: false` — show the before-a-choice state then. Otherwise `isLoading` is true while a run is in flight (it stays false while held back), and `data.rows.length === 0` is empty.
-- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. `QueryPanel` in `src/kit/ui.tsx` renders a panel's loading, error and empty states from the hook's result, showing a plain error with "Try again" and leaving the server's message to the diagnostics feed: `<QueryPanel data={data?.rows} isLoading={isLoading} error={error} onRetry={refetch} height={240} emptyTitle="No orders this month">{(rows) => …}</QueryPanel>`. Format every value through `src/kit/format.ts`.
+- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. Every region shows its states from the hook's result: `Skeleton` (`src/kit/ui.tsx`) at the content's height while it loads, `LoadError` (`src/components/app`) in the reader's words when it fails, with "Try again" from the hook's `refetch` and the server's message left to the diagnostics feed, and an empty state that says which kind of empty ("No orders this month"). Format every value through `src/kit/format.ts`.
 - Call each hook once, in the highest component that needs the data, and pass the result down. Never call a hook in a loop or a condition.
 
 ## Charts: `useMetabaseQueryObject`
@@ -148,7 +148,8 @@ import { useMetabaseQueryObject } from "@metabase/embedding-sdk-react/data-app";
 import { useMemo } from "react";
 
 import { chartSettings } from "../kit/charts";
-import { ChartFrame, QueryPanel } from "../kit/ui";
+import { LoadError } from "../components/app";
+import { ChartFrame, Skeleton } from "../kit/ui";
 
 const { query, isLoading, error } = useMetabaseQueryObject(revenueByMonth);
 const card = useMemo(
@@ -167,18 +168,16 @@ const card = useMemo(
   [query],
 );
 
+if (error) {
+  return <LoadError what="Revenue by month" />;
+}
+if (isLoading || query === null) {
+  return <Skeleton height={360} />;
+}
 return (
-  <QueryPanel
-    data={query}
-    isLoading={isLoading}
-    error={error}
-    height={360}
-    emptyTitle="No revenue yet"
-  >
-    <ChartFrame height={360}>
-      {(width) => <StaticQuestion card={card} width={width} height={360} />}
-    </ChartFrame>
-  </QueryPanel>
+  <ChartFrame height={360}>
+    {(width) => <StaticQuestion card={card} width={width} height={360} />}
+  </ChartFrame>
 );
 ```
 

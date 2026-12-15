@@ -1,6 +1,5 @@
 // `npm run check:design`: the floor (scripts/design-rules.ts) over the app's own files in src/ and
-// BRIEF.md, the System section against the components src/ defines, and the chart floor and the
-// playbook's signature over the app's pages. Prints one `FAIL` line per finding with its fix, and
+// BRIEF.md, and the chart floor and an internal tool's action over the app's pages. Prints one `FAIL` line per finding with its fix, and
 // exits 1 when there is any.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -12,17 +11,14 @@ import {
   ACTIONS_FILE,
   briefPlaybook,
   checkActions,
-  checkDashboardAction,
   checkApp,
   checkManifest,
   checkBrief,
   checkCss,
   checkMergerImport,
   checkSource,
-  checkSystem,
   formatFinding,
   isTemplatePart,
-  systemOf,
 } from "./design-rules";
 import type { Finding } from "./design-rules";
 import { LOOK_FILE, checkLook } from "./look-rules";
@@ -40,12 +36,11 @@ function sourceFiles(): string[] {
 
 const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
 const playbook = briefPlaybook(brief);
-const system = systemOf(brief);
 
 const files = sourceFiles();
 const texts = new Map(files.map((file): [string, string] => [file, readFileSync(file, "utf8")]));
 
-// The template's own parts still count for the System and the pages that draw them.
+// The template's own parts still count for the pages that draw them.
 function check([file, text]: [string, string]): Finding[] {
   if (file.endsWith(".css")) {
     return isTemplatePart(file) ? [] : checkCss(file, text);
@@ -70,10 +65,8 @@ const findings = [
   ...checkManifest(manifestError()),
   ...checkLook(look, readFileSync(LOOK_FILE, "utf8"), brief),
   ...checkBrief(brief, look),
-  ...checkSystem(system, code),
-  ...checkApp(code, playbook, system),
+  ...checkApp(code, playbook),
   ...checkActions(actions, code),
-  ...checkDashboardAction(brief, actions, code),
   ...[...texts].flatMap(check),
 ];
 

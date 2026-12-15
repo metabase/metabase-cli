@@ -110,7 +110,7 @@ interface ChartProps {
 
 // One Metabase chart at its size's height, held while the query loads and when it fails, so the
 // page never jumps: a skeleton, then the chart at the width its column gives it, or "This chart
-// didn't load" with "Try again" inside a `Retryable`.
+// didn't load".
 export function Chart({ result, spec, size, shows, window = null }: ChartProps) {
   const narrow = useNarrow();
   const height = chartHeight(size, narrow);

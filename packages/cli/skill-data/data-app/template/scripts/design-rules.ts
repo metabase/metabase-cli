@@ -21,8 +21,8 @@ export const FIX = {
     "keep a region to its title and one sentence from the data; show the rest as a chart, a list or a figure",
   "chart-floor":
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
-  signature:
-    "give the page what its playbook's job needs (Signature, in references/playbook-<name>.md in data-app-ui), in its layout or your own, or name the playbook whose job the page does",
+  "tool-action":
+    "run the tool's action from the page: `const { execute } = useAction(<action>)` and `await execute({ ... })` in the handler of the button or form that does it (`data-app-actions`), or name the playbook of the kind the app is",
   "chart-settings":
     "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/kit/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
   "read-only-table":
@@ -33,14 +33,10 @@ export const FIX = {
     'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   "action-wiring":
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
-  "dashboard-action":
-    "give the dashboard's exceptions their action: a table of the rows people decide on, each with its framed Approve or Flag, run through `useAction` (`data-app-actions`)",
   "lone-nav":
     "drop the nav: an app of one page builds no `<nav>`. A nav earns its place from two pages, a link each",
   brief:
     "run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
-  system:
-    "write BRIEF.md's System before building (data-app-ui, references/visual-design.md, section 3): the intent, the page as a tree of the components in src/components/app, and one `- Name: variants and states; why` line per component the app uses, each defined in src/ and drawn on a page",
 } as const;
 
 type RuleName = keyof typeof FIX;
@@ -838,42 +834,20 @@ function isInternal(playbook: PlaybookName | null): boolean {
   return playbook !== null && INTERNAL_PLAYBOOKS.includes(playbook);
 }
 
-// What each app playbook's page is known by, missing from the app. An internal app holds, whatever
-// its playbook, the record a decision is about, drawn by the System's `(record)` component, and an
-// action.
-function signatureGaps(
-  playbook: PlaybookName,
-  app: PageFacts,
-  system: SystemFacts | null,
-): string[] {
-  const drawn = new Set(app.tags);
-  const record = (system?.components ?? []).some(
-    (component) => component.record && drawn.has(component.name),
-  );
-  const internal = isInternal(playbook);
+// What an internal tool is missing: people act in it, so it runs an action, and a form-led tool
+// saves its entry from a `<form>`.
+function toolGaps(playbook: PlaybookName, app: PageFacts): string[] {
   const gaps: [boolean, string][] = [
-    [playbook === "form-tool" && !app.form, "no form: a `<form>` the entry is saved from"],
-    [
-      internal && !record,
-      "no record: a component BRIEF.md's System marks `(record)`, drawn on a page",
-    ],
-    [
-      internal && app.actions === 0,
-      "no action: `useAction` run from a button (`data-app-actions`)",
-    ],
+    [playbook === "form-tool" && !app.form, "no `<form>` the entry is saved from"],
+    [isInternal(playbook) && app.actions === 0, "no `useAction` run from a button or a form"],
   ];
   return gaps.flatMap(([missing, gap]) => (missing ? [gap] : []));
 }
 
-// The floor and the signature, read across the app's files: a dashboard's every page draws two
-// Metabase charts or more, and the app holds its playbook's signature. The playbook is the one
-// BRIEF.md's `Playbook:` line names; without it a page is held to the dashboard's floor. An internal
-// app's signature asks for a record and an action instead of charts; a story holds neither.
-export function checkApp(
-  sources: Map<string, string>,
-  playbook: PlaybookName | null,
-  system: SystemFacts | null,
-): Finding[] {
+// The floor read across the app's files: a dashboard's every page draws two Metabase charts or
+// more, and an internal tool runs an action. The playbook is the one BRIEF.md's `Playbook:` line
+// names; without it a page is held to the dashboard's floor. A read-through holds neither.
+export function checkApp(sources: Map<string, string>, playbook: PlaybookName | null): Finding[] {
   if (playbook !== null && STORY_PLAYBOOKS.has(playbook)) {
     return [];
   }
@@ -889,8 +863,7 @@ export function checkApp(
       ? entries.map((entry) => [entry, pageFacts(entry, facts)])
       : [[APP_FILE, app]];
   const findings: Finding[] = [];
-  // Without a playbook, an app that runs an action is a tool, whose charts are optional as an
-  // internal app's are.
+  // Without a playbook, an app that runs an action is a tool, whose charts are optional.
   const chartsOptional = isInternal(playbook) || (playbook === null && app.actions > 0);
   for (const [entry, page] of chartsOptional ? [] : pages) {
     const charts = page.questions > 0 ? page.charts : 0;
@@ -906,13 +879,13 @@ export function checkApp(
   if (playbook === null) {
     return findings;
   }
-  const gaps = signatureGaps(playbook, app, system);
+  const gaps = toolGaps(playbook, app);
   if (gaps.length > 0) {
     findings.push({
       file: "BRIEF.md",
       line: 1,
-      rule: "signature",
-      message: `A ${playbook} without its signature: ${gaps.join("; ")}.`,
+      rule: "tool-action",
+      message: `A ${playbook} people act in, with ${gaps.join(" and ")}.`,
     });
   }
   return findings;
@@ -1002,20 +975,7 @@ export function checkCss(file: string, text: string): Finding[] {
 // `<the user's request, in one line>`, never a component such as `<LeadPanel>`.
 const PLACEHOLDER = /<(?=[a-z0-9])[^<>=\n]*\s[^<>=\n]*>/;
 // The picks block's lines, each starting its own line. The eval reads `Playbook: <name>`.
-const BRIEF_LABELS = [
-  "Request",
-  "Ideas",
-  "Playbook",
-  "Job",
-  "Compositions",
-  "Pick",
-  "Mirror test",
-  "Signature",
-  "Look",
-  "System",
-  "Waivers",
-  "Tell the user",
-] as const;
+const BRIEF_LABELS = ["Request", "Playbook", "Job", "Idea", "Look", "Tell the user"] as const;
 type BriefLabel = (typeof BRIEF_LABELS)[number];
 
 // The playbook BRIEF.md names, when its line names a known one.
@@ -1032,7 +992,7 @@ interface LookNames {
 }
 
 // BRIEF.md: written by `npm run brief`, every line there and filled, a known playbook alone on its
-// line, two or more compositions, and the look src/look.ts holds, by name and accent.
+// line, and the look src/look.ts holds, by name and accent.
 export function checkBrief(text: string | null, { name: lookName, accent }: LookNames): Finding[] {
   const file = "BRIEF.md";
   const findings: Finding[] = [];
@@ -1066,19 +1026,6 @@ export function checkBrief(text: string | null, { name: lookName, accent }: Look
       playbookAt,
       `The Playbook line isn't exactly one of ${PLAYBOOK_NAMES.join(", ")}, ${NO_PLAYBOOK}.`,
     );
-  }
-  const ideasAt = labelLine("Ideas");
-  const ideas = lines.filter((line) => /^\s+[A-C]\.\s+\S/.test(line)).length;
-  if (ideasAt > 0 && !/^none\b/i.test(valueOf("Ideas")) && ideas < 3) {
-    brief(
-      ideasAt,
-      `${ideas} of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job.`,
-    );
-  }
-  const compositions = lines.filter((line) => /^\s+\d\.\s+\S/.test(line)).length;
-  if (compositions < 2) {
-    const count = `${compositions} composition${compositions === 1 ? "" : "s"}`;
-    brief(labelLine("Compositions") || 1, `${count}: sketch two or three.`);
   }
   const lookAt = labelLine("Look");
   if (lookAt > 0 && !valueOf("Look").includes(lookName)) {
@@ -1158,188 +1105,6 @@ export function checkActions(actions: string | null, sources: Map<string, string
         rule: "action-wiring",
         message: `\`${name}\` is defined but no page runs it.`,
       });
-    }
-  }
-  return findings;
-}
-
-// A monitor built for a request with no job carries the action its rows ask for: its brief's Ideas
-// hold a tool built around a row it writes, and the app defines an action or names those ideas.
-// One that runs no `useAction` reports and never acts.
-export function checkDashboardAction(
-  brief: string | null,
-  actions: string | null,
-  sources: Map<string, string>,
-): Finding[] {
-  if (brief === null || briefPlaybook(brief) !== "monitor") {
-    return [];
-  }
-  const lines = brief.split("\n");
-  const ideasAt = lines.findIndex((line) => line.startsWith("Ideas:"));
-  const ideas = ideasAt >= 0 && !/^Ideas:\s*none\b/i.test(lines[ideasAt] ?? "");
-  const defined = actions !== null && new RegExp(ACTION_DEFINITION.source).test(actions);
-  const runs = [...sources.values()].some((text) => /\buseAction\(/.test(text));
-  if ((!ideas && !defined) || runs) {
-    return [];
-  }
-  const playbookAt = lines.findIndex((line) => line.startsWith("Playbook:"));
-  return [
-    {
-      file: "BRIEF.md",
-      line: playbookAt + 1,
-      rule: "dashboard-action",
-      message: defined
-        ? "A monitor whose app defines an action runs none: no page calls `useAction`."
-        : "A monitor built from three ideas runs no action: the data has rows people decide on, and no page calls `useAction`.",
-    },
-  ];
-}
-
-// The System section's own lines, each indented under `System:`.
-const SYSTEM_LABELS = ["Intent", "Tree", "Components"] as const;
-// One screenful: past this the System is a spec, not a sketch.
-const SYSTEM_MAX_LINES = 30;
-// `    - RecordPane (record): …`: a component the app uses, the record's marked.
-const COMPONENT_LINE = /^\s+-\s+([A-Z][A-Za-z0-9]*)(\s+\(record\))?:\s*\S/;
-const EXPORTED_COMPONENT = /export\s+(?:default\s+)?(?:function|const)\s+([A-Z][A-Za-z0-9]*)/g;
-const TREE_LINE = /^\s+Tree:(.*)$/;
-const COMPONENT_NAME = /\b[A-Z][A-Za-z0-9]*\b/g;
-
-interface SystemComponent {
-  name: string;
-  record: boolean;
-  line: number;
-}
-
-// A line of BRIEF.md: where it is, and what follows its label.
-interface SystemLine {
-  line: number;
-  text: string;
-}
-
-interface SystemFacts {
-  // Where `System:` is in BRIEF.md, and how many lines the section runs to.
-  line: number;
-  length: number;
-  labels: string[];
-  tree: SystemLine | null;
-  components: SystemComponent[];
-}
-
-// The System's Tree line, `body` being the section's lines under `System:` at line `start`.
-function treeOf(body: string[], start: number): SystemLine | null {
-  for (const [index, line] of body.entries()) {
-    const match = TREE_LINE.exec(line);
-    if (match !== null) {
-      return { line: start + index + 2, text: match[1].trim() };
-    }
-  }
-  return null;
-}
-
-// BRIEF.md's System section, from `System:` to the next unindented line; `null` without one.
-export function systemOf(text: string | null): SystemFacts | null {
-  const lines = text?.split("\n") ?? [];
-  const start = lines.findIndex((line) => line.startsWith("System:"));
-  if (start === -1) {
-    return null;
-  }
-  const after = lines.slice(start + 1);
-  const end = after.findIndex((line) => line.trim() !== "" && !/^\s/.test(line));
-  const body = end === -1 ? after : after.slice(0, end);
-  const labels = body.flatMap((line) => {
-    const match = /^\s+([A-Z][a-z]+):/.exec(line);
-    return match?.[1] === undefined ? [] : [match[1]];
-  });
-  const components = body.flatMap((line, index): SystemComponent[] => {
-    const match = COMPONENT_LINE.exec(line);
-    const name = match?.[1];
-    return name === undefined
-      ? []
-      : [{ name, record: match?.[2] !== undefined, line: start + index + 2 }];
-  });
-  return {
-    line: start + 1,
-    length: body.length + 1,
-    labels,
-    tree: treeOf(body, start),
-    components,
-  };
-}
-
-function definesComponent(text: string, name: string): boolean {
-  return new RegExp(`(?:function|const|class)\\s+${name}\\b`).test(text);
-}
-
-function drawsComponent(text: string, name: string): boolean {
-  return new RegExp(`<${name}[\\s/>.]`).test(text);
-}
-
-// What is wrong with the Tree: it names no component, or none the app's own files draw; null when
-// a page draws one it names.
-function treeGap(tree: SystemLine, pages: string[]): string | null {
-  const names = [...new Set([...tree.text.matchAll(COMPONENT_NAME)].map((match) => match[0]))];
-  if (names.length === 0) {
-    return "The Tree names no component: write the page as a tree of the parts it draws.";
-  }
-  const drawn = names.some((name) => pages.some((text) => drawsComponent(text, name)));
-  const listed = names.map((name) => `\`${name}\``).join(", ");
-  return drawn ? null : `The Tree names no component a page draws: ${listed}.`;
-}
-
-// The System section matches the code: its lines are there, it stays a screenful, its Tree names a
-// component a page draws, and each component it names is defined in src/ and drawn on a page,
-// while every component the app's own src/components/ exports is one it names.
-export function checkSystem(system: SystemFacts | null, sources: Map<string, string>): Finding[] {
-  const file = "BRIEF.md";
-  if (system === null) {
-    return [];
-  }
-  const findings: Finding[] = [];
-  const add = (line: number, message: string) =>
-    findings.push({ file, line, rule: "system", message });
-  for (const label of SYSTEM_LABELS) {
-    if (!system.labels.includes(label)) {
-      add(system.line, `The System has no "${label}:" line.`);
-    }
-  }
-  if (system.length > SYSTEM_MAX_LINES) {
-    add(system.line, `The System runs ${system.length} lines, over ${SYSTEM_MAX_LINES}.`);
-  }
-  if (system.components.length === 0) {
-    add(system.line, "The System names no component: one `- Name: variants and states; why` each.");
-  }
-  const pages = [...sources].flatMap(([path, text]) => (isTemplatePart(path) ? [] : [text]));
-  const { tree } = system;
-  if (tree !== null) {
-    const gap = treeGap(tree, pages);
-    if (gap !== null) {
-      add(tree.line, gap);
-    }
-  }
-  const texts = [...sources.values()];
-  for (const { name, line } of system.components) {
-    if (!texts.some((text) => definesComponent(text, name))) {
-      add(line, `\`${name}\` is named in the System but defined nowhere in src/.`);
-    } else if (!texts.some((text) => drawsComponent(text, name))) {
-      add(line, `\`${name}\` is named in the System but no page draws it.`);
-    }
-  }
-  const named = new Set(system.components.map((component) => component.name));
-  for (const [path, text] of sources) {
-    if (!path.startsWith(COMPONENTS_DIR) || isTemplatePart(path)) {
-      continue;
-    }
-    for (const match of text.matchAll(EXPORTED_COMPONENT)) {
-      const name = match[1];
-      if (name !== undefined && !named.has(name)) {
-        findings.push({
-          file: path,
-          line: lineAt(text, match.index),
-          rule: "system",
-          message: `\`${name}\` is a component the System doesn't name.`,
-        });
-      }
     }
   }
   return findings;

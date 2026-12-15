@@ -6,14 +6,11 @@ import {
   checkApp,
   checkBrief,
   checkCss,
-  checkDashboardAction,
   checkManifest,
   checkSource,
-  checkSystem,
   formatFinding,
   checkMergerImport,
   isTemplatePart,
-  systemOf,
 } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
 
 const APP = "src/App.tsx";
@@ -410,7 +407,7 @@ describe("checkApp", () => {
   it("passes an app page with two Metabase charts, and asks a story for none", () => {
     const app = sources({ [APP]: `${chart("Trend", "line")}\n${chart("Mix", "bar")}` });
     const story = sources({ [APP]: chart("Trend", "table") });
-    expect([checkApp(app, null, null), checkApp(story, "story-cards", null)]).toEqual([[], []]);
+    expect([checkApp(app, null), checkApp(story, "story-cards")]).toEqual([[], []]);
   });
 
   it("holds a tool without a playbook to no chart count once it runs an action", () => {
@@ -418,7 +415,7 @@ describe("checkApp", () => {
       "const { execute } = useAction(approve);",
       "export const App = () => <button onClick={() => execute({ id })}>Approve</button>;",
     ].join("\n");
-    expect(checkApp(sources({ [APP]: tool }), null, null)).toEqual([]);
+    expect(checkApp(sources({ [APP]: tool }), null)).toEqual([]);
   });
 
   it("counts tables, scalars and lists as no chart", () => {
@@ -427,7 +424,7 @@ describe("checkApp", () => {
         "\n",
       ),
     });
-    expect(checkApp(app, null, null)).toEqual([
+    expect(checkApp(app, null)).toEqual([
       {
         file: APP,
         line: 1,
@@ -452,7 +449,7 @@ describe("checkApp", () => {
         "export const Orders = () => <Trend />;",
       ].join("\n"),
     });
-    expect(checkApp(app, null, null)).toEqual([
+    expect(checkApp(app, null)).toEqual([
       {
         file: "src/pages/Orders.tsx",
         line: 1,
@@ -464,11 +461,10 @@ describe("checkApp", () => {
 
   it("holds a monitor to the chart floor alone, how many more charts being its layout's", () => {
     expect([
-      checkApp(sources({ [APP]: chart("Trend", "line") }), "monitor", null),
+      checkApp(sources({ [APP]: chart("Trend", "line") }), "monitor"),
       checkApp(
         sources({ [APP]: [chart("Trend", "line"), chart("Mix", "bar")].join("\n") }),
         "monitor",
-        null,
       ),
     ]).toEqual([
       [
@@ -483,162 +479,35 @@ describe("checkApp", () => {
     ]);
   });
 
-  it("holds an internal app to the System's record drawn on a page and an action, its charts optional", () => {
-    const system = systemOf(
-      [
-        "System:",
-        "  Components:",
-        "    - RequestSlip (record): the request as its slip; loading; the item decided on",
-        "    - QueueRow: picked; the queue",
-      ].join("\n"),
-    );
+  it("holds an internal tool to an action and a form-led tool to its form, their charts optional", () => {
     const list = "const Queue = () => <ul>{rows.map((row) => <QueueRow row={row} />)}</ul>;";
-    const record = [
+    const acts = [
       "const { execute } = useAction(approve);",
-      "const Detail = () => <RequestSlip request={request} />;",
+      "const Decide = () => <button onClick={() => execute({ id })}>Approve</button>;",
     ].join("\n");
     expect([
-      checkApp(sources({ [APP]: list }), "desk", system),
-      checkApp(sources({ [APP]: `${list}\n${record}` }), "desk", system),
+      checkApp(sources({ [APP]: list }), "desk"),
+      checkApp(sources({ [APP]: `${list}\n${acts}` }), "desk"),
+      checkApp(sources({ [APP]: `${list}\n${acts}` }), "form-tool"),
     ]).toEqual([
       [
         {
           file: "BRIEF.md",
           line: 1,
-          rule: "signature",
-          message:
-            "A desk without its signature: no record: a component BRIEF.md's System marks `(record)`, drawn on a page; no action: `useAction` run from a button (`data-app-actions`).",
+          rule: "tool-action",
+          message: "A desk people act in, with no `useAction` run from a button or a form.",
         },
       ],
       [],
-    ]);
-  });
-});
-
-describe("checkSystem", () => {
-  const SYSTEM = [
-    "System:",
-    "  Intent: a quiet ledger a buyer trusts at a glance.",
-    "  Tree: AppShell › DeskPanes(QueueList, RecordPane, DecisionBar)",
-    "  Components:",
-    "    - RecordPane (record): pending, decided; loading; the request as the slip it came on",
-    "    - DecisionBar: one primary, one neutral; pending, done, failed; the approve or reject",
-  ].join("\n");
-  const CODE = sources({
-    "src/components/app/shell.tsx": [
-      "export function AppShell() { return null; }",
-      "export function PanelHead() { return null; }",
-    ].join("\n"),
-    "src/components/app/desk.tsx": [
-      "export function RecordPane() { return null; }",
-      "export function DeskPanes() { return <QueueList />; }",
-      "export function QueueList() { return null; }",
-    ].join("\n"),
-    "src/components/ui/button.tsx": "export function Button() { return null; }",
-    "src/components/DecisionBar.tsx": "export function DecisionBar() { return <Button />; }",
-    "src/components/Chip.tsx": "export const Chip = () => null;",
-    [APP]: "export const App = () => <AppShell><RecordPane /><DecisionBar /></AppShell>;",
-  });
-
-  it("reads the section's lines, its tree and its components, the record's marked", () => {
-    expect(systemOf(`# Brief\n${SYSTEM}\nWaivers: none`)).toEqual({
-      line: 2,
-      length: 6,
-      labels: ["Intent", "Tree", "Components"],
-      tree: { line: 4, text: "AppShell › DeskPanes(QueueList, RecordPane, DecisionBar)" },
-      components: [
-        { name: "RecordPane", record: true, line: 6 },
-        { name: "DecisionBar", record: false, line: 7 },
-      ],
-    });
-  });
-
-  it("flags a component the app's own src/components/ exports that the System doesn't name, not the template's parts", () => {
-    expect(checkSystem(systemOf(SYSTEM), CODE)).toEqual([
-      {
-        file: "src/components/Chip.tsx",
-        line: 1,
-        rule: "system",
-        message: "`Chip` is a component the System doesn't name.",
-      },
-    ]);
-  });
-
-  it("flags a missing line, no components, and a component defined nowhere or drawn nowhere", () => {
-    const thin = systemOf(["System:", "  Intent: calm.", "  Components:"].join("\n"));
-    const undrawn = sources({
-      "src/components/app/desk.tsx": "export function RecordPane() { return null; }",
-    });
-    expect([
-      checkSystem(thin, CODE).map((finding) => finding.message),
-      checkSystem(systemOf(SYSTEM), undrawn).map((finding) => finding.message),
-    ]).toEqual([
-      [
-        'The System has no "Tree:" line.',
-        "The System names no component: one `- Name: variants and states; why` each.",
-        "`DecisionBar` is a component the System doesn't name.",
-        "`Chip` is a component the System doesn't name.",
-      ],
-      [
-        "The Tree names no component a page draws: `AppShell`, `DeskPanes`, `QueueList`, `RecordPane`, `DecisionBar`.",
-        "`RecordPane` is named in the System but no page draws it.",
-        "`DecisionBar` is named in the System but defined nowhere in src/.",
-      ],
-    ]);
-  });
-
-  it("flags a Tree that names no component, or only one the template's parts draw", () => {
-    const withTree = (tree: string) =>
-      systemOf(
-        [
-          "System:",
-          "  Intent: calm.",
-          `  Tree: ${tree}`,
-          "  Components:",
-          "    - RecordPane (record): pending; loading; the request",
-          "    - DecisionBar: one primary; pending; the approve",
-        ].join("\n"),
-      );
-    expect([
-      checkSystem(withTree("a list beside the record"), CODE),
-      checkSystem(withTree("QueueList"), CODE),
-    ]).toEqual([
       [
         {
           file: "BRIEF.md",
-          line: 3,
-          rule: "system",
-          message: "The Tree names no component: write the page as a tree of the parts it draws.",
-        },
-        {
-          file: "src/components/Chip.tsx",
           line: 1,
-          rule: "system",
-          message: "`Chip` is a component the System doesn't name.",
-        },
-      ],
-      [
-        {
-          file: "BRIEF.md",
-          line: 3,
-          rule: "system",
-          message: "The Tree names no component a page draws: `QueueList`.",
-        },
-        {
-          file: "src/components/Chip.tsx",
-          line: 1,
-          rule: "system",
-          message: "`Chip` is a component the System doesn't name.",
+          rule: "tool-action",
+          message: "A form-tool people act in, with no `<form>` the entry is saved from.",
         },
       ],
     ]);
-  });
-
-  it("flags a System past one screenful", () => {
-    const long = [SYSTEM, ...Array.from({ length: 30 }, (_, index) => `    - Part${index}: x`)];
-    expect(
-      checkSystem(systemOf(long.join("\n")), CODE).map((finding) => finding.message),
-    ).toContain("The System runs 36 lines, over 30.");
   });
 });
 
@@ -679,44 +548,6 @@ describe("checkCss", () => {
 
 const METABASE_LOOK = { name: "Metabase", accent: "#509EE3" };
 
-function briefWithIdeas(ideas: string[]): string {
-  return [
-    "Request: Make me a data app from this database.",
-    ...ideas,
-    "Playbook: desk",
-    "Job: approve reorders.",
-    "Compositions:",
-    "  1. The queue.",
-    "  2. The queue by store.",
-    "Pick: 1, because it is quickest.",
-    "Mirror test: the pending reorders.",
-    "Signature: the queue.",
-    "Look: Metabase, accent #509EE3: the picked row and the one Approve.",
-    "System:",
-    "  Intent: a quiet desk.",
-    "  Components:",
-    "    - QueueRow: picked; the queue",
-    "Waivers: none",
-    "Tell the user: Built a Desk.",
-  ].join("\n");
-}
-
-describe("checkBrief ideas", () => {
-  it("asks for three ideas unless the request names its job", () => {
-    const two = briefWithIdeas([
-      "Ideas: A, because the data has an action.",
-      "  A. A desk.",
-      "  B. A story.",
-    ]);
-    expect(
-      checkBrief(briefWithIdeas(["Ideas: none, the request names its job."]), METABASE_LOOK),
-    ).toEqual([]);
-    expect(checkBrief(two, METABASE_LOOK).map(formatFinding)).toEqual([
-      `FAIL brief BRIEF.md:2 2 of 3 ideas: write one of each kind, or "Ideas: none" for a request that names its job. Fix: run \`npm run brief -- --playbook <name> --instance <the instance's look>\` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md.`,
-    ]);
-  });
-});
-
 describe("checkBrief", () => {
   const LOOK = METABASE_LOOK;
   const FIX =
@@ -725,26 +556,14 @@ describe("checkBrief", () => {
     "# Brief",
     "",
     "Request: A live ops panel for area managers, with a flag for follow-up.",
-    "Ideas: none, the request names its job.",
     "Playbook: monitor",
-    "Job: managers check the stores for trouble each morning and flag one.",
-    "Compositions:",
-    "  1. <TroubleList> of stores out of stock, the prep-time chart beside it, every store below.",
-    "  2. A status table of every store, with a drill panel on the right.",
-    "Pick: 1, because the few stores in trouble should be read first.",
-    "Mirror test: the flag action and the out-of-stock threshold come from this request.",
-    "Signature: the trouble list, worst store first.",
+    "Job: area managers check their stores for trouble each morning and flag one.",
+    "Idea: a night shift's handover: the <TroubleList> of stores out of stock reads first, each with its flag.",
     "Look: Metabase, accent #509ee3: the flag button and the trouble list's picked store.",
-    "System:",
-    "  Intent: a calm night desk where the stores in trouble stand out.",
-    "  Tree: AppShell › PageHeader › Section(pair: TroubleList, ChartCard) › Section(stack: DataTable)",
-    "  Components:",
-    "    - TroubleList: worst first; loading, empty; the stores to read first",
-    "Waivers: none",
     "Tell the user: Built a Monitor: managers need the stores in trouble first, with a flag on each.",
   ].join("\n");
 
-  it("passes a filled brief that names its playbook, two compositions and the look", () => {
+  it("passes a filled brief that names its playbook and the look", () => {
     expect(checkBrief(FILLED, LOOK)).toEqual([]);
   });
 
@@ -758,70 +577,22 @@ describe("checkBrief", () => {
     ]);
   });
 
-  it("flags placeholders, missing lines, a playbook the eval can't read, one composition and another look", () => {
+  it("flags placeholders, missing lines, a playbook the eval can't read and another look", () => {
     const brief = [
       "# Brief",
       "Request: <the user's request, in one line>",
       "Playbook: monitor, because it watches stores",
-      "Compositions:",
-      "  1. A grid of charts.",
-      "Pick: 1, because it is the only one.",
       "Look: Ember, because it is warm.",
     ].join("\n");
     expect(checkBrief(brief, LOOK).map(formatFinding)).toEqual([
-      `FAIL brief BRIEF.md:1 No "Ideas:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Job:" line. ${FIX}`,
-      `FAIL brief BRIEF.md:1 No "Mirror test:" line. ${FIX}`,
-      `FAIL brief BRIEF.md:1 No "Signature:" line. ${FIX}`,
-      `FAIL brief BRIEF.md:1 No "System:" line. ${FIX}`,
-      `FAIL brief BRIEF.md:1 No "Waivers:" line. ${FIX}`,
+      `FAIL brief BRIEF.md:1 No "Idea:" line. ${FIX}`,
       `FAIL brief BRIEF.md:1 No "Tell the user:" line. ${FIX}`,
       `FAIL brief BRIEF.md:2 An unfilled placeholder: <the user's request, in one line>. ${FIX}`,
       `FAIL brief BRIEF.md:3 The Playbook line isn't exactly one of desk, monitor, board, form-tool, story-cards, deck, long-read, none. ${FIX}`,
-      `FAIL brief BRIEF.md:4 1 composition: sketch two or three. ${FIX}`,
-      `FAIL brief BRIEF.md:7 The Look line doesn't name "Metabase", the look in src/look.ts. ${FIX}`,
-      `FAIL brief BRIEF.md:7 The Look line doesn't give the accent #509EE3, the one in src/look.ts. ${FIX}`,
+      `FAIL brief BRIEF.md:4 The Look line doesn't name "Metabase", the look in src/look.ts. ${FIX}`,
+      `FAIL brief BRIEF.md:4 The Look line doesn't give the accent #509EE3, the one in src/look.ts. ${FIX}`,
     ]);
-  });
-});
-
-describe("checkDashboardAction", () => {
-  const MONITOR = [
-    "Request: make me a data app from this database",
-    "Ideas: B, the monitor, with Approve on its pending claims.",
-    "  A. Desk: the 72 pending claims, approved in one place.",
-    "  B. Monitor: spend and the claims that lag.",
-    "  C. Long read: a year of claims.",
-    "Playbook: monitor",
-  ].join("\n");
-  const ACTION = 'export const approveClaim = defineAction({ entityId: "a", kind: "row/update" });';
-  const CHART_PAGE = sources({ "src/App.tsx": "<StaticQuestion card={card} />" });
-
-  it("fails a monitor built from three ideas that runs no action", () => {
-    expect(checkDashboardAction(MONITOR, null, CHART_PAGE)).toEqual([
-      {
-        file: "BRIEF.md",
-        line: 6,
-        rule: "dashboard-action",
-        message:
-          "A monitor built from three ideas runs no action: the data has rows people decide on, and no page calls `useAction`.",
-      },
-    ]);
-  });
-
-  it("fails a monitor of a named job whose app defines an action it never runs", () => {
-    const named = "Ideas: none\nPlaybook: monitor";
-    expect(
-      checkDashboardAction(named, ACTION, CHART_PAGE).map((finding) => finding.message),
-    ).toEqual(["A monitor whose app defines an action runs none: no page calls `useAction`."]);
-  });
-
-  it("passes a monitor that runs an action, and one of a named job with no action", () => {
-    const runs = sources({ "src/App.tsx": "const { execute } = useAction(approveClaim);" });
-    expect([
-      ...checkDashboardAction(MONITOR, ACTION, runs),
-      ...checkDashboardAction("Ideas: none\nPlaybook: monitor", null, CHART_PAGE),
-    ]).toEqual([]);
   });
 });
 

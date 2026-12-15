@@ -7,79 +7,7 @@ import {
   AppError,
   ChartFrame,
   PageNotice,
-  QueryPanel,
-  Retryable,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
-
-const ROWS = [{ store: "Downtown" }];
-
-describe("QueryPanel", () => {
-  it("shows a plain error with Try again, never the server's message", async () => {
-    const onRetry = vi.fn();
-    render(
-      <QueryPanel
-        data={null}
-        isLoading={false}
-        error={{ status: 400, data: "Unknown column" }}
-        onRetry={onRetry}
-        height={120}
-        emptyTitle="No stores"
-      >
-        <p>Chart</p>
-      </QueryPanel>,
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "This data couldn't loadTry again in a moment.Try again",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows the empty state for a query held back, never a loading state", () => {
-    render(
-      <QueryPanel data={null} isLoading={false} error={null} height={120} emptyTitle="Pick a store">
-        <p>Chart</p>
-      </QueryPanel>,
-    );
-    expect(screen.getByText("Pick a store")).toBeInTheDocument();
-    expect(screen.queryByText("Chart")).not.toBeInTheDocument();
-  });
-
-  it("keeps the last rows on the page, marked busy, while a refetch loads", () => {
-    const { rerender } = render(
-      <QueryPanel data={["Taipei"]} isLoading={false} error={null} height={120} emptyTitle="None">
-        {(rows) => <button type="button">{rows.join(", ")}</button>}
-      </QueryPanel>,
-    );
-    const button = screen.getByRole("button", { name: "Taipei" });
-    button.focus();
-    rerender(
-      <QueryPanel<string[]> data={undefined} isLoading error={null} height={120} emptyTitle="None">
-        {(rows) => <button type="button">{rows.join(", ")}</button>}
-      </QueryPanel>,
-    );
-    expect(screen.getByRole("button", { name: "Taipei" })).toHaveFocus();
-    expect(button.parentElement).toHaveAttribute("aria-busy", "true");
-  });
-
-  it("shows the empty state for no rows", () => {
-    render(
-      <QueryPanel data={[]} isLoading={false} error={null} height={120} emptyTitle="No stores">
-        <p>Chart</p>
-      </QueryPanel>,
-    );
-    expect(screen.getByText("No stores")).toBeInTheDocument();
-  });
-
-  it("hands the rows to its children", () => {
-    render(
-      <QueryPanel data={ROWS} isLoading={false} error={null} height={120} emptyTitle="No stores">
-        {(rows) => <p>{rows[0].store}</p>}
-      </QueryPanel>,
-    );
-    expect(screen.getByText("Downtown")).toBeInTheDocument();
-  });
-});
 
 describe("PageNotice", () => {
   it("says a shared failure once, with Try again", async () => {
@@ -119,19 +47,8 @@ describe("ChartFrame", () => {
 });
 
 describe("AppError", () => {
-  it("says the chart couldn't load, never the server's message, and offers Try again inside a Retryable", async () => {
-    let mounts = 0;
-    function Counted() {
-      mounts += 1;
-      return <AppError message="Question not found" />;
-    }
-    render(
-      <Retryable>
-        <Counted />
-      </Retryable>,
-    );
-    expect(screen.getByRole("alert").textContent).toBe("This chart couldn't loadTry again");
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(mounts).toBe(2);
+  it("says the chart couldn't load, never the server's message", () => {
+    render(<AppError message="Question not found" />);
+    expect(screen.getByRole("alert").textContent).toBe("This chart couldn't load");
   });
 });
