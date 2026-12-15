@@ -106,26 +106,28 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
     launch.jar,
   ];
   const output = await open(log, "a", LOG_FILE_MODE);
-  let spawned: ChildProcess;
+  let child: ChildProcess;
+  let ended: ChildExit | null = null;
+  let exited: Promise<ChildExit>;
   try {
-    spawned = spawn(BASH, [BASH_NO_RC, "-c", RELAY, "mb-env-jvm", ...args], {
+    child = spawn(BASH, [BASH_NO_RC, "-c", RELAY, "mb-env-jvm", ...args], {
       cwd: launch.runDir,
       env: launch.env,
       detached: true,
       stdio: ["pipe", output.fd, output.fd],
     });
+    // Listened for before the close is awaited: a JVM that dies at once can exit during that await,
+    // and Node emits `exit` only to the listeners it has by then.
+    exited = new Promise<ChildExit>((resolve, reject) => {
+      child.once("exit", (code, signal) => {
+        ended = { code, signal };
+        resolve(ended);
+      });
+      child.once("error", reject);
+    });
   } finally {
     await output.close();
   }
-  const child = spawned;
-  let ended: ChildExit | null = null;
-  const exited = new Promise<ChildExit>((resolve, reject) => {
-    child.once("exit", (code, signal) => {
-      ended = { code, signal };
-      resolve(ended);
-    });
-    child.once("error", reject);
-  });
   const { pid: spawnedPid, stdin } = child;
   if (spawnedPid === undefined || stdin === null) {
     await exited;
