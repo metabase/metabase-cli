@@ -218,16 +218,19 @@ function chart(name: string, visualization: string): string {
 }
 
 describe("checkApp", () => {
-  it("passes a page with two Metabase charts, a story with none, and a tool without a playbook that runs an action", () => {
+  it("passes a dashboard page with two Metabase charts, and holds a read, a tool or an app of no kind to none", () => {
     const tool = [
       "const { execute } = useAction(approve);",
       "export const App = () => <button onClick={() => execute({ id })}>Approve</button>;",
     ].join("\n");
     const twoCharts = `${chart("Trend", "line")}\n${chart("Mix", "bar")}`;
+    const table = chart("Orders", "table");
     expect([
-      ...checkApp(sources({ [APP]: twoCharts }), null),
-      ...checkApp(sources({ [APP]: chart("Trend", "table") }), "story-cards"),
-      ...checkApp(sources({ [APP]: tool }), null),
+      ...checkApp(sources({ [APP]: twoCharts }), "monitor"),
+      ...checkApp(sources({ [APP]: table }), "story-cards"),
+      ...checkApp(sources({ [APP]: table }), "long-read"),
+      ...checkApp(sources({ [APP]: tool }), "desk"),
+      ...checkApp(sources({ [APP]: table }), null),
     ]).toEqual([]);
   });
 
@@ -258,7 +261,9 @@ describe("checkApp", () => {
         "export const Orders = () => <Trend />;",
       ].join("\n"),
     });
-    expect(checkApp(app, null).map((finding) => finding.file)).toEqual(["src/pages/Orders.tsx"]);
+    expect(checkApp(app, "monitor").map((finding) => finding.file)).toEqual([
+      "src/pages/Orders.tsx",
+    ]);
   });
 
   it("holds an internal tool to an action and a form-led tool to its form, their charts optional", () => {

@@ -15,7 +15,7 @@ export const FIX = {
     "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
   "raw-id": "join the entity's name in the query and show it through displayName",
   "chart-floor":
-    'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
+    'draw at least two Metabase charts on each page of a dashboard: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists; or name the playbook of the kind the app is, when it isn\'t a dashboard',
   "tool-action":
     "run the tool's action from the page: `const { execute } = useAction(<action>)` and `await execute({ ... })` in the handler of the button or form that does it (`data-app-actions`), or name the playbook of the kind the app is",
   "state-button":
@@ -112,9 +112,7 @@ const CHART_VISUALIZATIONS = new Set([
   "boxplot",
 ]);
 const QUESTION_TAGS = new Set(["StaticQuestion", "InteractiveQuestion"]);
-// A story reads as figures and claims, so it holds no chart floor.
-const STORY_PLAYBOOKS = new Set<PlaybookName>(["story-cards", "deck", "long-read"]);
-// Charts every app page shows.
+// Charts every page of a dashboard shows.
 const MIN_CHARTS = 2;
 // The template's plumbing: what it could render counts for no page until a page renders it.
 const PART_FILES = new Set(["src/kit/ui.tsx"]);
@@ -557,9 +555,9 @@ function toolGaps(playbook: PlaybookName, app: PageFacts): string[] {
 
 // The floor read across the app's files: a dashboard's every page draws two Metabase charts or
 // more, and an internal tool runs an action. The playbook is the one BRIEF.md's `Playbook:` line
-// names; without it a page is held to the dashboard's floor. A read-through holds neither.
+// names; any other kind, or none, owes no charts.
 export function checkApp(sources: Map<string, string>, playbook: PlaybookName | null): Finding[] {
-  if (playbook !== null && STORY_PLAYBOOKS.has(playbook)) {
+  if (playbook === null) {
     return [];
   }
   const facts = new Map(
@@ -574,9 +572,7 @@ export function checkApp(sources: Map<string, string>, playbook: PlaybookName | 
       ? entries.map((entry) => [entry, pageFacts(entry, facts)])
       : [[APP_FILE, app]];
   const findings: Finding[] = [];
-  // Without a playbook, an app that runs an action is a tool, whose charts are optional.
-  const chartsOptional = isInternal(playbook) || (playbook === null && app.actions > 0);
-  for (const [entry, page] of chartsOptional ? [] : pages) {
+  for (const [entry, page] of playbook === "monitor" ? pages : []) {
     const charts = page.questions > 0 ? page.charts : 0;
     if (charts < MIN_CHARTS) {
       findings.push({
@@ -586,9 +582,6 @@ export function checkApp(sources: Map<string, string>, playbook: PlaybookName | 
         message: `This page draws ${plural(charts, "Metabase chart")}, under ${MIN_CHARTS}.`,
       });
     }
-  }
-  if (playbook === null) {
-    return findings;
   }
   const gaps = toolGaps(playbook, app);
   if (gaps.length > 0) {

@@ -45,7 +45,7 @@ export function briefTemplate(
     "Request: <the user's request, in one line>",
     `Playbook: ${playbookName}`,
     "Job: <who uses this app, and the job it does for them>",
-    "Idea: <your own idea for this app: what it shows or lets people do that a generic page of this data wouldn't, and the form you give it>",
+    "Idea: <the one idea this app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't>",
     instance,
     `Look: ${look.name}, accent ${look.accent}: <where the brand goes in this app: the primary action, the selection, the first series>`,
     "Tell the user: <one line: what you built, and why it fits the request>",

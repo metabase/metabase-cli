@@ -6,7 +6,7 @@ A dashboard: a page people check to see how things are going, whether anything i
 
 ## Good practice
 
-- **Lead with what changed.** The first screen answers "how are we doing?" with the few figures the reader checks, each against the period before it, so a number reads as better or worse rather than just big. A figure that is 0 or empty is a sentence ("Nothing is out of stock"), not a tile.
+- **Lead with what the reader came to check.** A row of headline number tiles over the page is a habit to question, not a given: figures earn the top only when they are what the reader checks first, and then each against the period before it, so it reads as better or worse rather than just big. The lead may as well be the trend, the exceptions, or one question and its answer. A figure that is 0 or empty is a sentence ("Nothing is out of stock"), not a tile.
 - **Show where it is heading.** The main measure over time, at a grain that fits the range, so a change reads as a trend rather than a blip.
 - **Look at the data's shape before you choose what to show.** How each measure spreads, when it happens, how it splits and where it moves: show what has a shape, and say in a sentence what doesn't. A breakdown whose bars come out about the same is one sentence ("the four payment methods take about equal shares"), not a card.
 - **Explain what drives it,** each question in the display its shape asks for (_Which chart_ in `visual-design.md`): a spread as a distribution, a time of day by hour, what happens to items as a flow, many subjects as small multiples. One bar chart per dimension, each in the same card, shows the reader the same picture over and over.
