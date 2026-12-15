@@ -110,6 +110,30 @@ function paintOf(shape: Element): string[] {
   return [fill, stroke].filter((hex) => hex !== null);
 }
 
+// A filled shape's color and its box on the page.
+interface FilledBox {
+  fill: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+// The box a shape fills, for the bars a chart draws: Metabase's charts draw each bar as a filled
+// path. Null for a shape that paints no fill.
+function filledBoxOf(shape: Element): FilledBox | null {
+  if (!shape.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+    return null;
+  }
+  const style = getComputedStyle(shape);
+  const { left, top, width, height } = shape.getBoundingClientRect();
+  const fill = Number.parseFloat(style.fillOpacity) > 0 ? toHex(style.fill) : null;
+  if (fill === null || width <= 0 || height <= 0) {
+    return null;
+  }
+  return { fill, x: left, y: top, width, height };
+}
+
 function scrollsOrFixed(el: Element): boolean {
   const style = getComputedStyle(el);
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
@@ -256,6 +280,7 @@ export const PAGE_HELPERS = [
   headingIn,
   isBigSvg,
   paintOf,
+  filledBoxOf,
   scrollsOrFixed,
   hasOwnText,
   cardLabel,
@@ -297,12 +322,19 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     }
     const colors = new Set<string>();
     const texts: string[] = [];
+    const marks: FilledBox[] = [];
     for (const svg of svgs) {
       for (const shape of svg.querySelectorAll(
         "path, rect, circle, ellipse, polygon, polyline, line",
       )) {
         for (const hex of paintOf(shape)) {
           colors.add(hex);
+        }
+      }
+      for (const shape of svg.querySelectorAll("path, rect")) {
+        const box = filledBoxOf(shape);
+        if (box !== null) {
+          marks.push(box);
         }
       }
       for (const text of svg.querySelectorAll("text")) {
@@ -312,7 +344,7 @@ export function collectFacts({ view, listMax }: CollectArgs) {
         }
       }
     }
-    return [{ title: panelOf(root), colors: [...colors], texts }];
+    return [{ title: panelOf(root), colors: [...colors], texts, marks }];
   });
 
   // A chart that sizes its points by a column. The SDK draws each point of a scatter as a square
