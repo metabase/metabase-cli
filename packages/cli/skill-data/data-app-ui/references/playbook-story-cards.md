@@ -8,12 +8,12 @@ Full-height cards tapped, swiped or arrowed through one at a time, each one clai
 
 ## Information design
 
-| Region         | Job                                                                                                                                                        | States                                                              |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Card (PRIMARY) | A headline claim with its number, one element at display size (a number, a chart, a clock or a ranking), a sentence of context, its period and its source. | A card whose query comes back empty is left out, never shown blank. |
-| Deck bar       | The story's name, "Card 2 of 6", and previous and next buttons.                                                                                            | In view on every card.                                              |
-| Progress       | A tick per card, the ones read marked.                                                                                                                     | Counts only the cards shown.                                        |
-| Opening card   | The subject and the period: "Our 2025 in bookings, May 2025 to April 2026".                                                                                | A placeholder figure until its first query answers.                 |
+| Region         | Job                                                                                                                                                                  | States                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Card (PRIMARY) | A headline claim with its number, one display element (a number in `text-display`, a chart, a clock or a ranking), a sentence of context, its period and its source. | A card whose query comes back empty is left out, never shown blank. |
+| Deck bar       | The story's name, "Card 2 of 6", and previous and next buttons.                                                                                                      | In view on every card.                                              |
+| Progress       | A tick per card, the ones read marked.                                                                                                                               | Counts only the cards shown.                                        |
+| Opening card   | The subject and the period: "Our 2025 in bookings, May 2025 to April 2026".                                                                                          | A placeholder figure until its first query answers.                 |
 
 ## One way to build it
 

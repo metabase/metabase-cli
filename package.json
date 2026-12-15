@@ -23,7 +23,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests/data-app-template",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "lint:skills": "uvx skillsaw@0.17.0 lint packages/cli/skill-data/ --strict",
+    "lint:skills": "uvx skillsaw@0.17.0 lint packages/cli/skill-data/ --strict && bun scripts/lint-skill-values.ts",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "sync:representations": "bun run scripts/sync-representations.ts"
