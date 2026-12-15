@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 import { runCommand } from "citty";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DataTestRunStatus } from "@metabase/client/domain/data-test";
 import type { DependencyEdge, DependencyNode } from "@metabase/client/domain/dependency";
 import { parseJson } from "@metabase/client/json";
+import { thrownBy } from "@metabase/client/testing/fetch-capture";
 
 import { setupTempConfigHome, type TempConfigHome } from "../../core/auth/temp-config-home";
 import { TestCoverage } from "../../core/test-coverage";
@@ -199,6 +200,7 @@ describe("test coverage command against a fake Project Linter", () => {
   let home: TempConfigHome;
   let metabase: FakeMetabase;
   let stdout: string;
+  let stderr: string;
   let previousExitCode: typeof process.exitCode;
 
   beforeEach(async () => {
@@ -207,11 +209,16 @@ describe("test coverage command against a fake Project Linter", () => {
     previousExitCode = process.exitCode;
     process.exitCode = undefined;
     stdout = "";
+    stderr = "";
     process.env["MB_URL"] = metabase.url;
     process.env["MB_API_KEY"] = "mb_coverage_test_key";
     process.env["MB_CLI_DISABLE_KEYRING"] = "1";
     vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
       stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      stderr += String(chunk);
       return true;
     });
   });
@@ -224,7 +231,8 @@ describe("test coverage command against a fake Project Linter", () => {
   });
 
   async function coverageJson(): Promise<TestCoverage> {
-    await runCommand(coverageCommand, { rawArgs: [APP.slug, "--json"] });
+    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json"] });
+    expect(stderr).toBe("");
     return parseJson(stdout, TestCoverage);
   }
 
@@ -305,6 +313,17 @@ describe("test coverage command against a fake Project Linter", () => {
     });
   });
 
+  it("refuses a call that names no data app before any request", async () => {
+    const error = await thrownBy(() => runCommand(coverageCommand, { rawArgs: ["--json"] }));
+
+    assert(error instanceof Error, "expected an Error");
+    expect({ name: error.name, message: error.message }).toEqual({
+      name: "CLIError",
+      message: "Missing required argument: --data-app",
+    });
+    expect(metabase.requests).toEqual([]);
+  });
+
   it("names the one untested transform as uncovered", async () => {
     const report = await coverageJson();
 
@@ -316,7 +335,7 @@ describe("test coverage command against a fake Project Linter", () => {
   });
 
   it("prints the counts, the coverage per kind and one row per entity as text", async () => {
-    await runCommand(coverageCommand, { rawArgs: [APP.slug, "--format", "text"] });
+    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--format", "text"] });
 
     const lines = stdout.split("\n");
     expect(lines.slice(0, 2)).toEqual([

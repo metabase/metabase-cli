@@ -10,7 +10,7 @@ import {
 import { renderSummary } from "../../output/render";
 import { testCoverageText, testCoverageView } from "../../output/views/test-coverage";
 import { interruptSignal } from "../../runtime/interrupt";
-import { parseSlug, slugArg } from "../data-app/slug";
+import { parseSlug } from "../data-app/slug";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -25,15 +25,24 @@ export default defineMetabaseCommand({
     "Runs no test, and exits 0 whatever the coverage. Lists only what the caller can read, and listing tests needs Data Studio access. A Python transform is listed, though the server can't test it (`unsupported-transform`). The graph is the server's dependency analysis, which can lag a change by the analysis job's interval.",
   ].join("\n\n"),
   requires: ["dataApp.get", "dependency.graph", "dataTest.listWithLastRun"],
-  args: { ...outputFlags, ...profileFlag, ...connectionFlags, ...slugArg },
+  args: {
+    ...outputFlags,
+    ...profileFlag,
+    ...connectionFlags,
+    "data-app": {
+      type: "string",
+      description: "The data app to report on, by its slug (its /apps/<slug> URL)",
+      required: true,
+    },
+  },
   outputSchema: TestCoverage,
   examples: [
-    "mb test coverage sales-overview",
-    "mb test coverage sales-overview --json",
-    "mb test coverage sales-overview --json --fields summary",
+    "mb test coverage --data-app sales-overview",
+    "mb test coverage --data-app sales-overview --json",
+    "mb test coverage --data-app sales-overview --json --fields summary",
   ],
   async run({ args, ctx, getClient }) {
-    const slug = parseSlug(args.slug);
+    const slug = parseSlug(args["data-app"]);
     const client = await getClient();
     const options = { signal: interruptSignal };
     const app = await client.dataApp.get(slug, options);
