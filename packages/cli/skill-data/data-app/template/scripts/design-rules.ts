@@ -16,8 +16,6 @@ export const FIX = {
   "raw-id": "join the entity's name in the query and show it through displayName",
   "fixed-width":
     "size layout with fr, %, minmax(0, …) or max-width; a chart takes its width from ChartFrame",
-  "text-heavy":
-    "keep a region to its title and one sentence from the data; show the rest as a chart, a list or a figure",
   "chart-floor":
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   signature:
@@ -99,14 +97,6 @@ const TOKEN_FILES: ReadonlySet<string> = new Set([
 // Wider than this, a fixed width overflows a phone or strands the rest of its row.
 const FIXED_WIDTH_MIN_PX = 320;
 
-// Fixed words in one region past which it reads as a page of text, not an app or a slide.
-const DEFAULT_WORD_LIMIT = 60;
-const WORD_LIMITS: Record<string, number> = {
-  Card: 45,
-  Slide: 45,
-  Chapter: 220,
-};
-
 // What earns a table drawn in React: a control on its rows. A component of the app's own in a cell
 // counts too, as one Metabase's table can't draw.
 const ROW_CONTROL_TAGS = new Set(["button", "input", "select", "textarea", "a", "DataAppLink"]);
@@ -145,19 +135,6 @@ const MIN_CHARTS = 2;
 const PART_FILES = new Set(["src/kit/ui.tsx"]);
 const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
 const APP_FILE = "src/App.tsx";
-
-// A component or a class whose name ends in one of these draws a region of its own: `<StatTile>`,
-// `styles.card`, `styles.storeTile`. A story's `Slide` is one too.
-const CARD_NAME = /(?:^|[-_a-z])(?:card|panel|tile|Card|Panel|Tile)$/;
-const CARD_PARTS = new Set(["Slide"]);
-
-// Regions whose fixed text is counted together.
-const REGION_PARTS = new Set(["Card", "Slide", "Chapter", "section", "article", "aside"]);
-
-// Props whose value the parts put on the page.
-// Props said aloud rather than shown, such as a slide's speaker notes: their words don't count
-// toward the region's text.
-const SPOKEN_PROPS = new Set(["notes"]);
 
 const RENDERED_PROPS = new Set([
   "title",
@@ -275,18 +252,6 @@ function classWords(node: ts.JsxElement | ts.JsxSelfClosingElement): string[] {
     return [];
   }
   return className.initializer.getText().match(/[A-Za-z][\w-]*/g) ?? [];
-}
-
-function isCardLike(node: ts.JsxElement | ts.JsxSelfClosingElement): boolean {
-  const tag = tagNameOf(node);
-  if (CARD_PARTS.has(tag) || (/^[A-Z]/.test(tag) && CARD_NAME.test(tag))) {
-    return true;
-  }
-  return classWords(node).some((word) => CARD_NAME.test(word));
-}
-
-function wordCount(text: string): number {
-  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
 type JsxNode = ts.JsxElement | ts.JsxSelfClosingElement;
@@ -442,23 +407,16 @@ function isStateButton(node: JsxNode): boolean {
   return toned || (style !== undefined && STATE_TOKEN.test(style.getText()));
 }
 
-interface Region {
-  tag: string;
-  line: number;
-  words: number;
-}
-
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const isTokenFile = TOKEN_FILES.has(file);
   // An app's own part, a signature part above all, may need exact geometry the scales don't hold.
   const isOwnPart = file.startsWith(COMPONENTS_DIR);
   const source = parse(file, text);
-  const regions: Region[] = [];
   const add = (node: ts.Node, rule: RuleName, message: string) =>
     findings.push({ file, line: lineOf(source, node), rule, message });
 
-  function visitText(node: ts.Node, region: Region | null) {
+  function visitText(node: ts.Node) {
     const raw = textOf(node);
     if (raw === null) {
       return;
@@ -478,9 +436,6 @@ export function checkSource(file: string, text: string): Finding[] {
     const rawId = RAW_ID_TEXT.exec(rendered);
     if (rawId) {
       add(node, "raw-id", `Shows a raw id: "${rawId[0]}".`);
-    }
-    if (region !== null) {
-      region.words += wordCount(rendered);
     }
   }
 
@@ -528,27 +483,9 @@ export function checkSource(file: string, text: string): Finding[] {
     }
   }
 
-  function visit(node: ts.Node, region: Region | null) {
+  function visit(node: ts.Node) {
     if (isJsxNode(node)) {
       visitJsx(node);
-      const tag = tagNameOf(node);
-      const ownsRegion =
-        REGION_PARTS.has(tag) || isCardLike(node)
-          ? { tag, line: lineOf(source, node), words: 0 }
-          : region;
-      if (ownsRegion !== region && ownsRegion !== null) {
-        regions.push(ownsRegion);
-      }
-      // A part's props render wherever the part puts them, which may be outside its frame.
-      for (const property of attributesOf(node).properties) {
-        const spoken = ts.isJsxAttribute(property) && SPOKEN_PROPS.has(property.name.getText());
-        visit(property, spoken ? null : ownsRegion);
-      }
-      const children = ts.isJsxElement(node) ? node.children : [];
-      for (const child of children) {
-        visit(child, ownsRegion);
-      }
-      return;
     }
     if (isDefaultChart(node)) {
       add(
@@ -564,23 +501,12 @@ export function checkSource(file: string, text: string): Finding[] {
     if (name !== null && ID_NAME.test(name) && isRendered(node)) {
       add(node, "raw-id", `Shows a raw id: ${node.getText()}.`);
     }
-    visitText(node, region);
-    ts.forEachChild(node, (child) => visit(child, region));
+    visitText(node);
+    ts.forEachChild(node, visit);
   }
 
-  visit(source, null);
+  visit(source);
 
-  for (const region of regions) {
-    const limit = WORD_LIMITS[region.tag] ?? DEFAULT_WORD_LIMIT;
-    if (region.words > limit) {
-      findings.push({
-        file,
-        line: region.line,
-        rule: "text-heavy",
-        message: `${region.words} words of fixed text in one <${region.tag}>, over ${limit}.`,
-      });
-    }
-  }
   return byLine(findings);
 }
 

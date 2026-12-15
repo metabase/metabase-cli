@@ -18,10 +18,6 @@ import {
 const APP = "src/App.tsx";
 const CSS = "src/app.module.css";
 
-function words(count: number): string {
-  return Array.from({ length: count }, () => "word").join(" ");
-}
-
 describe("checkSource", () => {
   it("flags a color literal outside the look's files, and allows it inside them", () => {
     const code = 'const style = { color: "#B0263E", background: "rgb(0, 0, 0)" };';
@@ -74,30 +70,6 @@ describe("checkSource", () => {
     expect(checkSource(APP, code)).toEqual([
       { file: APP, line: 2, rule: "fixed-width", message: "A fixed width of 960px." },
       { file: APP, line: 3, rule: "fixed-width", message: "A fixed width of 600px." },
-    ]);
-  });
-
-  it("flags too much fixed text in one region, more for a chapter, none for speaker notes", () => {
-    const code = [
-      "export const A = () => (",
-      "  <>",
-      '    <Panel title="Stores">',
-      `      <p>${words(70)}</p>`,
-      "    </Panel>",
-      '    <Chapter label="The year" headline="A good year">',
-      `      <p>${words(100)}</p>`,
-      "    </Chapter>",
-      `    <Slide headline="Sales grew" notes={<p>${words(80)}</p>} />`,
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 3,
-        rule: "text-heavy",
-        message: "71 words of fixed text in one <Panel>, over 60.",
-      },
     ]);
   });
 });
