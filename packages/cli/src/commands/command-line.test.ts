@@ -66,8 +66,14 @@ describe("assertCommandLine", () => {
   });
 
   it.each([
-    [["thang", "get", "1"], "unknown command: thang"],
-    [["thing", "gte", "1"], "unknown command: gte"],
+    [
+      ["thang", "get", "1"],
+      "unknown command: thang\nDid you mean: mb thing?\nRun mb --help to see the commands",
+    ],
+    [
+      ["thing", "gte", "1"],
+      "unknown command: thing gte\nDid you mean: mb thing get?\nAvailable: get",
+    ],
     [["thing", "get", "1", "--loud"], "unknown flag: --loud"],
     [["thing", "get", "--loud", "--help"], "unknown flag: --loud"],
     [["thing", "get"], "missing argument: <id> (this command takes <id>)"],
