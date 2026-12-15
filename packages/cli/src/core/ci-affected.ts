@@ -202,6 +202,7 @@ const TestDocument = z
 const FixtureInput = z.object({ fixture_id: z.string().min(1) }).loose();
 const FixtureDocument = z.object({ entity_id: z.string().min(1) }).loose();
 const FIXTURE_MODEL = "TestFixture";
+const FIXTURE_INPUT_FORMAT = "fixture";
 const EntityReference = z.string().min(1);
 
 const SerdesMeta = z.array(z.object({ model: z.string() }).loose()).min(1);
@@ -214,15 +215,16 @@ function parseOrRefuse<T>(path: string, schema: z.ZodType<T>, value: unknown, ru
   return parsed.data;
 }
 
-// Only a fixture input is read, so an input format this CLI does not know never refuses a test.
-function fixtureIdsOf(path: string, inputs: readonly unknown[]): string[] {
-  return inputs
-    .filter((input) => isPlainObject(input) && input["format"] === "fixture")
-    .map(
-      (input) =>
-        parseOrRefuse(path, FixtureInput, input, "a fixture input must name its fixture_id")
-          .fixture_id,
-    );
+// A malformed input is the server's to refuse when the test runs: here it only names no fixture, so
+// the test still counts for its entity and its other inputs still reach theirs.
+function fixtureIdsOf(inputs: readonly unknown[]): string[] {
+  return inputs.flatMap((input) => {
+    if (!isPlainObject(input) || input["format"] !== FIXTURE_INPUT_FORMAT) {
+      return [];
+    }
+    const parsed = FixtureInput.safeParse(input);
+    return parsed.success ? [parsed.data.fixture_id] : [];
+  });
 }
 
 export function classifyContentFile(path: string, document: unknown): ContentFile {
@@ -269,7 +271,7 @@ export function classifyContentFile(path: string, document: unknown): ContentFil
     const { inputs, expectations } = parseOrRefuse(path, TestDocument, document, rule);
     const hasExpectations =
       expectations !== undefined && expectations !== null && expectations.length > 0;
-    const fixtureIds = inputs === undefined || inputs === null ? [] : fixtureIdsOf(path, inputs);
+    const fixtureIds = inputs === undefined || inputs === null ? [] : fixtureIdsOf(inputs);
     return { kind: "test", type: testType, entityId, hasExpectations, fixtureIds };
   }
   const type = ENTITY_MODELS.get(last.model);
@@ -350,7 +352,6 @@ interface HeadEntities {
   byKey: Map<string, EntityFile>;
   // The entities a test with expectations at head covers, by `entityKey`.
   tested: Set<string>;
-  // The entities the tests at head cover, by the entity id of each fixture their inputs read.
   coveredByFixture: Map<string, AffectedEntity[]>;
 }
 
@@ -377,49 +378,62 @@ export function headEntities(files: readonly (ContentFile | null)[]): HeadEntiti
   return atHead;
 }
 
-export interface FixtureAffectedEntity extends AffectedEntity {
-  // The changed fixture a test of the entity reads.
+interface FixtureAffectedEntity extends AffectedEntity {
   fixtureId: string;
 }
 
 // A changed fixture changes what every test at head that reads it sees, so the entities those tests
-// cover are checked, once each, under the first changed fixture that reaches them.
-export function fixtureAffectedEntities(
+// cover are checked too, after the entities the change names. Each is named once, with the first
+// changed fixture that reaches it in the order of `changes`, base side first.
+export function checkedEntities(
   changes: readonly ClassifiedChange[],
   coveredByFixture: ReadonlyMap<string, readonly AffectedEntity[]>,
-): FixtureAffectedEntity[] {
-  const changedFixtures = new Set<string>();
+): (AffectedEntity | FixtureAffectedEntity)[] {
+  const checked = new Map<string, AffectedEntity | FixtureAffectedEntity>(
+    affectedEntities(changes).map((entity) => [entityKey(entity), entity]),
+  );
   for (const { base, head } of changes) {
     for (const file of [base, head]) {
-      if (file?.kind === "fixture") {
-        changedFixtures.add(file.entityId);
+      const covered = file?.kind === "fixture" ? coveredByFixture.get(file.entityId) : undefined;
+      if (file?.kind !== "fixture" || covered === undefined) {
+        continue;
+      }
+      for (const entity of covered) {
+        if (!checked.has(entityKey(entity))) {
+          checked.set(entityKey(entity), { ...entity, fixtureId: file.entityId });
+        }
       }
     }
   }
-  const affected = new Map<string, FixtureAffectedEntity>();
-  for (const fixtureId of changedFixtures) {
-    const covered = coveredByFixture.get(fixtureId);
-    if (covered === undefined) {
-      continue;
-    }
-    for (const entity of covered) {
-      if (!affected.has(entityKey(entity))) {
-        affected.set(entityKey(entity), { ...entity, fixtureId });
-      }
-    }
-  }
-  return [...affected.values()];
+  return [...checked.values()];
 }
 
-// Mirrors Metabase's `legal-top-level-paths` and `shared-top-level-paths`
-// (serialization/v2/ingest.clj): the top-level folders an import reads entity files from.
+export function missingEntityWarning(
+  entity: AffectedEntity | FixtureAffectedEntity,
+  head: string,
+): CiWarning {
+  const { type, entityId } = entity;
+  const cause =
+    "fixtureId" in entity
+      ? `a ${type} test reading changed fixture ${entity.fixtureId}`
+      : `a changed ${type} test`;
+  return {
+    code: `missing-${type}`,
+    message: `${cause} covers ${type} ${entityId}, which is not in the repo at ${head}`,
+  };
+}
+
+export const FIXTURE_FOLDER = "data_test_fixtures";
+
+// Mirrors Metabase's `legal-top-level-paths` (src/metabase/serialization/files.clj): the top-level
+// folders an import reads entity files from.
 export const CONTENT_TOP_LEVEL_FOLDERS = [
   "actions",
   "channels",
   "collections",
   "custom_viz_plugins",
   "data_apps",
-  "data_test_fixtures",
+  FIXTURE_FOLDER,
   "databases",
   "embedding_themes",
   "glossary",

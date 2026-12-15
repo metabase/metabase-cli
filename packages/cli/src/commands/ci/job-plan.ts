@@ -5,13 +5,14 @@ import {
   type ContentFile,
   type DiffEntry,
   CONTENT_TOP_LEVEL_FOLDERS,
+  FIXTURE_FOLDER,
   TESTED_MODEL_PATTERN,
-  affectedEntities,
+  checkedEntities,
   classifyContentFile,
   entityKey,
-  fixtureAffectedEntities,
   headEntities,
   isContentPath,
+  missingEntityWarning,
   noContentChangesWarning,
   parseNameStatus,
   parseStatusPorcelain,
@@ -33,7 +34,10 @@ import {
 import { parseMetabaseYaml } from "../../runtime/yaml";
 
 // A pathspec `*` also matches `/`, so each covers every depth; isContentPath narrows the hits.
-const CONTENT_PATHSPECS = CONTENT_TOP_LEVEL_FOLDERS.map((folder) => `${folder}/*.yaml`);
+// Planning needs only the fixtures the branch changed, never the unchanged ones at head.
+const CONTENT_PATHSPECS = CONTENT_TOP_LEVEL_FOLDERS.filter(
+  (folder) => folder !== FIXTURE_FOLDER,
+).map((folder) => `${folder}/*.yaml`);
 
 export interface JobPlan {
   snapshot: Snapshot;
@@ -158,7 +162,8 @@ function baseSide(reading: FileReading | null): ContentFile | null {
 }
 
 // One read at each side: the changed files, and at head also every unchanged file whose text names a
-// tested model, which names the checked entities and says which of them the branch tests.
+// tested model. The head read names each checked entity, says which entities the branch tests, and
+// maps each fixture to the entities whose tests read it.
 async function classifyChanges(
   repo: string,
   forkPoint: string,
@@ -224,30 +229,13 @@ export async function planJob(
       warnings.push(warning);
     }
   }
-  const affected = affectedEntities(changes);
-  const affectedKeys = new Set(affected.map(entityKey));
-  const throughFixtures = fixtureAffectedEntities(changes, atHead.coveredByFixture).filter(
-    (entity) => !affectedKeys.has(entityKey(entity)),
-  );
-  for (const entity of [...affected, ...throughFixtures]) {
-    const atHeadEntity = atHead.byKey.get(entityKey(entity));
-    if (atHeadEntity === undefined) {
-      const { type, entityId } = entity;
-      const cause =
-        "fixtureId" in entity
-          ? `a ${type} test reading changed fixture ${entity.fixtureId}`
-          : `a changed ${type} test`;
-      warnings.push({
-        code: `missing-${type}`,
-        message: `${cause} covers ${type} ${entityId}, which is not in the repo at ${head}`,
-      });
+  for (const affected of checkedEntities(changes, atHead.coveredByFixture)) {
+    const entity = atHead.byKey.get(entityKey(affected));
+    if (entity === undefined) {
+      warnings.push(missingEntityWarning(affected, head));
       continue;
     }
-    checked.push({
-      type: atHeadEntity.type,
-      entity_id: atHeadEntity.entityId,
-      name: atHeadEntity.name,
-    });
+    checked.push({ type: entity.type, entity_id: entity.entityId, name: entity.name });
   }
 
   // Uncommitted files only matter when the checked commit is the one checked out.

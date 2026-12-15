@@ -346,7 +346,10 @@ describe("planJob, on a test fixture", () => {
   function fixtureYaml(status: string): string {
     return `entity_id: ${FIXTURE_ID}\nname: two paid orders\nformat: rows\ncolumns:\n- name: status\n  cast_type: TEXT\nrows:\n- status: ${status}\nserdes/meta:\n- model: TestFixture\n`;
   }
-  const CARD_TEST_READING_FIXTURE_YAML = `entity_id: bRvM7DLesF1fOV4kRHidq\ncard_id: ${CARD_ID}\ninputs:\n- table:\n    name: orders\n  format: fixture\n  fixture_id: ${FIXTURE_ID}\nexpectations:\n- name: e\n  type: empty\nserdes/meta:\n- model: Card\n  id: ${CARD_ID}\n- model: CardTest\n`;
+  const CARD_TEST_READING_FIXTURE_YAML = CARD_TEST_YAML.replace(
+    "expectations:",
+    `inputs:\n- table:\n    name: orders\n  format: fixture\n  fixture_id: ${FIXTURE_ID}\nexpectations:`,
+  );
 
   it("checks the card whose unchanged test reads a fixture the branch changed alone", async () => {
     await repo.put(CARD_PATH, CARD_YAML);
@@ -397,6 +400,135 @@ describe("planJob, on a test fixture", () => {
           message: `a card test reading changed fixture ${FIXTURE_ID} covers card ${CARD_ID}, which is not in the repo at ${head}`,
         },
       ],
+    });
+  });
+
+  async function cardTestAndFixtureOnMain(fixtureStatus: string): Promise<string> {
+    await repo.put(CARD_PATH, CARD_YAML);
+    await repo.put(CARD_TEST_PATH, CARD_TEST_READING_FIXTURE_YAML);
+    await repo.put(FIXTURE_PATH, fixtureYaml(fixtureStatus));
+    const base = await repo.commitAll("add card, test and fixture");
+    await repo.git("checkout", "-q", "-b", "feature");
+    return base;
+  }
+
+  it("checks a card once when the branch changes both the card and a fixture its test reads", async () => {
+    const base = await cardTestAndFixtureOnMain("paid");
+    await repo.put(CARD_PATH, CARD_YAML.replace("type: question", "type: model"));
+    await repo.put(FIXTURE_PATH, fixtureYaml("refunded"));
+    const head = await repo.commitAll("change the card and the fixture");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+
+  it("checks the card whose unchanged test reads a fixture the branch deletes", async () => {
+    const base = await cardTestAndFixtureOnMain("paid");
+    await repo.git("rm", "-q", FIXTURE_PATH);
+    const head = await repo.commitAll("delete the fixture");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+
+  it("checks the card whose unchanged test reads a fixture the branch only renames", async () => {
+    const base = await cardTestAndFixtureOnMain("paid");
+    await repo.git("mv", FIXTURE_PATH, "data_test_fixtures/renamed.yaml");
+    const head = await repo.commitAll("rename the fixture");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+
+  it("lists the entities the branch changed before those it reaches through a fixture", async () => {
+    const base = await cardTestAndFixtureOnMain("paid");
+    await repo.put(TRANSFORM_PATH, TRANSFORM_YAML);
+    await repo.put(FIXTURE_PATH, fixtureYaml("refunded"));
+    const head = await repo.commitAll("add a transform and change the fixture");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [DAILY, REVENUE],
+      warnings: [],
+    });
+  });
+
+  describe("an unchanged test with a fixture input, when the branch changes its card", () => {
+    async function testedAfterChangingTheCard(cardTestYaml: string): Promise<ReadonlySet<string>> {
+      await repo.put(CARD_PATH, CARD_YAML);
+      await repo.put(CARD_TEST_PATH, cardTestYaml);
+      await repo.commitAll("add card and test");
+      await repo.git("checkout", "-q", "-b", "feature");
+      await repo.put(CARD_PATH, CARD_YAML.replace("type: question", "type: model"));
+      await repo.commitAll("turn the card into a model");
+      return (await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).tested;
+    }
+
+    it("counts the card as tested when the input names its fixture", async () => {
+      expect(await testedAfterChangingTheCard(CARD_TEST_READING_FIXTURE_YAML)).toEqual(
+        new Set([`card:${CARD_ID}`]),
+      );
+    });
+
+    it("counts the card as tested when the input lacks a fixture_id", async () => {
+      const withoutFixtureId = CARD_TEST_READING_FIXTURE_YAML.replace(
+        `  fixture_id: ${FIXTURE_ID}\n`,
+        "",
+      );
+
+      expect(await testedAfterChangingTheCard(withoutFixtureId)).toEqual(
+        new Set([`card:${CARD_ID}`]),
+      );
+    });
+  });
+
+  describe("an unchanged fixture on main that does not read, when the branch changes a transform", () => {
+    async function planAfterChangingTheTransform(method: string) {
+      await repo.put(TRANSFORM_PATH, TRANSFORM_YAML);
+      await repo.put(
+        "data_test_fixtures/cc.yaml",
+        `name: cc\nrows:\n- method: ${method}\nserdes/meta:\n- model: TestFixture\n`,
+      );
+      const base = await repo.commitAll("add a transform and a fixture without an entity_id");
+      await repo.git("checkout", "-q", "-b", "feature");
+      await repo.put(TRANSFORM_PATH, dailyYaml("source:\n  type: query\n  query: SELECT 2\n"));
+      const head = await repo.commitAll("edit the transform's query");
+      return { base, head, plan: await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED) };
+    }
+
+    it("gives no warning when its rows name no tested model", async () => {
+      const { base, head, plan } = await planAfterChangingTheTransform("cash");
+
+      expect(plan).toEqual({
+        snapshot: { base, head },
+        tested: new Set(),
+        checked: [DAILY],
+        warnings: [],
+      });
+    });
+
+    it("gives no warning when its rows hold the word Card", async () => {
+      const { base, head, plan } = await planAfterChangingTheTransform("Credit Card");
+
+      expect(plan).toEqual({
+        snapshot: { base, head },
+        tested: new Set(),
+        checked: [DAILY],
+        warnings: [],
+      });
     });
   });
 });
