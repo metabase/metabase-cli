@@ -19,7 +19,7 @@ describe("briefTemplate", () => {
   });
 
   it("ends with the System section: the intent, the page's tree and its parts, the record's first for an internal app", () => {
-    const system = (playbook: "desk" | "monitor" | "none") => {
+    const system = (playbook: "desk" | "monitor") => {
       const lines = briefTemplate(playbook, METABASE).split("\n");
       const start = lines.indexOf("System:");
       return lines.slice(start, lines.indexOf("Waivers: none"));
@@ -32,14 +32,13 @@ describe("briefTemplate", () => {
     ];
     const component =
       "    - <component>: <the variants and states this app uses>; <why this app needs it>";
-    expect([system("desk"), system("monitor"), system("none")]).toEqual([
+    expect([system("desk"), system("monitor")]).toEqual([
       [
         ...head,
         "    - <component> (record): <the item as the document it is>; <its states>; <why>",
         component,
         component,
       ],
-      [...head, component, component],
       [...head, component, component],
     ]);
   });

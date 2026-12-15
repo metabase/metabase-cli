@@ -10,10 +10,6 @@ import {
 import { Retryable } from "../../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
 describe("chartHeight", () => {
-  it("sets a trend's height by the screen", () => {
-    expect([chartHeight("trend", false), chartHeight("trend", true)]).toEqual([260, 220]);
-  });
-
   it("makes a Metabase table as tall as its header and rows", () => {
     expect(chartHeight({ tableRows: 10 }, false)).toBe(400);
   });

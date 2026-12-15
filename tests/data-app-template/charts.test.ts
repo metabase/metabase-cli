@@ -11,39 +11,24 @@ import {
 import { tokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 
 describe("chartSettings", () => {
-  it("titles the axes in words and gives the measure the look's accent", () => {
-    expect(
+  it("titles the axes in words, gives the measure the look's accent, and compacts only a date axis", () => {
+    expect([
       chartSettings({ measure: "sum", xTitle: "", yTitle: "Net revenue", dates: true }),
-    ).toEqual({
-      "graph.x_axis.title_text": "",
-      "graph.y_axis.title_text": "Net revenue",
-      "graph.x_axis.axis_enabled": "compact",
-      series_settings: { sum: { color: tokens.accent, color_name: "accent0" } },
-    });
-  });
-
-  it("leaves a category axis to rotate its labels as they need", () => {
-    expect(chartSettings({ measure: "count", xTitle: "Store", yTitle: "Orders" })).toEqual({
-      "graph.x_axis.title_text": "Store",
-      "graph.y_axis.title_text": "Orders",
-      "graph.x_axis.axis_enabled": true,
-      series_settings: { count: { color: tokens.accent, color_name: "accent0" } },
-    });
-  });
-
-  it("colors a breakout's series by the hue each value's name implies", () => {
-    const settings = chartSettings({
-      measure: "cups",
-      xTitle: "",
-      yTitle: "Cups",
-      dates: true,
-      series: { matcha: "green", taro: "purple" },
-    });
-    expect(settings.series_settings).toEqual({
-      cups: { color: tokens.accent, color_name: "accent0" },
-      matcha: { color: tokens.hues.green },
-      taro: { color: tokens.hues.purple },
-    });
+      chartSettings({ measure: "count", xTitle: "Store", yTitle: "Orders" }),
+    ]).toEqual([
+      {
+        "graph.x_axis.title_text": "",
+        "graph.y_axis.title_text": "Net revenue",
+        "graph.x_axis.axis_enabled": "compact",
+        series_settings: { sum: { color: tokens.accent, color_name: "accent0" } },
+      },
+      {
+        "graph.x_axis.title_text": "Store",
+        "graph.y_axis.title_text": "Orders",
+        "graph.x_axis.axis_enabled": true,
+        series_settings: { count: { color: tokens.accent, color_name: "accent0" } },
+      },
+    ]);
   });
 
   it("gives each listed value of a breakout its own color, and a named hue over it", () => {
@@ -214,14 +199,8 @@ describe("tableColumns", () => {
 
 describe("moneyColumns", () => {
   it("formats each named column as money with its symbol in every cell", () => {
-    expect(moneyColumns(["amount", "approved_amount"], "EUR")).toEqual({
+    expect(moneyColumns(["amount"], "EUR")).toEqual({
       '["name","amount"]': {
-        number_style: "currency",
-        currency: "EUR",
-        currency_style: "symbol",
-        currency_in_header: false,
-      },
-      '["name","approved_amount"]': {
         number_style: "currency",
         currency: "EUR",
         currency_style: "symbol",

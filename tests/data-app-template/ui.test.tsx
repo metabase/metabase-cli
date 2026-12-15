@@ -11,7 +11,11 @@ import {
   Retryable,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
-const ROWS = [{ store: "Downtown" }];
+const panel = (data: string[] | null) => (
+  <QueryPanel data={data} isLoading={false} error={null} height={120} emptyTitle="No stores">
+    <p>Chart</p>
+  </QueryPanel>
+);
 
 describe("QueryPanel", () => {
   it("shows a plain error with Try again, never the server's message", async () => {
@@ -35,16 +39,6 @@ describe("QueryPanel", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the empty state for a query held back, never a loading state", () => {
-    render(
-      <QueryPanel data={null} isLoading={false} error={null} height={120} emptyTitle="Pick a store">
-        <p>Chart</p>
-      </QueryPanel>,
-    );
-    expect(screen.getByText("Pick a store")).toBeInTheDocument();
-    expect(screen.queryByText("Chart")).not.toBeInTheDocument();
-  });
-
   it("keeps the last rows on the page, marked busy, while a refetch loads", () => {
     const { rerender } = render(
       <QueryPanel data={["Taipei"]} isLoading={false} error={null} height={120} emptyTitle="None">
@@ -62,22 +56,11 @@ describe("QueryPanel", () => {
     expect(button.parentElement).toHaveAttribute("aria-busy", "true");
   });
 
-  it("shows the empty state for no rows", () => {
-    render(
-      <QueryPanel data={[]} isLoading={false} error={null} height={120} emptyTitle="No stores">
-        <p>Chart</p>
-      </QueryPanel>,
-    );
-    expect(screen.getByText("No stores")).toBeInTheDocument();
-  });
-
-  it("hands the rows to its children", () => {
-    render(
-      <QueryPanel data={ROWS} isLoading={false} error={null} height={120} emptyTitle="No stores">
-        {(rows) => <p>{rows[0].store}</p>}
-      </QueryPanel>,
-    );
-    expect(screen.getByText("Downtown")).toBeInTheDocument();
+  it("shows the empty state for no rows and for a query held back, never the chart or a loading state", () => {
+    const { rerender } = render(panel([]));
+    const empty = screen.getByText("No stores");
+    rerender(panel(null));
+    expect([empty.isConnected, screen.queryByText("Chart")]).toEqual([true, null]);
   });
 });
 

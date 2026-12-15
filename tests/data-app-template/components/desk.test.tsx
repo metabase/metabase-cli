@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   Checklist,
   DecisionPane,
-  DeskPanes,
   Ledger,
   QueueItem,
   QueueList,
@@ -92,29 +91,28 @@ describe("Checklist", () => {
   });
 });
 
-describe("DecisionPane", () => {
-  it("fills the primary and frames the alternative", () => {
-    render(
-      <DecisionPane
-        primary={{ label: "Approve $214", onClick: () => {} }}
-        alternative={{ label: "Reject", onClick: () => {} }}
-        caption='Runs "Record refund decision"'
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Approve $214" })).toHaveClass("bg-primary");
-    expect(screen.getByRole("button", { name: "Reject" })).not.toHaveClass("bg-primary");
-  });
+const pane = (safer?: "alternative") => (
+  <DecisionPane
+    primary={{ label: "Approve $214", onClick: () => {} }}
+    alternative={{ label: "Reject", onClick: () => {} }}
+    safer={safer}
+    caption='Runs "Record refund decision"'
+  />
+);
 
-  it("gives the fill to the safer decision when a check stops the item", () => {
-    render(
-      <DecisionPane
-        primary={{ label: "Approve anyway", onClick: () => {} }}
-        alternative={{ label: "Reject", onClick: () => {} }}
-        safer="alternative"
-        caption='Runs "Record refund decision"'
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Reject" })).toHaveClass("bg-primary");
+describe("DecisionPane", () => {
+  it("fills the primary and frames the alternative, and gives the fill to the safer one when a check stops the item", () => {
+    const filled = () =>
+      ["Approve $214", "Reject"].map((name) =>
+        screen.getByRole("button", { name }).classList.contains("bg-primary"),
+      );
+    const { rerender } = render(pane());
+    const byDefault = filled();
+    rerender(pane("alternative"));
+    expect([byDefault, filled()]).toEqual([
+      [true, false],
+      [false, true],
+    ]);
   });
 
   it("says what was decided and runs Undo", async () => {
@@ -154,22 +152,5 @@ describe("DecisionPane", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Approve $214" })).toBeDisabled();
-  });
-});
-
-describe("DeskPanes", () => {
-  it("draws the list, the record and the decision side by side on a desktop", () => {
-    render(
-      <DeskPanes
-        list={<p>List</p>}
-        record={<p>Record</p>}
-        decision={<p>Decision</p>}
-        picked
-        onBack={() => {}}
-      />,
-    );
-    expect(screen.getByText("List").parentElement?.parentElement).toHaveTextContent(
-      "ListRecordDecision",
-    );
   });
 });

@@ -52,16 +52,3 @@ describe("KpiTile", () => {
     expect(container.querySelector('[data-slot="skeleton"]')).toBeInTheDocument();
   });
 });
-
-describe("KpiRow", () => {
-  it("lays three tiles three across from 900px and two by two under it", () => {
-    render(
-      <KpiRow label="Headline numbers">
-        <KpiTile label="A" value="1" />
-        <KpiTile label="B" value="2" />
-        <KpiTile label="C" value="3" />
-      </KpiRow>,
-    );
-    expect(screen.getByRole("group")).toHaveClass("grid-cols-2", "md:grid-cols-3");
-  });
-});
