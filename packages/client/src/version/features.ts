@@ -134,9 +134,6 @@ export const FEATURE_RULES = {
   // first release with these checks; the 66.0 betas, which this major-only rule also covers, lack
   // them.
   dataTestsNeedWritableConnection: { since: 66, tokenFeature: "transforms-testing" },
-  // A test's `database_refusal` names its code `error_code` and carries `database_id`; 66.1 names
-  // the code `error-code` and gives no database. A 66 patch later than 66.1 carries it too.
-  databaseRefusalSnakeCase: { since: 67, tokenFeature: "transforms-testing" },
   // A test whose transform does not run is refused with `transform-failed`; later servers say
   // `query-failed`.
   transformTestTransformFailedCode: { since: 65, until: 65, tokenFeature: "transforms-testing" },

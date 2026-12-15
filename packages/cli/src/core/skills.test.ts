@@ -727,32 +727,29 @@ describe("the shipped skills", () => {
   });
 
   it.each([
-    ["v1.65.8", false, false],
-    ["v1.66.1", true, false],
-    ["v1.67.0", true, true],
-  ] as const)(
-    "data-test shows its database setup to a licensed %s server: %s, naming the snake-case refusal keys: %s",
-    (tag, shown, snakeCase) => {
-      const profile = createServerProfile({
-        edition: "ee",
-        version: parseTag(tag),
-        date: null,
-        hash: null,
-        tokenFeatures: { "transforms-testing": true },
-      });
-      const content = readSkillContent(findSkillByName(loadAllSkills(), "data-test"), {
-        includeExtras: true,
-        profile,
-      });
-      const setup = content.references.find((ref) => ref.path === "references/database-setup.md");
+    ["v1.65.8", false],
+    ["v1.66.1", true],
+    ["v1.67.0", true],
+  ] as const)("data-test shows its database setup to a licensed %s server: %s", (tag, shown) => {
+    const profile = createServerProfile({
+      edition: "ee",
+      version: parseTag(tag),
+      date: null,
+      hash: null,
+      tokenFeatures: { "transforms-testing": true },
+    });
+    const content = readSkillContent(findSkillByName(loadAllSkills(), "data-test"), {
+      includeExtras: true,
+      profile,
+    });
+    const setup = content.references.find((ref) => ref.path === "references/database-setup.md");
 
-      expect({
-        pointer: content.body.includes("references/database-setup.md"),
-        refusals: setup?.content.includes("`shared-write-login`"),
-        keys: setup?.content.includes("`error_code` and `database_id`"),
-      }).toEqual({ pointer: shown, refusals: shown, keys: snakeCase });
-    },
-  );
+    expect({
+      pointer: content.body.includes("references/database-setup.md"),
+      refusals: setup?.content.includes("`shared-write-login`"),
+      keys: setup?.content.includes("`error_code` and `database_id`"),
+    }).toEqual({ pointer: shown, refusals: shown, keys: shown });
+  });
 });
 
 describe("availableSkillNames", () => {
