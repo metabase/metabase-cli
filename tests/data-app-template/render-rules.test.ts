@@ -97,7 +97,7 @@ describe("checkRender", () => {
       overflowing: ["−5.6% vs previous month"],
     });
     expect(checkRender([phone], TOKENS, null).map(formatRenderFinding)).toEqual([
-      'FAIL overflow mobile The page is 452px wide in a 390px viewport, at "−5.6% vs previous month". Fix: give the element\'s grid or flex parent `min-width: 0`, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`.',
+      'FAIL overflow mobile The page is 452px wide in a 390px viewport, at "−5.6% vs previous month". Fix: give the element\'s grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`.',
     ]);
   });
 

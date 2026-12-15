@@ -14,8 +14,6 @@ export const FIX = {
   "arbitrary-value":
     "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
   "raw-id": "join the entity's name in the query and show it through displayName",
-  "fixed-width":
-    "size layout with fr, %, minmax(0, …) or max-width; a chart takes its width from ChartFrame",
   "chart-floor":
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   signature:
@@ -94,9 +92,6 @@ const TOKEN_FILES: ReadonlySet<string> = new Set([
   "src/kit/tokens.ts",
 ]);
 
-// Wider than this, a fixed width overflows a phone or strands the rest of its row.
-const FIXED_WIDTH_MIN_PX = 320;
-
 // What earns a table drawn in React: a control on its rows. A component of the app's own in a cell
 // counts too, as one Metabase's table can't draw.
 const ROW_CONTROL_TAGS = new Set(["button", "input", "select", "textarea", "a", "DataAppLink"]);
@@ -159,8 +154,6 @@ const COLOR_LITERAL =
   /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b|\b(?:rgba?|hsla?|oklch|oklab|lch|lab)\(/;
 const RAW_ID_TEXT = /\b[a-z]+_\d+\b/;
 const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
-const CSS_WIDTH = /(?<![-\w])(width|min-width|flex-basis)\s*:\s*(\d+(?:\.\d+)?)px/g;
-const STYLE_WIDTH_KEYS = new Set(["width", "minWidth", "flexBasis"]);
 // A Tailwind class's variant (`md`, `hover`, `data-[state=open]`, `group-hover/row`, `[&>svg]`),
 // and a utility that takes an arbitrary value (`w-[340px]`, `bg-[var(--x)]/50`) or property
 // (`[mask-type:luminance]`).
@@ -331,15 +324,6 @@ function renderedText(node: ts.Node): string | null {
   return ts.isJsxText(node) || isRendered(owner) ? textOf(node) : null;
 }
 
-// A style value in pixels: `960` or `"960px"`.
-function stylePixels(value: ts.Expression): number | null {
-  if (ts.isNumericLiteral(value)) {
-    return Number(value.text);
-  }
-  const match = ts.isStringLiteral(value) ? /^(\d+(?:\.\d+)?)px$/.exec(value.text) : null;
-  return match ? Number(match[1]) : null;
-}
-
 // The values a card's `visualization: …` can take; null for any other node.
 function visualizationsOf(node: ts.Node): string[] | null {
   return ts.isPropertyAssignment(node) && propertyKey(node) === "visualization"
@@ -446,40 +430,6 @@ export function checkSource(file: string, text: string): Finding[] {
     }
     if (isStateButton(node)) {
       add(node, "state-button", `A <${tag}> painted in a state's color.`);
-    }
-    const style = attribute(node, "style");
-    if (style?.initializer !== undefined) {
-      checkStyleWidths(style.initializer);
-    }
-    const width = attribute(node, "width");
-    const widthValue = width?.initializer;
-    if (
-      widthValue !== undefined &&
-      ts.isJsxExpression(widthValue) &&
-      widthValue.expression !== undefined &&
-      ts.isNumericLiteral(widthValue.expression) &&
-      Number(widthValue.expression.text) >= FIXED_WIDTH_MIN_PX
-    ) {
-      add(width ?? node, "fixed-width", `A fixed width of ${widthValue.expression.text}px.`);
-    }
-  }
-
-  function checkStyleWidths(initializer: ts.JsxAttributeValue) {
-    if (!ts.isJsxExpression(initializer) || initializer.expression === undefined) {
-      return;
-    }
-    const object = initializer.expression;
-    if (!ts.isObjectLiteralExpression(object)) {
-      return;
-    }
-    for (const property of object.properties) {
-      if (!ts.isPropertyAssignment(property) || !STYLE_WIDTH_KEYS.has(property.name.getText())) {
-        continue;
-      }
-      const pixels = stylePixels(property.initializer);
-      if (pixels !== null && pixels >= FIXED_WIDTH_MIN_PX) {
-        add(property, "fixed-width", `A fixed width of ${pixels}px.`);
-      }
     }
   }
 
@@ -732,23 +682,6 @@ function stripCssComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
 }
 
-// The px values of `grid-template-columns` outside any function, so `minmax(min(100%, 360px), 1fr)`
-// doesn't count.
-function topLevelPixels(value: string): number[] {
-  let depth = 0;
-  let flat = "";
-  for (const char of value) {
-    if (char === "(") {
-      depth += 1;
-    } else if (char === ")") {
-      depth -= 1;
-    } else if (depth === 0) {
-      flat += char;
-    }
-  }
-  return [...flat.matchAll(/(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]));
-}
-
 // Each innermost rule's selector, the line it starts on, and its declarations.
 interface CssRule {
   selector: string;
@@ -777,24 +710,14 @@ function paintsStateButton({ selector, body }: CssRule): boolean {
 export function checkCss(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const stripped = stripCssComments(text);
-  const lines = stripped.split("\n");
-  lines.forEach((line, index) => {
-    const at = { file, line: index + 1 };
+  stripped.split("\n").forEach((line, index) => {
     if (COLOR_LITERAL.test(line)) {
-      findings.push({ ...at, rule: "color-literal", message: "A color literal outside the look." });
-    }
-    if (line.trim().startsWith("@media") || line.trim().startsWith("@container")) {
-      return;
-    }
-    for (const match of line.matchAll(CSS_WIDTH)) {
-      if (Number(match[2]) >= FIXED_WIDTH_MIN_PX) {
-        findings.push({ ...at, rule: "fixed-width", message: `${match[1]}: ${match[2]}px.` });
-      }
-    }
-    const columns = /grid-template-columns\s*:([^;]*)/.exec(line);
-    const wide = columns ? topLevelPixels(columns[1]).find((px) => px >= FIXED_WIDTH_MIN_PX) : null;
-    if (wide !== undefined && wide !== null) {
-      findings.push({ ...at, rule: "fixed-width", message: `A ${wide}px grid column.` });
+      findings.push({
+        file,
+        line: index + 1,
+        rule: "color-literal",
+        message: "A color literal outside the look.",
+      });
     }
   });
   for (const rule of cssRules(stripped).filter(paintsStateButton)) {

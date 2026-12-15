@@ -57,21 +57,6 @@ describe("checkSource", () => {
       { file: APP, line: 5, rule: "raw-id", message: 'Shows a raw id: "store_12".' },
     ]);
   });
-
-  it("flags a fixed width on a chart or in a style, and allows a measured one", () => {
-    const code = [
-      "export const A = () => (",
-      '  <div style={{ width: "960px", minWidth: 200 }}>',
-      "    <StaticQuestion card={card} width={600} height={320} />",
-      "    <StaticQuestion card={card} width={width} height={320} />",
-      "  </div>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      { file: APP, line: 2, rule: "fixed-width", message: "A fixed width of 960px." },
-      { file: APP, line: 3, rule: "fixed-width", message: "A fixed width of 600px." },
-    ]);
-  });
 });
 
 describe("arbitrary-value", () => {
@@ -571,26 +556,10 @@ describe("briefPlaybook", () => {
 });
 
 describe("checkCss", () => {
-  it("flags color literals and fixed layout widths", () => {
-    const css = [
-      "/* #123456 in a comment is fine */",
-      ".page {",
-      "  width: 1200px;",
-      "  max-width: 960px;",
-      "  color: #fff;",
-      "  grid-template-columns: 400px minmax(0, 1fr);",
-      "}",
-      ".grid {",
-      "  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));",
-      "  width: 248px;",
-      "}",
-      "@media (min-width: 900px) {",
-      "}",
-    ].join("\n");
+  it("flags a color literal, not one in a comment", () => {
+    const css = ["/* #123456 in a comment is fine */", ".page {", "  color: #fff;", "}"].join("\n");
     expect(checkCss(CSS, css)).toEqual([
-      { file: CSS, line: 3, rule: "fixed-width", message: "width: 1200px." },
-      { file: CSS, line: 5, rule: "color-literal", message: "A color literal outside the look." },
-      { file: CSS, line: 6, rule: "fixed-width", message: "A 400px grid column." },
+      { file: CSS, line: 3, rule: "color-literal", message: "A color literal outside the look." },
     ]);
   });
 });
