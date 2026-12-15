@@ -200,7 +200,7 @@ mb test-suite runs --id <id> --profile <n> --json                         # past
 
 ## CI
 
-`mb ci run` runs the tests of every entity the branch changed, and of every entity whose test it changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests, since the change is at fault; so does a test whose SQL cannot be parsed, since Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Every other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in the same branch.
+`mb ci run` runs the tests of every entity the branch changed, or whose test, or a fixture its test reads, it changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests, since the change is at fault; so does a test whose SQL cannot be parsed, since Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Every other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in the same branch.
 
 ## Transforms
 
