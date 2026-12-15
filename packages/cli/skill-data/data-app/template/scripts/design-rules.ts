@@ -34,8 +34,6 @@ export const FIX = {
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
   "dashboard-action":
     "give the dashboard's exceptions their action: a table of the rows people decide on, each with its framed Approve or Flag, run through `useAction` (`data-app-actions`)",
-  "lone-nav":
-    "drop the nav: an app of one page builds no `<nav>`. A nav earns its place from two pages, a link each",
   brief:
     "run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
   system:
@@ -109,10 +107,6 @@ const WORD_LIMITS: Record<string, number> = {
   Chapter: 220,
 };
 
-// A nav lists two pages or more; one page needs none.
-const NAV_MIN_PAGES = 2;
-// What a nav's items are: a link or a button.
-const NAV_ITEM_TAGS = new Set(["a", "button", "Link", "NavLink", "DataAppLink"]);
 // What earns a table drawn in React: a control on its rows. A component of the app's own in a cell
 // counts too, as one Metabase's table can't draw.
 const ROW_CONTROL_TAGS = new Set(["button", "input", "select", "textarea", "a", "DataAppLink"]);
@@ -448,88 +442,6 @@ function isStateButton(node: JsxNode): boolean {
   return toned || (style !== undefined && STATE_TOKEN.test(style.getText()));
 }
 
-function declarationOf(source: ts.SourceFile, name: string): ts.Expression | null {
-  let found: ts.Expression | null = null;
-  const visit = (node: ts.Node) => {
-    if (
-      found === null &&
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === name &&
-      node.initializer !== undefined
-    ) {
-      found = node.initializer;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return found;
-}
-
-function unwrapped(node: ts.Expression): ts.Expression {
-  if (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node)
-  ) {
-    return unwrapped(node.expression);
-  }
-  return node;
-}
-
-// The array literal a `.map` runs over, written in place or held in a const in this file.
-function mappedList(list: ts.Expression, source: ts.SourceFile): ts.ArrayLiteralExpression | null {
-  const named = ts.isIdentifier(list) ? declarationOf(source, list.text) : list;
-  const literal = named === null ? null : unwrapped(named);
-  return literal !== null && ts.isArrayLiteralExpression(literal) ? literal : null;
-}
-
-function navItemTotal(nodes: readonly ts.Node[], source: ts.SourceFile): number | null {
-  return nodes.reduce<number | null>((total, node) => {
-    const count = navItemCount(node, source);
-    return total === null || count === null ? null : total + count;
-  }, 0);
-}
-
-// How many items a nav holds, or `null` when the file can't say: its links and buttons, and the
-// length of each array literal it maps.
-function navItemCount(node: ts.Node, source: ts.SourceFile): number | null {
-  if (isJsxNode(node)) {
-    if (NAV_ITEM_TAGS.has(tagNameOf(node))) {
-      return 1;
-    }
-    return navItemTotal(ts.isJsxElement(node) ? node.children : [], source);
-  }
-  if (ts.isJsxFragment(node)) {
-    return navItemTotal(node.children, source);
-  }
-  if (ts.isJsxText(node)) {
-    return 0;
-  }
-  if (ts.isJsxExpression(node)) {
-    return node.expression === undefined ? 0 : navItemCount(node.expression, source);
-  }
-  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) {
-    return navItemCount(node.expression, source);
-  }
-  if (ts.isArrayLiteralExpression(node)) {
-    return navItemTotal(node.elements, source);
-  }
-  if (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === "map"
-  ) {
-    return mappedList(node.expression.expression, source)?.elements.length ?? null;
-  }
-  return null;
-}
-
-// The items of a `<nav>`; `null` for any other element.
-function navItemsOf(node: JsxNode, source: ts.SourceFile): number | null {
-  return tagNameOf(node) === "nav" ? navItemCount(node, source) : null;
-}
-
 interface Region {
   tag: string;
   line: number;
@@ -579,10 +491,6 @@ export function checkSource(file: string, text: string): Finding[] {
     }
     if (isStateButton(node)) {
       add(node, "state-button", `A <${tag}> painted in a state's color.`);
-    }
-    const navItems = navItemsOf(node, source);
-    if (navItems !== null && navItems < NAV_MIN_PAGES) {
-      add(node, "lone-nav", `A nav of ${plural(navItems, "page")}, under ${NAV_MIN_PAGES}.`);
     }
     const style = attribute(node, "style");
     if (style?.initializer !== undefined) {

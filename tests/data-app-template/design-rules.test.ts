@@ -217,38 +217,6 @@ describe("pie-phone", () => {
   });
 });
 
-describe("lone-nav", () => {
-  it("flags a nav mapped from one page, and a hand-built nav of one link", () => {
-    const code = [
-      'const PAGES = [{ path: "/", label: "Overview" }] as const;',
-      "export const App = () => (",
-      "  <>",
-      "    <nav>{PAGES.map((page) => <DataAppLink key={page.path} to={page.path}>{page.label}</DataAppLink>)}</nav>",
-      "    <nav>",
-      '      <a href="/">Overview</a>',
-      "    </nav>",
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      { file: APP, line: 4, rule: "lone-nav", message: "A nav of 1 page, under 2." },
-      { file: APP, line: 5, rule: "lone-nav", message: "A nav of 1 page, under 2." },
-    ]);
-  });
-
-  it("passes a nav of two pages, and one whose pages this file can't count", () => {
-    const code = [
-      "export const App = () => (",
-      "  <>",
-      '    <nav><a href="/">Overview</a><a href="/stores">Stores</a></nav>',
-      "    <nav>{pages.map((page) => <a key={page.path} href={page.path}>{page.label}</a>)}</nav>",
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([]);
-  });
-});
-
 describe("read-only-table", () => {
   it("flags a table of plain text cells, not one with a row control or a cell of its own", () => {
     const code = [
