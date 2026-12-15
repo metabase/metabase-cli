@@ -26,7 +26,7 @@ import { compiledQueryView, queryMetadataView } from "../output/views/dataset";
 import { readJsonBody } from "../runtime/body";
 import type { InputSources } from "../runtime/input";
 import { bodyInputFlags } from "./body-flags";
-import { assertStreamedOutput } from "./export-flags";
+import { assertStreamedOutput, STREAM_DETAILS } from "./export-flags";
 import { connectionFlags, outputFlags, profileFlag } from "./flags";
 import { queryModeFlags, resolveQueryMode } from "./query-mode";
 import { featureMention } from "../runtime/command-help";
@@ -68,6 +68,7 @@ export default defineMetabaseCommand({
     'Reads a JSON query body from --body, --file, or stdin and runs it. MBQL 5 is Metabase\'s structured query format, shaped {"lib/type": "mbql/query", "database": <database id>, "stages": [{"lib/type": "mbql.stage/mbql", "source-table": <table id>, "aggregation": [["count", {}]]}]} with ids from `mb database list` and `mb table list`; it is checked against a bundled JSON Schema before sending, and `mb schema query` prints that schema. --dry-run checks the body without running it: the local schema check, then the server compiles it to native SQL without touching the warehouse. It prints {ok, errors:[{path, message}], sql} and exits 0 when the query compiled, 2 when either check rejected it. Legacy MBQL 4 and legacy native bodies skip the local check. --compile prints the native query the server compiles the body to,',
     `--metadata the databases, tables, source cards, fields and snippets the body touches (a source card under cards on a server with ${featureMention("queryMetadataSourceCards")}, as a card__<id> table in tables elsewhere), and --export-format streams the rows as csv, json or xlsx; the three are mutually exclusive with each other and with --dry-run.`,
     "An export takes its column formatting and pivot layout from --visualization-settings, since an ad-hoc query has no card to read them from: --pivot-results needs their pivot_table.column_split. It refuses --full, --fields and --max-bytes.",
+    STREAM_DETAILS,
     'An MBQL 5 query inside a legacy `{"type": "query", "query": …}` envelope is refused before sending, and --dry-run refuses --skip-validate.',
     "--compile and --dry-run need native query permission on the database and access to every table and card read, or the server refuses with 403 (exit 1). Other exits: 2 for a bad flag or a body with neither `lib/type` nor `type`, 1 for a server error once the local check passed.",
   ].join(" "),
