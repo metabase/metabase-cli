@@ -1,22 +1,24 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-
 import { runCommand } from "citty";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import type { DataTestRunStatus } from "@metabase/client/domain/data-test";
 import type { DependencyEdge, DependencyNode } from "@metabase/client/domain/dependency";
 import { parseJson } from "@metabase/client/json";
-import { thrownBy } from "@metabase/client/testing/fetch-capture";
+import {
+  jsonResponse,
+  routeMissingResponse,
+  thrownBy,
+} from "@metabase/client/testing/fetch-capture";
 
 import { setupTempConfigHome, type TempConfigHome } from "../../core/auth/temp-config-home";
-import { TestCoverage } from "../../core/test-coverage";
-import coverageCommand from "./coverage";
+import coverageCommand, { TestCoverageEnvelope } from "./coverage";
 
-// A fake Metabase 66 serving Project Linter as stats-remote-sync defines it: six questions in the
-// app's collection, two metrics, four segments and two measures over its marts, and ten transforms,
-// nine of them under sixteen tests whose newest runs passed, failed, errored or never happened.
+// A fake Metabase 66 whose graph for one app holds six questions, two metrics, four segments, two
+// measures and ten transforms, nine of them under sixteen tests whose newest runs passed, failed,
+// errored or never happened. The graph is a fixture: the command reads `nodes` only.
 
-const LOOPBACK = "127.0.0.1";
+const MB_URL = "https://mb.example.com";
 const APP_ID = 3;
 
 const APP = {
@@ -157,60 +159,113 @@ const ROUTES: Readonly<Record<string, unknown>> = {
   "/api/ee/card-test?include-archived=true": [],
   "/api/ee/segment-test?include-archived=true": [],
   "/api/ee/measure-test?include-archived=true": [],
+  "/api/ee/action-test?include-archived=true": [],
 };
 
+const FORBIDDEN_STATUS = 403;
 const NOT_FOUND_STATUS = 404;
 
-interface FakeMetabase {
-  url: string;
-  requests: string[];
-  close(): Promise<void>;
+type Routes = Readonly<Record<string, unknown>>;
+// A path answered with this status instead of 200, with its body from the routes.
+type Statuses = Readonly<Record<string, number>>;
+
+const GRAPH_PATH = `/api/ee/dependencies/graph?type=data-app&id=${String(APP_ID)}`;
+const APP_NODE = node("data-app", APP_ID, { name: APP.name, slug: APP.slug });
+
+function graphRoutes(nodes: readonly DependencyNode[], lists: Routes): Routes {
+  return { ...ROUTES, [GRAPH_PATH]: { nodes, edges: [] }, ...lists };
 }
 
-async function fakeMetabase(): Promise<FakeMetabase> {
-  const requests: string[] = [];
-  const answer = (request: IncomingMessage, response: ServerResponse): void => {
-    const path = request.url ?? "/";
-    requests.push(`${request.method ?? "GET"} ${path}`);
-    const body = ROUTES[path];
-    if (body === undefined) {
-      response.writeHead(NOT_FOUND_STATUS, { "content-type": "application/json" });
-      response.end(JSON.stringify("API endpoint does not exist."));
-      return;
-    }
-    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
-  };
-  const server: Server = createServer(answer);
-  await new Promise<void>((resolve) => server.listen(0, LOOPBACK, resolve));
-  const address = server.address();
-  if (address === null || typeof address === "string") {
-    throw new Error("the fake Metabase has no port");
-  }
-  return {
-    url: `http://${LOOPBACK}:${String(address.port)}`,
-    requests,
-    close: async () => {
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    },
-  };
+// A transform test never run, named and numbered apart from its place in the list.
+function namedTest(id: number, transformId: number, name: string) {
+  return { ...wireTest({ transformId, status: NEVER }, 0), id, entity_id: `e-${id}`, name };
+}
+
+const ORDERS_TRANSFORM_ID = 1;
+const ORDERS_MODEL_ID = 5;
+const QUERY_ACTION_ID = 6;
+const IMPLICIT_ACTION_ID = 7;
+
+// A transform whose tests the server lists out of name order, a model, a query action and an
+// implicit action.
+const MIXED_ROUTES = graphRoutes(
+  [
+    APP_NODE,
+    node("transform", ORDERS_TRANSFORM_ID, { name: "orders_daily" }),
+    node("card", ORDERS_MODEL_ID, { name: "orders", type: "model" }),
+    node("action", QUERY_ACTION_ID, { name: "Archive an order", type: "query" }),
+    node("action", IMPLICIT_ACTION_ID, { name: "Update an order", type: "implicit" }),
+  ],
+  {
+    "/api/ee/transform-test": [
+      namedTest(12, ORDERS_TRANSFORM_ID, "case 10"),
+      namedTest(11, ORDERS_TRANSFORM_ID, "case 9"),
+      namedTest(13, ORDERS_TRANSFORM_ID, "b"),
+    ],
+  },
+);
+
+// Enough transforms, each with one test, that the rows pass the default --max-bytes cap.
+const LARGE_APP_TRANSFORMS = 200;
+const LARGE_APP_ID_BASE = 1000;
+
+const SCOPE = { type: "data-app", id: APP_ID, slug: APP.slug, name: APP.name };
+
+const SUMMARY = {
+  entities: { total: 24, covered: 9, uncovered: 15, passing: 5, failing: 3, unrun: 1 },
+  tests: { total: 16, passed: 11, failed: 2, error: 1, timeout: 0, started: 0, "never-run": 2 },
+  by_kind: {
+    transform: { entities: 10, covered: 9, tests: 16 },
+    metric: { entities: 2, covered: 0, tests: 0 },
+    question: { entities: 6, covered: 0, tests: 0 },
+    segment: { entities: 4, covered: 0, tests: 0 },
+    measure: { entities: 2, covered: 0, tests: 0 },
+  },
+};
+
+// Every row in report order: by kind, then by name.
+const ROW_REFS = [
+  ...TRANSFORMS.map((_t, i) => `transform:${TRANSFORM_ID_BASE + i}`),
+  ...METRICS.map((_m, i) => `card:${METRIC_ID_BASE + i}`),
+  ...QUESTIONS.map((_q, i) => `card:${QUESTION_ID_BASE + i}`),
+  "segment:32",
+  "segment:30",
+  "segment:31",
+  "segment:33",
+  ...MEASURES.map((_m, i) => `measure:${MEASURE_ID_BASE + i}`),
+];
+
+// Answers each request from the routes by path and query, and records it as `<method> <path>`.
+function stubMetabase(requests: string[], routes: Routes, statuses: Statuses): void {
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const path = `${url.pathname}${url.search}`;
+    requests.push(`${init?.method ?? "GET"} ${path}`);
+    const body = routes[path];
+    return body === undefined ? routeMissingResponse() : jsonResponse(body, statuses[path]);
+  });
 }
 
 describe("test coverage command against a fake Project Linter", () => {
   let home: TempConfigHome;
-  let metabase: FakeMetabase;
+  let requests: string[];
   let stdout: string;
   let stderr: string;
   let previousExitCode: typeof process.exitCode;
 
-  beforeEach(async () => {
+  function serve(routes: Routes, statuses: Statuses = {}): void {
+    requests = [];
+    stubMetabase(requests, routes, statuses);
+  }
+
+  beforeEach(() => {
     home = setupTempConfigHome();
-    metabase = await fakeMetabase();
+    serve(ROUTES);
     previousExitCode = process.exitCode;
     process.exitCode = undefined;
     stdout = "";
     stderr = "";
-    process.env["MB_URL"] = metabase.url;
+    process.env["MB_URL"] = MB_URL;
     process.env["MB_API_KEY"] = "mb_coverage_test_key";
     process.env["MB_CLI_DISABLE_KEYRING"] = "1";
     vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
@@ -223,60 +278,58 @@ describe("test coverage command against a fake Project Linter", () => {
     });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     process.exitCode = previousExitCode;
     vi.restoreAllMocks();
-    await metabase.close();
+    vi.unstubAllGlobals();
     home.cleanup();
   });
 
-  async function coverageJson(): Promise<TestCoverage> {
-    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json"] });
+  async function coverage(flags: string[] = []): Promise<z.infer<typeof TestCoverageEnvelope>> {
+    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json", ...flags] });
     expect(stderr).toBe("");
-    return parseJson(stdout, TestCoverage);
+    return parseJson(stdout, TestCoverageEnvelope);
+  }
+
+  async function coverageText(): Promise<string[]> {
+    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--format", "text"] });
+    expect(stderr).toBe("");
+    return stdout.split("\n");
   }
 
   it("counts every entity behind the app, and the transform tests the server holds for them", async () => {
-    const report = await coverageJson();
+    const { data, ...envelope } = await coverage();
 
-    expect(process.exitCode).toBeUndefined();
-    expect(report.app).toEqual({ id: APP_ID, slug: APP.slug, name: APP.name });
-    expect(report.summary).toEqual({
-      entities: 24,
-      covered: 9,
-      uncovered: 15,
-      tests: 16,
-      passing: 11,
-      failing: 3,
-      unrun: 2,
-      by_kind: {
-        transform: { entities: 10, covered: 9, tests: 16 },
-        metric: { entities: 2, covered: 0, tests: 0 },
-        question: { entities: 6, covered: 0, tests: 0 },
-        segment: { entities: 4, covered: 0, tests: 0 },
-        measure: { entities: 2, covered: 0, tests: 0 },
-      },
+    expect(envelope).toEqual({
+      returned: 24,
+      offset: 0,
+      total: 24,
+      has_more: false,
+      next_offset: null,
+      scope: SCOPE,
+      summary: SUMMARY,
     });
+    expect(data.map((row) => row.ref)).toEqual(ROW_REFS);
   });
 
-  it("reads the app, its graph and one test list per type it reaches, and nothing per entity", async () => {
-    await coverageJson();
+  it("reads every type's test list before the app and its graph, and nothing per entity", async () => {
+    await coverage();
 
-    expect(metabase.requests.toSorted()).toEqual([
-      `GET /api/ee/apps/${APP.slug}`,
+    expect(requests.slice(0, -2).toSorted()).toEqual([
+      "GET /api/ee/action-test?include-archived=true",
       "GET /api/ee/card-test?include-archived=true",
-      `GET /api/ee/dependencies/graph?type=data-app&id=${String(APP_ID)}`,
       "GET /api/ee/measure-test?include-archived=true",
       "GET /api/ee/segment-test?include-archived=true",
       "GET /api/ee/transform-test",
       "GET /api/session/properties",
     ]);
+    expect(requests.slice(-2)).toEqual([`GET /api/ee/apps/${APP.slug}`, `GET ${GRAPH_PATH}`]);
   });
 
   it("reports a transform with each test's newest run, a never-run one included", async () => {
-    const report = await coverageJson();
+    const { data } = await coverage();
 
-    expect(report.entities.find((entity) => entity.name === "int_linear_source_health")).toEqual({
+    expect(data.find((row) => row.name === "int_linear_source_health")).toEqual({
       ref: "transform:103",
       type: "transform",
       kind: "transform",
@@ -313,6 +366,319 @@ describe("test coverage command against a fake Project Linter", () => {
     });
   });
 
+  it("carries each test's body under --full, as mb test get --full prints it", async () => {
+    await runCommand(coverageCommand, {
+      rawArgs: ["--data-app", APP.slug, "--json", "--full", "--limit", "1"],
+    });
+
+    expect(stderr).toBe("");
+    const listed = parseJson(stdout, z.object({ data: z.array(z.unknown()) }));
+    expect(listed.data).toEqual([
+      {
+        ref: "transform:100",
+        type: "transform",
+        kind: "transform",
+        id: 100,
+        name: "cfg_linear_lint_rule",
+        status: "passing",
+        test_count: 1,
+        tests: [
+          {
+            ref: "transform-test:500",
+            ...wireTest({ transformId: 100, status: "passed" }, 0),
+            status: "passed",
+            last_run_id: 900,
+            last_run_at: "2026-12-10T09:00:00Z",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("pages the rows with --limit and --offset, and counts every row in the summary", async () => {
+    const { data, ...envelope } = await coverage(["--limit", "2", "--offset", "1"]);
+
+    expect(envelope).toEqual({
+      returned: 2,
+      offset: 1,
+      limit: 2,
+      total: 24,
+      has_more: true,
+      next_offset: 3,
+      scope: SCOPE,
+      summary: SUMMARY,
+    });
+    expect(data.map((row) => row.ref)).toEqual(ROW_REFS.slice(1, 3));
+  });
+
+  it("cuts the rows of a large app to the default byte cap, keeping the summary and a resumption point", async () => {
+    const transformIds = Array.from(
+      { length: LARGE_APP_TRANSFORMS },
+      (_, i) => LARGE_APP_ID_BASE + i,
+    );
+    serve(
+      graphRoutes(
+        [APP_NODE, ...transformIds.map((id) => node("transform", id, { name: `t_${String(id)}` }))],
+        {
+          "/api/ee/transform-test": transformIds.map((transformId, i) =>
+            wireTest({ transformId, status: "passed" }, i),
+          ),
+        },
+      ),
+    );
+
+    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json"] });
+
+    expect(process.exitCode).toBeUndefined();
+    const { data, truncated, ...envelope } = parseJson(stdout, TestCoverageEnvelope);
+    expect({ ...envelope, truncated: truncated?.reason }).toEqual({
+      returned: data.length,
+      offset: 0,
+      total: LARGE_APP_TRANSFORMS,
+      has_more: true,
+      next_offset: data.length,
+      truncated: "max_bytes",
+      scope: SCOPE,
+      summary: {
+        entities: {
+          total: LARGE_APP_TRANSFORMS,
+          covered: LARGE_APP_TRANSFORMS,
+          uncovered: 0,
+          passing: LARGE_APP_TRANSFORMS,
+          failing: 0,
+          unrun: 0,
+        },
+        tests: {
+          total: LARGE_APP_TRANSFORMS,
+          passed: LARGE_APP_TRANSFORMS,
+          failed: 0,
+          error: 0,
+          timeout: 0,
+          started: 0,
+          "never-run": 0,
+        },
+        by_kind: {
+          transform: {
+            entities: LARGE_APP_TRANSFORMS,
+            covered: LARGE_APP_TRANSFORMS,
+            tests: LARGE_APP_TRANSFORMS,
+          },
+        },
+      },
+    });
+    expect(data.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the counts beside one ref under --limit 1 --fields ref", async () => {
+    await runCommand(coverageCommand, {
+      rawArgs: ["--data-app", APP.slug, "--json", "--limit", "1", "--fields", "ref"],
+    });
+
+    expect(stderr).toBe("");
+    expect(parseJson(stdout, z.unknown())).toEqual({
+      returned: 1,
+      offset: 0,
+      limit: 1,
+      total: 24,
+      has_more: true,
+      next_offset: 1,
+      scope: SCOPE,
+      summary: SUMMARY,
+      data: [{ ref: "transform:100" }],
+    });
+  });
+
+  it("prints the counts, the tests by status and the coverage per kind above the rows as text", async () => {
+    const lines = await coverageText();
+
+    expect(lines.slice(0, 3)).toEqual([
+      "Project Linter (project-linter): 9 of 24 entities covered: 5 passing, 3 failing, 1 unrun, 15 uncovered",
+      "16 tests: 11 passed, 2 failed, 1 error, 2 never-run",
+      "transform 9/10, metric 0/2, question 0/6, segment 0/4, measure 0/2",
+    ]);
+  });
+
+  it("prints a row per entity, with the tests that did not pass by status", async () => {
+    serve(MIXED_ROUTES);
+
+    expect(await coverageText()).toEqual([
+      "Project Linter (project-linter): 1 of 3 entities covered: 1 unrun, 2 uncovered",
+      "3 tests: 3 never-run",
+      "transform 1/1, model 0/1, action 0/1",
+      "┌───────────┬─────────────┬───────────┬──────────────────┬─────────────────┐",
+      "│ Status    │ Entity      │ Kind      │ Name             │ Tests           │",
+      "├───────────┼─────────────┼───────────┼──────────────────┼─────────────────┤",
+      "│ unrun     │ transform:1 │ transform │ orders_daily     │ 3 (3 never-run) │",
+      "├───────────┼─────────────┼───────────┼──────────────────┼─────────────────┤",
+      "│ uncovered │ card:5      │ model     │ orders           │ 0               │",
+      "├───────────┼─────────────┼───────────┼──────────────────┼─────────────────┤",
+      "│ uncovered │ action:6    │ action    │ Archive an order │ 0               │",
+      "└───────────┴─────────────┴───────────┴──────────────────┴─────────────────┘",
+      "",
+    ]);
+  });
+
+  it("prints the summary line alone for an app whose graph reaches no testable entity", async () => {
+    serve(graphRoutes([APP_NODE], {}));
+
+    expect(await coverageText()).toEqual([
+      "Project Linter (project-linter): 0 of 0 entities covered",
+      "(no results)",
+      "",
+    ]);
+  });
+
+  it("prints no test counts for an app whose entities have no tests", async () => {
+    serve(
+      graphRoutes([APP_NODE, node("transform", ORDERS_TRANSFORM_ID, { name: "orders_daily" })], {
+        "/api/ee/transform-test": [],
+      }),
+    );
+
+    expect(await coverageText()).toEqual([
+      "Project Linter (project-linter): 0 of 1 entity covered: 1 uncovered",
+      "transform 0/1",
+      "┌───────────┬─────────────┬───────────┬──────────────┬───────┐",
+      "│ Status    │ Entity      │ Kind      │ Name         │ Tests │",
+      "├───────────┼─────────────┼───────────┼──────────────┼───────┤",
+      "│ uncovered │ transform:1 │ transform │ orders_daily │ 0     │",
+      "└───────────┴─────────────┴───────────┴──────────────┴───────┘",
+      "",
+    ]);
+  });
+
+  it("lists an entity's tests by name, with numbers by value, whatever the server's order", async () => {
+    serve(MIXED_ROUTES);
+
+    const { data } = await coverage();
+
+    expect(data.find((row) => row.type === "transform")).toEqual({
+      ref: "transform:1",
+      type: "transform",
+      kind: "transform",
+      id: 1,
+      name: "orders_daily",
+      status: "unrun",
+      test_count: 3,
+      tests: [
+        {
+          ref: "transform-test:13",
+          id: 13,
+          name: "b",
+          status: "never-run",
+          last_run_id: null,
+          last_run_at: null,
+        },
+        {
+          ref: "transform-test:11",
+          id: 11,
+          name: "case 9",
+          status: "never-run",
+          last_run_id: null,
+          last_run_at: null,
+        },
+        {
+          ref: "transform-test:12",
+          id: 12,
+          name: "case 10",
+          status: "never-run",
+          last_run_id: null,
+          last_run_at: null,
+        },
+      ],
+    });
+  });
+
+  it("reports a model card as a model, and keeps a query action but not an implicit one", async () => {
+    serve(MIXED_ROUTES);
+
+    const { data } = await coverage();
+
+    expect(data.filter((row) => row.type !== "transform")).toEqual([
+      {
+        ref: `card:${ORDERS_MODEL_ID}`,
+        type: "card",
+        kind: "model",
+        id: ORDERS_MODEL_ID,
+        name: "orders",
+        status: "uncovered",
+        test_count: 0,
+        tests: [],
+      },
+      {
+        ref: `action:${QUERY_ACTION_ID}`,
+        type: "action",
+        kind: "action",
+        id: QUERY_ACTION_ID,
+        name: "Archive an order",
+        status: "uncovered",
+        test_count: 0,
+        tests: [],
+      },
+    ]);
+  });
+
+  it("fails with exit code 1 and prints no report when one test list is refused", async () => {
+    const segmentTests = "/api/ee/segment-test?include-archived=true";
+    serve(
+      { ...ROUTES, [segmentTests]: "You don't have permissions to do that." },
+      { [segmentTests]: FORBIDDEN_STATUS },
+    );
+
+    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json"] });
+
+    expect(process.exitCode).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain(
+      "The request was refused (403): the signed-in user is not allowed to do this.",
+    );
+  });
+
+  it("fails with exit code 1 for a slug no app has, after the test lists", async () => {
+    const unknown = "no-such-app";
+    serve(
+      { ...ROUTES, [`/api/ee/apps/${unknown}`]: "Not found." },
+      { [`/api/ee/apps/${unknown}`]: NOT_FOUND_STATUS },
+    );
+
+    await runCommand(coverageCommand, { rawArgs: ["--data-app", unknown, "--json"] });
+
+    expect(process.exitCode).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain(`Not found: GET /api/ee/apps/${unknown}.`);
+  });
+
+  it("escapes control characters of the app name on the summary line", async () => {
+    serve({ ...ROUTES, [`/api/ee/apps/${APP.slug}`]: { ...APP, name: "A\u001b[31m\nFORGED" } });
+
+    const lines = await coverageText();
+
+    expect(lines[0]).toBe(
+      "A\\u001b[31m\\u000aFORGED (project-linter): 9 of 24 entities covered: 5 passing, 3 failing, 1 unrun, 15 uncovered",
+    );
+  });
+
+  it("refuses on a server without newest runs before reading the app, with no remedy meant for another command", async () => {
+    serve({ ...ROUTES, "/api/session/properties": { ...PROPERTIES, version: { tag: "v1.65.0" } } });
+
+    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json"] });
+
+    expect(process.exitCode).toBe(2);
+    expect(stdout).toBe("");
+    expect(parseJson(stderr, z.unknown())).toEqual({
+      ok: false,
+      error: {
+        category: "config",
+        code: "server.version-too-old",
+        message:
+          "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
+        exitCode: 2,
+        remedies: [],
+      },
+    });
+    expect(requests).toEqual(["GET /api/session/properties"]);
+  });
+
   it("refuses a call that names no data app before any request", async () => {
     const error = await thrownBy(() => runCommand(coverageCommand, { rawArgs: ["--json"] }));
 
@@ -321,29 +687,16 @@ describe("test coverage command against a fake Project Linter", () => {
       name: "CLIError",
       message: "Missing required argument: --data-app",
     });
-    expect(metabase.requests).toEqual([]);
+    expect(requests).toEqual([]);
   });
 
   it("names the one untested transform as uncovered", async () => {
-    const report = await coverageJson();
+    const { data } = await coverage();
 
     expect(
-      report.entities
-        .filter((entity) => entity.type === "transform" && entity.status === "uncovered")
-        .map((entity) => entity.ref),
+      data
+        .filter((row) => row.type === "transform" && row.status === "uncovered")
+        .map((row) => row.ref),
     ).toEqual(["transform:101"]);
-  });
-
-  it("prints the counts, the coverage per kind and one row per entity as text", async () => {
-    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--format", "text"] });
-
-    const lines = stdout.split("\n");
-    expect(lines.slice(0, 2)).toEqual([
-      "Project Linter (project-linter): 9 of 24 entities covered by 16 tests: 11 passing, 3 failing, 2 unrun",
-      "transform 9/10, metric 0/2, question 0/6, segment 0/4, measure 0/2",
-    ]);
-    expect(lines.filter((line) => line.includes("transform:103"))).toEqual([
-      "│ failing   │ transform:103 │ transform │ int_linear_source_health          │ 3 (1 failed, 1 never-run) │",
-    ]);
   });
 });

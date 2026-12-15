@@ -62,6 +62,9 @@ const CoverageTest = z
   .strip();
 type CoverageTest = z.infer<typeof CoverageTest>;
 
+// The saved test as `mb test get --full` prints it, which `--full` keeps, beside what the report adds.
+type CoverageTestRow = DataTestWithLastRun & CoverageTest;
+
 export const CoverageEntity = z
   .object({
     ref: z
@@ -76,42 +79,67 @@ export const CoverageEntity = z
     tests: z.array(CoverageTest),
   })
   .strip();
-export type CoverageEntity = z.infer<typeof CoverageEntity>;
+type CoverageEntity = z.infer<typeof CoverageEntity>;
 
-const CoverageKindCounts = z.object({ entities: count, covered: count, tests: count }).strip();
+export type CoverageRow = Omit<CoverageEntity, "tests"> & { tests: CoverageTestRow[] };
 
-const CoverageSummary = z
+const CoverageCounts = z.object({ entities: count, covered: count, tests: count }).strip();
+type CoverageCounts = z.infer<typeof CoverageCounts>;
+
+const EntityCounts = z
   .object({
-    entities: count,
+    total: count,
     covered: count.describe("Entities with at least one test."),
     uncovered: count,
-    tests: count,
-    passing: count.describe("Tests whose newest run passed."),
-    failing: count.describe("Tests whose newest run failed, errored or timed out."),
-    unrun: count.describe("Tests never run, or whose newest run has not finished."),
-    by_kind: z.partialRecord(CoverageKind, CoverageKindCounts),
+    passing: count,
+    failing: count,
+    unrun: count,
   })
-  .strip();
+  .strip()
+  .describe("Every entity, by its `status`.");
+type EntityCounts = z.infer<typeof EntityCounts>;
+
+const TestCounts = z
+  .object({
+    total: count,
+    passed: count,
+    failed: count,
+    error: count,
+    timeout: count,
+    started: count,
+    [NEVER_RUN]: count,
+  })
+  .strip()
+  .describe("Every test of those entities, by its newest run's `status`.");
+type TestCounts = z.infer<typeof TestCounts>;
+
+export const CoverageSummary = z
+  .object({
+    entities: EntityCounts,
+    tests: TestCounts,
+    by_kind: z.partialRecord(CoverageKind, CoverageCounts),
+  })
+  .strip()
+  .describe("Counted over every entity, whatever window `data` holds.");
 type CoverageSummary = z.infer<typeof CoverageSummary>;
 
-const CoverageApp = DataAppSummary.pick({ id: true, slug: true, name: true }).strip();
-type CoverageApp = z.infer<typeof CoverageApp>;
+export const CoverageScope = DataAppSummary.pick({ id: true, slug: true, name: true })
+  .extend({ type: z.literal("data-app") })
+  .strip()
+  .describe("What the report covers: the data app, by its id, slug and name.");
+type CoverageScope = z.infer<typeof CoverageScope>;
 
-export const TestCoverage = z
-  .object({
-    app: CoverageApp,
-    summary: CoverageSummary,
-    entities: z.array(CoverageEntity),
-  })
-  .strip();
-export type TestCoverage = z.infer<typeof TestCoverage>;
+export interface TestCoverage {
+  scope: CoverageScope;
+  summary: CoverageSummary;
+  rows: CoverageRow[];
+}
 
 type TestableEntity = Pick<CoverageEntity, "type" | "kind" | "id" | "name">;
 
-// A saved test, by the entity it tests.
 export interface EntityTest {
   entity: DataTestRef;
-  test: Pick<DataTestWithLastRun, "id" | "name" | "last_run">;
+  test: DataTestWithLastRun;
 }
 
 function malformedNode(node: DependencyNode, missing: string): ResponseShapeError {
@@ -171,12 +199,11 @@ export function testableEntities(nodes: readonly DependencyNode[]): TestableEnti
     .toSorted(byKindThenName);
 }
 
-function coverageTest(type: DataTestType, { test }: EntityTest): CoverageTest {
+function coverageTest(type: DataTestType, { test }: EntityTest): CoverageTestRow {
   const run = test.last_run;
   return {
     ref: testRefText({ type, id: test.id }),
-    id: test.id,
-    name: test.name,
+    ...test,
     status: run === null ? NEVER_RUN : run.status,
     last_run_id: run === null ? null : run.id,
     last_run_at: run === null ? null : run.start_time,
@@ -209,7 +236,7 @@ function testsByEntity(tests: readonly EntityTest[]): Map<string, EntityTest[]> 
   return groups;
 }
 
-function coverageEntity(entity: TestableEntity, tests: readonly EntityTest[]): CoverageEntity {
+function coverageRow(entity: TestableEntity, tests: readonly EntityTest[]): CoverageRow {
   const covering = tests.map((test) => coverageTest(entity.type, test)).toSorted(byNameThenId);
   return {
     ref: entityRefText(entity),
@@ -220,53 +247,68 @@ function coverageEntity(entity: TestableEntity, tests: readonly EntityTest[]): C
   };
 }
 
-function testsWith(
-  entities: readonly CoverageEntity[],
-  statuses: ReadonlySet<CoverageTestStatus>,
-): number {
-  return entities.flatMap((entity) => entity.tests).filter((test) => statuses.has(test.status))
-    .length;
-}
-
-function kindCounts(entities: readonly CoverageEntity[]): CoverageSummary["by_kind"] {
-  const counts: CoverageSummary["by_kind"] = {};
-  for (const entity of entities) {
-    const kind = counts[entity.kind] ?? { entities: 0, covered: 0, tests: 0 };
-    counts[entity.kind] = {
-      entities: kind.entities + 1,
-      covered: kind.covered + (entity.test_count > 0 ? 1 : 0),
-      tests: kind.tests + entity.test_count,
-    };
-  }
-  return counts;
-}
-
-function summary(entities: readonly CoverageEntity[]): CoverageSummary {
-  const covered = entities.filter((entity) => entity.test_count > 0).length;
+function counts(rows: readonly CoverageRow[]): CoverageCounts {
   return {
-    entities: entities.length,
-    covered,
-    uncovered: entities.length - covered,
-    tests: entities.reduce((total, entity) => total + entity.test_count, 0),
-    passing: testsWith(entities, new Set(["passed"])),
-    failing: testsWith(entities, FAILING_STATUSES),
-    unrun: testsWith(entities, UNRUN_STATUSES),
-    by_kind: kindCounts(entities),
+    entities: rows.length,
+    covered: rows.filter((row) => row.test_count > 0).length,
+    tests: rows.reduce((total, row) => total + row.test_count, 0),
   };
 }
 
+function entityCounts(rows: readonly CoverageRow[]): EntityCounts {
+  const all = counts(rows);
+  const withStatus = (status: CoverageEntityStatus): number =>
+    rows.filter((row) => row.status === status).length;
+  return {
+    total: all.entities,
+    covered: all.covered,
+    uncovered: withStatus("uncovered"),
+    passing: withStatus("passing"),
+    failing: withStatus("failing"),
+    unrun: withStatus("unrun"),
+  };
+}
+
+function testCounts(rows: readonly CoverageRow[]): TestCounts {
+  const tallies: TestCounts = {
+    total: 0,
+    passed: 0,
+    failed: 0,
+    error: 0,
+    timeout: 0,
+    started: 0,
+    [NEVER_RUN]: 0,
+  };
+  for (const test of rows.flatMap((row) => row.tests)) {
+    tallies.total += 1;
+    tallies[test.status] += 1;
+  }
+  return tallies;
+}
+
+function summary(rows: readonly CoverageRow[]): CoverageSummary {
+  const byKind: CoverageSummary["by_kind"] = {};
+  for (const kind of KIND_ORDER) {
+    const ofKind = rows.filter((row) => row.kind === kind);
+    if (ofKind.length > 0) {
+      byKind[kind] = counts(ofKind);
+    }
+  }
+  return { entities: entityCounts(rows), tests: testCounts(rows), by_kind: byKind };
+}
+
 /**
- * The coverage of `app`: each of its `entities` with the `tests` that test it, and the counts. A
- * test of an entity outside `entities` is left out.
+ * The coverage of the data app `scope`: each of its `entities` with the `tests` that test it, and
+ * the counts. A test of an entity outside `entities` is left out.
  */
 export function coverageReport(
-  app: CoverageApp,
+  scope: CoverageScope,
   entities: readonly TestableEntity[],
   tests: readonly EntityTest[],
 ): TestCoverage {
   const grouped = testsByEntity(tests);
-  const covered = entities.map((entity) =>
-    coverageEntity(entity, grouped.get(entityRefText(entity)) ?? []),
+  const rows = entities.map((entity) =>
+    coverageRow(entity, grouped.get(entityRefText(entity)) ?? []),
   );
-  return { app, summary: summary(covered), entities: covered };
+  return { scope, summary: summary(rows), rows };
 }

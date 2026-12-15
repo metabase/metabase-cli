@@ -1,6 +1,10 @@
 import { assert, describe, expect, it } from "vitest";
 
-import type { DataTestRun, DataTestRunStatus } from "@metabase/client/domain/data-test";
+import type {
+  DataTestRun,
+  DataTestRunStatus,
+  DataTestWithLastRun,
+} from "@metabase/client/domain/data-test";
 import type { DependencyNode } from "@metabase/client/domain/dependency";
 import { ResponseShapeError } from "@metabase/client/errors";
 import { thrownBy } from "@metabase/client/testing/fetch-capture";
@@ -11,7 +15,7 @@ function node(type: DependencyNode["type"], id: number, data: DependencyNode["da
   return { id, type, data, dependents_count: null } satisfies DependencyNode;
 }
 
-const APP = { id: 3, slug: "project-linter", name: "Project Linter" };
+const SCOPE = { type: "data-app" as const, id: 3, slug: "project-linter", name: "Project Linter" };
 
 function run(id: number, testId: number, status: DataTestRunStatus): DataTestRun {
   return {
@@ -26,10 +30,56 @@ function run(id: number, testId: number, status: DataTestRunStatus): DataTestRun
   };
 }
 
+function savedTransformTest(
+  transformId: number,
+  id: number,
+  lastRun: DataTestRun | null,
+): DataTestWithLastRun<"transform"> {
+  return {
+    id,
+    entity_id: `entity-of-test-${id}`,
+    creator_id: 1,
+    name: `test ${id}`,
+    description: null,
+    now: null,
+    inputs: [],
+    expectations: [{ type: "empty", name: "no rows", sql: "SELECT 1 WHERE 1 = 0" }],
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    transform_id: transformId,
+    last_run: lastRun,
+  };
+}
+
 function transformTest(transformId: number, id: number, lastRun: DataTestRun | null): EntityTest {
   return {
     entity: { type: "transform", id: transformId },
-    test: { id, name: `test ${id}`, last_run: lastRun },
+    test: savedTransformTest(transformId, id, lastRun),
+  };
+}
+
+// A test as a report row carries it: the saved test with its ref and its newest run's status.
+function reported({ entity, test }: EntityTest): object {
+  const lastRun = test.last_run;
+  return {
+    ref: `${entity.type}-test:${test.id}`,
+    ...test,
+    status: lastRun === null ? "never-run" : lastRun.status,
+    last_run_id: lastRun === null ? null : lastRun.id,
+    last_run_at: lastRun === null ? null : lastRun.start_time,
+  };
+}
+
+function transformRow(id: number, name: string, status: string, tests: EntityTest[]): object {
+  return {
+    ref: `transform:${id}`,
+    type: "transform",
+    kind: "transform",
+    id,
+    name,
+    status,
+    test_count: tests.length,
+    tests: tests.map(reported),
   };
 }
 
@@ -71,6 +121,13 @@ describe("testableEntities", () => {
     assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
     expect(error.message).toBe("Dependency graph from Metabase has card 12 without its card type.");
   });
+
+  it("refuses a node without a name", async () => {
+    const error = await thrownBy(async () => testableEntities([node("segment", 20, {})]));
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.message).toBe("Dependency graph from Metabase has segment 20 without its name.");
+  });
 });
 
 describe("coverageReport", () => {
@@ -81,62 +138,53 @@ describe("coverageReport", () => {
     node("transform", 4, { name: "d_uncovered" }),
     node("segment", 20, { name: "live_project" }),
   ]);
+  const UNCOVERED_SEGMENT = {
+    ref: "segment:20",
+    type: "segment",
+    kind: "segment",
+    id: 20,
+    name: "live_project",
+    status: "uncovered",
+    test_count: 0,
+    tests: [],
+  };
 
   it("rolls each entity up from its tests' newest runs: a failure outranks a missing run", () => {
-    const tests = [
-      transformTest(1, 101, run(1, 101, "passed")),
+    const passing = [transformTest(1, 101, run(1, 101, "passed"))];
+    const failing = [
       transformTest(2, 102, run(2, 102, "passed")),
       transformTest(2, 103, run(3, 103, "timeout")),
       transformTest(2, 104, null),
+    ];
+    const unrun = [
       transformTest(3, 105, run(4, 105, "passed")),
       transformTest(3, 106, run(5, 106, "started")),
     ];
 
-    const report = coverageReport(APP, entities, tests);
+    const report = coverageReport(SCOPE, entities, [...passing, ...failing, ...unrun]);
 
-    expect(
-      report.entities.map(({ ref, status, test_count }) => ({ ref, status, test_count })),
-    ).toEqual([
-      { ref: "transform:1", status: "passing", test_count: 1 },
-      { ref: "transform:2", status: "failing", test_count: 3 },
-      { ref: "transform:3", status: "unrun", test_count: 2 },
-      { ref: "transform:4", status: "uncovered", test_count: 0 },
-      { ref: "segment:20", status: "uncovered", test_count: 0 },
+    expect(report.rows).toEqual([
+      transformRow(1, "a_passing", "passing", passing),
+      transformRow(2, "b_failing", "failing", failing),
+      transformRow(3, "c_unrun", "unrun", unrun),
+      transformRow(4, "d_uncovered", "uncovered", []),
+      UNCOVERED_SEGMENT,
     ]);
   });
 
-  it("reports each test by its ref and newest run, or as never run", () => {
-    const tests = [transformTest(2, 103, run(3, 103, "error")), transformTest(2, 104, null)];
+  it("attaches the test of an entity in the app and leaves out the test of an entity outside it", () => {
+    const inside = transformTest(1, 101, run(1, 101, "passed"));
+    const outside = transformTest(99, 199, run(2, 199, "failed"));
 
-    const report = coverageReport(APP, entities, tests);
+    const report = coverageReport(SCOPE, entities, [inside, outside]);
 
-    expect(report.entities[1]).toEqual({
-      ref: "transform:2",
-      type: "transform",
-      kind: "transform",
-      id: 2,
-      name: "b_failing",
-      status: "failing",
-      test_count: 2,
-      tests: [
-        {
-          ref: "transform-test:103",
-          id: 103,
-          name: "test 103",
-          status: "error",
-          last_run_id: 3,
-          last_run_at: "2026-12-03T00:00:00Z",
-        },
-        {
-          ref: "transform-test:104",
-          id: 104,
-          name: "test 104",
-          status: "never-run",
-          last_run_id: null,
-          last_run_at: null,
-        },
-      ],
-    });
+    expect(report.rows).toEqual([
+      transformRow(1, "a_passing", "passing", [inside]),
+      transformRow(2, "b_failing", "uncovered", []),
+      transformRow(3, "c_unrun", "uncovered", []),
+      transformRow(4, "d_uncovered", "uncovered", []),
+      UNCOVERED_SEGMENT,
+    ]);
   });
 
   it("puts a test on the entity of its own type, not on another type's entity of the same id", () => {
@@ -146,34 +194,27 @@ describe("coverageReport", () => {
     ]);
     const cardTest: EntityTest = {
       entity: { type: "card", id: 7 },
-      test: { id: 70, name: "one row per order", last_run: null },
+      test: { ...savedTransformTest(7, 70, null), name: "one row per order" },
     };
 
-    const report = coverageReport(APP, sharedId, [cardTest]);
+    const report = coverageReport(SCOPE, sharedId, [cardTest]);
 
-    expect(report.entities.map(({ ref, test_count }) => ({ ref, test_count }))).toEqual([
-      { ref: "transform:7", test_count: 0 },
-      { ref: "card:7", test_count: 1 },
-    ]);
-    expect(report.entities[1]?.tests).toEqual([
+    expect(report.rows).toEqual([
+      transformRow(7, "orders", "uncovered", []),
       {
-        ref: "card-test:70",
-        id: 70,
-        name: "one row per order",
-        status: "never-run",
-        last_run_id: null,
-        last_run_at: null,
+        ref: "card:7",
+        type: "card",
+        kind: "model",
+        id: 7,
+        name: "orders",
+        status: "unrun",
+        test_count: 1,
+        tests: [reported(cardTest)],
       },
     ]);
   });
 
-  it("leaves out the tests of entities the app does not depend on", () => {
-    const report = coverageReport(APP, entities, [transformTest(99, 199, run(1, 199, "failed"))]);
-
-    expect(report.summary.tests).toBe(0);
-  });
-
-  it("counts entities covered and tests by their newest run, overall and per kind", () => {
+  it("counts entities by their status, tests by their newest run, and both per kind", () => {
     const tests = [
       transformTest(1, 101, run(1, 101, "passed")),
       transformTest(2, 102, run(2, 102, "failed")),
@@ -182,17 +223,47 @@ describe("coverageReport", () => {
       transformTest(3, 105, run(5, 105, "started")),
     ];
 
-    expect(coverageReport(APP, entities, tests).summary).toEqual({
-      entities: 5,
-      covered: 3,
-      uncovered: 2,
-      tests: 5,
-      passing: 1,
-      failing: 2,
-      unrun: 2,
-      by_kind: {
-        transform: { entities: 4, covered: 3, tests: 5 },
-        segment: { entities: 1, covered: 0, tests: 0 },
+    const report = coverageReport(SCOPE, entities, tests);
+
+    expect({ scope: report.scope, summary: report.summary }).toEqual({
+      scope: SCOPE,
+      summary: {
+        entities: { total: 5, covered: 3, uncovered: 2, passing: 1, failing: 1, unrun: 1 },
+        tests: {
+          total: 5,
+          passed: 1,
+          failed: 1,
+          error: 1,
+          timeout: 0,
+          started: 1,
+          "never-run": 1,
+        },
+        by_kind: {
+          transform: { entities: 4, covered: 3, tests: 5 },
+          segment: { entities: 1, covered: 0, tests: 0 },
+        },
+      },
+    });
+  });
+
+  it("counts failing entities, not failing tests, under the entity status words", () => {
+    const tests = [
+      transformTest(2, 102, run(2, 102, "failed")),
+      transformTest(2, 103, run(3, 103, "failed")),
+    ];
+
+    const { summary } = coverageReport(SCOPE, entities, tests);
+
+    expect({ entities: summary.entities, tests: summary.tests }).toEqual({
+      entities: { total: 5, covered: 1, uncovered: 4, passing: 0, failing: 1, unrun: 0 },
+      tests: {
+        total: 2,
+        passed: 0,
+        failed: 2,
+        error: 0,
+        timeout: 0,
+        started: 0,
+        "never-run": 0,
       },
     });
   });

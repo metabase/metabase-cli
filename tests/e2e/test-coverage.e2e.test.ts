@@ -5,8 +5,9 @@ import { DataApp } from "@metabase/client/domain/data-app";
 import { DataTestCompact } from "@metabase/client/domain/data-test";
 import { parseJson } from "@metabase/client/json";
 import { pollUntil } from "@metabase/client/poll";
+import type { z } from "zod";
 
-import { TestCoverage } from "../../packages/cli/src/core/test-coverage";
+import { TestCoverageEnvelope } from "../../packages/cli/src/commands/test/coverage";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { runCliAsAdmin, type RunCliResult } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
@@ -83,8 +84,11 @@ describe.skipIf(skipReason !== null)("test coverage e2e", () => {
     return result.stdout;
   }
 
-  async function coverage(): Promise<TestCoverage> {
-    return parseJson(await ok(["test", "coverage", "--data-app", slug, "--json"]), TestCoverage);
+  async function coverage(): Promise<z.infer<typeof TestCoverageEnvelope>> {
+    return parseJson(
+      await ok(["test", "coverage", "--data-app", slug, "--json"]),
+      TestCoverageEnvelope,
+    );
   }
 
   it("reports a question in the app's collection as uncovered, then as passing once its test has run", async () => {
@@ -104,21 +108,19 @@ describe.skipIf(skipReason !== null)("test coverage e2e", () => {
       name: QUESTION_NAME,
     };
 
-    const before = await pollUntil(coverage, (report) => report.entities.length > 0, ANALYSIS_POLL);
+    const before = await pollUntil(coverage, (report) => report.data.length > 0, ANALYSIS_POLL);
 
+    const scope = { type: "data-app", id: app.id, slug, name: app.name };
+    const page = { returned: 1, offset: 0, total: 1, has_more: false, next_offset: null };
     expect(before).toEqual({
-      app: { id: app.id, slug, name: app.name },
+      ...page,
+      scope,
       summary: {
-        entities: 1,
-        covered: 0,
-        uncovered: 1,
-        tests: 0,
-        passing: 0,
-        failing: 0,
-        unrun: 0,
+        entities: { total: 1, covered: 0, uncovered: 1, passing: 0, failing: 0, unrun: 0 },
+        tests: { total: 0, passed: 0, failed: 0, error: 0, timeout: 0, started: 0, "never-run": 0 },
         by_kind: { question: { entities: 1, covered: 0, tests: 0 } },
       },
-      entities: [{ ...entity, status: "uncovered", test_count: 0, tests: [] }],
+      data: [{ ...entity, status: "uncovered", test_count: 0, tests: [] }],
     });
 
     const test = parseJson(
@@ -131,18 +133,14 @@ describe.skipIf(skipReason !== null)("test coverage e2e", () => {
     await ok(["test", "run", "--id", `card-test:${test.id}`, "--json"]);
 
     expect(await coverage()).toEqual({
-      app: { id: app.id, slug, name: app.name },
+      ...page,
+      scope,
       summary: {
-        entities: 1,
-        covered: 1,
-        uncovered: 0,
-        tests: 1,
-        passing: 1,
-        failing: 0,
-        unrun: 0,
+        entities: { total: 1, covered: 1, uncovered: 0, passing: 1, failing: 0, unrun: 0 },
+        tests: { total: 1, passed: 1, failed: 0, error: 0, timeout: 0, started: 0, "never-run": 0 },
         by_kind: { question: { entities: 1, covered: 1, tests: 1 } },
       },
-      entities: [
+      data: [
         {
           ...entity,
           status: "passing",
