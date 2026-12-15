@@ -36,7 +36,7 @@ function byYear(periods: readonly string[]): YearGroup[] {
   const groups: YearGroup[] = [];
   for (const period of periods) {
     const year = period.slice(0, 4);
-    const last = groups.at(-1);
+    const last = groups[groups.length - 1];
     if (last !== undefined && last.year === year) {
       last.periods.push(period);
     } else {

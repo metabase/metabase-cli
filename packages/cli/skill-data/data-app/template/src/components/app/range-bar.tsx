@@ -54,6 +54,9 @@ export function RangeBar({
   };
   const picked = value.kind === "preset" ? value.key : value.kind;
   const window = shown === null || lastDate === null ? null : { end: shown.end, lastDate };
+  // A half-picked range shows as it is; otherwise the calendar opens on the range in view.
+  const calendarValue: DateRangeValue =
+    draft[0] !== null || shown === null ? draft : [shown.start, shown.end];
   const customLabel =
     value.kind === "custom" ? formatDateRange([value.start, value.end]) || "Custom" : "Custom";
 
@@ -70,6 +73,7 @@ export function RangeBar({
         disabled={loading}
         onValueChange={(values) => {
           const [key] = values;
+          setDraft([null, null]);
           if (key === ALL_TIME) {
             onChange({ kind: "all" });
           } else if (presets.some((preset) => preset.key === key)) {
@@ -89,7 +93,7 @@ export function RangeBar({
         </ToggleGroupItem>
       </ToggleGroup>
       <DateRangePopover
-        value={draft}
+        value={calendarValue}
         onChange={(next) => {
           setDraft(next);
           const [start, end] = next;
