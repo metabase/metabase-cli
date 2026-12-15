@@ -861,7 +861,7 @@ describe("help content of the command tree", () => {
 
   it("points the transform group at data-test-plan between its transform and mbql skills", async () => {
     expect(await helpHeader(["transform"])).toEqual({
-      description: "Manage Metabase transforms",
+      description: "Manage transforms",
       skills: [
         { skill: "transform", purpose: "body shape, run-with-wait, iterate" },
         {

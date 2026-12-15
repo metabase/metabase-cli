@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "table",
-  description: "Manage Metabase tables",
+  description: "Manage tables",
   skills: [{ skill: "metadata", purpose: "table and column metadata, semantic types, visibility" }],
   subCommands: {
     list: () => import("./list").then((m) => m.default),
