@@ -1,6 +1,6 @@
 ---
 name: data-test-plan
-description: Plan the data tests that make sure a transform or, where the server tests them, a question, model, metric, segment, measure or action is right, from the model's declared design. The plan holds the fixture cast, the expectations, hand-derived expected rows and a coverage matrix. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written, mid-build or deployed — "write tests for my transforms", "plan tests for this question", "is my model right", "make sure this transform is right", "verify my transform", "add data quality checks". The `data-test` skill holds the `mb test` commands and body shapes; this one decides what to test.
+description: Plan the data tests that make sure a transform or, where the server tests them, a question, model, metric, segment, measure or action is right, from its declared design, alone or per chain or data app. The plan holds the fixture cast, expectations, hand-derived expected rows and a coverage matrix. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written, mid-build or deployed — "write tests for my transforms", "plan tests for this question", "is my model right", "make sure this transform is right", "verify my transform", "add data quality checks". The `data-test` skill holds the `mb test` commands and body shapes; this one decides what to test.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -37,7 +37,15 @@ Plan only for a type the server tests; it refuses any other:
 
 <!-- /requires -->
 
-Every check derives from what the model **declares** — detected from its SQL, confirmed with its owner — never from conformance to a modeling doctrine. One plan serves two moments: while the model is **built**, checks pin each design decision; once **deployed**, the same SQL screens production tables for anomalies.
+A plan covers one entity, a chain of transforms, or the entities a data app reads; each test covers one entity.
+
+<!-- requires: testSuites -->
+
+For a chain or a data app, the plan ends in one test suite that runs all of its tests (step 11).
+
+<!-- /requires -->
+
+Every check derives from what the model **declares** — detected from its SQL, confirmed with its owner — never from conformance to a modeling doctrine. One plan serves two moments: while the model is **built**, checks pin each design decision; once **deployed**, the same tests catch a change that breaks one.
 
 ## Operating rules
 
@@ -45,6 +53,7 @@ Every check derives from what the model **declares** — detected from its SQL, 
 - **Judgment calls go through the checklist.** The session's autonomy setting governs which answers you supply yourself and which you bring to the user — it never makes the checklist a formality. Every answer you supply yourself is recorded in the plan as a stated assumption, paired with the named expectation that enforces it — reversing the decision then breaks a test, not a paragraph. And regardless of setting, when genuinely unsure, ask — a wrong-but-confident grain poisons every downstream check.
 - **Expected rows are derived by hand** from the fixture story and business meaning — never captured from the entity's output, which asserts only that the entity equals itself.
 - **Batteries stay off until declared structure switches them on.** No snapshot-density checks without a snapshot, no version-history checks without effective/end/current columns. An empty section beats a speculative one.
+- **The plan is a file kept with the project**, not in `./.scratch`: the stated assumptions, the cast's story table, the hand arithmetic, the coverage matrix, the known quirks and any deferred fix live there and nowhere else. Each saved test's `description` states its story in a sentence and names the plan file, so a reader of a failure finds the arithmetic.
 
 ## The procedure
 
@@ -62,15 +71,34 @@ Every check derives from what the model **declares** — detected from its SQL, 
 
    Express the cast as literal rows rather than as a query, so the story stays legible in the test itself; a query is worth it only when the rows are mechanical to generate. A cast is written against one warehouse and does not carry to another.
 
+   <!-- requires: dataTestFixtures -->
+
+   For a chain of transforms or a data app, design one shared cast instead, and save each of its tables as a test fixture that every test of the chain or app names as that table's input (`format: "fixture"`; the `data-test` skill). The tests then tell one story, and their expected rows stay mutually derivable. Give each fixture every column that any test naming it reads. A test that needs rows the story should not carry, such as a measure's one-row test, keeps its own `rows` input.
+
+   A changed fixture changes the input of every test that names it, and the server checks none of them against the new rows. List in the plan which tests name each fixture, rederive their expected rows after a change, and run them all.
+
+   <!-- /requires -->
+
 6. **Hand-derive the expected rows**, arithmetic recorded in the plan (premium: 3 orders / 350.50 / 3.0). Every fixture row's fate appears in some expected cell. Pin NULL-vs-0-vs-empty for every zero-case row — that cell is the null policy's only enforcement.
 7. **Author the test.** Unless the type's notes below say otherwise, one test per entity, per coherent story: an `equals` pinning the output, declaring every output column, since `equals` compares only the columns it declares, and `empty` expectations stating the invariants that survive a change to the cast.
 
    Give each expectation a name that states the invariant, because the name is what a failure leads with ("revenue never negative", not "check 3"), and open each `empty` expectation's SQL with a `--` contract comment: the invariant, and the failure modes it catches ("catches both dropped orders and join fan-out").
 
-   Where one invariant applies to several entities, duplicate the SQL. Nothing is shared between tests, so give each copy its own name and comment rather than one that only makes sense next to its twin.
+   Where one invariant applies to several entities, duplicate the SQL. An expectation belongs to one test, so give each copy its own name and comment rather than one that only makes sense next to its twin.
 
-8. **Emit the coverage matrix** in the plan: rows = output columns with the table's grain; columns = check classes (grain, conservation, recomputation, conformance, domains, referential integrity, temporal, screens); cells name the covering expectation or expected-row cell, or state `gap: <reason>`. Scan shared-attribute columns across entities for cross-table agreement obligations. Empty cells are honest; silent gaps are not.
-9. **Prove the tests have teeth.** Once per test, unless the type's notes below say otherwise: corrupt one expected cell, `run`, confirm `cell-mismatches` names exactly that column; revert. Then perturb one input cell and confirm exactly the declared output cells move. An `empty` expectation that only selects output rows passes against an empty output, so a green test can still be vacuous.
+8. **Screen the real tables** while you write the tests, when you can query them (`mb query`, native SQL). Run each `empty` expectation's SQL with the real tables in place of the run's temp tables: a transform's target table for its output (a card's output is a card reference, in the `native-sql` skill), the real input tables for the fixtures. These are one-off checks during authoring: nothing saves or schedules them, and the saved tests read only fixtures.
+   - A structural invariant (grain, conservation ties, closed domains) must return no rows. A row it returns is a live bug (below), or an oddity nobody declared: confirm it with the owner, then cast it.
+   - A tolerated oddity returns rows by design: count them, and record the count with its date in the known-quirks list. A later screen that finds a different count, higher or lower, is a finding to explain before you record the new one.
+   - Where the source publishes an authoritative total (an official figure), tie the entity's headline figure to it. No bug in the chain can satisfy that tie by accident, and it tests the reading of the grain as well as the logic.
+   - Where a copied attribute's owning table is rebuilt on its own, join the copy to that table and compare: the drift form of the denormalized-copy check, which a test cannot run.
+9. **Emit the coverage matrix** in the plan: rows = output columns with the table's grain; columns = check classes (grain, conservation, recomputation, conformance, domains, referential integrity, temporal, screens); cells name the covering expectation or expected-row cell, or state `gap: <reason>`. For a chain or a data app, give each entity it serves that gets no test a row of its own with its reason. Scan shared-attribute columns across entities for cross-table agreement obligations. Empty cells are honest; silent gaps are not.
+10. **Prove the tests have teeth.** Once per test, unless the type's notes below say otherwise: corrupt one expected cell, `run`, confirm `cell-mismatches` names exactly that column; revert. Then perturb one input cell and confirm exactly the declared output cells move. An `empty` expectation that only selects output rows passes against an empty output, so a green test can still be vacuous.
+
+<!-- requires: testSuites -->
+
+11. **Assemble the suite.** For a chain of transforms or a data app, put every test of it in one test suite (`mb test-suite`; the `data-test` skill), in the order the data flows. Give the suite a `description` that names the chain or app and the plan file.
+
+<!-- /requires -->
 
 ## Severity: error, or the tolerated oddity
 
@@ -83,6 +111,12 @@ Under budget pressure cut business-rule checks first, then cross-table structure
 ## When a check exposes a live bug
 
 Non-negotiable: **never soften the test to green** — expected values state correct behavior; matching them to buggy output documents the bug as intended — and **surface the finding with its blast radius at both scales**, fixture ("1530.24 of 1600.74 fixture dollars survive") and warehouse ("908 of 2,050 orders dropped"). What happens next follows the session's terms, not a fixed protocol: propose and apply the fix now (when the user wants it or the autonomy setting covers it), or — when the fix must wait — hold the correct expectation and record the red in the plan with the minimal fix body. A stored test has no red-by-design state, so a deferred fix must be visible in the plan or the test reads as broken. Either way, once green the test stays as the regression guard.
+
+<!-- requires: testSuites -->
+
+Keep a test held red out of its suite until the fix lands, and say so in the plan: one red member turns the whole suite's run red.
+
+<!-- /requires -->
 
 ## When the doctrine doesn't apply
 
@@ -97,6 +131,34 @@ The vocabulary follows Kimball's dimensional modeling (grain, additivity, confor
 ## One entity at a time
 
 Each test covers one entity. When the entity under test reads a transform's output, that target table is an input like any other: declare it and fake it. Derive those rows from that transform's own expected output, so the two tests tell one story, and note the coupling in both plans — changing the base's expected rows means changing this test's input.
+
+<!-- requires: dataTestFixtures -->
+
+With a shared cast, save those expected rows as the fixture of the target table, for every test that reads it. The base's `equals` repeats the rows, since an expectation cannot name a fixture: change both together.
+
+<!-- /requires -->
+
+No test runs a chain end to end: each test of a chain reads, in place of its upstream table, the rows that the test upstream of it pins.
+
+<!-- requires: dataApps, cardTests -->
+
+## A data app
+
+A data app's numbers come from the entities it reads; test those one at a time, as above. The app's own unit and end-to-end tests (the `data-app-testing` skill) check that its pieces fit, not that its numbers are right.
+
+- Its questions are the `defineQuery` exports of `src/metabase.queries.ts`. Each is a card built with the query builder, found by its `entityId` (`mb eid --model card`), so a relative date filter in it takes `now`.
+- A question's test covers the question as saved. The runtime clauses the app's hooks add are not part of it.
+- Its writes are the `defineAction` exports of `src/metabase.actions.ts`: table actions, not query actions, so the server refuses their tests (`unsupported-action`). List them in the coverage matrix as not checked.
+- Upstream of the questions are the metrics, measures and segments they use, and the transforms that build the tables they read.
+- Choose with the owner which of these get tests (the checklist's question on served entities).
+
+<!-- /requires -->
+
+<!-- requires: dataApps, cardTests, dependencyGraph -->
+
+`mb dependency graph card <id>` lists everything a question reads, transforms included.
+
+<!-- /requires -->
 
 ## Worked example, condensed
 
@@ -157,4 +219,5 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 - Don't emit checks for structure the model doesn't declare (snapshot density, version history, bridge weights) — an inapplicable battery buries real findings.
 - Don't let a fixture cast go all-clean — no zero-case, no orphan, no dirty row proves the happy path and nothing else; the bugs live in the edges.
 - Don't write an expectation you expect to fail.
+- Don't save a screen of the real tables as a test, or report the two together: a red test means wrong logic, and rows from a screen mean the data moved.
 - Don't surface bare check-ids ("per C3…") to the user — name the check in plain words; the ids are for your cross-referencing, not their reading.
