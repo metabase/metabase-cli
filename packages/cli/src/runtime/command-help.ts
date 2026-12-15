@@ -15,7 +15,6 @@ import {
   getMetabaseAugment,
   type MetabaseAugment,
 } from "./command-augment";
-import { TASK_GROUPS, type TaskGroupKey } from "./task-groups";
 
 const CommandHelpArg = z.object({
   name: z.string(),
@@ -66,12 +65,9 @@ export const CommandHelpEntry = z.object({
 });
 export type CommandHelpEntry = z.infer<typeof CommandHelpEntry>;
 
-const TaskGroup = z.enum(TASK_GROUPS.map((group) => group.key));
-
 const CommandIndexEntry = z.object({
   command: z.string(),
   description: z.string().nullable(),
-  group: TaskGroup.optional(),
 });
 type CommandIndexEntry = z.infer<typeof CommandIndexEntry>;
 
@@ -122,7 +118,7 @@ export async function buildHelpIndex<T extends ArgsDef = ArgsDef>(
     description: readDescription(meta),
     ...detailsOf(augment),
     skills: Array.from(augment.skills),
-    commands: await walk(cmd, path, null),
+    commands: await walk(cmd, path),
   };
 }
 
@@ -184,12 +180,9 @@ export async function findSubCommand(
   return null;
 }
 
-// `group` is the task group from the nearest ancestor whose `subCommandGroups` names the branch
-// this command sits in, or `null` when none does.
 async function walk<T extends ArgsDef>(
   cmd: CommandDef<T>,
   path: string[],
-  group: TaskGroupKey | null,
 ): Promise<CommandIndexEntry[]> {
   const meta = await resolveCitty(cmd.meta);
   if (meta?.hidden === true) {
@@ -198,36 +191,16 @@ async function walk<T extends ArgsDef>(
 
   const subCommands = await resolveCitty(cmd.subCommands);
   if (subCommands && Object.keys(subCommands).length > 0) {
-    const subCommandGroups = getMetabaseAugment(cmd)?.subCommandGroups ?? null;
-    const nested = await Promise.all(
+    const groups = await Promise.all(
       Object.entries(subCommands).map(async ([name, lazy]) => {
         const sub = await resolveCitty(lazy);
-        const subGroup = declaredGroup(subCommandGroups, name) ?? group;
-        return sub ? walk(sub, [...path, name], subGroup) : [];
+        return sub ? walk(sub, [...path, name]) : [];
       }),
     );
-    return nested.flat();
+    return groups.flat();
   }
 
-  return [{ command: path.join(" "), description: readDescription(meta), ...groupOf(group) }];
-}
-
-interface IndexGroup {
-  group?: TaskGroupKey;
-}
-
-function groupOf(group: TaskGroupKey | null): IndexGroup {
-  return group === null ? {} : { group };
-}
-
-function declaredGroup(
-  groups: MetabaseAugment["subCommandGroups"],
-  name: string,
-): TaskGroupKey | null {
-  if (groups === null || !Object.hasOwn(groups, name)) {
-    return null;
-  }
-  return groups[name] ?? null;
+  return [{ command: path.join(" "), description: readDescription(meta) }];
 }
 
 // citty leaves `description` optional, so a node can legitimately have nothing to say. Absence is
