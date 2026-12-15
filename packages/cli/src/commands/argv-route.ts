@@ -2,7 +2,7 @@ import { parseArgs } from "citty";
 import type { CommandDef } from "citty";
 
 import { breadcrumbOf, HELP_FLAGS, walkCommandPath } from "../output/help";
-import { isFlagToken, parseFlagToken, resolveCitty } from "../runtime/citty";
+import { isFlagToken, parseFlagToken, readArgv, resolveCitty } from "../runtime/citty";
 import { CodedConfigError } from "../runtime/coded-config-error";
 
 import { formatFlags } from "./flags";
@@ -27,9 +27,11 @@ interface UnknownCommandRoute {
 }
 
 // A command group named without one of its commands, which citty answers with the group's help.
+// `commandPath` names the group alone, without the flags typed around it.
 interface GroupRoute {
   kind: "group";
   error: CodedConfigError;
+  commandPath: string[];
 }
 
 interface RunRoute {
@@ -38,10 +40,12 @@ interface RunRoute {
 
 type ArgvRoute = HelpRoute | UnknownCommandRoute | GroupRoute | RunRoute;
 
-// What the entry does with the argv as typed, before citty reads it. Under help a global flag can
-// sit anywhere in the verb chain, such as `mb card --format json --help`, so the walk skips global
-// flags and their values at every command, with no hoisting to part a flag from its value. A token
-// right after a flag may be a value the flag was meant to take, such as
+// What the entry does with the argv as typed, before citty reads it. The walk skips global flags
+// and their values at every command, so `mb card --format json` names the group, as
+// `mb card --format=json` does. Under help a global flag can sit anywhere in the verb chain, such as
+// `mb card --format json --help`, with no hoisting to part a flag from its value; on a run, citty
+// reads the value of one inside the chain as a command, so the run names the flag. A token right
+// after a flag may be a value the flag was meant to take, such as
 // `mb test --id transform-test:7 get --help` or a misspelled `--apikey <key>`, so it is never
 // echoed: help names the command reached so far, and a run names the flag. A help flag takes no
 // value, unless it follows a flag that may take it as one. citty's help resolver reads none of
@@ -49,7 +53,11 @@ type ArgvRoute = HelpRoute | UnknownCommandRoute | GroupRoute | RunRoute;
 export async function routeArgv(root: CommandDef, argv: readonly string[]): Promise<ArgvRoute> {
   const wantsHelp = argv.some((arg) => HELP_FLAGS.has(arg));
   const walked = wantsHelp ? argv : hoistGlobalFlags(argv);
-  const path = await walkCommandPath(root, walked, wantsHelp ? GLOBAL_FLAG_ARGS : {});
+  const path = await walkCommandPath(root, walked, GLOBAL_FLAG_ARGS);
+  const chainFlag = wantsHelp ? null : valueFlagInChain(walked, path.argsStart);
+  if (chainFlag !== null) {
+    return { kind: "unknown-command", error: flagInsideCommand(chainFlag) };
+  }
   const valueFlag =
     path.unknownIndex === null ? null : flagTakingValueAt(walked, path.unknownIndex - 1);
   if (valueFlag !== null && !wantsHelp) {
@@ -71,8 +79,9 @@ export async function routeArgv(root: CommandDef, argv: readonly string[]): Prom
     if (subCommands === undefined) {
       return { kind: "run" };
     }
-    const named = segments.slice(1).join(" ");
-    return { kind: "group", error: commandGroupError(named, Object.keys(subCommands)) };
+    const commandPath = segments.slice(1);
+    const error = commandGroupError(commandPath.join(" "), Object.keys(subCommands));
+    return { kind: "group", error, commandPath };
   }
   return { kind: "help", command, parent, breadcrumb: breadcrumbOf(segments) };
 }
@@ -100,6 +109,17 @@ function flagTakingValueAt(argv: readonly string[], index: number): string | nul
   const holdsValue = inlineValue !== null && !token.endsWith("=");
   const takesNone = flag !== null && flag.takes === "nothing";
   return holdsValue || takesNone ? null : token;
+}
+
+// The first global flag before `end`, the tokens that name the command, that takes the word after it
+// as its value.
+function valueFlagInChain(argv: readonly string[], end: number): string | null {
+  for (const item of readArgv(argv.slice(0, end), GLOBAL_FLAG_SPELLINGS)) {
+    if (item.kind === "flag" && item.consumesNext) {
+      return item.name;
+    }
+  }
+  return null;
 }
 
 // A flag inside the verb chain took the next word as its value, which may be a secret, such as an
