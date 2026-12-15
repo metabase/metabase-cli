@@ -100,7 +100,12 @@ const BackfillStatusResponse = z.object({ complete: z.boolean() }).loose();
 const DatabaseLoginResponse = z.object({ details: z.object({ user: z.string() }).loose() }).loose();
 const FieldMeta = z.object({ id: z.number().int(), name: z.string() }).loose();
 const TableMeta = z
-  .object({ id: z.number().int(), name: z.string(), fields: z.array(FieldMeta).optional() })
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    entity_type: z.string().nullable(),
+    fields: z.array(FieldMeta).optional(),
+  })
   .loose();
 const DatabaseMetadataResponse = z.object({ tables: z.array(TableMeta) }).loose();
 const PermissionsGroupResponse = z.object({ id: z.number().int().positive() }).loose();
@@ -823,11 +828,15 @@ async function createEntityId(client: Transport, path: string, body: unknown): P
   return created.id;
 }
 
+// A table is listed before its analysis classifies it, so a snapshot taken between the two restores
+// every table with a null `entity_type` before every test.
 async function waitForDatabaseSync(client: Transport, databaseId: number): Promise<void> {
   await pollUntil(
     async () =>
       client.requestParsed(DatabaseMetadataResponse, `/api/database/${databaseId}/metadata`),
-    (metadata) => metadata.tables.length >= SYNC_MIN_TABLES,
+    (metadata) =>
+      metadata.tables.length >= SYNC_MIN_TABLES &&
+      metadata.tables.every((table) => table.entity_type !== null),
     { intervalMs: SYNC_POLL_INTERVAL_MS, timeoutMs: SYNC_TIMEOUT_MS },
   );
 }
