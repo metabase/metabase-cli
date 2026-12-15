@@ -3,12 +3,12 @@ import { useState } from "react";
 import { DateRangePopover, useDateFormatter } from "@metabase/embedding-sdk-react/data-app";
 import type { DateRangeValue } from "@metabase/embedding-sdk-react/data-app";
 
-import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RANGE_PRESETS, lastCompleteDay, windowAttributes } from "@/kit/periods";
 import type { RangePick, RangePreset, ShownRange } from "@/kit/periods";
 
 const ALL_TIME = "all";
+const CUSTOM = "custom";
 
 interface RangeBarProps {
   // The durations, counted back from the data's last date: 30 days, 3 months, 12 months.
@@ -28,12 +28,37 @@ interface CalendarBounds {
   maxDate?: string;
 }
 
+// One track of segments, the picked one raised. On a phone the row is the screen's width: the
+// presets share it in their short labels, and Custom takes what its range's label needs.
 const ITEM =
-  "h-8 px-3 rounded-md text-label font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm group-data-[spacing=0]/toggle-group:rounded-md max-sm:h-9";
+  "h-8 flex-1 px-3 rounded-md text-label font-medium whitespace-nowrap text-ink-secondary hover:bg-surface-hover hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm group-data-[spacing=0]/toggle-group:rounded-md max-sm:h-9 max-sm:px-2 sm:flex-none";
 
-// The presets, All time, then Custom through the SDK's calendar. Every option is one range of
-// whole days, so one `between` filter serves them all; a half-picked custom range changes
-// nothing until both ends are set.
+// A custom range's phone label drops the year when both ends share it: "Feb 9 – Mar 18".
+const SHORT_FORMAT = "MMM D";
+const SHORT_FORMAT_ACROSS_YEARS = "MMM D, YYYY";
+
+function shortFormat(start: string, end: string): string {
+  const sameYear = start.slice(0, 4) === end.slice(0, 4);
+  return sameYear ? SHORT_FORMAT : SHORT_FORMAT_ACROSS_YEARS;
+}
+
+interface SegmentLabelProps {
+  label: string;
+  short: string;
+}
+
+function SegmentLabel({ label, short }: SegmentLabelProps) {
+  return (
+    <>
+      <span className="sm:hidden">{short}</span>
+      <span className="max-sm:hidden">{label}</span>
+    </>
+  );
+}
+
+// The presets, All time, then Custom, one track: Custom opens the SDK's calendar and, once a range
+// is picked, shows it. Every option is one range of whole days, so one `between` filter serves them
+// all; a half-picked custom range changes nothing until both ends are set.
 export function RangeBar({
   presets = RANGE_PRESETS,
   value,
@@ -59,12 +84,18 @@ export function RangeBar({
     draft[0] !== null || shown === null ? draft : [shown.start, shown.end];
   const customLabel =
     value.kind === "custom" ? formatDateRange([value.start, value.end]) || "Custom" : "Custom";
+  const customShort =
+    value.kind === "custom"
+      ? formatDateRange([value.start, value.end], {
+          format: shortFormat(value.start, value.end),
+        }) || "Custom"
+      : "Custom";
 
   return (
     <div
       role="group"
       aria-label="Date range"
-      className="flex shrink-0 flex-wrap items-center gap-1"
+      className="flex min-w-0"
       {...windowAttributes(window)}
     >
       <ToggleGroup
@@ -73,46 +104,50 @@ export function RangeBar({
         disabled={loading}
         onValueChange={(values) => {
           const [key] = values;
-          setDraft([null, null]);
           if (key === ALL_TIME) {
+            setDraft([null, null]);
             onChange({ kind: "all" });
           } else if (presets.some((preset) => preset.key === key)) {
+            setDraft([null, null]);
             onChange({ kind: "preset", key });
           }
         }}
         spacing={0}
-        className="gap-0.5 rounded-lg bg-surface-subtle p-0.5"
+        className="min-w-0 gap-0.5 rounded-lg bg-surface-subtle p-0.5 max-sm:w-full"
       >
         {presets.map((preset) => (
-          <ToggleGroupItem key={preset.key} value={preset.key} className={ITEM}>
-            {preset.label}
+          <ToggleGroupItem
+            key={preset.key}
+            value={preset.key}
+            aria-label={preset.label}
+            className={ITEM}
+          >
+            <SegmentLabel label={preset.label} short={preset.short} />
           </ToggleGroupItem>
         ))}
-        <ToggleGroupItem value={ALL_TIME} className={ITEM}>
-          All time
+        <ToggleGroupItem value={ALL_TIME} aria-label="All time" className={ITEM}>
+          <SegmentLabel label="All time" short="All" />
         </ToggleGroupItem>
-      </ToggleGroup>
-      <DateRangePopover
-        value={calendarValue}
-        onChange={(next) => {
-          setDraft(next);
-          const [start, end] = next;
-          if (start !== null && end !== null) {
-            onChange({ kind: "custom", start, end });
-          }
-        }}
-        {...bounds}
-      >
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={loading}
-          aria-pressed={value.kind === "custom"}
-          className={cn("tabular-nums", value.kind === "custom" && "border-primary text-ink")}
+        <DateRangePopover
+          value={calendarValue}
+          onChange={(next) => {
+            setDraft(next);
+            const [start, end] = next;
+            if (start !== null && end !== null) {
+              onChange({ kind: "custom", start, end });
+            }
+          }}
+          {...bounds}
         >
-          {customLabel}
-        </Button>
-      </DateRangePopover>
+          <ToggleGroupItem
+            value={CUSTOM}
+            aria-label={value.kind === "custom" ? `Custom: ${customLabel}` : "Custom"}
+            className={cn(ITEM, "tabular-nums max-sm:flex-auto")}
+          >
+            <SegmentLabel label={customLabel} short={customShort} />
+          </ToggleGroupItem>
+        </DateRangePopover>
+      </ToggleGroup>
     </div>
   );
 }

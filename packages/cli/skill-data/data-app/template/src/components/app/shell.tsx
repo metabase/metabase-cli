@@ -38,7 +38,8 @@ interface AppShellProps {
   name: string;
   // A 14px inline SVG; a chart line by default.
   mark?: ReactNode;
-  // The page's period control, on the bar's right: a `RangeBar` or a `PeriodPicker`.
+  // The page's period control, a `RangeBar` or a `PeriodPicker`: on the bar's right, and on a
+  // phone on its own row under the name, the width of the screen.
   period?: ReactNode;
   // `false` drops the top bar.
   bar?: boolean;
@@ -61,20 +62,27 @@ export function AppShell({
   return (
     <div data-elevation={elevation} className="min-h-screen bg-page text-body text-ink">
       {bar && (
-        <header className="sticky top-0 z-20 h-14 border-b border-border bg-surface">
+        <header className="sticky top-0 z-20 border-b border-border bg-surface">
           <div
             className={cn(
-              "mx-auto flex h-full items-center justify-between gap-4 px-gutter-phone sm:px-gutter",
+              "mx-auto flex flex-wrap items-center justify-between gap-x-4 px-gutter-phone sm:h-14 sm:flex-nowrap sm:px-gutter",
               WIDTH[width],
             )}
           >
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-14 min-w-0 items-center gap-2.5">
               <span className="grid size-[26px] shrink-0 place-items-center rounded-lg bg-mark text-on-mark">
                 {mark}
               </span>
               <span className="truncate text-card-title font-[650]">{name}</span>
             </div>
-            {period}
+            {period && (
+              <div
+                data-slot="period-row"
+                className="flex min-w-0 max-sm:w-full max-sm:pb-2.5 max-sm:*:w-full"
+              >
+                {period}
+              </div>
+            )}
           </div>
         </header>
       )}

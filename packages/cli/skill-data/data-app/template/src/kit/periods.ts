@@ -213,14 +213,16 @@ export function windowAttributes(window: WindowEnd | null): WindowAttributes {
 export interface RangePreset {
   key: string;
   label: string;
+  // The label on a phone's row, where five segments share the width: "3M".
+  short: string;
   unit: PeriodUnit;
   count: number;
 }
 
 export const RANGE_PRESETS: readonly RangePreset[] = [
-  { key: "30d", label: "30 days", unit: "day", count: 30 },
-  { key: "3m", label: "3 months", unit: "month", count: 3 },
-  { key: "12m", label: "12 months", unit: "month", count: 12 },
+  { key: "30d", label: "30 days", short: "30D", unit: "day", count: 30 },
+  { key: "3m", label: "3 months", short: "3M", unit: "month", count: 3 },
+  { key: "12m", label: "12 months", short: "12M", unit: "month", count: 12 },
 ];
 
 // What the range bar holds: a preset by its key, every whole day of the data, or a range the

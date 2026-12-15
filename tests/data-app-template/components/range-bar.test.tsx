@@ -35,16 +35,26 @@ function Bar({ firstDate, lastDate }: BarProps) {
 describe("RangeBar", () => {
   // Custom is the SDK's `DateRangePopover`, drawn once the SDK's bundle loads, which a unit test
   // never does: Metabase draws it (checked in a released app).
-  it("offers the presets and All time, and says the window it shows", () => {
+  it("offers the presets and All time, each with its phone label, and says the window it shows", () => {
     render(<Bar firstDate={FIRST_DATE} lastDate={LAST_DATE} />);
     const bar = screen.getByRole("group", { name: "Date range" });
     expect({
-      options: screen.getAllByRole("button").map((button) => button.textContent),
+      options: screen
+        .getAllByRole("button")
+        .map((button) => [
+          button.getAttribute("aria-label"),
+          button.firstElementChild?.textContent,
+        ]),
       picked: screen.getByRole("button", { name: "3 months" }),
       end: bar.getAttribute("data-window-end"),
       lastDate: bar.getAttribute("data-last-date"),
     }).toEqual({
-      options: ["30 days", "3 months", "12 months", "All time"],
+      options: [
+        ["30 days", "30D"],
+        ["3 months", "3M"],
+        ["12 months", "12M"],
+        ["All time", "All"],
+      ],
       picked: expect.objectContaining({ ariaPressed: "true" }),
       end: "2026-04-30",
       lastDate: LAST_DATE,

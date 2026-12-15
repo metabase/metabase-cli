@@ -120,7 +120,7 @@ export function PeriodPicker({
       <Button
         ref={triggerRef}
         variant="outline"
-        className="min-w-33 tabular-nums max-sm:min-w-0 pointer-coarse:h-11"
+        className="min-w-33 tabular-nums max-sm:min-w-0 max-sm:flex-1 pointer-coarse:h-11"
         aria-label={`${unitLabel}: ${shown}`}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -144,7 +144,7 @@ export function PeriodPicker({
           id={panelId}
           role="dialog"
           aria-label={`Choose a ${unit}`}
-          className="fixed top-16 right-3 left-3 z-30 gap-3 p-4 shadow-card-raised sm:absolute sm:top-full sm:right-0 sm:left-auto sm:mt-2 sm:w-80"
+          className="absolute top-full right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] gap-3 p-4 shadow-card-raised"
         >
           {byYear(periods).map((group) => (
             <div key={group.year}>
