@@ -9,9 +9,18 @@ import { CardQueryResult } from "@metabase/client/domain/card";
 import { DataApp } from "@metabase/client/domain/data-app";
 import { DatabaseWithSettings } from "@metabase/client/domain/database";
 import { CurrentUser } from "@metabase/client/domain/user";
-import { errorMessage, isFileNotFoundError, MetabaseError } from "@metabase/client/errors";
+import {
+  errorMessage,
+  isFileNotFoundError,
+  MetabaseError,
+  TimeoutError,
+} from "@metabase/client/errors";
 import { createTransport, type Transport } from "@metabase/client/http/transport";
-import { BAD_REQUEST_STATUS, HttpError } from "@metabase/client/http/errors";
+import {
+  BAD_REQUEST_STATUS,
+  HttpError,
+  INTERNAL_SERVER_ERROR_STATUS,
+} from "@metabase/client/http/errors";
 import { tryDiscoverMetadata } from "@metabase/client/http/oauth";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries } from "@metabase/client/http/retry";
 import { parseJsonResult } from "@metabase/client/json";
@@ -60,6 +69,10 @@ const SYNC_POLL_INTERVAL_MS = 1000;
 const SYNC_MIN_TABLES = 5;
 const BACKFILL_TIMEOUT_MS = 120_000;
 const BACKFILL_POLL_INTERVAL_MS = 1000;
+const SEARCH_INDEX_TIMEOUT_MS = 15_000;
+const SEARCH_REINDEX_TIMEOUT_MS = 90_000;
+const SEARCH_POLL_INTERVAL_MS = 500;
+const SEARCH_INDEX_NOT_FOUND = "Search Index not found.";
 
 const WAREHOUSE_DB_NAME = "Warehouse";
 const WAREHOUSE_CONNECTION = {
@@ -108,6 +121,9 @@ const TableMeta = z
   })
   .loose();
 const DatabaseMetadataResponse = z.object({ tables: z.array(TableMeta) }).loose();
+const SearchHit = z.object({ id: z.union([z.number(), z.string()]), model: z.string() }).loose();
+const SearchHitsResponse = z.object({ data: z.array(SearchHit) }).loose();
+type SearchHitsResponse = z.infer<typeof SearchHitsResponse>;
 const PermissionsGroupResponse = z.object({ id: z.number().int().positive() }).loose();
 const NamedEntityResponse = z.object({ name: z.string() }).loose();
 const PermissionsGroupListResponse = z.array(NamedEntityResponse);
@@ -199,6 +215,7 @@ async function main(): Promise<void> {
   if (createServerProfile(server).features.dependencyAsyncBackfill) {
     await waitForDependencyBackfill(client);
   }
+  await waitForSearchIndex(client, adminPersonalCollectionId);
   await captureSnapshot(client);
 
   await writeStoredBootstrap({
@@ -839,6 +856,60 @@ async function waitForDatabaseSync(client: Transport, databaseId: number): Promi
       metadata.tables.every((table) => table.entity_type !== null),
     { intervalMs: SYNC_POLL_INTERVAL_MS, timeoutMs: SYNC_TIMEOUT_MS },
   );
+}
+
+// On Metabase 64 before 64.11.1, `/api/setup` creates the admin's personal collection inside its
+// transaction, and the search worker can read the row before that transaction commits
+// (https://github.com/metabase/metabase/pull/83946). The worker finds no row and the index never gets
+// the collection. Every test restores that index, so the bootstrap rebuilds it when search does not
+// find the collection.
+async function waitForSearchIndex(client: Transport, personalCollectionId: number): Promise<void> {
+  // A server answers 500 until its first index is built, and the late build it starts then, or the
+  // reindex below, brings the collection.
+  const searchCollection = async (): Promise<SearchHitsResponse> => {
+    try {
+      return await client.requestParsed(SearchHitsResponse, "/api/search", {
+        query: { collection: personalCollectionId },
+      });
+    } catch (error) {
+      if (
+        error instanceof HttpError &&
+        error.status === INTERNAL_SERVER_ERROR_STATUS &&
+        error.serverMessage === SEARCH_INDEX_NOT_FOUND
+      ) {
+        return { data: [] };
+      }
+      throw error;
+    }
+  };
+  const holdsCollection = (hits: SearchHitsResponse): boolean =>
+    hits.data.some((hit) => hit.model === "collection" && hit.id === personalCollectionId);
+  const searchFinds = async (timeoutMs: number): Promise<boolean> => {
+    try {
+      await pollUntil(searchCollection, holdsCollection, {
+        intervalMs: SEARCH_POLL_INTERVAL_MS,
+        timeoutMs,
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof TimeoutError) {
+        return false;
+      }
+      throw error;
+    }
+  };
+  if (await searchFinds(SEARCH_INDEX_TIMEOUT_MS)) {
+    return;
+  }
+  process.stderr.write(
+    `bootstrap: search does not find the admin's personal collection ${personalCollectionId}, reindexing\n`,
+  );
+  await client.requestRaw("/api/search/force-reindex", { method: "POST" });
+  if (!(await searchFinds(SEARCH_REINDEX_TIMEOUT_MS))) {
+    process.stderr.write(
+      `bootstrap: the search suite's --collection test will fail: search does not find the admin's personal collection ${personalCollectionId} after a reindex\n`,
+    );
+  }
 }
 
 // The dependency graph is filled by a Quartz job whose state lives in the app DB. A snapshot taken
