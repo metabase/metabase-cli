@@ -13,7 +13,7 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Floor, vocabulary and defaults
 
-The **floor** binds every app and story, even when nothing else here is read: correctness and safety. The **vocabulary** is the template's parts (`references/components.md`): use them or build your own; no check asks for one. The **defaults** are the playbooks: one good way to do each job, for when you have no stronger idea. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief` and `check:design` (`data-app`, _An existing project_).
+The **floor** binds every app and story, even when nothing else here is read: correctness and safety. The **vocabulary** is the template's parts (`references/components.md`): use them or build your own; no check asks for one. The **playbooks** name the jobs a data app does. When the request's job is a playbook's, its job, the questions its _Information design_ asks and its _Signature_'s checks hold, with the floor; its layout (_One way to build it_), its parts and its taste (_What makes it work_) are a default, and a better layout for the same job wins, written in `BRIEF.md`'s Compositions under the playbook's name. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief` and `check:design` (`data-app`, _An existing project_).
 
 **Floor**, never waived:
 
@@ -63,7 +63,7 @@ The **floor** binds every app and story, even when nothing else here is read: co
 
 A data app is an app people do a job in, or a story people read: not a dashboard. Where its scripts exist (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
 
-1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`. With a stronger idea of the page, build that (`--playbook none`).
+1. Pick the playbook the request's job fits, without stopping to ask: a dashboard (monitor), an internal app (desk, form-tool, board), or a story (story-cards, deck, long-read). Read its `references/playbook-<name>.md`. A better layout for that job keeps the playbook: it goes in `BRIEF.md`'s Compositions. `--playbook none` only when no playbook's job fits the request.
 2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `--instance none` only where the instance's settings can't be read.
    <!-- requires: whitelabelLook -->
    Else `<look>` is the instance's colors and font: `"$(for k in application-colors application-font application-font-files; do mb setting get "$k" --profile <name> --json; done | jq -sc 'map({(.key): .value}) | add')"`.

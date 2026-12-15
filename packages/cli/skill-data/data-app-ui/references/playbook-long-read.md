@@ -10,14 +10,16 @@ A report read from top to bottom that builds one argument from the data: how the
 
 ## Information design
 
-| Region             | Job                                                                                                          | States                                              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| Opening            | The title as a claim or a name, and a standfirst of one or two sentences from the data.                      | The standfirst waits for its numbers.               |
-| Chapters (PRIMARY) | Each: a label, a headline claim with its number, two to four short paragraphs with live numbers, one figure. | A chapter whose query comes back empty is left out. |
-| Contents rail      | The chapters, the one being read marked, each a jump.                                                        | Hidden on a phone.                                  |
-| Running head       | The title, the reading time and a progress bar.                                                              | Always visible.                                     |
+| Region             | Job                                                                                                          | States                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| Opening            | The title as a claim or a name, and a standfirst of one or two sentences from the data.                      | The standfirst waits for its numbers.                         |
+| Chapters (PRIMARY) | Each: a label, a headline claim with its number, two to four short paragraphs with live numbers, one figure. | A chapter whose query comes back empty is left out.           |
+| Contents rail      | The chapters, the one being read marked, each a jump.                                                        | Hidden on a phone.                                            |
+| Running head       | The title, the reading time and a progress bar.                                                              | In view as the reader scrolls, so they know how far they are. |
 
 ## What makes it work
+
+Taste that has served this job, yours to replace with your own.
 
 Editorial: a reading column under 70 characters, generous leading, charts on white plates breaking the column, each chart's main series in the accent and the comparison in the second series color. The running head stays quiet.
 
@@ -31,7 +33,7 @@ Shapes that work:
 
 ## One way to build it
 
-A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
+A default layout. A better one for the same job wins: write it in `BRIEF.md`'s Compositions under this playbook. The job, the questions above, the signature's checks and the floor stay.
 
 ```
 Article(title, standfirst, chapters)      the running head, the contents rail, the column

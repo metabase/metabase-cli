@@ -70,8 +70,8 @@ const playbook = readPlaybook(values.playbook);
 function run(): string[] {
   const guide =
     playbook === NO_PLAYBOOK
-      ? "Playbook: none. Build your own idea of the page; the floor holds (data-app-ui, _Floor_), and references/components.md is there to use or not."
-      : `Playbook: ${PLAYBOOKS[playbook]} (data-app-ui, references/playbook-${playbook}.md): a default, not a script.`;
+      ? "Playbook: none, for a request no playbook's job fits. Build your own idea of the page; the floor holds (data-app-ui, _Floor_), and references/components.md is there to use or not."
+      : `Playbook: ${PLAYBOOKS[playbook]} (data-app-ui, references/playbook-${playbook}.md). Its job, questions and signature hold; its layout is a default, and a better one for the same job wins in BRIEF.md's Compositions.`;
   if (existsSync(BRIEF_FILE)) {
     const brief = readFileSync(BRIEF_FILE, "utf8");
     const instance = parsed(() => instanceOf(brief), `${BRIEF_FILE}'s Instance line`);

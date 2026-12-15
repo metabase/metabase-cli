@@ -8,14 +8,16 @@ Slides presented to a room from live data: a board deck, a quarterly review, a m
 
 ## Information design
 
-| Region          | Job                                                                                                                      | States                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| Slide (PRIMARY) | A headline claim with its number, one figure that shows it (a Metabase chart on most slides), and at most one more line. | A placeholder in the figure while it loads; a slide with no data is dropped. |
-| Speaker notes   | What the presenter says over the slide, from the same queries: the why, the comparison, the caveat.                      | Shown or hidden from the deck bar.                                           |
-| Deck bar        | The deck's name, "Slide 3 of 12", the notes toggle and the arrows.                                                       | In view on every slide.                                                      |
-| Title slide     | The deck's subject and period.                                                                                           | Waits for the period's query.                                                |
+| Region          | Job                                                                                                                                       | States                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Slide (PRIMARY) | A headline claim with its number, one figure that shows it (a Metabase chart on most slides), and little else: the talk carries the rest. | A placeholder in the figure while it loads; a slide with no data is dropped. |
+| Speaker notes   | What the presenter says over the slide, from the same queries: the why, the comparison, the caveat.                                       | Shown or hidden from the deck bar.                                           |
+| Deck bar        | The deck's name, "Slide 3 of 12", the notes toggle and the arrows.                                                                        | In view on every slide.                                                      |
+| Title slide     | The deck's subject and period.                                                                                                            | Waits for the period's query.                                                |
 
 ## What makes it work
+
+Taste that has served this job, yours to replace with your own.
 
 Built for the back of a room: a headline large enough to read from there, one chart filling the rest with few series and direct labels, and no text smaller than body text. Title and section slides on a story ground from the accent or the second hue mark where the talk turns. Sequences that work:
 
@@ -25,13 +27,13 @@ Built for the back of a room: a headline large enough to read from there, one ch
 
 ## One way to build it
 
-A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
+A default layout. A better one for the same job wins: write it in `BRIEF.md`'s Compositions under this playbook. The job, the questions above, the signature's checks and the floor stay.
 
 As components: `the deck's own Deck(deck bar, Slide(headline, Figure(chart: StaticQuestion), one line with Num accent)…, speaker notes)`, with components.md's _Stories of cards and slides_ for the deck bar and its keys, the story grounds and the word count.
 
 If you use the template's parts: `Figure` with a `StaticQuestion` as its `chart`, `Num accent` for a number in a sentence, and a part of your own (`Deck`, `Slide`) built from the primitives in `src/components/ui` and the theme's scales. The slide is the deck's own.
 
-- **Stage.** The page is the paper with a touch of the ink. Under the deck bar, one slide centred, as large as the screen holds at 16:9, and only the current slide mounted.
+- **Stage.** The page is the paper with a touch of the ink. Under the deck bar, one slide centred and large, at 16:9, and only the current slide mounted.
 - **Slide.** 16:9, on the paper or its ground, rounded, lifted on a soft shadow in the ink, its parts in one column. The headline in the story face at `text-headline`, bold, on one or two lines; the `Figure` fills the middle; one line under it at `text-lead` in `--ink-muted`. A footer with the deck's name and the slide's number at either end, tabular, a hairline above. On a phone the slide drops its ratio and grows with its content.
 - **Speaker notes.** Under the slide at its width, on the paper in a hairline frame, at `text-read`, under a "Speaker notes" `text-kicker` label in the muted ink, shown at the start. A "Speaker notes" `Button` in the deck bar, filled while on, shows and hides them; it carries `aria-pressed`.
 

@@ -3,8 +3,9 @@ import { AppRoot } from "./kit/ui";
 // This starter is a plain page: the request picks the layout. Before writing UI (`data-app-ui`,
 // its floor and references/visual-design.md):
 // 1. Pick the playbook the request's job fits, without stopping to ask: desk, monitor, board,
-//    form-tool, story-cards, deck or long-read, a default to start from; or none, with a stronger
-//    idea of your own. Read its references/playbook-<name>.md.
+//    form-tool, story-cards, deck or long-read. Its job, questions and signature hold; its layout
+//    is a default, and a better one goes in BRIEF.md's Compositions. `none` only when no playbook's
+//    job fits. Read its references/playbook-<name>.md.
 // 2. `npm run brief -- --playbook <name or none> --instance <look>` starts BRIEF.md and writes
 //    src/look.ts, the instance's look, which you never edit (references/visual-design.md, section 2).
 // 3. Fill in every line of BRIEF.md: the compositions and the pick, the look, and the System: the

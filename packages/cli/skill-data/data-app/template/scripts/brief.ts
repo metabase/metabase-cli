@@ -21,8 +21,8 @@ export function isPlaybookName(name: string): name is PlaybookName {
   return Object.prototype.hasOwnProperty.call(PLAYBOOKS, name);
 }
 
-// `--playbook none`: no default to start from, only the floor and the components as vocabulary,
-// for a model with its own idea of the page.
+// `--playbook none`: a request no playbook's job fits, held to the floor alone, with the
+// components as vocabulary. A better layout for a playbook's job keeps the playbook.
 export const NO_PLAYBOOK = "none";
 
 export type BriefPlaybook = PlaybookName | typeof NO_PLAYBOOK;
@@ -50,7 +50,7 @@ export function briefTemplate(
     `Playbook: ${playbookName}`,
     "Job: <the job in the request this playbook serves>",
     "Compositions:",
-    "  1. <a composition for this job and data, in one line: the playbook's default adapted, or your own>",
+    "  1. <a composition for this job and data, in one line: the playbook's layout adapted, or your own that answers its questions better>",
     "  2. <a different one, in one line>",
     "  3. <a third, or delete this line>",
     "Pick: <1, 2 or 3>, because <why it wins for this job and this data>",

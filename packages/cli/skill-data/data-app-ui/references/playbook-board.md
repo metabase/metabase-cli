@@ -28,14 +28,16 @@ The page answers these, top to bottom:
 
 ## What makes it work
 
-- **The board is the page.** The lanes take most of the width because where work piles up is the answer; the record sits beside them, so opening a card never hides the board.
-- **Color carries order and age.** The stage colors run left to right in one order on the counts, the charts and the lane headers, so a stage reads the same everywhere; on a card only a stuck age is toned, besides its identity mark, so the stuck ones stand out at a glance.
+Taste that has served this job, yours to replace with your own.
+
+- **The board is the page.** Where work piles up is the answer, so the lanes get the room; the record sits beside them, so opening a card never hides the board.
+- **Color carries order and age.** Stage colors in one left-to-right order on the counts, the charts and the lane headers make a stage read the same everywhere; on a card only a stuck age is toned, besides its identity mark, so the stuck ones stand out at a glance.
 - **The move sits on the card.** A card that can move carries its move, named for the card ("Mark next step: Leeds"), apart from the button that opens it, so moving work on takes one click.
 - **Orderly and spatial**, in the instance's look (`visual-design.md`, section 2): lanes as tinted columns of one width on its near-white page, white cards lifted inside them, read as a place work lives rather than a report.
 
 ## One way to build it
 
-A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
+A default layout. A better one for the same job wins: write it in `BRIEF.md`'s Compositions under this playbook. The job, the questions above, the signature's checks and the floor stay.
 
 ```
 Header     title · "12 requests are pending; 3 have waited over a week"   [Owner]

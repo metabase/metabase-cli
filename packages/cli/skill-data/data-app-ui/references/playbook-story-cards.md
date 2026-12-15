@@ -17,6 +17,8 @@ Full-height cards tapped, swiped or arrowed through one at a time, each one clai
 
 ## What makes it work
 
+Taste that has served this job, yours to replace with your own.
+
 Bold and full-bleed: each card fills its ground, the story grounds from the look's brand, its chart colors and ink taking turns so no two neighbouring cards share one and each move reads as a new fact. One display element per card at display size, the headline over it in the story face, the source small at the foot. Sequences that work:
 
 - **One claim per card.** An opening total, then when, what, where and who, and a closing card that adds it up, each card on the next story ground. Suits a recap people tap through.
@@ -25,7 +27,7 @@ Bold and full-bleed: each card fills its ground, the story grounds from the look
 
 ## One way to build it
 
-A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
+A default layout. A better one for the same job wins: write it in `BRIEF.md`'s Compositions under this playbook. The job, the questions above, the signature's checks and the floor stay.
 
 As components: `the story's own Story(deck bar, track of Card(progress ticks, headline, Figure in QueryPanel, one sentence with Num accent)…)`, with components.md's _Stories of cards and slides_ for the deck bar and its keys, the story grounds and the word count.
 

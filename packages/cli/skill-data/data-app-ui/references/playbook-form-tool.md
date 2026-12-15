@@ -29,13 +29,15 @@ The page answers these, left to right:
 
 ## What makes it work
 
+Taste that has served this job, yours to replace with your own.
+
 - **Pick, read, then enter.** The list, the record and the form sit side by side, so the reader checks the record while filling the form and never loses the list.
 - **Focused and roomy**, in the instance's look (`visual-design.md`, section 2): white panels on its near-white page, the tint on the picked row, labels above fields, and the one filled button at the foot of the form, so the eye ends where the entry is saved.
-- **Color means something.** Color sits only on scores and state, and the look's blue on the selection and the one primary, so a colored mark is always worth reading.
+- **Color means something.** Kept to scores and state, and the look's blue on the selection and the one primary, a colored mark is always worth reading.
 
 ## One way to build it
 
-A default for when you have no stronger idea; a different structure that does the job better wins, and the floor still applies.
+A default layout. A better one for the same job wins: write it in `BRIEF.md`'s Compositions under this playbook. The job, the questions above, the signature's checks and the floor stay.
 
 ```
 Header    title · "Two accounts need a renewal proposal this week"

@@ -24,7 +24,7 @@ A request that names no job, reader or form ("Make me a data app from this datab
 
 ## 1. Pick a playbook
 
-A playbook gives the job, the questions the page answers, what makes such a page work, one default way to build it, and the signature `npm run check:design` verifies. It is a default, not a script: with a stronger idea of the page that does the job, build that, and with no playbook at all, `npm run brief -- --playbook none`; the floor holds either way. Playbooks come in families: a dashboard people check, an internal app people work in, and a story people read.
+A playbook gives the job, the questions the page answers, what makes such a page work, one default way to build it, and the signature `npm run check:design` verifies. When the request's job is a playbook's, the job, the questions and the signature hold, with the floor: they are what makes the page do its job. The layout, the parts and the taste are a default: a better layout for the same job wins, written as a composition under the playbook's name (section 3), and judged by whether it answers the playbook's questions. `npm run brief -- --playbook none` is only for a request no playbook's job fits; the floor holds either way. Playbooks come in families: a dashboard people check, an internal app people work in, and a story people read.
 
 | Family       | Playbook      | The request …                                                                                    | Reference                            |
 | ------------ | ------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------ |
@@ -38,7 +38,7 @@ A playbook gives the job, the questions the page answers, what makes such a page
 
 A dashboard leads with Metabase charts: every page shows at least two, and its lists and tables sit after them. An internal app is built around a list, the picked item's record and a decision: it leads with the work, draws the record as its domain's document, and runs an action; its charts are optional, small and beside the number they explain (`Chart` size `spark`, `references/components.md`). A monitoring request ("a live operations dashboard") is a Monitor, never a Desk. When the request fits two, pick the one whose job the user does most often. When it names no job ("make an app from this data"), build the idea picked in section 0.
 
-Then sketch two or three compositions for this job and data, the playbook's default adapted among them or not, and pick the one that fits the job best. Run the mirror test on it: would a neighbouring request get exactly this? If so, name what in this request, rather than habit, decided it, or pick again. Read the playbook you picked:
+Then sketch two or three compositions for this job and data, the playbook's default adapted among them or not, and pick the one that answers the playbook's questions best. Run the mirror test on it: would a neighbouring request get exactly this? If so, name what in this request, rather than habit, decided it, or pick again. Read the playbook you picked:
 
 ```bash
 mb skills get data-app-ui --full --max-bytes 0 --json \
@@ -71,9 +71,9 @@ Lato and the instance's own font files load from the instance, and the app's roo
 
 - `Request:` the user's request in one line.
 - `Ideas:` `none` when the request names its job, reader or form; otherwise the letter of the idea built, why, and whether it has actions, over the three ideas as lines `A.`, `B.` and `C.` (section 0).
-- `Playbook:` its name alone, such as `Playbook: monitor`. Runners read this line.
+- `Playbook:` its name alone, such as `Playbook: monitor`, and `none` only when no playbook's job fits the request. Runners read this line.
 - `Job:` the job in the request the playbook serves.
-- `Compositions:` the playbook's tree adapted to this request, and one or two variations that keep its signature, one numbered line each: which charts lead, what sits under them, what the user opens.
+- `Compositions:` two or three layouts for this job, one numbered line each: which charts lead, what sits under them, what the user opens. The playbook's tree adapted is one; a layout of your own that answers the playbook's questions better is as good, and every one keeps its signature.
 - `Pick:` the composition you build, and why it fits this job and this data best.
 - `Mirror test:` what in this request, not habit, decided the pick.
 - `Signature:` the one object the app is known by, from the playbook: the KPI row over the charts, the list with the record and its decision, the board by stage.
@@ -146,11 +146,11 @@ A key Metabase applies that the installed type leaves out, such as `graph.y_axis
 
 What makes any page read well, whatever the playbook. The part every app must hold is `data-app-ui`'s _Floor_, which the checks enforce; the rest here is craft to follow unless a better idea for this page says otherwise.
 
-**Hierarchy.** One PRIMARY region, first and largest; the rest sized by how much the job needs them. Titles bold, not big: the type scale's names, never a size of your own. Past the lead (header, KPIs and the chart they drive), group regions by their subject under a heading named after what they hold (`Section`) ("Regions", "What sold", "Reviews" over review charts, not "Customers"), never by chart type, so the gaps group the page before the headings name it. One gap between every card reads as a plain dashboard.
+**Hierarchy.** One PRIMARY region, first and largest; the rest sized by how much the job needs them. Titles read by their weight more than their size, from the type scale's names, never a size of your own. Past the lead (header, KPIs and the chart they drive), group regions by their subject under a heading named after what they hold (`Section`) ("Regions", "What sold", "Reviews" over review charts, not "Customers"), never by chart type, so the gaps group the page before the headings name it. One gap between every card reads as a plain dashboard.
 
 **Type and numbers.** `font-variant-numeric: tabular-nums` on every number, date and count that compares; numbers right-aligned in tables. Labels and headers in sentence case in the body face. Monospace only for codes, ids and receipts. A reading column stays under 70 characters.
 
-**Color.** The frame is a near-neutral page, white cards on a soft shadow, and the look's top bar; everything else that is colored is content, so a page of grey lists with one accent button is unfinished:
+**Color.** The template's frame is a near-neutral page, white cards on a soft shadow, and the look's top bar, a frame to keep unless the page has a better one; everything else that is colored is content, so a page of grey lists with one accent button is unfinished:
 
 - **State**: a score or status in a chip toned by `toneFor(value, { ok, bad, higherIsBetter })` (`src/kit/tones.ts`), with thresholds the request or the data gives: its words in the state's ink on its subtle fill, or a dot in its fill beside its words.
 - **Change**: toned by `changeTone`, green when the measure improves and red when it worsens, so a drop in churn is green.

@@ -462,18 +462,21 @@ describe("checkApp", () => {
     ]);
   });
 
-  it("holds a monitor to three charts", () => {
-    const charts = [chart("Trend", "line"), chart("Mix", "bar")].join("\n");
+  it("holds a monitor to the chart floor alone, how many more charts being its layout's", () => {
     expect([
-      checkApp(sources({ [APP]: charts }), "monitor", null),
-      checkApp(sources({ [APP]: `${charts}\n${chart("Share", "row")}` }), "monitor", null),
+      checkApp(sources({ [APP]: chart("Trend", "line") }), "monitor", null),
+      checkApp(
+        sources({ [APP]: [chart("Trend", "line"), chart("Mix", "bar")].join("\n") }),
+        "monitor",
+        null,
+      ),
     ]).toEqual([
       [
         {
-          file: "BRIEF.md",
+          file: APP,
           line: 1,
-          rule: "signature",
-          message: "A monitor without its signature: 2 charts, under the 3 a monitor shows.",
+          rule: "chart-floor",
+          message: "This page draws 1 Metabase chart, under 2.",
         },
       ],
       [],

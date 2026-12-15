@@ -23,7 +23,7 @@ export const FIX = {
   "chart-floor":
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   signature:
-    "compose the playbook's tree around its signature (references/playbook-<name>.md in data-app-ui), or pick the playbook the page you built fits",
+    "give the page what its playbook's job needs (Signature, in references/playbook-<name>.md in data-app-ui), in its layout or your own, or name the playbook whose job the page does",
   "chart-settings":
     "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/kit/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
   "read-only-table":
@@ -147,9 +147,8 @@ const CHART_VISUALIZATIONS = new Set([
 const QUESTION_TAGS = new Set(["StaticQuestion", "InteractiveQuestion"]);
 // A story reads as figures and claims, so it holds no chart floor.
 const STORY_PLAYBOOKS = new Set<PlaybookName>(["story-cards", "deck", "long-read"]);
-// Charts every app page shows, and the more a monitor's page needs.
+// Charts every app page shows.
 const MIN_CHARTS = 2;
-const MONITOR_MIN_CHARTS = 3;
 // The template's plumbing: what it could render counts for no page until a page renders it.
 const PART_FILES = new Set(["src/kit/ui.tsx"]);
 const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
@@ -854,10 +853,6 @@ function signatureGaps(
   );
   const internal = isInternal(playbook);
   const gaps: [boolean, string][] = [
-    [
-      playbook === "monitor" && app.charts < MONITOR_MIN_CHARTS,
-      `${plural(app.charts, "chart")}, under the ${MONITOR_MIN_CHARTS} a monitor shows`,
-    ],
     [playbook === "form-tool" && !app.form, "no form: a `<form>` the entry is saved from"],
     [
       internal && !record,
