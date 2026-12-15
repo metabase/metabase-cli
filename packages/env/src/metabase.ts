@@ -16,7 +16,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { MS_PER_SECOND } from "./args";
 import type { Connection } from "./connection";
 import { boundPort, CONTENT_BRANCH, LOOPBACK, READ_ONLY } from "./jvm-config";
-import type { Jvm } from "./runtime/jvm";
+import { type Jvm, probe } from "./runtime/jvm";
 import { describeExit, inStage, StageError } from "./stage";
 
 const USER_AGENT = `metabase-env/${packageJson.version}`;
@@ -68,11 +68,14 @@ async function healthyUrl(jvm: Jvm, timeoutMs: number, signal: AbortSignal): Pro
     await pollUntil(
       async (polling) => {
         const exit = jvm.exit();
+        probe(`poll pid=${String(jvm.pid)} exit=${JSON.stringify(exit)}`);
         if (exit !== null) {
           throw new StageError("metabase", `Metabase ${describeExit(exit)} before it was healthy`);
         }
         if (url === null) {
-          const port = boundPort(await jvm.readLog());
+          const log = await jvm.readLog();
+          probe(`readLog pid=${String(jvm.pid)} bytes=${String(log.length)}`);
+          const port = boundPort(log);
           if (port === null) {
             return null;
           }

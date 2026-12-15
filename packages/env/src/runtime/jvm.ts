@@ -40,6 +40,12 @@ const LOG_FILE_MODE = 0o600;
 const LOG_CONFIG_FILE = "log4j2-port.xml";
 const TMP_DIR = "tmp";
 const STOP_GRACE_MS = 30_000;
+// PROBE (temporary): what each JVM did, and when.
+export const probeTrace: string[] = [];
+const probeStart = Date.now();
+export function probe(event: string): void {
+  probeTrace.push(`${String(Date.now() - probeStart)} ${event}`);
+}
 const SHOW_PROPERTIES = ["-XshowSettings:properties", "-version"];
 const JAVA_HOME_LINE = /^\s*java\.home = (.+)$/m;
 
@@ -118,11 +124,16 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
     await output.close();
   }
   const child = spawned;
+  probe(`spawn pid=${String(child.pid)}`);
   let ended: ChildExit | null = null;
   const exited = new Promise<ChildExit>((resolve, reject) => {
     child.once("exit", (code, signal) => {
+      probe(`exit pid=${String(child.pid)} code=${String(code)} signal=${String(signal)}`);
       ended = { code, signal };
       resolve(ended);
+    });
+    child.once("close", (code, signal) => {
+      probe(`close pid=${String(child.pid)} code=${String(code)} signal=${String(signal)}`);
     });
     child.once("error", reject);
   });
@@ -133,7 +144,10 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
   }
   const pid = spawnedPid;
   // A JVM that exits before it reads its options closes the pipe; its exit says why.
+  stdin.on("finish", () => probe(`stdin finish pid=${String(pid)}`));
+  stdin.on("close", () => probe(`stdin close pid=${String(pid)}`));
   stdin.on("error", (error) => {
+    probe(`stdin error pid=${String(pid)} ${String(error)}`);
     if (!isErrno(error, "EPIPE")) {
       throw error;
     }

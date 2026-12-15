@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type DatabaseFlag, DEFAULT_BOOT_TIMEOUT_MS } from "./args";
 import type { Environment } from "./handoff";
 import { run } from "./run";
+import { probeTrace } from "./runtime/jvm";
 import { StageError } from "./stage";
 import { emitLines } from "./testing/emit-lines";
 import {
@@ -81,7 +82,7 @@ let jar: string;
 let jarSha256: string;
 
 // PROBE (temporary): what the processes are doing when the exits-at-once test stalls.
-const PROBE_ROUNDS = 40;
+const PROBE_ROUNDS = 80;
 const PROBE_AFTER_MS = 4_000;
 const liveLines: string[] = [];
 let probePhase = "idle";
@@ -114,6 +115,7 @@ function probeDump(started: number): string {
   const out: string[] = [
     `PROBE at ${String(Date.now() - started)}ms phase=${probePhase} worker=${String(process.pid)}`,
     `lines: ${JSON.stringify(liveLines)}`,
+    `trace: ${probeTrace.slice(-40).join(" | ")}`,
   ];
   let ps: string;
   try {
