@@ -27,7 +27,7 @@ export const FIX = {
   "chart-settings":
     "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/kit/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
   "read-only-table":
-    "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); a `<table>` of your own is for rows that carry a button, or cells that draw a component of your own Metabase's table can't",
+    "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); a `<table>` of your own is only for rows with a button that runs an action, or a cell that draws a visual Metabase's table can't",
   "state-button":
     "draw an action as a button in neutral ink, or the one primary decision in `var(--app-primary)`; green and red mark the record's state, never Approve and Reject",
   "pie-phone":

@@ -40,6 +40,7 @@ function monitorPage(periodNamed: string, windows: Window[]): ViewFacts {
     bodyText: "Sales",
     loading: 0,
     lists: [],
+    ownTables: [],
     metabaseTables: [],
     regions: [],
     clips: [],

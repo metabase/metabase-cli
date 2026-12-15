@@ -31,7 +31,7 @@ Retryable
    │  ├─ KpiRow › KpiTile
    │  └─ ChartCard › Chart
    ├─ Section › ChartCard › Chart
-   └─ Section › DataTable
+   └─ Section › DataTable, its rows' action; with none, ChartCard › Chart({ tableRows: 10 })
 ```
 
 ## Signature

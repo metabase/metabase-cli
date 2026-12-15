@@ -84,28 +84,6 @@ export function Pager({ page, pageSize, total, onPage }: PagerProps) {
   );
 }
 
-interface IdentityCellProps {
-  name: string;
-  // What places the row, joined by " · ": "BBS-0096 · black tea · waited 6 days".
-  detail?: string;
-}
-
-// The row's identity in one two-line cell: the name over its detail, each ending in an ellipsis.
-export function IdentityCell({ name, detail }: IdentityCellProps) {
-  return (
-    <span className="flex max-w-[32ch] min-w-0 flex-col max-sm:max-w-36">
-      <span className="truncate font-medium" title={name}>
-        {name}
-      </span>
-      {detail && (
-        <span className="truncate text-label text-ink-secondary" title={detail}>
-          {detail}
-        </span>
-      )}
-    </span>
-  );
-}
-
 export type RowActionKind = "main" | "second";
 
 interface RowActionProps {

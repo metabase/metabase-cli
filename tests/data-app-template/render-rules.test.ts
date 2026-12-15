@@ -21,6 +21,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     bodyText: "Sales",
     loading: 0,
     lists: [],
+    ownTables: [],
     metabaseTables: [],
     regions: [],
     clips: [],
@@ -177,6 +178,26 @@ describe("checkRender", () => {
       "desktop chart-error",
       "mobile overflow",
     ]);
+  });
+
+  it("flags a table the app draws with no row control and no drawn cell, read on the desktop alone", () => {
+    const ownTables = [{ label: "Stores to look at", rows: 10, control: false, visual: false }];
+    const desktop = view({ ownTables });
+    const phone = view({ view: "mobile", viewportWidth: 390, pageWidth: 390, ownTables });
+    expect(checkRender([desktop, phone], TOKENS, null).map(formatRenderFinding)).toEqual([
+      "FAIL read-only-table desktop \"Stores to look at\" is a table the app draws, with no button on its rows and no cell Metabase's table can't draw. Fix: draw it as a `StaticQuestion` with `visualization: \"table\"`: a table of your own is only for rows with a button that runs an action, or a cell that draws a visual Metabase's table can't (a sparkline, a chart in SVG); a name over a detail line, a toned chip and a plain bar per row are Metabase's too (a join in the query, `table.column_formatting`, and `show_mini_bar` in its `column_settings`).",
+    ]);
+  });
+
+  it("passes a table the app draws whose rows carry a button, one with a drawn cell, and one with no rows yet", () => {
+    const page = view({
+      ownTables: [
+        { label: "Reorders to approve", rows: 10, control: true, visual: false },
+        { label: "Stores by trend", rows: 8, control: false, visual: true },
+        { label: "Stores to look at", rows: 0, control: false, visual: false },
+      ],
+    });
+    expect(checkRender([page], TOKENS, null)).toEqual([]);
   });
 
   it("passes tables after the charts, and a ranked table paired with a chart in its section", () => {
