@@ -9,6 +9,7 @@ import {
   affectedEntities,
   classifyContentFile,
   entityKey,
+  fixtureAffectedEntities,
   headEntities,
   isContentPath,
   noContentChangesWarning,
@@ -223,17 +224,30 @@ export async function planJob(
       warnings.push(warning);
     }
   }
-  for (const affected of affectedEntities(changes)) {
-    const entity = atHead.byKey.get(entityKey(affected));
-    if (entity === undefined) {
-      const { type, entityId } = affected;
+  const affected = affectedEntities(changes);
+  const affectedKeys = new Set(affected.map(entityKey));
+  const throughFixtures = fixtureAffectedEntities(changes, atHead.coveredByFixture).filter(
+    (entity) => !affectedKeys.has(entityKey(entity)),
+  );
+  for (const entity of [...affected, ...throughFixtures]) {
+    const atHeadEntity = atHead.byKey.get(entityKey(entity));
+    if (atHeadEntity === undefined) {
+      const { type, entityId } = entity;
+      const cause =
+        "fixtureId" in entity
+          ? `a ${type} test reading changed fixture ${entity.fixtureId}`
+          : `a changed ${type} test`;
       warnings.push({
         code: `missing-${type}`,
-        message: `a changed ${type} test covers ${type} ${entityId}, which is not in the repo at ${head}`,
+        message: `${cause} covers ${type} ${entityId}, which is not in the repo at ${head}`,
       });
       continue;
     }
-    checked.push({ type: entity.type, entity_id: entity.entityId, name: entity.name });
+    checked.push({
+      type: atHeadEntity.type,
+      entity_id: atHeadEntity.entityId,
+      name: atHeadEntity.name,
+    });
   }
 
   // Uncommitted files only matter when the checked commit is the one checked out.

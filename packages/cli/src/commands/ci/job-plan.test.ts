@@ -339,6 +339,68 @@ describe("planJob, on a test suite", () => {
   });
 });
 
+describe("planJob, on a test fixture", () => {
+  const FIXTURE_ID = "fx0Ra4mQb2Lw9sTk1VnPe";
+  const FIXTURE_PATH = "data_test_fixtures/two_paid_orders.yaml";
+
+  function fixtureYaml(status: string): string {
+    return `entity_id: ${FIXTURE_ID}\nname: two paid orders\nformat: rows\ncolumns:\n- name: status\n  cast_type: TEXT\nrows:\n- status: ${status}\nserdes/meta:\n- model: TestFixture\n`;
+  }
+  const CARD_TEST_READING_FIXTURE_YAML = `entity_id: bRvM7DLesF1fOV4kRHidq\ncard_id: ${CARD_ID}\ninputs:\n- table:\n    name: orders\n  format: fixture\n  fixture_id: ${FIXTURE_ID}\nexpectations:\n- name: e\n  type: empty\nserdes/meta:\n- model: Card\n  id: ${CARD_ID}\n- model: CardTest\n`;
+
+  it("checks the card whose unchanged test reads a fixture the branch changed alone", async () => {
+    await repo.put(CARD_PATH, CARD_YAML);
+    await repo.put(CARD_TEST_PATH, CARD_TEST_READING_FIXTURE_YAML);
+    await repo.put(FIXTURE_PATH, fixtureYaml("paid"));
+    const base = await repo.commitAll("add card, test and fixture");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(FIXTURE_PATH, fixtureYaml("refunded"));
+    const head = await repo.commitAll("change the fixture's rows");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [REVENUE],
+      warnings: [],
+    });
+  });
+
+  it("checks nothing, and warns of no missing content, for a fixture no test reads", async () => {
+    const base = await repo.git("rev-parse", "HEAD");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(FIXTURE_PATH, fixtureYaml("paid"));
+    const head = await repo.commitAll("add fixture");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set(),
+      checked: [],
+      warnings: [],
+    });
+  });
+
+  it("warns, naming the fixture, about a card its test reads the fixture for that is not in the repo", async () => {
+    await repo.put(CARD_TEST_PATH, CARD_TEST_READING_FIXTURE_YAML);
+    await repo.put(FIXTURE_PATH, fixtureYaml("paid"));
+    const base = await repo.commitAll("add test and fixture");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(FIXTURE_PATH, fixtureYaml("refunded"));
+    const head = await repo.commitAll("change the fixture's rows");
+
+    expect(await planJob(repo.path, "main", "HEAD", NOT_INTERRUPTED)).toEqual({
+      snapshot: { base, head },
+      tested: new Set([`card:${CARD_ID}`]),
+      checked: [],
+      warnings: [
+        {
+          code: "missing-card",
+          message: `a card test reading changed fixture ${FIXTURE_ID} covers card ${CARD_ID}, which is not in the repo at ${head}`,
+        },
+      ],
+    });
+  });
+});
+
 describe("planJob, on a change that touches no content file", () => {
   it("warns that it checked nothing when --head is on the base branch itself", async () => {
     await repo.put("notes.md", "a note\n");

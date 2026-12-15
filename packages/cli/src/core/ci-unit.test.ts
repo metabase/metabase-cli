@@ -203,6 +203,12 @@ describe("refusalVerdict", () => {
     ).toEqual(["failed", "failed"]);
   });
 
+  it("refuses a test whose input names a fixture the instance lacks, since the instance is out of step with the branch", () => {
+    expect(
+      refusalVerdict({ error_code: "card-test.missing-fixture", message: "m", ...UNNAMED }),
+    ).toBe("refused");
+  });
+
   it("refuses the test for every other refusal code, known to the client or not", () => {
     const others = [
       "transform-test.missing-inputs",
