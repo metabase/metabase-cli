@@ -1,6 +1,6 @@
 ---
 name: data-test
-description: Write, run and fix data tests via `mb test` of transforms and, where the server tests them, of cards (questions, models, metrics), segments, measures and data actions; where the server has suites, run tests together via `mb test-suite`. Covers the body, partial updates, every refusal and its fix, run results, how `mb ci run` treats a changed entity, what differs per type, and, where the server has them, run history and suites. Load to test any of these, or to debug such a test — "test a transform", "fix a failing transform test", "test this question", "add a test to my model", "why does my card test fail", "add this test to the nightly suite", or anything `mb test …`, `mb test-suite …`, `mb test-fixture …`.
+description: Write, run and fix data tests via `mb test` of transforms and, where the server tests them, of cards (questions, models, metrics), segments, measures and data actions; where the server has suites, run tests together via `mb test-suite`. Covers the body, partial updates, every refusal and its fix, run results, how `mb ci run` treats a changed entity, what differs per type, and, where the server has them, run history and suites. Load to test any of these, or to debug such a test — "test a transform", "fix a failing transform test", "test this question", "add a test to my model", "why does my card test fail", "add this test to the nightly suite", or anything `mb test …`, `mb test-suite …` or `mb test-fixture …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---

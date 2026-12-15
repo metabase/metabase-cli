@@ -113,3 +113,46 @@ describe("test-fixture resource wire requests", () => {
     ]);
   });
 });
+
+const WRITE_BODY = {
+  name: "two orders",
+  columns: [{ name: "id", cast_type: "INTEGER" }],
+  rows: [{ id: 1 }],
+};
+
+describe("test-fixture write inputs", () => {
+  it("refuses an unknown top-level key on create before sending", () => {
+    expect(TestFixtureCreateInput.safeParse({ ...WRITE_BODY, colums: [] }).error?.issues).toEqual([
+      {
+        code: "unrecognized_keys",
+        keys: ["colums"],
+        path: [],
+        message: 'Unrecognized key: "colums"',
+      },
+    ]);
+  });
+
+  it("refuses an unknown key inside a column on create before sending", () => {
+    const body = { ...WRITE_BODY, columns: [{ name: "id", cast_type: "INTEGER", type: "x" }] };
+
+    expect(TestFixtureCreateInput.safeParse(body).error?.issues).toEqual([
+      {
+        code: "unrecognized_keys",
+        keys: ["type"],
+        path: ["columns", 0],
+        message: 'Unrecognized key: "type"',
+      },
+    ]);
+  });
+
+  it("refuses an unknown top-level key on update before sending", () => {
+    expect(TestFixtureUpdateInput.safeParse({ rows: [], nmae: "x" }).error?.issues).toEqual([
+      {
+        code: "unrecognized_keys",
+        keys: ["nmae"],
+        path: [],
+        message: 'Unrecognized key: "nmae"',
+      },
+    ]);
+  });
+});

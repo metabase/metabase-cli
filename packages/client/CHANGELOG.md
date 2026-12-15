@@ -4,7 +4,7 @@ Notable changes to `@metabase/client`.
 
 ## 0.15.0
 
-- `testFixture.list`, `get`, `create`, `update` and `delete` keep saved test fixtures: rows for one table, with the columns they carry and the type each column's cells are cast to, which a data test's input names by the fixture's `entity_id` as `{ table, format: "fixture", fixture_id }`. They need the `dataTestFixtures` feature. `TestFixture`, `TestFixtureCompact`, `TestFixtureCreateInput` and `TestFixtureUpdateInput` are on the barrel, with `DataTestColumnWrite`, the closed column a body writes.
+- `testFixture.list`, `get`, `create`, `update` and `delete` manage saved test fixtures. A fixture holds rows and declares their columns, each with the type its cells are cast to; it names no table. A data test's input reads a fixture as `{ table, format: "fixture", fixture_id }`, with the fixture's `entity_id` as `fixture_id`. They need the `dataTestFixtures` feature. `TestFixture`, `TestFixtureCompact`, `TestFixtureCreateInput` and `TestFixtureUpdateInput` are on the barrel, with `DataTestColumnWrite`, the closed column a body writes.
 
 ## 0.14.0
 

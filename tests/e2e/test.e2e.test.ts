@@ -245,6 +245,11 @@ type RowDifferences = Pick<
 
 const PAID_ORDERS = 2;
 
+const PAID_ORDER_ROWS = {
+  columns: [{ name: "status", cast_type: "TEXT" }],
+  rows: Array.from({ length: PAID_ORDERS }, () => ({ status: "paid" })),
+};
+
 // A test of the seeded orders-by-status card over two paid orders, expecting `paidCount` of them:
 // it passes only when `paidCount` is the two the stand-in orders table holds.
 function paidOrdersTest(name: string, paidCount: number): DataTestDefinition<"card"> {
@@ -254,8 +259,7 @@ function paidOrdersTest(name: string, paidCount: number): DataTestDefinition<"ca
       {
         table: { schema: "public", name: "orders" },
         format: "rows",
-        columns: [{ name: "status", cast_type: "TEXT" }],
-        rows: Array.from({ length: PAID_ORDERS }, () => ({ status: "paid" })),
+        ...PAID_ORDER_ROWS,
       },
     ],
     expectations: [
@@ -273,19 +277,23 @@ function paidOrdersTest(name: string, paidCount: number): DataTestDefinition<"ca
   };
 }
 
-async function createCardTest(name: string, paidCount: number): Promise<CardTest> {
+async function saveCardTest(body: DataTestDefinition<"card">): Promise<CardTest> {
   const result = await mb([
     "test",
     "create",
     "--id",
     `card:${SEEDED.ordersCardId}`,
     "--body",
-    JSON.stringify(paidOrdersTest(name, paidCount)),
+    JSON.stringify(body),
     "--json",
     "--full",
   ]);
   expect(result.exitCode, result.stderr).toBe(0);
   return parseJson(result.stdout, DATA_TEST_SCHEMAS.card);
+}
+
+async function createCardTest(name: string, paidCount: number): Promise<CardTest> {
+  return saveCardTest(paidOrdersTest(name, paidCount));
 }
 
 async function createSuite(body: TestSuiteCreateInput): Promise<TestSuiteCompact> {
@@ -725,11 +733,7 @@ const testFixturesSkipReason = requireServer("test-fixture › server with test 
   "cardTests",
 ]);
 
-const PAID_ROWS: TestFixtureCreateInput = {
-  name: "two paid orders",
-  columns: [{ name: "status", cast_type: "TEXT" }],
-  rows: Array.from({ length: PAID_ORDERS }, () => ({ status: "paid" })),
-};
+const PAID_ROWS: TestFixtureCreateInput = { name: "two paid orders", ...PAID_ORDER_ROWS };
 
 async function createFixture(body: TestFixtureCreateInput): Promise<TestFixture> {
   const result = await mb([
@@ -746,7 +750,7 @@ async function createFixture(body: TestFixtureCreateInput): Promise<TestFixture>
 
 // The paid-orders card test with its orders input read from `fixture`.
 async function createFixtureCardTest(name: string, fixture: TestFixture): Promise<CardTest> {
-  const body: DataTestDefinition<"card"> = {
+  return saveCardTest({
     ...paidOrdersTest(name, PAID_ORDERS),
     inputs: [
       {
@@ -755,19 +759,7 @@ async function createFixtureCardTest(name: string, fixture: TestFixture): Promis
         fixture_id: fixture.entity_id,
       },
     ],
-  };
-  const result = await mb([
-    "test",
-    "create",
-    "--id",
-    `card:${SEEDED.ordersCardId}`,
-    "--body",
-    JSON.stringify(body),
-    "--json",
-    "--full",
-  ]);
-  expect(result.exitCode, result.stderr).toBe(0);
-  return parseJson(result.stdout, DATA_TEST_SCHEMAS.card);
+  });
 }
 
 describe.skipIf(testFixturesSkipReason !== null)(

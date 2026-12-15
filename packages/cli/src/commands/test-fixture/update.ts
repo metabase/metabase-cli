@@ -11,7 +11,7 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "update", description: "Update a test fixture from JSON" },
   details:
-    "Only the fields the body carries are patched; `columns` and `rows` each replace the stored list. The server refuses an update that leaves a row without exactly the fixture's columns, so change both together when you rename or add a column. It doesn't check the tests that use the fixture: a test the new rows no longer fit is refused when it runs. The body is closed at every level. On an instance where remote sync keeps synced content read-only, the server refuses every fixture write with a 403.",
+    "Only the fields the body carries are patched; `columns` and `rows` each replace the stored list. The server refuses an update that leaves a row without exactly the fixture's columns, so change both together when you rename, add or remove a column. It doesn't check the tests that use the fixture: a test that the new rows no longer fit is refused when it runs. The body is closed at every level. The server refuses every fixture call with a 403 when the caller has no Data Studio access, and every fixture write when remote sync keeps synced content read-only.",
   requires: ["testFixture.update"],
   args: {
     ...outputFlags,

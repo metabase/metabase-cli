@@ -10,7 +10,7 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "get", description: "Get a test fixture by id" },
   details:
-    "JSON gives the fixture's `entity_id`, which a test input names as `fixture_id`, and its `columns`; pass `--full` for its `rows`. The text table shows only how many columns it has.",
+    "JSON gives the fixture's `entity_id`, which a test input names as `fixture_id`, and its `columns`; `--full` adds its `rows`, in text as in JSON. Without `--full`, the text table gives the number of columns, not the columns.",
   requires: ["testFixture.get"],
   args: {
     ...outputFlags,

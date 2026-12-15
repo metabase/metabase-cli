@@ -11,7 +11,7 @@ import { defineMetabaseCommand } from "../runtime";
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a test fixture from JSON" },
   details:
-    "The JSON body needs a unique `name`, the `columns` (each a `name` and the `cast_type` its cells are cast to) and the `rows`, each an object keyed by exactly the declared column names: the server refuses a row with a missing or extra key. `format` is optional and only `rows`. The body is closed at every level. The fixture's `entity_id` is what a test input names as `fixture_id`. A `cast_type` is a `CAST` target of the database the test runs on, as in a `rows` input. On an instance where remote sync keeps synced content read-only, the server refuses every fixture write with a 403.",
+    "The JSON body needs a unique `name`, the `columns` (each a `name` and the `cast_type` its cells are cast to) and the `rows`, each an object keyed by exactly the declared column names: the server refuses a row with a missing or extra key. `format` is optional and only `rows`. The body is closed at every level. The fixture's `entity_id` is what a test input names as `fixture_id`. A `cast_type` is a `CAST` target of the database the test runs on, as in a `rows` input. The server refuses every fixture call with a 403 when the caller has no Data Studio access, and every fixture write when remote sync keeps synced content read-only.",
   requires: ["testFixture.create"],
   args: {
     ...outputFlags,
