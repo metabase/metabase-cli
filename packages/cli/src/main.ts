@@ -98,11 +98,11 @@ const COMMAND_TASK_GROUPS: Record<CommandName, TaskGroupKey> = {
   "api-key": "admin",
   setting: "admin",
   "content-translation": "admin",
-  skills: "agent-helpers",
-  schema: "agent-helpers",
-  eid: "agent-helpers",
-  uuid: "agent-helpers",
-  "nano-id": "agent-helpers",
+  skills: "utilities",
+  schema: "utilities",
+  eid: "utilities",
+  uuid: "utilities",
+  "nano-id": "utilities",
 };
 
 const main: CommandDef = defineCommand({

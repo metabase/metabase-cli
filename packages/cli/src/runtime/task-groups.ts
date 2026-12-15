@@ -8,7 +8,7 @@ export const TASK_GROUPS = [
   { key: "transforms", title: "Transforms" },
   { key: "version-control", title: "Version control and checks" },
   { key: "admin", title: "Administration" },
-  { key: "agent-helpers", title: "Agent helpers" },
+  { key: "utilities", title: "Skills and utilities" },
 ] as const;
 
 export type TaskGroupKey = (typeof TASK_GROUPS)[number]["key"];

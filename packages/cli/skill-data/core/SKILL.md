@@ -19,7 +19,7 @@ Delivery and apps: alert subscription data-app data-action
 Transforms: transform transform-job transform-tag transform-index test test-suite
 Version control and checks: git-sync worktree workspace ci lint
 Administration: group api-key setting content-translation
-Agent helpers: skills schema eid uuid nano-id
+Skills and utilities: skills schema eid uuid nano-id
 ```
 
 The conventions below — auth, flags, output, body input — hold on each command that takes them. A few flows have their own skills (see "Specialized skills"). When a card needs a query, prefer MBQL over SQL (portable, pre-flight-validated — load `mbql`); fall back to SQL when MBQL can't express it.
