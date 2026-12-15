@@ -11,7 +11,6 @@ import {
   checkSource,
   checkSystem,
   formatFinding,
-  checkMergerImport,
   isTemplatePart,
   systemOf,
 } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
@@ -151,27 +150,6 @@ describe("arbitrary-value", () => {
       "export const A = () => <p className={pane}>Items [3] cost w-[340px]</p>;",
     ].join("\n");
     expect(checkSource(APP, code)).toEqual([]);
-  });
-});
-
-describe("checkMergerImport", () => {
-  it("flags a component importing cn from its package", () => {
-    const text = 'import { useState } from "react";\nimport { cn } from "cn";\n';
-    expect(checkMergerImport("src/components/Lane.tsx", text)).toEqual([
-      {
-        file: "src/components/Lane.tsx",
-        line: 2,
-        rule: "direct-cn",
-        message: '`cn` imported from its package: import { cn } from "cn";',
-      },
-    ]);
-  });
-
-  it("leaves the module that configures the merger, and an import from it", () => {
-    expect([
-      checkMergerImport("src/lib/utils.ts", 'import { createCn } from "cn/engine";\n'),
-      checkMergerImport("src/components/Lane.tsx", 'import { cn } from "@/lib/utils";\n'),
-    ]).toEqual([[], []]);
   });
 });
 

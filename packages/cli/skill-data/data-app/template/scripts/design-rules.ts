@@ -11,7 +11,6 @@ export const FIX = {
     "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
   "color-literal":
     "use a var(--app-*) token in CSS or `tokens` in code; the look's colors are the instance's, in src/look.ts",
-  "direct-cn": 'import `cn` from "@/lib/utils", which knows the theme\'s type sizes and shadows',
   "arbitrary-value":
     "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
   "raw-id": "join the entity's name in the query and show it through displayName",
@@ -535,30 +534,6 @@ interface Region {
   tag: string;
   line: number;
   words: number;
-}
-
-// The one module that may import the class merger itself: it registers the theme's own sizes.
-const CN_HOME = "src/lib/utils.ts";
-const CN_IMPORT = /\bfrom\s+["']cn["']/;
-
-// A file importing `cn` straight from its package merges with a merger that reads `text-label` as a
-// color, so a component passing a size and a color loses the size without a word.
-export function checkMergerImport(file: string, text: string): Finding[] {
-  if (file === CN_HOME) {
-    return [];
-  }
-  return text.split("\n").flatMap((line, index) =>
-    CN_IMPORT.test(line)
-      ? [
-          {
-            file,
-            line: index + 1,
-            rule: "direct-cn",
-            message: `\`cn\` imported from its package: ${line.trim()}`,
-          },
-        ]
-      : [],
-  );
 }
 
 export function checkSource(file: string, text: string): Finding[] {
