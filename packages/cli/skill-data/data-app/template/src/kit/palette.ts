@@ -27,6 +27,9 @@ export interface LookSeeds {
   border: string;
   // The chart series, in order: the brand, the instance's chart colors, then Metabase's.
   charts: readonly string[];
+  // The instance's chart color in each family's slot, Metabase's where it sets none: a story's
+  // colors come from one of them (`storyPalette` in tokens.ts).
+  families: Readonly<Record<ChartFamily, string>>;
   // The font stack, the instance's font first.
   font: string;
   // The instance's own font files, declared for the whole page under the font's family.
@@ -60,6 +63,30 @@ export const METABASE_CHARTS: readonly string[] = [
   "#7172AD",
 ];
 
+// Metabase's chart color slots, `accent0` to `accent7`, named by the hue each has in Metabase's
+// own look. On an instance that sets its own chart colors, a family is that slot's color, whatever
+// its hue.
+export const CHART_FAMILIES = [
+  "blue",
+  "green",
+  "purple",
+  "red",
+  "yellow",
+  "orange",
+  "teal",
+  "indigo",
+] as const;
+
+export type ChartFamily = (typeof CHART_FAMILIES)[number];
+
+// Each family's color from the chart color in its slot, Metabase's where the slot is unset.
+export function familiesOf(slots: readonly (string | null)[]): Record<ChartFamily, string> {
+  const [blue, green, purple, red, yellow, orange, teal, indigo] = CHART_FAMILIES.map(
+    (_, slot) => slots[slot] ?? METABASE_CHARTS[slot],
+  );
+  return { blue, green, purple, red, yellow, orange, teal, indigo };
+}
+
 // Metabase's own look, as an instance with no whitelabel colors or font shows it. Its brand is 2.9:1
 // on white, so its text and the filled button take the brand's deeper shade.
 export const METABASE_LOOK: LookSeeds = {
@@ -72,6 +99,7 @@ export const METABASE_LOOK: LookSeeds = {
   page: "#F9F9FA",
   border: "#DCDFE0",
   charts: METABASE_CHARTS,
+  families: familiesOf(METABASE_CHARTS),
   font: FONT_STACK,
   fontFiles: [],
 };

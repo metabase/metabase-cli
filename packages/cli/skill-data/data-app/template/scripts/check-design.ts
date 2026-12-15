@@ -12,6 +12,7 @@ import {
   briefPlaybook,
   checkActions,
   checkApp,
+  checkChartRepeat,
   checkManifest,
   checkBrief,
   checkCss,
@@ -65,6 +66,7 @@ const findings = [
   ...checkBrief(brief, look),
   ...checkApp(code, playbook),
   ...checkActions(actions, code),
+  ...checkChartRepeat(brief, code, playbook),
   ...[...texts].flatMap(check),
 ];
 

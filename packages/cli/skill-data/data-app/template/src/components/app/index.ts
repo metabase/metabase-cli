@@ -18,3 +18,5 @@ export { PeriodPicker } from "./period-picker";
 export { RangeBar } from "./range-bar";
 export { Article, Chapter, ContentsRail, Figure, readingMinutes, readingPosition } from "./story";
 export type { ChapterEntry, ReadingPosition } from "./story";
+export { Scale, scaleDomain, scalePosition, scaleTicks, stackLabels } from "./scale";
+export type { ScaleDomain, ScaleKind, ScaleMark, ScaleSize } from "./scale";

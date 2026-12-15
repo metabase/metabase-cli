@@ -13,6 +13,16 @@ export const look: LookSeeds = {
   page: "#F9F9FA",
   border: "#DCDFE0",
   charts: ["#509EE3", "#88BF4D", "#A989C5", "#EF8C8C", "#F9D45C", "#F2A86F", "#98D9D9", "#7172AD"],
+  families: {
+    blue: "#509EE3",
+    green: "#88BF4D",
+    purple: "#A989C5",
+    red: "#EF8C8C",
+    yellow: "#F9D45C",
+    orange: "#F2A86F",
+    teal: "#98D9D9",
+    indigo: "#7172AD",
+  },
   font: 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif',
   fontFiles: [],
 };

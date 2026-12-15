@@ -29,10 +29,27 @@ const ACCENT_SERIES = "accent0";
 // `"pie.colors": valueColors(["active", "renovating", "paused"])`. A state never fills a series:
 // values that mean good, bad or waiting take these too, and their names in the legend say which
 // is which.
-export function valueColors(values: readonly string[]): Record<string, string> {
-  return Object.fromEntries(
-    values.map((value, at) => [value, tokens.charts[at % tokens.charts.length]]),
-  );
+// A story passes its palette's shades (`storyPalette(...).series`, or `.ordered` for ordered
+// levels) to keep every part in its one family.
+export function valueColors(
+  values: readonly string[],
+  colors: readonly string[] = tokens.charts,
+): Record<string, string> {
+  return Object.fromEntries(values.map((value, at) => [value, colors[at % colors.length]]));
+}
+
+interface SeriesColor {
+  color: string;
+  color_name?: string;
+}
+
+// The measure's color: the look's accent by its palette name, or a story's first shade, which
+// Metabase draws only with no name to read over it.
+function measureColor(shades: readonly string[] | undefined): SeriesColor {
+  const first = shades?.[0];
+  return first === undefined
+    ? { color: tokens.accent, color_name: ACCENT_SERIES }
+    : { color: first };
 }
 
 function seriesColors(series: Readonly<Record<string, HueName>>): Record<string, string> {
@@ -72,6 +89,9 @@ interface ChartLook {
   values?: readonly string[];
   // A value whose name implies a hue takes it over that: `{ lime: "green", grape: "purple" }`.
   series?: Readonly<Record<string, HueName>>;
+  // A story's chart shades (`storyPalette(...).series`), in place of the look's accent and chart
+  // colors: the measure takes the first, each value of `values` its own in turn.
+  shades?: readonly string[];
   // A measure on a fixed scale draws the whole scale: `[1, 5]` for stars, `[0, 100]` for a score.
   // A tenth of a star then reads as the small wobble it is.
   scale?: readonly [number, number];
@@ -112,8 +132,9 @@ export function chartSettings({
   labelled = false,
   currency,
   dimensions,
+  shades,
 }: ChartLook): CartesianSettings {
-  const colors = { ...valueColors(values), ...seriesColors(series) };
+  const colors = { ...valueColors(values, shades), ...seriesColors(series) };
   const colored = Object.fromEntries(
     Object.entries(colors).map(([value, color]) => [value, { color }]),
   );
@@ -146,7 +167,7 @@ export function chartSettings({
     "graph.y_axis.title_text": yTitle,
     "graph.x_axis.axis_enabled": dates ? "compact" : true,
     series_settings: {
-      [measure]: { color: tokens.accent, color_name: ACCENT_SERIES },
+      [measure]: measureColor(shades),
       ...colored,
     },
   };
@@ -218,6 +239,8 @@ interface BoxplotLook {
   // "Account → Region" and "Sum of Net Amount".
   xTitle: string;
   yTitle: string;
+  // A story's chart shades: the boxes take the first.
+  shades?: readonly string[];
 }
 
 // A box plot's axis titles and box color. The SDK's box plot settings type leaves these keys out,
@@ -226,19 +249,19 @@ interface BoxplotLookKeys {
   "graph.x_axis.title_text": string;
   "graph.y_axis.title_text": string;
   "graph.y_axis.unpin_from_zero": boolean;
-  series_settings: Record<string, { color: string; color_name: string }>;
+  series_settings: Record<string, SeriesColor>;
 }
 
 // The settings a box plot takes, one box per group in the look's accent with only its outliers
 // drawn as dots: `visualizationSettings: boxplotSettings({ measure: "revenue", xTitle: "",
 // yTitle: "Account revenue" })`.
-export function boxplotSettings({ measure, xTitle, yTitle }: BoxplotLook): BoxplotSettings {
+export function boxplotSettings({ measure, xTitle, yTitle, shades }: BoxplotLook): BoxplotSettings {
   const look: BoxplotLookKeys = {
     "graph.x_axis.title_text": xTitle,
     "graph.y_axis.title_text": yTitle,
     // Its axis fits the spread: from 0, accounts a few percent apart draw as flat lines.
     "graph.y_axis.unpin_from_zero": true,
-    series_settings: { [measure]: { color: tokens.accent, color_name: ACCENT_SERIES } },
+    series_settings: { [measure]: measureColor(shades) },
   };
   return { ...look, "boxplot.points_mode": "outliers" };
 }

@@ -10,9 +10,15 @@ import {
   deriveTokens,
   fontFaceRules,
   lightness,
+  storyPalette,
   toOklch,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
-import type { Tokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
+import type {
+  StoryPalette,
+  StorySurface,
+  Tokens,
+} from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
+import { CHART_FAMILIES } from "../../packages/cli/skill-data/data-app/template/src/kit/palette";
 import {
   lookFromInstance,
   readInstanceLook,
@@ -309,5 +315,103 @@ describe("fontFaceRules", () => {
       ],
       [],
     ]);
+  });
+});
+
+// An instance whose chart colors run from very pale to very deep, so every family's helper meets
+// both ends.
+const ODD_CHARTS = {
+  "application-colors": {
+    accent0: "#FFF3B0",
+    accent1: "#0B2E13",
+    accent2: "#FF00FF",
+    accent3: "#00FFFF",
+    accent4: "#7F7F7F",
+    accent5: "#FF6A00",
+    accent6: "#00635D",
+    accent7: "#1A1A2E",
+  },
+};
+const ODD_LOOK = lookFromInstance(readInstanceLook(JSON.stringify(ODD_CHARTS)));
+// OKLCH hue degrees a chromatic shade may drift from its family's color.
+const MAX_HUE_DRIFT = 6;
+// OKLCH chroma below which a color has no hue to keep.
+const MIN_HUED_CHROMA = 0.03;
+// OKLCH lightness between neighbouring chart shades, so series side by side part.
+const MIN_SHADE_GAP = 0.1;
+
+function surfacesOf(palette: StoryPalette): [string, StorySurface][] {
+  return [
+    ["paper", palette.paper],
+    ...palette.ramp.map((surface, step): [string, StorySurface] => [`ramp ${step}`, surface]),
+    ["deep", palette.deep],
+  ];
+}
+
+// Every way a palette's colors fail to read on its grounds, empty when they all do.
+function storyProblems(palette: StoryPalette): string[] {
+  return surfacesOf(palette).flatMap(([name, surface]) => {
+    const texts = (["ink", "inkMuted", "accent"] as const).filter(
+      (key) =>
+        contrast(surface[key], surface.ground) < TEXT_CONTRAST ||
+        apcaContrast(surface[key], surface.ground) < APCA_TEXT_MIN,
+    );
+    const marks = contrast(surface.mark, surface.ground) < NON_TEXT_CONTRAST ? ["mark"] : [];
+    return [...texts, ...marks].map((key) => `${palette.family} ${key} on ${name}`);
+  });
+}
+
+function hueDrift(color: string, seed: string): number {
+  const { c, h } = toOklch(color);
+  const drift = Math.abs(h - toOklch(seed).h) % 360;
+  return c < MIN_HUED_CHROMA ? 0 : Math.min(drift, 360 - drift);
+}
+
+describe("storyPalette", () => {
+  const looks = [look, ODD_LOOK];
+  const palettes = looks.flatMap((seeds) =>
+    CHART_FAMILIES.map((family) => storyPalette(family, seeds)),
+  );
+
+  it("takes the family's color from the instance's chart colors, Metabase's where it sets none", () => {
+    expect([storyPalette("orange").seed, storyPalette("orange", ODD_LOOK).seed]).toEqual([
+      "#F2A86F",
+      "#FF6A00",
+    ]);
+  });
+
+  it("reads: text, muted text and accent text by both floors, and the mark, on every ground of every family", () => {
+    expect(palettes.flatMap(storyProblems)).toEqual([]);
+  });
+
+  it("steps every ground deeper than the last, a layer apart, and the deep ground darkest", () => {
+    const shallow = palettes.filter((palette) => {
+      const grounds = [palette.paper, ...palette.ramp.slice(1), palette.deep].map((surface) =>
+        lightness(surface.ground),
+      );
+      return grounds.some((value, at) => at > 0 && grounds[at - 1] - value < MIN_LAYER_GAP);
+    });
+    expect(shallow.map((palette) => palette.family)).toEqual([]);
+  });
+
+  it("keeps every chromatic shade in its family's hue", () => {
+    const drifting = palettes.flatMap((palette) =>
+      [...palette.series, ...palette.ordered, palette.deep.ground, palette.paper.mark]
+        .filter((color) => hueDrift(color, palette.seed) > MAX_HUE_DRIFT)
+        .map((color) => `${palette.family} ${color}`),
+    );
+    expect(drifting).toEqual([]);
+  });
+
+  it("parts neighbouring series in lightness, and orders the levels palest first", () => {
+    const close = palettes.filter((palette) => {
+      const series = palette.series.map((color) => toOklch(color).l);
+      const ordered = palette.ordered.map((color) => toOklch(color).l);
+      return (
+        series.some((value, at) => at > 0 && Math.abs(series[at - 1] - value) < MIN_SHADE_GAP) ||
+        ordered.some((value, at) => at > 0 && ordered[at - 1] <= value)
+      );
+    });
+    expect(close.map((palette) => palette.family)).toEqual([]);
   });
 });

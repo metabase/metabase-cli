@@ -10,6 +10,7 @@ const MONTHS_PER_QUARTER = 3;
 type NumberValue = number | null | undefined;
 type DateValue = string | Date | null | undefined;
 
+const compactFormat = new Intl.NumberFormat(LOCALE, { notation: "compact" });
 const moneyFormat = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD" });
 const percentFormat = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 1 });
 const dayFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeZone: "UTC" });
@@ -37,6 +38,11 @@ export function formatNumber(value: NumberValue, fractionDigits = 0): string {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   });
+}
+
+// An axis tick: "1K", "10M".
+export function formatCompact(value: NumberValue): string {
+  return isNumber(value) ? compactFormat.format(value) : MISSING;
 }
 
 export function formatMoney(value: NumberValue): string {

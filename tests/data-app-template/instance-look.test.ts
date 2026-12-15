@@ -18,6 +18,7 @@ const METABASE_CHARTS = [
   "#98D9D9",
   "#7172AD",
 ];
+const UNSET_SLOTS = Array.from({ length: 8 }, () => null);
 const LATO = 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif';
 
 function lookOf(settings: Record<string, unknown>) {
@@ -43,6 +44,20 @@ describe("lookFromInstance", () => {
       accentInk: "#1A6B54",
       primary: "#1A6B54",
       charts: ["#1A6B54", "#E8A33D", "#5B8DEF", ...METABASE_CHARTS.slice(0, 5)],
+      families: { ...look.families, green: "#E8A33D", purple: "#5B8DEF" },
+    });
+  });
+
+  it("gives every family Metabase's chart color where the instance's colors can't be read", () => {
+    expect(lookFromInstance(readInstanceLook("none")).families).toEqual({
+      blue: "#509EE3",
+      green: "#88BF4D",
+      purple: "#A989C5",
+      red: "#EF8C8C",
+      yellow: "#F9D45C",
+      orange: "#F2A86F",
+      teal: "#98D9D9",
+      indigo: "#7172AD",
     });
   });
 
@@ -87,8 +102,8 @@ describe("instanceLine and instanceOf", () => {
     const line = instanceLine(read);
     expect([line, instanceOf(`# Brief\n${line}\n`), instanceOf("# Brief\n")]).toEqual([
       'Instance: {"application-colors":{"brand":"#FFCC00"}}',
-      { brand: "#FFCC00", charts: [], font: null },
-      { brand: null, charts: [], font: null },
+      { brand: "#FFCC00", charts: [], slots: UNSET_SLOTS, font: null },
+      { brand: null, charts: [], slots: UNSET_SLOTS, font: null },
     ]);
   });
 });

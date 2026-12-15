@@ -24,6 +24,8 @@ export const FIX = {
     'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   "action-wiring":
     "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
+  "chart-repeat":
+    'draw each claim in the chart its shape asks for (a spread a histogram or a box plot, a share bars or a donut, a change a line), or give the repeat its reason on a line of BRIEF.md that names the chart and says "because"',
   brief:
     "run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 2), then fill in every line of BRIEF.md",
 } as const;
@@ -598,6 +600,88 @@ export function checkApp(sources: Map<string, string>, playbook: PlaybookName | 
     });
   }
   return findings;
+}
+
+// The words a line of BRIEF.md may call each of Metabase's chart types by.
+const CHART_WORDS: Record<string, readonly string[]> = {
+  bar: ["bar", "bars", "histogram", "column", "columns"],
+  row: ["row", "rows", "bar", "bars", "ranked", "ranking"],
+  line: ["line", "lines", "trend"],
+  area: ["area"],
+  combo: ["combo"],
+  pie: ["pie", "donut"],
+  scatter: ["scatter"],
+  boxplot: ["box", "boxplot", "boxes"],
+  waterfall: ["waterfall"],
+  funnel: ["funnel"],
+  sankey: ["sankey"],
+  map: ["map"],
+};
+
+interface DrawnChart {
+  file: string;
+  line: number;
+  type: string;
+}
+
+// Each chart a card draws, by the type it takes at full width: the last branch of
+// `narrow ? "row" : "pie"`.
+function drawnCharts(file: string, text: string): DrawnChart[] {
+  const source = parse(file, text);
+  const charts: DrawnChart[] = [];
+  const visit = (node: ts.Node) => {
+    const values =
+      ts.isJsxAttribute(node) && node.name.getText() === "visualization" && node.initializer
+        ? literalValues(node.initializer)
+        : visualizationsOf(node);
+    const type = values?.[values.length - 1];
+    if (type !== undefined && CHART_VISUALIZATIONS.has(type)) {
+      charts.push({ file, line: lineOf(source, node), type });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return charts;
+}
+
+function briefWords(line: string): string[] {
+  return line.toLowerCase().match(/\p{L}+/gu) ?? [];
+}
+
+// A long read draws each claim in the chart its shape asks for: a chart type drawn a second time
+// needs a line of BRIEF.md that names it and gives the reason, with "because".
+export function checkChartRepeat(
+  brief: string | null,
+  sources: Map<string, string>,
+  playbook: PlaybookName | null,
+): Finding[] {
+  if (playbook !== "long-read") {
+    return [];
+  }
+  const reasons = (brief ?? "")
+    .split("\n")
+    .filter((line) => /\bbecause\b/i.test(line))
+    .map(briefWords);
+  const own = [...sources].filter(([name]) => !isTemplatePart(name));
+  const seen = new Map<string, DrawnChart>();
+  const findings: Finding[] = [];
+  for (const chart of own.flatMap(([name, text]) => drawnCharts(name, text))) {
+    const first = seen.get(chart.type);
+    if (first === undefined) {
+      seen.set(chart.type, chart);
+      continue;
+    }
+    const words = CHART_WORDS[chart.type] ?? [chart.type];
+    if (!reasons.some((reason) => reason.some((word) => words.includes(word)))) {
+      findings.push({
+        file: chart.file,
+        line: chart.line,
+        rule: "chart-repeat",
+        message: `A second ${chart.type} chart (the first at ${first.file}:${first.line}), and no line of BRIEF.md says why.`,
+      });
+    }
+  }
+  return byLine(findings);
 }
 
 // Comments blanked out, keeping every line where it was.
