@@ -384,6 +384,7 @@ methods: `requestParsed(schema, path, opts)` (the only typed-JSON path), `reques
 `requestStream`, and a fourth, `requestJsonText(schema, path, opts)`, which answers the body as the text it
 arrived in once the schema accepts it. The caller supplies its own `userAgent`; the client never invents a wire identity.
 Retries are idempotency-aware — GET/HEAD/OPTIONS retry on network failures, timeouts and retryable status codes, other methods are sent once, and `RequestOptions.idempotent` overrides either default. A TLS failure is never retried.
+`requestParsed`, `requestJsonText` and `requestText`, which answers a response's status, headers, URL and body text, read the body within the request's timeout and retries, so a body that drops or stalls after the headers is a `NetworkError` or a `TimeoutError`, and a GET reading it is sent again.
 
 `TransportRequestOptions` is the whole wire request these methods accept. `RequestOptions` is the
 `{ signal, timeoutMs, retries, idempotent }` subset a caller hands to a higher-level method, leaving

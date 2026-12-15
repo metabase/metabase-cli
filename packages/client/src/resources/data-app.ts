@@ -52,12 +52,12 @@ export function dataAppResource(transport: Transport) {
 
   /** Read a data app's bundle, the text of its built JavaScript; admins read a disabled app's too. */
   async function getBundle(slug: string, options: RequestOptions = {}): Promise<string> {
-    const response = await transport.requestRaw(`${appPath(slug)}/bundle`, {
+    const response = await transport.requestText(`${appPath(slug)}/bundle`, {
       ...options,
       method: "GET",
       expectContentType: "binary",
     });
-    return response.text();
+    return response.text;
   }
 
   /** An app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics. */
