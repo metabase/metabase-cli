@@ -54,17 +54,21 @@ function ToggleGroup({
   )
 }
 
-function ToggleGroupItem({
-  className,
-  children,
-  variant = "default",
-  size = "default",
-  ...props
-}: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) {
+// Through `forwardRef`, since React 18, which a Metabase 65 host runs, hands a function component
+// no `ref` otherwise: an item wrapped as a popover's trigger, as `DateRangePopover` takes it, needs
+// the item's element to place its popup under it.
+const ToggleGroupItem = React.forwardRef<
+  HTMLButtonElement,
+  TogglePrimitive.Props & VariantProps<typeof toggleVariants>
+>(function ToggleGroupItem(
+  { className, children, variant = "default", size = "default", ...props },
+  ref
+) {
   const context = React.useContext(ToggleGroupContext)
 
   return (
     <TogglePrimitive
+      ref={ref}
       data-slot="toggle-group-item"
       data-variant={context.variant || variant}
       data-size={context.size || size}
@@ -82,6 +86,6 @@ function ToggleGroupItem({
       {children}
     </TogglePrimitive>
   )
-}
+})
 
 export { ToggleGroup, ToggleGroupItem }

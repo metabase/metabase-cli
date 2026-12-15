@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { Toggle as TogglePrimitive } from "@base-ui/react/toggle"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils";
@@ -26,19 +27,20 @@ const toggleVariants = cva(
   }
 )
 
-function Toggle({
-  className,
-  variant = "default",
-  size = "default",
-  ...props
-}: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) {
+// Through `forwardRef`, as `ToggleGroupItem` is: a toggle wrapped as a popover's trigger needs its
+// element on React 18, which hands a function component no `ref` otherwise.
+const Toggle = React.forwardRef<
+  HTMLButtonElement,
+  TogglePrimitive.Props & VariantProps<typeof toggleVariants>
+>(function Toggle({ className, variant = "default", size = "default", ...props }, ref) {
   return (
     <TogglePrimitive
+      ref={ref}
       data-slot="toggle"
       className={cn(toggleVariants({ variant, size, className }))}
       {...props}
     />
   )
-}
+})
 
 export { Toggle, toggleVariants }
