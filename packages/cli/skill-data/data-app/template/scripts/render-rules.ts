@@ -131,7 +131,7 @@ function isTintOrShade(color: number[], token: number[]): boolean {
 
 // Every `#rrggbb` string anywhere in the app's tokens: the look's colors, its chart colors, its
 // tones and hues.
-export function tokenPalette(value: unknown): string[] {
+function tokenPalette(value: unknown): string[] {
   if (typeof value === "string") {
     return parseHex(value) === null ? [] : [value.toLowerCase()];
   }
