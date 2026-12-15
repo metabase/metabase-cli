@@ -238,6 +238,28 @@ describe("data app resource wire requests", () => {
     );
   });
 
+  it("refuses generated questions at another path than the app's queries file", async () => {
+    const { mb } = clientOver([jsonResponse({ path: "../../.git/config", contents: "" })]);
+
+    const error = await thrownBy(() => mb.dataApp.generateQueries({ queries: [] }));
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.userMessage).toBe(
+      'On Metabase v1.65.0 the response shape was unexpected:\n  path: Invalid input: expected "src/metabase.queries.ts"',
+    );
+  });
+
+  it("refuses generated actions at another path than the app's actions file", async () => {
+    const { mb } = clientOver([jsonResponse({ path: "package.json", contents: "{}" })]);
+
+    const error = await thrownBy(() => mb.dataApp.generateActions({ actions: [] }));
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.userMessage).toBe(
+      'On Metabase v1.65.0 the response shape was unexpected:\n  path: Invalid input: expected "src/metabase.actions.ts"',
+    );
+  });
+
   it("explains an unrouted generation as the Metabase release it needs", async () => {
     const { mb, capture } = clientOver([routeMissingResponse(), probeResponse(SERVER)]);
 

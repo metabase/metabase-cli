@@ -83,6 +83,15 @@ describe("entity files", () => {
     expect(files).toEqual([nested, question]);
   });
 
+  it("leaves out the dotfiles of a folder, as an import does", async () => {
+    const question = put("collections/sales/big_orders.yaml", QUESTION);
+    put("collections/sales/.draft_orders.yaml", QUESTION);
+
+    const files = await listYamlFiles([join(root, "collections")]);
+
+    expect(files).toEqual([question]);
+  });
+
   it("refuses a path that does not exist", async () => {
     const missing = join(root, "collections");
 
@@ -205,6 +214,23 @@ describe("entity files", () => {
     );
 
     expect(files).toEqual([question, app]);
+  });
+
+  it("refuses an answer that names none of the YAML files sent, as from a folder above the repository", async () => {
+    put("repo/collections/sales/big_orders.yaml", QUESTION);
+    const answered = {
+      source: "collections/sales/big_orders.yaml",
+      path: "collections/sales/big_orders.yaml",
+    };
+
+    const error = await entityFilesOf(root, ["repo/collections"], [answered]).catch(
+      (caught: unknown) => caught,
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      `the instance answered none of the YAML files sent from ${root}: run the command from the root of the repository, so that every path starts with a top-level folder of an export, such as collections/`,
+    );
   });
 
   it("rewrites a file whose content differs and says so", async () => {

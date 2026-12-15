@@ -1307,7 +1307,7 @@ mb data-action execute 1 --file values.json
 
 ## Data apps
 
-A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`, with its questions as YAML files in its collection's folder under `collections/data_apps/` and its actions as YAML files under `collections/data_actions/`, and changes in Metabase only through an import of the repository. Data apps need the `data-apps` premium feature. Admins see every app, but a disabled one opens only in Data Studio and an outdated one not at all; other users see only the apps they can open, with just their `id`, `slug`, `name`, `enabled` and `outdated`. The `data-app` skill covers building one, with `data-app-ui`, `data-app-data`, `data-app-filters`, `data-app-actions` and `data-app-testing` for its parts.
+A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`, with its questions as YAML files in its collection's folder under `collections/data_apps/` and its actions as YAML files under `collections/data_actions/` or in its own folder, and changes in Metabase only through an import of the repository. Data apps need the `data-apps` premium feature. Admins see every app, but a disabled one opens only in Data Studio and an outdated one not at all; other users see only the apps they can open, with just their `id`, `slug`, `name`, `enabled` and `outdated`. The `data-app` skill covers building one, with `data-app-ui`, `data-app-data`, `data-app-filters`, `data-app-actions` and `data-app-testing` for its parts.
 
 ### `mb data-app scaffold <slug>`
 
@@ -1340,7 +1340,7 @@ mb data-app generate-queries sales-overview
 
 ### `mb data-app generate-actions <slug> [paths]`
 
-The same for `src/metabase.actions.ts`, from the files of the implicit actions the app runs, under `collections/data_actions/`: one `defineAction` export per action, with its parameters. With no path, the file is written with no action.
+The same for `src/metabase.actions.ts`, from the files of the implicit actions the app runs, under `collections/data_actions/` or in its own folder: one `defineAction` export per action, with its parameters. With no path, the file is written with no action.
 
 ```sh
 mb data-app generate-actions sales-overview collections/data_actions/update_order.yaml

@@ -54,6 +54,15 @@ describe("data app definitions", () => {
     );
   });
 
+  it.each([
+    ["Define query", "defineQuery"],
+    ["define_action", "defineAction"],
+  ])("refuses %j, whose export is a function the generated file imports", (name, exportName) => {
+    expect(refusalOf([name])).toBe(
+      `collections/data_actions/${name}.yaml: the name "${name}" would be exported as \`${exportName}\`, a function the generated file imports: rename it`,
+    );
+  });
+
   it("refuses two entities that would share an export, naming both files", () => {
     expect(refusalOf(["Big orders", "big-orders"])).toBe(
       "collections/data_actions/Big orders.yaml and collections/data_actions/big-orders.yaml would both be exported as `bigOrders`: rename one",

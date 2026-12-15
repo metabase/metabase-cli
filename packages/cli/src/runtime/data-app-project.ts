@@ -2,10 +2,13 @@ import { cp, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/p
 import type { Stats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { z } from "zod";
+import { z, type ZodType } from "zod";
 
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
+
+import { type EntityFile, readEntities } from "./entity-files";
+import { parseYaml } from "./yaml";
 
 const PackageManifest = z.object({}).loose();
 
@@ -96,6 +99,7 @@ const DATA_APPS_DIR = "data_apps";
 const DATA_APP_COLLECTIONS_DIR = "collections/data_apps";
 const DATA_APP_CONTRACT_VERSION = 1;
 const DATA_APP_BUNDLE_PATH = "dist/index.js";
+const DATA_APP_MANIFEST_FILE = "data_app.yaml";
 
 // As Metabase slugs a collection's name for its stored slug and its serialized file name.
 function slugifyName(name: string): string {
@@ -110,8 +114,53 @@ export function dataAppDir(slug: string): string {
   return join(DATA_APPS_DIR, slug);
 }
 
-export function dataAppCollectionDir(slug: string): string {
+function dataAppCollectionDir(slug: string): string {
   return join(DATA_APP_COLLECTIONS_DIR, slugifyName(collectionName(slug)));
+}
+
+const QUESTION_MODEL = "Card";
+
+const DataAppCollection = z.object({ collection: z.string() }).loose();
+
+interface AppQuestion {
+  collection_id: string | null;
+}
+
+async function readDataAppCollection(root: string, slug: string): Promise<string> {
+  const path = join(root, dataAppDir(slug), DATA_APP_MANIFEST_FILE);
+  const text = await readFile(path, "utf8").catch((error: unknown) => {
+    if (isFileNotFoundError(error)) {
+      throw new ConfigError(`path not found: ${path}`);
+    }
+    throw error;
+  });
+  return parseYaml(text, DataAppCollection, { source: path }).collection;
+}
+
+/**
+ * The questions in the app's folder under `collections/data_apps/`, from `root`, each read by
+ * `schema` and kept with its file: none when the app has no such folder. Refuses, naming its file, a
+ * question outside the collection the app's `data_app.yaml` names, which the app can't run.
+ */
+export async function readDataAppQuestions<T extends AppQuestion>(
+  root: string,
+  slug: string,
+  schema: ZodType<T>,
+): Promise<EntityFile<T>[]> {
+  const collection = await readDataAppCollection(root, slug);
+  const dir = join(root, dataAppCollectionDir(slug));
+  if ((await statOrNull(dir)) === null) {
+    return [];
+  }
+  const questions = await readEntities([dir], QUESTION_MODEL, schema);
+  for (const { file, entity } of questions) {
+    if (entity.collection_id !== collection) {
+      throw new ConfigError(
+        `${file}: its collection_id is ${entity.collection_id ?? "null"}, not ${collection}, the collection ${DATA_APP_MANIFEST_FILE} names: an app runs only the questions of its own collection`,
+      );
+    }
+  }
+  return questions;
 }
 
 interface DataAppManifestInput {
@@ -128,7 +177,7 @@ export async function writeDataAppManifest({
 }: DataAppManifestInput): Promise<void> {
   const name = collectionName(slug);
   await writeProjectFile(
-    join(dataAppDir(slug), "data_app.yaml"),
+    join(dataAppDir(slug), DATA_APP_MANIFEST_FILE),
     [
       "allowed_hosts: []",
       `collection: ${collectionEntityId}`,

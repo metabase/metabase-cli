@@ -34,7 +34,7 @@ npm run build       # builds dist/index.js, the app's bundle
 From the repository root:
 
 ```bash
-mb serialization normalize collections/data_apps collections/data_actions --profile <name>  # rewrites the question and action files as an export does
+mb serialization normalize collections/data_apps collections/data_actions --profile <name>  # rewrites the question and action files as an export does; drop collections/data_actions while it doesn't exist
 mb data-app generate-queries <slug> --profile <name>           # src/metabase.queries.ts, from the app's question files
 mb data-app generate-actions <slug> <files> --profile <name>   # src/metabase.actions.ts, from the files of the actions it runs
 mb nano-id --count <n>                                         # entity IDs for new questions and actions

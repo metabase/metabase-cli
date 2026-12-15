@@ -1,13 +1,19 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { ConfigError } from "@metabase/client/errors";
 
 import { findSkillByName, loadAllSkills } from "../core/skills";
-import { ignoreLocalEnv, scaffoldDataAppProject, writeProjectFile } from "./data-app-project";
+import {
+  ignoreLocalEnv,
+  readDataAppQuestions,
+  scaffoldDataAppProject,
+  writeProjectFile,
+} from "./data-app-project";
 
 const TEMPLATE_DIR = join(findSkillByName(loadAllSkills(), "data-app").dir, "template");
 const TEMPLATE_PACKAGE_NAME = '"name": "data-app-template"';
@@ -17,6 +23,25 @@ function templatePackageNamed(name: string): string {
     TEMPLATE_PACKAGE_NAME,
     `"name": "${name}"`,
   );
+}
+
+const APP_COLLECTION = "AAAAAAAAAAAAAAAAAAAAA";
+const OTHER_COLLECTION = "BBBBBBBBBBBBBBBBBBBBB";
+const APP_MANIFEST = [`collection: ${APP_COLLECTION}`, "serdes/meta:", "- model: DataApp", ""].join(
+  "\n",
+);
+const APP_QUESTIONS_DIR = "collections/data_apps/data_app__sales";
+
+const Question = z.object({ name: z.string(), collection_id: z.string().nullable() }).loose();
+
+function questionIn(collection: string): string {
+  return [
+    "name: Big orders",
+    `collection_id: ${collection}`,
+    "serdes/meta:",
+    "- model: Card",
+    "",
+  ].join("\n");
 }
 
 async function scaffoldError(dir: string): Promise<unknown> {
@@ -112,6 +137,64 @@ describe("data app project files", () => {
     expect(error.message).toBe(
       `cannot name the package after ${dir} — scaffold into a directory whose name has a letter or a digit`,
     );
+  });
+
+  function put(path: string, text: string): string {
+    const file = join(tempDir, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text, "utf8");
+    return file;
+  }
+
+  it("reads the questions in the app's folder with their files", async () => {
+    put("data_apps/sales/data_app.yaml", APP_MANIFEST);
+    const file = put(`${APP_QUESTIONS_DIR}/big_orders.yaml`, questionIn(APP_COLLECTION));
+
+    const questions = await readDataAppQuestions(tempDir, "sales", Question);
+
+    expect(questions).toEqual([
+      {
+        file,
+        entity: {
+          name: "Big orders",
+          collection_id: APP_COLLECTION,
+          "serdes/meta": [{ model: "Card" }],
+        },
+      },
+    ]);
+  });
+
+  it("reads no question for an app without a question folder", async () => {
+    put("data_apps/sales/data_app.yaml", APP_MANIFEST);
+
+    const questions = await readDataAppQuestions(tempDir, "sales", Question);
+
+    expect(questions).toEqual([]);
+  });
+
+  it("refuses a question in another collection than the app's, naming its file", async () => {
+    put("data_apps/sales/data_app.yaml", APP_MANIFEST);
+    const file = put(`${APP_QUESTIONS_DIR}/big_orders.yaml`, questionIn(OTHER_COLLECTION));
+
+    const error = await readDataAppQuestions(tempDir, "sales", Question).catch(
+      (caught: unknown) => caught,
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      `${file}: its collection_id is ${OTHER_COLLECTION}, not ${APP_COLLECTION}, the collection data_app.yaml names: an app runs only the questions of its own collection`,
+    );
+  });
+
+  it("refuses an app without a data_app.yaml", async () => {
+    put(`${APP_QUESTIONS_DIR}/big_orders.yaml`, questionIn(APP_COLLECTION));
+
+    const error = await readDataAppQuestions(tempDir, "sales", Question).catch(
+      (caught: unknown) => caught,
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(`path not found: ${join(tempDir, "data_apps/sales/data_app.yaml")}`);
   });
 
   it("writes a project file, creating its parent directories", async () => {

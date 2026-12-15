@@ -54,14 +54,14 @@ Use the file of an action that already does the write, when `collections/data_ac
    });
    ```
 
-- `name` is the action's name in Metabase, and its export in camel case: `Update order` is `updateOrder`. Only ASCII letters and digits count, so two actions of one app must differ in those, and `generate-actions` refuses, naming the file, a name they make no JavaScript identifier of: one with none of them, one that starts with a digit, and a reserved word (`Delete`, `New`). Name an action after its table too (`Delete order`); when the file is another app's, ask the user before renaming it, since that app's export changes with its next generation.
+- `name` is the action's name in Metabase, and its export in camel case: `Update order` is `updateOrder`. Only ASCII letters and digits count, so two actions of one app must differ in those, and `generate-actions` refuses, naming the file, a name they make no JavaScript identifier of: one with none of them, one that starts with a digit, a reserved word (`Delete`, `New`), and `defineQuery` or `defineAction`, which the generated file imports. Name an action after its table too (`Delete order`); when the file is another app's, ask the user before renaming it, since that app's export changes with its next generation.
 - `entity_id` comes from `mb nano-id`, never invented; keep it when editing the file. `table_id` names the table as a file does: `mb table get <table-id> --json` gives its `schema` and `name`, and `mb db get <db-id> --json` the database's `name`; the schema is `null` in a database without schemas.
 - Run `generate-actions` again after any change to an action's file or to its table's columns, with the same list of files, then `npm run typecheck` in the app. Never edit the generated file.
 - To drop an action from the app, generate again without its file; without any path when it was the last, which writes the file with no action. Delete the file only when no other app runs the action.
 
 The dev preview runs each action from its file; Metabase runs it once the repository is imported (`data-app`, _Release_).
 
-**Permissions.** Access to the app doesn't give access to its actions: collection permissions decide who runs an action, and no list of actions belongs to an app. A viewer who isn't an admin gets a 403 from every action until one of their groups can view the data actions collection that holds it, and no group but Administrators views the data actions root by default. Only the user grants that. The preview runs as an admin, so it never shows this: at handoff, tell the user which collections hold the app's actions and that each viewer group needs view access to them.
+**Permissions.** Access to the app doesn't give access to its actions: collection permissions decide who runs an action, and no list of actions belongs to an app. An action in the app's own collection is the exception: the app's groups run it. A viewer who isn't an admin gets a 403 from every action until one of their groups can view the data actions collection that holds it, and no group but Administrators views the data actions root by default. Only the user grants that. The preview runs as an admin, so it never shows this: at handoff, tell the user which collections hold the app's actions and that each viewer group needs view access to them.
 
 ## Data actions on the database
 

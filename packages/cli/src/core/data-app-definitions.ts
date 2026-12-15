@@ -8,7 +8,12 @@ const ENTITY_ID = z.string().regex(/^[A-Za-z0-9_-]{21}$/, "must be a 21-characte
 
 /** What a data app reads of a question's serialized file. */
 export const SerializedQuestion = z
-  .object({ name: z.string(), entity_id: ENTITY_ID, dataset_query: ExternalQuery })
+  .object({
+    name: z.string(),
+    entity_id: ENTITY_ID,
+    collection_id: z.string().nullable(),
+    dataset_query: ExternalQuery,
+  })
   .loose();
 
 // A table as a serialized file names it: its database, its schema, or null in a database without
@@ -102,6 +107,8 @@ const RESERVED_WORDS: ReadonlySet<string> = new Set([
   "yield",
 ]);
 
+const GENERATED_FILE_IMPORTS: ReadonlySet<string> = new Set(["defineAction", "defineQuery"]);
+
 function camelCase(name: string): string {
   return name
     .replace(NON_ALPHANUMERIC_RUN, (_run, next: string | undefined) =>
@@ -119,6 +126,9 @@ function unusableExport(exportName: string): string | null {
   }
   if (RESERVED_WORDS.has(exportName)) {
     return `would be exported as \`${exportName}\`, a reserved word of JavaScript`;
+  }
+  if (GENERATED_FILE_IMPORTS.has(exportName)) {
+    return `would be exported as \`${exportName}\`, a function the generated file imports`;
   }
   return null;
 }

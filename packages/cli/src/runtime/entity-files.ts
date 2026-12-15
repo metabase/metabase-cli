@@ -1,6 +1,6 @@
 import type { Stats } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { z, type ZodType } from "zod";
 
@@ -13,6 +13,8 @@ const TAR = "tar";
 const YAML_EXTENSION = ".yaml";
 // An app's installed packages hold YAML files of their own, and none of the app's content.
 const DEPENDENCIES_DIR = "node_modules";
+// An import reads no dotfile as an entity.
+const DOTFILE_PREFIX = ".";
 
 // The last entry of `serdes/meta` names the file's own entity; the ones before it, its parents.
 const SerializedEntity = z
@@ -35,10 +37,14 @@ async function yamlFilesUnder(dir: string): Promise<string[]> {
   return entries
     .filter((entry) => entry.endsWith(YAML_EXTENSION))
     .filter((entry) => !entry.split(sep).includes(DEPENDENCIES_DIR))
+    .filter((entry) => !basename(entry).startsWith(DOTFILE_PREFIX))
     .map((entry) => join(dir, entry));
 }
 
-/** The YAML files that `paths` name or, for a directory, hold at any depth, sorted, each once. */
+/**
+ * The YAML files that `paths` name or, for a directory, hold at any depth but for its dotfiles,
+ * sorted, each once.
+ */
 export async function listYamlFiles(paths: readonly string[]): Promise<string[]> {
   const files = new Set<string>();
   for (const path of paths) {
@@ -105,7 +111,8 @@ interface ArchivedFile {
 /**
  * Of `files`, which an instance answers for an archive of `paths`, those whose `source` is one of
  * the YAML files that `paths`, files or folders inside `root`, name or hold: the entity files that
- * were sent. Any other file of the archive, such as a data app's bundle, is left out.
+ * were sent. Any other file of the archive, such as a data app's bundle, is left out. Refuses an
+ * answer that names YAML files and none of those sent, as one for an archive made above the root.
  */
 export async function entityFilesOf<T extends ArchivedFile>(
   root: string,
@@ -113,8 +120,15 @@ export async function entityFilesOf<T extends ArchivedFile>(
   files: readonly T[],
 ): Promise<T[]> {
   const sent = await listYamlFiles(paths.map((path) => join(root, pathFromRoot(root, path))));
-  const sources = new Set(sent.map((file) => relative(root, file)));
-  return files.filter((file) => sources.has(file.source));
+  const sentFiles = new Set(sent.map((file) => resolve(file)));
+  const answered = files.filter((file) => file.source.endsWith(YAML_EXTENSION));
+  const entityFiles = answered.filter((file) => sentFiles.has(resolve(root, file.source)));
+  if (entityFiles.length === 0 && answered.length > 0) {
+    throw new ConfigError(
+      `the instance answered none of the YAML files sent from ${resolve(root)}: run the command from the root of the repository, so that every path starts with a top-level folder of an export, such as collections/`,
+    );
+  }
+  return entityFiles;
 }
 
 /**

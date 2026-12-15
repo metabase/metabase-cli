@@ -4,7 +4,8 @@ import {
   DataAppEntry,
   type DataAppGenerateActionsInput,
   type DataAppGenerateQueriesInput,
-  DataAppGeneratedFile,
+  DataAppGeneratedActionsFile,
+  DataAppGeneratedQueriesFile,
   DataApp,
   type DataAppUpdateInput,
 } from "../domain/data-app";
@@ -67,12 +68,16 @@ export function dataAppResource(transport: Transport) {
   async function generateQueries(
     params: DataAppGenerateQueriesInput,
     options: RequestOptions = {},
-  ): Promise<DataAppGeneratedFile> {
-    return transport.requestParsed(DataAppGeneratedFile, `${DATA_APPS_PATH}/generate/queries`, {
-      ...options,
-      method: "POST",
-      body: params,
-    });
+  ): Promise<DataAppGeneratedQueriesFile> {
+    return transport.requestParsed(
+      DataAppGeneratedQueriesFile,
+      `${DATA_APPS_PATH}/generate/queries`,
+      {
+        ...options,
+        method: "POST",
+        body: params,
+      },
+    );
   }
 
   /**
@@ -82,12 +87,16 @@ export function dataAppResource(transport: Transport) {
   async function generateActions(
     params: DataAppGenerateActionsInput,
     options: RequestOptions = {},
-  ): Promise<DataAppGeneratedFile> {
-    return transport.requestParsed(DataAppGeneratedFile, `${DATA_APPS_PATH}/generate/actions`, {
-      ...options,
-      method: "POST",
-      body: params,
-    });
+  ): Promise<DataAppGeneratedActionsFile> {
+    return transport.requestParsed(
+      DataAppGeneratedActionsFile,
+      `${DATA_APPS_PATH}/generate/actions`,
+      {
+        ...options,
+        method: "POST",
+        body: params,
+      },
+    );
   }
 
   return {

@@ -67,8 +67,18 @@ export type DataAppCompact = z.infer<typeof DataAppCompact>;
 export const DataAppUpdateInput = z.object({ enabled: z.boolean() }).strict();
 export type DataAppUpdateInput = z.infer<typeof DataAppUpdateInput>;
 
-export const DataAppGeneratedFile = z.object({ path: z.string(), contents: z.string() }).strict();
-export type DataAppGeneratedFile = z.infer<typeof DataAppGeneratedFile>;
+// A caller writes a generated file at its `path` in the app, so each generation answers its own path.
+export const DataAppGeneratedQueriesFile = z
+  .object({ path: z.literal("src/metabase.queries.ts"), contents: z.string() })
+  .strict();
+export type DataAppGeneratedQueriesFile = z.infer<typeof DataAppGeneratedQueriesFile>;
+
+export const DataAppGeneratedActionsFile = z
+  .object({ path: z.literal("src/metabase.actions.ts"), contents: z.string() })
+  .strict();
+export type DataAppGeneratedActionsFile = z.infer<typeof DataAppGeneratedActionsFile>;
+
+export type DataAppGeneratedFile = DataAppGeneratedQueriesFile | DataAppGeneratedActionsFile;
 
 // `name` is the TypeScript export the question or action is written as, so the server refuses one
 // that is not a JavaScript identifier, or that another definition of the request has.
