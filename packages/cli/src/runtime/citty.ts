@@ -121,7 +121,7 @@ function isStringList(value: unknown): value is readonly string[] {
 
 // Likewise a flag or positional whose value is a path on the user's machine can carry this marker,
 // and Tab on that value asks the shell for its own file-name completion.
-export interface PathMarker {
+interface PathMarker {
   path: true;
 }
 
