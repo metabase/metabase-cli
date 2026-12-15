@@ -3,14 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as fc from "fast-check";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 
 import { ConfigError, ValidationError } from "@metabase/client/errors";
 import { FEATURE_NAMES } from "@metabase/client/version/features";
 import type { ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 import { parseTag } from "@metabase/client/version/tag";
+import main from "../main";
+import { getMetabaseAugment } from "../runtime/command-augment";
+import { TASK_GROUPS } from "../runtime/task-groups";
 import { ENV_SKILLS_DIR } from "./env";
+import { codeBlocks, readMarkdownLines } from "./markdown";
 import {
   availableSkillNames,
   discoverSkills,
@@ -724,6 +728,25 @@ describe("the shipped skills", () => {
       "visualization",
     ]);
     expect(withMarkersLeft).toEqual([]);
+  });
+
+  it("list the root's commands in core by task, in the groups and order of `mb --help`", () => {
+    const groups = getMetabaseAugment(main)?.subCommandGroups ?? null;
+    assert(groups !== null, "expected the root to group its subcommands");
+    const helpLines = TASK_GROUPS.map((group) => {
+      const commands = Object.keys(groups).filter((command) => groups[command] === group.key);
+      return `${group.title}: ${commands.join(" ")}`;
+    });
+    const core = readSkillContent(findSkillByName(loadAllSkills(), "core"), {
+      includeExtras: false,
+      profile: null,
+    });
+    const lines = readMarkdownLines(core.body);
+    const heading = lines.findIndex((line) => line.text === "Commands by task:");
+    assert(heading >= 0, 'expected core to hold a "Commands by task:" line');
+    const [block] = codeBlocks(lines.slice(heading + 1));
+
+    expect(block?.text.split("\n")).toEqual(helpLines);
   });
 
   it.each([
