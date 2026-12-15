@@ -79,12 +79,33 @@ describe("tokenPalette", () => {
   });
 });
 
+const ACCENT = "#509ee3";
+const GREEN = "#88bf4d";
+
+// A filled shape a chart draws, and the bars and charts built from them.
+function mark(x: number, y: number, width: number, height: number, fill = ACCENT) {
+  return { fill, x, y, width, height };
+}
+
+function column(x: number, height: number, fill = ACCENT) {
+  return mark(x, 300 - height, 40, height, fill);
+}
+
+function row(y: number, width: number) {
+  return mark(120, y, width, 20);
+}
+
+function barChart(title: string, marks: ReturnType<typeof mark>[]) {
+  return { title, colors: [ACCENT], texts: [], marks };
+}
+
 describe("checkRender", () => {
   it("finds nothing on a page that fits, draws in the look's colors and titles its axes in words", () => {
     const chart = {
       title: "Revenue",
       colors: ["#509ee3", "#4c5773", "#eeeeee"],
       texts: ["Revenue", "Jan"],
+      marks: [],
     };
     expect(checkRender([view({ charts: [chart] })], TOKENS, null)).toEqual([]);
   });
@@ -106,6 +127,7 @@ describe("checkRender", () => {
       title: "Orders",
       colors: ["#a989c5", "#519ee4", "#a8cff1", "#284f72"],
       texts: [],
+      marks: [],
     };
     expect(checkRender([view({ charts: [chart] })], TOKENS, null)).toEqual([
       {
@@ -116,11 +138,65 @@ describe("checkRender", () => {
     ]);
   });
 
+  it("flags a bar chart whose bars come out about the same length, as columns or as rows", () => {
+    const charts = [
+      barChart("By payment method", [
+        column(0, 200),
+        column(60, 192),
+        column(120, 186),
+        column(180, 195),
+      ]),
+      barChart("By channel", [row(0, 300), row(30, 290), row(60, 284)]),
+      barChart("By store", [column(0, 200), column(60, 120), column(120, 60)]),
+    ];
+    expect(
+      checkRender([view({ charts })], TOKENS, null).map(({ rule, message }) => [rule, message]),
+    ).toEqual([
+      [
+        "flat-chart",
+        '"By payment method" draws 4 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
+      ],
+      [
+        "flat-chart",
+        '"By channel" draws 3 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
+      ],
+    ]);
+  });
+
+  it("passes a flat series beside another, the contrast its chart shows", () => {
+    const chart = barChart("By quarter", [
+      column(0, 20),
+      column(100, 80),
+      column(200, 180),
+      column(50, 100, GREEN),
+      column(150, 100, GREEN),
+      column(250, 98, GREEN),
+    ]);
+    expect(checkRender([view({ charts: [chart] })], TOKENS, null)).toEqual([]);
+  });
+
+  it("reads no bars from dots, legend swatches, stacked segments or a background", () => {
+    const chart = barChart("Orders", [
+      mark(0, 0, 600, 300, "#ffffff"),
+      mark(10, 10, 12, 12),
+      mark(10, 30, 12, 12),
+      mark(10, 50, 12, 12),
+      mark(100, 100, 30, 30),
+      mark(200, 100, 30, 30),
+      mark(300, 100, 30, 30),
+      mark(400, 0, 40, 100, GREEN),
+      mark(400, 100, 40, 100, "#a989c5"),
+      mark(400, 200, 40, 100),
+    ]);
+    expect(checkRender([view({ charts: [chart] })], TOKENS, null)).toEqual([]);
+  });
+
   it("flags Metabase's own axis titles", () => {
     const chart = {
       title: "Orders",
       colors: [],
       texts: ["Created At: Month", "Count", "Orders by month"],
+      marks: [],
     };
     expect(checkRender([view({ charts: [chart] })], TOKENS, null)).toEqual([
       {
