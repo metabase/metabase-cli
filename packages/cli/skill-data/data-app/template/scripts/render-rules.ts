@@ -18,7 +18,7 @@ const FIX = {
     "fix the question the panel runs (its name, its columns, its runtime clauses) and the `dimensions` its chart settings name",
   stuck: "render the hook's `error`, and check its `enabled` is ever true",
   pager:
-    "page the list at 10 to 25 rows with its count (`DataTable` and `Pager` do), or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
+    "page the list at 10 rows with its count (`DataTable` and `Pager` do), or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
   "tables-last":
     "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
   "table-clipped":
@@ -59,8 +59,11 @@ const MARK_BLACK_LIGHTNESS = 0.25;
 const MARK_BLACK_CHROMA = 0.03;
 // Past this many points, a scatter's bubbles cover each other.
 const BUBBLE_POINTS_MAX = 15;
-// More rows than this in a list the app draws itself, with no pager, runs on past a screen.
-export const LIST_PAGE_MAX = 25;
+// A page of a list the app draws: more rows than this make its card run on.
+export const LIST_PAGE_SIZE = 10;
+// More rows than this in a list the app draws with no pager, such as a receipt's lines, run on past
+// a screen.
+const UNPAGED_LIST_MAX = 25;
 // More rows than this in a Metabase table on a page that reports make its card a spreadsheet.
 const METABASE_TABLE_ROWS_MAX = 10;
 // WCAG 2's floors: 4.5:1 for text, 3:1 for large text.
@@ -273,11 +276,17 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
     ),
   ({ lists }) =>
     lists.flatMap((list) =>
-      when(
-        list.rows > LIST_PAGE_MAX && !list.paged,
-        "pager",
-        `${quoted(list.label)} lists ${list.rows} rows with no pager.`,
-      ),
+      list.paged
+        ? when(
+            list.rows > LIST_PAGE_SIZE,
+            "pager",
+            `${quoted(list.label)} shows ${list.rows} rows a page, past ${LIST_PAGE_SIZE}.`,
+          )
+        : when(
+            list.rows > UNPAGED_LIST_MAX,
+            "pager",
+            `${quoted(list.label)} lists ${list.rows} rows with no pager.`,
+          ),
     ),
   ({ metabaseTables }, { reports }) =>
     metabaseTables.flatMap((table) => {

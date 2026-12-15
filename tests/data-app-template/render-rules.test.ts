@@ -136,13 +136,25 @@ describe("checkRender", () => {
       loading: 2,
       lists: [
         { label: "Stores", rows: 40, paged: false },
-        { label: "Requests", rows: 40, paged: true },
+        { label: "Receipt", rows: 12, paged: false },
       ],
     });
     expect(checkRender([page], TOKENS, null).map((finding) => finding.message)).toEqual([
       'The page shows "Question not found".',
       "2 regions are still loading once the page settled.",
       '"Stores" lists 40 rows with no pager.',
+    ]);
+  });
+
+  it("flags a paged list whose page runs past 10 rows", () => {
+    const page = view({
+      lists: [
+        { label: "72 waiting", rows: 25, paged: true },
+        { label: "Requests", rows: 10, paged: true },
+      ],
+    });
+    expect(checkRender([page], TOKENS, null).map((finding) => finding.message)).toEqual([
+      '"72 waiting" shows 25 rows a page, past 10.',
     ]);
   });
 

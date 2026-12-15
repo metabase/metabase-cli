@@ -25,7 +25,7 @@ The **floor** binds every app and story, even when nothing else here is read. Th
 6. On a phone nothing overflows the page, no table is cut by its card and no legend is cut short.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
 8. A page that reports shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object. An app that runs an action, and a story, are exempt.
-9. A list the app draws pages past 25 rows; a report's Metabase table shows at most 10 rows, after the charts.
+9. A list the app draws pages at 10 rows; a report's Metabase table shows at most 10 rows, after the charts.
 10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons.
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 12. The look `npm run brief` writes, and a filled `BRIEF.md`, its System included, before any UI code.
