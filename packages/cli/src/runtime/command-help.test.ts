@@ -442,6 +442,11 @@ const ALL_COMMANDS = [
   "test run",
   "test runs",
   "test get-run",
+  "test-fixture list",
+  "test-fixture get",
+  "test-fixture create",
+  "test-fixture update",
+  "test-fixture delete",
   "test-suite list",
   "test-suite get",
   "test-suite create",
@@ -556,6 +561,8 @@ const BODY_COMMANDS = [
   "transform-tag update",
   "test create",
   "test update",
+  "test-fixture create",
+  "test-fixture update",
   "test-suite create",
   "test-suite update",
   "setup",
@@ -845,6 +852,15 @@ describe("help content of the command tree", () => {
         },
         { skill: "data-test-plan", purpose: "plan what a test should check" },
       ],
+    });
+  });
+
+  it("states how a test input names a fixture and points at the data-test skill", async () => {
+    expect(await helpHeader(["test-fixture"])).toEqual({
+      description: "Manage test fixtures — saved rows that data tests read as an input",
+      details:
+        '`--id` is the fixture\'s numeric id, from `mb test-fixture list`. A test names a fixture by its `entity_id` instead: an input `{ "table": { "name": "orders" }, "format": "fixture", "fixture_id": "<entity_id>" }` reads the fixture\'s rows as that table, as if the rows were written in the input. The fixture names no table, so one fixture can stand in for different tables in different tests. Test fixtures need `dataTestFixtures` (v66+, token transforms-testing).',
+      skills: [{ skill: "data-test", purpose: "share input rows between data tests" }],
     });
   });
 

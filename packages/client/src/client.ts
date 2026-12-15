@@ -9,6 +9,7 @@ import {
 import { ConfigError } from "./errors";
 import { isThenable } from "./predicates";
 import { apiKeyResource } from "./resources/api-key";
+import { testFixtureResource } from "./resources/test-fixture";
 import { testSuiteResource } from "./resources/test-suite";
 import { dataTestRunResource } from "./resources/data-test-run";
 import { cardResource } from "./resources/card";
@@ -116,6 +117,7 @@ function surfaceOn(transport: Transport) {
     transformTag: transformTagResource(transport),
     dataTest: dataTestResource(transport),
     dataTestRun: dataTestRunResource(transport),
+    testFixture: testFixtureResource(transport),
     testSuite: testSuiteResource(transport),
     upload: uploadResource(transport),
     user: userResource(transport),

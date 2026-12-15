@@ -25,7 +25,7 @@
     },
     "packages/cli": {
       "name": "@metabase/cli",
-      "version": "0.6.1",
+      "version": "0.7.0",
       "bin": {
         "mb": "./dist/cli.mjs",
       },
@@ -43,7 +43,7 @@
     },
     "packages/client": {
       "name": "@metabase/client",
-      "version": "0.14.0",
+      "version": "0.15.0",
       "peerDependencies": {
         "zod": "^4.0.0",
       },
@@ -52,7 +52,7 @@
       "name": "@metabase/env",
       "version": "0.1.0",
       "bin": {
-        "mb-env": "./dist/mb-env.mjs",
+        "mb-env": "dist/mb-env.mjs",
       },
       "dependencies": {
         "yaml": "^2.8.4",

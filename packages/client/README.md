@@ -474,7 +474,7 @@ Every Metabase resource exports a full schema and a compact projection: `Card`/`
 `Document`, `Field`, `FieldValues`, `Glossary`, `Library`, `Measure`, `ModerationReview`, `Notification`,
 `ParameterValues`, `Pulse`, `SearchResult`, `Segment`, `Setting`, `Snippet`, `Table`, `Timeline`,
 `TimelineEvent`, `Transform`, `TransformRun`, `TransformRunSummary`, `TransformMemberRun`, `TransformIndex`, `TransformIndexRequest`, `TransformJob`,
-`TransformTag`, a data test's `DATA_TEST_SCHEMAS` (one per type) with `DataTestCompact`, `DataTestRun`, a test suite's `TestSuite` and `TestSuiteRunRecord`,
+`TransformTag`, a data test's `DATA_TEST_SCHEMAS` (one per type) with `DataTestCompact`, `DataTestRun`, a test suite's `TestSuite` and `TestSuiteRunRecord`, a test fixture's `TestFixture`,
 `ReplacementRun`, `Revision`, `TableForeignKey`, `MetricDimension`,
 `CurrentUser`, `User`, `PermissionGroup`, `SavedPermissionGroup` (a created or renamed group, without the listing's `member_count`), `TaskRun`, `Workspace`, `WorkspaceDatabase`, `WorkspaceInstance`, `Worktree`, `CardQueryResult` with its `ResultColumn`, `EidTranslateResult`, `SetupResult`, `Session`, `Health`, `SyncTask`, `SyncDirtyItem`,
 `DashboardTab`, the dependency graph's `DependencyEntity`, `DependencyNode`, `BreakingSource` and

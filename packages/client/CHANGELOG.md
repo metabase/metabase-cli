@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.15.0
+
+- `testFixture.list`, `get`, `create`, `update` and `delete` keep saved test fixtures: rows for one table, with the columns they carry and the type each column's cells are cast to, which a data test's input names by the fixture's `entity_id` as `{ table, format: "fixture", fixture_id }`. They need the `dataTestFixtures` feature. `TestFixture`, `TestFixtureCompact`, `TestFixtureCreateInput` and `TestFixtureUpdateInput` are on the barrel, with `DataTestColumnWrite`, the closed column a body writes.
+
 ## 0.14.0
 
 - `collection.get`, `collection.update` and `collection.archive` answer a `CollectionDetail`: the `Collection` with its `effective_ancestors`, the ancestors the caller can read, root-most first. The namespace's root leads them as `{ id: "root", name }` unless the collection is the root itself or the caller cannot read the root; every other ancestor is a `CollectionAncestor`. Fields the server sends on an ancestor beyond these are dropped. `CollectionDetail` and `CollectionAncestor` are on the barrel.

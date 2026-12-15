@@ -36,6 +36,7 @@ const main: CommandDef = defineCommand({
     "transform-job": () => import("./commands/transform-job").then((mod) => mod.default),
     "transform-tag": () => import("./commands/transform-tag").then((mod) => mod.default),
     test: () => import("./commands/test").then((mod) => mod.default),
+    "test-fixture": () => import("./commands/test-fixture").then((mod) => mod.default),
     "test-suite": () => import("./commands/test-suite").then((mod) => mod.default),
     ci: () => import("./commands/ci").then((mod) => mod.default),
     lint: () => import("./commands/lint").then((mod) => mod.default),
