@@ -1,29 +1,30 @@
 ---
 name: data-app-actions
-description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row, as a YAML file in the shared data actions collections, `src/metabase.actions.ts` generated from those files by `mb data-app generate-actions`, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with inputs typed from each parameter, the server's error shown as it comes, and every affected query refreshed. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app". Reads are `data-app-data`; tests are `data-app-testing`.
+description: Make a Metabase data app write data — a table action that inserts, updates or deletes a row, as a YAML file in the app's collection folder, `src/metabase.actions.ts` generated from those files by `mb data-app generate-actions`, and the `useAction` hook from `@metabase/embedding-sdk-react/data-app` behind a form or a button, with inputs typed from each parameter, the server's error shown as it comes, and every affected query refreshed. Triggers — "a form that saves a row", "a button that updates a record", "delete an entry from the app", "submit doesn't refresh the list", "the action fails in the app". Reads are `data-app-data`; tests are `data-app-testing`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataApps, dataAppGeneratedTypeScript, serializationLint]
 ---
 
 # Writes in a data app
 
-A data app writes through **table actions**: an insert, update or delete of one row of a table, by its primary key. An action is a YAML file under `collections/data_actions/` in the repository, shared with the other apps of the instance; the app's TypeScript is generated from the files of the actions it runs.
+A data app writes through **table actions**: an insert, update or delete of one row of a table, by its primary key. An action is a YAML file in the app's collection folder, beside its questions, and the app runs only the actions of its own collection; the app's TypeScript is generated from their files.
 
 - The table needs exactly one primary key, and its database needs data actions turned on (_Data actions on the database_): settle both before writing the file. Show the user the table and kind and add the action once they agree; a request that already names the write ("let me add a note") is that agreement.
-- There are no query actions and no SQL: a write a table action can't do (a computed value, several rows, a row matched by another column) is out of reach for the app — say so.
+- There are no query actions and no SQL: a write a table action can't do (a computed value, several rows, a row matched by another column) is out of reach for the app — say so. Never copy an action from a data actions collection.
 
 Every command here runs from the repository root, with `--profile <name>`.
 
 ## Action files
 
-Use the file of an action that already does the write, when `collections/data_actions/` has one. Otherwise:
+Each action is one file in `collections/data_apps/data_app__<slug>/`, the folder of the app's questions (`data-app-data`, _Questions_).
 
-1. Write `collections/data_actions/<name>.yaml`:
+1. Write `collections/data_apps/data_app__<slug>/<name>.yaml`:
 
    ```yaml
    name: Update order
    entity_id: <from mb nano-id>
    creator_id: <email of a user on the instance: ask the user for theirs>
+   collection_id: <`collection` of the app's data_app.yaml>
    type: implicit
    implicit:
      - kind: row/update # or row/create, row/delete
@@ -32,11 +33,11 @@ Use the file of an action that already does the write, when `collections/data_ac
      - model: Action
    ```
 
-2. `mb serialization normalize collections/data_actions` fills in the rest and rewrites each action file as an export writes it. It exits 1 and lists each file it refuses, with the cause: one that doesn't parse or doesn't match an action's schema (an unknown key, a bad `entity_id`, a malformed `table_id`), in which case no file is rewritten, or one whose collection is missing. It doesn't report a table that doesn't exist, nor a `creator_id` that is no user's email: the next step refuses the table, naming the file, and the email is yours to check.
-3. Generate `data_apps/<slug>/src/metabase.actions.ts`, whole, from the file of **every** action the app runs, or the folders that hold them:
+2. `mb serialization normalize collections/data_apps` fills in the rest and rewrites each action file as an export writes it. Pass the whole folder: it holds the app's collection file, which an action needs until the first import puts the collection on the instance. It exits 1 and lists each file it refuses, with the cause: one that doesn't parse or doesn't match an action's schema (an unknown key, a bad `entity_id`, a malformed `table_id`), in which case no file is rewritten, or one whose collection is missing. It doesn't report a table that doesn't exist, nor a `creator_id` that is no user's email: the next step refuses the table, naming the file, and the email is yours to check.
+3. Generate `data_apps/<slug>/src/metabase.actions.ts`, whole, from every action file of the app's collection:
 
    ```bash
-   mb data-app generate-actions <slug> collections/data_actions/update_order.yaml collections/data_actions/create_order.yaml --profile <name>
+   mb data-app generate-actions <slug> --profile <name>
    ```
 
    ```text
@@ -54,14 +55,12 @@ Use the file of an action that already does the write, when `collections/data_ac
    });
    ```
 
-- `name` is the action's name in Metabase, and its export: as it is when it's a JavaScript identifier (`updateOrder`, `update_order`), and otherwise in camel case (`Update order` is `updateOrder`). Camel case keeps only ASCII letters and digits, so two actions of one app must differ in those, and `generate-actions` refuses, naming the file, a name it makes no JavaScript identifier of: one with none of them, one that starts with a digit, a reserved word (`delete`, `New!`), and `defineQuery` or `defineAction`, which the generated file imports. Name an action after its table too (`Delete order`); when the file is another app's, ask the user before renaming it, since that app's export changes with its next generation.
+- `name` is the action's name in Metabase, and its export: as it is when it's a JavaScript identifier (`updateOrder`, `update_order`), and otherwise in camel case (`Update order` is `updateOrder`). Camel case keeps only ASCII letters and digits, so two actions of one app must differ in those, and `generate-actions` refuses, naming the file, a name it makes no JavaScript identifier of: one with none of them, one that starts with a digit, a reserved word (`delete`, `New!`), and `defineQuery` or `defineAction`, which the generated file imports. Name an action after its table too (`Delete order`).
 - `entity_id` comes from `mb nano-id`, never invented; keep it when editing the file. `table_id` names the table as a file does: `mb table get <table-id> --json` gives its `schema` and `name`, and `mb db get <db-id> --json` the database's `name`; the schema is `null` in a database without schemas.
-- Run `generate-actions` again after any change to an action's file or to its table's columns, with the same list of files, then `npm run typecheck` in the app. Never edit the generated file.
-- To drop an action from the app, generate again without its file; without any path when it was the last, which writes the file with no action. Delete the file only when no other app runs the action.
+- Run `generate-actions` again after any change to an action's file or to its table's columns, then `npm run typecheck` in the app. Never edit the generated file.
+- To drop an action, delete its file and generate again.
 
 The dev preview runs each action from its file; Metabase runs it once the repository is imported (`data-app`, _Release_).
-
-**Permissions.** Access to the app doesn't give access to its actions: collection permissions decide who runs an action, and no list of actions belongs to an app. An action in the app's own collection is the exception: the app's groups run it. A viewer who isn't an admin gets a 403 from every action until one of their groups can view the data actions collection that holds it, and no group but Administrators views the data actions root by default. Only the user grants that. The preview runs as an admin, so it never shows this: at handoff, tell the user which collections hold the app's actions and that each viewer group needs view access to them.
 
 ## Data actions on the database
 
@@ -155,7 +154,7 @@ After a write succeeds, refetch every query on screen it could have changed: `aw
 1. Log `result`, `error` and the object passed to `execute`: every key is one of the definition's `parameters`, every value matches its `jsType`.
 2. `execute` resolved to `null` and nothing was sent: it ran before the SDK started.
 3. The screen doesn't update: see _Refresh_.
-4. It works in the preview but not in Metabase: the action's file wasn't pushed and imported with the bundle (`data-app`, _Release_), or the viewer's groups can't view its data actions collection (_Action files_, Permissions).
+4. It works in the preview but not in Metabase: the action's file wasn't pushed and imported with the bundle (`data-app`, _Release_).
 
 ## Test
 

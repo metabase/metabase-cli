@@ -34,15 +34,14 @@ npm run build       # builds dist/index.js, the app's bundle
 From the repository root:
 
 ```bash
-mb serialization normalize collections/data_apps collections/data_actions --profile <name>  # rewrites the question and action files as an export does; drop collections/data_actions while it doesn't exist
-mb data-app generate-queries <slug> --profile <name>           # src/metabase.queries.ts, from the app's question files
-mb data-app generate-actions <slug> <files> --profile <name>   # src/metabase.actions.ts, from the files of the actions it runs
-mb nano-id --count <n>                                         # entity IDs for new questions and actions
+mb serialization normalize collections/data_apps --profile <name>  # rewrites the question and action files as an export does
+mb data-app generate-queries <slug> --profile <name>              # src/metabase.queries.ts, from the app's question files
+mb data-app generate-actions <slug> --profile <name>              # src/metabase.actions.ts, from the app's action files
+mb nano-id --count <n>                                            # entity IDs for new questions and actions
 ```
 
-The app's questions are YAML files in its folder under
-`collections/data_apps/`, and its actions YAML files under
-`collections/data_actions/`. The app ships through git: commit
+The app's questions and actions are YAML files in its folder under
+`collections/data_apps/`. The app ships through git: commit
 `data_apps/<slug>/`, `dist/index.js` included, with those files, and push; the
 next git-sync import loads them.
 
