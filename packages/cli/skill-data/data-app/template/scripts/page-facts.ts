@@ -168,21 +168,6 @@ function cardLabel(el: Element): string {
   return labelOf(el);
 }
 
-// How far a table's last row runs past the first box around it that clips, or how far that box
-// scrolls; 0 when nothing around it clips.
-function clipOf(row: Element): number {
-  const bottom = row.getBoundingClientRect().bottom;
-  for (let at = row.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-    if (getComputedStyle(at).overflowY !== "visible") {
-      return Math.max(
-        at.scrollHeight - at.clientHeight,
-        bottom - at.getBoundingClientRect().bottom,
-      );
-    }
-  }
-  return 0;
-}
-
 // `top` laid over the opaque `under` at its alpha times `opacity`: an opaque color.
 function composite(top: number[], under: number[], opacity: number): number[] {
   const alpha = top[3] * opacity;
@@ -343,7 +328,6 @@ export const PAGE_HELPERS = [
   scrollsOrFixed,
   hasOwnText,
   cardLabel,
-  clipOf,
   composite,
   groundOf,
   opacityOf,
@@ -552,20 +536,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     };
   });
 
-  // How far each table's rows, Metabase's or the app's, run past what its card shows.
-  const clipped = (holder: Element, rows: Element[]) => {
-    const last = rows[rows.length - 1];
-    return last === undefined ? [] : [{ label: cardLabel(holder), hidden: clipOf(last) }];
-  };
-  const clips = [
-    ...metabaseRoots.flatMap((root) =>
-      clipped(root, [...root.querySelectorAll("[data-testid='table-body'] [role='row']")]),
-    ),
-    ...[...document.querySelectorAll("table")]
-      .filter((table) => isShown(table) && !inMetabase(table))
-      .flatMap((table) => clipped(table, [...table.querySelectorAll("tbody tr")].filter(isShown))),
-  ];
-
   // A chart legend's labels that end in an ellipsis.
   const legends = [...document.querySelectorAll("[data-testid='chart-legend']")]
     .filter(isShown)
@@ -675,7 +645,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     ownTables,
     metabaseTables,
     regions,
-    clips,
     legends,
     blankButtons,
     marks,

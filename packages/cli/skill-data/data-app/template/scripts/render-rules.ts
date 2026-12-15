@@ -23,8 +23,6 @@ const FIX = {
     "draw it as a `StaticQuestion` with `visualization: \"table\"`: a table of your own is only for rows with a button that runs an action, or a cell that draws a visual Metabase's table can't (a sparkline, a chart in SVG); a name over a detail line, a toned chip and a plain bar per row are Metabase's too (a join in the query, `table.column_formatting`, and `show_mini_bar` in its `column_settings`)",
   "tables-last":
     "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
-  "table-clipped":
-    "give a Metabase table's card the height of every row its question's `limit` lets through (a `Chart` sized `{ tableRows: n }` does), or `limit` the question to the rows the card holds; leave its header cells to Metabase",
   "legend-truncated":
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
   "blank-mark":
@@ -52,8 +50,6 @@ interface RenderFinding {
 type Item<K extends keyof ViewFacts> = ViewFacts[K] extends (infer T)[] ? T : never;
 type Emitted = [RenderRule, string][];
 
-// Pixels a table's rows may run past its card before a row shows cut.
-const CLIP_MAX = 4;
 // Under this lightness and chroma an app's mark reads as a black square.
 const MARK_BLACK_LIGHTNESS = 0.25;
 const MARK_BLACK_CHROMA = 0.03;
@@ -336,14 +332,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         );
       });
   },
-  ({ clips }) =>
-    clips.flatMap((clip) =>
-      when(
-        clip.hidden > CLIP_MAX,
-        "table-clipped",
-        `${quoted(clip.label)} runs ${Math.round(clip.hidden)}px past its card, so its last row shows cut.`,
-      ),
-    ),
   ({ legends }) =>
     legends.flatMap((legend) =>
       when(

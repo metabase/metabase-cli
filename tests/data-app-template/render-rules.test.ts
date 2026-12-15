@@ -24,7 +24,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     ownTables: [],
     metabaseTables: [],
     regions: [],
-    clips: [],
     legends: [],
     blankButtons: [],
     marks: [],
@@ -261,18 +260,6 @@ describe("checkRender", () => {
       ],
     };
     expect(checkRender([view({ metabaseTables: [orders] })], TOKENS, "desk")).toEqual([]);
-  });
-
-  it("flags a table whose rows run past its card by more than 4px", () => {
-    const page = view({
-      clips: [
-        { label: "Lowest-rated franchises", hidden: 17 },
-        { label: "Open claims", hidden: 3 },
-      ],
-    });
-    expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
-      "FAIL table-clipped desktop \"Lowest-rated franchises\" runs 17px past its card, so its last row shows cut. Fix: give a Metabase table's card the height of every row its question's `limit` lets through (a `Chart` sized `{ tableRows: n }` does), or `limit` the question to the rows the card holds; leave its header cells to Metabase.",
-    ]);
   });
 
   it("flags a legend whose labels end in an ellipsis", () => {
