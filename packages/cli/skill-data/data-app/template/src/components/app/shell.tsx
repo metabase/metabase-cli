@@ -1,12 +1,13 @@
 import { cn } from "@/lib/utils";
+import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// A monitor's panels float on a soft shadow; a desk's sit flat on hairlines. One choice per app.
+// Panels float on a soft shadow or sit flat on hairlines, one choice per app.
 export type Elevation = "shadow" | "hairline";
-// `page` centres the content at a reading dashboard's width; `full` gives a desk's panes the screen.
+// `page` centres the content at a reading width; `full` gives it the screen.
 export type PageWidth = "page" | "full";
 
 const WIDTH: Record<PageWidth, string> = {
@@ -35,11 +36,11 @@ function ChartGlyph() {
 interface AppShellProps {
   // The app's name, in the top bar.
   name: string;
-  // A 14px inline SVG drawn from the data's subject (a cup, a box); a chart line by default.
+  // A 14px inline SVG; a chart line by default.
   mark?: ReactNode;
-  // What sits alone on the bar's right: the `PeriodPicker` when the figures are for one period.
+  // The page's period control, on the bar's right: a `RangeBar` or a `PeriodPicker`.
   period?: ReactNode;
-  // `false` drops the top bar: an internal app may lead with its title instead.
+  // `false` drops the top bar.
   bar?: boolean;
   elevation?: Elevation;
   width?: PageWidth;
@@ -240,8 +241,10 @@ interface PanelProps {
   children: ReactNode;
 }
 
-// The one card: white on the page, the app's elevation (shadcn's `Card`, themed). Never one inside
-// another.
+const InPanel = createContext(false);
+
+// The one card: the app's elevation on the page (shadcn's `Card`, themed). Inside another panel,
+// such as a chart in a record, it draws flat as a part of that card: never a card in a card.
 export function Panel({
   title,
   caption,
@@ -250,10 +253,24 @@ export function Panel({
   className,
   children,
 }: PanelProps) {
+  const nested = useContext(InPanel);
+  const head = title !== undefined && (
+    <PanelHead title={title} caption={caption} control={control} />
+  );
+  if (nested) {
+    return (
+      <div data-slot="panel" className={cn("flex min-w-0 flex-col", className)}>
+        {head}
+        {children}
+      </div>
+    );
+  }
   return (
     <Card className={cn("min-w-0 gap-0 py-0", PANEL_PADDING[padding], className)}>
-      {title !== undefined && <PanelHead title={title} caption={caption} control={control} />}
-      {children}
+      <InPanel.Provider value>
+        {head}
+        {children}
+      </InPanel.Provider>
     </Card>
   );
 }

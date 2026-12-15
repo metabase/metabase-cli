@@ -80,4 +80,16 @@ describe("Panel", () => {
     expect(screen.queryByText("Top 10")).toBeNull();
     expect(screen.getByRole("button", { name: "Lowest" })).toBeInTheDocument();
   });
+
+  it("draws flat inside another panel, so a page never shows a card in a card", () => {
+    const { container } = render(
+      <Panel title="Order #10512">
+        <Panel title="Spend by month">Chart</Panel>
+      </Panel>,
+    );
+    expect({
+      cards: container.querySelectorAll("[data-slot='card']").length,
+      titles: screen.getAllByRole("heading").map((heading) => heading.textContent),
+    }).toEqual({ cards: 1, titles: ["Order #10512", "Spend by month"] });
+  });
 });

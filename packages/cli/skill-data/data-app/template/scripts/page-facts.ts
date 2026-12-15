@@ -550,16 +550,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
         .map(textOf),
     }));
 
-  // The app's `<header>`s and banners with an opaque fill.
-  const bars = [...document.querySelectorAll("header, [role='banner']")]
-    .filter((bar) => isShown(bar) && !inMetabase(bar))
-    .flatMap((bar) => {
-      const color = opaqueFill(bar);
-      return color === null
-        ? []
-        : [{ label: labelOf(bar), width: Math.round(bar.getBoundingClientRect().width), color }];
-    });
-
   // The names of the app's own buttons that show no text, no drawn icon and no image.
   const blankButtons = ownAll("button")
     .filter((button) => !drawsSomething(button))
@@ -661,49 +651,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     ];
   });
 
-  // Boxes of 240 by 160 or more the app fills with an opaque color, outside Metabase's components,
-  // the top bar, the nav and the buttons, with the nearest fill behind them.
-  const PANEL_MIN = { width: 240, height: 160 };
-  const CHROME = "header, nav, button, [role='banner']";
-  const panels = [...document.querySelectorAll("body *")]
-    .filter((el) => !inMetabase(el) && el.closest(CHROME) === null)
-    .flatMap((el) => {
-      const box = el.getBoundingClientRect();
-      if (box.width < PANEL_MIN.width || box.height < PANEL_MIN.height || !isShown(el)) {
-        return [];
-      }
-      const color = opaqueFill(el);
-      const backdrop = color === null ? null : fillBehind(el);
-      if (color === null || backdrop === null) {
-        return [];
-      }
-      return [{ label: headingIn(el) ?? labelOf(el), color, backdrop }];
-    });
-
-  // Every color the app's own UI paints in an opaque background, a border or its own text,
-  // outside Metabase's components, the charts and the svg icons. The preview mounts the app in
-  // `#root`, beside the SDK's own dev overlay, which paints its blue.
-  const appRoot = document.querySelector("#root") ?? document.body;
-  const uiColors = new Set<string>();
-  for (const el of appRoot.querySelectorAll("*")) {
-    if (!isOwn(el) || el.closest("svg") !== null) {
-      continue;
-    }
-    const style = getComputedStyle(el);
-    const paints = [
-      isOpaque(style.backgroundColor) ? style.backgroundColor : "transparent",
-      ...["top", "right", "bottom", "left"]
-        .filter((side) => Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0)
-        .map((side) => style.getPropertyValue(`border-${side}-color`)),
-      hasOwnText(el) ? style.color : "transparent",
-    ];
-    for (const hex of paints.map(toHex)) {
-      if (hex !== null) {
-        uiColors.add(hex);
-      }
-    }
-  }
-
   return {
     view,
     viewportWidth,
@@ -716,11 +663,8 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     lists,
     metabaseTables,
     regions,
-    panels,
-    uiColors: [...uiColors],
     clips,
     legends,
-    bars,
     blankButtons,
     marks,
     bubbles,

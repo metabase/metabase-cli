@@ -21,20 +21,14 @@ const FIX = {
     "page the list at 10 to 25 rows with its count (`DataTable` and `Pager` do), or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
   "tables-last":
     "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
-  "dark-panel":
-    "lay the panel on the page's surface, as the other panes are (`Panel` and `ChartCard` do): a panel never sits on a fill darker than the page, and the tint (`bg-brand-subtle`) marks only a picked row or a checked state",
-  "no-colour":
-    "carry the look's color into the app's own UI with at least one of: a category marker from `tokens.charts` beside each row, a status chip toned by `toneFor`, the one filled button, or the accent on the picked row; a tint alone is too pale to count",
   "table-clipped":
     "give a Metabase table's card the height of every row its question's `limit` lets through (a `Chart` sized `{ tableRows: n }` does), or `limit` the question to the rows the card holds; leave its header cells to Metabase",
   "legend-truncated":
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
-  "loud-bar":
-    "lay the top bar on the page's surface with a hairline under it, the accent only in the app's mark (`AppShell` does): never a full-width saturated fill",
   "blank-mark":
     "draw the app's mark as an inline SVG glyph of the data's subject (a cup, a box) on the mark's fill (`AppShell`'s `mark` does)",
   "missing-picker":
-    "put a period control on the top bar's right, in `AppShell`'s `period`: a `RangeBar` of date ranges, or a `PeriodPicker` for one period at a time",
+    "give the page a control for its period near the top, where the figures it drives start: a `RangeBar` of date ranges, or a `PeriodPicker` for one period at a time",
   "partial-period":
     "open on the last whole period: build the choices with `completeWindow` or `resolveRange` (`src/kit/periods.ts`), default to the last, and hand the period part the data's last date (`PeriodPicker`'s and `RangeBar`'s `lastDate`, a trend `Chart`'s `window`); a control of your own spreads `windowAttributes({ end, lastDate })` on its element",
   "low-contrast":
@@ -58,24 +52,13 @@ interface RenderFinding {
 type Item<K extends keyof ViewFacts> = ViewFacts[K] extends (infer T)[] ? T : never;
 type Emitted = [RenderRule, string][];
 
-// OKLCH chroma from which a color reads as a hue, not an ink or a grey.
-const HUE_CHROMA_MIN = 0.06;
 // Pixels a table's rows may run past its card before a row shows cut.
 const CLIP_MAX = 4;
-// A bar this wide spans the page, and from this chroma its fill is saturated.
-const BAR_MIN_WIDTH = 600;
-const BAR_CHROMA_MAX = 0.08;
 // Under this lightness and chroma an app's mark reads as a black square.
 const MARK_BLACK_LIGHTNESS = 0.25;
 const MARK_BLACK_CHROMA = 0.03;
 // Past this many points, a scatter's bubbles cover each other.
 const BUBBLE_POINTS_MAX = 15;
-// OKLCH lightness a panel may sit under the ground behind it, and the ground under which a look is
-// dark and a darker panel is its lift, not a weight.
-const PANEL_DARKER_MAX = 0.06;
-const LIGHT_GROUND_MIN = 0.5;
-// A story fills its cards and slides whole by design.
-const FILLED_PLAYBOOKS: ReadonlySet<PlaybookName> = new Set(["story-cards", "deck", "long-read"]);
 // More rows than this in a list the app draws itself, with no pager, runs on past a screen.
 export const LIST_PAGE_MAX = 25;
 // More rows than this in a Metabase table on a page that reports make its card a spreadsheet.
@@ -236,7 +219,6 @@ interface Context {
   palette: number[][];
   reports: boolean;
   monitor: boolean;
-  filled: boolean;
 }
 
 // Each check in the order its findings print.
@@ -334,21 +316,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         );
       });
   },
-  ({ panels }, { filled }) =>
-    panels.flatMap((panel) => {
-      const ground = toOklch(panel.backdrop).l;
-      return when(
-        !filled && ground >= LIGHT_GROUND_MIN && ground - toOklch(panel.color).l > PANEL_DARKER_MAX,
-        "dark-panel",
-        `${quoted(panel.label)} sits on ${panel.color}, darker than the ${panel.backdrop} behind it.`,
-      );
-    }),
-  ({ uiColors }) =>
-    when(
-      !uiColors.some((color) => toOklch(color).c >= HUE_CHROMA_MIN),
-      "no-colour",
-      `The app's own UI shows no color: its ${uiColors.length} backgrounds, borders and texts outside Metabase's components and the charts are all ink or grey.`,
-    ),
   ({ clips }) =>
     clips.flatMap((clip) =>
       when(
@@ -363,14 +330,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         legend.truncated.length > 0,
         "legend-truncated",
         `${quoted(legend.chart)} cuts its legend short: ${quotedList(legend.truncated, 3)}.`,
-      ),
-    ),
-  ({ bars }, { filled }) =>
-    bars.flatMap((bar) =>
-      when(
-        !filled && bar.width >= BAR_MIN_WIDTH && toOklch(bar.color).c >= BAR_CHROMA_MAX,
-        "loud-bar",
-        `The bar ${quoted(bar.label)} fills ${bar.width}px with ${bar.color}.`,
       ),
     ),
   ({ blankButtons }) =>
@@ -393,7 +352,7 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
       : when(
           monitor && !periodControl,
           "missing-picker",
-          `The figures are for ${quoted(periodNamed)}, but the top bar holds no range bar or period picker.`,
+          `The figures are for ${quoted(periodNamed)}, but nothing near the top of the page picks the range or the period.`,
         ),
   ({ windows, periodNamed }, { monitor }) => [
     ...windows.flatMap((window) => {
@@ -446,7 +405,7 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
 
 // The findings of both views. A rule the desktop and the phone both break is said once, by the
 // desktop, unless it is about width. `playbook` is the one BRIEF.md names: an internal app's table
-// may lead, a story fills its panels, and only a monitor's figures ask for a period picker.
+// may lead, and only a monitor's figures ask for a period picker.
 export function checkRender(
   views: ViewFacts[],
   tokens: unknown,
@@ -459,7 +418,6 @@ export function checkRender(
     }),
     reports: playbook === null || !INTERNAL_PLAYBOOKS.includes(playbook),
     monitor: playbook === "monitor",
-    filled: playbook !== null && FILLED_PLAYBOOKS.has(playbook),
   };
   const findings = views.flatMap((facts) =>
     CHECKS.flatMap((check) => check(facts, context)).map(

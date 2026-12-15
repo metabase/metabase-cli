@@ -13,7 +13,7 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Floor, vocabulary and defaults
 
-The **floor** binds every app and story, even when nothing else here is read. The **vocabulary** is the template's parts (`references/components.md`), yours to use or not. A **playbook** names a job: its questions and _Signature_ checks hold; its layout and taste are a default, and a better layout for the job, in `BRIEF.md`'s Compositions, wins. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief` and `check:design` (`data-app`, _An existing project_).
+The **floor** binds every app and story, even when nothing else here is read. The **vocabulary** is the template's parts (`references/components.md`), yours to use or not. A **playbook** names a job: its questions and _Signature_ checks hold; its tree is a default, and a better layout for the job, in `BRIEF.md`'s Compositions, wins. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief` and `check:design` (`data-app`, _An existing project_).
 
 **Floor**, never waived:
 
@@ -35,15 +35,8 @@ The **floor** binds every app and story, even when nothing else here is read. Th
 
 - Gauges or sparklines standing in for a chart Metabase can draw.
 - On a dashboard, a list and a record as the body.
-- A sidebar shell with seven pages or fewer.
-- The accent on anything but the primary action, the selection and state.
-- A grid of identical bordered cards as the page's structure, or a card inside a card.
-- An emoji or glyph as an icon (draw it as inline SVG), or `transition: all`.
 - A composition a neighbouring request would get unchanged.
 - A column that says the same on every row: say it once, in the title.
-- A toned chip on every row: a chip marks the rows that differ.
-
-**Finish**, answered and never blocking: tabular numerals on compared numbers, sentence case, a chart form that fits its data, spacing from the scales, a story's headlines written as claims.
 
 ## Source
 
