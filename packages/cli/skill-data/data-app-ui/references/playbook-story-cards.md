@@ -15,7 +15,7 @@ Full-height cards tapped, swiped or arrowed through one at a time, each one clai
 
 ## Floor
 
-- A card over 45 words (`check:design`).
+- A card over 45 words.
 - A card whose query comes back empty, shown blank: leave it out.
 - A period that isn't a complete window, written out.
 - An hour-of-day figure in a time zone it doesn't name, or one that drops the hours with no rows: an empty hour still draws, empty.

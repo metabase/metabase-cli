@@ -15,7 +15,7 @@ Slides presented to a room from live data: a board deck, a quarterly review, a m
 
 ## Floor
 
-- A slide over 45 words (`check:design`), the notes not counted.
+- A slide over 45 words, the notes not counted.
 - A number without its period and source in the figure's caption.
 - A slide whose query comes back empty, shown blank: drop it.
 - A slide that keeps a fixed ratio on a phone and cuts its content: it grows with its content.

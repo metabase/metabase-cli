@@ -56,7 +56,7 @@ Optional: use them as they are, or build the frame your app needs.
 
 ## Stories of cards and slides
 
-Story cards and a deck have no shipped parts: each is the story's own component (`Card`, `Slide`), built from the primitives and the scales, with `Figure` and `Num accent` inside. Each headline is a claim with its number, one idea to a card or slide. `npm run check:design` counts the fixed words inside each `Card` and `Slide`, 45 at most, and leaves a slide's `notes` prop out.
+Story cards and a deck have no shipped parts: each is the story's own component (`Card`, `Slide`), built from the primitives and the scales, with `Figure` and `Num accent` inside. Each headline is a claim with its number, one idea to a card or slide. Each holds 45 words at most, a slide's `notes` not counted.
 
 - **The deck bar.** The story's name, "Card 2 of 6", and a previous and a next button. An arrow at either end stays focusable with `aria-disabled="true"`, never `disabled`, so focus and the keys stay in the deck.
 - **Keys.** The deck is a `<section tabIndex={0}>` with `aria-roledescription` ("story", "slide deck") and `aria-label`, focused on mount with `focus({ preventScroll: true })`, its keys in its own `onKeyDown`: → ↓ PageDown and Space go on, ← ↑ PageUp back, Home and End to either end, never past one; Space on a focused button presses the button instead.
