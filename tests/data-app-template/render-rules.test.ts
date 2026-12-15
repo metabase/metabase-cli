@@ -7,8 +7,6 @@ import {
   tokenPalette,
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 
-type RegionFacts = ViewFacts["regions"][number];
-
 const TOKENS = { accent: "#509ee3", chart: ["#509ee3", "#88bf4d"], tones: { negative: "#ed6e6e" } };
 
 function view(facts: Partial<ViewFacts>): ViewFacts {
@@ -23,7 +21,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     lists: [],
     ownTables: [],
     metabaseTables: [],
-    regions: [],
     legends: [],
     blankButtons: [],
     bubbles: [],
@@ -33,42 +30,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     ...facts,
   };
 }
-
-interface Place {
-  top: number;
-  height: number;
-  left: number;
-  section?: string;
-}
-
-// A region whose cell, its card, is its own box padded by 40px above.
-function region(kind: RegionFacts["kind"], label: string, place: Place): RegionFacts {
-  const { top, height, left, section } = place;
-  return {
-    kind,
-    label,
-    top,
-    bottom: top + height,
-    cellTop: top - 40,
-    cellLeft: left,
-    cellRight: left + 600,
-    section: section ?? null,
-  };
-}
-
-const TREND = region("chart", "Net revenue by month", { top: 400, height: 260, left: 60 });
-const SCATTER = region("chart", "Orders and average order", {
-  top: 800,
-  height: 320,
-  left: 60,
-  section: "Regions",
-});
-const RANKED = region("table", "Net revenue by region", {
-  top: 800,
-  height: 320,
-  left: 700,
-  section: "Regions",
-});
 
 describe("tokenPalette", () => {
   it("collects every hex color in the tokens, however deep", () => {
@@ -195,28 +156,6 @@ describe("checkRender", () => {
       ],
     });
     expect(checkRender([page], TOKENS, null)).toEqual([]);
-  });
-
-  it("passes tables after the charts, and a ranked table paired with a chart in its section", () => {
-    const flags = region("table", "Open flags", { top: 1300, height: 400, left: 60 });
-    const page = view({ regions: [TREND, SCATTER, RANKED, flags] });
-    expect(checkRender([page], TOKENS, "monitor")).toEqual([]);
-  });
-
-  it("flags a table above the last chart, at both widths, unless the app is internal", () => {
-    const flags = region("table", "Open flags", { top: 200, height: 120, left: 60 });
-    const regions = [flags, TREND, SCATTER];
-    const desktop = view({ regions });
-    const phone = view({ view: "mobile", viewportWidth: 390, pageWidth: 390, regions });
-    expect(checkRender([desktop, phone], TOKENS, null).map(formatRenderFinding)).toEqual([
-      'FAIL tables-last desktop "Open flags" starts at 200px, above charts that end at 1,120px. Fix: move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject\'s section sits among them.',
-    ]);
-    expect(checkRender([desktop], TOKENS, "desk")).toEqual([]);
-  });
-
-  it("leaves a page with one chart alone", () => {
-    const flags = region("table", "Open flags", { top: 200, height: 120, left: 60 });
-    expect(checkRender([view({ regions: [flags, TREND] })], TOKENS, null)).toEqual([]);
   });
 
   it("flags a Metabase table of more than 10 rows on a page that reports, not in an internal app", () => {

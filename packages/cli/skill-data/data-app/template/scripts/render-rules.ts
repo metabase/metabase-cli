@@ -21,8 +21,6 @@ const FIX = {
     "page the list at 10 rows with its count (`DataTable` and `Pager` do), or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
   "read-only-table":
     "draw it as a `StaticQuestion` with `visualization: \"table\"`: a table of your own is only for rows with a button that runs an action, or a cell that draws a visual Metabase's table can't (a sparkline, a chart in SVG); a name over a detail line, a toned chip and a plain bar per row are Metabase's too (a join in the query, `table.column_formatting`, and `show_mini_bar` in its `column_settings`)",
-  "tables-last":
-    "move the table under the charts: a page that reports leads with its charts, and only a ranked table paired with a chart in its subject's section sits among them",
   "legend-truncated":
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
   "partial-period":
@@ -60,10 +58,6 @@ const METABASE_TABLE_ROWS_MAX = 10;
 // WCAG 2's floors: 4.5:1 for text, 3:1 for large text.
 const TEXT_CONTRAST_MIN = 4.5;
 const LARGE_TEXT_CONTRAST_MIN = 3;
-// Cards whose tops are this close sit in one row.
-const ROW_TOLERANCE = 8;
-// A page with fewer charts than this has no charts for a table to come after.
-const TABLES_LAST_MIN_CHARTS = 2;
 // A color this saturated is a series color; greys, axes and gridlines sit below it. Lighter than
 // the range is a tint or a hover fill; darker is ink.
 const SERIES_SATURATION_MIN = 0.25;
@@ -177,15 +171,6 @@ function contrastShortfall(pair: Item<"textPairs">): string | null {
     return `${Math.round(ratio * 10) / 10}:1, but its lightness contrast is Lc ${Math.round(lightness)}, under Lc ${APCA_TEXT_MIN}`;
   }
   return null;
-}
-
-function sideBySide(a: Item<"regions">, b: Item<"regions">): boolean {
-  const apart = a.cellRight <= b.cellLeft + 1 || b.cellRight <= a.cellLeft + 1;
-  return apart && Math.abs(a.cellTop - b.cellTop) <= ROW_TOLERANCE;
-}
-
-function px(value: number): string {
-  return `${Math.round(value).toLocaleString("en-US")}px`;
 }
 
 function quoted(text: string): string {
@@ -307,26 +292,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         ),
       ];
     }),
-  ({ regions }, { reports }) => {
-    const charts = regions.filter((region) => region.kind === "chart");
-    if (!reports || charts.length < TABLES_LAST_MIN_CHARTS) {
-      return [];
-    }
-    const chartsEnd = Math.max(...charts.map((chart) => chart.bottom));
-    return regions
-      .filter((region) => region.kind === "table")
-      .flatMap((table) => {
-        const paired = charts.some(
-          (chart) =>
-            sideBySide(table, chart) || (table.section !== null && chart.section === table.section),
-        );
-        return when(
-          !paired && table.top < chartsEnd - 1,
-          "tables-last",
-          `${quoted(table.label)} starts at ${px(table.top)}, above charts that end at ${px(chartsEnd)}.`,
-        );
-      });
-  },
   ({ legends }) =>
     legends.flatMap((legend) =>
       when(

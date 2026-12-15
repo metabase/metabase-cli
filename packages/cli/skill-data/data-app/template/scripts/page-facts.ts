@@ -223,34 +223,6 @@ export function loaderCount(): number {
   return shownLoaders().length;
 }
 
-// The largest box around `el` that holds none of `others`, such as the card a chart sits in.
-function cellOf(el: Element, others: Element[]): Element {
-  let cell = el;
-  for (
-    let parent = cell.parentElement;
-    parent !== null && parent !== document.body;
-    parent = parent.parentElement
-  ) {
-    if (others.some((other) => other !== el && parent.contains(other))) {
-      break;
-    }
-    cell = parent;
-  }
-  return cell;
-}
-
-// The heading of the outermost `section` that holds the cell and more than it.
-function sectionOf(cell: Element): string | null {
-  let label: string | null = null;
-  for (let at = cell.parentElement; at !== null; at = at.parentElement) {
-    const heading = at.matches("section") ? headingIn(at) : null;
-    if (heading !== null) {
-      label = heading;
-    }
-  }
-  return label;
-}
-
 // The body rows of a Metabase table: it draws only those in view, so one that scrolls holds as many
 // as its scroll height fits.
 function metabaseRowCount(root: Element): number {
@@ -292,8 +264,6 @@ export const PAGE_HELPERS = [
   opacityOf,
   drawsSomething,
   shownLoaders,
-  cellOf,
-  sectionOf,
   metabaseRowCount,
 ];
 
@@ -460,40 +430,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     };
   });
 
-  // Each chart and table, placed by its own box and by its cell: the largest box around it that
-  // holds no other chart or table, such as its card. `section` is the heading of the outermost
-  // `section` around the cell.
-  const SDK_TABLE = "table, [role='grid'], [role='table'], [data-testid='table-root']";
-  const sdkRoots = [...document.querySelectorAll(".mb-wrapper")].filter(
-    (root) =>
-      !inFrame(root) &&
-      (root.parentElement?.closest(".mb-wrapper") ?? null) === null &&
-      root.querySelector(`${FRAME}, h1`) === null,
-  );
-  const regionEls = [...frames, ...sdkRoots, ...document.querySelectorAll("table")].filter(
-    (el, index, all) =>
-      isShown(el) &&
-      all.indexOf(el) === index &&
-      !(el.matches("table") && (inMetabase(el) || inFrame(el))) &&
-      (el.matches("table") || isBigSvg(el)),
-  );
-  const regions = regionEls.map((el) => {
-    const box = el.getBoundingClientRect();
-    const cell = cellOf(el, regionEls);
-    const cellBox = cell.getBoundingClientRect();
-    const isTable = el.matches(SDK_TABLE) || el.querySelector(SDK_TABLE) !== null;
-    return {
-      kind: isTable ? ("table" as const) : ("chart" as const),
-      label: headingIn(cell) ?? panelOf(el) ?? `A ${el.tagName.toLowerCase()}`,
-      top: box.top + window.scrollY,
-      bottom: box.bottom + window.scrollY,
-      cellTop: cellBox.top + window.scrollY,
-      cellLeft: cellBox.left,
-      cellRight: cellBox.right,
-      section: sectionOf(cell),
-    };
-  });
-
   // A chart legend's labels that end in an ellipsis.
   const legends = [...document.querySelectorAll("[data-testid='chart-legend']")]
     .filter(isShown)
@@ -580,7 +516,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     lists,
     ownTables,
     metabaseTables,
-    regions,
     legends,
     blankButtons,
     bubbles,
