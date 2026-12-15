@@ -21,7 +21,7 @@ node "$("$cli" skills path data-test-coverage --json | node -p 'JSON.parse(requi
 
 `--kind transform` gates one kind of entity, `--kind question,segment` several. The gate passes every flag it does not take itself to `mb`.
 
-It reads `mb test coverage <app-slug> --json` for the entities behind the app, reads their tests' bodies with `mb test list --full`, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time, about a second a test.
+It reads `mb test coverage --data-app <app-slug> --full --json` for the entities behind the app and their tests' bodies, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time, about a second a test.
 
 | Exit | Meaning                                                                                                                                                                                    |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -63,7 +63,7 @@ A test can clear both and still prove little. A teeth check (below) is the last 
 2. Do transforms before cards, and within a kind, upstream first: a card's fixture rows come from the expected rows of the transform it reads (`data-test-plan`, _One entity at a time_). The gate lists entities by kind and name, not by lineage.
 3. For `no test` or a depth rule: plan the entity with `data-test-plan`, write the test with `data-test`, run it with `mb test run --id <test-ref>` until it passes, and prove its teeth. To change a test, `mb test update` it: running `mb test create` again saves a second copy.
 4. For a lint error: fix the test as the lint table says, with `mb test update`.
-5. For a test that does not pass: read its run with `mb test get-run <last_run_id>`, where `mb test coverage <app-slug> --json` gives the test's `last_run_id`. Its `missing-rows`, `extra-rows` and `cell-mismatches` show the difference. Decide whether the entity or the test is wrong. Never change an expected value to match the entity's output (`data-test-plan`, _When a check exposes a live bug_).
+5. For a test that does not pass: read its run with `mb test get-run <last_run_id>`, where `mb test coverage --data-app <app-slug> --json` gives the test's `last_run_id`. Its `missing-rows`, `extra-rows` and `cell-mismatches` show the difference. Decide whether the entity or the test is wrong. Never change an expected value to match the entity's output (`data-test-plan`, _When a check exposes a live bug_).
 6. Run the gate again. Stop only when it exits 0.
 
 An entity the server cannot test (a Python transform; `mb test create` refuses it with `unsupported-transform`) keeps the gate at exit 1. Cover every other entity, then report that entity and the gate's last output to the user. Do not report the app as covered.

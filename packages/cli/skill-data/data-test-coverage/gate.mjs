@@ -18,8 +18,6 @@ const EXIT_FAIL = 1;
 const EXIT_CANNOT_CHECK = 2;
 
 const KINDS = ["transform", "model", "metric", "question", "segment", "measure", "action"];
-// `mb test list --include-archived` refuses transform tests, and coverage lists archived entities.
-const ARCHIVABLE_TYPES = new Set(["card", "segment", "measure", "action"]);
 const MB_OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
 // mb error categories that say nothing about a test: the gate could not reach a verdict. A server
 // refusal (`http`, such as `unsupported-transform`) stays a verdict on the test.
@@ -123,36 +121,20 @@ function mbJson(args, cli) {
   return parseJson(result.stdout, source);
 }
 
+// Every entity behind the app, each with its saved tests' bodies (`--full`).
 function coverageOf(slug, cli) {
-  const coverage = mbJson(["test", "coverage", slug, "--json", "--max-bytes", "0"], cli);
-  const wellFormed =
-    Array.isArray(coverage?.entities) &&
-    coverage.entities.every((entity) => Array.isArray(entity?.tests));
-  if (!wellFormed) {
-    throw new CannotCheck(`mb test coverage ${slug} printed no entities with their tests`);
+  const args = ["test", "coverage", "--data-app", slug, "--full", "--json", "--max-bytes", "0"];
+  const page = mbJson(args, cli);
+  if (page?.has_more !== false || !Array.isArray(page.data)) {
+    throw new CannotCheck(`mb ${args.join(" ")} returned a partial list`);
   }
-  return coverage;
-}
-
-function testBodies(types, cli) {
-  const bodies = new Map();
-  for (const type of types) {
-    const args = ["test", "list", "--type", type, "--full", "--json", "--max-bytes", "0"];
-    if (ARCHIVABLE_TYPES.has(type)) {
-      args.push("--include-archived");
-    }
-    const page = mbJson(args, cli);
-    if (page?.has_more !== false || !Array.isArray(page.data)) {
-      throw new CannotCheck(`mb ${args.join(" ")} returned a partial list`);
-    }
-    for (const body of page.data) {
-      if (!Array.isArray(body.inputs) || !Array.isArray(body.expectations)) {
-        throw new CannotCheck(`${type}-test:${body.id} has no inputs or expectations in its body`);
-      }
-      bodies.set(`${body.test_type}-test:${body.id}`, body);
-    }
+  const malformed = page.data
+    .flatMap((entity) => (Array.isArray(entity?.tests) ? entity.tests : [null]))
+    .find((test) => !Array.isArray(test?.inputs) || !Array.isArray(test?.expectations));
+  if (malformed !== undefined) {
+    throw new CannotCheck(`mb ${args.join(" ")} printed an entity or test without its body`);
   }
-  return bodies;
+  return page.data;
 }
 
 // The lint judges whether a transform's `empty` expectations read its output, which is its target
@@ -198,15 +180,13 @@ function runProblem(ref, cli) {
 
 function gate(argv) {
   const { slug, kinds, cli } = parseArgs(argv);
-  const coverage = coverageOf(slug, cli);
-  const entities = coverage.entities.filter(
+  const entities = coverageOf(slug, cli).filter(
     (entity) => kinds === null || kinds.includes(entity.kind),
   );
   if (entities.length === 0) {
     const what = kinds === null ? "no entity" : `no ${kinds.join(" or ")}`;
     throw new CannotCheck(`mb test coverage lists ${what} behind ${slug}: nothing to gate`);
   }
-  const bodies = testBodies([...new Set(entities.map((entity) => entity.type))], cli);
   const targets = entities.some((entity) => entity.type === "transform")
     ? transformTargets(cli)
     : new Map();
@@ -218,21 +198,12 @@ function gate(argv) {
   let red = 0;
   let testCount = 0;
   for (const entity of entities) {
-    const entityBodies = entity.tests.map((test) => {
-      const body = bodies.get(test.ref);
-      if (body === undefined) {
-        throw new CannotCheck(`${test.ref} is in mb test coverage but not in mb test list`);
-      }
-      return body;
-    });
-    const depth = depthProblems(entity, entityBodies);
+    const depth = depthProblems(entity, entity.tests);
     const target = entity.type === "transform" ? targets.get(entity.id) : null;
     if (target === undefined) {
       throw new CannotCheck(`${entity.ref} is in mb test coverage but not in mb transform list`);
     }
-    const lints = entity.tests.map((test, i) =>
-      lintTest(test.ref, entity, entityBodies[i], target),
-    );
+    const lints = entity.tests.map((test) => lintTest(test.ref, entity, test, target));
     const lint = {
       errors: lints.flatMap((l) => l.errors),
       warnings: lints.flatMap((l) => l.warnings),
