@@ -14,7 +14,7 @@ export { FigureList, Legend, LegendSkeleton } from "./legend";
 export type { FigureEntry, LegendItem } from "./legend";
 export { SegmentedControl } from "./segmented";
 export type { SegmentOption, SegmentedSize } from "./segmented";
-export { Chevron, DataTable, Pager, RowAction } from "./data-table";
+export { Chevron, DataTable, LIST_PAGE_SIZE, Pager, RowAction } from "./data-table";
 export type { ChevronDirection, Column, RowActionKind, TableColumns } from "./data-table";
 export { PeriodPicker } from "./period-picker";
 export { RangeBar } from "./range-bar";

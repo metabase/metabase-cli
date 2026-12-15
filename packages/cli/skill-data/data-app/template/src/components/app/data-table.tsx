@@ -16,7 +16,8 @@ import { useNarrow } from "@/kit/ui";
 
 import { PanelHead } from "./shell";
 
-const DEFAULT_PAGE_SIZE = 10;
+// The rows a page of a list holds, the app's own lists and a report's Metabase table alike.
+export const LIST_PAGE_SIZE = 10;
 // A phone shows the identity and one more column.
 const PHONE_COLUMNS = 2;
 
@@ -147,7 +148,7 @@ export function DataTable<Row>({
   rowKey,
   columns,
   actions,
-  pageSize = DEFAULT_PAGE_SIZE,
+  pageSize = LIST_PAGE_SIZE,
 }: DataTableProps<Row>) {
   const narrow = useNarrow();
   const [page, setPage] = useState(0);
