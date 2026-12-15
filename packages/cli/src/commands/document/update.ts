@@ -1,6 +1,6 @@
 import { Document, DocumentUpdateInput } from "@metabase/client/domain/document";
 import { documentView } from "../../output/views/document";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -33,6 +33,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.document.update(id, body);
-    renderSummary(updated, documentView, `Updated document ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, documentView, `Updated document ${updated.id} "${updated.name}".`, ctx);
   },
 });

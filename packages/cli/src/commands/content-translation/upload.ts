@@ -1,6 +1,6 @@
 import { ContentTranslationUploadResult } from "@metabase/client/domain/content-translation";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { contentTranslationUploadView } from "../../output/views/content-translation";
 import { readCsvFile, requireUploadFilePath } from "../../runtime/upload";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -33,7 +33,7 @@ export default defineMetabaseCommand({
     const file = await readCsvFile(requireUploadFilePath(args.file));
     const mb = await getClient();
     const result = await mb.contentTranslation.upload(file);
-    renderSummary(
+    renderSaved(
       result,
       contentTranslationUploadView,
       `Replaced the content translation dictionary with "${file.filename}".`,

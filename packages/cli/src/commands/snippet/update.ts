@@ -1,6 +1,6 @@
 import { Snippet, SnippetUpdateInput } from "@metabase/client/domain/snippet";
 import { snippetView } from "../../output/views/snippet";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -30,6 +30,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.snippet.update(id, body);
-    renderSummary(updated, snippetView, `Updated snippet ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, snippetView, `Updated snippet ${updated.id} "${updated.name}".`, ctx);
   },
 });

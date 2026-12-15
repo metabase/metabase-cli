@@ -1,6 +1,6 @@
 import { TableFieldValuesResult } from "@metabase/client/domain/table";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { tableFieldValuesResultView } from "../../output/views/table";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -26,7 +26,7 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     const result = await client.table.rescanValues(id);
-    renderSummary(
+    renderSaved(
       result,
       tableFieldValuesResultView,
       `Field-values rescan queued for table ${id}.`,

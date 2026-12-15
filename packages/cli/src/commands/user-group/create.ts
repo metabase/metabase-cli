@@ -2,7 +2,7 @@ import {
   PermissionGroupCreateInput,
   SavedPermissionGroup,
 } from "@metabase/client/domain/permission";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { savedPermissionGroupView } from "../../output/views/permission";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -27,7 +27,7 @@ export default defineMetabaseCommand({
     const body = await readGroupInput(args, readBody);
     const client = await getClient();
     const created = await client.group.create(body);
-    renderSummary(
+    renderSaved(
       created,
       savedPermissionGroupView,
       `Created group ${created.id} "${created.name}".`,

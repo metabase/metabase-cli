@@ -4,7 +4,13 @@ import { ConfigError, FailedResultError } from "@metabase/client/errors";
 import type { ColumnDef, ResourceView } from "./view";
 
 import { type CapFit, capListEnvelope, fitWithinCap } from "./cap";
-import { itemOversizeMessage, listTruncationNotice, savedOversizeNotice, warn } from "./notice";
+import {
+  appliedOversizeMessage,
+  itemOversizeMessage,
+  listTruncationNotice,
+  savedOversizeNotice,
+  warn,
+} from "./notice";
 import {
   applyProjection,
   fitSavedFields,
@@ -105,52 +111,53 @@ export function renderSummary<T>(
   writeWithinMaxBytes(summaryBody(item, view, summaryText, opts), opts);
 }
 
-// renderSummary for a write the server has already saved, which must not read as a failure the
+// renderSummary for a write the server has already applied, which must not read as a failure the
 // caller would answer by sending the write again. Over the cap it exits 0: JSON keeps the leading
 // fields that fit and names the rest under `truncated.omitted`, and text prints the summary alone.
-// A `--fields` path the record lacks falls back to the default fields, with a warning.
 export function renderSaved<T>(
   item: T,
   view: ResourceView<T>,
-  summaryText: string,
+  summaryText: string | (() => string),
   opts: RenderOptions,
 ): void {
-  const body = savedBody(item, view, summaryText, opts);
-  if (body === null) {
-    renderSaved(item, view, summaryText, { ...opts, fields: undefined });
-    return;
-  }
-  if (oversizeMessage(body, opts) === null) {
+  const fitted = fieldsOrDefault(item, view, opts, "Saved");
+  const body = summaryBody(item, view, summaryText, fitted);
+  if (oversizeMessage(body, fitted) === null) {
     process.stdout.write(body);
     return;
   }
   const bytes = Buffer.byteLength(body, "utf8");
-  if (opts.format !== "json") {
-    process.stdout.write(escapeRunnerCommands(summaryText) + "\n");
-    warn(savedOversizeNotice(bytes, opts.maxBytes, "everything but this summary"));
+  if (fitted.format !== "json") {
+    process.stdout.write(escapeRunnerCommands(summaryString(summaryText)) + "\n");
+    warn(savedOversizeNotice(bytes, fitted.maxBytes, "everything but this summary"));
     return;
   }
-  const projected = applyProjection(item, view, opts.full, opts.fields);
-  const fit = fitSavedFields(projected, bytes, opts.maxBytes, lineBytes);
+  const projected = applyProjection(item, view, fitted.full, fitted.fields);
+  const fit = fitSavedFields(projected, bytes, fitted.maxBytes, lineBytes);
   process.stdout.write(jsonLine(fit));
-  warn(savedOversizeNotice(bytes, opts.maxBytes, fit.truncated.omitted.join(", ")));
+  warn(savedOversizeNotice(bytes, fitted.maxBytes, fit.truncated.omitted.join(", ")));
 }
 
-// The saved record as the flags ask for it, or null when `--fields` names a path it lacks.
-function savedBody<T>(
+// The flags a result that must reach the caller renders under: a `--fields` path the record lacks
+// falls back to the default fields, with a warning that opens with `lead`.
+function fieldsOrDefault<T>(
   item: T,
   view: ResourceView<T>,
-  summaryText: string,
   opts: RenderOptions,
-): string | null {
+  lead: string,
+): RenderOptions {
+  if (opts.fields === undefined) {
+    return opts;
+  }
   try {
-    return summaryBody(item, view, summaryText, opts);
+    applyProjection(item, view, opts.full, opts.fields);
+    return opts;
   } catch (error) {
-    if (opts.fields === undefined || !(error instanceof ConfigError)) {
+    if (!(error instanceof ConfigError)) {
       throw error;
     }
-    warn(`Saved, but ${error.message}; the output shows the default fields instead.`);
-    return null;
+    warn(`${lead}, but ${error.message}; the output shows the default fields instead.`);
+    return { ...opts, fields: undefined };
   }
 }
 
@@ -162,6 +169,17 @@ function lineBytes(value: unknown): number {
 // report was written.
 export type VerdictFailure = (oversize: string | null) => string;
 
+// The failure of a verdict whose result may have been too big to print, which then says so.
+export function verdictFailure(failed: string): VerdictFailure {
+  return (oversize) => {
+    if (oversize === null) {
+      return failed;
+    }
+    const lead = failed.endsWith(".") ? failed : `${failed}.`;
+    return `${lead} The result was not printed: ${oversize}`;
+  };
+}
+
 // `failure` is null for a verdict that passed.
 interface VerdictReport<T> {
   item: T;
@@ -171,20 +189,48 @@ interface VerdictReport<T> {
 }
 
 // renderSummary for a command whose result is a verdict. The work has already happened, so a failed
-// verdict too big to print is still reported as a failure; a passed one over the cap is a ConfigError.
+// verdict is reported as a failure at any size and under any `--fields`; a passed one over the cap
+// is a ConfigError.
 export function renderVerdict<T>(report: VerdictReport<T>, opts: RenderOptions): void {
   const { item, view, summaryText, failure } = report;
-  const body = summaryBody(item, view, summaryText, opts);
-  const oversize = oversizeMessage(body, opts);
-  if (oversize === null) {
-    process.stdout.write(body);
-  }
   if (failure !== null) {
-    throw new FailedResultError(failure(oversize));
+    throw failedVerdict(report, failure, opts, (bytes, maxBytes) =>
+      itemOversizeMessage(bytes, maxBytes, opts.oversizeHint),
+    );
   }
-  if (oversize !== null) {
-    throw new ConfigError(oversize);
+  writeWithinMaxBytes(summaryBody(item, view, summaryText, opts), opts);
+}
+
+// renderVerdict for a write the server has already applied: a passed verdict renders as renderSaved
+// does, and a failed one too big to print points at reading it back rather than at a rerun.
+export function renderSavedVerdict<T>(report: VerdictReport<T>, opts: RenderOptions): void {
+  const { item, view, summaryText, failure } = report;
+  if (failure === null) {
+    renderSaved(item, view, summaryText, opts);
+    return;
   }
+  throw failedVerdict(report, failure, opts, appliedOversizeMessage);
+}
+
+type OversizeText = (bytes: number, maxBytes: number) => string;
+
+// A failed verdict, written when it fits, whose failure wins over the flags: a `--fields` path the
+// result lacks falls back to the default fields, and a result over the cap is named in the failure.
+function failedVerdict<T>(
+  report: VerdictReport<T>,
+  failure: VerdictFailure,
+  opts: RenderOptions,
+  oversizeText: OversizeText,
+): FailedResultError {
+  const { item, view, summaryText } = report;
+  const shown = fieldsOrDefault(item, view, opts, "Failed");
+  const body = summaryBody(item, view, summaryText, shown);
+  const bytes = Buffer.byteLength(body, "utf8");
+  if (shown.maxBytes > 0 && bytes > shown.maxBytes) {
+    return new FailedResultError(failure(oversizeText(bytes, shown.maxBytes)));
+  }
+  process.stdout.write(body);
+  return new FailedResultError(failure(null));
 }
 
 function summaryBody<T>(
@@ -196,8 +242,11 @@ function summaryBody<T>(
   if (opts.format === "json" || opts.fields !== undefined || opts.full) {
     return itemBody(item, view, opts);
   }
-  const summary = typeof summaryText === "function" ? summaryText() : summaryText;
-  return escapeRunnerCommands(summary) + "\n";
+  return escapeRunnerCommands(summaryString(summaryText)) + "\n";
+}
+
+function summaryString(summaryText: string | (() => string)): string {
+  return typeof summaryText === "function" ? summaryText() : summaryText;
 }
 
 export function renderList<T>(

@@ -1,6 +1,6 @@
 import { TransformJob, TransformJobCreateInput } from "@metabase/client/domain/transform-job";
 import { transformJobView } from "../../output/views/transform-job";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -20,7 +20,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.transformJob.create(body);
-    renderSummary(
+    renderSaved(
       created,
       transformJobView,
       `Created transform job ${created.id} "${created.name}".`,

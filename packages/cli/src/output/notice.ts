@@ -47,6 +47,14 @@ export function savedOversizeNotice(bytes: number, maxBytes: number, omitted: st
   return `Saved. The response is ${bytes} bytes, over the ${maxBytes}-byte --max-bytes cap, so the output leaves out ${omitted}; ${SAVED_OVERSIZE_REMEDY}`;
 }
 
+// A write that applied and failed: its result is read back, never produced again by a rerun.
+const APPLIED_OVERSIZE_REMEDY =
+  "read it back with its get command, narrowed with --fields or under a larger --max-bytes (0 prints it whole), and don't send the write again";
+
+export function appliedOversizeMessage(bytes: number, maxBytes: number): string {
+  return itemOversizeMessage(bytes, maxBytes, APPLIED_OVERSIZE_REMEDY);
+}
+
 export function itemOversizeMessage(bytes: number, maxBytes: number, hint?: string): string {
   return `output is ${bytes} bytes, over the ${maxBytes}-byte --max-bytes cap; ${hint ?? ITEM_OVERSIZE_REMEDY}`;
 }

@@ -1,6 +1,6 @@
 import { CardDetail, CardCreateInput } from "@metabase/client/domain/card";
 import { cardView } from "../../output/views/card";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -39,6 +39,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.card.create(body);
-    renderSummary(created, cardView, `Created card ${created.id} "${created.name}".`, ctx);
+    renderSaved(created, cardView, `Created card ${created.id} "${created.name}".`, ctx);
   },
 });

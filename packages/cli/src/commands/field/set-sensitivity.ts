@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { FieldDataSensitivity, FieldWithDataSensitivity } from "@metabase/client/domain/field";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { fieldWithDataSensitivityView } from "../../output/views/field";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
@@ -62,6 +62,6 @@ export default defineMetabaseCommand({
     const sensitivity = parseSensitivity(args.label);
     const client = await getClient();
     const field = await client.field.setDataSensitivity(id, { data_sensitivity: sensitivity });
-    renderSummary(field, fieldWithDataSensitivityView, summarize(field, sensitivity), ctx);
+    renderSaved(field, fieldWithDataSensitivityView, summarize(field, sensitivity), ctx);
   },
 });

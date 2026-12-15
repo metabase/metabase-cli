@@ -1,6 +1,6 @@
 import { Document } from "@metabase/client/domain/document";
 import { documentView } from "../../output/views/document";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -21,6 +21,6 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     const updated = await client.document.archive(id);
-    renderSummary(updated, documentView, `Archived document ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, documentView, `Archived document ${updated.id} "${updated.name}".`, ctx);
   },
 });

@@ -1,6 +1,6 @@
 import { SetupInput, SetupResult } from "@metabase/client/domain/setup";
 import { setupResultView } from "../output/views/setup";
-import { renderSummary } from "../output/render";
+import { renderSaved } from "../output/render";
 
 import { bodyInputFlags } from "./body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "./flags";
@@ -32,6 +32,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const result = await client.setup.create(body);
-    renderSummary(result, setupResultView, "Metabase setup complete.", ctx);
+    renderSaved(result, setupResultView, "Metabase setup complete.", ctx);
   },
 });

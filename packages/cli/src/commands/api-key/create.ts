@@ -6,7 +6,7 @@ import { ConfigError, errorMessage, FailedResultError } from "@metabase/client/e
 import { readProfileRecord, writeProfile } from "../../core/auth/storage";
 import { warn } from "../../output/notice";
 import { createdApiKeyView, StoredApiKey, storedApiKeyView } from "../../output/views/api-key";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { persistWithWarning } from "../auth/persist";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -52,7 +52,7 @@ export default defineMetabaseCommand({
     const { url } = await getResolvedConfig();
     const created = await client.apiKey.create(body);
     if (profile === undefined) {
-      renderSummary(
+      renderSaved(
         created,
         createdApiKeyView,
         `Created API key ${created.id} "${created.name}": ${created.unmasked_key}`,
@@ -63,21 +63,12 @@ export default defineMetabaseCommand({
     await storeAsProfile(created, profile, url);
 
     const { unmasked_key: _unmasked, ...key } = created;
-    try {
-      renderSummary(
-        { ...key, profile, url },
-        storedApiKeyView,
-        `Created API key ${key.id} "${key.name}" (${key.masked_key}) and stored it as profile "${profile}" for ${url}`,
-        ctx,
-      );
-    } catch (error) {
-      if (!(error instanceof ConfigError)) {
-        throw error;
-      }
-      throw new ConfigError(
-        `API key ${key.id} is stored as profile "${profile}", but ${error.message}`,
-      );
-    }
+    renderSaved(
+      { ...key, profile, url },
+      storedApiKeyView,
+      `Created API key ${key.id} "${key.name}" (${key.masked_key}) and stored it as profile "${profile}" for ${url}`,
+      ctx,
+    );
   },
 });
 

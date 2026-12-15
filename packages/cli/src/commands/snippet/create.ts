@@ -1,6 +1,6 @@
 import { Snippet, SnippetCreateInput } from "@metabase/client/domain/snippet";
 import { snippetView } from "../../output/views/snippet";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -26,6 +26,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.snippet.create(body);
-    renderSummary(created, snippetView, `Created snippet ${created.id} "${created.name}".`, ctx);
+    renderSaved(created, snippetView, `Created snippet ${created.id} "${created.name}".`, ctx);
   },
 });

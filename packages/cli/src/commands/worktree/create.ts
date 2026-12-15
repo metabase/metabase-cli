@@ -1,7 +1,7 @@
 import { Worktree } from "@metabase/client/domain/worktree";
 import { ConfigError } from "@metabase/client/errors";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { worktreeView } from "../../output/views/worktree";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -34,7 +34,7 @@ export default defineMetabaseCommand({
     }
     const client = await getClient();
     const worktree = await client.worktree.create({ branch });
-    renderSummary(
+    renderSaved(
       worktree,
       worktreeView,
       `Created worktree ${worktree.id} for branch "${worktree.branch}". Run \`mb git-sync import --worktree ${worktree.id}\` to pull its content.`,

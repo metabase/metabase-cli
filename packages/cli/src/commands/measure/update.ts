@@ -1,6 +1,6 @@
 import { Measure, MeasureUpdateInput } from "@metabase/client/domain/measure";
 import { measureView } from "../../output/views/measure";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -38,6 +38,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.measure.update(id, body);
-    renderSummary(updated, measureView, `Updated measure ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, measureView, `Updated measure ${updated.id} "${updated.name}".`, ctx);
   },
 });

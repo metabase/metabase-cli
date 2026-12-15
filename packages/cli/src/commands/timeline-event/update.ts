@@ -1,6 +1,6 @@
 import { TimelineEvent, TimelineEventUpdateInput } from "@metabase/client/domain/timeline";
 import { timelineEventView } from "../../output/views/timeline";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -30,7 +30,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.timelineEvent.update(id, body);
-    renderSummary(
+    renderSaved(
       updated,
       timelineEventView,
       `Updated timeline event ${updated.id} "${updated.name}".`,

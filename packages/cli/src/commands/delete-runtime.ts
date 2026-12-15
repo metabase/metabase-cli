@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { ResourceView } from "../output/view";
 import { promptConfirm } from "../output/prompt";
-import { renderSummary } from "../output/render";
+import { renderSaved } from "../output/render";
 import { CodedConfigError } from "../runtime/coded-config-error";
 
 import type { CommonContext } from "./context";
@@ -77,10 +77,10 @@ function renderDeleteResult(
   message: string,
 ): void {
   if ("slug" in args) {
-    renderSummary({ ...outcome, slug: args.slug }, deleteBySlugResultView, message, args.ctx);
+    renderSaved({ ...outcome, slug: args.slug }, deleteBySlugResultView, message, args.ctx);
     return;
   }
-  renderSummary({ ...outcome, id: args.id }, deleteResultView, message, args.ctx);
+  renderSaved({ ...outcome, id: args.id }, deleteResultView, message, args.ctx);
 }
 
 export async function confirmAndDelete(args: ConfirmAndDeleteArgs): Promise<void> {
