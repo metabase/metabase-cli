@@ -35,6 +35,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     bubbles: [],
     periodNamed: null,
     periodControl: false,
+    windows: [],
     textPairs: [],
     ...facts,
   };
@@ -338,16 +339,22 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags a monitor whose figures name a month with no period picker at its head", () => {
+  it("flags a monitor whose figures name a month with no period control at its head", () => {
     const page = view({ periodNamed: "Apr 2026" });
     expect(checkRender([page], TOKENS, "monitor").map(formatRenderFinding)).toEqual([
-      "FAIL missing-picker desktop The figures are for \"Apr 2026\", but the top bar holds no period picker. Fix: put a period picker on the top bar's right (`PeriodPicker` in `AppShell`'s `period` is one).",
+      "FAIL missing-picker desktop The figures are for \"Apr 2026\", but the top bar holds no range bar or period picker. Fix: put a period control on the top bar's right, in `AppShell`'s `period`: a `RangeBar` of date ranges, or a `PeriodPicker` for one period at a time.",
+      "FAIL partial-period desktop The figures are for \"Apr 2026\", but no period part says the window it shows, so a partial last period can't be ruled out. Fix: open on the last whole period: build the choices with `completeWindow` or `resolveRange` (`src/kit/periods.ts`), default to the last, and hand the period part the data's last date (`PeriodPicker`'s and `RangeBar`'s `lastDate`, a trend `Chart`'s `window`); a control of your own spreads `windowAttributes({ end, lastDate })` on its element.",
     ]);
   });
 
-  it("passes a monitor with a picker, one naming no month, and a desk naming one", () => {
+  it("passes a monitor with a period control showing a whole period, one naming no month, and a desk naming one", () => {
+    const whole = { label: "Month", end: "2026-04-30", lastDate: "2026-05-01T05:59:51+07:00" };
     expect([
-      ...checkRender([view({ periodNamed: "Apr 2026", periodControl: true })], TOKENS, "monitor"),
+      ...checkRender(
+        [view({ periodNamed: "Apr 2026", periodControl: true, windows: [whole] })],
+        TOKENS,
+        "monitor",
+      ),
       ...checkRender([view({})], TOKENS, "monitor"),
       ...checkRender([view({ periodNamed: "Apr 2026" })], TOKENS, "desk"),
     ]).toEqual([]);

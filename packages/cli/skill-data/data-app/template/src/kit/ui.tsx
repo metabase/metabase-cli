@@ -13,6 +13,8 @@ import {
 import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
 import type { ReactNode } from "react";
 
+import { windowAttributes } from "./periods";
+import type { WindowEnd } from "./periods";
 import { fontFaces, rootTokenStyle } from "./tokens";
 import styles from "./ui.module.css";
 
@@ -198,13 +200,16 @@ interface ChartFrameProps {
   // remounts when it changes: a kept question draws the new card's settings over the old rows for
   // a frame, and series keyed to a column those rows lack flash in a fallback color.
   shows?: string;
+  // A chart over time: its last point's last day and the data's last date, for
+  // `npm run check:render`, which fails a last point the data covers only partway.
+  window?: WindowEnd | null;
   children: (width: number) => ReactNode;
 }
 
 // SDK questions don't size to their parent: this measures its column and hands the width to the
 // chart, `{(width) => <StaticQuestion card={card} width={width} height={height} />}`. The frame
 // keeps `height` while a remounted question loads, which draws nothing until its rows arrive.
-export function ChartFrame({ height, shows, children }: ChartFrameProps) {
+export function ChartFrame({ height, shows, window = null, children }: ChartFrameProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
 
@@ -225,7 +230,13 @@ export function ChartFrame({ height, shows, children }: ChartFrameProps) {
   }, []);
 
   return (
-    <div ref={ref} className={styles.chartFrame} style={{ minHeight: height }} data-metabase="">
+    <div
+      ref={ref}
+      className={styles.chartFrame}
+      style={{ minHeight: height }}
+      data-metabase=""
+      {...windowAttributes(window)}
+    >
       {width !== null && <Fragment key={shows}>{children(width)}</Fragment>}
     </div>
   );

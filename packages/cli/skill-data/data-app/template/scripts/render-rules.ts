@@ -1,3 +1,4 @@
+import { lastCompleteDay } from "../src/kit/periods";
 import { APCA_TEXT_MIN, apcaContrast, contrast, toOklch } from "../src/kit/tokens";
 import { INTERNAL_PLAYBOOKS } from "./brief";
 import type { PlaybookName } from "./brief";
@@ -33,7 +34,9 @@ const FIX = {
   "blank-mark":
     "draw the app's mark as an inline SVG glyph of the data's subject (a cup, a box) on the mark's fill (`AppShell`'s `mark` does)",
   "missing-picker":
-    "put a period picker on the top bar's right (`PeriodPicker` in `AppShell`'s `period` is one)",
+    "put a period control on the top bar's right, in `AppShell`'s `period`: a `RangeBar` of date ranges, or a `PeriodPicker` for one period at a time",
+  "partial-period":
+    "open on the last whole period: build the choices with `completeWindow` or `resolveRange` (`src/kit/periods.ts`), default to the last, and hand the period part the data's last date (`PeriodPicker`'s and `RangeBar`'s `lastDate`, a trend `Chart`'s `window`); a control of your own spreads `windowAttributes({ end, lastDate })` on its element",
   "low-contrast":
     "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
   "bare-money":
@@ -390,8 +393,25 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
       : when(
           monitor && !periodControl,
           "missing-picker",
-          `The figures are for ${quoted(periodNamed)}, but the top bar holds no period picker.`,
+          `The figures are for ${quoted(periodNamed)}, but the top bar holds no range bar or period picker.`,
         ),
+  ({ windows, periodNamed }, { monitor }) => [
+    ...windows.flatMap((window) => {
+      const lastDay = lastCompleteDay(window.lastDate);
+      return when(
+        lastDay !== null && window.end > lastDay,
+        "partial-period",
+        `${quoted(window.label)} runs through ${window.end}, but the data ends at ${window.lastDate}: its last period holds only part of it.`,
+      );
+    }),
+    ...(periodNamed === null
+      ? []
+      : when(
+          monitor && windows.length === 0,
+          "partial-period",
+          `The figures are for ${quoted(periodNamed)}, but no period part says the window it shows, so a partial last period can't be ruled out.`,
+        )),
+  ],
   ({ marks }) =>
     marks.flatMap((mark) => {
       const { l, c } = toOklch(mark.color);

@@ -17,6 +17,7 @@ export type { SegmentOption, SegmentedSize } from "./segmented";
 export { Chevron, DataTable, IdentityCell, Pager, RowAction } from "./data-table";
 export type { ChevronDirection, Column, RowActionKind, TableColumns } from "./data-table";
 export { PeriodPicker } from "./period-picker";
+export { RangeBar } from "./range-bar";
 export {
   Checklist,
   DecisionPane,

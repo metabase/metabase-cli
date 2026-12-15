@@ -8,6 +8,7 @@ import type {
 } from "@metabase/embedding-sdk-react/data-app";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import type { WindowEnd } from "@/kit/periods";
 import { ChartFrame, useNarrow } from "@/kit/ui";
 
 import { LoadError } from "./load-error";
@@ -102,12 +103,15 @@ interface ChartProps {
   size: ChartSize | TableSize;
   // What the chart shows when a click can change it, such as the picked measure: it remounts.
   shows?: string;
+  // A trend: `{ end: range.trend.lastDay, lastDate }`, so `npm run check:render` can tell a last
+  // point the data covers only partway.
+  window?: WindowEnd | null;
 }
 
 // One Metabase chart at its size's height, held while the query loads and when it fails, so the
 // page never jumps: a skeleton, then the chart at the width its column gives it, or "This chart
 // didn't load" with "Try again" inside a `Retryable`.
-export function Chart({ result, spec, size, shows }: ChartProps) {
+export function Chart({ result, spec, size, shows, window = null }: ChartProps) {
   const narrow = useNarrow();
   const height = chartHeight(size, narrow);
   const { query, error } = result;
@@ -123,7 +127,7 @@ export function Chart({ result, spec, size, shows }: ChartProps) {
     return <Skeleton className="w-full rounded-lg" style={{ height }} />;
   }
   return (
-    <ChartFrame height={height} shows={shows}>
+    <ChartFrame height={height} shows={shows} window={window}>
       {(width) => <StaticQuestion card={card} width={width} height={height} />}
     </ChartFrame>
   );

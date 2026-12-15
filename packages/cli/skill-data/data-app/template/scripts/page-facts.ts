@@ -592,7 +592,7 @@ export function collectFacts({ view, listMax }: CollectArgs) {
   const NAMED_BAND = 480;
   const CONTROL_BAND = 160;
   const MONTH_YEAR = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}\b/;
-  const PERIOD_WORD = /month|period|week|quarter|year/i;
+  const PERIOD_WORD = /day|month|period|week|quarter|year|range/i;
   const named: string[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -605,8 +605,23 @@ export function collectFacts({ view, listMax }: CollectArgs) {
       named.push(match[0]);
     }
   }
+  // A period part says the window it shows (`windowAttributes` in src/kit/periods.ts): the last day
+  // it covers and the data's last date.
+  const windows = [...document.querySelectorAll("[data-window-end][data-last-date]")].flatMap(
+    (el) => {
+      const end = el.getAttribute("data-window-end");
+      const lastDate = el.getAttribute("data-last-date");
+      if (end === null || lastDate === null || !isShown(el)) {
+        return [];
+      }
+      const label = el.getAttribute("aria-label") ?? cardLabel(el);
+      return [{ label, end, lastDate }];
+    },
+  );
   const periodControl = [
-    ...document.querySelectorAll("select, [role='listbox'], [role='combobox'], button"),
+    ...document.querySelectorAll(
+      "select, [role='listbox'], [role='combobox'], button, [data-window-end]",
+    ),
   ].some((control) => {
     const top = control.getBoundingClientRect().top + window.scrollY;
     if (top >= CONTROL_BAND || inMetabase(control) || !isShown(control)) {
@@ -712,6 +727,7 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.
     periodNamed: named.length === 0 ? null : named[0],
     periodControl,
+    windows,
     textPairs,
   };
 }

@@ -4,15 +4,20 @@ import type { FocusEvent, KeyboardEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { bucketEnd, calendarDay, windowAttributes } from "@/kit/periods";
+import type { PeriodUnit } from "@/kit/periods";
 
 import { Chevron } from "./data-table";
 
 interface PeriodPickerProps {
-  // The period's unit as a reader says it: "month", "week", "quarter".
-  unit: string;
+  // The period's unit, as a reader says it too: "month", "week", "quarter".
+  unit: PeriodUnit;
   // Every whole period the data covers, oldest first:
   // `bucketsIn(completeWindow({ firstDate, lastDate, unit, count: "all" }), unit)`.
   periods: readonly string[];
+  // The data's last date, the max of the min and max question; `null` while it loads.
+  // `npm run check:render` compares the picked period's end with it.
+  lastDate: string | null;
   value: string;
   onChange: (period: string) => void;
   // `(period) => formatBucket(period, unit)`.
@@ -48,6 +53,7 @@ function byYear(periods: readonly string[]): YearGroup[] {
 export function PeriodPicker({
   unit,
   periods,
+  lastDate,
   value,
   onChange,
   format,
@@ -62,6 +68,11 @@ export function PeriodPicker({
   const next = index >= 0 && index < periods.length - 1 ? periods[index + 1] : null;
   const unitLabel = unit.charAt(0).toUpperCase() + unit.slice(1);
   const shown = index >= 0 ? format(value) : "–";
+  // Periods named by their first day, as `bucketsIn` gives them, say where they end.
+  const window =
+    index >= 0 && lastDate !== null && calendarDay(value) !== null
+      ? { end: bucketEnd(value, unit), lastDate }
+      : null;
 
   useEffect(() => {
     if (open) {
@@ -90,6 +101,7 @@ export function PeriodPicker({
       role="group"
       aria-label={unitLabel}
       className="relative flex shrink-0 items-center gap-0.5"
+      {...windowAttributes(window)}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
     >

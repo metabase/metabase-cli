@@ -131,10 +131,10 @@ export function completeWindow({
   }
 
   const lastDataDay = requireDay(lastDate);
-  const lastCompleteDay = hasTimeOfDay(lastDate) ? addDays(lastDataDay, -1) : lastDataDay;
-  const containing = bucketStart(lastCompleteDay, unit);
+  const lastWholeDay = hasTimeOfDay(lastDate) ? addDays(lastDataDay, -1) : lastDataDay;
+  const containing = bucketStart(lastWholeDay, unit);
   const containingIsComplete =
-    addBuckets(containing, unit, 1).getTime() === addDays(lastCompleteDay, 1).getTime();
+    addBuckets(containing, unit, 1).getTime() === addDays(lastWholeDay, 1).getTime();
   const lastBucket = containingIsComplete ? containing : addBuckets(containing, unit, -1);
 
   let firstBucket = count === "all" ? lastBucket : addBuckets(lastBucket, unit, -(count - 1));
@@ -177,4 +177,180 @@ export function bucketsIn(window: CompleteWindow | null, unit: PeriodUnit): stri
 // period on a rows question.
 export function bucketEnd(bucket: string, unit: PeriodUnit): string {
   return isoDay(addDays(addBuckets(requireDay(bucket), unit, 1), -1));
+}
+
+// The data's last whole day: its last date, or the day before when the data stops partway
+// through it ("2026-05-01T05:59" ends on April 30). `null` for no date.
+export function lastCompleteDay(lastDate: DateValue): string | null {
+  const day = calendarDay(lastDate);
+  if (day === null) {
+    return null;
+  }
+  return isoDay(hasTimeOfDay(lastDate) ? addDays(day, -1) : day);
+}
+
+// What a period part says of the window it shows, for `npm run check:render`: the last day the
+// window covers, and the data's last date as the page's min and max question read it.
+export interface WindowEnd {
+  end: string;
+  lastDate: string;
+}
+
+export interface WindowAttributes {
+  "data-window-end"?: string;
+  "data-last-date"?: string;
+}
+
+// Spread on the element that shows the window. Nothing while the window or the date is loading.
+export function windowAttributes(window: WindowEnd | null): WindowAttributes {
+  return window === null
+    ? {}
+    : { "data-window-end": window.end, "data-last-date": window.lastDate };
+}
+
+// A range bar's preset: the last `count` whole buckets of `unit`, counted back from the data's
+// last date.
+export interface RangePreset {
+  key: string;
+  label: string;
+  unit: PeriodUnit;
+  count: number;
+}
+
+export const RANGE_PRESETS: readonly RangePreset[] = [
+  { key: "30d", label: "30 days", unit: "day", count: 30 },
+  { key: "3m", label: "3 months", unit: "month", count: 3 },
+  { key: "12m", label: "12 months", unit: "month", count: 12 },
+];
+
+// What the range bar holds: a preset by its key, every whole day of the data, or a range the
+// reader picked, both ends set.
+export type RangePick =
+  | { kind: "preset"; key: string }
+  | { kind: "all" }
+  | { kind: "custom"; start: string; end: string };
+
+// Inclusive `YYYY-MM-DD` days: `filter(column, "between", [start, end])` on a rows question.
+export interface DayRange {
+  start: string;
+  end: string;
+}
+
+export interface ShownRange extends DayRange {
+  // The range before it, as many days long, for each figure's change; `null` for All time, and
+  // when the data doesn't reach back that far.
+  previous: DayRange | null;
+  // The trend's bucket, following the range's length (a month by day, three months by week), and
+  // the trend's window: the whole buckets inside the range, so its last point is never partial.
+  trendUnit: PeriodUnit;
+  trend: CompleteWindow | null;
+}
+
+interface RangeData {
+  presets: readonly RangePreset[];
+  // The min and max of the date column; `null` while they load.
+  firstDate: string | null;
+  lastDate: string | null;
+}
+
+// Longest range, in days, each trend bucket reads well over; past the last, a quarter.
+const TREND_UNITS: readonly [number, PeriodUnit][] = [
+  [31, "day"],
+  [183, "week"],
+  [1096, "month"],
+];
+
+export function trendUnitFor(days: number): PeriodUnit {
+  return TREND_UNITS.find(([longest]) => days <= longest)?.[1] ?? "quarter";
+}
+
+function daysBetween(start: Date, end: Date): number {
+  return Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1;
+}
+
+// The days a pick shows, the range before it and the trend inside it; `null` while the data's
+// dates load, for an unknown preset, or when no whole day fits.
+export function resolveRange(
+  pick: RangePick,
+  { presets, firstDate, lastDate }: RangeData,
+): ShownRange | null {
+  if (firstDate === null || lastDate === null) {
+    return null;
+  }
+  const allDays = completeWindow({ lastDate, firstDate, unit: "day", count: "all" });
+  if (allDays === null) {
+    return null;
+  }
+  const picked = pickedDays(pick, presets, { firstDate, lastDate, allDays });
+  if (picked === null) {
+    return null;
+  }
+  const { start, end, previous } = picked;
+  const trendUnit = trendUnitFor(daysBetween(requireDay(start), requireDay(end)));
+  return {
+    start,
+    end,
+    // A range before the data's first whole day has nothing to compare with.
+    previous: previous !== null && previous.start >= allDays.firstBucket ? previous : null,
+    trendUnit,
+    trend: completeWindow({ lastDate: end, firstDate: start, unit: trendUnit, count: "all" }),
+  };
+}
+
+interface DataDays {
+  firstDate: string;
+  lastDate: string;
+  // Every whole day of the data.
+  allDays: CompleteWindow;
+}
+
+interface PickedDays extends DayRange {
+  previous: DayRange | null;
+}
+
+function pickedDays(
+  pick: RangePick,
+  presets: readonly RangePreset[],
+  { firstDate, lastDate, allDays }: DataDays,
+): PickedDays | null {
+  switch (pick.kind) {
+    case "all": {
+      return { start: allDays.firstBucket, end: allDays.lastBucket, previous: null };
+    }
+    case "custom": {
+      // A range picked past the data's last whole day stops there, so its last day is never partial.
+      const end = pick.end < allDays.lastBucket ? pick.end : allDays.lastBucket;
+      if (pick.start > end) {
+        return null;
+      }
+      const start = requireDay(pick.start);
+      const days = daysBetween(start, requireDay(end));
+      return {
+        start: pick.start,
+        end,
+        previous: { start: isoDay(addDays(start, -days)), end: isoDay(addDays(start, -1)) },
+      };
+    }
+    case "preset": {
+      const preset = presets.find((candidate) => candidate.key === pick.key);
+      if (preset === undefined) {
+        return null;
+      }
+      const { unit, count } = preset;
+      const window = completeWindow({ lastDate, firstDate, unit, count });
+      if (window === null) {
+        return null;
+      }
+      const first = requireDay(window.firstBucket);
+      return {
+        start: window.firstBucket,
+        end: window.lastDay,
+        // The same number of whole buckets just before: Nov to Jan for Feb to Apr.
+        previous: {
+          start: isoDay(addBuckets(first, unit, -count)),
+          end: isoDay(addDays(first, -1)),
+        },
+      };
+    }
+  }
 }

@@ -22,6 +22,7 @@ function Picker() {
     <PeriodPicker
       unit="month"
       periods={MONTHS}
+      lastDate={null}
       value={month}
       onChange={setMonth}
       format={formatMonth}
