@@ -916,9 +916,12 @@ describe("help content of the command tree", () => {
     });
   });
 
-  it("tells a piped reader at the root how to read a skill as markdown", async () => {
+  it("tells the root's reader to consult a skill first, then how to read one as markdown", async () => {
     expect((await helpHeader([])).details).toBe(
-      "When its output is not a terminal, `mb skills get` prints JSON, with each skill's markdown in an escaped string. To read a skill as markdown, add --format text: `mb skills get core --format text`.",
+      [
+        "Always consult the matching skill before acting on a task: the skills are the source of truth for every workflow.",
+        "When its output is not a terminal, `mb skills get` prints JSON, with each skill's markdown in an escaped string. To read a skill as markdown, add --format text: `mb skills get core --format text`.",
+      ].join("\n\n"),
     );
   });
 
