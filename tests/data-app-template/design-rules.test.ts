@@ -169,7 +169,7 @@ describe("checkMergerImport", () => {
 
   it("leaves the module that configures the merger, and an import from it", () => {
     expect([
-      checkMergerImport("src/lib/utils.ts", 'import { createCn } from "cn/config";\n'),
+      checkMergerImport("src/lib/utils.ts", 'import { createCn } from "cn/engine";\n'),
       checkMergerImport("src/components/Lane.tsx", 'import { cn } from "@/lib/utils";\n'),
     ]).toEqual([[], []]);
   });

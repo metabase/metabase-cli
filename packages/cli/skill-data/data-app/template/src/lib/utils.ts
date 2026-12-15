@@ -1,26 +1,9 @@
-import { createCn } from "cn/config";
+import { createCn } from "cn/engine";
 
-// The class merger every component uses. It must know the theme's own type sizes and shadows
-// (src/index.css): an unknown `text-label` reads as a color, so `cn("text-label text-ink")`
-// would drop the size. A size or shadow added to the theme is added here too.
-export const cn = createCn({
-  extend: {
-    theme: {
-      text: [
-        "title",
-        "section",
-        "card-title",
-        "lead",
-        "body",
-        "label",
-        "kicker",
-        "figure",
-        "read",
-        "standfirst",
-        "headline",
-        "display",
-      ],
-      shadow: ["card", "card-raised"],
-    },
-  },
-});
+import tables from "./cn-tables";
+
+// The class merger every component uses, on tables `npm run cn:tables` fits to the classes in
+// src/ and to the theme's own sizes and shadows in src/index.css; `npm run dev` and `npm run build`
+// refit them first. A class family no file in src/ used when the tables were last fit is joined,
+// not merged: both classes stay and the stylesheet's order picks the winner.
+export const cn = createCn(tables);
