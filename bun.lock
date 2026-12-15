@@ -52,7 +52,7 @@
       "name": "@metabase/env",
       "version": "0.1.0",
       "bin": {
-        "mb-env": "./dist/mb-env.mjs",
+        "mb-env": "dist/mb-env.mjs",
       },
       "dependencies": {
         "yaml": "^2.8.4",
