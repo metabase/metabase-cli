@@ -21,13 +21,13 @@ node "$("$cli" skills path data-test-coverage --json | node -p 'JSON.parse(requi
 
 `--kind transform` gates one kind of entity, `--kind question,segment` several. The gate passes every flag it does not take itself to `mb`.
 
-It reads `mb test coverage <app-slug> --json` for the entities behind the app, reads their tests' bodies with `mb test list --full`, and runs every test with `mb test run`, one at a time, about a second a test.
+It reads `mb test coverage <app-slug> --json` for the entities behind the app, reads their tests' bodies with `mb test list --full`, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time, about a second a test.
 
-| Exit | Meaning                                                                                                                                                                      |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Every entity clears the depth floor and every test passes.                                                                                                                   |
-| 1    | Not. Each `FAIL` line names the entity and what it lacks: `no test`, a depth rule, a test the server refused, or a test that did not pass with the expectations that failed. |
-| 2    | The gate could not check: `mb` is missing or failed, Metabase did not answer, the slug is unknown, or coverage lists nothing. Fix the cause. Exit 2 is never a test gap.     |
+| Exit | Meaning                                                                                                                                                                                    |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | Every entity clears the depth floor and every test passes.                                                                                                                                 |
+| 1    | Not. Each `FAIL` line names the entity and what it lacks: `no test`, a depth rule, a lint error, a test the server refused, or a test that did not pass with the expectations that failed. |
+| 2    | The gate could not check: `mb` is missing or failed, Metabase did not answer, the slug is unknown, or coverage lists nothing. Fix the cause. Exit 2 is never a test gap.                   |
 
 ### The depth floor
 
@@ -43,7 +43,19 @@ The floor stops a token test from counting as coverage. It does not say which co
 
 A test's cases are the distinct rows of its largest `rows` input or of its largest `rows` `equals`, whichever is larger. An entity's cases add up over its tests, and two identical tests count once. A `sql` or `fixture` input counts for nothing, since its size is unknown until a run: to count a saved fixture's rows, write them into the test as a `rows` input.
 
-The floor cannot tell a real test from a padded one. These clear it and prove nothing: several one-row tests whose `empty` expectations can never return a row, or a `sql` input over the real table with expected rows copied from the entity's output, which `data-test-plan` forbids. Only a teeth check (below) catches them.
+### The can't-fail lint
+
+The floor counts cases; the lint finds parts of a test that cannot fail. An error is a `FAIL` line; a warning is a `warn` line and does not fail the gate, because a correct test can trip it.
+
+| Line says                                       | Level   | Means                                                                                              | Fix                                                                                                                      |
+| ----------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `empty "..." never reads the output`            | error   | the SQL reads only inputs, so it passes whatever the entity does                                   | read the output: a transform's target table, `{{output}}` for a card, segment or measure, a modified table for an action |
+| `empty "..." has a constant-false WHERE`        | error   | `WHERE 1 = 0`, `WHERE false` or `WHERE 0` can never return a row                                   | state the invariant as the rows that break it                                                                            |
+| `sql input for ... reads the real table ...`    | error   | the fixture is live data: its expected rows can only come from a run, and they drift with the data | cast the rows as a `rows` input; a `sql` input may only generate rows (`numbers(4)`, a subquery)                         |
+| `equals "..." expects ..., a float printed ...` | warning | a value such as `0.30000000000000004` was likely copied from a run                                 | derive the value by hand from the fixture rows                                                                           |
+| `equals "..." repeats an input's rows`          | warning | the expected rows equal an input's, so the test proves only that rows pass through                 | fine for a card that only selects columns; otherwise cast a row the entity changes, drops or adds                        |
+
+A test can clear both and still prove little. A teeth check (below) is the last word.
 
 ## The loop
 

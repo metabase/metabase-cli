@@ -10,6 +10,7 @@
 import { spawnSync } from "node:child_process";
 
 import { depthProblems } from "./depth.mjs";
+import { lintTest } from "./lint.mjs";
 
 const EXIT_PASS = 0;
 const EXIT_FAIL = 1;
@@ -153,6 +154,21 @@ function testBodies(types, cli) {
   return bodies;
 }
 
+// The lint judges whether a transform's `empty` expectations read its output, which is its target
+// table, and a test body names only the transform's id.
+function transformTargets(cli) {
+  const args = ["transform", "list", "--json", "--fields", "id,target", "--max-bytes", "0"];
+  const page = mbJson(args, cli);
+  if (page?.has_more !== false || !Array.isArray(page.data)) {
+    throw new CannotCheck(`mb ${args.join(" ")} returned a partial list`);
+  }
+  const malformed = page.data.find((transform) => typeof transform?.target?.name !== "string");
+  if (malformed !== undefined) {
+    throw new CannotCheck(`mb ${args.join(" ")} printed a transform without its target table`);
+  }
+  return new Map(page.data.map((transform) => [transform.id, transform.target]));
+}
+
 // One run at a time, about a second a test on the demo stack. Run them in parallel once an app's
 // tests make the gate too slow for a commit hook.
 function runProblem(ref, cli) {
@@ -190,9 +206,14 @@ function gate(argv) {
     throw new CannotCheck(`mb test coverage lists ${what} behind ${slug}: nothing to gate`);
   }
   const bodies = testBodies([...new Set(entities.map((entity) => entity.type))], cli);
+  const targets = entities.some((entity) => entity.type === "transform")
+    ? transformTargets(cli)
+    : new Map();
 
   const lines = [];
   let shallow = 0;
+  let lintErrors = 0;
+  let lintWarnings = 0;
   let red = 0;
   let testCount = 0;
   for (const entity of entities) {
@@ -204,19 +225,33 @@ function gate(argv) {
       return body;
     });
     const depth = depthProblems(entity, entityBodies);
+    const target = entity.type === "transform" ? targets.get(entity.id) : null;
+    if (target === undefined) {
+      throw new CannotCheck(`${entity.ref} is in mb test coverage but not in mb transform list`);
+    }
+    const lints = entity.tests.map((test, i) =>
+      lintTest(test.ref, entity, entityBodies[i], target),
+    );
+    const lint = {
+      errors: lints.flatMap((l) => l.errors),
+      warnings: lints.flatMap((l) => l.warnings),
+    };
     const runs = entity.tests.map((test) => runProblem(test.ref, cli)).filter((p) => p !== null);
     testCount += entity.tests.length;
     shallow += depth.length > 0 ? 1 : 0;
+    lintErrors += lint.errors.length;
+    lintWarnings += lint.warnings.length;
     red += runs.length;
-    const problems = [...depth, ...runs];
+    const problems = [...depth, ...lint.errors, ...runs];
     const label = `${entity.ref} ${entity.name} (${entity.kind})`;
     lines.push(problems.length === 0 ? `ok   ${label}` : `FAIL ${label}: ${problems.join("; ")}`);
+    lines.push(...lint.warnings.map((warning) => `warn ${label}: ${warning}`));
   }
 
   const scope = kinds === null ? "" : ` (${kinds.join(", ")})`;
-  const verdict = shallow === 0 && red === 0 ? "PASS" : "FAIL";
+  const verdict = shallow === 0 && lintErrors === 0 && red === 0 ? "PASS" : "FAIL";
   lines.push(
-    `${verdict} ${slug}${scope}: ${shallow} of ${entities.length} entities short of the depth floor, ${red} of ${testCount} tests not passing`,
+    `${verdict} ${slug}${scope}: ${shallow} of ${entities.length} entities short of the depth floor, ${lintErrors} lint errors, ${red} of ${testCount} tests not passing, ${lintWarnings} lint warnings`,
   );
   process.stdout.write(`${lines.join("\n")}\n`);
   return verdict === "PASS" ? EXIT_PASS : EXIT_FAIL;
