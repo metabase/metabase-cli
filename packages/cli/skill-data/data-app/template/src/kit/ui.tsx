@@ -25,6 +25,18 @@ interface AppRootProps {
   children: ReactNode;
 }
 
+function cssProperty(name: string): string {
+  return name.startsWith("--")
+    ? name
+    : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}
+
+// Base UI draws a shadcn/ui popup (a Select's list, a menu, a dialog) in a node it adds to <body>,
+// outside the root, so that node takes the root's tokens as well.
+const portalTokens = `[data-base-ui-portal] { ${Object.entries(rootTokenStyle)
+  .map(([name, value]) => `${cssProperty(name)}: ${value};`)
+  .join(" ")} }`;
+
 // The app's root element: the look's tokens as `var(--app-*)` and `var(--font-*)`, which
 // src/index.css hands to shadcn's variables under `[data-app-root]`, the page ground, and a reset
 // scoped to the app, since the SDK's components share the page. It declares Lato and the
@@ -32,7 +44,7 @@ interface AppRootProps {
 export function AppRoot({ children }: AppRootProps) {
   return (
     <div className={styles.root} style={rootTokenStyle} data-app-root="">
-      <style>{fontFaces}</style>
+      <style>{`${fontFaces}\n${portalTokens}`}</style>
       {children}
     </div>
   );

@@ -2,7 +2,9 @@
    the names and never restyles a primitive. Tailwind's own reset (preflight) is left out: the
    SDK's components share the page, so the reset below is scoped to the app's root, stops at a
    Metabase chart and weighs nothing, and every color is the look's, through the variables the root
-   sets (src/kit/tokens.ts). */
+   sets (src/kit/tokens.ts). A popup shadcn/ui builds on Base UI (a Select's list, a menu, a dialog)
+   is drawn in a node Base UI adds to <body>, outside the root, so `[data-base-ui-portal]` takes
+   the same variables and reset. */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 /* source("./"): classes come from src alone, never from a build, notes or a folder around the
@@ -129,7 +131,8 @@
 }
 
 @layer base {
-  [data-app-root] {
+  [data-app-root],
+  [data-base-ui-portal] {
     --background: var(--app-bg);
     --foreground: var(--app-text);
     --card: var(--app-surface);
@@ -153,13 +156,14 @@
 
   /* The reset stops at a chart's frame: Metabase draws the chart with its own styles, from the
      instance at runtime. */
-  :where([data-app-root]) :where(*):not(:where([data-metabase] *)),
-  :where([data-app-root]) :where(*):not(:where([data-metabase] *))::before,
-  :where([data-app-root]) :where(*):not(:where([data-metabase] *))::after {
+  :where([data-app-root], [data-base-ui-portal]) :where(*):not(:where([data-metabase] *)),
+  :where([data-app-root], [data-base-ui-portal]) :where(*):not(:where([data-metabase] *))::before,
+  :where([data-app-root], [data-base-ui-portal]) :where(*):not(:where([data-metabase] *))::after {
     border: 0 solid var(--border);
   }
 
-  :where([data-app-root]) :where(button, input, select, textarea):not(:where([data-metabase] *)) {
+  :where([data-app-root], [data-base-ui-portal])
+    :where(button, input, select, textarea):not(:where([data-metabase] *)) {
     margin: 0;
     padding: 0;
     background: transparent;
@@ -167,27 +171,29 @@
     color: inherit;
   }
 
-  :where([data-app-root]) :where(button, [role="button"]):not(:where([data-metabase] *)) {
+  :where([data-app-root], [data-base-ui-portal])
+    :where(button, [role="button"]):not(:where([data-metabase] *)) {
     cursor: pointer;
   }
 
-  :where([data-app-root]) :where(table):not(:where([data-metabase] *)) {
+  :where([data-app-root], [data-base-ui-portal]) :where(table):not(:where([data-metabase] *)) {
     border-collapse: collapse;
     text-indent: 0;
   }
 
-  :where([data-app-root]) :where(th):not(:where([data-metabase] *)) {
+  :where([data-app-root], [data-base-ui-portal]) :where(th):not(:where([data-metabase] *)) {
     font-weight: inherit;
     text-align: inherit;
   }
 
-  :where([data-app-root]) :where(ol, ul, menu):not(:where([data-metabase] *)) {
+  :where([data-app-root], [data-base-ui-portal])
+    :where(ol, ul, menu):not(:where([data-metabase] *)) {
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  :where([data-app-root]) :where(a):not(:where([data-metabase] *)) {
+  :where([data-app-root], [data-base-ui-portal]) :where(a):not(:where([data-metabase] *)) {
     color: inherit;
     text-decoration: inherit;
   }

@@ -5,6 +5,12 @@
 .root {
   min-height: 100vh;
   background: var(--app-bg);
+}
+
+/* Base UI draws a shadcn/ui popup in a node it adds to <body>, outside the root: the node takes the
+   root's type and the reset below, as src/index.css gives it shadcn's variables. */
+.root,
+:global([data-base-ui-portal]) {
   color: var(--app-text);
   font-family: var(--font-sans);
   font-size: 14px;
@@ -27,36 +33,38 @@
 
 /* The reset sits in the base layer, under Tailwind's utilities, so a component's classes win. */
 @layer base {
-  :where(.root) :where(*, *::before, *::after) {
+  :where(.root, :global([data-base-ui-portal])) :where(*, *::before, *::after) {
     box-sizing: border-box;
   }
 
-  :where(.root) :where(h1, h2, h3, h4, h5, h6, p, figure, blockquote, ul, ol, dl, dd) {
+  :where(.root, :global([data-base-ui-portal]))
+    :where(h1, h2, h3, h4, h5, h6, p, figure, blockquote, ul, ol, dl, dd) {
     margin: 0;
   }
 
-  :where(.root) :where(button, input, select, textarea) {
+  :where(.root, :global([data-base-ui-portal])) :where(button, input, select, textarea) {
     font: inherit;
     color: inherit;
   }
 
   /* A figure or a date never wraps, and compared numbers line up: a table's cells, and any value
      set in <data> or <time>. */
-  :where(.root) :where(td, th, data, time, output) {
+  :where(.root, :global([data-base-ui-portal])) :where(td, th, data, time, output) {
     font-variant-numeric: tabular-nums;
   }
 
-  :where(.root) :where(data, time) {
+  :where(.root, :global([data-base-ui-portal])) :where(data, time) {
     white-space: nowrap;
   }
 
-  :where(.root) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  :where(.root, :global([data-base-ui-portal]))
+    :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--app-accent-ink);
     outline-offset: 2px;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    :where(.root) :where(*, *::before, *::after) {
+    :where(.root, :global([data-base-ui-portal])) :where(*, *::before, *::after) {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
