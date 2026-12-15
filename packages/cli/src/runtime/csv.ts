@@ -43,19 +43,3 @@ export function parseEnumCsv<T extends string>(
   }
   return accepted;
 }
-
-export function parseEnum<T extends string>(
-  raw: string | undefined,
-  schema: ZodEnum<Record<string, T>>,
-  flagName: string,
-): T | undefined {
-  if (raw === undefined || raw === "") {
-    return undefined;
-  }
-  const result = schema.safeParse(raw);
-  if (!result.success) {
-    const allowed = Object.values(schema.enum).join(", ");
-    throw new ConfigError(`invalid ${flagName} value: "${raw}" (expected one of: ${allowed})`);
-  }
-  return result.data;
-}

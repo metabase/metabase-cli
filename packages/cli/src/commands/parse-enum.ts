@@ -15,3 +15,15 @@ export function parseEnumFlag<T extends string>(
   }
   throw new ConfigError(`invalid ${name}: "${value}" (expected one of: ${arg.choices.join(", ")})`);
 }
+
+// An empty value is what a shell hands over for an unset variable, and reads as a flag not given.
+export function parseOptionalEnumFlag<T extends string>(
+  value: string | undefined,
+  arg: ChoicesMarker<T>,
+  flagName: string,
+): T | undefined {
+  if (value === undefined || value === "") {
+    return undefined;
+  }
+  return parseEnumFlag(value, arg, `${flagName} value`);
+}

@@ -250,6 +250,49 @@ describe("complete -- <words>", () => {
     });
   });
 
+  it.each([
+    [
+      ["collection", "items", "root", "--pinned-state"],
+      ["all", "is_pinned", "is_not_pinned"],
+    ],
+    [
+      ["dependency", "broken", "--sort-column"],
+      ["name", "location", "view-count"],
+    ],
+    [
+      ["dependency", "broken", "--sort-direction"],
+      ["asc", "desc"],
+    ],
+    [
+      ["dependency", "unreferenced", "--sort-column"],
+      ["name", "location", "dependents-with-errors", "dependents-errors"],
+    ],
+    [
+      ["dependency", "unreferenced", "--sort-direction"],
+      ["asc", "desc"],
+    ],
+    [["table", "get", "1", "--include"], ["fields"]],
+    [
+      ["table", "list", "--visibility-type"],
+      ["hidden", "technical", "cruft"],
+    ],
+    [
+      ["table", "list", "--data-layer"],
+      ["final", "internal", "hidden", "gold", "silver", "bronze", "copper"],
+    ],
+    [
+      ["table", "list", "--data-source"],
+      ["unknown", "ingested", "metabase-transform", "transform", "source-data", "upload"],
+    ],
+    [
+      ["db", "get", "1", "--include"],
+      ["tables", "tables.fields"],
+    ],
+    [["db", "list", "--include"], ["tables"]],
+  ])("offers the allowed values of an optional filter: %j", async (words, values) => {
+    expect(candidates(await complete([...words, ""]))).toEqual([...values, ":4"]);
+  });
+
   it("offers the allowed values of a positional", async () => {
     expect(candidates(await complete(["field", "set-sensitivity", "5", ""]))).toEqual([
       "SEC_KEY",
