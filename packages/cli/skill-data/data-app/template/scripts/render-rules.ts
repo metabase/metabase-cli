@@ -29,8 +29,6 @@ const FIX = {
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
   "blank-mark":
     "draw the app's mark as an inline SVG glyph of the data's subject (a cup, a box) on the mark's fill (`AppShell`'s `mark` does)",
-  "missing-picker":
-    "give the page a control for its period near the top, where the figures it drives start: a `RangeBar` of date ranges, or a `PeriodPicker` for one period at a time",
   "partial-period":
     "open on the last whole period: build the choices with `completeWindow` or `resolveRange` (`src/kit/periods.ts`), default to the last, and hand the period part the data's last date (`PeriodPicker`'s and `RangeBar`'s `lastDate`, a trend `Chart`'s `window`); a control of your own spreads `windowAttributes({ end, lastDate })` on its element",
   "low-contrast":
@@ -368,14 +366,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         `${chartName(chart)} sizes ${chart.points} points by a column, so the bubbles cover each other.`,
       ),
     ),
-  ({ periodNamed, periodControl }, { monitor }) =>
-    periodNamed === null
-      ? []
-      : when(
-          monitor && !periodControl,
-          "missing-picker",
-          `The figures are for ${quoted(periodNamed)}, but nothing near the top of the page picks the range or the period.`,
-        ),
   ({ windows, periodNamed }, { monitor }) => [
     ...windows.flatMap((window) => {
       const lastDay = lastCompleteDay(window.lastDate);

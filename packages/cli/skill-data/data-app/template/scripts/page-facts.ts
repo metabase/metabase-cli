@@ -606,12 +606,9 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     ];
   });
 
-  // The head of the page: the header and the KPI row name the period, and the top bar or the
-  // header's first line holds its picker.
+  // The head of the page: the header and the KPI row name the period.
   const NAMED_BAND = 480;
-  const CONTROL_BAND = 160;
   const MONTH_YEAR = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}\b/;
-  const PERIOD_WORD = /day|month|period|week|quarter|year|range/i;
   const named: string[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -637,21 +634,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
       return [{ label, end, lastDate }];
     },
   );
-  const periodControl = [
-    ...document.querySelectorAll(
-      "select, [role='listbox'], [role='combobox'], button, [data-window-end]",
-    ),
-  ].some((control) => {
-    const top = control.getBoundingClientRect().top + window.scrollY;
-    if (top >= CONTROL_BAND || inMetabase(control) || !isShown(control)) {
-      return false;
-    }
-    const label = [control.getAttribute("aria-label"), textOf(control)]
-      .filter((part) => part !== null)
-      .join(" ");
-    return !control.matches("button") || PERIOD_WORD.test(label);
-  });
-
   // The app's own text on the fill it reads against, both composited, and whether its size makes
   // it large text.
   const LARGE_PX = 24;
@@ -700,7 +682,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     bubbles,
     // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.
     periodNamed: named.length === 0 ? null : named[0],
-    periodControl,
     windows,
     textPairs,
   };

@@ -76,7 +76,6 @@ describe("collectFacts", () => {
       marks: [],
       bubbles: [],
       periodNamed: null,
-      periodControl: false,
       textPairs: [],
     });
   });

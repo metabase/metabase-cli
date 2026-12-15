@@ -49,7 +49,6 @@ function monitorPage(periodNamed: string, windows: Window[]): ViewFacts {
     marks: [],
     bubbles: [],
     periodNamed,
-    periodControl: true,
     windows,
     textPairs: [],
   };
