@@ -32,3 +32,5 @@ export {
 export type { Check, CheckState, Decision, LedgerRow, ReceiptLine } from "./desk";
 export { Article, Chapter, ContentsRail, Figure, readingMinutes, readingPosition } from "./story";
 export type { ChapterEntry, ReadingPosition } from "./story";
+export { Scale, scaleDomain, scalePosition, scaleTicks, stackLabels } from "./scale";
+export type { ScaleDomain, ScaleKind, ScaleMark, ScaleSize } from "./scale";

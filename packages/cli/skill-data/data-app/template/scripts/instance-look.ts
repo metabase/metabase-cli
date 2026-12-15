@@ -8,6 +8,7 @@ import {
   METABASE_CHARTS,
   METABASE_FONT,
   METABASE_LOOK,
+  familiesOf,
 } from "../src/kit/palette";
 import type { FontFile, LookSeeds } from "../src/kit/palette";
 
@@ -34,10 +35,12 @@ const CHART_COLOR_KEYS = [
 ] as const;
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
-// The colors and font the instance sets: null, or no chart colors, where it sets none.
+// The colors and font the instance sets: null, or no chart colors, where it sets none. `slots`
+// keeps each chart color in its own slot, null where the instance leaves it unset.
 export interface InstanceLook {
   brand: string | null;
   charts: string[];
+  slots: (string | null)[];
   font: InstanceFont | null;
 }
 
@@ -48,9 +51,13 @@ interface InstanceFont {
   files: FontFile[];
 }
 
-type InstanceColors = Pick<InstanceLook, "brand" | "charts">;
+type InstanceColors = Pick<InstanceLook, "brand" | "charts" | "slots">;
 
-const NO_COLORS: InstanceColors = { brand: null, charts: [] };
+const NO_COLORS: InstanceColors = {
+  brand: null,
+  charts: [],
+  slots: CHART_COLOR_KEYS.map(() => null),
+};
 const NO_INSTANCE_LOOK: InstanceLook = { ...NO_COLORS, font: null };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -93,9 +100,11 @@ function readColors(value: unknown): InstanceColors {
     throw new Error(`${COLORS_SETTING} is ${JSON.stringify(value)}, not an object of colors.`);
   }
   const set = (key: string) => value[key] !== undefined && value[key] !== null;
+  const slots = CHART_COLOR_KEYS.map((key) => (set(key) ? asHex(key, value[key]) : null));
   return {
     brand: set("brand") ? asHex("brand", value["brand"]) : null,
-    charts: CHART_COLOR_KEYS.flatMap((key) => (set(key) ? [asHex(key, value[key])] : [])),
+    charts: slots.filter((slot) => slot !== null),
+    slots,
   };
 }
 
@@ -147,7 +156,7 @@ function isFontFile(value: unknown): value is FontFile {
 // is wherever it fills a shape under its own ink; tokens.ts deepens it only for text and thin
 // lines. The series is the brand, then the instance's chart colors in order, then Metabase's for
 // the slots left. Whatever the instance leaves unset is Metabase's own.
-export function lookFromInstance({ brand, charts, font }: InstanceLook): LookSeeds {
+export function lookFromInstance({ brand, charts, slots, font }: InstanceLook): LookSeeds {
   const setsNone = brand === null && charts.length === 0 && font === null;
   const series = [brand ?? METABASE_LOOK.accent, ...charts, ...METABASE_CHARTS];
   return {
@@ -155,6 +164,7 @@ export function lookFromInstance({ brand, charts, font }: InstanceLook): LookSee
     ...(brand === null ? {} : { accent: brand, accentInk: brand, primary: brand }),
     name: setsNone ? METABASE_LOOK.name : INSTANCE_NAME,
     charts: [...new Set(series)].slice(0, METABASE_CHARTS.length),
+    families: familiesOf(slots),
     font: font === null ? FONT_STACK : `${JSON.stringify(font.family)}, ${FONT_STACK}`,
     fontFiles: font === null ? [] : font.files,
   };

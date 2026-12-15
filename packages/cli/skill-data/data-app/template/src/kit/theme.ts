@@ -20,4 +20,9 @@ export const sdkTheme: MetabaseTheme = {
     negative: tokens.negativeInk,
     charts: [...tokens.charts],
   },
+  // A chart takes the ground it sits on: a panel's white, or a story's tinted ground. Popovers keep
+  // `background`.
+  components: {
+    question: { backgroundColor: "transparent" },
+  },
 };

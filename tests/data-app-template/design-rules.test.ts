@@ -5,6 +5,7 @@ import {
   checkActions,
   checkApp,
   checkBrief,
+  checkChartRepeat,
   checkCss,
   checkDashboardAction,
   checkManifest,
@@ -849,5 +850,47 @@ describe("checkManifest", () => {
         message: 'data_app.yaml: "slug" must be a string.',
       },
     ]);
+  });
+});
+
+describe("checkChartRepeat", () => {
+  const charts = [
+    'const a = { visualization: "line" };',
+    'const b = { visualization: "line" };',
+    'const c = { visualization: narrow ? "row" : "bar" };',
+    'const d = { visualization: "bar" };',
+  ].join("\n");
+  const repeats = (brief: string) => checkChartRepeat(brief, new Map([[APP, charts]]), "long-read");
+
+  it("flags a chart type drawn a second time, by the type it takes at full width", () => {
+    expect(repeats("Playbook: long-read")).toEqual([
+      {
+        file: APP,
+        line: 2,
+        rule: "chart-repeat",
+        message:
+          "A second line chart (the first at src/App.tsx:1), and no line of BRIEF.md says why.",
+      },
+      {
+        file: APP,
+        line: 4,
+        rule: "chart-repeat",
+        message:
+          "A second bar chart (the first at src/App.tsx:3), and no line of BRIEF.md says why.",
+      },
+    ]);
+  });
+
+  it("passes a repeat that a line of BRIEF.md names and gives its reason", () => {
+    const brief = [
+      "Playbook: long-read",
+      "- Prices: two trend lines because each store's price moved on its own",
+      "- Sizes: bars again because both are counts of a few levels",
+    ].join("\n");
+    expect(repeats(brief)).toEqual([]);
+  });
+
+  it("holds only a long read", () => {
+    expect(checkChartRepeat("Playbook: monitor", new Map([[APP, charts]]), "monitor")).toEqual([]);
   });
 });

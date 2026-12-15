@@ -16,7 +16,7 @@ import {
   TONE_SEEDS,
   WHITE,
 } from "./palette";
-import type { FontFile, LookSeeds } from "./palette";
+import type { ChartFamily, FontFile, LookSeeds } from "./palette";
 
 export const TEXT_CONTRAST = 4.5;
 export const NON_TEXT_CONTRAST = 3;
@@ -140,6 +140,38 @@ export function toOklch(hex: string): Oklch {
   };
 }
 
+const fromLinear = (value: number) =>
+  value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
+
+function oklchToRgb({ l, c, h }: Oklch): number[] {
+  const radians = (h * Math.PI) / 180;
+  const [a, b] = [c * Math.cos(radians), c * Math.sin(radians)];
+  const long = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const medium = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const short = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short,
+    -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short,
+    -0.0041960863 * long - 0.7034186147 * medium + 1.707614701 * short,
+  ].map(fromLinear);
+}
+
+const GAMUT_EPSILON = 0.0005;
+const CHROMA_STEP = 0.002;
+
+// The color at that OKLCH lightness and hue, its chroma lowered until the screen can show it.
+function fromOklch(color: Oklch): string {
+  for (let c = color.c; c > 0; c -= CHROMA_STEP) {
+    const rgb = oklchToRgb({ ...color, c });
+    if (rgb.every((channel) => channel >= -GAMUT_EPSILON && channel <= 1 + GAMUT_EPSILON)) {
+      return toHex(rgb.map((channel) => Math.min(Math.max(channel, 0), 1) * 255));
+    }
+  }
+  return toHex(
+    oklchToRgb({ ...color, c: 0 }).map((channel) => Math.min(Math.max(channel, 0), 1) * 255),
+  );
+}
+
 // The first mix from `from` toward `to` that reaches `ratio` on every ground: the color closest to
 // its seed that still reads.
 function reach(from: string, to: string, grounds: string[], ratio: number): string {
@@ -187,6 +219,128 @@ interface StoryGround {
 function storyGround(name: string, ground: string, inks: string[]): StoryGround {
   const ink = readableOn(ground, inks);
   return { name, ground, ink, inkMuted: reach(ground, ink, [ground], TEXT_TARGET) };
+}
+
+// A story's colors, all from one chart family: the paper, grounds that step deeper from it, a deep
+// ground for an opening, and on each the text, the accent text and the marks that read there.
+const PAPER = { l: 0.975, chroma: 0.12, maxChroma: 0.014 } as const;
+const RAMP = { steps: 5, deepestL: 0.85, chroma: 0.4, maxChroma: 0.05 } as const;
+const DEEP = { l: 0.3, chroma: 0.75, maxChroma: 0.1 } as const;
+// The chart shades: lightness steps from the family's mark, deeper and paler in turn, for series
+// that sit side by side; and from pale to deep, for ordered levels.
+const SERIES_STEPS = [0, -0.14, 0.12, -0.24, 0.2] as const;
+const ORDERED = { palest: 0.88, deepest: 0.32 } as const;
+const SHADE_L = { min: 0.25, max: 0.9 } as const;
+
+// What sits on one of a story's grounds: its text and muted text, an accent that reads as text
+// there, and the family's color deepened (or lightened) just enough to show as a mark.
+export interface StorySurface {
+  ground: string;
+  ink: string;
+  inkMuted: string;
+  accent: string;
+  mark: string;
+}
+
+export interface StoryPalette {
+  family: ChartFamily;
+  // The family's color as the instance sets it.
+  seed: string;
+  paper: StorySurface;
+  // Grounds from the paper, each a step deeper, for chapters or cards in turn.
+  ramp: StorySurface[];
+  // The family's dark shade, pushed darker, under light text: an opening, a title card.
+  deep: StorySurface;
+  // Series side by side in one chart: the mark first, then deeper and paler shades in turn.
+  series: string[];
+  // Ordered levels, palest first: ratings, sizes, steps.
+  ordered: string[];
+}
+
+const LIGHTNESS_STEP = 0.005;
+
+// The family's color moved in OKLCH lightness only, away from `ground`, until `holds` on it: its hue
+// and as much of its chroma as the screen shows stay, where mixing toward black would grey it.
+function reachLightness(seed: Oklch, ground: string, holds: (color: string) => boolean): string {
+  const direction = contrast(WHITE, ground) > contrast(NEAR_BLACK, ground) ? 1 : -1;
+  for (let l = seed.l; l >= 0 && l <= 1; l += direction * LIGHTNESS_STEP) {
+    const candidate = fromOklch({ ...seed, l });
+    if (holds(candidate)) {
+      return candidate;
+    }
+  }
+  return direction > 0 ? WHITE : NEAR_BLACK;
+}
+
+function storySurface(ground: string, seed: Oklch, inks: string[]): StorySurface {
+  const ink = readableOn(ground, inks);
+  const muted = toOklch(ground);
+  return {
+    ground,
+    ink,
+    inkMuted: reachLightness(muted, ground, (color) => reads(color, ground)),
+    accent: reachLightness(seed, ground, (color) => reads(color, ground)),
+    mark: reachLightness(seed, ground, (color) => contrast(color, ground) >= NON_TEXT_TARGET),
+  };
+}
+
+function shade(hue: Oklch, l: number): string {
+  return fromOklch({ ...hue, l: Math.min(Math.max(l, SHADE_L.min), SHADE_L.max) });
+}
+
+export function storyPalette(family: ChartFamily, seeds: LookSeeds = look): StoryPalette {
+  const seed = seeds.families[family];
+  const hue = toOklch(seed);
+  const tinted = (l: number, share: number, most: number) =>
+    fromOklch({ l, c: Math.min(hue.c * share, most), h: hue.h });
+  const paper = tinted(PAPER.l, PAPER.chroma, PAPER.maxChroma);
+  const ramp = Array.from({ length: RAMP.steps }, (_, step) => {
+    const at = step / (RAMP.steps - 1);
+    const l = PAPER.l + (RAMP.deepestL - PAPER.l) * at;
+    const share = PAPER.chroma + (RAMP.chroma - PAPER.chroma) * at;
+    const most = PAPER.maxChroma + (RAMP.maxChroma - PAPER.maxChroma) * at;
+    return tinted(l, share, most);
+  });
+  const deep = tinted(Math.min(hue.l, DEEP.l), DEEP.chroma, DEEP.maxChroma);
+  const inks = [seeds.text, NEAR_BLACK, WHITE, BLACK];
+  const surface = (ground: string) => storySurface(ground, hue, inks);
+  const deepest = ramp[ramp.length - 1] ?? paper;
+  const mark = toOklch(storySurface(deepest, hue, inks).mark);
+  // The first shade is the mark, moved only as far as every step from it stays on screen: a very
+  // deep family color has no deeper shades to give.
+  const lowest = SHADE_L.min - Math.min(...SERIES_STEPS);
+  const highest = SHADE_L.max - Math.max(...SERIES_STEPS);
+  const base = { ...mark, l: Math.min(Math.max(mark.l, lowest), highest) };
+  const count = SERIES_STEPS.length;
+  return {
+    family,
+    seed,
+    paper: surface(paper),
+    ramp: ramp.map(surface),
+    deep: surface(deep),
+    series: SERIES_STEPS.map((step) => shade(base, base.l + step)),
+    ordered: Array.from({ length: count }, (_, at) =>
+      shade(base, ORDERED.palest + ((ORDERED.deepest - ORDERED.palest) * at) / (count - 1)),
+    ),
+  };
+}
+
+// A story ground's colors as the variables the parts and `Scale` read, plus its background and
+// text: spread it on the element the ground fills, `style={storyStyle(palette.deep)}`. The app's
+// text and accent ink take the ground's, so the parts inside read on it.
+export function storyStyle(surface: StorySurface): TokenStyle {
+  return {
+    background: surface.ground,
+    color: surface.ink,
+    "--story-ground": surface.ground,
+    "--story-ink": surface.ink,
+    "--story-ink-muted": surface.inkMuted,
+    "--story-accent": surface.accent,
+    "--story-mark": surface.mark,
+    "--app-text": surface.ink,
+    "--app-text-secondary": surface.inkMuted,
+    "--app-accent-ink": surface.accent,
+  };
 }
 
 export function deriveTokens(seeds: LookSeeds) {

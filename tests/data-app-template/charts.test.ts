@@ -8,7 +8,12 @@ import {
   tableColumns,
   valueColors,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/charts";
-import { tokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
+import {
+  storyPalette,
+  tokens,
+} from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
+
+const teal = storyPalette("teal");
 
 describe("chartSettings", () => {
   it("titles the axes in words and gives the measure the look's accent", () => {
@@ -63,6 +68,35 @@ describe("chartSettings", () => {
   });
 });
 
+describe("chartSettings and boxplotSettings with a story's shades", () => {
+  it("draws the measure in the first shade, with no palette name to read over it, and each value in its own", () => {
+    const settings = chartSettings({
+      measure: "orders",
+      xTitle: "",
+      yTitle: "Orders",
+      values: ["walk-in", "delivery"],
+      shades: teal.series,
+    });
+    expect(settings.series_settings).toEqual({
+      orders: { color: teal.series[0] },
+      "walk-in": { color: teal.series[0] },
+      delivery: { color: teal.series[1] },
+    });
+  });
+
+  it("draws the boxes in the first shade", () => {
+    expect(
+      boxplotSettings({ measure: "revenue", xTitle: "", yTitle: "Revenue", shades: teal.series }),
+    ).toEqual({
+      "graph.x_axis.title_text": "",
+      "graph.y_axis.title_text": "Revenue",
+      "graph.y_axis.unpin_from_zero": true,
+      series_settings: { revenue: { color: teal.series[0] } },
+      "boxplot.points_mode": "outliers",
+    });
+  });
+});
+
 describe("valueColors", () => {
   it("colors the values in Metabase's series order", () => {
     expect(valueColors(["approved", "pending", "rejected", "paid"])).toEqual({
@@ -70,6 +104,14 @@ describe("valueColors", () => {
       pending: "#88BF4D",
       rejected: "#A989C5",
       paid: "#EF8C8C",
+    });
+  });
+
+  it("colors the values in a story's ordered shades, palest first", () => {
+    expect(valueColors(["1 star", "2 stars", "3 stars"], teal.ordered)).toEqual({
+      "1 star": teal.ordered[0],
+      "2 stars": teal.ordered[1],
+      "3 stars": teal.ordered[2],
     });
   });
 
