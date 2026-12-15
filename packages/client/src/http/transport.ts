@@ -81,6 +81,8 @@ export interface Transport {
   // server: parsing would round a number that a JavaScript one cannot hold.
   requestJsonText(schema: ZodType, path: string, opts?: TransportRequestOptions): Promise<string>;
   requestRaw(path: string, opts?: TransportRequestOptions): Promise<Response>;
+  // A response read whole within the request's timeout and retries, for a body that is not JSON.
+  requestText(path: string, opts?: TransportRequestOptions): Promise<TextResponse>;
   requestStream(path: string, opts?: TransportRequestOptions): Promise<ReadableStream<Uint8Array>>;
   // The profile a read chooses its shape by: the profile in force, which is the newest probe answer
   // this client applied, else the one handed in, else one probed now. The newest probe started is
@@ -227,10 +229,31 @@ interface PreparedRequest {
   cancelSignal: AbortSignal;
 }
 
-interface ExecOutcome {
-  response: Response;
+interface ExecOutcome<T> {
+  value: T;
   prepared: PreparedRequest;
 }
+
+// What an attempt makes of a response the server accepted. It runs inside the attempt, under the
+// request's timeout, so a body that drops or stalls after the headers is resent and classified as
+// a request that never answered would be.
+type ResponseRead<T> = (response: Response) => Promise<T>;
+
+export interface TextResponse {
+  status: number;
+  headers: Headers;
+  url: string;
+  text: string;
+}
+
+const keepResponse: ResponseRead<Response> = async (response) => response;
+
+const readText: ResponseRead<TextResponse> = async (response) => ({
+  status: response.status,
+  headers: response.headers,
+  url: response.url,
+  text: await response.text(),
+});
 
 export type ServerTagResolver = () => Promise<string | null>;
 
@@ -380,7 +403,11 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     return true;
   }
 
-  async function attemptOnce(prepared: PreparedRequest, attempt: number): Promise<RetryOutcome> {
+  async function attemptOnce<T>(
+    prepared: PreparedRequest,
+    attempt: number,
+    read: ResponseRead<T>,
+  ): Promise<RetryOutcome<T>> {
     const hasRetriesLeft = attempt < prepared.retries;
     const timeoutSignal = AbortSignal.timeout(prepared.timeoutMs);
     const combined = combineAborts(timeoutSignal, prepared.cancelSignal);
@@ -407,15 +434,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       if (prepared.idempotent && (hasRetriesLeft || isStaleSocketFirstTry)) {
         return { kind: "retry", delayMs: backoffDelay({ attempt }) };
       }
-      if (timeoutSignal.aborted) {
-        throw new TimeoutError(`Request timed out after ${prepared.timeoutMs}ms`, {
-          kind: "http",
-          method: prepared.method,
-          url: prepared.url,
-          timeoutMs: prepared.timeoutMs,
-        });
-      }
-      throw buildNetworkError(error, prepared.method, prepared.url);
+      throw attemptFailure(error, prepared, timeoutSignal);
     }
 
     // Retrying a POST whose response was lost double-creates: a status code is only grounds for
@@ -447,13 +466,21 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     }
 
     assertContentType(response, prepared);
-    return { kind: "success", response };
+    try {
+      return { kind: "success", value: await read(response) };
+    } catch (error) {
+      throwIfAborted(prepared.cancelSignal);
+      if (prepared.idempotent && hasRetriesLeft) {
+        return { kind: "retry", delayMs: backoffDelay({ attempt }) };
+      }
+      throw attemptFailure(error, prepared, timeoutSignal);
+    }
   }
 
-  async function executeRaw(prepared: PreparedRequest): Promise<Response> {
+  async function executeRaw<T>(prepared: PreparedRequest, read: ResponseRead<T>): Promise<T> {
     try {
       return await runWithRetries(
-        (attempt) => attemptOnce(prepared, attempt),
+        (attempt) => attemptOnce(prepared, attempt, read),
         prepared.cancelSignal,
       );
     } catch (error) {
@@ -464,11 +491,12 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     }
   }
 
-  async function executeWithAuthRefresh(
+  async function executeWithAuthRefresh<T>(
     path: string,
     opts: TransportRequestOptions,
     scope: ClientScope,
-  ): Promise<ExecOutcome> {
+    read: ResponseRead<T>,
+  ): Promise<ExecOutcome<T>> {
     const prepared = prepare(path, opts, scope);
     const guarded: GuardedRequest = {
       method: prepared.method,
@@ -485,12 +513,12 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       }
     }
     try {
-      return { response: await executeRaw(prepared), prepared };
+      return { value: await executeRaw(prepared, read), prepared };
     } catch (error) {
       if (error instanceof HttpError && error.status === UNAUTHORIZED_STATUS) {
         if (await tryRefreshCredential()) {
           const retried = prepare(path, opts, scope);
-          return { response: await executeRaw(retried), prepared: retried };
+          return { value: await executeRaw(retried, read), prepared: retried };
         }
       }
       throw error;
@@ -553,17 +581,18 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     // A resource chooses its reader by the profile in force just before it calls here, so a shape
     // error names that profile, whatever a probe settles while the request runs.
     const chosenFor = inForce;
-    const { response, prepared } = await executeWithAuthRefresh(
+    const { value, prepared } = await executeWithAuthRefresh(
       path,
       { ...opts, expectContentType: "json" },
       scope,
+      readText,
     );
     return {
-      text: await response.text(),
+      text: value.text,
       context: {
         method: prepared.method,
         url: prepared.url,
-        status: response.status,
+        status: value.status,
         ...namingOf(chosenFor),
       },
     };
@@ -752,7 +781,13 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         if (namesWorktreeId) {
           await refuseOutsideWorktrees(opts);
         }
-        return (await executeWithAuthRefresh(path, opts ?? {}, scope)).response;
+        return (await executeWithAuthRefresh(path, opts ?? {}, scope, keepResponse)).value;
+      },
+      async requestText(path, opts) {
+        if (namesWorktreeId) {
+          await refuseOutsideWorktrees(opts);
+        }
+        return (await executeWithAuthRefresh(path, opts ?? {}, scope, readText)).value;
       },
       async requestParsed(schema, path, opts) {
         if (namesWorktreeId) {
@@ -773,10 +808,11 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         if (namesWorktreeId) {
           await refuseOutsideWorktrees(opts);
         }
-        const { response, prepared } = await executeWithAuthRefresh(
+        const { value: response, prepared } = await executeWithAuthRefresh(
           path,
           { ...opts, expectContentType: opts?.expectContentType ?? "binary" },
           scope,
+          keepResponse,
         );
         if (!response.body) {
           throw new NetworkError("Response had no body to stream", {
@@ -791,6 +827,23 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
   }
 
   return scoped(rootScope);
+}
+
+// Why an attempt failed without an answer: its own timeout, or the network.
+function attemptFailure(
+  error: unknown,
+  prepared: PreparedRequest,
+  timeoutSignal: AbortSignal,
+): TimeoutError | NetworkError {
+  if (timeoutSignal.aborted) {
+    return new TimeoutError(`Request timed out after ${prepared.timeoutMs}ms`, {
+      kind: "http",
+      method: prepared.method,
+      url: prepared.url,
+      timeoutMs: prepared.timeoutMs,
+    });
+  }
+  return buildNetworkError(error, prepared.method, prepared.url);
 }
 
 function derivedScope(parent: ClientScope, derived: DerivedTransportOptions): ClientScope {
