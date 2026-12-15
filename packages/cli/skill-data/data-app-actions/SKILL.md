@@ -84,7 +84,7 @@ Each action is one file in `collections/data_apps/data_app__<slug>/`, the folder
 
 - `name` is the action's name in Metabase, and its export: as it is when it's a JavaScript identifier (`updateOrder`, `update_order`), and otherwise in camel case (`Update order` is `updateOrder`). Camel case keeps only ASCII letters and digits, so two actions of one app must differ in those, and `generate-actions` refuses, naming the file, a name it makes no JavaScript identifier of: one with none of them, one that starts with a digit, a reserved word (`delete`, `New!`), and `defineQuery` or `defineAction`, which the generated file imports. Name an action after its table too (`Delete order`).
 - `entity_id` comes from `mb nano-id`, never invented; keep it when editing the file. `table_id` names the table as a file does: `mb table get <table-id> --json` gives its `schema` and `name`, and `mb db get <db-id> --json` the database's `name`; the schema is `null` in a database without schemas.
-- Run `generate-actions` again after any change to an action's file or to its table's columns, then `npm run typecheck` in the app. Never edit the generated file.
+- Run `generate-actions` again after any change to an action's file, yours or one a `git pull` or an import brings, or to its table's columns; then `npm run typecheck` in the app. Never edit the generated file.
 - To drop an action, delete its file and generate again.
 
 The dev preview runs each action from its file; Metabase runs it once the repository is imported (`data-app`, _Release_).

@@ -183,7 +183,7 @@ export const bigOrders = defineQuery({
 });
 ```
 
-Run it after every change to a question file, then `npm run typecheck` in the app, which catches code still using a renamed or removed question or column. Never edit the file.
+Run it again after every change to a question file, yours or one a `git pull` or an import brings, and after a change to the columns of a table a question reads; then `npm run typecheck` in the app, which catches code still using a renamed or removed question or column. Never edit the file.
 
 `columns` holds the columns the question returns, keyed by `name`, each with the `displayName` Metabase shows for it and a `jsType` of `string`, `number`, `boolean`, `Date` or `unknown`. A column's `name` keys the rows and names the column in runtime clauses: read it from this file, in the database's own case (`CREATED_AT` on H2, `created_at` on Postgres), never from SQL. A `Date` column's values arrive as ISO strings, and its row type is `string | null`: format them through `new Date(value)`.
 
