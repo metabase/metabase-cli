@@ -23,12 +23,20 @@ describe("data app definitions", () => {
   it.each([
     ["Big orders", "bigOrders"],
     ["Orders by month (2026)", "ordersByMonth2026"],
-    ["update_order", "updateOrder"],
-    ["Revenue", "revenue"],
+    ["update-order", "updateOrder"],
     ["  Late   orders  ", "lateOrders"],
   ])("exports %j as %s", (name, exportName) => {
     expect(entityExports([sourceNamed(name)])).toEqual([{ exportName, ...sourceNamed(name) }]);
   });
+
+  it.each(["orders_by_month", "TopCustomers", "$kpi", "Revenue", "Delete"])(
+    "exports %j, a JavaScript identifier, under its own name",
+    (name) => {
+      expect(entityExports([sourceNamed(name)])).toEqual([
+        { exportName: name, ...sourceNamed(name) },
+      ]);
+    },
+  );
 
   it("keeps the order of the entities it names", () => {
     const exports = entityExports([sourceNamed("Late orders"), sourceNamed("Big orders")]);
@@ -48,15 +56,18 @@ describe("data app definitions", () => {
     );
   });
 
-  it("refuses a name whose export is a reserved word", () => {
-    expect(refusalOf(["Delete"])).toBe(
-      'collections/data_actions/Delete.yaml: the name "Delete" would be exported as `delete`, a reserved word of JavaScript: rename it',
+  it.each([
+    ["delete", "delete"],
+    ["New!", "new"],
+  ])("refuses %j, whose export is the reserved word %s", (name, exportName) => {
+    expect(refusalOf([name])).toBe(
+      `collections/data_actions/${name}.yaml: the name "${name}" would be exported as \`${exportName}\`, a reserved word of JavaScript: rename it`,
     );
   });
 
   it.each([
     ["Define query", "defineQuery"],
-    ["define_action", "defineAction"],
+    ["defineAction", "defineAction"],
   ])("refuses %j, whose export is a function the generated file imports", (name, exportName) => {
     expect(refusalOf([name])).toBe(
       `collections/data_actions/${name}.yaml: the name "${name}" would be exported as \`${exportName}\`, a function the generated file imports: rename it`,
