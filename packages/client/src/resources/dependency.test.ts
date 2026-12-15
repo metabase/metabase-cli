@@ -345,3 +345,86 @@ describe("dependency resource wire requests", () => {
     ]);
   });
 });
+
+describe("dependency readers on a server whose graph holds data tests", () => {
+  const TESTED_TRANSFORM = {
+    id: 2,
+    type: "transform",
+    data: { name: "mart_linear_project", description: null, table: null },
+    dependents_count: { table: 1, "transform-test": 1 },
+  };
+
+  const TESTED_CARD = {
+    id: 138,
+    type: "card",
+    data: { name: "Projects", type: "question", database_id: 2 },
+    dependents_count: { "data-app": 1, "question-test": 1 },
+  };
+
+  const TRANSFORM_TEST = {
+    id: 11,
+    type: "transform-test",
+    data: {
+      name: "mart_linear_project: finding counts",
+      description: null,
+      creator_id: 2,
+      transform_id: 2,
+      transform: { id: 2, name: "mart_linear_project" },
+    },
+    dependents_count: null,
+  };
+
+  const TESTED_TABLE = {
+    id: 256,
+    type: "table",
+    data: { name: "mart_linear_project", display_name: "Linear Project", db_id: 2 },
+    dependents_count: { "segment-test": 1, question: 1, segment: 2, "question-test": 1 },
+  };
+
+  it("reads a graph whose nodes count their transform tests and card tests", async () => {
+    const graph = {
+      nodes: [TESTED_TRANSFORM, TESTED_CARD],
+      edges: [
+        {
+          from_entity_type: "card",
+          from_entity_id: 138,
+          to_entity_type: "transform",
+          to_entity_id: 2,
+        },
+      ],
+    };
+    const { mb } = clientOver([jsonResponse(graph)]);
+
+    expect(await mb.dependency.graph("card", 138)).toEqual(graph);
+  });
+
+  it("reads dependents that hold a transform test and count segment and card tests", async () => {
+    const { mb } = clientOver([jsonResponse([TESTED_TABLE, TRANSFORM_TEST])]);
+
+    expect(await mb.dependency.dependents("transform", 2)).toEqual({
+      data: [TESTED_TABLE, TRANSFORM_TEST],
+      total: null,
+    });
+  });
+
+  it("explains an older server's refusal of a data test as the entity, naming the feature", async () => {
+    const v66 = createServerProfile({
+      edition: "ee",
+      version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+      date: null,
+      hash: null,
+      tokenFeatures: { dependencies: true },
+    });
+    const { mb } = clientOver(
+      [jsonResponse({ errors: { type: "invalid type" } }, 400), probeResponse(v66)],
+      v66,
+    );
+
+    const error = await thrownBy(() => mb.dependency.dependents("transform-test", 11));
+
+    assert(error instanceof CapabilityError);
+    expect(error.userMessage).toBe(
+      "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.\nMetabase answered 400: type: invalid type",
+    );
+  });
+});

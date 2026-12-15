@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { CardCompact } from "@metabase/client/domain/card";
 import { DashboardCompact } from "@metabase/client/domain/dashboard";
+import { DataTestCompact } from "@metabase/client/domain/data-test";
 import {
   DependencyGraphCompact,
   type DependencyNodeCompact,
@@ -25,7 +26,7 @@ import { requirementFailure, requireServer, serverHas, DOWNGRADE_REMEDY } from "
 const DEPENDENCIES_REFUSAL =
   "This operation requires the 'dependencies' premium feature (not enabled on this server).";
 const DEPENDENCY_TYPES =
-  "table, card, snippet, transform, dashboard, document, sandbox, segment, measure, action, data-app";
+  "table, card, snippet, transform, dashboard, document, sandbox, segment, measure, action, data-app, transform-test, card-test, segment-test, measure-test, action-test, test-fixture";
 const CARD_TYPES = "question, model, metric";
 const DEFAULT_COLLECTION_NAME = "E2E Default";
 const WAREHOUSE_DB_NAME = "Warehouse";
@@ -52,6 +53,10 @@ const skipReason = requireServer("dependency › dependency e2e against EE depen
   "dependencyGraph",
 ]);
 const listingGap = requirementFailure(["dependencyItemListings"]);
+const dataTestSkipReason = requireServer("dependency › data tests in the graph", [
+  "dataTestDependencyGraph",
+  "cardTests",
+]);
 
 // The listing verbs need a newer server than `graph`, and the explained refusal names the version
 // gap before the missing token feature.
@@ -562,6 +567,95 @@ describe.skipIf(skipReason !== null)("dependency e2e against EE dependency endpo
     expect(result.exitCode, result.stderr).toBe(0);
     const envelope = parseJson(result.stdout, DependencyBreakingListEnvelope);
     expect(envelope.data.filter(readsWarehouse)).toEqual([]);
+  });
+
+  describe.skipIf(dataTestSkipReason !== null)("with a data test of the seeded card", () => {
+    const CARD_TEST_NAME = "Dependency card test";
+
+    // A test of the seeded orders-by-status card, which reads the status of each order.
+    const CARD_TEST = {
+      name: CARD_TEST_NAME,
+      inputs: [
+        {
+          table: { schema: "public", name: "orders" },
+          format: "rows",
+          columns: [{ name: "status", cast_type: "TEXT" }],
+          rows: [{ status: "paid" }],
+        },
+      ],
+      expectations: [
+        {
+          type: "equals",
+          name: "one paid order",
+          format: "rows",
+          columns: [
+            { name: "status", cast_type: "TEXT" },
+            { name: "n", cast_type: "BIGINT" },
+          ],
+          rows: [{ status: "paid", n: 1 }],
+        },
+      ],
+    };
+
+    async function createCardTest(): Promise<number> {
+      const result = await runCli({
+        args: ["test", "create", "--id", `card:${SEEDED.ordersCardId}`, "--json"],
+        stdin: JSON.stringify(CARD_TEST),
+        configHome: await makeIsolatedConfigHome(),
+        env: authEnv(),
+      });
+      expect(result.exitCode, result.stderr).toBe(0);
+      return parseJson(result.stdout, DataTestCompact).id;
+    }
+
+    function seededCardCount(graph: DependencyGraphCompact) {
+      const card = graph.nodes.find(
+        (node) => node.type === "card" && node.id === SEEDED.ordersCardId,
+      );
+      if (card === undefined) {
+        throw new Error("the graph of the seeded card holds no node for the card");
+      }
+      return card.dependents_count;
+    }
+
+    it("dependents lists a card test as a card-test node", async () => {
+      const testId = await createCardTest();
+
+      const envelope = await pollUntil(
+        () => dependentsOf("card", SEEDED.ordersCardId, "--dependent-types", "card-test"),
+        (candidate) => candidate.returned > 0,
+        BACKFILL_POLL,
+      );
+
+      expect(envelope).toEqual({
+        data: [
+          {
+            id: testId,
+            type: "card-test",
+            data: { name: CARD_TEST_NAME, description: null },
+            dependents_count: null,
+          },
+        ],
+        returned: 1,
+        offset: 0,
+        total: 1,
+        has_more: false,
+        next_offset: null,
+      });
+    });
+
+    it("graph counts a question's test under question-test", async () => {
+      const before = seededCardCount(await graphOf("card", SEEDED.ordersCardId));
+      await createCardTest();
+
+      const after = await pollUntil(
+        async () => seededCardCount(await graphOf("card", SEEDED.ordersCardId)),
+        (count) => count !== null && "question-test" in count,
+        BACKFILL_POLL,
+      );
+
+      expect(after).toEqual({ ...before, "question-test": 1 });
+    });
   });
 
   it("graph of a missing entity is Not found (exit 1)", async () => {

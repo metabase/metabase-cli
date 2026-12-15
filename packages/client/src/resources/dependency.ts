@@ -43,13 +43,19 @@ export interface DependencyItemListParams {
 
 export type DependencyItemPageOptions = Omit<PaginateOptions, "query">;
 
-// A server older than measure, action or data app graphs rejects the kind with a 400 naming the
-// field it rode in: the entity's `type`, or a `types` / `dependent-types` filter, which take the
-// same kinds.
+// A server older than measure, action, data app or data test graphs rejects the kind with a 400
+// naming the field it rode in: the entity's `type`, or a `types` / `dependent-types` filter, which
+// take the same kinds.
 const KIND_FEATURES: Partial<Record<DependencyType, FeatureName>> = {
   measure: "measureDependencyGraph",
   action: "actionDependencyGraph",
   "data-app": "dataAppDependencyGraph",
+  "transform-test": "dataTestDependencyGraph",
+  "card-test": "dataTestDependencyGraph",
+  "segment-test": "dataTestDependencyGraph",
+  "measure-test": "dataTestDependencyGraph",
+  "action-test": "dataTestDependencyGraph",
+  "test-fixture": "dataTestDependencyGraph",
 };
 
 function kindFeatures(
@@ -91,8 +97,8 @@ export function dependencyResource(transport: Transport) {
    * The upstream dependency graph of one entity. `nodes` holds the starting entity plus every
    * entity it depends on, directly or transitively; each edge runs from the dependent to what it
    * depends on. A measure starts a graph only on a server with `measureDependencyGraph`, an action
-   * only on one with `actionDependencyGraph`, and a data app only on one with
-   * `dataAppDependencyGraph`.
+   * only on one with `actionDependencyGraph`, a data app only on one with `dataAppDependencyGraph`,
+   * and a data test or test fixture only on one with `dataTestDependencyGraph`.
    */
   async function graph(
     type: DependencyType,
@@ -110,7 +116,8 @@ export function dependencyResource(transport: Transport) {
    * narrow which kinds are listed, `broken` keeps only those whose query the entity has broken,
    * `query` matches against names and locations, `include-personal-collections` admits content in
    * personal collections, and `sort-column` / `sort-direction` order the result. The entity and
-   * `dependent-types` take a measure, action or data app only where `graph` takes it as the entity.
+   * `dependent-types` take a measure, action, data app, data test or test fixture only where `graph`
+   * takes it as the entity.
    */
   async function dependents(
     type: DependencyType,
@@ -175,8 +182,8 @@ export function dependencyResource(transport: Transport) {
    * entity used only by archived content, or by content the caller cannot read, is listed. `types`
    * and `card-types` narrow which kinds are listed, `query` matches against names and locations,
    * `include-personal-collections` admits content in personal collections, and `sort-column` /
-   * `sort-direction` order the result. `types` takes a measure, action or data app only where
-   * `graph` takes it as the entity. A `query` leaves sandboxes out, since they have no name or
+   * `sort-direction` order the result. `types` takes a measure, action, data app, data test or test
+   * fixture only where `graph` takes it as the entity. A `query` leaves sandboxes out, since they have no name or
    * location to match, so sandboxes alone with a `query` answer one empty page without a request.
    * This endpoint pages on the server, so the caller consumes pages and decides how far to pull.
    */

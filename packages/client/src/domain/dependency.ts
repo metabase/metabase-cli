@@ -16,6 +16,12 @@ export const DependencyType = z.enum([
   "measure",
   "action",
   "data-app",
+  "transform-test",
+  "card-test",
+  "segment-test",
+  "measure-test",
+  "action-test",
+  "test-fixture",
 ]);
 export type DependencyType = z.infer<typeof DependencyType>;
 
@@ -33,6 +39,15 @@ export const DependencyUsageType = z.enum([
   "measure",
   "action",
   "data-app",
+  // A card test counts by its card's type, as the card itself does.
+  "transform-test",
+  "question-test",
+  "model-test",
+  "metric-test",
+  "segment-test",
+  "measure-test",
+  "action-test",
+  "test-fixture",
 ]);
 export type DependencyUsageType = z.infer<typeof DependencyUsageType>;
 

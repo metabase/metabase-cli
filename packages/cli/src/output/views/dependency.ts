@@ -56,7 +56,13 @@ function entityLocation({ type, data }: DependencyEntity): string | null {
     }
     case "transform":
     case "sandbox":
-    case "data-app": {
+    case "data-app":
+    case "transform-test":
+    case "card-test":
+    case "segment-test":
+    case "measure-test":
+    case "action-test":
+    case "test-fixture": {
       return null;
     }
   }
