@@ -1332,18 +1332,18 @@ TAG=$(mb data-app sdk-version --format text) && npm install "@metabase/embedding
 
 ### `mb data-app generate-queries <slug>`
 
-Run from the root of the synced repository. Write the app's `src/metabase.queries.ts` from the question files in its folder under `collections/data_apps/`: one `defineQuery` export per question, named after it as it is when that is a JavaScript identifier and otherwise in camel case, with the columns it returns. Nothing changes in Metabase.
+Run from the root of the synced repository. Write the app's `src/metabase.queries.ts` from the question files under `collections/data_apps/` whose `collection_id` is the app's collection: one `defineQuery` export per question, named after it as it is when that is a JavaScript identifier and otherwise in camel case, with the columns it returns. Nothing changes in Metabase.
 
 ```sh
 mb data-app generate-queries sales-overview
 ```
 
-### `mb data-app generate-actions <slug> [paths]`
+### `mb data-app generate-actions <slug>`
 
-The same for `src/metabase.actions.ts`, from the files of the implicit actions the app runs, under `collections/data_actions/` or in its own folder: one `defineAction` export per action, with its parameters. With no path, the file is written with no action.
+The same for `src/metabase.actions.ts`, from the files of the app's implicit actions: one `defineAction` export per action, with its parameters.
 
 ```sh
-mb data-app generate-actions sales-overview collections/data_actions/update_order.yaml
+mb data-app generate-actions sales-overview
 ```
 
 ### `mb data-app list`

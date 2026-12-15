@@ -1,13 +1,13 @@
 import { cp, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import type { Stats } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 
 import { z, type ZodType } from "zod";
 
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
-import { type EntityFile, readEntities } from "./entity-files";
+import { type EntityFile, parseEntity, readEntities } from "./entity-files";
 import { parseYaml } from "./yaml";
 
 const PackageManifest = z.object({}).loose();
@@ -118,13 +118,21 @@ function dataAppCollectionDir(slug: string): string {
   return join(DATA_APP_COLLECTIONS_DIR, slugifyName(collectionName(slug)));
 }
 
-const QUESTION_MODEL = "Card";
+// What an app runs of each model, as a refusal names it.
+const DATA_APP_CONTENT = { Card: "questions", Action: "actions" } as const;
+
+/** The model of the content an app runs from its collection. */
+export type DataAppContentModel = keyof typeof DATA_APP_CONTENT;
+
+const COLLECTION_MODEL = "Collection";
 
 const DataAppCollection = z.object({ collection: z.string() }).loose();
 
-interface AppQuestion {
-  collection_id: string | null;
-}
+const SerializedCollection = z.object({ entity_id: z.string() }).loose();
+
+// The collection is all that is read of a file before it is selected, so the content of another app
+// is never held to the schema this app's is read by.
+const CollectionContent = z.object({ collection_id: z.string().nullable().optional() }).loose();
 
 async function readDataAppCollection(root: string, slug: string): Promise<string> {
   const path = join(root, dataAppDir(slug), DATA_APP_MANIFEST_FILE);
@@ -137,30 +145,64 @@ async function readDataAppCollection(root: string, slug: string): Promise<string
   return parseYaml(text, DataAppCollection, { source: path }).collection;
 }
 
+// The folder that holds what a collection holds sits beside the collection's own file, as
+// serialization writes them, and is named after it.
+async function collectionFolder(dir: string, collection: string): Promise<string | null> {
+  const collections = await readEntities([dir], COLLECTION_MODEL, SerializedCollection);
+  const found = collections.find(({ entity }) => entity.entity_id === collection);
+  return found === undefined ? null : found.file.slice(0, -extname(found.file).length);
+}
+
+interface OutsideCollection {
+  file: string;
+  model: DataAppContentModel;
+  collectionId: string | null | undefined;
+  collection: string;
+}
+
+function outsideCollectionError({
+  file,
+  model,
+  collectionId,
+  collection,
+}: OutsideCollection): ConfigError {
+  const reason =
+    collectionId === null || collectionId === undefined
+      ? `it has no collection_id, where ${DATA_APP_MANIFEST_FILE} names the collection ${collection}`
+      : `its collection_id is ${collectionId}, not ${collection}, the collection ${DATA_APP_MANIFEST_FILE} names`;
+  return new ConfigError(
+    `${file}: ${reason}: an app runs only the ${DATA_APP_CONTENT[model]} of its own collection`,
+  );
+}
+
 /**
- * The questions in the app's folder under `collections/data_apps/`, from `root`, each read by
- * `schema` and kept with its file: none when the app has no such folder. Refuses, naming its file, a
- * question outside the collection the app's `data_app.yaml` names, which the app can't run.
+ * The `model` content under `collections/data_apps/`, from `root`, whose `collection_id` is the
+ * collection the app's `data_app.yaml` names, as Metabase and the dev preview select what an app
+ * runs: each read by `schema` and kept with its file. Refuses, naming its file, one in the folder of
+ * the app's collection that belongs to no collection or to another, which the app can't run.
  */
-export async function readDataAppQuestions<T extends AppQuestion>(
+export async function readDataAppEntities<T>(
   root: string,
   slug: string,
+  model: DataAppContentModel,
   schema: ZodType<T>,
 ): Promise<EntityFile<T>[]> {
   const collection = await readDataAppCollection(root, slug);
-  const dir = join(root, dataAppCollectionDir(slug));
+  const dir = join(root, DATA_APP_COLLECTIONS_DIR);
   if ((await statOrNull(dir)) === null) {
     return [];
   }
-  const questions = await readEntities([dir], QUESTION_MODEL, schema);
-  for (const { file, entity } of questions) {
-    if (entity.collection_id !== collection) {
-      throw new ConfigError(
-        `${file}: its collection_id is ${entity.collection_id ?? "null"}, not ${collection}, the collection ${DATA_APP_MANIFEST_FILE} names: an app runs only the questions of its own collection`,
-      );
+  const folder = await collectionFolder(dir, collection);
+  const entities: EntityFile<T>[] = [];
+  for (const { file, entity } of await readEntities([dir], model, CollectionContent)) {
+    const collectionId = entity.collection_id;
+    if (collectionId === collection) {
+      entities.push({ file, entity: parseEntity(entity, schema, file) });
+    } else if (folder !== null && file.startsWith(`${folder}${sep}`)) {
+      throw outsideCollectionError({ file, model, collectionId, collection });
     }
   }
-  return questions;
+  return entities;
 }
 
 interface DataAppManifestInput {

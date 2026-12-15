@@ -56,7 +56,8 @@ export async function listYamlFiles(paths: readonly string[]): Promise<string[]>
   return [...files].toSorted();
 }
 
-function parseEntity<T>(value: unknown, schema: ZodType<T>, source: string): T {
+/** `value`, an entity read from the file `source`, as `schema` reads it; refused naming the file. */
+export function parseEntity<T>(value: unknown, schema: ZodType<T>, source: string): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
     throw new ValidationError(`${source}: value did not match expected schema`, {

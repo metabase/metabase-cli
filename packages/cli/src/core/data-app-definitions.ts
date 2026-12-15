@@ -11,7 +11,6 @@ export const SerializedQuestion = z
   .object({
     name: z.string(),
     entity_id: ENTITY_ID,
-    collection_id: z.string().nullable(),
     dataset_query: ExternalQuery,
   })
   .loose();
