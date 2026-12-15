@@ -1,25 +1,14 @@
 import type { DataActionCreateInput } from "@metabase/client/domain/data-action";
-import { createTransport } from "@metabase/client/http/transport";
-import { z } from "zod";
 
-import { USER_AGENT } from "../../packages/cli/src/core/user-agent";
 import type { E2EBootstrap } from "./bootstrap-data";
 import { SEEDED } from "./seed/seeded";
+import { updateWarehouse, WAREHOUSE_WRITE_DETAILS } from "./warehouse-connections";
 
-// Metabase tests an action only on a database with data actions on and a writable connection, which
-// no `mb` command adds. A writable connection that gives no login of its own takes the main
-// connection's.
+// Metabase tests an action only on a database with data actions on and a writable connection.
 export async function allowActionTests(bootstrap: E2EBootstrap): Promise<void> {
-  const admin = createTransport(
-    { url: bootstrap.baseUrl, credential: { kind: "apiKey", apiKey: bootstrap.adminApiKey } },
-    { userAgent: USER_AGENT },
-  );
-  await admin.requestParsed(z.unknown(), `/api/database/${SEEDED.warehouseDbId}`, {
-    method: "PUT",
-    body: {
-      settings: { "database-enable-actions": true },
-      write_data_details: { "write-data-connection": true },
-    },
+  await updateWarehouse(bootstrap, {
+    settings: { "database-enable-actions": true },
+    write_data_details: WAREHOUSE_WRITE_DETAILS,
   });
 }
 

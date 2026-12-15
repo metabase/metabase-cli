@@ -8,7 +8,7 @@ import { DatabaseWithSettings } from "@metabase/client/domain/database";
 import { CurrentUser } from "@metabase/client/domain/user";
 import { errorMessage, isFileNotFoundError, MetabaseError } from "@metabase/client/errors";
 import { createTransport, type Transport } from "@metabase/client/http/transport";
-import { HttpError } from "@metabase/client/http/errors";
+import { BAD_REQUEST_STATUS, HttpError } from "@metabase/client/http/errors";
 import { tryDiscoverMetadata } from "@metabase/client/http/oauth";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries } from "@metabase/client/http/retry";
 import { parseJsonResult } from "@metabase/client/json";
@@ -31,6 +31,11 @@ import {
   resolveStackId,
 } from "../defaults";
 import { E2E_GROUPS } from "../seed/ids";
+import {
+  WAREHOUSE_READER,
+  WAREHOUSE_WRITE_DETAILS,
+  WAREHOUSE_WRITER,
+} from "../warehouse-connections";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E2E_ROOT = resolve(HERE, "..");
@@ -58,18 +63,13 @@ const WAREHOUSE_CONNECTION = {
   host: "data-db",
   port: 5432,
   dbname: "warehouse",
-  user: "metabase_test",
-  password: "metabase_test",
+  ...WAREHOUSE_WRITER,
   ssl: false,
 } as const;
 // A workspace attaches only a database an admin enabled for workspaces, with the admin connection it
 // provisions through: that login creates each workspace's schema and user and grants the user reads
-// on the input schemas. The warehouse's own login is its superuser, so it serves as both.
-const WAREHOUSE_ADMIN_DETAILS = {
-  "admin-connection": true,
-  user: WAREHOUSE_CONNECTION.user,
-  password: WAREHOUSE_CONNECTION.password,
-} as const;
+// on the input schemas. The writer is the warehouse's superuser, so it serves as both.
+const WAREHOUSE_ADMIN_DETAILS = { "admin-connection": true, ...WAREHOUSE_WRITER } as const;
 const WORKSPACES_SETTING = "database-enable-workspaces";
 const DEFAULT_COLLECTION_NAME = "E2E Default";
 const ORDERS_BY_STATUS_CARD_NAME = "Orders by status";
@@ -91,6 +91,7 @@ const ApiKeyResponse = z.object({ unmasked_key: z.string() }).loose();
 const AdminUserResponse = z.object({ personal_collection_id: z.number().int().positive() }).loose();
 const EntityWithIdResponse = z.object({ id: z.number() }).loose();
 const BackfillStatusResponse = z.object({ complete: z.boolean() }).loose();
+const DatabaseLoginResponse = z.object({ details: z.object({ user: z.string() }).loose() }).loose();
 const FieldMeta = z.object({ id: z.number().int(), name: z.string() }).loose();
 const TableMeta = z
   .object({ id: z.number().int(), name: z.string(), fields: z.array(FieldMeta).optional() })
@@ -144,6 +145,11 @@ async function main(): Promise<void> {
       server,
       existing.seeded.warehouseDbId,
     );
+    await reportSnapshotWarehouseLogins(
+      apiKeyClient(existing.adminApiKey),
+      server,
+      existing.seeded.warehouseDbId,
+    );
     await writeStoredBootstrap(reused);
     process.stdout.write(`bootstrap: reusing ${BOOTSTRAP_FILE_PATH}\n`);
     return;
@@ -162,6 +168,9 @@ async function main(): Promise<void> {
     await reportTransformsUsable(client);
   }
   const seeded = await seedContent(client, libraryReady(server), adminPersonalCollectionId);
+  if (dataTestsNeedWritableConnection(server)) {
+    await separateWarehouseLogins(client, seeded.warehouseDbId);
+  }
   if (workspacesReady(server)) {
     await enableWorkspaces(client, seeded.warehouseDbId);
   }
@@ -409,6 +418,69 @@ function transformsReady(server: ServerInfo): boolean {
 
 function workspacesReady(server: ServerInfo): boolean {
   return createServerProfile(server).features.workspaces;
+}
+
+function dataTestsNeedWritableConnection(server: ServerInfo): boolean {
+  return createServerProfile(server).features.dataTestsNeedWritableConnection;
+}
+
+// A connection test that fails answers 400, as it does for a data-db container created before the
+// reader role existed.
+const STALE_DATA_DB_HINT = `a data-db container older than the ${WAREHOUSE_READER.user} role refuses its login, so rebuild with \`bun run e2e:down && bun run e2e:up && bun run e2e:bootstrap\``;
+
+function warnWarehouseLoginsShared(detail: string): void {
+  process.stderr.write(`bootstrap: data test suites will fail: ${detail}\n`);
+}
+
+// Such a server refuses every data test on a warehouse whose writable connection does not differ from
+// its default one, or whose default login may change a table, so the reader becomes the default login
+// and the writer moves to the writable connection, which transforms, uploads and actions write
+// through. The warehouse is created and synced with the writer, as on every other server, so a server
+// that will not take the writable connection still writes through the default one, and only the data
+// test suites fail. A database update starts no sync.
+async function separateWarehouseLogins(client: Transport, warehouseDbId: number): Promise<void> {
+  try {
+    await client.requestRaw(`/api/database/${warehouseDbId}`, {
+      method: "PUT",
+      body: {
+        details: { ...WAREHOUSE_CONNECTION, ...WAREHOUSE_READER },
+        write_data_details: WAREHOUSE_WRITE_DETAILS,
+      },
+      idempotent: true,
+      expectContentType: "binary",
+    });
+  } catch (error) {
+    if (error instanceof HttpError) {
+      const refused = `${BASE_URL} refused the warehouse's read-only default login and writable connection (HTTP ${error.status})`;
+      warnWarehouseLoginsShared(
+        error.status === BAD_REQUEST_STATUS ? `${refused}; ${STALE_DATA_DB_HINT}` : refused,
+      );
+      return;
+    }
+    throw error;
+  }
+}
+
+// The logins live in the app DB, so a snapshot captured before the bootstrap separated them restores
+// a warehouse every data test is refused on. Nothing has run yet, so the live server still holds what
+// the snapshot does.
+async function reportSnapshotWarehouseLogins(
+  client: Transport,
+  server: ServerInfo,
+  warehouseDbId: number,
+): Promise<void> {
+  if (!dataTestsNeedWritableConnection(server)) {
+    return;
+  }
+  const database = await client.requestParsed(
+    DatabaseLoginResponse,
+    `/api/database/${warehouseDbId}`,
+  );
+  if (database.details.user !== WAREHOUSE_READER.user) {
+    warnWarehouseLoginsShared(
+      `snapshot ${SNAPSHOT_NAME} predates the warehouse's read-only default login; rebuild it with \`bun run e2e:down && bun run e2e:up && bun run e2e:bootstrap\``,
+    );
+  }
 }
 
 // Only the workspace suite's provisioning lane attaches a database, so a stack that will not take

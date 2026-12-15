@@ -1,6 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
+import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
   captureFetch,
@@ -83,6 +84,16 @@ const LICENSED_65 = createServerProfile({
   hash: null,
   tokenFeatures: { "transforms-testing": true },
 });
+
+const LICENSED_66 = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.66.0", major: 66, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { "transforms-testing": true },
+});
+
+const UNPROCESSABLE_STATUS = 422;
 
 const GATED_TESTS = [
   ["card-test", "cardTests"],
@@ -207,6 +218,32 @@ describe("revision resource wire requests", () => {
       outcome: "unchanged",
       revision: ROW,
     });
+  });
+
+  // A 422 is no feature's refusal, so the client sends no probe to explain it.
+  it("surfaces a data test's refusal of a revert as the server's message and code, asking nothing more", async () => {
+    const message = "Data tests on this database require a writable connection.";
+    const { mb, capture } = clientOver(
+      [
+        jsonResponse(
+          { message, "error-code": "card-test.shared-write-login" },
+          UNPROCESSABLE_STATUS,
+        ),
+      ],
+      LICENSED_66,
+    );
+
+    const error = await thrownBy(() =>
+      mb.revision.revert({ entity: "card-test", id: 34, revision_id: 2 }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.status, error.errorCode, error.userMessage]).toEqual([
+      UNPROCESSABLE_STATUS,
+      "card-test.shared-write-login",
+      message,
+    ]);
+    expect(capture.calls).toHaveLength(1);
   });
 
   it("explains a rejected transform entity on a server without transforms", async () => {

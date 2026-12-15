@@ -122,21 +122,27 @@ Derive the expected rows by hand from the fixtures, never from the entity's outp
 
 A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=1` the JSON error's `detail` also carries `errorCode` and, where the refusal names them, `tables`, `tableColumns`, `columns` or `placeholders`. Every code is prefixed by the test's type, such as `transform-test.missing-inputs`.
 
-| Code                                 | Meaning                                                                                                                        | Fix                                                             |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `missing-inputs`                     | The query reads a table with no input (`tables`).                                                                              | Add an input for each table named.                              |
-| `unused-inputs`                      | An input stands in for a table the query never reads (`tables`).                                                               | Remove it.                                                      |
-| `duplicate-input-table`              | Two inputs stand in for one table (`tables`).                                                                                  | Merge them.                                                     |
-| `missing-input-columns`              | A `rows` input lacks a column the query reads (`tableColumns`, keyed by table).                                                | Declare each column named, spelled as the table spells it.      |
-| `unremapped-reference`               | SQL names a table that is not an input or the output, or qualifies a column by table name.                                     | Name only inputs and the output; qualify columns by an alias.   |
-| `no-expectations`                    | The test checks nothing.                                                                                                       | Add an expectation.                                             |
-| `unparseable-source`                 | The entity's SQL, or an expectation's SQL, could not be parsed.                                                                | Read the message; rewrite that SQL in a form the parser reads.  |
-| `uncompilable-subject`               | The entity's query would not compile: for a card, often a parameter that needs a value and has no default, or no query at all. | Read the message; give such a parameter a default.              |
-| `duplicate-output-columns`           | The output has two columns of one name (`columns`); case aside on some databases.                                              | Alias the columns apart in the entity's query.                  |
-| `unsupported-transform`              | The transform is not a query transform (Python, say).                                                                          | Test only native SQL or MBQL transforms.                        |
-| `unsupported-driver`                 | The entity's database cannot run tests.                                                                                        | Test an entity on one of the databases listed above.            |
-| `query-failed` or `transform-failed` | The entity's query would not run against the fixtures.                                                                         | Read the message: usually a `cast_type` the column cannot hold. |
-| `setup-failed`                       | An input could not be loaded.                                                                                                  | Fix the input's `cast_type` or rows.                            |
+| Code                                 | Meaning                                                                                                    | Fix                                                             |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `missing-inputs`                     | The query reads a table with no input (`tables`).                                                          | Add an input for each table named.                              |
+| `unused-inputs`                      | An input stands in for a table the query never reads (`tables`).                                           | Remove it.                                                      |
+| `duplicate-input-table`              | Two inputs stand in for one table (`tables`).                                                              | Merge them.                                                     |
+| `missing-input-columns`              | A `rows` input lacks a column the query reads (`tableColumns`, keyed by table).                            | Declare each column named, spelled as the table spells it.      |
+| `unremapped-reference`               | SQL names a table that is not an input or the output, or qualifies a column by table name.                 | Name only inputs and the output; qualify columns by an alias.   |
+| `no-expectations`                    | The test checks nothing.                                                                                   | Add an expectation.                                             |
+| `unparseable-source`                 | The entity's SQL, or an expectation's SQL, could not be parsed.                                            | Read the message; rewrite that SQL in a form the parser reads.  |
+| `uncompilable-subject`               | The entity's query would not compile: often a parameter with no value or default, or a card with no query. | Read the message; give such a parameter a default.              |
+| `duplicate-output-columns`           | The output has two columns of one name (`columns`); case aside on some databases.                          | Alias the columns apart in the entity's query.                  |
+| `unsupported-transform`              | The transform is not a query transform (Python, say).                                                      | Test only native SQL or MBQL transforms.                        |
+| `unsupported-driver`                 | The entity's database cannot run tests.                                                                    | Test an entity on one of the databases listed above.            |
+| `query-failed` or `transform-failed` | The entity's query would not run against the fixtures.                                                     | Read the message: usually a `cast_type` the column cannot hold. |
+| `setup-failed`                       | An input could not be loaded.                                                                              | Fix the input's `cast_type` or rows.                            |
+
+<!-- requires: dataTestsNeedWritableConnection -->
+
+A refusal of how the entity's database is set up (`shared-write-login`, `writable-default-login`, `privilege-check-failed`, `routing-database`), and a test's `database_refusal`: `references/database-setup.md` (`mb skills get data-test --full`).
+
+<!-- /requires -->
 
 A code missing here: read the message, which names what to fix.
 
