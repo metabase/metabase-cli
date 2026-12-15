@@ -14,10 +14,10 @@ import {
 } from "./projection";
 import {
   escapeJsonForTerminal,
-  escapeRunnerCommands,
   formatCell,
   formatScalar,
   printable,
+  printableLines,
   renderRows,
   renderTable,
 } from "./table";
@@ -126,7 +126,7 @@ export function renderSaved<T>(
   }
   const bytes = Buffer.byteLength(body, "utf8");
   if (opts.format !== "json") {
-    process.stdout.write(escapeRunnerCommands(summaryText) + "\n");
+    process.stdout.write(printableLines(summaryText) + "\n");
     warn(savedOversizeNotice(bytes, opts.maxBytes, "everything but this summary"));
     return;
   }
@@ -197,7 +197,7 @@ function summaryBody<T>(
     return itemBody(item, view, opts);
   }
   const summary = typeof summaryText === "function" ? summaryText() : summaryText;
-  return escapeRunnerCommands(summary) + "\n";
+  return printableLines(summary) + "\n";
 }
 
 export function renderList<T>(

@@ -13,7 +13,7 @@ import { maskUrlUserinfo } from "../core/userinfo";
 import { PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
 import { isPromptCancel } from "./prompt";
 import { terminalJson } from "./render";
-import { printable } from "./table";
+import { printableLines } from "./table";
 import type { Format } from "./types";
 
 const VERBOSE_BREADCRUMB = "(rerun with MB_VERBOSE=1 for details)";
@@ -29,8 +29,6 @@ export const RUN_HISTORY_REMEDY =
 // A server too old for the run history runs a test only if its version holds this, which every
 // test type needs.
 const TEST_RUN_FEATURE: FeatureName = "transformTests";
-
-const MESSAGE_TEXT = /[^\n\t]+/g;
 
 const FAILURE_EXIT_CODE = 1;
 const USAGE_EXIT_CODE = 2;
@@ -140,7 +138,7 @@ function remediesFor(handled: MetabaseError): readonly string[] {
 
 function writeTextError(handled: MetabaseError, verbose: boolean): void {
   const message = maskUrlUserinfo(handled.userMessage);
-  process.stderr.write(message.replace(MESSAGE_TEXT, printable) + "\n");
+  process.stderr.write(printableLines(message) + "\n");
   for (const remedy of remediesFor(handled)) {
     process.stderr.write(remedy + "\n");
   }
