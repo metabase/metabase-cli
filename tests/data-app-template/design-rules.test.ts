@@ -125,34 +125,6 @@ describe("isTemplatePart", () => {
   });
 });
 
-describe("chart-settings", () => {
-  it("flags a chart card without visualizationSettings, not a table or a chart that has them", () => {
-    const code = [
-      "export function A() {",
-      '  const trend = useMemo(() => ({ query, visualization: "line" }), [query]);',
-      '  const list = useMemo(() => ({ query, visualization: "table" }), [query]);',
-      "  const bars = useMemo(",
-      "    () => ({",
-      "      query,",
-      '      visualization: "bar",',
-      '      visualizationSettings: chartSettings({ measure: "count", xTitle: "", yTitle: "Orders" }),',
-      "    }),",
-      "    [query],",
-      "  );",
-      "  return null;",
-      "}",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([
-      {
-        file: APP,
-        line: 2,
-        rule: "chart-settings",
-        message: "A chart card with Metabase's default axis titles and series color.",
-      },
-    ]);
-  });
-});
-
 describe("pie-phone", () => {
   it("flags a pie at every width, not one that draws as a row on a phone", () => {
     const code = [

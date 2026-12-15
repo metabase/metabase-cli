@@ -18,8 +18,6 @@ export const FIX = {
     'draw at least two Metabase charts on the page: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
   signature:
     "give the page what its playbook's job needs (Signature, in references/playbook-<name>.md in data-app-ui), in its layout or your own, or name the playbook whose job the page does",
-  "chart-settings":
-    "give the card `visualizationSettings: chartSettings({ measure, xTitle, yTitle })` from src/kit/charts.ts (`scatterSettings` for a scatter, `boxplotSettings` for a box plot): axis titles in words and the measure in the look's accent",
   "read-only-table":
     "draw a table as a `StaticQuestion` with `visualization: \"table\"` (a plain bar per row is `show_mini_bar` in its `column_settings`); a `<table>` of your own is only for rows with a button that runs an action, or a cell that draws a visual Metabase's table can't",
   "state-button":
@@ -331,17 +329,6 @@ function visualizationsOf(node: ts.Node): string[] | null {
     : null;
 }
 
-// A card's `visualization: "<chart>"` whose card sets no `visualizationSettings`.
-function isDefaultChart(node: ts.Node): boolean {
-  const isChart = visualizationsOf(node)?.some((value) => CHART_VISUALIZATIONS.has(value));
-  const card = node.parent;
-  return (
-    isChart === true &&
-    ts.isObjectLiteralExpression(card) &&
-    !card.properties.some((property) => propertyKey(property) === "visualizationSettings")
-  );
-}
-
 // A card that is a pie at every width: on a phone Metabase clips its legend to bare percentages.
 function isPieOnPhones(node: ts.Node): boolean {
   const values = visualizationsOf(node);
@@ -436,13 +423,6 @@ export function checkSource(file: string, text: string): Finding[] {
   function visit(node: ts.Node) {
     if (isJsxNode(node)) {
       visitJsx(node);
-    }
-    if (isDefaultChart(node)) {
-      add(
-        node,
-        "chart-settings",
-        "A chart card with Metabase's default axis titles and series color.",
-      );
     }
     if (isPieOnPhones(node)) {
       add(node, "pie-phone", "A pie at every width: on a phone its legend loses the names.");
