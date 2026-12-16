@@ -1,4 +1,4 @@
-import { chartName, isSeriesColor, parseHex } from "./charts";
+import { chartName, isDate, isSeriesColor, parseHex } from "./charts";
 import type { Chart } from "./charts";
 import type { RenderRule } from "./rule";
 
@@ -72,8 +72,12 @@ function isStacked(chart: Chart, { fill, axis, bars }: BarSeries): boolean {
   );
 }
 
-// Beside another series, a flat one is the contrast the chart shows.
+// Beside another series, a flat one is the contrast the chart shows, and over time an even run
+// is a steady trend.
 function flatBars(chart: Chart): number | null {
+  if (chart.texts.filter(isDate).length >= FLAT_BARS_MIN) {
+    return null;
+  }
   const series = new Map<string, Mark[]>();
   for (const mark of chart.marks) {
     const rgb = parseHex(mark.fill);

@@ -1,7 +1,9 @@
 import type { Look } from "../src/kit/palette";
 import { brandLine, lookPhrase } from "./instance-look";
 
-export const PLAYBOOKS = {} as const;
+export const PLAYBOOKS = {
+  monitor: "Monitor",
+} as const;
 
 export type PlaybookName = keyof typeof PLAYBOOKS;
 
