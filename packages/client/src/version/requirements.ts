@@ -235,6 +235,7 @@ export const METHOD_REQUIREMENTS = {
   "transformTag.update": ["transforms"],
   "transformTag.delete": ["transforms"],
   "dataTest.list": ["transformTests"],
+  "dataTest.listWithLastRun": ["dataTestRuns"],
   "dataTest.get": ["transformTests"],
   "dataTest.create": ["transformTests"],
   "dataTest.update": ["transformTests"],

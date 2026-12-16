@@ -1,4 +1,5 @@
 import { ConfigError } from "@metabase/client/errors";
+import { CapabilityError } from "@metabase/client/version/capability-error";
 
 export type ErrorCode =
   | "usage.unknown-command"
@@ -41,3 +42,7 @@ export class CodedConfigError extends ConfigError {
     this.code = code;
   }
 }
+
+// A command's own account of a capability refusal that none of the CLI's generic remedies helps.
+// It stays a capability refusal, with its detail, and carries no remedy.
+export class UnremediedCapabilityError extends CapabilityError {}

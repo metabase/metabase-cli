@@ -2,11 +2,13 @@ import { z } from "zod";
 
 import {
   DATA_TEST_SCHEMAS,
+  DATA_TEST_WITH_LAST_RUN_SCHEMAS,
   type DataTest,
   type DataTestDefinition,
   type DataTestPatch,
   DataTestRunResult,
   DataTestType,
+  type DataTestWithLastRun,
 } from "../domain/data-test";
 import { ConfigError } from "../errors";
 import type { RequestOptions, Transport } from "../http/transport";
@@ -15,6 +17,8 @@ import type { FeatureName } from "../version/features";
 import { explainer, type ParameterRequirement } from "../version/refusal";
 
 const SCHEMAS: { [T in DataTestType]: z.ZodType<DataTest<T>> } = DATA_TEST_SCHEMAS;
+const WITH_LAST_RUN_SCHEMAS: { [T in DataTestType]: z.ZodType<DataTestWithLastRun<T>> } =
+  DATA_TEST_WITH_LAST_RUN_SCHEMAS;
 
 // The feature each type needs beyond the transform tests every server with data tests serves. A
 // server without it has no route for the type, so the request names no field.
@@ -68,7 +72,7 @@ export interface DataTestListParams {
 // Every path parameter here is a numeric id or a parsed test type, so no fragment needs
 // `encodeURIComponent`.
 export function dataTestResource(transport: Transport) {
-  const { explain } = explainer(transport, "dataTest");
+  const { explain, refuse } = explainer(transport, "dataTest");
 
   // A server that fixes no clock drops `now` unread and saves the test on the real clock.
   async function requireFixedClock(
@@ -86,6 +90,23 @@ export function dataTestResource(transport: Transport) {
     await transport.requireFeatures(features, options);
   }
 
+  async function listParsed<R>(
+    schema: z.ZodType<R>,
+    type: DataTestType,
+    entityId: number | null,
+    params: DataTestListParams,
+    options: RequestOptions,
+  ): Promise<ListResult<R>> {
+    const data = await transport.requestParsed(z.array(schema), testsPath(type), {
+      ...options,
+      query: {
+        [`${type}-id`]: entityId === null ? undefined : entityId,
+        "include-archived": params["include-archived"],
+      },
+    });
+    return { data, total: null };
+  }
+
   /**
    * List the tests of one type the caller can read, optionally only those of one entity. The tests of
    * an archived card, segment, measure or action are left out unless `include-archived` is true; a
@@ -97,14 +118,20 @@ export function dataTestResource(transport: Transport) {
     params: DataTestListParams = {},
     options: RequestOptions = {},
   ): Promise<ListResult<DataTest<T>>> {
-    const data = await transport.requestParsed(z.array(SCHEMAS[type]), testsPath(type), {
-      ...options,
-      query: {
-        [`${type}-id`]: entityId === null ? undefined : entityId,
-        "include-archived": params["include-archived"],
-      },
-    });
-    return { data, total: null };
+    return listParsed(SCHEMAS[type], type, entityId, params, options);
+  }
+
+  /**
+   * List the tests of one type as `list` does, each with its newest run as `last_run`, `null` for a
+   * test never run. The runs come in the list's one answer, with no request per test.
+   */
+  async function listWithLastRun<T extends DataTestType>(
+    type: T,
+    entityId: number | null = null,
+    params: DataTestListParams = {},
+    options: RequestOptions = {},
+  ): Promise<ListResult<DataTestWithLastRun<T>>> {
+    return listParsed(WITH_LAST_RUN_SCHEMAS[type], type, entityId, params, options);
   }
 
   /** Get a test of one type by id. */
@@ -187,6 +214,12 @@ export function dataTestResource(transport: Transport) {
   // survives the wrapping.
   return {
     list: explain("list", list, (type) => typeRequirements(type)),
+    // Before 66, 65.0 lists no newest run, and 65.1 and later list it in an older shape that names
+    // the test as `transform_test_id` and has no `test_type`. No feature tells 65.0 from 65.1, so no
+    // converter can tell a test never run from a release that lists no run, and the method is
+    // refused on a server without `dataTestRuns`. A server with it serves every test type, so the
+    // type needs no check of its own.
+    listWithLastRun: refuse("listWithLastRun", listWithLastRun),
     get: explain("get", get, (type) => typeRequirements(type)),
     create: explain("create", create, (type, _entityId, definition) =>
       writeRequirements(type, definition),

@@ -597,6 +597,7 @@ export {
 export {
   DATA_TEST_SCHEMAS,
   DATA_TEST_TYPES,
+  DATA_TEST_WITH_LAST_RUN_SCHEMAS,
   type DataTest,
   DataTestColumn,
   DataTestCompact,
@@ -617,6 +618,7 @@ export {
   DataTestRunStatus,
   DataTestTable,
   DataTestType,
+  type DataTestWithLastRun,
   isDataTestCode,
   testedEntityId,
 } from "./domain/data-test";

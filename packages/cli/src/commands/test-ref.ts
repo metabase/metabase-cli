@@ -1,7 +1,10 @@
 import { DATA_TEST_TYPES, DataTestType } from "@metabase/client/domain/data-test";
+import { DependencyType } from "@metabase/client/domain/dependency";
 import { ConfigError } from "@metabase/client/errors";
 
 import { type DataTestRef, REF_SEPARATOR, TEST_SUFFIX } from "../core/data-test";
+import type { CoverageRoot } from "../core/test-coverage";
+import { ROOT_REF_FORM } from "./test/ref-forms";
 import { CodedConfigError } from "../runtime/coded-config-error";
 import { choiceArg } from "../runtime/citty";
 import { parseEnumFlag } from "./parse-enum";
@@ -10,6 +13,11 @@ import { parseId } from "./parse-id";
 const ID_FLAG = "--id";
 
 const TYPE_LIST = DATA_TEST_TYPES.join(", ");
+
+// A coverage report starts from an entity, never from a test, though the graph takes tests too.
+const ROOT_TYPE_LIST = DependencyType.options
+  .filter((type) => !type.endsWith(TEST_SUFFIX))
+  .join(", ");
 
 interface SplitRef {
   name: string;
@@ -56,6 +64,22 @@ export function parseTestRef(value: string): DataTestRef {
     );
   }
   return { type: testType(name.slice(0, -TEST_SUFFIX.length), value, TEST_FORM), id };
+}
+
+export function parseRootRef(value: string): CoverageRoot {
+  const { name, id } = splitRef(value, ROOT_REF_FORM);
+  if (name.endsWith(TEST_SUFFIX)) {
+    throw new ConfigError(
+      `invalid ${ID_FLAG}: "${value}" names a test; this command takes an entity, ${ROOT_REF_FORM}`,
+    );
+  }
+  const type = DependencyType.safeParse(name);
+  if (!type.success) {
+    throw new ConfigError(
+      `invalid ${ID_FLAG}: "${value}" (expected ${ROOT_REF_FORM}, where <type> is one of: ${ROOT_TYPE_LIST})`,
+    );
+  }
+  return { type: type.data, id };
 }
 
 const typeChoices = choiceArg({ type: "string" }, DATA_TEST_TYPES);
