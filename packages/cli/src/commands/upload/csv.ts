@@ -3,6 +3,7 @@ import { UploadResult } from "@metabase/client/domain/upload";
 import { renderSaved } from "../../output/render";
 import { uploadResultView } from "../../output/views/upload";
 import { readCsvFile, requireUploadFilePath } from "../../runtime/upload";
+import { pathArg } from "../../runtime/citty";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -19,7 +20,11 @@ export default defineMetabaseCommand({
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
-    file: { type: "string", description: "Path to the CSV/TSV file to upload", required: true },
+    file: pathArg({
+      type: "string",
+      description: "Path to the CSV/TSV file to upload",
+      required: true,
+    }),
     collection: { type: "string", description: "Target collection id, or 'root' (default: root)" },
   },
   outputSchema: UploadResult,

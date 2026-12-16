@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "field",
-  description: "Manage Metabase fields",
+  description: "Manage fields",
   skills: [
     { skill: "metadata", purpose: "semantic types, FK targets, visibility, dropdown behavior" },
   ],

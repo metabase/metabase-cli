@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "worktree",
-  description: "Manage remote-sync worktrees, copies of the synced content each on its own branch",
+  description: "Manage remote-sync worktrees, each on its own branch",
   skills: [{ skill: "git-sync", purpose: "working on a branch in a worktree" }],
   subCommands: {
     list: () => import("./list").then((mod) => mod.default),

@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.15.0
+
+- `mcpServer` on `@metabase/client/version/features` holds on a server with an MCP server at `/api/metabase-mcp`, from Metabase 60, and `mcpServerOAuthOnly` on one whose MCP server takes only OAuth tokens, from Metabase 65.
+
 ## 0.14.0
 
 - The dependency readers accept the data tests and test fixtures a server with `dataTestDependencyGraph` puts in the graph: `DependencyType` takes `transform-test`, `card-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`, and `DependencyUsageType`, the keys of `dependents_count`, takes `transform-test`, `question-test`, `model-test`, `metric-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`, since the server counts a card test under its card's type. A data test or fixture as the entity of `dependency.graph`, `dependency.dependents` or `dependency.broken`, or in a `dependent-types` or `types` filter, needs `dataTestDependencyGraph`, and an older server's 400 is explained as a `CapabilityError`.

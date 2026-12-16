@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "glossary",
-  description: "Manage the Metabase glossary of business terms",
+  description: "Manage the glossary of business terms",
   docs: [
     "A server may restrict writes to admins and data analysts. There's no command to get one entry by id: use `mb glossary list --search`.",
     "## The glossary gives Metabot your business terms",

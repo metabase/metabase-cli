@@ -33,7 +33,6 @@ import {
   requirementFailure,
   requireServer,
   requireServerWithout,
-  serverHas,
   DOWNGRADE_REMEDY,
 } from "./server-gate";
 import { updateWarehouse } from "./warehouse-connections";
@@ -601,14 +600,11 @@ const NO_WRITABLE_CONNECTION_CODE = "card-test.shared-write-login";
 
 // The refusal a test read in full carries for the warehouse without its writable connection.
 function noWritableConnectionRefusal(): object {
-  if (serverHas("databaseRefusalSnakeCase")) {
-    return {
-      message: NO_WRITABLE_CONNECTION,
-      error_code: NO_WRITABLE_CONNECTION_CODE,
-      database_id: SEEDED.warehouseDbId,
-    };
-  }
-  return { message: NO_WRITABLE_CONNECTION, "error-code": NO_WRITABLE_CONNECTION_CODE };
+  return {
+    message: NO_WRITABLE_CONNECTION,
+    error_code: NO_WRITABLE_CONNECTION_CODE,
+    database_id: SEEDED.warehouseDbId,
+  };
 }
 
 // Every test opens on a warehouse with a writable connection, so a test saved there stays saved

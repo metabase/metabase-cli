@@ -38,9 +38,12 @@ async function withSeedEnv<T>(configHome: string, seed: () => Promise<T>): Promi
   }
 }
 
-export async function seedProfile(configHome: string): Promise<void> {
+export async function seedProfile(
+  configHome: string,
+  name: string = SEED_PROFILE_NAME,
+): Promise<void> {
   await withSeedEnv(configHome, async () => {
-    await writeProfile(UNREACHABLE_TARGET, SEED_PROFILE_NAME);
+    await writeProfile(UNREACHABLE_TARGET, name);
   });
 }
 

@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "subscription",
-  description: "Manage Metabase dashboard subscriptions (scheduled dashboard delivery)",
+  description: "Manage subscriptions (scheduled dashboard delivery)",
   skills: [
     {
       skill: "notification",
