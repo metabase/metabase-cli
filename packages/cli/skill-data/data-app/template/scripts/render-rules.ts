@@ -12,6 +12,7 @@ import { overflow } from "./render/overflow";
 import { partialPeriod } from "./render/partial-period";
 import type { RenderSettings } from "./render/rule";
 import { stuck } from "./render/stuck";
+import { tallFigure } from "./render/tall-figure";
 
 const RULES = [
   blank,
@@ -19,6 +20,7 @@ const RULES = [
   crowdedAxis,
   flatChart,
   cardLists,
+  tallFigure,
   denseCards,
   chartError,
   stuck,
