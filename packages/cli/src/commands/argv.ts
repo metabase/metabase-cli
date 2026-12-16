@@ -59,12 +59,28 @@ export function givenFlagKeys(rawArgs: readonly string[], argsDef: ArgsDef): Rea
   return keys;
 }
 
+// citty keeps only the last value of a flag given more than once, so a repeatable flag's values,
+// in the order given, are read from argv.
+export function repeatedFlagValues(
+  rawArgs: readonly string[],
+  argsDef: ArgsDef,
+  key: string,
+): string[] {
+  const values: string[] = [];
+  for (const item of readArgv(rawArgs, flagSpellings(argsDef))) {
+    if (item.kind === "flag" && item.flag?.key === key && item.value !== null) {
+      values.push(item.value);
+    }
+  }
+  return values;
+}
+
 // Refuses what citty would otherwise parse into something the user did not type: an undeclared
 // flag or a spelling citty does not bind; `--no-` on a flag that takes a value, which citty turns
 // into `false`; a value-taking flag whose value is missing, which citty fills with the next flag
 // (`--text --remove` stores the note "--remove" and never removes) or with ""; a value-taking flag
-// given twice, of which citty keeps only the last; and a positional beyond the declared ones,
-// which citty drops.
+// other than a repeatable one given twice, of which citty keeps only the last; and a positional
+// beyond the declared ones, which citty drops.
 export function assertArgv(rawArgs: readonly string[], argsDef: ArgsDef): void {
   const spellings = commandSpellings(argsDef);
   const valueFlags: ValueFlag[] = [];
@@ -181,7 +197,7 @@ function assertPositionalCount(positionals: readonly string[], argsDef: ArgsDef)
 // that each passed the checks above.
 function assertEachGivenOnce(valueFlags: readonly ValueFlag[]): void {
   const first = new Map<string, ValueFlag>();
-  for (const repeat of valueFlags) {
+  for (const repeat of valueFlags.filter((valueFlag) => valueFlag.flag.takes !== "repeated")) {
     const earlier = first.get(repeat.flag.key);
     if (earlier === undefined) {
       first.set(repeat.flag.key, repeat);

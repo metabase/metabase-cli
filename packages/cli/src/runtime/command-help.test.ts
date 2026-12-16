@@ -5,6 +5,7 @@ import { z } from "zod";
 import { errorMessage } from "@metabase/client/errors";
 import { type MethodKey, methodRequirements } from "@metabase/client/version/requirements";
 
+import { repeatableFlag } from "../commands/flags";
 import { defineCommandGroup } from "../commands/group";
 import { assertScriptCommands } from "../commands/guide-commands";
 import { defineMetabaseCommand } from "../commands/runtime";
@@ -179,6 +180,23 @@ describe("buildHelpEntry", () => {
         description: "mode",
         options: ["a", "b"],
       },
+    ]);
+  });
+
+  it("says a repeatable flag repeats in its description", async () => {
+    const leaf = defineMetabaseCommand({
+      meta: { name: "leaf", description: "leaf" },
+      requires: [],
+      args: { file: repeatableFlag({ type: "string", description: "A file to send" }) },
+      run() {
+        return;
+      },
+    });
+
+    const entry = await buildHelpEntry(leaf, ["leaf"]);
+
+    expect(entry.args).toEqual([
+      { name: "file", type: "string", required: false, description: "A file to send; repeatable" },
     ]);
   });
 

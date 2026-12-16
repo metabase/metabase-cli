@@ -12,7 +12,7 @@ import {
 } from "../core/env";
 import type { SharedFlagSet } from "../output/command-reference";
 import { DEFAULT_MAX_BYTES } from "../output/types";
-import type { ListMarker } from "../runtime/citty";
+import type { ListMarker, RepeatMarker } from "../runtime/citty";
 import { STDIN_FIRST_CHUNK_TIMEOUT_MS } from "../runtime/input";
 import { bodyInputFlags } from "./body-flags";
 
@@ -25,6 +25,19 @@ interface ListFlagDef extends StringArgDef {
 // the one place the marker is written.
 export function listFlag<const T extends ListFlagDef>(def: T): T & ListMarker {
   return { ...def, list: true };
+}
+
+interface RepeatableFlagDef extends ListFlagDef {
+  description: string;
+}
+
+const REPEATABLE_NOTE = "; repeatable";
+
+// The one place the repeat marker is written, for the reason `listFlag` gives. The description says
+// so, since help, `--help --json` and the pages all print it. A command reads the values through
+// its context's `repeatedValues`.
+export function repeatableFlag<const T extends RepeatableFlagDef>(def: T): T & RepeatMarker {
+  return { ...def, description: `${def.description}${REPEATABLE_NOTE}`, repeat: true };
 }
 
 // A command whose output is always the server's JSON as-is has nothing to project or cap, so it

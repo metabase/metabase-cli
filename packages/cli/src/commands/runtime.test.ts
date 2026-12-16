@@ -44,7 +44,8 @@ vi.mock("../runtime/interrupt", async (importOriginal) => {
 
 const { defineMetabaseCommand } = await import("./runtime");
 const { INTERRUPT_EXIT_CODE } = await import("../runtime/interrupt");
-const { connectionFlags, listFlags, outputFlags, profileFlag } = await import("./flags");
+const { connectionFlags, listFlags, outputFlags, profileFlag, repeatableFlag } =
+  await import("./flags");
 const { bodyInputFlags } = await import("./body-flags");
 const { CARD_DATASET_QUERY, skipValidateFlag } = await import("./validate-query");
 const { profilesFilePath, readProfileRecord, writeProbeResult, writeProfile } =
@@ -164,6 +165,21 @@ describe("defineMetabaseCommand", () => {
 
     await runCommand(cmd, { rawArgs: ["--json", "--custom", "x"] });
     expect(observed).toHaveBeenCalledWith("json", "x");
+  });
+
+  it("hands the command every value of a repeatable flag, in the order given", async () => {
+    const observed = vi.fn<(files: string[]) => void>();
+    const cmd = defineMetabaseCommand({
+      meta: { name: "demo", description: "demo" },
+      requires: [],
+      args: { ...outputFlags, file: repeatableFlag({ type: "string", description: "A file" }) },
+      run({ repeatedValues }) {
+        observed(repeatedValues("file"));
+      },
+    });
+
+    await runCommand(cmd, { rawArgs: ["--file", "b.yaml", "--json", "--file", "a.yaml"] });
+    expect(observed).toHaveBeenCalledWith(["b.yaml", "a.yaml"]);
   });
 
   it("leaves profile/url/apiKey undefined when the command opts into no flag groups", async () => {
