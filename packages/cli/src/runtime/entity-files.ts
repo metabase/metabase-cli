@@ -58,8 +58,8 @@ function pathFromRoot(root: string, path: string): string {
   return fromRoot.split(sep).join(PATH_SEPARATOR);
 }
 
-// Metabase's patterns name the entity files, and the CLI never reads one inside `node_modules`. A
-// glob matches neither a dotfile nor a file in a dot folder.
+// Metabase's patterns name the entity files, and the CLI never reads one inside `node_modules`, a
+// local install that is never committed. Metabase skips a dotfile but reads a file in a dot folder.
 const DEPENDENCIES_GLOB = `**/${DEPENDENCIES_DIR}/**`;
 
 const PATTERN_LIST = new Intl.ListFormat("en", { type: "disjunction" });
@@ -86,9 +86,13 @@ async function repositoryEntityFiles(
   patterns: SerializationEntityFilePatterns,
 ): Promise<ReadonlySet<string>> {
   refuseOutsidePatterns(patterns);
-  return new Set(
-    await glob(patterns, { cwd: root, ignore: [DEPENDENCIES_GLOB], expandDirectories: false }),
-  );
+  const matched = await glob(patterns, {
+    cwd: root,
+    ignore: [DEPENDENCIES_GLOB],
+    expandDirectories: false,
+    dot: true,
+  });
+  return new Set(matched.filter((path) => !basename(path).startsWith(".")));
 }
 
 async function entityFilesUnder(
@@ -211,7 +215,18 @@ export async function rewriteFile(
 
 // macOS tar otherwise adds a `._` file of extended attributes beside each entry.
 const TAR_ENV = { ...process.env, COPYFILE_DISABLE: "1" };
-const TAR_NAME_TERMINATOR = "\0";
+// One name a line: BusyBox's tar has no `--null`. GNU tar and bsdtar take a line starting with `-`
+// as an option.
+const TAR_NAME_TERMINATOR = "\n";
+
+function refuseUnlistable(files: readonly string[]): void {
+  const unlistable = files.find((file) => /[\r\n]/.test(file) || file.startsWith("-"));
+  if (unlistable !== undefined) {
+    throw new ConfigError(
+      `can't archive ${JSON.stringify(unlistable)}: tar reads one name a line, so rename it without a line break or a leading -`,
+    );
+  }
+}
 
 /**
  * A `.tgz` of `files`, `/`-separated paths inside `root`, whose entries keep those paths. tar reads
@@ -222,7 +237,8 @@ export async function archiveFiles(
   files: readonly string[],
   signal: AbortSignal,
 ): Promise<Uint8Array> {
-  const result = await runProcessBinary(TAR, ["-czf", "-", "--null", "-T", "-"], {
+  refuseUnlistable(files);
+  const result = await runProcessBinary(TAR, ["-czf", "-", "-T", "-"], {
     cwd: root,
     env: TAR_ENV,
     stdin: files.map((file) => `${file}${TAR_NAME_TERMINATOR}`).join(""),

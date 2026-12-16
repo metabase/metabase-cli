@@ -22,7 +22,7 @@ mb serialization normalize --directory collections/sales  # the entity files und
 mb serialization normalize --file collections/sales/big_orders.yaml --file collections/sales.yaml
 ```
 
-`--directory` and `--file` each repeat, and combine. Only entity files are sent: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile, a file in a dot folder or one under `node_modules`. A `--directory` that holds no entity file, or a `--file` that isn't one, is refused with its name; most often the command didn't run from the repository root.
+`--directory` and `--file` each repeat, and combine. Only entity files are sent: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile or a file under `node_modules`. A `--directory` that holds no entity file, or a `--file` that isn't one, is refused with its name; most often the command didn't run from the repository root.
 
 ## lint
 

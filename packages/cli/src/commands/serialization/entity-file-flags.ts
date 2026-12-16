@@ -25,7 +25,7 @@ export const entityFileFlags = {
 } as const;
 
 export const ENTITY_FILE_SELECTION =
-  "Run from the root of the repository. Sends the entity files each `--directory` holds, at any depth outside `node_modules` folders, and each `--file`: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, which match no dotfile nor any file in a dot folder. Give at least one of the two. A `--directory` that holds no entity file, a `--file` that isn't one, and an entity file that is a symbolic link or lies under one are refused.";
+  "Run from the root of the repository. Sends the entity files each `--directory` holds, at any depth outside `node_modules` folders, and each `--file`: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile, as Metabase skips those. Give at least one of the two. A `--directory` that holds no entity file, a `--file` that isn't one, and an entity file that is a symbolic link or lies under one are refused.";
 
 /** The folders and files a run names, refused when it names none. */
 export function entityFileSelection(

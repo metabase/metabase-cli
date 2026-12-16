@@ -1,9 +1,10 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
 
-import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SerializationEntityFilePatterns } from "@metabase/client/domain/serialization";
 import { ConfigError } from "@metabase/client/errors";
@@ -87,7 +88,7 @@ describe("entity files", () => {
     return error;
   }
 
-  it("selects the entity files of a folder at any depth, outside dot folders and node_modules", async () => {
+  it("selects the entity files of a folder at any depth, dot folders too, but no dotfile or node_modules", async () => {
     put("collections/sales/big_orders.yaml", QUESTION);
     put("collections/sales/archive/old_orders.yaml", QUESTION);
     put("collections/sales/.draft_orders.yaml", QUESTION);
@@ -102,6 +103,7 @@ describe("entity files", () => {
     );
 
     expect(files).toEqual([
+      "collections/.drafts/new_orders.yaml",
       "collections/sales/archive/old_orders.yaml",
       "collections/sales/big_orders.yaml",
     ]);
@@ -297,6 +299,40 @@ describe("entity files", () => {
         "collections/linked/shared.yaml is a symbolic link or lies under one: send the file itself",
       );
     });
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "archives with a tar that has no --null option, as BusyBox's",
+    async () => {
+      put("collections/sales.yaml", COLLECTION);
+      const shims = mkdtempSync(join(tmpdir(), "mb-tar-shim-"));
+      try {
+        const tar = execFileSync("sh", ["-c", "command -v tar"], { encoding: "utf8" }).trim();
+        const refusesNull = `for arg in "$@"; do\n  if [ "$arg" = "--null" ]; then echo "tar: unrecognized option: null" >&2; exit 1; fi\ndone\n`;
+        writeFileSync(join(shims, "tar"), `#!/bin/sh\n${refusesNull}exec ${tar} "$@"\n`, {
+          mode: 0o755,
+        });
+        vi.stubEnv("PATH", `${shims}${delimiter}${process.env["PATH"] ?? ""}`);
+        vi.resetModules();
+        const shimmed = await import("./entity-files");
+
+        const archive = await shimmed.archiveFiles(root, ["collections/sales.yaml"], never);
+
+        expect(archivedFiles(archive)).toEqual(["collections/sales.yaml"]);
+      } finally {
+        vi.unstubAllEnvs();
+        rmSync(shims, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("refuses a path tar would misread in its list of names", async () => {
+    const error = await archiveFiles(root, ["collections/two\nlines.yaml"], never).catch(
+      (caught: unknown) => caught,
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toContain("collections/two\\nlines.yaml");
   });
 
   it("archives exactly the files named, under their paths from the root", async () => {
