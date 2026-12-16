@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 import { defineWorkspace } from "vitest/config";
 
 const CLIENT_SRC = fileURLToPath(new URL("./packages/client/src", import.meta.url));
+const TEMPLATE_SRC = fileURLToPath(
+  new URL("./packages/cli/skill-data/data-app/template/src", import.meta.url),
+);
 
 // `@metabase/client`'s export map names its built output, which is what a consumer installs. In this
 // workspace every importer reads the source, matching the `paths` mapping in the root tsconfig.
@@ -27,6 +30,8 @@ export default defineWorkspace([
     },
   },
   {
+    // The template's own `@/` alias, which its tsconfig and vitest.config.ts set for an app.
+    resolve: { alias: { "@": TEMPLATE_SRC } },
     test: {
       name: "data-app-template",
       include: ["tests/data-app-template/**/*.test.{ts,tsx}"],
