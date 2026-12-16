@@ -14,6 +14,11 @@ const ID_FLAG = "--id";
 
 const TYPE_LIST = DATA_TEST_TYPES.join(", ");
 
+// A coverage report starts from an entity, never from a test, though the graph takes tests too.
+const ROOT_TYPE_LIST = DependencyType.options
+  .filter((type) => !type.endsWith(TEST_SUFFIX))
+  .join(", ");
+
 interface SplitRef {
   name: string;
   id: number;
@@ -71,7 +76,7 @@ export function parseRootRef(value: string): CoverageRoot {
   const type = DependencyType.safeParse(name);
   if (!type.success) {
     throw new ConfigError(
-      `invalid ${ID_FLAG}: "${value}" (expected ${ROOT_REF_FORM}, where <type> is one of: ${DependencyType.options.join(", ")})`,
+      `invalid ${ID_FLAG}: "${value}" (expected ${ROOT_REF_FORM}, where <type> is one of: ${ROOT_TYPE_LIST})`,
     );
   }
   return { type: type.data, id };

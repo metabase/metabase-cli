@@ -70,7 +70,7 @@ describe("parseRootRef", () => {
   it("refuses a type the dependency graph does not take", () => {
     expect(() => parseRootRef("collection:7")).toThrow(
       new ConfigError(
-        'invalid --id: "collection:7" (expected <type>:<id>, such as data-app:1 or card:12, where <type> is one of: table, card, snippet, transform, dashboard, document, sandbox, segment, measure, action, data-app)',
+        'invalid --id: "collection:7" (expected <type>:<id>, such as data-app:1 or card:12, where <type> is one of: table, card, snippet, transform, dashboard, document, sandbox, segment, measure, action, data-app, test-fixture)',
       ),
     );
   });
