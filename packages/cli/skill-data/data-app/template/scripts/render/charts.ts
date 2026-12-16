@@ -13,14 +13,7 @@ interface FilledBox {
 // Runs in the page: each chart, the panel it sits in (null outside one), the boxes its shapes fill
 // and every text it draws.
 export function chartFacts(page: PageHelpers) {
-  const frames = [...document.querySelectorAll('[class*="chartFrame"]')];
-  const looseSvgs = [...document.querySelectorAll("svg")].filter(
-    (svg) =>
-      !page.inFrame(svg) &&
-      (svg.parentElement?.closest("svg") ?? null) === null &&
-      page.isBigSvg(svg),
-  );
-  const charts = [...frames, ...looseSvgs].flatMap((root) => {
+  const charts = page.chartRoots().flatMap((root) => {
     const svgs = (root.matches("svg") ? [root] : [...root.querySelectorAll("svg")]).filter(
       page.isBigSvg,
     );

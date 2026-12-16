@@ -2,6 +2,7 @@ import { appFacts } from "./render/blank";
 import { cardListFacts } from "./render/card-lists";
 import { cardWallFacts } from "./render/card-walls";
 import { errorTextFacts } from "./render/chart-error";
+import { firstScreenFacts } from "./render/empty-start";
 import { chartFacts } from "./render/charts";
 import { textPairFacts } from "./render/low-contrast";
 import { metabaseTableFacts } from "./render/metabase-tables";
@@ -29,6 +30,7 @@ const FACTS = {
   cardListFacts,
   cardWallFacts,
   figureFacts,
+  firstScreenFacts,
   periodFacts,
   rangeFacts,
   textPairFacts,
@@ -70,6 +72,7 @@ export function collectFacts({ view }: CollectArgs) {
     ...facts.cardListFacts(page),
     ...facts.cardWallFacts(page),
     ...facts.figureFacts(page),
+    ...facts.firstScreenFacts(page),
     ...facts.periodFacts(page),
     ...facts.rangeFacts(page),
     ...facts.textPairFacts(page),

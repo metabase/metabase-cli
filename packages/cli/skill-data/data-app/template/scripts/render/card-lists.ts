@@ -28,7 +28,7 @@ export function cardListFacts(page: PageHelpers) {
 
 export const cardLists: RenderRule<"card-lists"> = {
   name: "card-lists",
-  fix: "give each table or list a card of its own, titled for what it lists, stacked or side by side: a record's detail is a stack of small cards, one per subject (the request, the customer, their orders)",
+  fix: "give each table or list a card of its own, titled for what it lists, stacked or side by side: a record's detail is its header (who or what it is) over a small card per subject that holds more than a name (the request, the customer's history, their orders)",
   check: ({ cardLists: found }) =>
     found.map(({ label, lists }) => `${quoted(label)} holds ${lists} tables or lists in one card.`),
 };

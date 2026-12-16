@@ -1,4 +1,4 @@
-// The walls of cards on the page, which dense-cards judges.
+// The walls of cards on the page, which dense-cards and boxed-wall judge.
 import type { PageHelpers } from "./page";
 
 // Runs in the page: cards of one shape repeated as a wall of records, each a third of the screen
@@ -7,6 +7,8 @@ import type { PageHelpers } from "./page";
 export function cardWallFacts(page: PageHelpers) {
   const WALL_MIN = 3;
   const WALL_CARD_SHARE = 1 / 3;
+  // A card around a wall this much of the screen wide boxes the wall; a board's lane is narrower.
+  const BOXED_SHARE = 2 / 3;
   const UNCOUNTED =
     "button, a, input, select, textarea, [role='button'], [role='tab'], svg, table, [role='table'], [role='grid']";
   const viewportWidth = window.innerWidth;
@@ -50,6 +52,8 @@ export function cardWallFacts(page: PageHelpers) {
         label: page.nameOfCard(around ?? wall),
         cards: cards.length,
         pieces: Math.max(...pieces),
+        boxed:
+          around !== null && around.getBoundingClientRect().width >= viewportWidth * BOXED_SHARE,
       };
     });
   return { cardWalls };
