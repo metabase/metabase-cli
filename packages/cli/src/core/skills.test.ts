@@ -691,6 +691,7 @@ describe("the shipped skills", () => {
       "data-test": ["transformTests"],
       "data-test-plan": ["transformTests"],
       "git-sync": ["remoteSync"],
+      serialization: ["serializationLint"],
       transform: ["transforms"],
     });
     const withMarkersLeft = all
@@ -720,6 +721,7 @@ describe("the shipped skills", () => {
       "metadata",
       "native-sql",
       "notification",
+      "serialization",
       "transform",
       "visualization",
     ]);
