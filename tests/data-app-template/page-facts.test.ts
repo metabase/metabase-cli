@@ -106,6 +106,18 @@ describe("collectFacts", () => {
     });
   });
 
+  it("reads each Metabase number's height beside its chart frame's", () => {
+    layOut();
+    document.body.innerHTML = `<section aria-label="Net revenue"><div class="x_chartFrame" data-box="300 240">
+      <div data-testid="scalar-root" data-box="300 240">
+        <div data-testid="scalar-content" data-box="120 48"><h3 data-testid="scalar-value">$12,400</h3></div>
+      </div>
+    </div></section>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      figures: [{ label: "Net revenue", box: 240, content: 48 }],
+    });
+  });
+
   it("reads each Metabase table column's title over its first cells", () => {
     layOut();
     document.body.innerHTML = `<section><h2>Largest claims</h2><div data-testid="table-root" data-box="600 200">

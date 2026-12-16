@@ -30,6 +30,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     metabaseTables: [],
     cardLists: [],
     cardWalls: [],
+    figures: [],
     periodNamed: null,
     windows: [],
     periodControls: 0,
@@ -186,6 +187,25 @@ describe("checkRender", () => {
     ).toEqual([
       '"How orders arrive" holds 2 tables or lists in one card.',
       '10 cards under "Franchises side by side" hold up to 11 pieces of text each, over 8.',
+    ]);
+  });
+
+  it("fails a number floating in a chart's box, and passes one at the figure size", () => {
+    expect(
+      checkRender(
+        [
+          view({
+            figures: [
+              { label: "Net revenue", box: 240, content: 48 },
+              { label: "Orders", box: 120, content: 38 },
+              { label: "Avg order", box: 120, content: 74 },
+            ],
+          }),
+        ],
+        SETTINGS,
+      ).map(formatRenderFinding),
+    ).toEqual([
+      'FAIL tall-figure desktop "Net revenue" draws one number 48px tall in a 240px box, over 4 times its height. Fix: draw a headline number in a `Chart` at the `figure` size, which holds a `scalar` or `smartscalar` in a box little taller than it: a chart\'s size leaves the number floating in an empty box.',
     ]);
   });
 
