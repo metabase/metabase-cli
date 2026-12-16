@@ -1,4 +1,4 @@
-import { realpathSync, type Stats } from "node:fs";
+import { realpathSync, statSync, type Stats } from "node:fs";
 import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -8,6 +8,7 @@ import { glob } from "tinyglobby";
 import type { SerializationEntityFilePatterns } from "@metabase/client/domain/serialization";
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 
+import { CodedConfigError } from "./coded-config-error";
 import { runProcessBinary } from "./process";
 
 const TAR = "tar";
@@ -34,10 +35,13 @@ function isOutside(fromRoot: string): boolean {
   return fromRoot.startsWith("..") || isAbsolute(fromRoot);
 }
 
-// `path` with its folder's symbolic links resolved, the file itself kept as named, so a linked
-// file is still caught as one; as given when its folder doesn't exist.
-function realFolderPath(path: string): string {
+// `path` with its symbolic links resolved, but a file's own name kept as named, so a linked file
+// is still caught as one; as given when it can't be resolved.
+function resolvedPath(path: string): string {
   try {
+    if (statSync(path, { throwIfNoEntry: false })?.isDirectory() === true) {
+      return realpathSync(path);
+    }
     return join(realpathSync(dirname(path)), basename(path));
   } catch {
     return path;
@@ -50,7 +54,7 @@ function realFolderPath(path: string): string {
 function pathFromRoot(root: string, path: string): string {
   let fromRoot = relative(root, resolve(root, path));
   if (isOutside(fromRoot) && isAbsolute(path)) {
-    fromRoot = relative(realpathSync(root), realFolderPath(path));
+    fromRoot = relative(realpathSync(root), resolvedPath(path));
   }
   if (isOutside(fromRoot)) {
     throw new ConfigError(`${path} is not a file or folder inside ${resolve(root)}`);
@@ -69,13 +73,15 @@ function entityFileRule(patterns: SerializationEntityFilePatterns): string {
 }
 
 // The patterns are Metabase's, so one that would search outside the repository is refused before
-// any search: an absolute one, or one with a `..` segment.
+// any search: an absolute one, or one with a `..` segment. Glob syntax can spell a `..` segment
+// this can't see, so a file the search finds outside the repository is refused too.
 function refuseOutsidePatterns(patterns: SerializationEntityFilePatterns): void {
   const outside = patterns.find(
     (pattern) => isAbsolute(pattern) || pattern.split(/[\\/]/).includes(".."),
   );
   if (outside !== undefined) {
-    throw new ConfigError(
+    throw new CodedConfigError(
+      "response.unexpected-shape",
       `Metabase reported an entity-file pattern outside the repository: ${outside}`,
     );
   }
@@ -92,6 +98,13 @@ async function repositoryEntityFiles(
     expandDirectories: false,
     dot: true,
   });
+  const outside = matched.find((path) => isAbsolute(path) || path.split("/").includes(".."));
+  if (outside !== undefined) {
+    throw new CodedConfigError(
+      "response.unexpected-shape",
+      `Metabase's entity-file patterns match ${outside}, outside the repository`,
+    );
+  }
   return new Set(matched.filter((path) => !basename(path).startsWith(".")));
 }
 
@@ -216,14 +229,14 @@ export async function rewriteFile(
 // macOS tar otherwise adds a `._` file of extended attributes beside each entry.
 const TAR_ENV = { ...process.env, COPYFILE_DISABLE: "1" };
 // One name a line: BusyBox's tar has no `--null`. GNU tar and bsdtar take a line starting with `-`
-// as an option.
+// as an option, and GNU tar reads a backslash as the start of an escape.
 const TAR_NAME_TERMINATOR = "\n";
 
 function refuseUnlistable(files: readonly string[]): void {
-  const unlistable = files.find((file) => /[\r\n]/.test(file) || file.startsWith("-"));
+  const unlistable = files.find((file) => /[\r\n\\]/.test(file) || file.startsWith("-"));
   if (unlistable !== undefined) {
     throw new ConfigError(
-      `can't archive ${JSON.stringify(unlistable)}: tar reads one name a line, so rename it without a line break or a leading -`,
+      `can't archive ${JSON.stringify(unlistable)}: tar reads one name a line, so rename it without a line break, a backslash or a leading -`,
     );
   }
 }
@@ -245,7 +258,10 @@ export async function archiveFiles(
     signal,
   });
   if (result.exitCode !== 0) {
-    throw new ConfigError(`could not archive the entity files: ${result.stderr.trim()}`);
+    throw new CodedConfigError(
+      "environment.tool-failed",
+      `could not archive the entity files: ${result.stderr.trim()}`,
+    );
   }
   return result.stdout;
 }
@@ -260,12 +276,18 @@ async function readUnpackedFile(dir: string, path: string): Promise<string> {
     file = await realpath(join(dir, path));
   } catch (error) {
     if (isFileNotFoundError(error)) {
-      throw new ConfigError(`the archive Metabase answered holds no ${path}`);
+      throw new CodedConfigError(
+        "response.unexpected-shape",
+        `the archive Metabase answered holds no ${path}`,
+      );
     }
     throw error;
   }
   if (!file.startsWith(`${dir}${sep}`)) {
-    throw new ConfigError(`the archive Metabase answered links ${path} outside itself`);
+    throw new CodedConfigError(
+      "response.unexpected-shape",
+      `the archive Metabase answered links ${path} outside itself`,
+    );
   }
   return readFile(file, "utf8");
 }
@@ -287,7 +309,8 @@ export async function readArchivedFiles<T extends { path: string }>(
       signal,
     });
     if (result.exitCode !== 0) {
-      throw new ConfigError(
+      throw new CodedConfigError(
+        "environment.tool-failed",
         `could not unpack the archive Metabase answered: ${result.stderr.trim()}`,
       );
     }

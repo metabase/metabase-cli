@@ -46,11 +46,17 @@ const HAND_WRITTEN_QUESTION =
   "name: Big orders\nundeclared: dropped\nserdes/meta:\n- model: Card\n";
 const NORMALIZED_QUESTION = "name: Big orders\nserdes/meta:\n- model: Card\n";
 
-const ErrorOutput = z.object({ error: z.object({ message: z.string() }) }).loose();
+const ErrorOutput = z
+  .object({ error: z.object({ message: z.string(), code: z.string().optional() }) })
+  .loose();
+
+function errorOf(stderr: string): z.infer<typeof ErrorOutput>["error"] {
+  const lines = stderr.trimEnd().split("\n");
+  return parseJson(lines.at(-1) ?? "", ErrorOutput).error;
+}
 
 function errorMessageOf(stderr: string): string {
-  const lines = stderr.trimEnd().split("\n");
-  return parseJson(lines.at(-1) ?? "", ErrorOutput).error.message;
+  return errorOf(stderr).message;
 }
 
 describe("serialization normalize command", () => {
@@ -187,6 +193,7 @@ describe("serialization normalize command", () => {
     expect(errorMessageOf(stderr)).toBe(
       "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for mb serialization lint and normalize, or not an enterprise build",
     );
+    expect(errorOf(stderr).code).toBe("server.feature-missing");
     expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
   });
 

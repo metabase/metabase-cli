@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
 
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
@@ -229,6 +229,46 @@ describe("entity files", () => {
     expect(error.message).toBe(`path not found: ${join(root, "collections/missing.yaml")}`);
   });
 
+  it("refuses a file Metabase's patterns match outside the repository, however they spell it", async () => {
+    put("collections/sales/big_orders.yaml", QUESTION);
+    const outside = mkdtempSync(join(dirname(root), "mb-outside-"));
+    try {
+      writeFileSync(join(outside, "credentials.yaml"), "secret: 1\n");
+      const pattern = `\\.\\./${basename(outside)}/*.yaml`;
+
+      const error = await selectEntityFiles(root, { directories: ["."], files: [] }, [
+        pattern,
+      ]).catch((caught: unknown) => caught);
+
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error).toMatchObject({ code: "response.unexpected-shape" });
+      expect(error.message).toBe(
+        `Metabase's entity-file patterns match ../${basename(outside)}/credentials.yaml, outside the repository`,
+      );
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("selects the root named by an absolute path that is a symbolic link to it", async () => {
+    put("collections/sales/big_orders.yaml", QUESTION);
+    const aliases = mkdtempSync(join(tmpdir(), "mb-entity-files-alias-"));
+    try {
+      const alias = join(aliases, "repo");
+      symlinkSync(root, alias);
+
+      const files = await selectEntityFiles(
+        root,
+        { directories: [alias], files: [] },
+        ENTITY_FILE_PATTERNS,
+      );
+
+      expect(files).toEqual(["collections/sales/big_orders.yaml"]);
+    } finally {
+      rmSync(aliases, { recursive: true, force: true });
+    }
+  });
+
   it("selects a file named by an absolute path that reaches the root through a symbolic link", async () => {
     put("collections/sales/big_orders.yaml", QUESTION);
     const aliases = mkdtempSync(join(tmpdir(), "mb-entity-files-alias-"));
@@ -258,6 +298,7 @@ describe("entity files", () => {
       ]).catch((caught: unknown) => caught);
 
       assert(error instanceof ConfigError, `expected ConfigError for ${pattern}`);
+      expect(error).toMatchObject({ code: "response.unexpected-shape" });
       expect(error.message).toBe(
         `Metabase reported an entity-file pattern outside the repository: ${pattern}`,
       );
@@ -327,12 +368,22 @@ describe("entity files", () => {
   );
 
   it("refuses a path tar would misread in its list of names", async () => {
-    const error = await archiveFiles(root, ["collections/two\nlines.yaml"], never).catch(
+    for (const path of ["collections/two\nlines.yaml", "collections/a\\tb.yaml", "-v/x.yaml"]) {
+      const error = await archiveFiles(root, [path], never).catch((caught: unknown) => caught);
+
+      assert(error instanceof ConfigError, `expected ConfigError for ${path}`);
+      expect(error.message).toContain(JSON.stringify(path));
+    }
+  });
+
+  it("reports a tar that fails as a failed tool", async () => {
+    const error = await archiveFiles(root, ["collections/missing.yaml"], never).catch(
       (caught: unknown) => caught,
     );
 
     assert(error instanceof ConfigError, "expected ConfigError");
-    expect(error.message).toContain("collections/two\\nlines.yaml");
+    expect(error).toMatchObject({ code: "environment.tool-failed" });
+    expect(error.message).toContain("could not archive the entity files");
   });
 
   it("archives exactly the files named, under their paths from the root", async () => {
@@ -381,6 +432,7 @@ describe("entity files", () => {
     ).catch((caught: unknown) => caught);
 
     assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error).toMatchObject({ code: "response.unexpected-shape" });
     expect(error.message).toBe("the archive Metabase answered holds no collections/other.yaml");
   });
 

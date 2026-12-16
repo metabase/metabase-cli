@@ -9,6 +9,7 @@ import {
   readEntityFiles,
   selectEntityFiles,
 } from "../../runtime/entity-files";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { interruptSignal } from "../../runtime/interrupt";
 import { repeatableFlag } from "../flags";
 
@@ -63,7 +64,8 @@ export async function archiveEntityFiles(
   patterns: SerializationEntityFilePatterns | null,
 ): Promise<EntityFileArchive> {
   if (patterns === null) {
-    throw new ConfigError(
+    throw new CodedConfigError(
+      "server.feature-missing",
       "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for mb serialization lint and normalize, or not an enterprise build",
     );
   }
