@@ -4,7 +4,9 @@ import { ConfigError } from "@metabase/client/errors";
 import {
   archiveFiles,
   CURRENT_DIR,
+  type EntityFile,
   type EntityFileSelection,
+  readEntityFiles,
   selectEntityFiles,
 } from "../../runtime/entity-files";
 import { interruptSignal } from "../../runtime/interrupt";
@@ -47,13 +49,14 @@ export function entityFileSelection(
 }
 
 export interface EntityFileArchive {
-  files: string[];
+  files: EntityFile[];
   archive: Uint8Array;
 }
 
 /**
  * The entity files `selection` names from the current directory, by `patterns` as Metabase reports
- * them, and their archive. `null` patterns are a server too old to report them.
+ * them, and their archive. `null` patterns are a server that doesn't report them. Each file's content
+ * is read before the archive is made, so a change made since shows against it.
  */
 export async function archiveEntityFiles(
   selection: EntityFileSelection,
@@ -64,6 +67,7 @@ export async function archiveEntityFiles(
       "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for mb serialization lint and normalize, or not an enterprise build",
     );
   }
-  const files = await selectEntityFiles(CURRENT_DIR, selection, patterns);
-  return { files, archive: await archiveFiles(CURRENT_DIR, files, interruptSignal) };
+  const paths = await selectEntityFiles(CURRENT_DIR, selection, patterns);
+  const files = await readEntityFiles(CURRENT_DIR, paths);
+  return { files, archive: await archiveFiles(CURRENT_DIR, paths, interruptSignal) };
 }

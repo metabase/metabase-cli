@@ -227,6 +227,25 @@ describe("entity files", () => {
     expect(error.message).toBe(`path not found: ${join(root, "collections/missing.yaml")}`);
   });
 
+  it("selects a file named by an absolute path that reaches the root through a symbolic link", async () => {
+    put("collections/sales/big_orders.yaml", QUESTION);
+    const aliases = mkdtempSync(join(tmpdir(), "mb-entity-files-alias-"));
+    try {
+      const alias = join(aliases, "repo");
+      symlinkSync(root, alias);
+
+      const files = await selectEntityFiles(
+        root,
+        { directories: [], files: [join(alias, "collections/sales/big_orders.yaml")] },
+        ENTITY_FILE_PATTERNS,
+      );
+
+      expect(files).toEqual(["collections/sales/big_orders.yaml"]);
+    } finally {
+      rmSync(aliases, { recursive: true, force: true });
+    }
+  });
+
   it("refuses a pattern from Metabase that leaves the repository, before searching", async () => {
     put("collections/sales/big_orders.yaml", QUESTION);
 
@@ -306,18 +325,24 @@ describe("entity files", () => {
       never,
     );
 
-    const files = await readArchivedFiles(archive, ["collections/sales/big_orders.yaml"], never);
+    const files = await readArchivedFiles(
+      archive,
+      [{ path: "collections/sales/big_orders.yaml" }],
+      never,
+    );
 
-    expect(files).toEqual([{ path: "collections/sales/big_orders.yaml", content: QUESTION }]);
+    expect(files).toEqual([{ path: "collections/sales/big_orders.yaml", archived: QUESTION }]);
   });
 
   it("refuses an archive that lacks a file named", async () => {
     put("export/collections/sales.yaml", COLLECTION);
     const archive = await archiveFiles(root, ["export/collections/sales.yaml"], never);
 
-    const error = await readArchivedFiles(archive, ["collections/other.yaml"], never).catch(
-      (caught: unknown) => caught,
-    );
+    const error = await readArchivedFiles(
+      archive,
+      [{ path: "collections/other.yaml" }],
+      never,
+    ).catch((caught: unknown) => caught);
 
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe("the archive Metabase answered holds no collections/other.yaml");
@@ -329,9 +354,11 @@ describe("entity files", () => {
     symlinkSync(outside, join(root, "export/collections/sales.yaml"));
     const archive = await archiveFiles(root, ["export/collections/sales.yaml"], never);
 
-    const error = await readArchivedFiles(archive, ["collections/sales.yaml"], never).catch(
-      (caught: unknown) => caught,
-    );
+    const error = await readArchivedFiles(
+      archive,
+      [{ path: "collections/sales.yaml" }],
+      never,
+    ).catch((caught: unknown) => caught);
 
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe(
@@ -342,7 +369,12 @@ describe("entity files", () => {
   it("rewrites a file whose content differs and says so", async () => {
     const file = put("collections/sales/big_orders.yaml", "name: Big orders\n");
 
-    const rewritten = await rewriteFile(root, "collections/sales/big_orders.yaml", QUESTION);
+    const rewritten = await rewriteFile(
+      root,
+      "collections/sales/big_orders.yaml",
+      QUESTION,
+      "name: Big orders\n",
+    );
 
     expect(rewritten).toBe(true);
     expect(readFileSync(file, "utf8")).toBe(QUESTION);
@@ -351,13 +383,18 @@ describe("entity files", () => {
   it("leaves a file that already holds the content", async () => {
     put("collections/sales/big_orders.yaml", QUESTION);
 
-    const rewritten = await rewriteFile(root, "collections/sales/big_orders.yaml", QUESTION);
+    const rewritten = await rewriteFile(
+      root,
+      "collections/sales/big_orders.yaml",
+      QUESTION,
+      QUESTION,
+    );
 
     expect(rewritten).toBe(false);
   });
 
   it("refuses to rewrite a file outside the root", async () => {
-    const error = await rewriteFile(root, "../big_orders.yaml", QUESTION).catch(
+    const error = await rewriteFile(root, "../big_orders.yaml", QUESTION, QUESTION).catch(
       (caught: unknown) => caught,
     );
 

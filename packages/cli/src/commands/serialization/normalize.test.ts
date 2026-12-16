@@ -238,6 +238,29 @@ describe("serialization normalize command", () => {
     },
   );
 
+  it("leaves a file someone changed while Metabase normalized it, and fails", async () => {
+    const edited = `${HAND_WRITTEN_QUESTION}# edited while normalize waited\n`;
+    serve([
+      jsonResponse(ENTITY_FILE_PATTERNS),
+      async () => {
+        put(repo, "collections/sales/big_orders.yaml", edited);
+        return answerArchive({
+          "collections/sales.yaml": COLLECTION,
+          "collections/sales/big_orders.yaml": NORMALIZED_QUESTION,
+        });
+      },
+    ]);
+
+    await runCommand(normalizeCommand, { rawArgs: ["--directory", "collections", "--json"] });
+
+    expect(process.exitCode).toBe(1);
+    expect(parseJson(stdout, NormalizeResult)).toMatchObject({ status: "failed", rewritten: [] });
+    expect(parseJson(stdout, NormalizeResult).reason).toContain(
+      "collections/sales/big_orders.yaml changed while normalize ran",
+    );
+    expect(read("collections/sales/big_orders.yaml")).toBe(edited);
+  });
+
   it("refuses an empty --directory rather than sending the whole repository", async () => {
     const capture = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
 

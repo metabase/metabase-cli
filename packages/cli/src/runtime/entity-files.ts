@@ -1,7 +1,7 @@
-import type { Stats } from "node:fs";
+import { realpathSync, type Stats } from "node:fs";
 import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { glob } from "tinyglobby";
 
@@ -30,10 +30,29 @@ export const CURRENT_DIR = ".";
 
 const PATH_SEPARATOR = "/";
 
-// `path`, inside `root` or the root itself, from the root: `/`-separated, and "" for the root.
+function isOutside(fromRoot: string): boolean {
+  return fromRoot.startsWith("..") || isAbsolute(fromRoot);
+}
+
+// `path` with its folder's symbolic links resolved, the file itself kept as named, so a linked
+// file is still caught as one; as given when its folder doesn't exist.
+function realFolderPath(path: string): string {
+  try {
+    return join(realpathSync(dirname(path)), basename(path));
+  } catch {
+    return path;
+  }
+}
+
+// `path`, inside `root` or the root itself, from the root: `/`-separated, and "" for the root. An
+// absolute path can reach the root through a symbolic link (on macOS, /tmp is /private/tmp), so
+// one that seems outside it is compared again by real paths.
 function pathFromRoot(root: string, path: string): string {
-  const fromRoot = relative(root, resolve(root, path));
-  if (fromRoot.startsWith("..") || isAbsolute(fromRoot)) {
+  let fromRoot = relative(root, resolve(root, path));
+  if (isOutside(fromRoot) && isAbsolute(path)) {
+    fromRoot = relative(realpathSync(root), realFolderPath(path));
+  }
+  if (isOutside(fromRoot)) {
     throw new ConfigError(`${path} is not a file or folder inside ${resolve(root)}`);
   }
   return fromRoot.split(sep).join(PATH_SEPARATOR);
@@ -148,14 +167,43 @@ export async function selectEntityFiles(
   return paths;
 }
 
+export interface EntityFile {
+  path: string;
+  content: string;
+}
+
+/**
+ * The content of each of `paths`, files inside `root`, read one at a time.
+ */
+export async function readEntityFiles(
+  root: string,
+  paths: readonly string[],
+): Promise<EntityFile[]> {
+  const files: EntityFile[] = [];
+  for (const path of paths) {
+    files.push({ path, content: await readFile(join(root, pathFromRoot(root, path)), "utf8") });
+  }
+  return files;
+}
+
 /**
  * Writes `content` to the file at `path` from `root`, which must lie inside it, unless the file
- * holds it already; says whether it wrote.
+ * holds it already; says whether it wrote. Refuses a file that no longer holds `sent`, the content
+ * the content to write was made from, so a change made meanwhile isn't written over.
  */
-export async function rewriteFile(root: string, path: string, content: string): Promise<boolean> {
+export async function rewriteFile(
+  root: string,
+  path: string,
+  content: string,
+  sent: string,
+): Promise<boolean> {
   const file = join(root, pathFromRoot(root, path));
-  if ((await readFile(file, "utf8")) === content) {
+  const current = await readFile(file, "utf8");
+  if (current === content) {
     return false;
+  }
+  if (current !== sent) {
+    throw new ConfigError(`${path} changed while normalize ran, so it was left as it is`);
   }
   await writeFile(file, content, "utf8");
   return true;
@@ -188,11 +236,6 @@ export async function archiveFiles(
 
 const UNPACKED_DIR_PREFIX = "mb-archive-";
 
-export interface ArchivedFile {
-  path: string;
-  content: string;
-}
-
 // The archive is Metabase's, so a file is read only where it lies inside the unpacked folder: a
 // symbolic link it holds can't bring in a file of this machine.
 async function readUnpackedFile(dir: string, path: string): Promise<string> {
@@ -212,14 +255,14 @@ async function readUnpackedFile(dir: string, path: string): Promise<string> {
 }
 
 /**
- * The content of each of `paths` in `archive`, a `.tgz` whose entries sit under one top-level
- * folder, in the order of `paths`. Refuses an archive that lacks one of them.
+ * Each of `files` with the content of its path in `archive`, a `.tgz` whose entries sit under one
+ * top-level folder, as `archived`. Refuses an archive that lacks one of them.
  */
-export async function readArchivedFiles(
+export async function readArchivedFiles<T extends { path: string }>(
   archive: Uint8Array,
-  paths: readonly string[],
+  files: readonly T[],
   signal: AbortSignal,
-): Promise<ArchivedFile[]> {
+): Promise<Array<T & { archived: string }>> {
   const dir = await realpath(await mkdtemp(join(tmpdir(), UNPACKED_DIR_PREFIX)));
   try {
     const result = await runProcessBinary(TAR, ["-xzf", "-", "-C", dir, "--strip-components=1"], {
@@ -232,11 +275,11 @@ export async function readArchivedFiles(
         `could not unpack the archive Metabase answered: ${result.stderr.trim()}`,
       );
     }
-    const files: ArchivedFile[] = [];
-    for (const path of paths) {
-      files.push({ path, content: await readUnpackedFile(dir, path) });
+    const read: Array<T & { archived: string }> = [];
+    for (const file of files) {
+      read.push({ ...file, archived: await readUnpackedFile(dir, file.path) });
     }
-    return files;
+    return read;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

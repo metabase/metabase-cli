@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { LintStatus } from "@metabase/client/domain/lint";
-import { errorMessage } from "@metabase/client/errors";
+import { ConfigError, errorMessage } from "@metabase/client/errors";
 import type { SerializationNormalizeAnswer } from "@metabase/client/resources/serialization";
 
 import { pluralize } from "../../output/pluralize";
@@ -9,6 +9,7 @@ import { renderSavedVerdict, renderVerdict } from "../../output/render";
 import { serializationFailure } from "../../output/serialization-lint";
 import { printable } from "../../output/table";
 import type { ResourceView } from "../../output/view";
+import type { EntityFile } from "../../runtime/entity-files";
 import { CURRENT_DIR, readArchivedFiles, rewriteFile } from "../../runtime/entity-files";
 import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -60,16 +61,23 @@ interface Rewrite {
 }
 
 // A file that can't be written stops the run, so what it reports is what changed on disk.
-async function rewriteNormalized(archive: Uint8Array, files: readonly string[]): Promise<Rewrite> {
+async function rewriteNormalized(
+  archive: Uint8Array,
+  files: readonly EntityFile[],
+): Promise<Rewrite> {
   const normalized = await readArchivedFiles(archive, files, interruptSignal);
   const rewritten: string[] = [];
-  for (const { path, content } of normalized) {
+  for (const { path, content, archived } of normalized) {
     try {
-      if (await rewriteFile(CURRENT_DIR, path, content)) {
+      if (await rewriteFile(CURRENT_DIR, path, archived, content)) {
         rewritten.push(path);
       }
     } catch (error) {
-      return { rewritten, failedWrite: `could not write ${path}: ${errorMessage(error)}` };
+      const failedWrite =
+        error instanceof ConfigError
+          ? error.message
+          : `could not write ${path}: ${errorMessage(error)}`;
+      return { rewritten, failedWrite };
     }
   }
   return { rewritten, failedWrite: null };
@@ -82,7 +90,7 @@ interface Normalized {
 
 async function normalizeOutcome(
   answer: SerializationNormalizeAnswer,
-  files: readonly string[],
+  files: readonly EntityFile[],
 ): Promise<Normalized> {
   const sent = files.length;
   if (answer.status === "refused") {
