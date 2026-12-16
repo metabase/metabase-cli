@@ -7,6 +7,7 @@ import {
   AppError,
   ChartFrame,
   PageNotice,
+  useNarrow,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
 describe("PageNotice", () => {
@@ -50,5 +51,15 @@ describe("AppError", () => {
   it("says the chart couldn't load, never the server's message", () => {
     render(<AppError message="Question not found" />);
     expect(screen.getByRole("alert").textContent).toBe("This chart couldn't load");
+  });
+});
+
+describe("useNarrow", () => {
+  it("answers as a desktop's width under jsdom", () => {
+    function Width() {
+      return <p>{useNarrow() ? "phone" : "desktop"}</p>;
+    }
+    render(<Width />);
+    expect(screen.getByText("desktop")).toBeInTheDocument();
   });
 });
