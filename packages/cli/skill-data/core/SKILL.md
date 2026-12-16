@@ -118,7 +118,7 @@ Write working files to **`./.scratch`** in the current directory (`mkdir -p ./.s
 
 Cheapest source that answers the question wins:
 
-- What nouns/verbs exist? → `mb --help`, then `mb <noun> --help`. Add `--json` for a `{command, description}` index (root: every command and its `group`).
+- What nouns/verbs exist? → `mb --help`, then `mb <noun> --help`. Add `--json` for a `{command, description}` index (root: every command).
 - What flags does a command take? → `mb <command> --help` — flags with enums and defaults, examples, ~1 KB.
 - Body shape before authoring, output before parsing? → `mb schema <command>`: the body's JSON Schema, a feature a field needs in its `description`; `--output` for output.
 - Flags, arg types, needed features? → `mb <command> --help --json`.
