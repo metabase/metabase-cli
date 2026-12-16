@@ -3,8 +3,10 @@
   "extends": "../../packages/cli/skill-data/data-app/template/tsconfig.json",
   "compilerOptions": {
     "types": ["node"],
+    // `paths` here replaces the template's, so its `@/*` is listed again.
     "paths": {
-      "@cli/skill-data/*": ["../../packages/cli/skill-data/*"]
+      "@cli/skill-data/*": ["../../packages/cli/skill-data/*"],
+      "@/*": ["../../packages/cli/skill-data/data-app/template/src/*"]
     }
   },
   "include": [".", "../../packages/cli/skill-data/data-app/template/src/test/setup.ts"]
