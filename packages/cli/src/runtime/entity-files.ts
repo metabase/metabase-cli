@@ -1,5 +1,5 @@
-import { realpathSync, statSync, type Stats } from "node:fs";
-import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { constants, realpathSync, statSync, type Stats } from "node:fs";
+import { access, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -222,8 +222,25 @@ export async function rewriteFile(
   if (current !== sent) {
     throw new ConfigError(`${path} changed while normalize ran, so it was left as it is`);
   }
-  await writeFile(file, content, "utf8");
+  await replaceFile(file, content);
   return true;
+}
+
+const PERMISSION_BITS = 0o777;
+
+// The content goes to a dotfile beside `file`, renamed over it, so a write that fails partway leaves
+// the file as it was. A file that can't be written is refused, as writing to it would be.
+async function replaceFile(file: string, content: string): Promise<void> {
+  await access(file, constants.W_OK);
+  const { mode } = await stat(file);
+  const temporary = join(dirname(file), `.${basename(file)}.${process.pid}.tmp`);
+  try {
+    await writeFile(temporary, content, { encoding: "utf8", mode: mode & PERMISSION_BITS });
+    await rename(temporary, file);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
 }
 
 // macOS tar otherwise adds a `._` file of extended attributes beside each entry.

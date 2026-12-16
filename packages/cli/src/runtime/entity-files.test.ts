@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -16,6 +25,11 @@ import {
   rewriteFile,
   selectEntityFiles,
 } from "./entity-files";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, writeFile: vi.fn(actual.writeFile) };
+});
 
 const TAR_BLOCK_BYTES = 512;
 const TAR_NAME_BYTES = 100;
@@ -466,6 +480,26 @@ describe("entity files", () => {
 
     expect(rewritten).toBe(true);
     expect(readFileSync(file, "utf8")).toBe(QUESTION);
+  });
+
+  it("leaves a file as it was when writing its new content fails partway", async () => {
+    const file = put("collections/sales/big_orders.yaml", "name: Big orders\n");
+    const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    vi.mocked(writeFile).mockImplementationOnce(async (path) => {
+      await actual.writeFile(path, "nam");
+      throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    });
+
+    const error = await rewriteFile(
+      root,
+      "collections/sales/big_orders.yaml",
+      QUESTION,
+      "name: Big orders\n",
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ code: "ENOSPC" });
+    expect(readFileSync(file, "utf8")).toBe("name: Big orders\n");
+    expect(readdirSync(dirname(file))).toEqual(["big_orders.yaml"]);
   });
 
   it("leaves a file that already holds the content", async () => {
