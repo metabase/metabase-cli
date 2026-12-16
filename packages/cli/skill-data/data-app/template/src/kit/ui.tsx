@@ -1,6 +1,5 @@
 // Plumbing, not parts: the root that sets the look's tokens, a data region's four states, the
-// SDK's error, and the frame that hands a Metabase chart its width. The parts a page is composed of
-// are in src/components/app, built on the primitives in src/components/ui.
+// SDK's error, and the frame that hands a Metabase chart its width.
 import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
 import type { ReactNode } from "react";
@@ -17,9 +16,8 @@ interface AppRootProps {
   children: ReactNode;
 }
 
-// The app's root element: the look's tokens as `var(--app-*)` and `var(--font-*)`, which
-// src/index.css hands to the primitives' variables under `[data-app-root]`, the page ground, and a reset
-// scoped to the app, since the SDK's components share the page. It declares Lato and the
+// The app's root element: the look's tokens as `var(--app-*)` and `var(--font-*)`, the page
+// ground, and a reset scoped to the app, since the SDK's components share the page. It declares Lato and the
 // instance's own font files for the whole page, the SDK's components included.
 export function AppRoot({ children }: AppRootProps) {
   return (
@@ -88,8 +86,8 @@ function subscribeNarrow(onChange: () => void): () => void {
   return () => query.removeEventListener("change", onChange);
 }
 
-// True at a phone's width: drop a column a phone doesn't need from a Metabase table
-// (`tableColumns` in src/kit/charts.ts) rather than scroll it, and draw a pie as a row.
+// True at a phone's width: drop a column a phone doesn't need from a Metabase table rather than
+// scroll it, and draw a pie as a row.
 export function useNarrow(): boolean {
   return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches);
 }
