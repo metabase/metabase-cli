@@ -5,13 +5,14 @@ import { fieldClass } from "@/components/ui/input";
 
 // The platform's own select, with `<option>` children: a phone opens its full-screen picker, and
 // there is no popup to place or to listen for keys on.
+// It fills its column, as `Input` does, so a row of fields lines up at every width.
 const NativeSelect = forwardRef<HTMLSelectElement, ComponentPropsWithoutRef<"select">>(
   function NativeSelect({ className, ...props }, ref) {
     return (
-      <div data-slot="native-select" className="relative w-fit has-[select:disabled]:opacity-50">
+      <div data-slot="native-select" className="relative w-full has-[select:disabled]:opacity-50">
         <select
           ref={ref}
-          className={fieldClass("w-auto appearance-none pr-9", className)}
+          className={fieldClass("appearance-none pr-9", className)}
           {...props}
         />
         <svg
