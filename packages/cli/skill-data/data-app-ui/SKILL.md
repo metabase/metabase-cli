@@ -43,7 +43,6 @@ The **floor** binds every app, even when nothing else here is read. The template
 - React, React DOM and both SDK entries come from the host. Never read SDK values off `globalThis`: the sandbox globals there are private.
 - On Metabase 65 or earlier (`mb auth status --json | jq -r .version.tag`), the host runs React 18: write code that runs on both 18 and 19, without React 19 APIs such as `use`, `useOptimistic`, `useActionState` or async transitions. The project itself stays on React 19 (`data-app`, _An existing project_).
 - The build is one self-contained file: CSS is inlined, `import logo from "./logo.png"` is a data URI, `import Icon from "./icon.svg?react"` a component (add `declare module "*.svg?react";` in a `.d.ts` under `src/` if the editor doesn't know it). Keep large binaries out. There's no `index.html` and no Vite plugin to add: solve it in `src/`.
-- Once the app grows: `src/App.tsx` for routing and composition, `pages/` one file per screen, `components/`, `hooks/`, `lib/` for pure helpers.
 - Your own UI is built from the template's primitives and Tailwind's scales ([components.md](references/components.md)).
 
 ## What the app shows
@@ -157,7 +156,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 
 ## Pages
 
-No router library — it calls `history.pushState`, which the sandbox blocks. Wrap the app once in `<DataAppRouter>`, link with `<DataAppLink to="/customers/42">` (an `<a href>` that takes the usual anchor props), and read `{ pathname, navigate }` from `useDataAppLocation()`. There's no `useParams`: match `pathname` yourself. Each tab's page is a file that default-exports it, `src/pages/<Name>.tsx` or `src/pages/<Name>/index.tsx`. A page's own choices go in its path too, under the tab's: `readRoute(ROUTE, pathname, "/customers")` and `writeRoute(ROUTE, route, "/customers")` (`src/kit/route.ts`).
+No router library — it calls `history.pushState`, which the sandbox blocks. Wrap the app once in `<DataAppRouter>`, link with `<DataAppLink to="/customers/42">` (an `<a href>` that takes the usual anchor props), and read `{ pathname, navigate }` from `useDataAppLocation()`. There's no `useParams`: match `pathname` yourself. Each tab's page is a file that default-exports it, `src/pages/<Name>.tsx` or `src/pages/<Name>/index.tsx`. A page's own choices go in its path too, under the tab's: `/customers/2026-03`.
 
 ```tsx
 import Customers from "./pages/Customers";
