@@ -6,6 +6,7 @@ export const PLAYBOOKS = {
   monitor: "Monitor",
   board: "Board",
   "form-tool": "Form-led tool",
+  "long-read": "Long read",
 } as const;
 
 export type PlaybookName = keyof typeof PLAYBOOKS;

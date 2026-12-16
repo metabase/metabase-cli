@@ -8,6 +8,8 @@ const FIX = {
   "raw-id-text": "show the name the data gives, never an id written into the source",
   "chart-floor":
     'draw at least two Metabase charts on each page of a dashboard: `Chart` or `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
+  "chart-repeat":
+    'draw each claim in the chart its shape asks for (a spread a histogram or a box plot, a share bars or a donut, a change a line), or give the repeat its reason on a line of BRIEF.md that names the chart and says "because"',
 } as const;
 
 type RuleName = keyof typeof FIX;
@@ -395,6 +397,89 @@ export function checkApp(sources: Map<string, string>, playbook: PlaybookName | 
     const message = `This page draws ${drawn}, under ${MIN_CHARTS}.`;
     return [{ file, line: 1, rule: "chart-floor", message }];
   });
+}
+
+// The words a BRIEF.md line uses for each chart type.
+const CHART_WORDS: Readonly<Record<string, readonly string[]>> = {
+  bar: ["bar", "bars", "histogram", "column", "columns"],
+  row: ["row", "rows", "bar", "bars", "ranked", "ranking"],
+  line: ["line", "lines", "trend"],
+  area: ["area"],
+  combo: ["combo"],
+  pie: ["pie", "donut"],
+  scatter: ["scatter"],
+  boxplot: ["box", "boxplot", "boxes"],
+  waterfall: ["waterfall"],
+  funnel: ["funnel"],
+  sankey: ["sankey"],
+  map: ["map"],
+};
+
+const CHART_TYPES: ReadonlySet<string> = new Set(Object.keys(CHART_WORDS));
+
+interface DrawnChart {
+  file: string;
+  line: number;
+  type: string;
+}
+
+// Each chart a card spells out, by the type it takes at full width: the last branch of
+// `narrow ? "row" : "pie"`.
+function drawnCharts(file: string, text: string): DrawnChart[] {
+  const source = parse(file, text);
+  const charts: DrawnChart[] = [];
+  const visit = (node: ts.Node) => {
+    const values =
+      ts.isJsxAttribute(node) && node.name.getText() === "visualization" && node.initializer
+        ? literalValues(node.initializer)
+        : visualizationsOf(node);
+    const type = values?.[values.length - 1];
+    if (type !== undefined && CHART_TYPES.has(type)) {
+      charts.push({ file, line: lineOf(source, node), type });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return charts;
+}
+
+function briefWords(line: string): string[] {
+  return line.toLowerCase().match(/\p{L}+/gu) ?? [];
+}
+
+// A long read draws each claim in the chart its shape asks for: a chart type drawn a second time
+// needs a line of BRIEF.md that names it and gives the reason, with "because".
+export function checkChartRepeat(
+  sources: Map<string, string>,
+  playbook: PlaybookName | null,
+): Finding[] {
+  if (playbook !== "long-read") {
+    return [];
+  }
+  const reasons = (brief ?? "")
+    .split("\n")
+    .filter((line) => /\bbecause\b/i.test(line))
+    .map(briefWords);
+  const own = [...sources].filter(([name]) => !isTemplatePart(name));
+  const seen = new Map<string, DrawnChart>();
+  const findings: Finding[] = [];
+  for (const chart of own.flatMap(([name, text]) => drawnCharts(name, text))) {
+    const first = seen.get(chart.type);
+    if (first === undefined) {
+      seen.set(chart.type, chart);
+      continue;
+    }
+    const words = CHART_WORDS[chart.type] ?? [chart.type];
+    if (!reasons.some((reason) => reason.some((word) => words.includes(word)))) {
+      findings.push({
+        file: chart.file,
+        line: chart.line,
+        rule: "chart-repeat",
+        message: `A second ${chart.type} chart (the first at ${first.file}:${first.line}), and no line of BRIEF.md says why.`,
+      });
+    }
+  }
+  return byLine(findings);
 }
 
 const PLAYBOOK_LABEL = "Playbook:";
