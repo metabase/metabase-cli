@@ -134,7 +134,7 @@ interface DataTableProps<Row> {
   columns: TableColumns<Row>;
   // The row's buttons, last: `RowAction`s, or one "Open".
   actions?: (row: Row) => ReactNode;
-  // 10 to 25; the pager shows once the rows run past it.
+  // `LIST_PAGE_SIZE` unless fewer fit the panel.
   pageSize?: number;
 }
 

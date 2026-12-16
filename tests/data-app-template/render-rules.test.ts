@@ -127,6 +127,16 @@ describe("checkRender", () => {
     expect(messages({ charts })).toEqual([]);
   });
 
+  it("reads month names as whole words, so categories that start like one are still flat", () => {
+    const chart = {
+      ...barChart("By team", [column(0, 200), column(60, 196), column(120, 198)]),
+      texts: ["Marketing", "Janitorial", "Decorating", "Spend"],
+    };
+    expect(messages({ charts: [chart] })).toEqual([
+      '"By team" draws 3 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
+    ]);
+  });
+
   it("flags an error on screen and a stuck loader", () => {
     const page = { errorText: "Question not found", loading: 2 };
     expect(messages(page)).toEqual([

@@ -89,6 +89,14 @@ function chart(name: string, visualization: string): string {
   ].join("\n");
 }
 
+function floor(file: string, charts: number): string[] {
+  return [file, `This page draws ${charts} Metabase chart${charts === 1 ? "" : "s"}, under 2.`];
+}
+
+function found(app: Map<string, string>): string[][] {
+  return checkApp(app, "monitor").map((finding) => [finding.file, finding.message]);
+}
+
 describe("checkApp", () => {
   it("passes a dashboard page with two Metabase charts, and holds an app of no kind to none", () => {
     const twoCharts = `${chart("Trend", "line")}\n${chart("Mix", "bar")}`;
@@ -99,62 +107,73 @@ describe("checkApp", () => {
     ]).toEqual([]);
   });
 
-  it("counts tables, scalars and lists as no chart", () => {
-    const page = [chart("Orders", "table"), chart("Total", "scalar"), chart("Trend", "line")];
-    expect(checkApp(sources({ [APP]: page.join("\n") }), "monitor")).toEqual([
-      {
-        file: APP,
-        line: 1,
-        rule: "chart-floor",
-        message: "This page draws 1 Metabase chart, under 2.",
-      },
+  it("counts one chart per question element, however many visualizations its card can take", () => {
+    const page = [
+      "export default function Sales() {",
+      '  const card = useMemo(() => ({ query, visualization: narrow ? "row" : "pie" }), [query]);',
+      "  return <StaticQuestion card={card} height={320} />;",
+      "}",
+    ].join("\n");
+    expect(found(sources({ "src/pages/Sales.tsx": page }))).toEqual([
+      floor("src/pages/Sales.tsx", 1),
     ]);
   });
 
-  it("counts the charts a page imports, page by page, and a chart prop's every branch", () => {
+  it("counts an element drawn per item of a list as two or more, and the larger branch of a condition", () => {
     const app = sources({
+      "src/pages/Stores.tsx": [
+        "export default function Stores() {",
+        "  return <div>{stores.map((store) => <Chart key={store} result={result} spec={spec} />)}</div>;",
+        "}",
+      ].join("\n"),
+      "src/pages/Mix.tsx": [
+        "export default function Mix() {",
+        "  return wide ? <Chart result={a} spec={bar} /> : <Chart result={a} spec={row} />;",
+        "}",
+      ].join("\n"),
+    });
+    expect(found(app)).toEqual([floor("src/pages/Mix.tsx", 1)]);
+  });
+
+  it("follows the app's own components through relative and aliased imports, and counts no spec left undrawn", () => {
+    const app = sources({
+      "src/components/Pair.tsx": [
+        'import { Chart } from "@/components/app";',
+        "export function Pair() {",
+        "  return <><Chart result={a} spec={trend} /><Chart result={b} spec={mix} /></>;",
+        "}",
+      ].join("\n"),
       "src/components/Trend.tsx": chart("Trend", "line"),
-      "src/components/Chart.tsx":
-        "export const Chart = ({ card }) => <StaticQuestion card={card} height={240} />;",
+      "src/components/index.ts": 'export { Trend } from "./Trend";',
+      "src/specs.ts": 'export const weekly = { query, visualization: "line" };',
       "src/pages/Sales.tsx": [
-        'import { Trend } from "../components/Trend";',
-        'import { Chart } from "../components/Chart";',
-        'export const Sales = () => <Chart visualization={wide ? "bar" : "row"} />;',
+        'import { Pair } from "../components/Pair";',
+        "export default function Sales() {",
+        "  return <Pair />;",
+        "}",
       ].join("\n"),
-      "src/pages/Orders.tsx": [
-        'import { Trend } from "../components/Trend";',
-        "export const Orders = () => <Trend />;",
+      "src/pages/Orders/index.tsx": [
+        'import { Trend } from "@/components";',
+        'import { weekly } from "@/specs";',
+        'const VISUALIZATION = "bar";',
+        "export default function Orders() {",
+        "  return <Trend />;",
+        "}",
       ].join("\n"),
+      "src/pages/helpers.tsx": "export const label = (name: string) => <b>{name}</b>;",
     });
-    expect(checkApp(app, "monitor").map((finding) => finding.file)).toEqual([
-      "src/pages/Orders.tsx",
-    ]);
+    expect(found(app)).toEqual([floor("src/pages/Orders/index.tsx", 1)]);
   });
 
-  it("counts the charts a page draws through the template's Chart, its specs imported by the source alias", () => {
-    const app = sources({
-      "src/queries.ts": [
-        'export const trend = { query, visualization: "line" };',
-        'export const mix = { query, visualization: "bar" };',
-      ].join("\n"),
-      "src/specs/index.ts": 'export { trend, mix } from "../queries";',
-      "src/trend.ts": 'export const weekly = { query, visualization: "line" };',
-      "src/components/app/chart-card.tsx":
-        "export const Chart = ({ card }) => <StaticQuestion card={card} height={240} />;",
-      "src/pages/Sales.tsx": [
-        'import { Chart } from "@/components/app";',
-        'import { trend, mix } from "@/specs";',
-        "export const Sales = () => <><Chart card={trend} /><Chart card={mix} /></>;",
-      ].join("\n"),
-      "src/pages/Orders.tsx": [
-        'import { Chart } from "@/components/app";',
-        'import { weekly } from "@/trend";',
-        "export const Orders = () => <Chart card={weekly} />;",
-      ].join("\n"),
-    });
-    expect(checkApp(app, "monitor").map((finding) => [finding.file, finding.message])).toEqual([
-      ["src/pages/Orders.tsx", "This page draws 1 Metabase chart, under 2."],
-    ]);
+  it("counts a card whose visualization comes from a const", () => {
+    const page = [
+      'const TREND = "line";',
+      "export default function Trend() {",
+      "  const card = useMemo(() => ({ query, visualization: TREND }), [query]);",
+      "  return <><StaticQuestion card={card} height={320} /><StaticQuestion card={card} height={320} /></>;",
+      "}",
+    ].join("\n");
+    expect(found(sources({ "src/pages/Trend.tsx": page }))).toEqual([]);
   });
 });
 

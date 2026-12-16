@@ -46,6 +46,27 @@ describe("writeRoute", () => {
   });
 });
 
+describe("a tab's route under its own path", () => {
+  it("reads the segments past the tab's path, and every fallback for a path outside it", () => {
+    expect([
+      readRoute(ROUTE, "/customers/2026-03/orders/highest", "/customers"),
+      readRoute(ROUTE, "/customers", "/customers"),
+      readRoute(ROUTE, "/orders/2026-03", "/customers"),
+    ]).toEqual([
+      { month: "2026-03", measure: "orders", end: "highest" },
+      { month: "latest", measure: "net-revenue", end: "lowest" },
+      { month: "latest", measure: "net-revenue", end: "lowest" },
+    ]);
+  });
+
+  it("writes the tab's path first, alone where every choice is at its fallback", () => {
+    expect([
+      writeRoute(ROUTE, { month: "2026-03", measure: "orders", end: "lowest" }, "/customers"),
+      writeRoute(ROUTE, { month: "latest", measure: "net-revenue", end: "lowest" }, "/customers/"),
+    ]).toEqual(["/customers/2026-03/orders", "/customers"]);
+  });
+});
+
 describe("oneOf", () => {
   it("refuses a value that isn't a lowercase slug, which a path would not carry as it is", () => {
     expect(() => oneOf(["Net revenue"], "Net revenue")).toThrow(

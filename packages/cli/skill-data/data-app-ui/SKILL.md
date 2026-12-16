@@ -157,9 +157,12 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 
 ## Pages
 
-No router library — it calls `history.pushState`, which the sandbox blocks. Wrap the app once in `<DataAppRouter>`, link with `<DataAppLink to="/customers/42">` (an `<a href>` that takes the usual anchor props), and read `{ pathname, navigate }` from `useDataAppLocation()`. There's no `useParams`: match `pathname` yourself. A page's own choices go in its path too, through `src/kit/route.ts`.
+No router library — it calls `history.pushState`, which the sandbox blocks. Wrap the app once in `<DataAppRouter>`, link with `<DataAppLink to="/customers/42">` (an `<a href>` that takes the usual anchor props), and read `{ pathname, navigate }` from `useDataAppLocation()`. There's no `useParams`: match `pathname` yourself. Each tab's page is a file that default-exports it, `src/pages/<Name>.tsx` or `src/pages/<Name>/index.tsx`. A page's own choices go in its path too, under the tab's: `readRoute(ROUTE, pathname, "/customers")` and `writeRoute(ROUTE, route, "/customers")` (`src/kit/route.ts`).
 
 ```tsx
+import Customers from "./pages/Customers";
+import Overview from "./pages/Overview";
+
 const TABS = [
   { path: "/", label: "Overview", render: () => <Overview /> },
   { path: "/customers", label: "Customers", render: () => <Customers /> },
