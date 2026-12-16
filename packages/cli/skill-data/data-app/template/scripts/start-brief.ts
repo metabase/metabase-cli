@@ -62,9 +62,17 @@ function writeLook(look: LookSeeds): string {
   return `Wrote ${LOOK_FILE}, the ${look.name} look: accent ${look.accent}, series ${look.charts.join(", ")}. It is the instance's, not the app's: never edit it.`;
 }
 
-const { values } = parseArgs({
-  options: { playbook: { type: "string" }, instance: { type: "string" } },
-});
+function readArgs() {
+  try {
+    return parseArgs({
+      options: { playbook: { type: "string" }, instance: { type: "string" } },
+    });
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+}
+
+const { values } = readArgs();
 const playbook = readPlaybook(values.playbook);
 
 function run(): string[] {

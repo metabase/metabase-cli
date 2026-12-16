@@ -15,8 +15,12 @@ const FONT_SETTING = "application-font";
 const FONT_FILES_SETTING = "application-font-files";
 // What `--instance` takes where the instance's settings can't be read: Metabase's own look.
 export const NO_INSTANCE = "none";
-// The read `--instance` hands in, every setting in one go. A refused read leaves its key out.
-export const INSTANCE_READ = `"$(for k in ${COLORS_SETTING} ${FONT_SETTING} ${FONT_FILES_SETTING}; do mb setting get "$k" --profile <name> --json; done | jq -sc 'map({(.key): .value}) | add')"`;
+// The read's key for the environment variables that set any of the settings: Metabase shows no value
+// set by one.
+const ENV_KEY = "env";
+// The read `--instance` hands in, every setting in one go: each setting's value by its key, and
+// under `env` the variables that hide one. A refused read leaves every key out.
+export const INSTANCE_READ = `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("${COLORS_SETTING}", "${FONT_SETTING}", "${FONT_FILES_SETTING}"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {${ENV_KEY}: map(select(.is_env_setting) | .env_name)}')"`;
 // BRIEF.md's line that keeps the read src/look.ts is written from.
 const INSTANCE_LABEL = "Instance:";
 const INSTANCE_NAME = "Instance";
@@ -31,7 +35,10 @@ const CHART_COLOR_KEYS = [
   "accent6",
   "accent7",
 ] as const;
-const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+// Metabase's color picker saves `#RRGGBBAA`, always opaque.
+const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const RGB_DIGITS = 6;
+const OPAQUE = "ff";
 
 // The colors and font the instance sets: null, or no chart colors, where it sets none.
 export interface InstanceLook {
@@ -56,8 +63,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// `--instance`: `none`, or JSON mapping each setting to its value as `mb setting get <key> --json`
-// gives it. A setting left out, or `null`, is one the instance doesn't set.
+// `--instance`: `none`, or JSON mapping each setting to its value as `mb setting list --json` gives
+// it. A setting left out, or `null`, is one the instance doesn't set. One an environment variable
+// sets is refused: its value is hidden, and Metabase's look in its place would pass for the
+// instance's.
 export function readInstanceLook(argument: string): InstanceLook {
   if (argument === NO_INSTANCE) {
     return NO_INSTANCE_LOOK;
@@ -69,16 +78,42 @@ export function readInstanceLook(argument: string): InstanceLook {
   if (!isRecord(value)) {
     throw new Error(`The instance's settings are ${argument}, not an object of settings by key.`);
   }
+  const hidden = readEnv(value[ENV_KEY]);
+  if (hidden.length > 0) {
+    throw new Error(
+      `The instance sets its look with ${hidden.join(", ")}, an environment variable whose value Metabase never shows. Ask the user for the brand's colors and pass them in place of the read, as --instance '{"${COLORS_SETTING}":{"brand":"#RRGGBB"}}', or pass --instance ${NO_INSTANCE} for Metabase's look and say so in your final message.`,
+    );
+  }
   return {
     ...readColors(value[COLORS_SETTING]),
     font: readFont(value[FONT_SETTING], value[FONT_FILES_SETTING]),
   };
 }
 
+function readEnv(value: unknown): string[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  const names = Array.isArray(value)
+    ? value.filter((name: unknown): name is string => typeof name === "string")
+    : [];
+  if (!Array.isArray(value) || names.length !== value.length) {
+    throw new Error(`The read's ${ENV_KEY} is ${JSON.stringify(value)}, not a list of names.`);
+  }
+  return names;
+}
+
 function asHex(key: string, value: unknown): string {
-  const digits = typeof value === "string" ? HEX_COLOR.exec(value.trim())?.[1] : undefined;
-  if (digits === undefined) {
+  const hex = typeof value === "string" ? HEX_COLOR.exec(value.trim())?.[1] : undefined;
+  if (hex === undefined) {
     throw new Error(`${COLORS_SETTING}' ${key} is ${JSON.stringify(value)}, not a #RRGGBB color.`);
+  }
+  const digits = hex.slice(0, RGB_DIGITS);
+  const alpha = hex.slice(RGB_DIGITS);
+  if (alpha !== "" && alpha.toLowerCase() !== OPAQUE) {
+    throw new Error(
+      `${COLORS_SETTING}' ${key} is ${JSON.stringify(value)}, a see-through color: Metabase saves its colors opaque.`,
+    );
   }
   const full = digits.length === 3 ? [...digits].map((digit) => digit + digit).join("") : digits;
   return `#${full.toUpperCase()}`;

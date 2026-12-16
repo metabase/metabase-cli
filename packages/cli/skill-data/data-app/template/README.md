@@ -26,7 +26,8 @@ In the app:
 ```bash
 npm run brief -- --playbook none --instance <json>
                     # starts BRIEF.md and writes src/look.ts; --instance takes the instance's
-                    # application-colors, application-font and application-font-files, by key, or none
+                    # application-colors, application-font and application-font-files, by key,
+                    # and under env the variables that set any of them; or none
 npm run dev         # preview at http://localhost:5174, in the sandbox Metabase runs apps in
 npm run typecheck   # type-checks src/ and the configs
 npm run test:unit   # runs the unit tests next to the components

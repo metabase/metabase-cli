@@ -290,6 +290,15 @@ describe("tokens.ts, for any look an instance gives", () => {
     });
   });
 
+  it("keeps a mid-tone brand's button exact under the label that clears WCAG 2, however faint", () => {
+    const pink = brandTokens("#D14E89");
+    expect({
+      primary: pink.primary,
+      onPrimary: pink.onPrimary,
+      wcag: contrast(pink.onPrimary, pink.primary) >= TEXT_CONTRAST,
+    }).toEqual({ primary: "#D14E89", onPrimary: "#000000", wcag: true });
+  });
+
   it("draws thin lines in the brand itself where it shows on the panel", () => {
     expect(brandTokens("#1A6B54").accentLine).toBe("#1A6B54");
   });
