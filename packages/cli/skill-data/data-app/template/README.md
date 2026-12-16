@@ -59,7 +59,7 @@ next git-sync import loads them.
 `npm run dev` reads `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` from
 `.env.local` at the repository root; `.env.local.example` lists them.
 
-`npm run test:e2e` starts the preview, or reuses one already running; the first
+`npm run test:e2e` starts the preview, or reuses the one `.dev-url` names; the first
 run on a machine needs `npx playwright install chromium`. In CI, set
 `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` in the job's environment, for an
 instance that has the tables the app's questions and actions name.
