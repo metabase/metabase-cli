@@ -14,6 +14,12 @@ const FIX = {
     "a series the look doesn't color usually means `chartSettings`' `measure` (or `series`) names no result column: use the aggregation's `name`, or give the chart its settings",
   "flat-chart":
     "say it in a sentence instead, in the region's note or the page's header (\"the four payment methods take about equal shares\"), and give the space to a question where the data has a shape: look at the data's spread before choosing what to chart",
+  "crowded-axis":
+    "draw many categories as a `row` chart, whose names read flat beside their bars, or as a table; keep the ones the question is about, such as the top and the bottom ten, and say how many more there are",
+  "card-lists":
+    "give each table or list a card of its own, titled for what it lists, stacked or side by side: a record's detail is a stack of small cards, one per subject (the request, the customer, their orders)",
+  "dense-cards":
+    "keep a card in a wall to what the reader compares across the wall (its name, the one figure, its change, a status or an action) and move the rest to the record's own view or a table",
   "axis-title":
     "pass `xTitle` and `yTitle` in words to `chartSettings`, `scatterSettings` or `boxplotSettings`",
   "chart-error":
@@ -73,6 +79,14 @@ const FLAT_SHARE_MIN = 0.9;
 const BAR_LENGTH_MIN = 24;
 // Bars of one chart share their breadth and their baseline to within this, rounding included.
 const BAR_ALIGN_PX = 1;
+// A category axis whose labels Metabase turned to fit: more than this many, past a turned axis title.
+const TURNED_LABELS_MIN = 3;
+// The pieces of text a card in a wall of cards holds before it reads as noise.
+const CARD_PIECES_MAX = 8;
+// An axis label that names a date, a month, a quarter or a year: a series over time, whose bars may
+// be even, as a steady trend is.
+const DATE_LABEL =
+  /^(?:(?:\d{1,2}\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+\d{1,2},?)?(?:\s+\d{2,4})?|\d{4}(?:-\d{2}){0,2}|q[1-4](?:\s+\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|week\b.*)$/i;
 // Colors closer than this per channel are the same token, rounded on its way through the SDK.
 const SAME_COLOR_DISTANCE = 12;
 // Metabase draws a series' hover, trend line and area fill as a tint or shade of its color: a mix
@@ -244,9 +258,17 @@ function barLengths(marks: Mark[], axis: BarAxis): number[] {
   return spots.size === row.length ? row.map(axis.length) : [];
 }
 
+function isDate(text: string): boolean {
+  return DATE_LABEL.test(text.trim());
+}
+
 // The number of bars a chart of one series draws when they come out about the same length; null
-// otherwise. Beside another series, a flat one is the contrast the chart shows.
+// otherwise. Beside another series, a flat one is the contrast the chart shows, and over time an
+// even run is a steady trend.
 function flatBars(chart: Item<"charts">): number | null {
+  if (chart.texts.filter(isDate).length >= FLAT_BARS_MIN) {
+    return null;
+  }
   const series = new Map<string, Mark[]>();
   for (const mark of chart.marks) {
     const rgb = parseHex(mark.fill);
@@ -307,7 +329,13 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         ...new Set(chart.texts.filter((text) => DEFAULT_AXIS_TITLE.test(text.trim()))),
       ];
       const flat = flatBars(chart);
+      const turned = chart.turned.filter((text) => !isDate(text));
       return [
+        ...when(
+          turned.length >= TURNED_LABELS_MIN,
+          "crowded-axis",
+          `${chartName(chart)} turns ${turned.length} labels to fit them on its axis.`,
+        ),
         ...when(
           flat !== null,
           "flat-chart",
@@ -325,6 +353,18 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         ),
       ];
     }),
+  ({ cardLists, cardWalls }) => [
+    ...cardLists.flatMap(({ label, lists }) =>
+      emit("card-lists", `${quoted(label)} holds ${lists} tables or lists in one card.`),
+    ),
+    ...cardWalls.flatMap(({ label, cards, pieces }) =>
+      when(
+        pieces > CARD_PIECES_MAX,
+        "dense-cards",
+        `${cards} cards under ${quoted(label)} hold up to ${pieces} pieces of text each, over ${CARD_PIECES_MAX}.`,
+      ),
+    ),
+  ],
   ({ bodyText }) => {
     const errors = ERROR_TEXTS.filter((text) => bodyText.includes(text));
     return when(

@@ -10,6 +10,7 @@ An internal tool for a queue of things that each need a decision: refunds to app
 - **Order by what matters.** Most urgent first, each item saying why it is here and how long it has waited, so the user trusts the order.
 - **Show the item as what it is.** An order as its lines and their total, a request as the slip it came on, an invoice beside what was ordered: the user checks the thing itself, not a grid of its fields.
 - **Show the rules the decision rests on,** each worked out from the item's data ("$14 above the review threshold"), so every decision can be checked. When a rule stops the item, the safer decision is the prominent one.
+- **Lay the record out by subject.** Beside the queue, the item's facts are a stack of small cards, each one subject with its own title (the request, the customer, their history), so the eye finds each without reading the whole pane.
 - **Say what happened.** After a decision, the outcome in words, the item leaves the queue or changes status, and Undo where the action allows it.
 - **The form is yours.** A list beside the record, one item at a time, a table that decides inline, a stack of slips: whatever this queue's items and decisions read best as. The record's query runs for the item in view only.
 
@@ -19,4 +20,5 @@ An internal tool for a queue of things that each need a decision: refunds to app
 - A rule or threshold typed in rather than taken from the request or the data's meaning.
 - Decisions painted in a state's colours: Approve is not green and Reject is not red (`check:design`: `state-button`).
 - A queue past a page with no pager (`check:render`), or a table the app draws with no button on its rows (`check:render`: `read-only-table`).
+- A record pane that is one card of everything, cut by rules, or a card holding two tables or lists (`check:render`: `card-lists`).
 - An empty queue drawn as an empty table: it is good news, said in words ("Nothing waits for approval").

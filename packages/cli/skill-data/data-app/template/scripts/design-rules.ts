@@ -111,11 +111,15 @@ const CHART_VISUALIZATIONS = new Set([
   "map",
   "boxplot",
 ]);
-const QUESTION_TAGS = new Set(["StaticQuestion", "InteractiveQuestion"]);
+// Metabase's question components, and the template's parts that draw one: a page that draws
+// `Chart` draws a Metabase question, whose `visualization` the page sets.
+const QUESTION_TAGS = new Set(["StaticQuestion", "InteractiveQuestion", "Chart", "ChartCard"]);
 // Charts every page of a dashboard shows.
 const MIN_CHARTS = 2;
 // The template's plumbing: what it could render counts for no page until a page renders it.
 const PART_FILES = new Set(["src/kit/ui.tsx"]);
+// The import prefix tsconfig maps to src/.
+const SOURCE_ALIAS = "@/";
 const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
 const APP_FILE = "src/App.tsx";
 
@@ -445,6 +449,19 @@ function literalValues(node: ts.Node): string[] {
   return values;
 }
 
+// The app module an import or a re-export names (`./Trend`, `@/queries`); null for a package, a
+// type-only import, or another statement.
+function appModuleOf(node: ts.Node): string | null {
+  const named =
+    (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly !== true) ||
+    (ts.isExportDeclaration(node) && !node.isTypeOnly);
+  if (!named || node.moduleSpecifier === undefined || !ts.isStringLiteral(node.moduleSpecifier)) {
+    return null;
+  }
+  const specifier = node.moduleSpecifier.text;
+  return specifier.startsWith(".") || specifier.startsWith(SOURCE_ALIAS) ? specifier : null;
+}
+
 // Every `visualization` a card or a chart component is given, the questions drawn, the forms and
 // actions, and every component drawn.
 function sourceFacts(file: string, text: string): SourceFacts {
@@ -452,13 +469,9 @@ function sourceFacts(file: string, text: string): SourceFacts {
   const facts: PageFacts = { ...NO_FACTS, tags: [] };
   const imports: string[] = [];
   const visit = (node: ts.Node) => {
-    if (
-      ts.isImportDeclaration(node) &&
-      ts.isStringLiteral(node.moduleSpecifier) &&
-      node.moduleSpecifier.text.startsWith(".") &&
-      node.importClause?.isTypeOnly !== true
-    ) {
-      imports.push(node.moduleSpecifier.text);
+    const specifier = appModuleOf(node);
+    if (specifier !== null) {
+      imports.push(specifier);
     }
     if (
       ts.isCallExpression(node) &&
@@ -488,10 +501,13 @@ function sourceFacts(file: string, text: string): SourceFacts {
   return { ...facts, imports };
 }
 
-// `./Orders` from `src/pages/Desk.tsx`, as the source file it names.
+// `./Orders` from `src/pages/Desk.tsx`, or `@/components/Orders` from anywhere, as the source
+// file it names.
 function resolveImport(from: string, specifier: string, files: Set<string>): string | null {
-  const parts = from.split("/").slice(0, -1);
-  for (const segment of specifier.split("/")) {
+  const aliased = specifier.startsWith(SOURCE_ALIAS);
+  const parts = aliased ? ["src"] : from.split("/").slice(0, -1);
+  const path = aliased ? specifier.slice(SOURCE_ALIAS.length) : specifier;
+  for (const segment of path.split("/")) {
     if (segment === "..") {
       parts.pop();
     } else if (segment !== ".") {
@@ -503,7 +519,8 @@ function resolveImport(from: string, specifier: string, files: Set<string>): str
   return candidates.find((candidate) => files.has(candidate)) ?? null;
 }
 
-// What a page draws: its own file and every app file it imports, the parts left out.
+// What a page draws: its own file and every app file it imports, the template's parts and plumbing
+// left out.
 function pageFacts(entry: string, facts: Map<string, SourceFacts>): PageFacts {
   const files = new Set(facts.keys());
   const seen = new Set<string>();
@@ -511,7 +528,7 @@ function pageFacts(entry: string, facts: Map<string, SourceFacts>): PageFacts {
   let total = NO_FACTS;
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
     const own = facts.get(file);
-    if (seen.has(file) || own === undefined || PART_FILES.has(file)) {
+    if (seen.has(file) || own === undefined || PART_FILES.has(file) || isTemplatePart(file)) {
       continue;
     }
     seen.add(file);

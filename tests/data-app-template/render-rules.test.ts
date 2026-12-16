@@ -20,6 +20,8 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     lists: [],
     ownTables: [],
     metabaseTables: [],
+    cardLists: [],
+    cardWalls: [],
     legends: [],
     blankButtons: [],
     bubbles: [],
@@ -53,7 +55,7 @@ function row(y: number, width: number) {
 }
 
 function barChart(title: string, marks: ReturnType<typeof mark>[]) {
-  return { title, colors: [ACCENT], texts: [], marks };
+  return { title, colors: [ACCENT], texts: [], turned: [], marks };
 }
 
 describe("checkRender", () => {
@@ -62,6 +64,7 @@ describe("checkRender", () => {
       title: "Revenue",
       colors: ["#509ee3", "#4c5773", "#eeeeee"],
       texts: ["Revenue", "Jan"],
+      turned: [],
       marks: [],
     };
     expect(checkRender([view({ charts: [chart] })], TOKENS, null)).toEqual([]);
@@ -79,6 +82,7 @@ describe("checkRender", () => {
       title: "Orders",
       colors: ["#a989c5", "#519ee4", "#a8cff1", "#284f72", "#ed6e6e"],
       texts: [],
+      turned: [],
       marks: [],
     };
     expect(messages({ charts: [chart] })).toEqual([
@@ -100,6 +104,43 @@ describe("checkRender", () => {
     expect(messages({ charts })).toEqual([
       '"By payment method" draws 4 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
       '"By channel" draws 3 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
+    ]);
+  });
+
+  it("passes even bars over time, a steady trend", () => {
+    const chart = {
+      ...barChart("Orders by month", [column(0, 200), column(60, 196), column(120, 198)]),
+      texts: ["Jan 2026", "Feb 2026", "Mar 2026", "Orders"],
+    };
+    expect(messages({ charts: [chart] })).toEqual([]);
+  });
+
+  it("flags an axis that turns its category labels, past a turned title and turned dates", () => {
+    const stores = {
+      ...barChart("Revenue by store", []),
+      turned: ["Revenue", "Austin", "Bangkok", "Chiang Mai"],
+    };
+    const months = {
+      ...barChart("Orders by month", []),
+      turned: ["Orders", "Jan 2026", "Feb 2026", "Mar 2026"],
+    };
+    expect(messages({ charts: [stores, months] })).toEqual([
+      '"Revenue by store" turns 4 labels to fit them on its axis.',
+    ]);
+  });
+
+  it("flags a card holding two lists, and a wall of cards past their text", () => {
+    expect(
+      messages({
+        cardLists: [{ label: "How orders arrive", lists: 2 }],
+        cardWalls: [
+          { label: "Franchises side by side", cards: 10, pieces: 11 },
+          { label: "Purchase orders", cards: 4, pieces: 8 },
+        ],
+      }),
+    ).toEqual([
+      '"How orders arrive" holds 2 tables or lists in one card.',
+      '10 cards under "Franchises side by side" hold up to 11 pieces of text each, over 8.',
     ]);
   });
 
@@ -136,6 +177,7 @@ describe("checkRender", () => {
       title: "Orders",
       colors: [],
       texts: ["Created At: Month", "Count", "Orders"],
+      turned: [],
       marks: [],
     };
     expect(messages({ charts: [chart] })).toEqual([

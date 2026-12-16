@@ -134,6 +134,54 @@ function filledBoxOf(shape: Element): FilledBox | null {
   return { fill, x: left, y: top, width, height };
 }
 
+// Whether a chart's text is drawn turned, as Metabase turns category labels that don't fit flat.
+function isTurned(text: Element): boolean {
+  const matrix = text instanceof SVGGraphicsElement ? text.getCTM() : null;
+  return matrix !== null && Math.abs(matrix.b) > 0.01;
+}
+
+// A box drawn as a card: the kit's `Card`, or a rounded element with a border on every side or a
+// ground of its own over its parent's. Controls, tables and charts hold none.
+function isCard(el: Element): boolean {
+  if (el.matches("[data-slot='card']")) {
+    return isShown(el);
+  }
+  const inside = "svg, table, [role='table'], [role='grid'], button, a, input, select, textarea";
+  if (el.closest(inside) !== null || !isShown(el)) {
+    return false;
+  }
+  const style = getComputedStyle(el);
+  if (Number.parseFloat(style.borderTopLeftRadius) <= 0) {
+    return false;
+  }
+  const bordered = ["top", "right", "bottom", "left"].every(
+    (side) =>
+      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+      toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
+  );
+  if (bordered) {
+    return true;
+  }
+  const fill = channelsOf(style.backgroundColor);
+  const under = el.parentElement === null ? null : groundOf(el.parentElement);
+  return fill !== null && fill[3] >= 1 && under !== null && hexOf(fill) !== hexOf(under);
+}
+
+// The nearest card around `el`, itself included; null outside every card.
+function cardOf(el: Element): Element | null {
+  for (let at: Element | null = el; at !== null && at !== document.body; at = at.parentElement) {
+    if (isCard(at)) {
+      return at;
+    }
+  }
+  return null;
+}
+
+// What a card is called: its panel, its first heading, or its first words.
+function nameOfCard(card: Element): string {
+  return panelOf(card) ?? headingIn(card) ?? labelOf(card);
+}
+
 function scrollsOrFixed(el: Element): boolean {
   const style = getComputedStyle(el);
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
@@ -281,6 +329,10 @@ export const PAGE_HELPERS = [
   isBigSvg,
   paintOf,
   filledBoxOf,
+  isTurned,
+  isCard,
+  cardOf,
+  nameOfCard,
   scrollsOrFixed,
   hasOwnText,
   cardLabel,
@@ -322,6 +374,7 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     }
     const colors = new Set<string>();
     const texts: string[] = [];
+    const turned: string[] = [];
     const marks: FilledBox[] = [];
     for (const svg of svgs) {
       for (const shape of svg.querySelectorAll(
@@ -341,10 +394,13 @@ export function collectFacts({ view, listMax }: CollectArgs) {
         const content = (text.textContent ?? "").trim();
         if (content !== "") {
           texts.push(content);
+          if (isTurned(text)) {
+            turned.push(content);
+          }
         }
       }
     }
-    return [{ title: panelOf(root), colors: [...colors], texts, marks }];
+    return [{ title: panelOf(root), colors: [...colors], texts, turned, marks }];
   });
 
   // A chart that sizes its points by a column. The SDK draws each point of a scatter as a square
@@ -438,6 +494,73 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     const label = panelOf(el) ?? el.getAttribute("aria-label") ?? "A table";
     return [{ label, rows, control, visual }];
   });
+
+  // The cards that hold two lists or more of the app's own: tables, and term lists of a few rows.
+  const LIST = "table, [role='table'], [role='grid'], dl";
+  const listsByCard = new Map<Element, number>();
+  for (const list of document.querySelectorAll(LIST)) {
+    const nested = (list.parentElement?.closest(LIST) ?? null) !== null;
+    if (nested || inFrame(list) || inMetabase(list) || !isShown(list)) {
+      continue;
+    }
+    const rows = list.matches("dl")
+      ? list.querySelectorAll("dt").length
+      : list.querySelectorAll("tbody tr, [role='row']").length;
+    const card = list.parentElement === null ? null : cardOf(list.parentElement);
+    if (rows >= 2 && card !== null) {
+      listsByCard.set(card, (listsByCard.get(card) ?? 0) + 1);
+    }
+  }
+  const cardLists = [...listsByCard]
+    .filter(([, count]) => count >= 2)
+    .map(([card, count]) => ({ label: nameOfCard(card), lists: count }));
+
+  // Cards of one shape repeated as a wall of records, each a third of the screen wide or less: how
+  // many, and the most pieces of text one holds of its own, left out its controls', its tables' and
+  // any inner card's. A page's panels, stacked full width, are no wall.
+  const WALL_MIN = 3;
+  const WALL_CARD_SHARE = 1 / 3;
+  const UNCOUNTED =
+    "button, a, input, select, textarea, [role='button'], [role='tab'], svg, table, [role='table'], [role='grid']";
+  const walls = new Map<string, Element[]>();
+  const shown = [...document.querySelectorAll("#root *")].filter(
+    (el) =>
+      !inMetabase(el) &&
+      !inFrame(el) &&
+      isCard(el) &&
+      el.getBoundingClientRect().width <= viewportWidth * WALL_CARD_SHARE,
+  );
+  const ids = new Map<Element, number>();
+  for (const card of shown) {
+    const parent = card.parentElement;
+    if (parent === null) {
+      continue;
+    }
+    const id = ids.get(parent) ?? ids.size;
+    ids.set(parent, id);
+    const shape = [...card.children].map((child) => child.tagName).join(",");
+    const key = `${id} ${card.tagName} ${card.getAttribute("class") ?? ""} ${shape}`;
+    walls.set(key, [...(walls.get(key) ?? []), card]);
+  }
+  const cardWalls = [...walls.values()]
+    .filter((cards) => cards.length >= WALL_MIN)
+    .map((cards) => {
+      const pieces = cards.map(
+        (card) =>
+          [card, ...card.querySelectorAll("*")].filter(
+            (el) =>
+              hasOwnText(el) &&
+              isShown(el) &&
+              el.closest(UNCOUNTED) === null &&
+              cardOf(el) === card,
+          ).length,
+      );
+      return {
+        label: nameOfCard(cards[0].parentElement ?? cards[0]),
+        cards: cards.length,
+        pieces: Math.max(...pieces),
+      };
+    });
 
   // Metabase's tables: their body rows, and each column's title over the text of its first few
   // cells.
@@ -548,6 +671,8 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     lists,
     ownTables,
     metabaseTables,
+    cardLists,
+    cardWalls,
     legends,
     blankButtons,
     bubbles,

@@ -6,7 +6,7 @@ An internal tool built around one action that takes inputs: propose a renewal, r
 
 ## Good practice
 
-- **Keep what the entry is about in view.** The record the entry changes (who or what it is, its status, the measure the entry moves, why it needs an entry now) beside or above the form, so the user fills it in knowing the facts.
+- **Keep what the entry is about in view.** The record the entry changes (who or what it is, its status, the measure the entry moves, why it needs an entry now) beside or above the form, so the user fills it in knowing the facts: a small card per subject (the stock, its recent deliveries), not one card of everything.
 - **Offer the ones that need it most first,** each with the signal in words ("Health 42 · renews in 12 d").
 - **Take choices from the data.** Options from queries, defaults and limits from the record, fields in labelled groups once there are more than a few: the user never types what the app already knows.
 - **One save, named for what it saves** ("Propose renewal"), run once from the form's `onSubmit`.

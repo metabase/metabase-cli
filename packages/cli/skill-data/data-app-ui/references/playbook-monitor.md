@@ -18,6 +18,8 @@ A dashboard: a page people check to see how things are going, whether anything i
 
 - A page with fewer than two Metabase charts (`check:design`: `chart-floor`).
 - A chart of one series whose bars come out about the same length (`check:render`: `flat-chart`): say it in a sentence and chart where the data has a shape.
+- More categories than an axis holds flat, its names turned to fit (`check:render`: `crowded-axis`): a `row` chart, or the ones the question is about.
+- A wall of cards, one per subject, each a page of figures (`check:render`: `dense-cards`): a card carries what the reader compares; the rest is a table or the subject's own view.
 - A period or trend that ends partway through the data, so a partial period reads as a collapse (`check:render`: `partial-period`), or figures over a span with no range or period control.
 - A threshold the request or the data's meaning doesn't give.
 - A scatter of two measures that can't differ, such as profit against revenue.
