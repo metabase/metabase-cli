@@ -46,7 +46,7 @@ function buttonVariants({ variant = "default", size = "default", className }: Bu
 type ButtonProps = ComponentPropsWithoutRef<"button"> & ButtonVariantProps;
 
 // Through `forwardRef`, since React 18, which a Metabase 65 host runs, hands a function component
-// no `ref` otherwise: the period picker and the SDK's `DateRangePopover` attach theirs to a trigger.
+// no `ref` otherwise: the SDK's `DateRangePopover` attaches its own to a trigger.
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { className, variant, size, type = "button", ...props },
   ref,
