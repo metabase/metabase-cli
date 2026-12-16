@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { AppError, ChartFrame, PageNotice } from "@cli/skill-data/data-app/template/src/kit/ui";
+import {
+  AppError,
+  ChartFrame,
+  PageNotice,
+  useNarrow,
+} from "@cli/skill-data/data-app/template/src/kit/ui";
 
 describe("PageNotice", () => {
   it("says a shared failure once, with Try again", async () => {
@@ -46,5 +51,15 @@ describe("AppError", () => {
   it("says the chart couldn't load, never the server's message", () => {
     render(<AppError message="Question not found" />);
     expect(screen.getByRole("alert").textContent).toBe("This chart couldn't load");
+  });
+});
+
+describe("useNarrow", () => {
+  it("answers as a desktop's width under jsdom", () => {
+    function Width() {
+      return <p>{useNarrow() ? "phone" : "desktop"}</p>;
+    }
+    render(<Width />);
+    expect(screen.getByText("desktop")).toBeInTheDocument();
   });
 });
