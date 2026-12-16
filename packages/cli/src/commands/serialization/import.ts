@@ -8,7 +8,7 @@ import { lintReportLines } from "../../output/lint";
 import { warn } from "../../output/notice";
 import { pluralize } from "../../output/pluralize";
 import { renderVerdict, type VerdictFailure } from "../../output/render";
-import { serializationCheckFailure, serializationLintLines } from "../../output/serialization-lint";
+import { serializationLintLines } from "../../output/serialization-lint";
 import type { ResourceView } from "../../output/view";
 import { featureMention } from "../../runtime/command-help";
 import { archivePaths, CURRENT_DIR } from "../../runtime/entity-files";
@@ -55,13 +55,16 @@ function resultLines(result: SerializationImportResult): string[] {
   return [...check, imported, ...lint];
 }
 
+function verdictFailure(failed: string): VerdictFailure {
+  return (oversize) =>
+    oversize === null ? failed : `${failed}. The report was not printed: ${oversize}`;
+}
+
 function lintFailure(report: LintReport): VerdictFailure | null {
   if (report.status === "passed") {
     return null;
   }
-  const failed = `lint failed: ${pluralize(report.summary.errors, "error", "errors")}`;
-  return (oversize) =>
-    oversize === null ? failed : `${failed}. The report was not printed: ${oversize}`;
+  return verdictFailure(`lint failed: ${pluralize(report.summary.errors, "error", "errors")}`);
 }
 
 export default defineMetabaseCommand({
@@ -89,9 +92,8 @@ export default defineMetabaseCommand({
     const check = await unlessServerLacks("serialization lint", () =>
       client.serialization.lint(archive, options),
     );
-    const checkFailure =
-      check === null ? null : serializationCheckFailure("serialization lint", check);
-    if (check !== null && checkFailure !== null) {
+    if (check !== null && check.status === "failed") {
+      const errors = pluralize(check.summary.errors, "error", "errors");
       const refused: SerializationImportResult = {
         serialization_lint: check,
         imported: false,
@@ -102,7 +104,7 @@ export default defineMetabaseCommand({
           item: refused,
           view: importResultView,
           summaryText: () => resultLines(refused).join("\n"),
-          failure: (oversize) => `${checkFailure(oversize)}; nothing was imported`,
+          failure: verdictFailure(`serialization lint failed: ${errors}; nothing was imported`),
         },
         ctx,
       );
