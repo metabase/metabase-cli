@@ -2,9 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import type { ViewFacts } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
 import {
+  brandPairs,
   checkRender,
   formatRenderFinding,
+  pageRefusal,
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
+import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
+import { deriveTokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
+import {
+  lookFromInstance,
+  readInstanceLook,
+} from "../../packages/cli/skill-data/data-app/template/scripts/instance-look";
+
+// The labels on the brand of Metabase's look, the one the template ships.
+const METABASE_BRAND = brandPairs(deriveTokens(look));
 
 function view(facts: Partial<ViewFacts>): ViewFacts {
   return {
@@ -26,17 +37,17 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
 const PHONE = { view: "mobile", viewportWidth: 390, pageWidth: 390 } as const;
 
 function messages(facts: Partial<ViewFacts>): string[] {
-  return checkRender([view(facts)]).map((finding) => finding.message);
+  return checkRender([view(facts)], METABASE_BRAND).map((finding) => finding.message);
 }
 
 describe("checkRender", () => {
   it("finds nothing on a page that fits", () => {
-    expect(checkRender([view({})])).toEqual([]);
+    expect(checkRender([view({})], METABASE_BRAND)).toEqual([]);
   });
 
   it("names what runs past a phone's edge, with its fix", () => {
     const phone = view({ ...PHONE, pageWidth: 452, overflowing: ["−5.6% vs previous month"] });
-    expect(checkRender([phone]).map(formatRenderFinding)).toEqual([
+    expect(checkRender([phone], METABASE_BRAND).map(formatRenderFinding)).toEqual([
       'FAIL overflow mobile The page is 452px wide in a 390px viewport, at "−5.6% vs previous month". Fix: give the element\'s grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`.',
     ]);
   });
@@ -62,7 +73,7 @@ describe("checkRender", () => {
 
   it("says a finding both views share once, except overflow", () => {
     const shared = { bodyText: "Question not found", overflowing: ["Revenue"] };
-    const findings = checkRender([view(shared), view({ ...shared, ...PHONE })]);
+    const findings = checkRender([view(shared), view({ ...shared, ...PHONE })], METABASE_BRAND);
     expect(findings.map(({ view: name, rule }) => `${name} ${rule}`)).toEqual([
       "desktop overflow",
       "desktop chart-error",
@@ -100,7 +111,7 @@ describe("checkRender", () => {
       { label: "Date range", end: "2026-04-29", lastDate, unit: "day" },
       { label: "A picker of its own", end: "2026-04-29", lastDate, unit: null },
     ];
-    expect(checkRender([view({ windows })])).toEqual([]);
+    expect(checkRender([view({ windows })], METABASE_BRAND)).toEqual([]);
   });
 
   it("flags a window past the data's last whole day, and one ending partway through its unit", () => {
@@ -130,6 +141,30 @@ describe("checkRender", () => {
       '"Approve" (×2) is #111111 on #7c4ddb: 3.5:1, under 4.5:1.',
       '"Updated daily" is #8a8784 on #ffffff: 3.5:1, under 4.5:1.',
       '"Reject" is #000000 on #9257d9: 4.6:1, but its lightness contrast is Lc 33, under Lc 45.',
+    ]);
+  });
+
+  it("holds the look's label on its exact brand to WCAG 2's ratio alone", () => {
+    const pink = deriveTokens(
+      lookFromInstance(readInstanceLook('{"application-colors":{"brand":"#D14E89"}}')),
+    );
+    const save = { label: "Save", color: "#000000", background: "#d14e89", large: false };
+    expect([
+      checkRender([view({ textPairs: [save] })], brandPairs(pink)),
+      messages({ textPairs: [save] }),
+    ]).toEqual([
+      [],
+      ['"Save" is #000000 on #d14e89: 5.2:1, but its lightness contrast is Lc 37, under Lc 45.'],
+    ]);
+  });
+});
+
+describe("pageRefusal", () => {
+  it("refuses an HTTP error page and reads a 2xx one", () => {
+    expect([pageRefusal(404), pageRefusal(500), pageRefusal(200)]).toEqual([
+      "it answered HTTP 404",
+      "it answered HTTP 500",
+      null,
     ]);
   });
 });

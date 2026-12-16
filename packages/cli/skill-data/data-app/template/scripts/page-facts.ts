@@ -34,9 +34,43 @@ function isOwn(el: Element): boolean {
   return isShown(el) && !inMetabase(el) && !inFrame(el);
 }
 
-// A color's channels and alpha, 0 to 255 and 0 to 1, from `rgb()`, `rgba()` or the
-// `color(srgb …)` of a `color-mix()`; null for a color it can't read.
-function channelsOf(color: string): number[] | null {
+// An OKLab color's sRGB channels, 0 to 255, clipped to the gamut (Ottosson's matrices).
+function fromOklab(lightness: number, a: number, b: number): number[] {
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const linear = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  return linear.map((channel) => {
+    const clipped = Math.min(1, Math.max(0, channel));
+    const encoded = clipped <= 0.0031308 ? clipped * 12.92 : 1.055 * clipped ** (1 / 2.4) - 0.055;
+    return Math.round(encoded * 255);
+  });
+}
+
+// A color's channels and alpha, 0 to 255 and 0 to 1, from `rgb()`, `rgba()`, the
+// `color(srgb …)` of a `color-mix()`, or `oklch()` and `oklab()`, Tailwind's own; null for a color
+// it can't read.
+export function channelsOf(color: string): number[] | null {
+  const ok =
+    /^(oklch|oklab)\(([-\d.e]+|none)(%?) ([-\d.e]+|none) ([-\d.e]+|none)(?: \/ ([\d.]+))?\)$/.exec(
+      color,
+    );
+  if (ok !== null) {
+    const [lightness, second, third] = [ok[2], ok[4], ok[5]].map((part) =>
+      part === "none" ? 0 : Number(part),
+    );
+    const l = ok[3] === "%" ? lightness / 100 : lightness;
+    const radians = (third * Math.PI) / 180;
+    const [a, b] =
+      ok[1] === "oklch"
+        ? [second * Math.cos(radians), second * Math.sin(radians)]
+        : [second, third];
+    return [...fromOklab(l, a, b), Number(ok[6] ?? "1")];
+  }
   const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(color);
   const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
   const scale = rgb === null ? 255 : 1;
@@ -143,7 +177,7 @@ function opacityOf(el: Element): number {
 function shownLoaders(): Element[] {
   const loaders = [
     ...document.querySelectorAll(
-      '[class*="skeleton"], [aria-busy="true"], [role="progressbar"], [data-testid="loading-indicator"], [data-testid="loading-spinner"]',
+      '[class*="skeleton"], [data-slot="skeleton"], [aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), [data-testid="loading-indicator"], [data-testid="loading-spinner"]',
     ),
   ].filter(isShown);
   return loaders.filter((el) => !loaders.some((other) => other !== el && other.contains(el)));
@@ -177,6 +211,7 @@ export const PAGE_HELPERS = [
   inMetabase,
   inFrame,
   isOwn,
+  fromOklab,
   channelsOf,
   hexOf,
   panelOf,
