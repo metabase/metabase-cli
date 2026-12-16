@@ -9,7 +9,6 @@
         "@metabase/client": "workspace:*",
         "@types/js-yaml": "^4.0.9",
         "@types/node": "^22.10.0",
-        "@types/picomatch": "^4.0.3",
         "@types/semver": "^7.7.1",
         "execa": "^9.5.2",
         "fast-check": "^4.7.0",
@@ -37,7 +36,6 @@
         "ajv-formats": "^3.0.1",
         "citty": "^0.2.2",
         "cli-table3": "^0.6.5",
-        "picomatch": "^4.0.4",
         "semver": "^7.8.0",
         "tinyglobby": "^0.2.17",
         "yaml": "^2.8.4",
@@ -337,7 +335,6 @@
 
     "@types/node": ["@types/node@22.19.17", "", { "dependencies": { "undici-types": "~6.21.0" } }, "sha512-wGdMcf+vPYM6jikpS/qhg6WiqSV/OhG+jeeHT/KlVqxYfD40iYJf9/AE1uQxVWFvU7MipKRkRv8NSHiCGgPr8Q=="],
 
-    "@types/picomatch": ["@types/picomatch@4.0.3", "", {}, "sha512-iG0T6+nYJ9FAPmx9SsUlnwcq1ZVRuCXcVEvWnntoPlrOpwtSTKNDC9uVAxTsC3PUvJ+99n4RpAcNgBbHX3JSnQ=="],
 
     "@types/semver": ["@types/semver@7.7.1", "", {}, "sha512-FmgJfu+MOcQ370SD0ev7EI8TlCAfKYU+B4m5T3yXc1CiRN94g/SZPtsCkk506aUDtlMnFZvasDwHHUcZUEaYuA=="],
 

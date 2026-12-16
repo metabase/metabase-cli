@@ -3,7 +3,6 @@ import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import picomatch from "picomatch";
 import { glob } from "tinyglobby";
 
 import type { SerializationEntityFilePatterns } from "@metabase/client/domain/serialization";
@@ -50,22 +49,27 @@ function entityFileRule(patterns: SerializationEntityFilePatterns): string {
   return `run the command from the root of the repository, where entity files are the files matching ${PATTERN_LIST.format(patterns)}`;
 }
 
+async function repositoryEntityFiles(
+  root: string,
+  patterns: SerializationEntityFilePatterns,
+): Promise<ReadonlySet<string>> {
+  return new Set(
+    await glob(patterns, { cwd: root, ignore: [DEPENDENCIES_GLOB], expandDirectories: false }),
+  );
+}
+
 async function entityFilesUnder(
   root: string,
   folder: string,
   patterns: SerializationEntityFilePatterns,
+  entityFiles: ReadonlySet<string>,
 ): Promise<string[]> {
   const dir = pathFromRoot(root, folder);
   if (!(await statPath(join(root, dir))).isDirectory()) {
     throw new ConfigError(`${folder} is not a folder`);
   }
-  const entityFiles = await glob(patterns, {
-    cwd: root,
-    ignore: [DEPENDENCIES_GLOB],
-    expandDirectories: false,
-  });
   const prefix = dir === "" ? "" : `${dir}${PATH_SEPARATOR}`;
-  const found = entityFiles.filter((path) => path.startsWith(prefix));
+  const found = [...entityFiles].filter((path) => path.startsWith(prefix));
   if (found.length === 0) {
     throw new ConfigError(`${folder} holds no entity file: ${entityFileRule(patterns)}`);
   }
@@ -76,12 +80,13 @@ async function entityFile(
   root: string,
   file: string,
   patterns: SerializationEntityFilePatterns,
+  entityFiles: ReadonlySet<string>,
 ): Promise<string> {
   const path = pathFromRoot(root, file);
   if (!(await statPath(join(root, path))).isFile()) {
     throw new ConfigError(`${file} is not a file`);
   }
-  if (!picomatch.isMatch(path, patterns, { ignore: DEPENDENCIES_GLOB })) {
+  if (!entityFiles.has(path)) {
     throw new ConfigError(`${file} is not an entity file: ${entityFileRule(patterns)}`);
   }
   return path;
@@ -103,14 +108,15 @@ export async function selectEntityFiles(
   selection: EntityFileSelection,
   patterns: SerializationEntityFilePatterns,
 ): Promise<string[]> {
+  const entityFiles = await repositoryEntityFiles(root, patterns);
   const selected = new Set<string>();
   for (const folder of selection.directories) {
-    for (const file of await entityFilesUnder(root, folder, patterns)) {
+    for (const file of await entityFilesUnder(root, folder, patterns, entityFiles)) {
       selected.add(file);
     }
   }
   for (const file of selection.files) {
-    selected.add(await entityFile(root, file, patterns));
+    selected.add(await entityFile(root, file, patterns, entityFiles));
   }
   return [...selected].toSorted();
 }
