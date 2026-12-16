@@ -73,12 +73,14 @@ function headingIn(el: Element): string | null {
 
 // Smaller than 120 by 80, an svg is an icon, not a chart.
 // A box drawn as a card: the kit's `Card`, or a rounded element with a border on every side or a
-// ground of its own over its parent's. Controls, tables and charts hold none.
+// ground of its own over its parent's. Controls, a choice's chips and options, tables and charts
+// hold none.
 function isCard(el: Element): boolean {
   if (el.matches("[data-slot='card']")) {
     return isShown(el);
   }
-  const inside = "svg, table, [role='table'], [role='grid'], button, a, input, select, textarea";
+  const inside =
+    "svg, table, [role='table'], [role='grid'], button, a, input, select, textarea, label, [role='radio'], [role='option'], [role='checkbox'], [role='switch'], [role='tab']";
   if (el.closest(inside) !== null || !isShown(el)) {
     return false;
   }
@@ -125,6 +127,15 @@ function isTurned(text: Element): boolean {
   return matrix !== null && Math.abs(matrix.b) > 0.01;
 }
 
+// Each chart on the page: Metabase's chart frames, and the big svgs outside them the app draws.
+function chartRoots(): Element[] {
+  const frames = [...document.querySelectorAll('[class*="chartFrame"]')];
+  const looseSvgs = [...document.querySelectorAll("svg")].filter(
+    (svg) => !inFrame(svg) && (svg.parentElement?.closest("svg") ?? null) === null && isBigSvg(svg),
+  );
+  return [...frames, ...looseSvgs];
+}
+
 function scrollsOrFixed(el: Element): boolean {
   const style = getComputedStyle(el);
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
@@ -134,6 +145,13 @@ function hasOwnText(el: Element): boolean {
   return [...el.childNodes].some(
     (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
   );
+}
+
+function ownText(el: Element): string {
+  return [...el.childNodes]
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => node.textContent ?? "")
+    .join("");
 }
 
 function cardLabel(el: Element): string {
@@ -220,8 +238,10 @@ export const PAGE_HELPERS = {
   nameOfCard,
   isBigSvg,
   isTurned,
+  chartRoots,
   scrollsOrFixed,
   hasOwnText,
+  ownText,
   cardLabel,
   composite,
   groundOf,
