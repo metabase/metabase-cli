@@ -58,6 +58,32 @@ describe("serialization lint output", () => {
     ]);
   });
 
+  it("marks a warning apart from an error and counts it in the verdict", () => {
+    const report: SerializationLintReport = {
+      status: "passed",
+      summary: { errors: 0, warnings: 1, files: 2 },
+      rules: {
+        "missing-database": {
+          severity: "warning",
+          description: "The entity refers to a database that no other file has.",
+        },
+      },
+      results: [
+        {
+          rule_id: "missing-database",
+          file: "collections/main/cards/orders.yaml",
+          message: "Missing Database Sample",
+          detail: null,
+        },
+      ],
+    };
+
+    expect(serializationLintLines(report)).toEqual([
+      "! collections/main/cards/orders.yaml: Missing Database Sample (missing-database)",
+      "PASSED  1 warning in 2 files",
+    ]);
+  });
+
   it("escapes a control character the server put in a message or a cause", () => {
     const report: SerializationLintReport = {
       ...FAILED,

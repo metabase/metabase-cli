@@ -64,21 +64,26 @@ mb git-sync has-remote-changes  --profile <n> --json   # → {has_changes: bool,
 
 ```bash
 mb git-sync import --branch <branch> --profile <n>
-# Default flags: --wait, polling --interval 2000 --timeout 600000
 ```
 
 Pulls the configured branch and applies it to the instance. Polls until the task reaches a terminal status: `successful`, `errored`, `cancelled`, `timed-out` or `conflict`.
 
-| Flag              | Purpose                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------ |
-| `--branch <name>` | Defaults to the branch git-sync tracks; override per-call.                           |
-| `--no-wait`       | Return as soon as the task is queued; combine with `mb git-sync wait` later.         |
-| `--force`         | **Discards local Metabase-side dirty changes** (lossy). Confirm with the user first. |
+| Flag              | Purpose                                                                      |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `--branch <name>` | Defaults to the branch git-sync tracks; override per-call.                   |
+| `--no-wait`       | Return as soon as the task is queued; combine with `mb git-sync wait` later. |
+| `--force`         | **Discards local Metabase-side dirty changes** (lossy).                      |
 
 Workflow:
 
 1. Read state (above) — confirm `is_dirty: false` (or `--force` is intended).
 2. `git-sync import --branch <branch>` — runs to terminal status by default.
+
+<!-- requires: serializationLint, lintReport -->
+
+Before step 2, from a checkout's root, run `mb serialization lint collections …`; on exit 1 fix the branch, don't import. After it, run `mb lint`.
+
+<!-- /requires -->
 
 <!-- requires: remoteSyncRemoteChanges -->
 

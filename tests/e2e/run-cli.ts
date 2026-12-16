@@ -15,6 +15,7 @@ export interface RunCliOptions {
   stdin?: string;
   timeoutMs?: number;
   configHome?: string;
+  cwd?: string;
 }
 
 export interface RunCliResult {
@@ -60,6 +61,7 @@ export async function runCli(opts: RunCliOptions): Promise<RunCliResult> {
     stdout: "pipe",
     stderr: "pipe",
     input: opts.stdin ?? "",
+    ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
   });
 
   if (typeof result.exitCode !== "number") {

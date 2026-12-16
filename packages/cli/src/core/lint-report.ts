@@ -6,7 +6,10 @@ import type {
 } from "@metabase/client/domain/lint";
 import { ResponseShapeError } from "@metabase/client/errors";
 
-export function resultSeverity(report: LintReport, result: LintResult): LintSeverity {
+export function resultSeverity(
+  report: Pick<LintReport, "rules">,
+  result: Pick<LintResult, "rule_id">,
+): LintSeverity {
   const rule = report.rules[result.rule_id];
   if (rule === undefined) {
     throw new ResponseShapeError(`Lint report from Metabase is missing rule ${result.rule_id}.`, {

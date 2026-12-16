@@ -162,6 +162,7 @@ export const METHOD_REQUIREMENTS = {
   "segment.archive": [],
   "serialization.lint": ["serializationLint"],
   "serialization.normalize": ["serializationLint"],
+  "serialization.import": ["serialization"],
   "session.properties": [],
   "session.settings": [],
   "session.create": [],

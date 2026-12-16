@@ -456,6 +456,7 @@ const ALL_COMMANDS = [
   "setting set",
   "search",
   "serialization lint",
+  "serialization import",
   "serialization normalize",
   "serialization external-query",
   "serialization instance-query",
