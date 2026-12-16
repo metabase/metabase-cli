@@ -16,6 +16,7 @@ import type { FlagValues } from "../flag-values";
 import { listFlag } from "../flags";
 import { parseOptionalEnumFlag } from "../parse-enum";
 import { parseOptionalText } from "../parse-text";
+import { KIND_FEATURE_NOTE } from "./entity";
 
 const sortDirectionFlag = choiceArg(
   {
@@ -44,7 +45,7 @@ const dependentsSortColumnFlag = choiceArg(
 export const dependentFilterFlags = {
   "dependent-types": listFlag({
     type: "string",
-    description: `Comma-separated entity kinds to keep: ${DependencyType.options.join(LIST_SEPARATOR)}`,
+    description: `Comma-separated entity kinds to keep: ${DependencyType.options.join(LIST_SEPARATOR)}. ${KIND_FEATURE_NOTE}`,
   }),
   "dependent-card-types": listFlag({
     type: "string",
@@ -97,7 +98,7 @@ const itemsSortColumnFlag = choiceArg(
 export const itemFilterFlags = {
   types: listFlag({
     type: "string",
-    description: `Comma-separated entity kinds to list: ${DependencyType.options.join(LIST_SEPARATOR)}`,
+    description: `Comma-separated entity kinds to list: ${DependencyType.options.join(LIST_SEPARATOR)}. ${KIND_FEATURE_NOTE}`,
   }),
   "card-types": listFlag({
     type: "string",

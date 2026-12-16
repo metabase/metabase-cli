@@ -17,7 +17,9 @@ import { DependencyUnreferencedListEnvelope } from "../../packages/cli/src/comma
 import { CommandHelpEntry } from "../../packages/cli/src/runtime/command-help";
 import { readBootstrap, type E2EBootstrap, type ServerIdentity } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { PAID_ORDERS, paidOrdersTest } from "./card-test-fixtures";
+import { entityTests } from "./data-test-cli";
+import { cleanupConfigHome, mkTempConfigHome, runCli, runCliAsAdmin } from "./run-cli";
 import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
 import { SEEDED } from "./seed/seeded";
 import { requirementFailure, requireServer, serverHas, DOWNGRADE_REMEDY } from "./server-gate";
@@ -25,7 +27,7 @@ import { requirementFailure, requireServer, serverHas, DOWNGRADE_REMEDY } from "
 const DEPENDENCIES_REFUSAL =
   "This operation requires the 'dependencies' premium feature (not enabled on this server).";
 const DEPENDENCY_TYPES =
-  "table, card, snippet, transform, dashboard, document, sandbox, segment, measure, action, data-app";
+  "table, card, snippet, transform, dashboard, document, sandbox, segment, measure, action, data-app, transform-test, card-test, segment-test, measure-test, action-test, test-fixture";
 const CARD_TYPES = "question, model, metric";
 const DEFAULT_COLLECTION_NAME = "E2E Default";
 const WAREHOUSE_DB_NAME = "Warehouse";
@@ -52,6 +54,10 @@ const skipReason = requireServer("dependency › dependency e2e against EE depen
   "dependencyGraph",
 ]);
 const listingGap = requirementFailure(["dependencyItemListings"]);
+const dataTestSkipReason = requireServer("dependency › data tests in the graph", [
+  "dataTestDependencyGraph",
+  "cardTests",
+]);
 
 // The listing verbs need a newer server than `graph`, and the explained refusal names the version
 // gap before the missing token feature.
@@ -562,6 +568,65 @@ describe.skipIf(skipReason !== null)("dependency e2e against EE dependency endpo
     expect(result.exitCode, result.stderr).toBe(0);
     const envelope = parseJson(result.stdout, DependencyBreakingListEnvelope);
     expect(envelope.data.filter(readsWarehouse)).toEqual([]);
+  });
+
+  describe.skipIf(dataTestSkipReason !== null)("with a data test of the seeded card", () => {
+    const CARD_TEST_NAME = "Dependency card test";
+
+    const cardTests = entityTests((args, stdin) => runCliAsAdmin(bootstrap, args, stdin), "card");
+
+    function createCardTest(): Promise<number> {
+      return cardTests.createId(SEEDED.ordersCardId, paidOrdersTest(CARD_TEST_NAME, PAID_ORDERS));
+    }
+
+    function seededCardCount(graph: DependencyGraphCompact) {
+      const card = graph.nodes.find(
+        (node) => node.type === "card" && node.id === SEEDED.ordersCardId,
+      );
+      if (card === undefined) {
+        throw new Error("the graph of the seeded card holds no node for the card");
+      }
+      return card.dependents_count;
+    }
+
+    it("dependents lists a card test as a card-test node", async () => {
+      const testId = await createCardTest();
+
+      const envelope = await pollUntil(
+        () => dependentsOf("card", SEEDED.ordersCardId, "--dependent-types", "card-test"),
+        (candidate) => candidate.returned > 0,
+        BACKFILL_POLL,
+      );
+
+      expect(envelope).toEqual({
+        data: [
+          {
+            id: testId,
+            type: "card-test",
+            data: { name: CARD_TEST_NAME, description: null },
+            dependents_count: null,
+          },
+        ],
+        returned: 1,
+        offset: 0,
+        total: 1,
+        has_more: false,
+        next_offset: null,
+      });
+    });
+
+    it("graph counts a question's test under question-test", async () => {
+      const before = seededCardCount(await graphOf("card", SEEDED.ordersCardId));
+      await createCardTest();
+
+      const after = await pollUntil(
+        async () => seededCardCount(await graphOf("card", SEEDED.ordersCardId)),
+        (count) => count !== null && "question-test" in count,
+        BACKFILL_POLL,
+      );
+
+      expect(after).toEqual({ ...before, "question-test": 1 });
+    });
   });
 
   it("graph of a missing entity is Not found (exit 1)", async () => {
