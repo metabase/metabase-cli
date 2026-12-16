@@ -55,6 +55,8 @@ function monitorPage(periodNamed: string, windows: Window[]): ViewFacts {
     errorText: "",
     loading: [],
     metabaseTables: [],
+    cardLists: [],
+    cardWalls: [],
     periodNamed,
     windows,
     periodControls: 0,
