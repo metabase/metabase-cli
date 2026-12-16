@@ -12,7 +12,7 @@ export const FIX = {
     "use a var(--app-*) token in CSS or `tokens` in code; the look's colors are the instance's, in src/look.ts",
   "arbitrary-value":
     "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
-  "raw-id": "join the entity's name in the query and show it through displayName",
+  "raw-id": "join the entity's name in the query and show that",
   "pie-phone":
     'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   "action-wiring":
