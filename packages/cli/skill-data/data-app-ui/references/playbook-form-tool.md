@@ -6,7 +6,8 @@ An internal tool built around one action that takes inputs: propose a renewal, r
 
 ## Good practice
 
-- **Keep what the entry is about in view.** The record the entry changes (who or what it is, its status, the measure the entry moves, why it needs an entry now) beside or above the form, so the user fills it in knowing the facts: a small card per subject (the stock, its recent deliveries), not one card of everything.
+- **Keep what the entry is about in view.** The record the entry changes (who or what it is, its status, the measure the entry moves, why it needs an entry now) beside or above the form, so the user fills it in knowing the facts: who or what the entry is about heads the form as its title, and each subject with more than a name (the stock and its trend, its recent deliveries) is a small card, not one card of everything.
+- **Open on something to act on.** Before any pick, the page shows what an entry would be for: the likeliest choice already made, or the ones that need an entry most across everything (the lowest stock, the oldest request), each a click from its entry, with recent entries under them.
 - **Offer the ones that need it most first,** each with the signal in words ("Health 42 · renews in 12 d").
 - **Take choices from the data.** Options from queries, defaults and limits from the record, fields in labelled groups once there are more than a few: the user never types what the app already knows.
 - **One save, named for what it saves** ("Propose renewal"), run once from the form's `onSubmit`.
@@ -18,5 +19,7 @@ An internal tool built around one action that takes inputs: propose a renewal, r
 - No `<form>` (`check:design`: `tool-action`), or a save that runs no action, unless BRIEF.md's `No actions:` line says why the tool has none (`tool-action`).
 - A field without a label, or an error that doesn't say how to fix it.
 - A hard-coded list of choices the data holds.
+- A first screen of a picker and its help text, waiting for a pick (`check:render`: `empty-start`).
+- A card that holds only a name or one line: it is the form's title.
 - A save that changes only local state, or runs twice.
 - A form cut off or a page that overflows on a phone (`check:render`: `overflow`).

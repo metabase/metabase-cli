@@ -17,5 +17,5 @@ An internal tool for items moving through stages, shown by where they stand: acc
 - A move that changes only local state: every move runs an action, unless BRIEF.md's `No actions:` line says why the board has none (`check:design`: `tool-action`).
 - A board whose only action sits behind a closed panel.
 - A page that scrolls sideways on a phone: a wide board scrolls inside itself (`check:render`: `overflow`).
-- A stage left out because it is empty.
+- A stage left out because it is empty, or an empty stage drawn as a blank column: it says so in words ("Nothing shipped yet").
 - Cards that each carry a page of fields, or a picked item's record in one card holding two tables or lists.
