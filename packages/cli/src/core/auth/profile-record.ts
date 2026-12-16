@@ -3,9 +3,12 @@ import { z } from "zod";
 import { TokenFeatures } from "@metabase/client/domain/session-properties";
 import { Edition, StoredServerVersion } from "@metabase/client/version/tag";
 
+// `email` reads as `null` off a record written before it was kept, until `auth login` or `auth list`
+// probes the user again.
 export const ProbedUser = z.object({
   id: z.number().int(),
   name: z.string(),
+  email: z.string().nullable().default(null),
   isAdmin: z.boolean(),
 });
 export type ProbedUser = z.infer<typeof ProbedUser>;

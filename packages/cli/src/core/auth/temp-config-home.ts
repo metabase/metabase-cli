@@ -11,7 +11,12 @@ import { writeProbeResult, writeProfile } from "./storage";
 // Port 1 is on fetch's blocked-port list, so a test reading the cached probe cannot be quietly
 // served by a live server, and the failure carries no syscall code to hint from.
 export const UNREACHABLE_URL = "http://127.0.0.1:1";
-export const SEED_USER: ProbedUser = { id: 1, name: "Tester", isAdmin: true };
+export const SEED_USER: ProbedUser = {
+  id: 1,
+  name: "Tester",
+  email: "tester@example.com",
+  isAdmin: true,
+};
 
 export interface SeedTarget {
   url: string;

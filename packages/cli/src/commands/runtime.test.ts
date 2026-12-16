@@ -68,7 +68,7 @@ function errorEnvelopeOf(stderr: string[]): unknown {
 async function seedProbedProfile(name: string, info: ServerInfo): Promise<void> {
   await writeProfile({ url: "https://m.example.com", apiKey: "secret-key" }, name);
   await writeProbeResult(name, {
-    user: { id: 1, name: "Tester", isAdmin: true },
+    user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
     server: info,
   });
 }
@@ -80,7 +80,11 @@ function reprobedRecord(probe: ProfileLastProbe): ProfileRecord {
     apiKey: null,
     oauth: null,
     worktree: null,
-    lastProbe: { ...probe, at: REPROBED_AT, user: { id: 1, name: "Tester", isAdmin: true } },
+    lastProbe: {
+      ...probe,
+      at: REPROBED_AT,
+      user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
+    },
     lastFailure: null,
   };
 }
@@ -587,7 +591,7 @@ describe("defineMetabaseCommand", () => {
           date: null,
           hash: null,
           tokenFeatures: { content_verification: true },
-          user: { id: 1, name: "Tester", isAdmin: true },
+          user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
         }),
       );
     });
@@ -613,7 +617,7 @@ describe("defineMetabaseCommand", () => {
           date: null,
           hash: null,
           tokenFeatures: { remote_sync: false },
-          user: { id: 1, name: "Tester", isAdmin: true },
+          user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
         }),
       );
     });
@@ -733,7 +737,7 @@ describe("defineMetabaseCommand", () => {
           date: "2026-09-01",
           hash: "abc1234",
           tokenFeatures: { library: true },
-          user: { id: 1, name: "Tester", isAdmin: true },
+          user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
         }),
       );
     });
@@ -766,7 +770,7 @@ describe("defineMetabaseCommand", () => {
           date: null,
           hash: null,
           tokenFeatures: { library: true },
-          user: { id: 1, name: "Tester", isAdmin: true },
+          user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
         }),
       );
     });

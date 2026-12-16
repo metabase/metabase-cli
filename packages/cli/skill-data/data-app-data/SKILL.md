@@ -130,7 +130,7 @@ Each question is one file in `collections/data_apps/data_app__<slug>/`, the fold
    ```yaml
    name: Big orders
    entity_id: <from mb nano-id>
-   creator_id: <email of a user on the instance: ask the user for theirs>
+   creator_id: <user.email of `mb auth status --profile <name> --json`>
    display: table
    collection_id: <`collection` of the app's data_app.yaml>
    visualization_settings: {}
@@ -147,7 +147,7 @@ Each question is one file in `collections/data_apps/data_app__<slug>/`, the fold
    ```
 
 4. `mb serialization normalize collections/data_apps` fills in the rest and rewrites each question file as an export writes it. Pass the whole folder: it holds the app's collection file, which a question needs until the first import puts the collection on the instance. It exits 1 and lists each file it refuses, with the cause: one that doesn't parse or doesn't match a question's schema (an unknown key, a bad `entity_id`, a malformed query or reference), in which case no file is rewritten, or one whose collection is missing. Fix those and run it again. Never hand-edit what it filled in.
-5. Generate (_Generate_). Normalize doesn't report a database, table or field that doesn't exist on the instance, nor a `creator_id` that is no user's email; `generate-queries` refuses the first three, naming the file, and the email is yours to check.
+5. Generate (_Generate_). Normalize doesn't report a database, table or field that doesn't exist on the instance, nor a `creator_id` that is no user's email; `generate-queries` refuses the first three, naming the file. A `user.email` of `null` means the profile was last probed by an older CLI: `mb auth list` probes it again.
 
 - `name` is the question's name in Metabase, and its export: as it is when it's a JavaScript identifier (`ordersByMonth`, `orders_by_month`), and otherwise in camel case (`Big orders` is `bigOrders`). Camel case keeps only ASCII letters and digits, so two names of one app must differ in those, and `generate-queries` refuses, naming the file, a name it makes no JavaScript identifier of: one with none of them, one that starts with a digit (`2026 orders`), a reserved word (`default`, `New!`), and `defineQuery` or `defineAction`, which the generated file imports. Rename the question then.
 - Each `entity_id` comes from `mb nano-id` (`mb nano-id --count <n>` for several), never invented or copied. Keep it when you edit a question: a new one replaces the question with another.

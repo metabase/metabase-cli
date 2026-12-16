@@ -32,6 +32,10 @@ export function renderUserName(value: unknown): string {
   return pickString(value, "name") ?? EMPTY_CELL;
 }
 
+export function renderUserEmail(value: unknown): string {
+  return pickString(value, "email") ?? EMPTY_CELL;
+}
+
 export function renderUserRole(value: unknown): string {
   const isAdmin = pickBoolean(value, "isAdmin");
   if (isAdmin === null) {

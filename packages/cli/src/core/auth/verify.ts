@@ -66,6 +66,7 @@ export async function verifyAndProbe(
   const probed: ProbedUser = {
     id: userResult.value.id,
     name: userResult.value.common_name,
+    email: userResult.value.email,
     isAdmin: userResult.value.is_superuser,
   };
   return { ok: true, user: probed, server: serverResult.value };
