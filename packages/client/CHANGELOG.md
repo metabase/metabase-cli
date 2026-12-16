@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.17.0
+
+- `dataTest.listWithLastRun(type, entityId?, params?)` lists the saved tests of one type, each with its newest run as `last_run` (`null` when it never ran), in one request. It needs `dataTestRuns` and is refused before the request on a server without it: 65.0 lists no newest run, and later 65 releases list it in an older shape. `DATA_TEST_WITH_LAST_RUN_SCHEMAS` and `DataTestWithLastRun` read its answer.
+
 ## 0.16.0
 
 - The dependency readers accept the saved data tests and test fixtures that a server with `dataTestDependencyGraph` puts in the graph. `DependencyType` takes `transform-test`, `card-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`. `DependencyUsageType`, the keys of `dependents_count`, takes `transform-test`, `question-test`, `model-test`, `metric-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`: the server counts a card test under its card's type, so there is no `card-test` key.
