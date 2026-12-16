@@ -9,7 +9,6 @@ import {
   BLACK,
   CATEGORY_SEEDS,
   CUSTOM_FONT_FAMILY,
-  IDENTITY_SEEDS,
   METABASE_FONT,
   METABASE_FONT_FILES,
   NEAR_BLACK,
@@ -382,11 +381,6 @@ export function deriveTokens(seeds: LookSeeds) {
   const warning = tone(TONE_SEEDS.warning);
   const negative = tone(TONE_SEEDS.negative);
 
-  const onIdentity = WHITE;
-  const identity = IDENTITY_SEEDS.map((hueSeed) =>
-    reach(hueSeed, BLACK, [onIdentity], TEXT_TARGET),
-  );
-
   const charts = [...seeds.charts];
   const hues = Object.fromEntries(
     Object.entries(CATEGORY_SEEDS).map(([name, seed]) => [
@@ -457,8 +451,6 @@ export function deriveTokens(seeds: LookSeeds) {
     negativeSubtle: negative.subtle,
     negativeInk: negative.ink,
 
-    identity,
-    onIdentity,
     charts,
     hues,
 

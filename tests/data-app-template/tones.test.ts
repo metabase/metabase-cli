@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { tokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
-import {
-  changeTone,
-  identityColor,
-  toneFor,
-} from "../../packages/cli/skill-data/data-app/template/src/kit/tones";
+import { changeTone, toneFor } from "../../packages/cli/skill-data/data-app/template/src/kit/tones";
 
 const HEALTH = { ok: 75, bad: 60, higherIsBetter: true };
 const DAYS_OVERDUE = { ok: 0, bad: 30, higherIsBetter: false };
@@ -49,21 +44,5 @@ describe("changeTone", () => {
       changeTone(0),
       changeTone(undefined),
     ]).toEqual(["positive", "negative", "negative", "positive", "neutral", "neutral"]);
-  });
-});
-
-describe("identityColor", () => {
-  it("gives a name the same identity hue every time, ignoring case and spacing", () => {
-    const color = identityColor("Fernhill Trading");
-    expect(tokens.identity).toContain(color);
-    expect([identityColor("Fernhill Trading"), identityColor(" fernhill trading ")]).toEqual([
-      color,
-      color,
-    ]);
-  });
-
-  it("spreads names across the hues", () => {
-    const names = ["Fernhill Trading", "Harbor Labs", "Meridian Bank", "Orbital Freight"];
-    expect(new Set(names.map(identityColor)).size).toBeGreaterThan(2);
   });
 });

@@ -112,9 +112,6 @@ function tokenProblems(tokens: Tokens): string[] {
         TEXT_CONTRAST,
     )
     .map((ground) => `ink on the ${ground.name} story ground`);
-  const weakIdentity = tokens.identity
-    .filter((hue) => contrast(tokens.onIdentity, hue) < TEXT_CONTRAST)
-    .map((hue) => `initials on ${hue}`);
   const layers =
     Math.abs(lightness(tokens.surface) - lightness(tokens.surfaceSubtle)) < MIN_LAYER_GAP
       ? ["surface and surfaceSubtle one tint"]
@@ -123,7 +120,7 @@ function tokenProblems(tokens: Tokens): string[] {
     tokens.charts[0] === tokens.accent && new Set(tokens.charts).size === CHART_COUNT
       ? []
       : ["chart series"];
-  return [...weakText, ...weakMarks, ...weakGrounds, ...weakIdentity, ...layers, ...series];
+  return [...weakText, ...weakMarks, ...weakGrounds, ...layers, ...series];
 }
 
 const toLinear = (channel: number) =>
