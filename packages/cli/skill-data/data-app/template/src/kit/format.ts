@@ -65,7 +65,6 @@ export function formatSigned(
     return MISSING;
   }
   const magnitude = format(Math.abs(value));
-  // A change that rounds to no change reads as one: "0", never "+0".
   if (magnitude === format(0)) {
     return magnitude;
   }
@@ -85,7 +84,7 @@ export function formatDay(value: DateValue): string {
   return formatDate(value, dayFormat);
 }
 
-// "Jan 1 – Dec 31, 2025": the days a `completeWindow` covers, for a story figure's period.
+// "Jan 1 – Dec 31, 2025": the days a `completeWindow` covers.
 export function formatWindow(window: CompleteWindow | null | undefined): string {
   if (window === null || window === undefined) {
     return MISSING;
