@@ -32,9 +32,12 @@ describe("briefTemplate", () => {
 });
 
 describe("isPlaybookName", () => {
-  it("knows the monitor's playbook and nothing from Object's prototype", () => {
-    expect([isPlaybookName("monitor"), isPlaybookName("desk"), isPlaybookName("toString")]).toEqual(
-      [true, false, false],
-    );
+  it("knows the dashboard's and the internal tools' playbooks and nothing from Object's prototype", () => {
+    expect([
+      isPlaybookName("monitor"),
+      isPlaybookName("form-tool"),
+      isPlaybookName("long-read"),
+      isPlaybookName("toString"),
+    ]).toEqual([true, true, false, false]);
   });
 });

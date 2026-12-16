@@ -16,6 +16,7 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 Name the kind of app the request is for before you write UI, without stopping to ask, and read its playbook: the kind's good practice, layouts and floor. The page and its own parts are yours.
 
 - **Dashboard**, read at a glance: the request names a dashboard, monitor, overview, status or health, how something trends, or whether it's wrong. `references/playbook-monitor.md`.
+- **Internal tool**, acted in: a queue to decide (`references/playbook-desk.md`), a form or log (`references/playbook-form-tool.md`), or stages (`references/playbook-board.md`).
 
 A request that names no job ("make me a data app from this database") leaves the kind to you: profile the data (`data-app-data`) and pick the kind that fits it and its reader. An action writes only when its user clicks, so it needs no go-ahead. `--playbook none` is for a request no kind fits.
 
@@ -30,7 +31,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value: a skeleton at the content's height (`Skeleton`), `LoadError` when it fails, and an empty state that says which kind of empty ("No orders this week").
 6. On a phone nothing overflows the page, no table is cut by its card and no legend is cut short.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
-8. A dashboard's page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object; never gauges or sparklines in place of a chart Metabase can draw. An app of no kind owes none.
+8. A dashboard's page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object; never gauges or sparklines in place of a chart Metabase can draw. Any other kind owes none.
 9. A list the app draws pages with `DataTable` or `Pager` at the template's page size (`LIST_PAGE_SIZE`); a Metabase table takes `limit: LIST_PAGE_SIZE`.
 10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons.
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
