@@ -320,7 +320,6 @@ export function checkSource(file: string, text: string): Finding[] {
   return byLine(findings);
 }
 
-// What one source file draws that the chart floor and an internal tool's action count.
 // The string literals an expression can take: `"line"`, or each branch of `wide ? "bar" : "row"`.
 function literalValues(node: ts.Node): string[] {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
