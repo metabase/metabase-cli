@@ -198,7 +198,7 @@ describe("complete -- <words>", () => {
       exitCode: 2,
     });
     expect(run.stderr).toContain(
-      `{"ok":false,"error":{"category":"config","message":"${profilesFilePath()}: invalid JSON: `,
+      `{"ok":false,"error":{"category":"config","code":"usage.invalid-value","message":"${profilesFilePath()}: invalid JSON: `,
     );
   });
 
@@ -378,7 +378,9 @@ describe("complete <shell>", () => {
           ok: false,
           error: {
             category: "config",
+            code: "usage.invalid-value",
             message: 'invalid shell: "pwsh" (expected one of: bash, zsh, fish, powershell)',
+            remedies: [],
             exitCode: 2,
           },
         },
@@ -406,8 +408,10 @@ describe("complete <shell>", () => {
           ok: false,
           error: {
             category: "config",
+            code: "usage.invalid-value",
             message:
               'unexpected argument: "-5" (this command takes <shell>; quote an argument that contains spaces)',
+            remedies: [],
             exitCode: 2,
           },
         },

@@ -405,8 +405,10 @@ describe("defineMetabaseCommand", () => {
         ok: false,
         error: {
           category: "config",
+          code: "usage.invalid-value",
           message:
             'unexpected argument: "list" (this command takes <name>; quote an argument that contains spaces)',
+          remedies: [],
           exitCode: 2,
         },
       },
