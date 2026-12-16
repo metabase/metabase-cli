@@ -10,7 +10,7 @@ A data app is a custom interface for one job: a dashboard people check, an inter
 
 ## 1. The instance's look
 
-The app's colors and font are the Metabase instance's, so it reads as part of the Metabase it runs in: `npm run brief` writes them into `src/look.ts` from the instance's whitelabel colors and font, read once and handed in as `--instance` (`SKILL.md`, _Visual design_, step 1), and keeps the read in `BRIEF.md`'s `Instance:` line. Whatever the instance sets none of is Metabase's own. The look is data: never edit `src/look.ts`, nor `src/kit/tokens.ts` beyond `MODE` and the grounds and text beside it, which a dark app sets and the brand's tokens derive against. Your idea for the app gives it its character, not its colors.
+The app's colors and font are the Metabase instance's, so it reads as part of the Metabase it runs in: `npm run brief` writes them into `src/look.ts` from the instance's whitelabel colors and font, read once and handed in as `--instance` (`SKILL.md`, _Visual design_, step 1), and keeps the read in `BRIEF.md`'s `Instance:` line. Whatever the instance sets none of is Metabase's own. The look is data: never edit `src/look.ts`, nor `src/kit/tokens.ts` beyond `MODE` and the grounds and text beside it, which a dark app sets and the brand's tokens derive against. `npm run check:design` fails a `src/look.ts` that differs from the look the Instance line gives, and `npm run brief` writes it again. Your idea for the app gives it its character, not its colors.
 
 - **The brand is the accent** (`var(--app-accent)`): the selection, a picked item, the app's mark, the one filled button per region (`var(--app-primary)`) and the series' first color where the instance sets no chart colors of its own. It fills a shape as it is, however pale, under whichever ink reads on it (`var(--app-on-primary)`, `var(--app-on-accent)`); text, links and focus rings take it deepened until it reads (`var(--app-accent-ink)`). Without a brand it is Metabase's own (`src/kit/tokens.ts`).
 - **The chart series** (`tokens.charts`): where the instance sets chart colors, each in its own slot with Metabase's own (`METABASE_CHARTS`) in the slots it leaves; else the brand, then Metabase's own. Metabase gets them through the theme.
@@ -38,5 +38,9 @@ Metabase's font and the instance's, one Metabase ships or its own files, load fr
 - `Job:` who uses the app and the job it does for them.
 - `Idea:` the one idea the app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't. Write the idea you will build, not a list to pick from.
 - `Instance:` the instance read, as `npm run brief` writes it. Leave it as it is: `src/look.ts` is written from it.
-- `Look:` the look's name and accent, as `npm run brief` writes them, then where the brand goes in this app.
+- `Look:` the look's name and accent, as `npm run brief` writes them, then where the brand goes in this app. `npm run check:design` checks that it names the look and its accent.
 - `Tell the user:` the line your final message ends with: what you built and why it fits ("Built a renewals desk: account managers clear the week's renewals and propose each in one place").
+
+## 3. Before handoff
+
+Run `npm run check:design` in the app and fix every FAIL until it passes. It reads the source, `BRIEF.md` and `data_app.yaml`, and prints `FAIL <rule> <file>:<line>` and the fix for a manifest that doesn't parse, a look in `src/look.ts` other than the one the Instance line gives, a brief with a line missing or unfilled, an action no page runs, a color outside the look's files, a Tailwind arbitrary value outside the components, a raw id on the page, and a pie drawn at a phone's width.
