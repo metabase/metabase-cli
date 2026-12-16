@@ -92,6 +92,8 @@ A key Metabase applies that the installed type leaves out, such as `graph.y_axis
 
 **States.** When every region depends on one query, such as the period list, its failure or emptiness is the page's: say it once with `PageNotice` under the header and draw no regions. The server's message stays in the diagnostics feed. Every chart's region takes an `aria-describedby`, its values in words for a screen reader (`ChartCard`'s `description`), built from rows the page already reads. Values go through `src/kit/format.ts`, which shows a missing one as "–"; `0` is a value.
 
+**Moments.** Care goes where it is earned: the first screen, a decision done, a queue cleared, an error and its way out. A decision done says what changed and what is next ("Approved 40 kg for Leeds · 11 requests left"); a cleared queue is good news with when the last one was done; an empty region says which kind of empty and what would fill it. Each app has one detail of its own, built from its data, that a neighbouring app couldn't take unchanged: a desk's next item named under its decision, a board's stuck cards aged in place, a form's entry previewed as it is filled, a trend with the change's start marked. It never delays the task, and no ordinary click is celebrated.
+
 **Words.** Buttons say what happens; errors say what failed and what to do. Sentence case, no filler, no exclamation marks.
 
 ## 6. Before handoff
