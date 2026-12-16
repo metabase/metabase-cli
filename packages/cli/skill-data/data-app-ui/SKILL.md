@@ -13,13 +13,13 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Kind
 
-Name the kind the request is for before you write UI, without stopping to ask, and read its playbook: the kind's good practice, layouts and floor. The page and its own parts are yours.
+Name the kind the request is for before you write UI, without stopping to ask, and read its playbook: good practice, layouts and a floor. The page and its own parts are yours.
 
-- **Dashboard**, read at a glance: the request names a dashboard, monitor, overview, status or health, how something trends, or whether it's wrong. `references/playbook-monitor.md`.
+- **Dashboard**, read at a glance: a dashboard, monitor, overview, status or health, a trend, or what's wrong. `references/playbook-monitor.md`.
 - **Internal tool**, acted in: a queue to decide (`references/playbook-desk.md`), a form or log (`references/playbook-form-tool.md`), or stages (`references/playbook-board.md`).
-- **Long read**: a report or write-up. `references/playbook-long-read.md`.
+- **Read-through**: a report (`references/playbook-long-read.md`), a recap (`references/playbook-story-cards.md`) or slides (`references/playbook-deck.md`).
 
-A request that names no job ("make me a data app from this database") leaves the kind to you: profile the data (`data-app-data`) and pick the kind that fits it and its reader. An action writes only when its user clicks, so it needs no go-ahead. `--playbook none` is for a request no kind fits.
+A request that names no job leaves the kind to you: profile the data (`data-app-data`) and pick the kind that fits it and its reader. An action writes only when its user clicks, so it needs no go-ahead. `--playbook none` is for a request no kind fits.
 
 ## Floor
 

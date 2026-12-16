@@ -56,3 +56,10 @@ Optional: use them as they are, or build the frame your app needs.
 | `Figure` | One number or one chart with what it means: never a number alone. | `value`, formatted, fitted to the column, `null` while loading; `label`, what it counts; `note`, what makes it news; `source`; `period`, `formatWindow(completeWindow(…))`; `chart`, `(width) => <StaticQuestion …/>`. |
 
 `Article` and `Chapter` (`src/components/app/story.tsx`) are one long read's frame: read them as an example, never as the layout a long read must take.
+
+## Stories of cards and slides
+
+Story cards and a deck have no shipped parts: each is the story's own component (`Card`, `Slide`), built from the primitives and the scales, with `Figure` and `Num accent` inside. Each headline is a claim with its number, one idea to a card or slide. Each holds 45 words at most, a slide's `notes` not counted.
+
+- **The deck bar.** The story's name, "Card 2 of 6", and a previous and a next button. An arrow at either end stays focusable with `aria-disabled="true"`, never `disabled`, so focus and the keys stay in the deck.
+- **Keys.** The deck is a `<section tabIndex={0}>` with `aria-roledescription` ("story", "slide deck") and `aria-label`, focused on mount with `focus({ preventScroll: true })`, its keys in its own `onKeyDown`: → ↓ PageDown and Space go on, ← ↑ PageUp back, Home and End to either end, never past one; Space on a focused button presses the button instead.
