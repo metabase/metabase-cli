@@ -49,10 +49,24 @@ function entityFileRule(patterns: SerializationEntityFilePatterns): string {
   return `run the command from the root of the repository, where entity files are the files matching ${PATTERN_LIST.format(patterns)}`;
 }
 
+// The patterns are Metabase's, so one that would search outside the repository is refused before
+// any search: an absolute one, or one with a `..` segment.
+function refuseOutsidePatterns(patterns: SerializationEntityFilePatterns): void {
+  const outside = patterns.find(
+    (pattern) => isAbsolute(pattern) || pattern.split(/[\\/]/).includes(".."),
+  );
+  if (outside !== undefined) {
+    throw new ConfigError(
+      `Metabase reported an entity-file pattern outside the repository: ${outside}`,
+    );
+  }
+}
+
 async function repositoryEntityFiles(
   root: string,
   patterns: SerializationEntityFilePatterns,
 ): Promise<ReadonlySet<string>> {
+  refuseOutsidePatterns(patterns);
   return new Set(
     await glob(patterns, { cwd: root, ignore: [DEPENDENCIES_GLOB], expandDirectories: false }),
   );

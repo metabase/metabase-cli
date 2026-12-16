@@ -119,6 +119,9 @@ function spawnAndCollect(
       });
     });
 
+    // A child that exits before reading all of its stdin closes the pipe, so the write fails (EPIPE);
+    // that failure is not the result, the exit code the close event reports is.
+    child.stdin.on("error", () => {});
     if (options.stdin === undefined) {
       child.stdin.end();
     } else {

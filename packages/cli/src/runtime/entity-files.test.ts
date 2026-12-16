@@ -227,6 +227,22 @@ describe("entity files", () => {
     expect(error.message).toBe(`path not found: ${join(root, "collections/missing.yaml")}`);
   });
 
+  it("refuses a pattern from Metabase that leaves the repository, before searching", async () => {
+    put("collections/sales/big_orders.yaml", QUESTION);
+
+    for (const pattern of ["../**/*.yaml", "/etc/**/*.yaml", "collections/../../**/*.yaml"]) {
+      const error = await selectEntityFiles(root, { directories: ["."], files: [] }, [
+        "collections/**/*.yaml",
+        pattern,
+      ]).catch((caught: unknown) => caught);
+
+      assert(error instanceof ConfigError, `expected ConfigError for ${pattern}`);
+      expect(error.message).toBe(
+        `Metabase reported an entity-file pattern outside the repository: ${pattern}`,
+      );
+    }
+  });
+
   describe("symbolic links, whose targets tar would not send and a rewrite would write through", () => {
     let outside: string;
 
