@@ -58,12 +58,13 @@ describe("formatSigned", () => {
     ]).toEqual(["+4", "\u2212$46.90", "+4%"]);
   });
 
-  it("writes no sign for no change, and a dash for a missing one", () => {
-    expect([formatSigned(0, formatMoney), formatSigned(null)]).toEqual(["$0.00", "–"]);
-  });
-
-  it("writes no sign for a change that rounds to no change", () => {
-    expect([formatSigned(0.3), formatSigned(-0.004, formatMoney)]).toEqual(["0", "$0.00"]);
+  it("writes no sign for no change, or one that rounds to it, and a dash for a missing one", () => {
+    expect([
+      formatSigned(0, formatMoney),
+      formatSigned(0.3),
+      formatSigned(-0.004, formatMoney),
+      formatSigned(null),
+    ]).toEqual(["$0.00", "0", "$0.00", "–"]);
   });
 });
 
