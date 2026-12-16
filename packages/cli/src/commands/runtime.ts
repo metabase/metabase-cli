@@ -14,6 +14,7 @@ import type { ProfileLastProbe } from "../core/auth/profile-record";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import {
   type ProfileState,
+  type RetrySafety,
   sameServer,
   serverChangeNote,
   skewNotice,
@@ -50,12 +51,16 @@ import {
   type CommonArgs,
   type CommonContext,
 } from "./context";
-import { assertArgv, givenFlagKeys } from "./argv";
+import { assertArgv, givenFlagKeys, splitAtSeparator } from "./argv";
+
+export type ClientGetter = () => Promise<MetabaseClient>;
 
 interface MetabaseCommandContext<A extends ArgsDef> {
   args: ParsedArgs<A>;
+  // The words after `--`, or `null` when no `--` was typed.
+  wordsAfterSeparator: readonly string[] | null;
   ctx: CommonContext;
-  getClient: () => Promise<MetabaseClient>;
+  getClient: ClientGetter;
   getResolvedConfig: () => Promise<ResolvedConfig>;
 }
 
@@ -77,6 +82,10 @@ interface MetabaseCommandFields<A extends ArgsDef> {
   outputSchema?: ZodType;
   // `null` for a command that never reaches a server.
   requires: readonly MethodKey[] | null;
+  // The command reads the words after `--` itself, from `wordsAfterSeparator`, so the argv check
+  // stops at the `--`. citty still binds those words to the positionals left unbound, and refuses
+  // the command when a required positional is left without one.
+  readsWordsAfterSeparator?: true;
 }
 
 interface NoBodyDef<A extends ArgsDef> extends MetabaseCommandFields<A> {
@@ -122,10 +131,12 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
     args: def.args,
     async run({ args, rawArgs }) {
       const commonArgs = pickCommonArgs(args, givenFlagKeys(rawArgs, def.args));
+      const separated = splitAtSeparator(rawArgs, def.args);
+      const checkedArgv = def.readsWordsAfterSeparator === true ? separated.before : rawArgs;
       let reportFormat: CommonContext["format"] | undefined;
       try {
-        reportFormat = resolveReportFormat(commonArgs, rawArgs, def.args);
-        assertArgv(rawArgs, def.args);
+        reportFormat = resolveReportFormat(commonArgs, checkedArgv, def.args);
+        assertArgv(checkedArgv, def.args);
         const ctx = resolveCommonFlags(commonArgs);
         let cachedConfig: ResolvedConfig | null = null;
         const getResolvedConfig = async (): Promise<ResolvedConfig> => {
@@ -134,14 +145,18 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
           }
           return cachedConfig;
         };
-        const run: RunState = { server: null, profileSave: Promise.resolve("current") };
+        const run: RunState = {
+          server: null,
+          profileSave: Promise.resolve("current"),
+          retry: "safe",
+        };
         const noticeSkew = createSkewNotifier();
         const skipPreflight = ctx.skipPreflight ?? readEnv(ENV_SKIP_PREFLIGHT) === "1";
         // Imported here rather than at the top of the file so the resource namespaces
         // `createClient` composes — and the whole `domain/` layer behind them — stay off the chunk
         // every command loads, including `--help`, a flag error, and the commands that open no
         // socket at all.
-        const getClient = async (): Promise<MetabaseClient> => {
+        const getClient: ClientGetter = async () => {
           if (run.server !== null) {
             return run.server.client;
           }
@@ -164,6 +179,12 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
                 }
               },
               ...(skipPreflight && { onPreflightSkipped: createPreflightSkipWarner() }),
+              guard: ({ readOnly }) => {
+                if (!readOnly) {
+                  run.retry = "may-have-applied";
+                }
+                return undefined;
+              },
               signal: interruptSignal,
             },
           );
@@ -176,7 +197,7 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
         try {
           await runCommandBody(
             def,
-            { args, ctx, getClient, getResolvedConfig },
+            { args, wordsAfterSeparator: separated.after, ctx, getClient, getResolvedConfig },
             args["skip-validate"] === true,
           );
         } catch (error) {
@@ -195,9 +216,11 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
     details: def.details ? def.details : null,
     docs: def.docs ?? null,
     skills: def.skills ?? [],
+    subCommandGroups: null,
     input: inputContract(def),
     outputSchema: def.outputSchema ?? null,
     requires: requirements,
+    readsWordsAfterSeparator: def.readsWordsAfterSeparator === true,
   });
   return cmd;
 }
@@ -341,6 +364,10 @@ function createProbeSaver(profileName: string, cached: ProfileLastProbe): ProbeS
 interface RunState {
   server: RunServer | null;
   profileSave: Promise<ProfileState>;
+  // Whether the run has sent a request that is not a read, which may have been applied. A read
+  // failing after a write (a wait polling the run a POST started) is as unsafe to repeat as the
+  // write itself. A query Metabase serves over POST is a read: its resource method declares it one.
+  retry: RetrySafety;
 }
 
 // A probe still in flight when the command ends may yet queue a save, which the process exiting
@@ -386,8 +413,9 @@ async function diagnoseFailure(error: unknown, run: RunState): Promise<unknown> 
   if (fresh === null) {
     return error;
   }
-  const note = serverChangeNote(cachedProbe, fresh, detail.method, await run.profileSave);
-  return note === null ? error : new ProfileRefreshedError(error, note);
+  const profile = await run.profileSave;
+  const note = serverChangeNote(cachedProbe, fresh, run.retry, profile);
+  return note === null ? error : new ProfileRefreshedError(error, note, run.retry, profile);
 }
 
 function isSkewSymptom(error: unknown): error is ResponseShapeError | HttpError {

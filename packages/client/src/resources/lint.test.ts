@@ -91,18 +91,19 @@ function clientOver(answers: readonly Answer[]) {
   return { mb, calls: scripted.calls };
 }
 
-// Fake timers do not drive the runtime's own `AbortSignal.timeout`, so each timeout is rebuilt on a
-// timer they do drive. Answers every timeout asked for: the deadline's, then each attempt's.
-function fakeClock(): () => number[] {
+// Fake timers do not drive the runtime's own `AbortSignal.timeout`, so each one is rebuilt on a
+// timer they do drive. Answers every timer started: the deadline's, then each attempt's.
+function fakeClock(): () => Array<number | undefined> {
   vi.useFakeTimers();
-  const timeouts = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+  const timers = vi.spyOn(globalThis, "setTimeout");
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
     const controller = new AbortController();
     setTimeout(() => {
       controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
     }, ms);
     return controller.signal;
   });
-  return () => timeouts.mock.calls.map(([ms]) => ms);
+  return () => timers.mock.calls.map(([, ms]) => ms);
 }
 
 interface TimedFailure {

@@ -13,7 +13,7 @@ import {
   probeResponse,
 } from "@metabase/client/testing/fetch-capture";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
-import { PROBE_PATH } from "@metabase/client/version/probe";
+import { PROBE_PATH, PROBE_TIMEOUT_MS } from "@metabase/client/version/probe";
 import { createServerProfile } from "@metabase/client/version/profile";
 
 const hoisted = vi.hoisted(() => ({
@@ -106,10 +106,6 @@ function credentialsSent(calls: readonly CapturedFetchCall[]): string[] {
 }
 
 // What AbortSignal.timeout aborts with, raised when the test picks rather than after ten seconds.
-function timeoutReason(): DOMException {
-  return new DOMException("The operation was aborted due to timeout", "TimeoutError");
-}
-
 // A fetch whose answer sends its headers and then never ends its body, so only the request's
 // signal can end the read.
 function stallingAfterHeaders(): typeof fetch {
@@ -203,6 +199,7 @@ describe("the skills probe", () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
     skills.cleanup();
     home.cleanup();
   });
@@ -287,12 +284,13 @@ describe("the skills probe", () => {
   });
 
   it("leaves skills unfiltered, saying why, when the probe's answer stalls after its headers", async () => {
-    const timeout = new AbortController();
-    vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    // The request's deadline is a timer, started before the fetch: once the headers arrive, the
+    // clock runs past it.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const stalling = stallingAfterHeaders();
     vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
       const response = await stalling(input, init);
-      setTimeout(() => timeout.abort(timeoutReason()), 0);
+      setImmediate(() => vi.advanceTimersByTime(PROBE_TIMEOUT_MS));
       return response;
     });
     vi.stubEnv(ENV_URL, "https://stalls.example.com");
@@ -300,7 +298,7 @@ describe("the skills probe", () => {
     const run = await runSkills(skillsGetCommand, ["gamma", "--json"]);
 
     expect(run.stderr.text()).toBe(
-      `${UNFILTERED_PREFIX}https://stalls.example.com did not answer the probe: The operation was aborted due to timeout\n`,
+      `${UNFILTERED_PREFIX}https://stalls.example.com did not answer the probe: Request timed out after ${PROBE_TIMEOUT_MS}ms\n`,
     );
     expect(run.exitCode).toBe(0);
     expect(run.stdout.parse(SkillGetEnvelope)).toEqual(UNFILTERED_GAMMA);

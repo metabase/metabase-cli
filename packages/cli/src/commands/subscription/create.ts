@@ -1,7 +1,7 @@
 import { Pulse, PulseCreateInput, SUBSCRIPTION_FILTERS_GATE } from "@metabase/client/domain/pulse";
 import { featureMention } from "../../runtime/command-help";
 import { pulseView } from "../../output/views/pulse";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -35,7 +35,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.pulse.create(body);
-    renderSummary(
+    renderSaved(
       created,
       pulseView,
       `Created subscription ${created.id} on dashboard ${created.dashboard_id}.`,

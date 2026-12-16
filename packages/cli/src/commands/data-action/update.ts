@@ -6,7 +6,7 @@ import {
 } from "@metabase/client/domain/data-action";
 import { featureMention } from "../../runtime/command-help";
 import { dataActionView } from "../../output/views/data-action";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -43,7 +43,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.dataAction.update(id, body);
-    renderSummary(
+    renderSaved(
       updated,
       dataActionView,
       `Updated data action ${updated.id} "${updated.name}".`,

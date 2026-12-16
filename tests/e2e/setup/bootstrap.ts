@@ -1,9 +1,12 @@
 import { promises as fs } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execa } from "execa";
 import { z } from "zod";
 
 import { CardQueryResult } from "@metabase/client/domain/card";
+import { DataApp } from "@metabase/client/domain/data-app";
 import { DatabaseWithSettings } from "@metabase/client/domain/database";
 import { CurrentUser } from "@metabase/client/domain/user";
 import { errorMessage, isFileNotFoundError, MetabaseError } from "@metabase/client/errors";
@@ -73,6 +76,9 @@ const WAREHOUSE_ADMIN_DETAILS = { "admin-connection": true, ...WAREHOUSE_WRITER 
 const WORKSPACES_SETTING = "database-enable-workspaces";
 const DEFAULT_COLLECTION_NAME = "E2E Default";
 const ORDERS_BY_STATUS_CARD_NAME = "Orders by status";
+const DATA_APP_SLUG = "coverage-fixture";
+const DATA_APP_NAME = "Coverage fixture";
+const DATA_APP_ENTITY_ID = "CoverageFixtureApp000";
 const ORDERS_BY_STATUS_SQL = "SELECT status, COUNT(*) AS n FROM orders GROUP BY status";
 const ORDERS_OVERVIEW_DASHBOARD_NAME = "Orders Overview";
 const ORDERS_OVERVIEW_DASHBOARD_DESCRIPTION = "E2E seeded dashboard with one orders dashcard.";
@@ -167,7 +173,10 @@ async function main(): Promise<void> {
     await enableTransforms(client);
     await reportTransformsUsable(client);
   }
-  const seeded = await seedContent(client, libraryReady(server), adminPersonalCollectionId);
+  const seeded = await seedContent(client, adminPersonalCollectionId, {
+    libraryEnabled: libraryReady(server),
+    dataAppImportable: canImportDataApp(server),
+  });
   if (dataTestsNeedWritableConnection(server)) {
     await separateWarehouseLogins(client, seeded.warehouseDbId);
   }
@@ -256,7 +265,7 @@ async function ensureAdminSessionId(): Promise<string> {
 async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
   return runWithRetries(async (attempt) => {
     try {
-      return { kind: "success", response: await seedFetch(url, init) };
+      return { kind: "success", value: await seedFetch(url, init) };
     } catch (error) {
       if (attempt >= DEFAULT_MAX_RETRIES) {
         const method = init.method ?? "GET";
@@ -622,10 +631,15 @@ async function enableTransforms(client: Transport): Promise<void> {
   }
 }
 
+interface SeedOptions {
+  libraryEnabled: boolean;
+  dataAppImportable: boolean;
+}
+
 async function seedContent(
   client: Transport,
-  libraryEnabled: boolean,
   adminPersonalCollectionId: number,
+  { libraryEnabled, dataAppImportable }: SeedOptions,
 ): Promise<SeededIds> {
   const warehouseDbId = await createEntityId(client, "/api/database", {
     name: WAREHOUSE_DB_NAME,
@@ -688,6 +702,7 @@ async function seedContent(
   const { tables, fields } = await discoverWarehouseSchema(client, warehouseDbId);
 
   const libraryDataCollectionId = libraryEnabled ? await ensureLibraryDataCollection(client) : null;
+  const dataAppSlug = dataAppImportable ? await importDataApp(client) : null;
 
   return {
     warehouseDbId,
@@ -699,7 +714,66 @@ async function seedContent(
     fields,
     libraryDataCollectionId,
     adminPersonalCollectionId,
+    dataAppSlug,
   };
+}
+
+// A data app comes into being only by an import, which needs the `serialization` license as well as
+// the data-apps one.
+function canImportDataApp(server: ServerInfo): boolean {
+  if (!createServerProfile(server).features.dataApps) {
+    return false;
+  }
+  if (server.tokenFeatures?.["serialization"] === true) {
+    return true;
+  }
+  process.stderr.write(
+    "bootstrap: seeding no data app: the license grants data apps but not the serialization import\n",
+  );
+  return false;
+}
+
+const DATA_APP_ARCHIVE_ROOT = "e2e-data-app";
+
+// The app's manifest names no collection, so the server makes the app a resource collection of its
+// own. The suites put their cards in it, since a card in it must be a question reading one table.
+const DATA_APP_MANIFEST = [
+  `entity_id: ${DATA_APP_ENTITY_ID}`,
+  `name: ${DATA_APP_NAME}`,
+  "description: The app the coverage suite fills with cards",
+  `slug: ${DATA_APP_SLUG}`,
+  "version: 1",
+  "allowed_hosts: []",
+  "path: dist/index.js",
+  "serdes/meta:",
+  "- model: DataApp",
+  "",
+].join("\n");
+
+const DATA_APP_BUNDLE = "export default function App() {\n  return null;\n}\n";
+
+async function importDataApp(client: Transport): Promise<string> {
+  const dir = await fs.mkdtemp(join(tmpdir(), "mb-e2e-data-app-"));
+  try {
+    const appDir = join(dir, DATA_APP_ARCHIVE_ROOT, "data_apps", DATA_APP_SLUG);
+    await fs.mkdir(join(appDir, "dist"), { recursive: true });
+    await fs.writeFile(join(appDir, "data_app.yaml"), DATA_APP_MANIFEST);
+    await fs.writeFile(join(appDir, "dist", "index.js"), DATA_APP_BUNDLE);
+    const archive = join(dir, `${DATA_APP_ARCHIVE_ROOT}.tgz`);
+    await execa("tar", ["-czf", archive, "-C", dir, DATA_APP_ARCHIVE_ROOT]);
+    const form = new FormData();
+    form.append("file", new Blob([await fs.readFile(archive)]), basename(archive));
+    await client.requestRaw("/api/ee/serialization/import", {
+      method: "POST",
+      query: { continue_on_error: false },
+      body: form,
+      expectContentType: "binary",
+    });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+  const app = await client.requestParsed(DataApp, `/api/ee/apps/${DATA_APP_SLUG}`);
+  return app.slug;
 }
 
 const LIBRARY_DATA_COLLECTION_TYPE = "library-data";

@@ -1,6 +1,6 @@
 import { Segment, SegmentCreateInput } from "@metabase/client/domain/segment";
 import { segmentView } from "../../output/views/segment";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -34,6 +34,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.segment.create(body);
-    renderSummary(created, segmentView, `Created segment ${created.id} "${created.name}".`, ctx);
+    renderSaved(created, segmentView, `Created segment ${created.id} "${created.name}".`, ctx);
   },
 });

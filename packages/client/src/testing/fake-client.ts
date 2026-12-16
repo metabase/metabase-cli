@@ -111,6 +111,9 @@ export function createFakeClient(plan: FakeClientPlan = {}): FakeClient {
     async requestRaw() {
       throw new Error("requestRaw not implemented in fake client");
     },
+    async requestText() {
+      throw new Error("requestText not implemented in fake client");
+    },
     async requestStream() {
       throw new Error("requestStream not implemented in fake client");
     },

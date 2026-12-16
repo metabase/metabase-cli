@@ -1,6 +1,6 @@
 import { Transform, TransformUpdateInput } from "@metabase/client/domain/transform";
 import { transformView } from "../../output/views/transform";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -42,11 +42,6 @@ export default defineMetabaseCommand({
     const updated = await client.transform.update(id, body).catch((error: unknown) => {
       throw enrichTransformCollectionError(error);
     });
-    renderSummary(
-      updated,
-      transformView,
-      `Updated transform ${updated.id} "${updated.name}".`,
-      ctx,
-    );
+    renderSaved(updated, transformView, `Updated transform ${updated.id} "${updated.name}".`, ctx);
   },
 });

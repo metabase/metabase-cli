@@ -2,18 +2,21 @@ import type { CommandDef } from "citty";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { findUnknownCommand, resolveLeafArgv } from "../output/help";
-import { assertArgv, assertRequiredArguments, separatePositionals } from "./argv";
+import { resolveLeafArgv } from "../output/help";
+import { assertArgv, assertRequiredArguments, separatePositionals, splitAtSeparator } from "./argv";
+import { routeArgv } from "./argv-route";
 import { hoistGlobalFlags } from "./global-flags";
 
 export const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
 export const JSON_HELP_FLAG = "--json";
 const VERSION_FLAGS: ReadonlySet<string> = new Set(["--version", "-v"]);
 
+// The argv citty is handed. A command that reads the words after `--` itself takes a `--` in its
+// argv for one the user typed, so its positionals stay where they were typed.
 export async function normalizeArgv(root: CommandDef, argv: readonly string[]): Promise<string[]> {
   const hoisted = hoistGlobalFlags(argv);
   const leaf = await resolveLeafArgv(root, hoisted);
-  if (leaf === null) {
+  if (leaf === null || leaf.readsWordsAfterSeparator) {
     return hoisted;
   }
   const leafArgs = separatePositionals(hoisted.slice(leaf.argsStart), leaf.argsDef);
@@ -25,11 +28,11 @@ export async function normalizeArgv(root: CommandDef, argv: readonly string[]): 
  * command checks for itself, such as a flag's value, is not checked.
  */
 export async function assertCommandLine(root: CommandDef, argv: readonly string[]): Promise<void> {
-  const rawArgs = await normalizeArgv(root, argv);
-  const unknown = await findUnknownCommand(root, rawArgs);
-  if (unknown !== null) {
-    throw new ConfigError(`unknown command: ${unknown}`);
+  const route = await routeArgv(root, argv);
+  if (route.kind === "unknown-command") {
+    throw route.error;
   }
+  const rawArgs = await normalizeArgv(root, argv);
   const leaf = await resolveLeafArgv(root, rawArgs);
   if (leaf === null) {
     assertGroupAnswers(rawArgs);
@@ -39,7 +42,11 @@ export async function assertCommandLine(root: CommandDef, argv: readonly string[
   if (!leafArgs.some((arg) => HELP_FLAGS.has(arg))) {
     assertRequiredArguments(leafArgs, leaf.argsDef);
   }
-  assertArgv(leafArgs, leaf.argsDef);
+  // A command that reads the words after `--` itself has only the words before it checked.
+  const checkedArgs = leaf.readsWordsAfterSeparator
+    ? splitAtSeparator(leafArgs, leaf.argsDef).before
+    : leafArgs;
+  assertArgv(checkedArgs, leaf.argsDef);
 }
 
 // A group with no default command runs nothing: it answers a request for help, and the root also

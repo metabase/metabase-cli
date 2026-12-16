@@ -1,6 +1,6 @@
 import { DashboardCopy } from "@metabase/client/domain/dashboard";
 import { dashboardCopyView } from "../../output/views/dashboard";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { copyFlags, parseCopyFlags } from "../copy-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -43,7 +43,7 @@ export default defineMetabaseCommand({
       description: args.description,
       is_deep_copy: args.deep ? true : undefined,
     });
-    renderSummary(copied, dashboardCopyView, () => copySummary(id, copied), ctx);
+    renderSaved(copied, dashboardCopyView, () => copySummary(id, copied), ctx);
   },
 });
 

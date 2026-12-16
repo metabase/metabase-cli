@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { ResourceView } from "../../output/view";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -37,7 +37,7 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     await client.transform.cancel(id);
-    renderSummary(
+    renderSaved(
       { canceled: true, id },
       transformCancelView,
       `Canceled the current run for transform ${id}.`,

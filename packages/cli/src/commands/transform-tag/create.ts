@@ -1,6 +1,6 @@
 import { TransformTag, TransformTagCreateInput } from "@metabase/client/domain/transform-tag";
 import { transformTagView } from "../../output/views/transform-tag";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -20,7 +20,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.transformTag.create(body);
-    renderSummary(
+    renderSaved(
       created,
       transformTagView,
       `Created transform tag ${created.id} "${created.name}".`,

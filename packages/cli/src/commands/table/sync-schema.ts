@@ -1,6 +1,6 @@
 import { TableSchemaSyncResult } from "@metabase/client/domain/table";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { tableSchemaSyncResultView } from "../../output/views/table";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -27,6 +27,6 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     const result = await client.table.syncSchema(id);
-    renderSummary(result, tableSchemaSyncResultView, `Schema sync queued for table ${id}.`, ctx);
+    renderSaved(result, tableSchemaSyncResultView, `Schema sync queued for table ${id}.`, ctx);
   },
 });

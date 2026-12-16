@@ -72,6 +72,6 @@ async function assertShellCommand(
   try {
     await assertCommandLine(root, argv);
   } catch (error) {
-    throw new ConfigError(`${where}: ${errorMessage(error)} (${command.words.join(" ")})`);
+    throw new ConfigError(`${where} (${command.words.join(" ")}): ${errorMessage(error)}`);
   }
 }

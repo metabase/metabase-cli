@@ -5,6 +5,7 @@ import { ConfigError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 import type { DatasetExportParams } from "@metabase/client/resources/dataset";
 
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { type ExportRequest, exportFlags, readExportRequest } from "./export-flags";
 
 export const queryModeFlags = {
@@ -98,7 +99,10 @@ export function resolveQueryMode(args: QueryModeArgs): QueryMode {
   }
   if (rest.length > 0) {
     const others = rest.map((entry) => entry.flag).join(", ");
-    throw new ConfigError(`${first.flag} cannot be combined with ${others}`);
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      `${first.flag} cannot be combined with ${others}`,
+    );
   }
   assertPrettyLeftAlone(args, first.mode);
   return first.mode;
@@ -109,7 +113,7 @@ function assertPrettyLeftAlone(args: QueryModeArgs, mode: QueryMode): void {
     return;
   }
   const flag = args.pretty ? "--pretty" : "--no-pretty";
-  throw new ConfigError(`${flag} requires --compile`);
+  throw new CodedConfigError("usage.missing-argument", `${flag} requires --compile`);
 }
 
 // A pivoted layout comes from the settings' `pivot_table.column_split`; an ad-hoc query has no saved
@@ -122,13 +126,16 @@ function readVisualizationSettings(
   const given = raw !== undefined && raw !== "";
   if (exportRequest === null) {
     if (given) {
-      throw new ConfigError("--visualization-settings requires --export-format");
+      throw new CodedConfigError(
+        "usage.missing-argument",
+        "--visualization-settings requires --export-format",
+      );
     }
     return undefined;
   }
   if (!given) {
     if (exportRequest.params.pivot_results) {
-      throw new ConfigError(PIVOT_NEEDS_SPLIT);
+      throw new CodedConfigError("usage.missing-argument", PIVOT_NEEDS_SPLIT);
     }
     return undefined;
   }

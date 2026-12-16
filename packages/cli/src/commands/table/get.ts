@@ -1,12 +1,21 @@
 import { Table, TableGetInclude } from "@metabase/client/domain/table";
 import { tableView } from "../../output/views/table";
 import { renderItem } from "../../output/render";
-import { parseEnum } from "../../runtime/csv";
+import { choiceArg } from "../../runtime/citty";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
+import { parseOptionalEnumFlag } from "../parse-enum";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
 
 import { tableFieldsOversizeHint } from "./hints";
+
+const includeFlag = choiceArg(
+  {
+    type: "string",
+    description: `Hydrate related entities: ${TableGetInclude.options.join("|")}`,
+  },
+  TableGetInclude.options,
+);
 
 export default defineMetabaseCommand({
   meta: {
@@ -19,10 +28,7 @@ export default defineMetabaseCommand({
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
-    include: {
-      type: "string",
-      description: `Hydrate related entities: ${TableGetInclude.options.join("|")}`,
-    },
+    include: includeFlag,
     id: { type: "positional", description: "Table id", required: true },
   },
   outputSchema: Table,
@@ -33,7 +39,7 @@ export default defineMetabaseCommand({
   ],
   async run({ args, ctx, getClient }) {
     const id = parseId(args.id);
-    const include = parseEnum(args.include, TableGetInclude, "--include");
+    const include = parseOptionalEnumFlag(args.include, includeFlag, "--include");
     const client = await getClient();
     if (include === "fields") {
       const table = await client.table.queryMetadata(id);

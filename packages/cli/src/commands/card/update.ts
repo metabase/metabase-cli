@@ -1,6 +1,6 @@
 import { CardDetail, CardUpdateInput } from "@metabase/client/domain/card";
 import { cardView } from "../../output/views/card";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -43,6 +43,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.card.update(id, body);
-    renderSummary(updated, cardView, `Updated card ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, cardView, `Updated card ${updated.id} "${updated.name}".`, ctx);
   },
 });

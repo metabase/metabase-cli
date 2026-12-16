@@ -44,6 +44,7 @@ export {
   MetabaseError,
   NetworkError,
   PartialWriteError,
+  PermissionError,
   ResponseShapeError,
   TimeoutError,
   toMetabaseError,
@@ -55,6 +56,7 @@ export type {
   ErrorCategory,
   HttpTimeoutDetail,
   NetworkErrorDetail,
+  NetworkErrorKind,
   PartialWriteAnswer,
   PartialWriteDetail,
   PartialWriteReported,
@@ -62,6 +64,7 @@ export type {
   ResponseShapeErrorDetail,
   TimeoutErrorDetail,
   UnknownErrorDetail,
+  UnparseableResponseShapeDetail,
   ValidationErrorDetail,
   ZodResponseShapeDetail,
 } from "./errors";
@@ -594,6 +597,7 @@ export {
 export {
   DATA_TEST_SCHEMAS,
   DATA_TEST_TYPES,
+  DATA_TEST_WITH_LAST_RUN_SCHEMAS,
   type DataTest,
   DataTestColumn,
   DataTestCompact,
@@ -614,6 +618,7 @@ export {
   DataTestRunStatus,
   DataTestTable,
   DataTestType,
+  type DataTestWithLastRun,
   isDataTestCode,
   testedEntityId,
 } from "./domain/data-test";

@@ -6,7 +6,7 @@ import { ConfigError, errorMessage, FailedResultError } from "@metabase/client/e
 import { readProfileRecord, writeProfile } from "../../core/auth/storage";
 import { warn } from "../../output/notice";
 import { createdApiKeyView, StoredApiKey, storedApiKeyView } from "../../output/views/api-key";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { persistWithWarning } from "../auth/persist";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -18,7 +18,7 @@ const SAVE_AS_PROFILE_FLAG = "--save-as-profile";
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create an API key acting as a member of a group" },
   details: [
-    "The JSON body needs `name` and `group_id` (2 is Administrators). No later read returns the key: without --save-as-profile it's printed once, as `unmasked_key` under --json, so store it where it's needed and never paste it into chat. Admins only.",
+    "The JSON body needs `name` and `group_id` (2 is Administrators). The key has the permissions of its group and of All Users, whichever grants more. No later read returns the key: without --save-as-profile it's printed once, as `unmasked_key` under --json, so store it where it's needed and never paste it into chat. Admins only.",
     "With --save-as-profile, the key is stored the way `mb auth login` stores one, in the OS keychain where available, and only its `masked_key` is printed, with `profile` and `url` in place of `unmasked_key` under --json. A name that's already a profile is refused (exit 2) before any key is created. If the key is created but can't be stored, it's printed once on stderr to save by hand, and the command exits 1. If the output fails after the key is stored (a `--fields` path the result lacks, a small `--max-bytes`), the error names the profile that holds the key, and the command exits 2.",
   ].join("\n\n"),
   docs: "Text output prints the key in the summary line, in the same form as `--json`.",
@@ -52,7 +52,7 @@ export default defineMetabaseCommand({
     const { url } = await getResolvedConfig();
     const created = await client.apiKey.create(body);
     if (profile === undefined) {
-      renderSummary(
+      renderSaved(
         created,
         createdApiKeyView,
         `Created API key ${created.id} "${created.name}": ${created.unmasked_key}`,
@@ -63,21 +63,12 @@ export default defineMetabaseCommand({
     await storeAsProfile(created, profile, url);
 
     const { unmasked_key: _unmasked, ...key } = created;
-    try {
-      renderSummary(
-        { ...key, profile, url },
-        storedApiKeyView,
-        `Created API key ${key.id} "${key.name}" (${key.masked_key}) and stored it as profile "${profile}" for ${url}`,
-        ctx,
-      );
-    } catch (error) {
-      if (!(error instanceof ConfigError)) {
-        throw error;
-      }
-      throw new ConfigError(
-        `API key ${key.id} is stored as profile "${profile}", but ${error.message}`,
-      );
-    }
+    renderSaved(
+      { ...key, profile, url },
+      storedApiKeyView,
+      `Created API key ${key.id} "${key.name}" (${key.masked_key}) and stored it as profile "${profile}" for ${url}`,
+      ctx,
+    );
   },
 });
 

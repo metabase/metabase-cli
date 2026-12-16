@@ -30,6 +30,7 @@
         "mb": "./dist/cli.mjs",
       },
       "dependencies": {
+        "@bomb.sh/tab": "^0.0.23",
         "@clack/prompts": "^0.8.2",
         "@napi-rs/keyring": "^1.3.0",
         "ajv": "^8.17.1",
@@ -43,7 +44,7 @@
     },
     "packages/client": {
       "name": "@metabase/client",
-      "version": "0.14.0",
+      "version": "0.16.0",
       "peerDependencies": {
         "zod": "^4.0.0",
       },
@@ -52,7 +53,7 @@
       "name": "@metabase/env",
       "version": "0.1.0",
       "bin": {
-        "mb-env": "./dist/mb-env.mjs",
+        "mb-env": "dist/mb-env.mjs",
       },
       "dependencies": {
         "yaml": "^2.8.4",
@@ -64,6 +65,8 @@
     },
   },
   "packages": {
+    "@bomb.sh/tab": ["@bomb.sh/tab@0.0.23", "", { "peerDependencies": { "cac": "^6.7.14 || ^7.0.0", "citty": "^0.1.6 || ^0.2.0", "commander": "^13.1.0 || ^14.0.0 || ^15.0.0" }, "optionalPeers": ["cac", "citty", "commander"], "bin": { "tab": "dist/bin/cli.mjs" } }, "sha512-EEVg7jd4zpc0RJLI/pMCvJ3PKCF1NGcgH8eXaJOKnnQU9EzwYmOnvaIZUErd5t3sVIEzIrA+QGwTCaeTVlG1zA=="],
+
     "@clack/core": ["@clack/core@0.3.5", "", { "dependencies": { "picocolors": "^1.0.0", "sisteransi": "^1.0.5" } }, "sha512-5cfhQNH+1VQ2xLQlmzXMqUoiaH0lRBq9/CLW9lTyMbuKLC3+xEK01tHVvyut++mLOn5urSHmkm6I0Lg9MaJSTQ=="],
 
     "@clack/prompts": ["@clack/prompts@0.8.2", "", { "dependencies": { "@clack/core": "0.3.5", "picocolors": "^1.0.0", "sisteransi": "^1.0.5" } }, "sha512-6b9Ab2UiZwJYA9iMyboYyW9yJvAO9V753ZhS+DHKEjZRKAxPPOb7MXXu84lsPFG+vZt6FRFniZ8rXi+zCIw4yQ=="],

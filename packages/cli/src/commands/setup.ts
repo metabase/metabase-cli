@@ -1,6 +1,6 @@
 import { SetupInput, SetupResult } from "@metabase/client/domain/setup";
 import { setupResultView } from "../output/views/setup";
-import { renderSummary } from "../output/render";
+import { renderSaved } from "../output/render";
 
 import { bodyInputFlags } from "./body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "./flags";
@@ -9,7 +9,7 @@ import { defineMetabaseCommand } from "./runtime";
 export default defineMetabaseCommand({
   meta: {
     name: "setup",
-    description: "Complete the initial Metabase setup wizard with a default user",
+    description: "Complete the initial setup wizard with a default user",
   },
   details:
     "Like every command that reaches a server, `setup` needs a URL and a credential (`--url` and `--api-key`, `$MB_URL` and `$MB_API_KEY`, or a profile), and exits 2 without one, though an instance that isn't set up has no API key yet.",
@@ -32,6 +32,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const result = await client.setup.create(body);
-    renderSummary(result, setupResultView, "Metabase setup complete.", ctx);
+    renderSaved(result, setupResultView, "Metabase setup complete.", ctx);
   },
 });

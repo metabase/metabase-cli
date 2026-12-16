@@ -134,9 +134,6 @@ export const FEATURE_RULES = {
   // first release with these checks; the 66.0 betas, which this major-only rule also covers, lack
   // them.
   dataTestsNeedWritableConnection: { since: 66, tokenFeature: "transforms-testing" },
-  // A test's `database_refusal` names its code `error_code` and carries `database_id`; 66.1 names
-  // the code `error-code` and gives no database. A 66 patch later than 66.1 carries it too.
-  databaseRefusalSnakeCase: { since: 67, tokenFeature: "transforms-testing" },
   // A test whose transform does not run is refused with `transform-failed`; later servers say
   // `query-failed`.
   transformTestTransformFailedCode: { since: 65, until: 65, tokenFeature: "transforms-testing" },
@@ -166,10 +163,16 @@ export const FEATURE_RULES = {
   // Query analysis traces an error back to a transform. A 60 server does so from 60.10.1 on, a 61
   // one from 61.5, a 62 one from 62.2, and a 63 one always does.
   dependencyTransformErrorSources: { since: 63, tokenFeature: "dependencies" },
+  // Query analysis traces an error back to a segment, measure or action, and `breaking` lists every
+  // kind that can be a source unless `types` narrows it; a 66 patch release may carry it too.
+  dependencySegmentMeasureActionErrorSources: { since: 67, tokenFeature: "dependencies" },
   lintReport: { since: 66, tokenFeature: "dependencies" },
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
+  // Saved data tests and test fixtures are graph nodes, and `dependents_count` counts them; a 66
+  // patch release may carry it too.
+  dataTestDependencyGraph: { since: 67 },
   // From v66 no database stands in for the saved questions.
   savedQuestionsDatabase: { since: 58, until: 65 },
   // A database can be made a stub, which keeps its tables and the content on them and loses its
@@ -200,6 +203,10 @@ export const FEATURE_RULES = {
   metricDefinitionQuery: { since: 60 },
   metricDimensionListing: { since: 64 },
   oauthFullAccessScopeUnadvertised: { since: 64 },
+  // An older server has no MCP server at `/api/metabase-mcp`.
+  mcpServer: { since: 60 },
+  // The MCP server takes only OAuth tokens; an older one also takes an API key.
+  mcpServerOAuthOnly: { since: 65 },
   exportCsvByteOrderMark: { since: 63 },
   // A timeline or timeline event takes the icons mail_at, info, note and event.
   timelineExtendedIcons: { since: 64 },

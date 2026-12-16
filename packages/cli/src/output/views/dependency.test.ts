@@ -94,6 +94,55 @@ describe("dependencyNodeView table", () => {
       ),
     );
   });
+
+  it("places a data test by its subject's name and leaves a test fixture's location blank", () => {
+    const cardTest = {
+      id: 40,
+      type: "card-test",
+      data: { name: "Projects have owners", card: { id: 138, name: "Projects", type: "question" } },
+      dependents_count: null,
+    } as const;
+    const transformTest = {
+      id: 41,
+      type: "transform-test",
+      data: { name: "Project rows are unique", transform: { id: 2, name: "mart_linear_project" } },
+      dependents_count: null,
+    } as const;
+    const testFixture = {
+      id: 7,
+      type: "test-fixture",
+      data: { name: "Two projects" },
+      dependents_count: null,
+    } as const;
+    expect(
+      renderTable(
+        [REVENUE_CARD, cardTest, transformTest, testFixture],
+        dependencyNodeView.tableColumns,
+      ),
+    ).toBe(
+      renderTable(
+        [
+          { ID: "5", Type: "card", Name: "Revenue", Location: "Finance", Dependents: "" },
+          {
+            ID: "40",
+            Type: "card-test",
+            Name: "Projects have owners",
+            Location: "Projects",
+            Dependents: "",
+          },
+          {
+            ID: "41",
+            Type: "transform-test",
+            Name: "Project rows are unique",
+            Location: "mart_linear_project",
+            Dependents: "",
+          },
+          { ID: "7", Type: "test-fixture", Name: "Two projects", Location: "", Dependents: "" },
+        ],
+        NODE_ROW_COLUMNS,
+      ),
+    );
+  });
 });
 
 describe("breakingSourceView errors cell", () => {

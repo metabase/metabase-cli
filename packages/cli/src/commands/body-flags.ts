@@ -1,4 +1,6 @@
+import { pathArg } from "../runtime/citty";
+
 export const bodyInputFlags = {
   body: { type: "string", description: "Inline JSON body" },
-  file: { type: "string", description: "Path to JSON body file" },
+  file: pathArg({ type: "string", description: "Path to JSON body file" }),
 } as const;

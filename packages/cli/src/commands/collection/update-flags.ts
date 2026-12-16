@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import type { FlagValues } from "../flag-values";
 import type { BodyReader } from "../runtime";
 
@@ -7,13 +5,23 @@ import { CollectionUpdateInput } from "@metabase/client/domain/collection";
 import { ConfigError } from "@metabase/client/errors";
 import { isBlank } from "@metabase/client/predicates";
 
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { givenValue } from "../../runtime/input";
 import { bodyInputFlags } from "../body-flags";
+import { choiceArg } from "../../runtime/citty";
+import { BOOLEAN_WORDS } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
 import { parseInteger } from "../parse-integer";
 
 const ROOT_PARENT = "root";
-const ArchivedWord = z.enum(["true", "false"]);
+
+const archivedFlag = choiceArg(
+  {
+    type: "string",
+    description: "true moves it to the trash, false restores it (default: leave as is)",
+  },
+  BOOLEAN_WORDS,
+);
 
 export const updateFlags = {
   ...bodyInputFlags,
@@ -27,10 +35,7 @@ export const updateFlags = {
     type: "string",
     description: `Collection to move it under, or '${ROOT_PARENT}' for the top level`,
   },
-  archived: {
-    type: "string",
-    description: "true moves it to the trash, false restores it (default: leave as is)",
-  },
+  archived: archivedFlag,
 } as const;
 
 interface FlagPatch {
@@ -48,7 +53,10 @@ export async function readUpdateInput(
     return readBody({ flag: args.body, file: args.file });
   }
   if (givenValue(args.body) !== null || givenValue(args.file) !== null) {
-    throw new ConfigError(`${given.join(", ")} cannot be combined with --body or --file`);
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      `${given.join(", ")} cannot be combined with --body or --file`,
+    );
   }
   return patch;
 }
@@ -62,7 +70,10 @@ function patchFromFlags(args: FlagValues<typeof updateFlags>): FlagPatch {
     patch.name = requireText(args.name, "--name");
   }
   if (args.description !== undefined && clearDescription) {
-    throw new ConfigError("--description cannot be combined with --clear-description");
+    throw new CodedConfigError(
+      "usage.conflicting-flags",
+      "--description cannot be combined with --clear-description",
+    );
   }
   if (args.description !== undefined) {
     given.push("--description");
@@ -78,7 +89,7 @@ function patchFromFlags(args: FlagValues<typeof updateFlags>): FlagPatch {
   }
   if (args.archived !== undefined) {
     given.push("--archived");
-    patch.archived = parseEnumFlag(args.archived, ArchivedWord, "--archived") === "true";
+    patch.archived = parseEnumFlag(args.archived, archivedFlag, "--archived") === "true";
   }
   return { given, patch };
 }

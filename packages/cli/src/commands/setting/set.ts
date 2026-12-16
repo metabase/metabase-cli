@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { SettingValue } from "@metabase/client/domain/setting";
 import { settingValueView } from "../../output/views/setting";
-import { formatScalar, renderSummary } from "../../output/render";
+import { formatScalar, renderSaved } from "../../output/render";
+import { pathArg } from "../../runtime/citty";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -21,7 +22,7 @@ export default defineMetabaseCommand({
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
-    file: { type: "string", description: "Path to a file containing the JSON value" },
+    file: pathArg({ type: "string", description: "Path to a file containing the JSON value" }),
     key: { type: "positional", description: "Setting key", required: true },
     value: { type: "positional", description: "JSON-encoded value", required: false },
   },
@@ -46,6 +47,6 @@ export default defineMetabaseCommand({
     const item: SettingValue = { key, value };
     const message =
       value === null ? `Cleared "${key}".` : `Set "${key}" to ${formatScalar(value)}.`;
-    renderSummary(item, settingValueView, message, ctx);
+    renderSaved(item, settingValueView, message, ctx);
   },
 });

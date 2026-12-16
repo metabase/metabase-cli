@@ -4,7 +4,6 @@ import type { FeatureName } from "@metabase/client/version/features";
 import {
   DATA_TEST_SCHEMAS,
   type DataTest,
-  type DataTestDefinition,
   type DataTestExpectationResult,
 } from "@metabase/client/domain/data-test";
 import {
@@ -26,6 +25,7 @@ import { RUN_HISTORY_REMEDY } from "../../packages/cli/src/output/error";
 import { listEnvelopeSchema } from "../../packages/cli/src/output/types";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
+import { PAID_ORDERS, paidOrdersTest } from "./card-test-fixtures";
 import { neverRunReadKeys } from "./data-test-cli";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
@@ -33,7 +33,6 @@ import {
   requirementFailure,
   requireServer,
   requireServerWithout,
-  serverHas,
   DOWNGRADE_REMEDY,
 } from "./server-gate";
 import { updateWarehouse } from "./warehouse-connections";
@@ -239,36 +238,6 @@ type RowDifferences = Pick<
   Extract<DataTestExpectationResult, { "extra-rows": unknown }>,
   "extra-rows" | "missing-rows" | "cell-mismatches"
 >;
-
-const PAID_ORDERS = 2;
-
-// A test of the seeded orders-by-status card over two paid orders, expecting `paidCount` of them:
-// it passes only when `paidCount` is the two the stand-in orders table holds.
-function paidOrdersTest(name: string, paidCount: number): DataTestDefinition<"card"> {
-  return {
-    name,
-    inputs: [
-      {
-        table: { schema: "public", name: "orders" },
-        format: "rows",
-        columns: [{ name: "status", cast_type: "TEXT" }],
-        rows: Array.from({ length: PAID_ORDERS }, () => ({ status: "paid" })),
-      },
-    ],
-    expectations: [
-      {
-        type: "equals",
-        name: "paid orders",
-        format: "rows",
-        columns: [
-          { name: "status", cast_type: "TEXT" },
-          { name: "n", cast_type: "BIGINT" },
-        ],
-        rows: [{ status: "paid", n: paidCount }],
-      },
-    ],
-  };
-}
 
 async function createCardTest(name: string, paidCount: number): Promise<CardTest> {
   const result = await mb([
@@ -601,14 +570,11 @@ const NO_WRITABLE_CONNECTION_CODE = "card-test.shared-write-login";
 
 // The refusal a test read in full carries for the warehouse without its writable connection.
 function noWritableConnectionRefusal(): object {
-  if (serverHas("databaseRefusalSnakeCase")) {
-    return {
-      message: NO_WRITABLE_CONNECTION,
-      error_code: NO_WRITABLE_CONNECTION_CODE,
-      database_id: SEEDED.warehouseDbId,
-    };
-  }
-  return { message: NO_WRITABLE_CONNECTION, "error-code": NO_WRITABLE_CONNECTION_CODE };
+  return {
+    message: NO_WRITABLE_CONNECTION,
+    error_code: NO_WRITABLE_CONNECTION_CODE,
+    database_id: SEEDED.warehouseDbId,
+  };
 }
 
 // Every test opens on a warehouse with a writable connection, so a test saved there stays saved

@@ -3,12 +3,21 @@ import { databaseView } from "../../output/views/database";
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
 import { windowList } from "../../output/window";
-import { parseEnum } from "../../runtime/csv";
+import { choiceArg } from "../../runtime/citty";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
+import { parseOptionalEnumFlag } from "../parse-enum";
 import { defineMetabaseCommand } from "../runtime";
 import { featureMention } from "../../runtime/command-help";
 
 export const DatabaseListEnvelope = listEnvelopeSchema(DatabaseCompact);
+
+const includeFlag = choiceArg(
+  {
+    type: "string",
+    description: `Hydrate related entities: ${DatabaseListInclude.options.join("|")} (each database with its compact table map)`,
+  },
+  DatabaseListInclude.options,
+);
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List databases" },
@@ -19,10 +28,7 @@ export default defineMetabaseCommand({
     ...listFlags,
     ...profileFlag,
     ...connectionFlags,
-    include: {
-      type: "string",
-      description: `Hydrate related entities: ${DatabaseListInclude.options.join("|")} (each database with its compact table map)`,
-    },
+    include: includeFlag,
     saved: {
       type: "boolean",
       description: `Include the Saved Questions virtual database, where the server has ${featureMention("savedQuestionsDatabase")}`,
@@ -36,7 +42,7 @@ export default defineMetabaseCommand({
     "mb db list --saved --json",
   ],
   async run({ args, ctx, getClient }) {
-    const include = parseEnum(args.include, DatabaseListInclude, "--include");
+    const include = parseOptionalEnumFlag(args.include, includeFlag, "--include");
     const saved = args.saved ? true : undefined;
     const client = await getClient();
     const { data, total } = await client.database.list({ include, saved });
