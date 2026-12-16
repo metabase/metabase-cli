@@ -2,13 +2,19 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.16.0
+
+- The dependency readers accept the saved data tests and test fixtures that a server with `dataTestDependencyGraph` puts in the graph. `DependencyType` takes `transform-test`, `card-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`. `DependencyUsageType`, the keys of `dependents_count`, takes `transform-test`, `question-test`, `model-test`, `metric-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`: the server counts a card test under its card's type, so there is no `card-test` key.
+- `DependencyEntityData` reads a saved test's subject, the entity it checks, as `{ id, name }` under `transform`, `card`, `segment`, `measure` or `action`. Its compact form leaves the subject out.
+- A data test or test fixture as the entity of `dependency.graph`, `dependency.dependents` or `dependency.broken`, or in a `dependent-types` or `types` filter, needs `dataTestDependencyGraph`, and an older server's 400 is explained as a `CapabilityError`.
+- `DependencyFindingErrorType` takes `test-refusal`, and `DependencyErrorSourceType` takes `segment`, `measure` and `action`, which a server with `dependencySegmentMeasureActionErrorSources` names as error sources.
+
 ## 0.15.0
 
 - `mcpServer` on `@metabase/client/version/features` holds on a server with an MCP server at `/api/metabase-mcp`, from Metabase 60, and `mcpServerOAuthOnly` on one whose MCP server takes only OAuth tokens, from Metabase 65.
 
 ## 0.14.0
 
-- The dependency readers accept the data tests and test fixtures a server with `dataTestDependencyGraph` puts in the graph: `DependencyType` takes `transform-test`, `card-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`, and `DependencyUsageType`, the keys of `dependents_count`, takes `transform-test`, `question-test`, `model-test`, `metric-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`, since the server counts a card test under its card's type. A data test or fixture as the entity of `dependency.graph`, `dependency.dependents` or `dependency.broken`, or in a `dependent-types` or `types` filter, needs `dataTestDependencyGraph`, and an older server's 400 is explained as a `CapabilityError`.
 - `collection.get`, `collection.update` and `collection.archive` answer a `CollectionDetail`: the `Collection` with its `effective_ancestors`, the ancestors the caller can read, root-most first. The namespace's root leads them as `{ id: "root", name }` unless the collection is the root itself or the caller cannot read the root; every other ancestor is a `CollectionAncestor`. Fields the server sends on an ancestor beyond these are dropped. `CollectionDetail` and `CollectionAncestor` are on the barrel.
 - A 2xx answer whose body is not valid JSON is a `ResponseShapeError` whose `developerDetail` is an `UnparseableResponseShapeDetail` (`{ kind: "unparseable", method, url, status, length }`), exported from `@metabase/client` and `@metabase/client/errors`, where it was a `ConfigError`: the server answered, so there is no input for the caller to correct. The message is unchanged.
 - `PermissionError`, a `ConfigError` exported from `@metabase/client` and `@metabase/client/errors`, is a call refused before it is sent because the caller may not read what it needs: `gitSync.branch` and a call guarding on the tracked branch throw it when the branch setting is hidden from a caller who is not an admin, where they threw a plain `ConfigError`. Its message names only the admin restriction, since a server without remote sync is refused earlier, as a `CapabilityError`.

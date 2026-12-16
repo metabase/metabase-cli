@@ -2,7 +2,6 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { CardCompact } from "@metabase/client/domain/card";
 import { DashboardCompact } from "@metabase/client/domain/dashboard";
-import { DataTestCompact } from "@metabase/client/domain/data-test";
 import {
   DependencyGraphCompact,
   type DependencyNodeCompact,
@@ -18,7 +17,9 @@ import { DependencyUnreferencedListEnvelope } from "../../packages/cli/src/comma
 import { CommandHelpEntry } from "../../packages/cli/src/runtime/command-help";
 import { readBootstrap, type E2EBootstrap, type ServerIdentity } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { PAID_ORDERS, paidOrdersTest } from "./card-test-fixtures";
+import { entityTests } from "./data-test-cli";
+import { cleanupConfigHome, mkTempConfigHome, runCli, runCliAsAdmin } from "./run-cli";
 import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
 import { SEEDED } from "./seed/seeded";
 import { requirementFailure, requireServer, serverHas, DOWNGRADE_REMEDY } from "./server-gate";
@@ -572,40 +573,10 @@ describe.skipIf(skipReason !== null)("dependency e2e against EE dependency endpo
   describe.skipIf(dataTestSkipReason !== null)("with a data test of the seeded card", () => {
     const CARD_TEST_NAME = "Dependency card test";
 
-    // A test of the seeded orders-by-status card, which reads the status of each order.
-    const CARD_TEST = {
-      name: CARD_TEST_NAME,
-      inputs: [
-        {
-          table: { schema: "public", name: "orders" },
-          format: "rows",
-          columns: [{ name: "status", cast_type: "TEXT" }],
-          rows: [{ status: "paid" }],
-        },
-      ],
-      expectations: [
-        {
-          type: "equals",
-          name: "one paid order",
-          format: "rows",
-          columns: [
-            { name: "status", cast_type: "TEXT" },
-            { name: "n", cast_type: "BIGINT" },
-          ],
-          rows: [{ status: "paid", n: 1 }],
-        },
-      ],
-    };
+    const cardTests = entityTests((args, stdin) => runCliAsAdmin(bootstrap, args, stdin), "card");
 
-    async function createCardTest(): Promise<number> {
-      const result = await runCli({
-        args: ["test", "create", "--id", `card:${SEEDED.ordersCardId}`, "--json"],
-        stdin: JSON.stringify(CARD_TEST),
-        configHome: await makeIsolatedConfigHome(),
-        env: authEnv(),
-      });
-      expect(result.exitCode, result.stderr).toBe(0);
-      return parseJson(result.stdout, DataTestCompact).id;
+    function createCardTest(): Promise<number> {
+      return cardTests.createId(SEEDED.ordersCardId, paidOrdersTest(CARD_TEST_NAME, PAID_ORDERS));
     }
 
     function seededCardCount(graph: DependencyGraphCompact) {

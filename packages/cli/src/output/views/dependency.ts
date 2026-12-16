@@ -33,9 +33,10 @@ function formatEntityName(value: unknown): string {
   return formatScalar(parsed.data.display_name ?? parsed.data.name);
 }
 
-// The location Metabase itself sorts and matches `query` on, read by the entity's type. A
-// transform's row carries no collection, so its cell stays blank even where the server-paged
-// listings match and sort it by that collection's name.
+// The location Metabase itself sorts and matches `query` on, read by the entity's type; a saved
+// data test's is the name of the entity it checks. A transform's row carries no collection, so
+// its cell stays blank even where the server-paged listings match and sort it by that
+// collection's name.
 function entityLocation({ type, data }: DependencyEntity): string | null {
   switch (type) {
     case "card": {
@@ -54,14 +55,24 @@ function entityLocation({ type, data }: DependencyEntity): string | null {
     case "action": {
       return data.collection?.name ?? null;
     }
+    case "transform-test": {
+      return data.transform?.name ?? null;
+    }
+    case "card-test": {
+      return data.card?.name ?? null;
+    }
+    case "segment-test": {
+      return data.segment?.name ?? null;
+    }
+    case "measure-test": {
+      return data.measure?.name ?? null;
+    }
+    case "action-test": {
+      return data.action?.name ?? null;
+    }
     case "transform":
     case "sandbox":
     case "data-app":
-    case "transform-test":
-    case "card-test":
-    case "segment-test":
-    case "measure-test":
-    case "action-test":
     case "test-fixture": {
       return null;
     }
