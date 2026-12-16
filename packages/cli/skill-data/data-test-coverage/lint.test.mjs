@@ -61,46 +61,59 @@ describe("lintTest errors", () => {
   });
 
   it("fails an empty expectation that never reads the output", () => {
-    expect(lint([empty("SELECT r.id FROM raw.payments r WHERE r.id < 0")]).errors).toEqual([
-      'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
-    ]);
+    expect(lint([empty("SELECT r.id FROM raw.payments r WHERE r.id < 0")])).toEqual({
+      errors: [
+        'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
+      ],
+      warnings: [],
+    });
   });
 
   it("fails an empty expectation with a constant-false WHERE", () => {
-    expect(lint([empty("SELECT o.id FROM mart.orders o WHERE 1 = 0")]).errors).toEqual([
-      'transform-test:1 empty "check" has a constant-false WHERE, so it can never return a row',
-    ]);
+    expect(lint([empty("SELECT o.id FROM mart.orders o WHERE 1 = 0")])).toEqual({
+      errors: [
+        'transform-test:1 empty "check" has a constant-false WHERE, so it can never return a row',
+      ],
+      warnings: [],
+    });
   });
 
   it("reads a WHERE that only starts with 0 as a real condition", () => {
     expect(
-      lint([empty("SELECT c.n FROM (SELECT count() AS n FROM mart.orders) c WHERE 0 = c.n")])
-        .errors,
-    ).toEqual([]);
+      lint([empty("SELECT c.n FROM (SELECT count() AS n FROM mart.orders) c WHERE 0 = c.n")]),
+    ).toEqual({ errors: [], warnings: [] });
   });
 
   it("asks a card's empty expectation to read {{output}}", () => {
     const card = { entity: { kind: "question" }, target: null };
-    expect(lint([empty("SELECT * FROM {{ output }} o WHERE o.total < 0")], card).errors).toEqual(
-      [],
-    );
-    expect(lint([empty("SELECT * FROM raw.orders o WHERE o.total < 0")], card).errors).toEqual([
-      'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
-    ]);
+    expect(lint([empty("SELECT * FROM {{ output }} o WHERE o.total < 0")], card)).toEqual({
+      errors: [],
+      warnings: [],
+    });
+    expect(lint([empty("SELECT * FROM raw.orders o WHERE o.total < 0")], card)).toEqual({
+      errors: [
+        'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
+      ],
+      warnings: [],
+    });
   });
 
   it("asks an action's empty expectation to read a table the action modifies", () => {
     const action = { entity: { kind: "action" }, target: null };
-    expect(lint([empty("SELECT o.id FROM raw.orders o WHERE o.total < 0")], action).errors).toEqual(
-      [],
-    );
+    expect(lint([empty("SELECT o.id FROM raw.orders o WHERE o.total < 0")], action)).toEqual({
+      errors: [],
+      warnings: [],
+    });
   });
 
   it("fails a sql input that reads a real table", () => {
     const snapshot = { table: ORDERS_INPUT.table, format: "sql", sql: "SELECT * FROM raw.orders" };
-    expect(lint([], { inputs: [snapshot] }).errors).toEqual([
-      "transform-test:1 sql input for orders reads the real table raw.orders: its rows drift with live data, so cast them as rows",
-    ]);
+    expect(lint([], { inputs: [snapshot] })).toEqual({
+      errors: [
+        "transform-test:1 sql input for orders reads the real table raw.orders: its rows drift with live data, so cast them as rows",
+      ],
+      warnings: [],
+    });
   });
 
   it.each([
@@ -120,7 +133,7 @@ describe("lintTest errors", () => {
     ["TRIM", "SELECT TRIM(BOTH ' ' FROM s) AS id FROM (SELECT ' 1 ' AS s)"],
   ])("lets a sql input generate rows with %s", (_shape, sql) => {
     const generated = { table: ORDERS_INPUT.table, format: "sql", sql };
-    expect(lint([], { inputs: [generated] }).errors).toEqual([]);
+    expect(lint([], { inputs: [generated] })).toEqual({ errors: [], warnings: [] });
   });
 
   it.each([
@@ -130,18 +143,24 @@ describe("lintTest errors", () => {
     ["beside an EXTRACT", "SELECT EXTRACT(YEAR FROM o.d) AS id FROM raw.orders o"],
   ])("still finds a real table %s", (_shape, sql) => {
     const snapshot = { table: ORDERS_INPUT.table, format: "sql", sql };
-    expect(lint([], { inputs: [snapshot] }).errors).toEqual([
-      "transform-test:1 sql input for orders reads the real table raw.orders: its rows drift with live data, so cast them as rows",
-    ]);
+    expect(lint([], { inputs: [snapshot] })).toEqual({
+      errors: [
+        "transform-test:1 sql input for orders reads the real table raw.orders: its rows drift with live data, so cast them as rows",
+      ],
+      warnings: [],
+    });
   });
 
   it.each([
     ["WHERE false", "SELECT o.id FROM mart.orders o WHERE false"],
     ["WHERE 0", "SELECT o.id FROM mart.orders o WHERE 0"],
   ])("fails an empty expectation with %s", (_shape, sql) => {
-    expect(lint([empty(sql)]).errors).toEqual([
-      'transform-test:1 empty "check" has a constant-false WHERE, so it can never return a row',
-    ]);
+    expect(lint([empty(sql)])).toEqual({
+      errors: [
+        'transform-test:1 empty "check" has a constant-false WHERE, so it can never return a row',
+      ],
+      warnings: [],
+    });
   });
 
   it.each([
@@ -158,16 +177,22 @@ describe("lintTest errors", () => {
       "-- {{output}}\nSELECT p.id FROM raw.payments p WHERE p.id < 0",
     ],
   ])("does not count %s as reading the output", (_shape, entity, target, sql) => {
-    expect(lint([empty(sql)], { entity, target }).errors).toEqual([
-      'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
-    ]);
+    expect(lint([empty(sql)], { entity, target })).toEqual({
+      errors: [
+        'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
+      ],
+      warnings: [],
+    });
   });
 
   it("fails an action's empty expectation that reads none of the tables it modifies", () => {
     const action = { entity: { kind: "action" }, target: null };
-    expect(lint([empty("SELECT p.id FROM raw.payments p WHERE p.id < 0")], action).errors).toEqual([
-      'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
-    ]);
+    expect(lint([empty("SELECT p.id FROM raw.payments p WHERE p.id < 0")], action)).toEqual({
+      errors: [
+        'transform-test:1 empty "check" never reads the output, so it passes whatever the entity does',
+      ],
+      warnings: [],
+    });
   });
 
   it.each([
@@ -303,9 +328,12 @@ describe("lintTest warnings", () => {
   it.each([0.30000000000000004, 0.7999999999])(
     "warns on %s, an expected float printed from arithmetic",
     (value) => {
-      expect(lint([equals([{ id: 1, total: value }])]).warnings).toEqual([
-        `transform-test:1 equals "output" expects ${value}, a float printed from arithmetic: derive it by hand`,
-      ]);
+      expect(lint([equals([{ id: 1, total: value }])])).toEqual({
+        warnings: [
+          `transform-test:1 equals "output" expects ${value}, a float printed from arithmetic: derive it by hand`,
+        ],
+        errors: [],
+      });
     },
   );
 
@@ -316,10 +344,13 @@ describe("lintTest warnings", () => {
           { id: 2, total: 20 },
           { id: 1, total: 10 },
         ]),
-      ]).warnings,
-    ).toEqual([
-      'transform-test:1 equals "output" repeats an input\'s rows, so it proves only that they pass through',
-    ]);
+      ]),
+    ).toEqual({
+      warnings: [
+        'transform-test:1 equals "output" repeats an input\'s rows, so it proves only that they pass through',
+      ],
+      errors: [],
+    });
   });
 
   it("does not warn on derived rows", () => {
