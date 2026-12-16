@@ -62,7 +62,15 @@ function devUrlFile(): Plugin {
         writeFileSync(temp, `${url}\n`);
         renameSync(temp, path);
       });
-      httpServer.on("close", () => rmSync(path, { force: true }));
+      // Ctrl-C ends the preview without closing its server: the file goes then too, so no check
+      // opens whatever takes the port next.
+      const remove = () => rmSync(path, { force: true });
+      httpServer.on("close", remove);
+      process.once("exit", remove);
+      process.once("SIGINT", () => {
+        remove();
+        process.kill(process.pid, "SIGINT");
+      });
     },
   };
 }

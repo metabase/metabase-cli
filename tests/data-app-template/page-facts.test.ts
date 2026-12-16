@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   PAGE_HELPERS,
+  channelsOf,
   collectFacts,
   pageScript,
 } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
@@ -64,6 +65,16 @@ describe("collectFacts", () => {
     });
   });
 
+  it("counts the template's skeleton and a progress bar with no value as loading, not one with a value", () => {
+    layOut();
+    document.body.innerHTML = [
+      '<div data-slot="skeleton" data-box="200 20"></div>',
+      '<div role="progressbar" data-box="200 4"></div>',
+      '<div role="progressbar" aria-valuenow="40" data-box="200 4"></div>',
+    ].join("");
+    expect(runInPage({ view: "desktop", listMax: 25 })).toMatchObject({ loading: 2 });
+  });
+
   it("reads each Metabase table's heading and body rows", () => {
     layOut();
     document.body.innerHTML = `<section><h2>Largest claims</h2><div data-testid="table-root" data-box="600 200">
@@ -77,5 +88,17 @@ describe("collectFacts", () => {
     </div></section>`;
     const facts = runInPage({ view: "desktop", listMax: 25 });
     expect(facts).toMatchObject({ metabaseTables: [{ label: "Largest claims", rows: 2 }] });
+  });
+});
+
+describe("channelsOf", () => {
+  it("reads oklch() and oklab(), Tailwind's colors, as sRGB with their alpha", () => {
+    expect([
+      channelsOf("oklch(0.627955 0.257683 29.2339)"),
+      channelsOf("oklab(1 0 0 / 0.5)"),
+      channelsOf("oklch(0% none none)"),
+      channelsOf("rgb(12, 34, 56)"),
+      channelsOf("lab(50 20 30)"),
+    ]).toEqual([[255, 0, 0, 1], [255, 255, 255, 0.5], [0, 0, 0, 1], [12, 34, 56, 1], null]);
   });
 });

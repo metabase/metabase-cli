@@ -10,7 +10,15 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
-import { LIST_PAGE_SIZE, checkRender, formatRenderFinding } from "./render-rules";
+import { look } from "../src/look";
+import { deriveTokens } from "../src/kit/tokens";
+import {
+  LIST_PAGE_SIZE,
+  brandPairs,
+  checkRender,
+  formatRenderFinding,
+  pageRefusal,
+} from "./render-rules";
 import { collectFacts, loaderCount, pageScript } from "./page-facts";
 import type { ViewFacts, ViewName } from "./page-facts";
 
@@ -40,7 +48,7 @@ async function fingerprint(page: Page): Promise<string> {
   return page.evaluate((spinners) => {
     const text = document.body.innerText;
     const charts = document.querySelectorAll("svg, canvas").length;
-    const busy = /loading/i.test(text) || spinners > 0;
+    const busy = /\bloading\b/i.test(text) || spinners > 0;
     return `${busy}|${text.length}|${charts}|${document.querySelectorAll("*").length}`;
   }, loaders);
 }
@@ -70,7 +78,11 @@ async function readView(browser: Browser, url: string, view: ViewName): Promise<
   });
   await context.addInitScript(pageScript());
   const page = await context.newPage();
-  await page.goto(url, { waitUntil: "load", timeout: NAVIGATION_TIMEOUT_MS });
+  const response = await page.goto(url, { waitUntil: "load", timeout: NAVIGATION_TIMEOUT_MS });
+  const refusal = response === null ? null : pageRefusal(response.status());
+  if (refusal !== null) {
+    throw new Error(refusal);
+  }
   await settle(page);
   // Read before the screenshot: a full-page shot resizes the page, and charts lay out again.
   const facts = await page.evaluate(collectFacts, { view, listMax: LIST_PAGE_SIZE });
@@ -110,7 +122,7 @@ async function main(): Promise<void> {
   }
   try {
     const views = [await readView(browser, url, "desktop"), await readView(browser, url, "mobile")];
-    const findings = checkRender(views);
+    const findings = checkRender(views, brandPairs(deriveTokens(look)));
     const shots = `Screenshots: ${OUT_DIR}/desktop.png and ${OUT_DIR}/mobile.png.`;
     if (findings.length === 0) {
       process.stdout.write(`check:render: no findings at ${url}. ${shots}\n`);
