@@ -11,6 +11,9 @@
 /* A separator or a toggle group says its direction in `data-orientation`. */
 @custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
 @custom-variant data-vertical (&:where([data-orientation="vertical"]));
+/* `dark:` follows the look's mode, which the root writes in `data-mode`, never the OS's: a light
+   look stays light on a phone set to dark. */
+@custom-variant dark (&:where([data-app-root][data-mode="dark"], [data-app-root][data-mode="dark"] *));
 /* The merge tables `npm run cn:tables` writes are data, not markup: their strings read as classes. */
 @source not "./lib/cn-tables.ts";
 
@@ -139,6 +142,13 @@
     --input: var(--app-border-strong);
     --ring: var(--app-accent-ink);
     --radius: 0.625rem;
+    /* The theme's radius steps, again where --radius is set: a primitive that reads one by name,
+       such as `var(--radius-md)`, would otherwise get the root's copy, computed without it. */
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
   }
 
   /* The reset stops at a chart's frame: Metabase draws the chart with its own styles, from the

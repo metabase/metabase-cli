@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
 import type { ReactNode } from "react";
 
-import { fontFaces, rootTokenStyle } from "./tokens";
+import { fontFaces, rootTokenStyle, tokens } from "./tokens";
 import styles from "./ui.module.css";
 
 const NARROW_QUERY = "(max-width: 720px)";
@@ -13,7 +13,7 @@ interface AppRootProps {
 
 export function AppRoot({ children }: AppRootProps) {
   return (
-    <div className={styles.root} style={rootTokenStyle} data-app-root="">
+    <div className={styles.root} style={rootTokenStyle} data-app-root="" data-mode={tokens.mode}>
       <style>{fontFaces}</style>
       {children}
     </div>
