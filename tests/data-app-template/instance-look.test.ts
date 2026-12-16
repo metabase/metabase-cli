@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import {
+  INSTANCE_READ,
   instanceLine,
   instanceOf,
   lookFromInstance,
@@ -18,7 +22,12 @@ const METABASE_CHARTS = [
   "#98D9D9",
   "#7172AD",
 ];
+const UI_SKILL = resolve(import.meta.dirname, "../../packages/cli/skill-data/data-app-ui/SKILL.md");
 const LATO = 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif';
+
+function brandRead(brand: string): string {
+  return JSON.stringify({ "application-colors": { brand } });
+}
 
 function lookOf(settings: Record<string, unknown>) {
   return lookFromInstance(readInstanceLook(JSON.stringify(settings)));
@@ -78,6 +87,29 @@ describe("readInstanceLook", () => {
       `application-font-files lists {"src":"a.woff2"}, not a file with a src, a fontWeight and a fontFormat.`,
     );
     expect(read([])).toThrow("The instance's settings are [], not an object of settings by key.");
+  });
+
+  it("takes the opaque #RRGGBBAA Metabase's color picker saves, and refuses a see-through one", () => {
+    expect(readInstanceLook(brandRead("#509ee3ff")).brand).toBe("#509EE3");
+    expect(() => readInstanceLook(brandRead("#509ee380"))).toThrow(
+      `application-colors' brand is "#509ee380", a see-through color: Metabase saves its colors opaque.`,
+    );
+  });
+
+  it("refuses a read whose settings an environment variable hides, and asks for the colors instead", () => {
+    const hidden = JSON.stringify({ "application-font": "Inter", env: ["MB_APPLICATION_COLORS"] });
+    expect(() => readInstanceLook(hidden)).toThrow(
+      `The instance sets its look with MB_APPLICATION_COLORS, an environment variable whose value Metabase never shows. Ask the user for the brand's colors and pass them in place of the read, as --instance '{"application-colors":{"brand":"#RRGGBB"}}', or pass --instance none for Metabase's look and say so in your final message.`,
+    );
+    expect(readInstanceLook(JSON.stringify({ "application-font": "Inter", env: [] }))).toEqual({
+      brand: null,
+      charts: [],
+      font: { family: "Inter", files: [] },
+    });
+  });
+
+  it("is the read data-app-ui's skill hands the agent", () => {
+    expect(readFileSync(UI_SKILL, "utf8")).toContain(`\`${INSTANCE_READ}\``);
   });
 });
 
