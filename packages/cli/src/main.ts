@@ -53,6 +53,7 @@ const SUB_COMMANDS = {
   "nano-id": () => import("./commands/nano-id").then((mod) => mod.default),
   upgrade: () => import("./commands/upgrade").then((mod) => mod.default),
   skills: () => import("./commands/skills").then((mod) => mod.default),
+  complete: () => import("./commands/complete").then((mod) => mod.default),
 };
 
 type CommandName = keyof typeof SUB_COMMANDS;
@@ -62,6 +63,7 @@ const COMMAND_TASK_GROUPS: Record<CommandName, TaskGroupKey> = {
   auth: "connect",
   setup: "connect",
   upgrade: "connect",
+  complete: "connect",
   search: "explore",
   open: "explore",
   query: "explore",
@@ -134,6 +136,7 @@ setMetabaseAugment(main, {
   input: null,
   outputSchema: null,
   requires: null,
+  readsWordsAfterSeparator: false,
 });
 
 export default main;

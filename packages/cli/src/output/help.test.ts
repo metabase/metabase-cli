@@ -533,6 +533,7 @@ describe("showUsage", () => {
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     });
     const leaf = defineMetabaseCommand({
       meta: { name: "list", description: "demo list" },
@@ -613,6 +614,7 @@ describe("showUsage", () => {
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     });
     return root;
   }

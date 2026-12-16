@@ -522,6 +522,7 @@ const ALL_COMMANDS = [
   "skills list",
   "skills get",
   "skills path",
+  "complete",
 ];
 
 const BODY_COMMANDS = [
@@ -793,6 +794,7 @@ describe("command tree contract", () => {
     const local = entries.filter((entry) => entry.requires === null).map((entry) => entry.command);
     expect(local.toSorted()).toEqual([
       "auth status",
+      "complete",
       "data-app scaffold",
       "nano-id",
       "schema",

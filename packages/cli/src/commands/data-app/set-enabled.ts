@@ -1,14 +1,20 @@
-import { z } from "zod";
-
 import { DataApp } from "@metabase/client/domain/data-app";
 import { dataAppView } from "../../output/views/data-app";
 import { renderSaved } from "../../output/render";
-import { connectionFlags, outputFlags, profileFlag } from "../flags";
+import { choiceArg } from "../../runtime/citty";
+import { BOOLEAN_WORDS, connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
 import { defineMetabaseCommand } from "../runtime";
 import { parseSlug, slugArg } from "./slug";
 
-const EnabledWord = z.enum(["true", "false"]);
+const enabledArg = choiceArg(
+  {
+    type: "positional",
+    description: "true to enable the app, false to disable it",
+    required: true,
+  },
+  BOOLEAN_WORDS,
+);
 
 export default defineMetabaseCommand({
   meta: { name: "set-enabled", description: "Enable or disable a data app" },
@@ -21,11 +27,7 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     ...slugArg,
-    enabled: {
-      type: "positional",
-      description: "true to enable the app, false to disable it",
-      required: true,
-    },
+    enabled: enabledArg,
   },
   outputSchema: DataApp,
   examples: [
@@ -34,7 +36,7 @@ export default defineMetabaseCommand({
   ],
   async run({ args, ctx, getClient }) {
     const slug = parseSlug(args.slug);
-    const enabled = parseEnumFlag(args.enabled, EnabledWord, "enabled") === "true";
+    const enabled = parseEnumFlag(args.enabled, enabledArg, "enabled") === "true";
     const client = await getClient();
     const app = await client.dataApp.update(slug, { enabled });
     renderSaved(app, dataAppView, `${enabled ? "Enabled" : "Disabled"} data app ${slug}.`, ctx);

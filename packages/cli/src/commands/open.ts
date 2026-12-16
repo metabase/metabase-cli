@@ -12,6 +12,7 @@ import {
 import { warn } from "../output/notice";
 import { writeJson, writeText } from "../output/render";
 import { CodedConfigError } from "../runtime/coded-config-error";
+import { choiceArg } from "../runtime/citty";
 import { openBrowser } from "../runtime/process";
 import { connectionFlags, formatFlags, profileFlag } from "./flags";
 import { parseEnumFlag } from "./parse-enum";
@@ -20,6 +21,15 @@ import { type ClientGetter, defineMetabaseCommand } from "./runtime";
 
 export const OpenResult = z.object({ url: z.string() });
 type OpenResultJson = z.infer<typeof OpenResult>;
+
+const typeArg = choiceArg(
+  {
+    type: "positional",
+    required: false,
+    description: `What to open: ${OpenType.options.join(", ")} (default: the home page)`,
+  },
+  OpenType.options,
+);
 
 export default defineMetabaseCommand({
   meta: {
@@ -39,11 +49,7 @@ export default defineMetabaseCommand({
       description:
         "Open the URL in a browser when stdout is a terminal (the default); --no-browser only prints it",
     },
-    type: {
-      type: "positional",
-      required: false,
-      description: `What to open: ${OpenType.options.join(", ")} (default: the home page)`,
-    },
+    type: typeArg,
     id: {
       type: "positional",
       required: false,
@@ -77,7 +83,7 @@ export function parseOpenTarget(type: string | undefined, id: string | undefined
   if (type === undefined) {
     return { kind: "home" };
   }
-  const openType = parseEnumFlag(type, OpenType, "type");
+  const openType = parseEnumFlag(type, typeArg, "type");
   if (id === undefined) {
     throw new CodedConfigError(
       "usage.missing-argument",

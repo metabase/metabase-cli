@@ -20,6 +20,7 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       input: null,
       outputSchema: z.object({ id: z.number() }),
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     setMetabaseAugment(cmd, augment);
     expect(getMetabaseAugment(cmd)).toBe(augment);
@@ -37,6 +38,7 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     const secondAugment: MetabaseAugment = {
       examples: ["b"],
@@ -47,6 +49,7 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     setMetabaseAugment(first, firstAugment);
     setMetabaseAugment(second, secondAugment);
@@ -65,6 +68,7 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     const replacement: MetabaseAugment = {
       examples: ["after"],
@@ -75,6 +79,7 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     setMetabaseAugment(cmd, initial);
     setMetabaseAugment(cmd, replacement);
@@ -92,6 +97,7 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     setMetabaseAugment(cmd, augment);
     const recalled = getMetabaseAugment(cmd);
@@ -104,6 +110,7 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     });
   });
 });
