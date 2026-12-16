@@ -1,5 +1,3 @@
-import { AppRoot } from "./kit/ui";
-
 // This starter is a plain page: the request picks what the app is. Before writing UI (`data-app-ui`,
 // its kind and floor, and references/visual-design.md):
 // 1. Name the kind the request is for, without stopping to ask: a dashboard (monitor), an internal
@@ -14,10 +12,8 @@ import { AppRoot } from "./kit/ui";
 // 6. End your final message with BRIEF.md's "Tell the user" line: what you built and why.
 export default function App() {
   return (
-    <AppRoot>
-      <main>
-        <h1>Data app</h1>
-      </main>
-    </AppRoot>
+    <main>
+      <h1>Data app</h1>
+    </main>
   );
 }
