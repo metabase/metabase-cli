@@ -27,7 +27,7 @@ describe("assertGuideCommands", () => {
     [
       "sh",
       "echo start\nmb card list --limitt 5",
-      "guides/export.md line 8: unknown flag: --limitt (mb card list --limitt 5)",
+      "guides/export.md line 8: unknown flag: --limitt\nDid you mean: --limit? (mb card list --limitt 5)",
     ],
     ["bash", "X=$(mb card lst)", "guides/export.md line 7: unknown command: lst (mb card lst)"],
     ["sh", "mb card get 'x", "guides/export.md line 7: `'` is never closed"],

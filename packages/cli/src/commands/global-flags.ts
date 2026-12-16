@@ -14,8 +14,8 @@ export const GLOBAL_FLAG_ARGS: ArgsDef = {
 export const GLOBAL_FLAG_SPELLINGS = flagSpellings(GLOBAL_FLAG_ARGS);
 
 // `--profile`/`--url`/`--apiKey` (and the other common flags) are per-leaf citty args, not
-// true globals. Placed before the verb chain, citty consumes the flag VALUE as a subcommand
-// name and fails with a misleading "unknown command <value>". Hoisting the leading run of
+// true globals. Placed before the verb chain, the flag's value reads as a subcommand name,
+// and the run fails with a misleading "unknown command: <value>". Hoisting the leading run of
 // recognized global flags to the tail — after the verb chain, before any `--` — lets them parse
 // at the resolved leaf, so `mb --profile staging card list` behaves like
 // `mb card list --profile staging`.

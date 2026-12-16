@@ -1,9 +1,17 @@
 import { parseArgs } from "citty";
-import type { CommandDef } from "citty";
+import type { CommandDef, SubCommandsDef } from "citty";
 
+import { closestName, didYouMean } from "../core/did-you-mean";
 import { breadcrumbOf, HELP_FLAGS, walkCommandPath } from "../output/help";
-import { isFlagToken, parseFlagToken, readArgv, resolveCitty } from "../runtime/citty";
+import {
+  isFlagToken,
+  parseFlagToken,
+  readArgv,
+  resolveCitty,
+  toAliasArray,
+} from "../runtime/citty";
 import { CodedConfigError } from "../runtime/coded-config-error";
+import { CLI_NAME } from "../runtime/command-help";
 
 import { formatFlags } from "./flags";
 import { GLOBAL_FLAG_ARGS, GLOBAL_FLAG_SPELLINGS, hoistGlobalFlags } from "./global-flags";
@@ -12,6 +20,18 @@ import { GLOBAL_FLAG_ARGS, GLOBAL_FLAG_SPELLINGS, hoistGlobalFlags } from "./glo
 // its successor.
 const REMOVED_COMMANDS: ReadonlyMap<string, string> = new Map([
   ["transform-test", "use mb test, such as mb test list --type transform"],
+]);
+
+// Verbs other CLIs use, each with this CLI's verbs for it in order of preference: the first one a
+// group has is suggested in its place.
+const VERB_SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["show", ["get"]],
+  ["view", ["get"]],
+  ["info", ["get"]],
+  ["ls", ["list"]],
+  ["cp", ["copy"]],
+  ["rm", ["delete", "archive"]],
+  ["remove", ["delete", "archive"]],
 ]);
 
 interface HelpRoute {
@@ -66,11 +86,13 @@ export async function routeArgv(root: CommandDef, argv: readonly string[]): Prom
   const unknown = valueFlag === null ? path.unknownToken : null;
   if (unknown !== null) {
     const successor = path.command === root ? REMOVED_COMMANDS.get(unknown) : undefined;
-    const message = `unknown command: ${unknown}`;
-    const error = new CodedConfigError(
-      "usage.unknown-command",
-      successor === undefined ? message : `${message} (${successor})`,
-    );
+    const rootMeta = await resolveCitty(root.meta);
+    const error = await unknownCommandError({
+      token: unknown,
+      parents: rootMeta?.name === undefined ? path.segments : path.segments.slice(1),
+      siblings: (await resolveCitty(path.command.subCommands)) ?? {},
+      successor: successor ?? null,
+    });
     return { kind: "unknown-command", error };
   }
   const { command, parent, segments } = path;
@@ -91,6 +113,73 @@ export function commandGroupError(named: string, commands: readonly string[]): C
     "usage.missing-argument",
     `${named} is a command group; name one of its commands: ${commands.join(", ")}`,
   );
+}
+
+interface UnknownCommand {
+  token: string;
+  // The names of the commands walked to reach the token, below the root.
+  parents: readonly string[];
+  siblings: SubCommandsDef;
+  // The hint that names a removed command's successor, or null for a command never shipped.
+  successor: string | null;
+}
+
+interface SubCommandNames {
+  key: string;
+  spellings: readonly string[];
+}
+
+// A removed command's successor hint is the suggestion, so no nearest name is offered beside it.
+export async function unknownCommandError(unknown: UnknownCommand): Promise<CodedConfigError> {
+  const { token, parents, successor } = unknown;
+  const siblings = await visibleSubCommands(unknown.siblings);
+  const path = [...parents, token].join(" ");
+  const suggested = successor === null ? suggestSubCommand(token, siblings) : null;
+  const keys = siblings.map((sibling) => sibling.key);
+  const lines = [
+    successor === null ? `unknown command: ${path}` : `unknown command: ${path} (${successor})`,
+    suggested === null ? null : didYouMean([CLI_NAME, ...parents, suggested].join(" ")),
+    keys.length === 0 ? null : `Available: ${keys.join(", ")}`,
+  ];
+  return new CodedConfigError(
+    "usage.unknown-command",
+    lines.filter((line) => line !== null).join("\n"),
+  );
+}
+
+// Spelled by registry key and alias, never `meta.name`: the key is what resolves a command.
+async function visibleSubCommands(subCommands: SubCommandsDef): Promise<SubCommandNames[]> {
+  const visible: SubCommandNames[] = [];
+  for (const [key, loader] of Object.entries(subCommands)) {
+    const command = await resolveCitty(loader);
+    if (command === undefined) {
+      continue;
+    }
+    const meta = await resolveCitty(command.meta);
+    if (meta?.hidden !== true) {
+      visible.push({ key, spellings: [key, ...toAliasArray(meta?.alias)] });
+    }
+  }
+  return visible;
+}
+
+function suggestSubCommand(token: string, siblings: readonly SubCommandNames[]): string | null {
+  const synonym = synonymAmong(token, siblings);
+  if (synonym !== null) {
+    return synonym;
+  }
+  return closestName(
+    token,
+    siblings.map((sibling) => sibling.spellings),
+  );
+}
+
+function synonymAmong(token: string, siblings: readonly SubCommandNames[]): string | null {
+  const verbs = VERB_SYNONYMS.get(token.toLowerCase());
+  if (verbs === undefined) {
+    return null;
+  }
+  return verbs.find((verb) => siblings.some((sibling) => sibling.spellings.includes(verb))) ?? null;
 }
 
 // The token at `index` when it is a flag that may take the token after it as a value, else null.
@@ -137,8 +226,14 @@ function flagInsideCommand(token: string): CodedConfigError {
 
 // Whether the output flags before any `--` ask for JSON, which help and the unknown-command error
 // answer in. Both answer before a command validates its flags, so a conflicting or invalid
-// `--format` does not cancel `--json`, and with neither flag both stay text, also on a pipe.
+// `--format` does not cancel `--json`, and with neither flag both stay text, also on a pipe. citty
+// keeps the positionals on the key `_` and so throws on a flag named `_`: an argv it cannot parse
+// has asked for nothing.
 export function asksForJson(rawArgs: readonly string[]): boolean {
-  const parsed = parseArgs([...rawArgs], formatFlags);
-  return parsed["json"] === true || parsed["format"] === "json";
+  try {
+    const parsed = parseArgs([...rawArgs], formatFlags);
+    return parsed["json"] === true || parsed["format"] === "json";
+  } catch {
+    return false;
+  }
 }
