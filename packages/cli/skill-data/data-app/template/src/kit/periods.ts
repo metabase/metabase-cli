@@ -235,28 +235,51 @@ function betweenEnd(filter: unknown, column: string | null): string | null {
   return typeof end === "string" ? end : null;
 }
 
+function filtersOf(stage: unknown): unknown[] {
+  return typeof stage === "object" &&
+    stage !== null &&
+    "filters" in stage &&
+    Array.isArray(stage.filters)
+    ? stage.filters
+    : [];
+}
+
+// A column a later stage names by its result name: `["field", options, "CREATED_AT"]`.
+function isNamedColumn(clause: unknown): boolean {
+  return Array.isArray(clause) && clause[0] === "field" && typeof clause[2] === "string";
+}
+
 // `null` for a question with no temporal breakout, or a query of another shape.
 export function trendOfQuery(query: unknown): QueryTrend | null {
   if (typeof query !== "object" || query === null || !("stages" in query)) {
     return null;
   }
-  const stage: unknown = Array.isArray(query.stages) ? query.stages[0] : null;
-  if (typeof stage !== "object" || stage === null || !("breakout" in stage)) {
+  const stages: unknown[] = Array.isArray(query.stages) ? query.stages : [];
+  const [first, ...later] = stages;
+  if (typeof first !== "object" || first === null || !("breakout" in first)) {
     return null;
   }
-  const breakouts: unknown[] = Array.isArray(stage.breakout) ? stage.breakout : [];
-  const breakout = breakouts.find((clause) => temporalUnitOf(clause) !== null);
+  const breakouts: unknown[] = Array.isArray(first.breakout) ? first.breakout : [];
+  const temporal = breakouts.filter((clause) => temporalUnitOf(clause) !== null);
+  const [breakout] = temporal;
   const unit = temporalUnitOf(breakout);
   if (unit === null) {
     return null;
   }
   const column = columnOf(breakout);
-  const filters: unknown[] =
-    "filters" in stage && Array.isArray(stage.filters) ? stage.filters : [];
-  const ends = filters.flatMap((filter) => {
+  // The SDK adds runtime clauses in a stage after the breakout, naming each column by its result
+  // name, which the breakout's own reference doesn't carry. With one temporal breakout, the only
+  // date a later stage can bound is that breakout's.
+  const laterEnds = later.flatMap(filtersOf).flatMap((filter) => {
+    const named = Array.isArray(filter) && isNamedColumn(filter[2]) && temporal.length === 1;
+    const end = named ? betweenEnd(filter, columnOf(filter[2])) : betweenEnd(filter, column);
+    return end === null ? [] : [end];
+  });
+  const firstEnds = filtersOf(first).flatMap((filter) => {
     const end = betweenEnd(filter, column);
     return end === null ? [] : [end];
   });
+  const ends = [...firstEnds, ...laterEnds];
   return { unit, end: ends.length === 0 ? null : ends[0] };
 }
 
@@ -317,7 +340,8 @@ export interface DayRange {
 }
 
 export interface ShownRange extends DayRange {
-  // The range before it, as many days long, for each figure's change; `null` for All time, and
+  // The range before it, as long as it (for a preset, the same number of whole buckets), for
+  // each figure's change; `null` for All time, and
   // when the data doesn't reach back that far.
   previous: DayRange | null;
   // The trend's bucket, following the range's length (a month by day, three months by week), and
@@ -373,7 +397,13 @@ export function resolveRange(
     // A range before the data's first whole day has nothing to compare with.
     previous: previous !== null && previous.start >= allDays.firstBucket ? previous : null,
     trendUnit,
-    trend: completeWindow({ lastDate: end, firstDate: start, unit: trendUnit, count: "all" }),
+    // A custom range may start before the data: the trend starts at the data's first whole day.
+    trend: completeWindow({
+      lastDate: end,
+      firstDate: start < allDays.firstBucket ? allDays.firstBucket : start,
+      unit: trendUnit,
+      count: "all",
+    }),
   };
 }
 
