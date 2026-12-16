@@ -18,8 +18,6 @@ export const FIX = {
     'draw at least two Metabase charts on each page of a dashboard: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists; or name the playbook of the kind the app is, when it isn\'t a dashboard',
   "tool-action":
     "run the tool's action from the page: `const { execute } = useAction(<action>)` and `await execute({ ... })` in the handler of the button or form that does it (`data-app-actions`), or name the playbook of the kind the app is",
-  "state-button":
-    "draw an action as a button in neutral ink, or the one primary decision in `var(--app-primary)`; green and red mark the record's state, never Approve and Reject",
   "pie-phone":
     'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   "action-wiring":
@@ -85,16 +83,6 @@ const TOKEN_FILES: ReadonlySet<string> = new Set([
   "src/look.ts",
   "src/kit/tokens.ts",
 ]);
-
-// A button by its tag or class (`button`, `approveButton`, `btn`), or a decision by its class.
-const BUTTON_WORD = /button|btn|^(?:approve|reject|accept|decline|deny)$/i;
-const BUTTON_TAG = /^(?:[bB]utton|[A-Z]\w*Button)$/;
-// A state's fill or ink given to what a button paints.
-const STATE_PAINT =
-  /(?:^|;)\s*(?:color|background|background-color|border-color|border)\s*:[^;]*--app-(?:positive|negative)/;
-const STATE_TOKEN = /\btokens\.(?:positive|negative)\w*/;
-const STATE_TONES = new Set(["positive", "negative", "success", "danger", "green", "red"]);
-const TONE_PROPS = new Set(["tone", "data-tone", "variant", "intent", "color"]);
 
 // What Metabase draws as a chart. A table, a pivot, a number or an object display isn't one.
 const CHART_VISUALIZATIONS = new Set([
@@ -216,29 +204,6 @@ function tagNameOf(node: ts.JsxElement | ts.JsxSelfClosingElement): string {
   return tag.getText();
 }
 
-function attributesOf(node: ts.JsxElement | ts.JsxSelfClosingElement): ts.JsxAttributes {
-  return ts.isJsxElement(node) ? node.openingElement.attributes : node.attributes;
-}
-
-function attribute(
-  node: ts.JsxElement | ts.JsxSelfClosingElement,
-  name: string,
-): ts.JsxAttribute | null {
-  const found = attributesOf(node).properties.find(
-    (property): property is ts.JsxAttribute =>
-      ts.isJsxAttribute(property) && property.name.getText() === name,
-  );
-  return found ?? null;
-}
-
-function classWords(node: ts.JsxElement | ts.JsxSelfClosingElement): string[] {
-  const className = attribute(node, "className");
-  if (className === null || className.initializer === undefined) {
-    return [];
-  }
-  return className.initializer.getText().match(/[A-Za-z][\w-]*/g) ?? [];
-}
-
 type JsxNode = ts.JsxElement | ts.JsxSelfClosingElement;
 
 function isJsxNode(node: ts.Node): node is JsxNode {
@@ -333,31 +298,6 @@ function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
   return property.name === undefined ? null : property.name.getText().replace(/["']/g, "");
 }
 
-// A string literal a JSX attribute holds: `tone="positive"` or `tone={"positive"}`.
-function attributeText(node: JsxNode, name: string): string | null {
-  const value = attribute(node, name)?.initializer;
-  if (value === undefined) {
-    return null;
-  }
-  if (ts.isStringLiteral(value)) {
-    return value.text;
-  }
-  const inner = ts.isJsxExpression(value) ? value.expression : undefined;
-  return inner !== undefined && ts.isStringLiteral(inner) ? inner.text : null;
-}
-
-// A button painted by a state: a state tone prop, or a state token in its style.
-function isStateButton(node: JsxNode): boolean {
-  const tag = tagNameOf(node);
-  const isButton = BUTTON_TAG.test(tag) || classWords(node).some((word) => BUTTON_WORD.test(word));
-  if (!isButton) {
-    return false;
-  }
-  const toned = [...TONE_PROPS].some((prop) => STATE_TONES.has(attributeText(node, prop) ?? ""));
-  const style = attribute(node, "style")?.initializer;
-  return toned || (style !== undefined && STATE_TOKEN.test(style.getText()));
-}
-
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const isTokenFile = TOKEN_FILES.has(file);
@@ -391,9 +331,6 @@ export function checkSource(file: string, text: string): Finding[] {
   }
 
   function visit(node: ts.Node) {
-    if (isJsxNode(node) && isStateButton(node)) {
-      add(node, "state-button", `A <${tagNameOf(node)}> painted in a state's color.`);
-    }
     if (isPieOnPhones(node)) {
       add(node, "pie-phone", "A pie at every width: on a phone its legend loses the names.");
     }
@@ -699,31 +636,6 @@ function stripCssComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
 }
 
-// Each innermost rule's selector, the line it starts on, and its declarations.
-interface CssRule {
-  selector: string;
-  line: number;
-  body: string;
-}
-
-function cssRules(text: string): CssRule[] {
-  return [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => {
-    const selector = match[1] ?? "";
-    const leading = selector.length - selector.trimStart().length;
-    return {
-      selector: selector.trim(),
-      line: lineAt(text, match.index + leading),
-      body: match[2] ?? "",
-    };
-  });
-}
-
-// A rule that paints a button in a state's color: the selector names a button or a decision.
-function paintsStateButton({ selector, body }: CssRule): boolean {
-  const words = selector.match(/[A-Za-z][\w-]*/g) ?? [];
-  return words.some((word) => BUTTON_WORD.test(word)) && STATE_PAINT.test(body.replace(/\n/g, ""));
-}
-
 export function checkCss(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const stripped = stripCssComments(text);
@@ -737,14 +649,6 @@ export function checkCss(file: string, text: string): Finding[] {
       });
     }
   });
-  for (const rule of cssRules(stripped).filter(paintsStateButton)) {
-    findings.push({
-      file,
-      line: rule.line,
-      rule: "state-button",
-      message: `\`${rule.selector}\` paints a button in a state's color.`,
-    });
-  }
   return byLine(findings);
 }
 

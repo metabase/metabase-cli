@@ -34,10 +34,6 @@ function isOwn(el: Element): boolean {
   return isShown(el) && !inMetabase(el) && !inFrame(el);
 }
 
-function ownAll(selector: string): Element[] {
-  return [...document.querySelectorAll(selector)].filter(isOwn);
-}
-
 // A color's channels and alpha, 0 to 255 and 0 to 1, from `rgb()`, `rgba()` or the
 // `color(srgb …)` of a `color-mix()`; null for a color it can't read.
 function channelsOf(color: string): number[] | null {
@@ -245,41 +241,6 @@ function opacityOf(el: Element): number {
   return opacity;
 }
 
-// A button draws something: its text, an image, a painted svg shape, a filled child, or a
-// pseudo-element's content.
-function drawsSomething(button: Element): boolean {
-  if (button instanceof HTMLElement && button.innerText.trim() !== "") {
-    return true;
-  }
-  const pseudo = ["::before", "::after"].some((part) => {
-    const content = getComputedStyle(button, part).content;
-    return content !== "none" && content !== "normal" && content !== '""';
-  });
-  const shapes = [
-    ...button.querySelectorAll(
-      "svg path, svg rect, svg circle, svg ellipse, svg polygon, svg polyline, svg line, svg use, svg text",
-    ),
-  ].filter((shape) => {
-    const svg = shape.closest("svg");
-    return svg !== null && isShown(svg);
-  });
-  const painted = shapes.some((shape) => {
-    const style = getComputedStyle(shape);
-    const stroked = toHex(style.stroke) !== null && Number.parseFloat(style.strokeWidth) > 0;
-    return toHex(style.fill) !== null || stroked;
-  });
-  const filledChild = [...button.querySelectorAll("*")].some(
-    (child) =>
-      isShown(child) &&
-      (toHex(getComputedStyle(child).backgroundColor) !== null ||
-        getComputedStyle(child).backgroundImage !== "none"),
-  );
-  const image = [...button.querySelectorAll("img")].some(isShown);
-  return (
-    pseudo || painted || filledChild || image || getComputedStyle(button).backgroundImage !== "none"
-  );
-}
-
 // The skeletons and spinners on screen, Metabase's and the app's, each counted once.
 function shownLoaders(): Element[] {
   const loaders = [
@@ -318,7 +279,6 @@ export const PAGE_HELPERS = [
   inMetabase,
   inFrame,
   isOwn,
-  ownAll,
   channelsOf,
   hexOf,
   toHex,
@@ -339,7 +299,6 @@ export const PAGE_HELPERS = [
   composite,
   groundOf,
   opacityOf,
-  drawsSomething,
   shownLoaders,
   metabaseRowCount,
 ];
@@ -403,24 +362,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     return [{ title: panelOf(root), colors: [...colors], texts, turned, marks }];
   });
 
-  // A chart that sizes its points by a column. The SDK draws each point of a scatter as a square
-  // path: a plain dot about 15px, a line's marker 6px, and a bubble wider than a dot.
-  const POINT_MIN = 8;
-  const DOT_MAX = 24;
-  const bubbles = chartRoots.flatMap((root) => {
-    const sides = [...root.querySelectorAll("svg path")].flatMap((path) => {
-      const svg = path.closest("svg");
-      if (svg === null || !isBigSvg(svg)) {
-        return [];
-      }
-      const box = path.getBoundingClientRect();
-      return Math.abs(box.width - box.height) <= 1 && box.width >= POINT_MIN ? [box.width] : [];
-    });
-    return sides.some((side) => side > DOT_MAX)
-      ? [{ title: panelOf(root), points: sides.length }]
-      : [];
-  });
-
   // The text of elements outside a horizontal scroll area whose right edge passes the viewport's.
   const past = [...document.body.querySelectorAll("*")].filter((el) => {
     if (inFrame(el) || (el.parentElement?.closest("svg") ?? null) !== null) {
@@ -464,35 +405,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     );
     const label = panelOf(el) ?? el.getAttribute("aria-label") ?? `A ${el.tagName.toLowerCase()}`;
     return [{ label, rows, paged: pager || more }];
-  });
-
-  // The tables the app draws itself: their body rows, whether a row holds a control, and whether a
-  // cell draws what Metabase's table can't, an svg or a canvas wider than an icon. A bar of divs,
-  // whatever its role, is Metabase's `show_mini_bar`; an image is its image column; a chip is its
-  // tint by a rule.
-  const TABLE = "table, [role='table'], [role='grid']";
-  const CELL = "td, [role='cell'], [role='gridcell']";
-  const ROW_CONTROL =
-    "button, a[href], input, select, textarea, [role='button'], [role='link'], [role='checkbox'], [role='switch'], [tabindex='0']";
-  const ICON_MAX = 24;
-  const ownTables = [...document.querySelectorAll(TABLE)].flatMap((el) => {
-    const nested = (el.parentElement?.closest(TABLE) ?? null) !== null;
-    if (nested || inFrame(el) || inMetabase(el) || !isShown(el)) {
-      return [];
-    }
-    const cells = [...el.querySelectorAll(CELL)].filter(isShown);
-    const rows = new Set(cells.map((cell) => cell.closest("tr, [role='row']") ?? cell)).size;
-    const control = cells.some((cell) => [...cell.querySelectorAll(ROW_CONTROL)].some(isShown));
-    const visual = cells.some((cell) =>
-      [...cell.querySelectorAll("svg, canvas")].some(
-        (drawn) =>
-          (drawn.parentElement?.closest("svg") ?? null) === null &&
-          isShown(drawn) &&
-          drawn.getBoundingClientRect().width > ICON_MAX,
-      ),
-    );
-    const label = panelOf(el) ?? el.getAttribute("aria-label") ?? "A table";
-    return [{ label, rows, control, visual }];
   });
 
   // The cards that hold two lists or more of the app's own: tables, and term lists of a few rows.
@@ -601,11 +513,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
         .map(textOf),
     }));
 
-  // The names of the app's own buttons that show no text, no drawn icon and no image.
-  const blankButtons = ownAll("button")
-    .filter((button) => !drawsSomething(button))
-    .map((button) => button.getAttribute("aria-label") ?? "an unnamed button");
-
   // The head of the page: the header and the KPI row name the period.
   const NAMED_BAND = 480;
   const MONTH_YEAR = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}\b/;
@@ -672,13 +579,10 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     // Skeletons and loaders still on screen once the page stopped changing.
     loading: shownLoaders().length,
     lists,
-    ownTables,
     metabaseTables,
     cardLists,
     cardWalls,
     legends,
-    blankButtons,
-    bubbles,
     // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.
     periodNamed: named.length === 0 ? null : named[0],
     windows,

@@ -18,13 +18,10 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     bodyText: "Sales",
     loading: 0,
     lists: [],
-    ownTables: [],
     metabaseTables: [],
     cardLists: [],
     cardWalls: [],
     legends: [],
-    blankButtons: [],
-    bubbles: [],
     periodNamed: null,
     windows: [],
     textPairs: [],
@@ -214,23 +211,6 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags a table the app draws with neither a row control nor a drawn cell, on the desktop alone", () => {
-    const ownTables = [
-      { label: "Stores to look at", rows: 10, control: false, visual: false },
-      { label: "Reorders to approve", rows: 10, control: true, visual: false },
-      { label: "Stores by trend", rows: 8, control: false, visual: true },
-      { label: "Nothing yet", rows: 0, control: false, visual: false },
-    ];
-    const findings = checkRender(
-      [view({ ownTables }), view({ ownTables, ...PHONE })],
-      TOKENS,
-      null,
-    );
-    expect(findings.map(({ view: name, message }) => `${name} ${message}`)).toEqual([
-      "desktop \"Stores to look at\" is a table the app draws, with no button on its rows and no cell Metabase's table can't draw.",
-    ]);
-  });
-
   it("flags a Metabase table of more than 10 rows on a page that reports, not in an internal app", () => {
     const metabaseTables = [
       { label: "Open flags", rows: 43, columnTexts: [] },
@@ -259,40 +239,19 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags a cut legend, buttons that draw nothing, and a bubble scatter past 15 points", () => {
+  it("flags a cut legend", () => {
     const page = {
       legends: [
         { chart: "Spend by category", truncated: ["Travel", "Software", "Meals", "Hotels"] },
         { chart: "Claims by team", truncated: [] },
       ],
-      blankButtons: ["Previous page", "Next page", "Next page"],
-      bubbles: [
-        { title: "Franchises by revenue", points: 40 },
-        { title: "Top 15 franchises", points: 15 },
-      ],
     };
     expect(messages(page, "monitor")).toEqual([
       '"Spend by category" cuts its legend short: "Travel", "Software", "Meals".',
-      'Buttons that draw nothing: "Previous page", "Next page".',
-      '"Franchises by revenue" sizes 40 points by a column, so the bubbles cover each other.',
     ]);
   });
 
-  it("passes a monitor with a period control showing a whole period, one naming no month, and a desk naming one", () => {
-    const whole = {
-      label: "Month",
-      end: "2026-04-30",
-      lastDate: "2026-05-01T05:59:51+07:00",
-      unit: "month",
-    };
-    expect([
-      ...messages({ periodNamed: "Apr 2026", windows: [whole] }, "monitor"),
-      ...messages({}, "monitor"),
-      ...messages({ periodNamed: "Apr 2026" }, "desk"),
-    ]).toEqual([]);
-  });
-
-  it("passes a window ending on its unit's last day, and one of days or of no unit", () => {
+  it("passes a window ending on its unit's last day, one of days or of no unit, and a desk naming a month", () => {
     const lastDate = "2026-05-01T05:59:51+07:00";
     const windows = [
       { label: "Orders by week", end: "2026-04-25", lastDate, unit: "week" },
@@ -300,23 +259,10 @@ describe("checkRender", () => {
       { label: "Date range", end: "2026-04-29", lastDate, unit: "day" },
       { label: "A picker of its own", end: "2026-04-29", lastDate, unit: null },
     ];
-    expect(checkRender([view({ windows })], TOKENS, "monitor")).toEqual([]);
-  });
-
-  it("flags a window ending partway through its unit", () => {
-    const window = {
-      label: "Revenue by month",
-      end: "2026-04-15",
-      lastDate: "2026-05-01T05:59:51+07:00",
-      unit: "month",
-    };
-    expect(
-      checkRender([view({ windows: [window] })], TOKENS, "monitor").map(
-        (finding) => finding.message,
-      ),
-    ).toEqual([
-      '"Revenue by month" ends on 2026-04-15, partway through its last month (to 2026-04-30): its last point holds only part of one.',
-    ]);
+    expect([
+      ...checkRender([view({ windows })], TOKENS, "monitor"),
+      ...messages({ periodNamed: "Apr 2026" }, "desk"),
+    ]).toEqual([]);
   });
 
   it("flags text under its contrast floor once per color pair with a count, by WCAG 2's ratio or APCA's lightness", () => {

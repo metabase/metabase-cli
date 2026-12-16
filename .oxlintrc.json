@@ -15,35 +15,14 @@
     "perf": "error"
   },
   "rules": {
-    "no-unused-vars": [
-      "error",
-      {
-        "argsIgnorePattern": "^_",
-        "varsIgnorePattern": "^_"
-      }
-    ],
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
     "no-await-in-loop": "off",
     "no-console": "error",
-    "no-restricted-imports": [
-      "error",
-      {
-        "paths": ["got", "axios", "node-fetch", "undici"]
-      }
-    ],
-    "typescript/consistent-type-assertions": [
-      "error",
-      {
-        "assertionStyle": "never"
-      }
-    ],
+    "no-restricted-imports": ["error", { "paths": ["got", "axios", "node-fetch", "undici"] }],
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
     "typescript/no-non-null-assertion": "error",
     "curly": ["error", "all"],
     "unicorn/switch-case-braces": ["error", "always"],
-    "no-underscore-dangle": [
-      "error",
-      {
-        "allow": ["_zod"]
-      }
-    ]
+    "no-underscore-dangle": ["error", { "allow": ["_zod"] }]
   }
 }
