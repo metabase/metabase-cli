@@ -1387,7 +1387,7 @@ mb nano-id --count 5 --json
 
 ## API keys
 
-CRUD on `/api/api-key`. An API key acts as a member of one group. Only admins manage API keys.
+CRUD on `/api/api-key`. An API key has the permissions of its group and of All Users (see [Give an agent limited access](packages/cli/guides/limited-agent-access.md)). Only admins manage API keys.
 
 ### `mb api-key list`
 
@@ -2917,6 +2917,10 @@ mb schema card create                             # the JSON body it validates
 ```
 
 The entry and index schemas (`CommandHelpEntry`, `CommandHelpIndex`) are exported from `packages/cli/src/runtime/command-help.ts`.
+
+### Giving an agent limited access
+
+[Give an agent limited access](packages/cli/guides/limited-agent-access.md) explains how to give an agent an API key that reaches only what it needs, and why All Users has to be restricted too.
 
 ## Exit codes
 
