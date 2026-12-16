@@ -29,6 +29,19 @@ const QUESTION_TAGS: ReadonlySet<string> = new Set([
   "InteractiveQuestion",
   "Chart",
 ]);
+// The props that hand a question element its card: `StaticQuestion`'s `card`, `Chart`'s `spec`.
+const CARD_PROPS: ReadonlySet<string> = new Set(["card", "spec"]);
+// The SDK's card visualizations that are no chart: its table group and its single-number group.
+const NOT_A_CHART: ReadonlySet<string> = new Set([
+  "table",
+  "pivot",
+  "object",
+  "list",
+  "scalar",
+  "smartscalar",
+  "gauge",
+  "progress",
+]);
 // Charts every page of a dashboard shows.
 const MIN_CHARTS = 2;
 // An element drawn once per item of a list (`items.map((item) => <Chart … />)`) draws this many at
@@ -434,19 +447,132 @@ function chartCounter(sources: Map<string, ts.SourceFile>): ChartCounter {
     ts.forEachChild(node, (child) => {
       children += drawn(scope, child);
     });
-    return isJsxNode(node) ? element(scope, tagNameOf(node)) + children : children;
+    return isJsxNode(node) ? element(scope, node, tagNameOf(node)) + children : children;
   }
 
-  // What one element draws by its tag: a question, or the app's own component it names.
-  function element(scope: ModuleScope, tag: string): number {
+  // What one element draws by its tag: a question, unless its card is never a chart, or the app's
+  // own component it names.
+  function element(scope: ModuleScope, node: ts.Node, tag: string): number {
     if (QUESTION_TAGS.has(tag)) {
-      return 1;
+      return isNeverAChart(node) ? 0 : 1;
     }
     const binding = scope.locals.get(tag);
     return binding === undefined ? 0 : bound(scope, binding, new Set());
   }
 
   return { moduleOf, exported, drawn };
+}
+
+// Whether a question element's card is a table or a number at every value its `visualization`
+// can take, read from the element's `card` or `spec` through the file's own declarations. A card
+// whose visualization the file doesn't spell out counts as a chart.
+function isNeverAChart(element: ts.Node): boolean {
+  const values = cardProps(element).flatMap(
+    (prop) => visualizationValues(prop, new Set()) ?? [null],
+  );
+  return values.length > 0 && values.every((value) => value !== null && NOT_A_CHART.has(value));
+}
+
+// The expressions an element's `card` and `spec` props hold.
+function attributesOf(element: ts.Node): ts.JsxAttributes | null {
+  if (ts.isJsxElement(element)) {
+    return element.openingElement.attributes;
+  }
+  return ts.isJsxSelfClosingElement(element) ? element.attributes : null;
+}
+
+function cardProps(element: ts.Node): ts.Expression[] {
+  const attributes = attributesOf(element);
+  if (attributes === null) {
+    return [];
+  }
+  return attributes.properties.flatMap((attribute) =>
+    ts.isJsxAttribute(attribute) &&
+    CARD_PROPS.has(attribute.name.getText()) &&
+    attribute.initializer !== undefined &&
+    ts.isJsxExpression(attribute.initializer) &&
+    attribute.initializer.expression !== undefined
+      ? [attribute.initializer.expression]
+      : [],
+  );
+}
+
+// Every value the `visualization` keys under an expression can take; null where one isn't a
+// literal the file spells out, or where no such key is found.
+function visualizationValues(node: ts.Node, seen: Set<ts.Node>): string[] | null {
+  if (ts.isIdentifier(node)) {
+    const declaration = declarationOf(node, seen);
+    return declaration === null
+      ? null
+      : visualizationValues(declaration, new Set(seen).add(declaration));
+  }
+  const keys: ts.Expression[] = [];
+  const collect = (child: ts.Node) => {
+    if (ts.isPropertyAssignment(child) && propertyKey(child) === "visualization") {
+      keys.push(child.initializer);
+    } else {
+      ts.forEachChild(child, collect);
+    }
+  };
+  ts.forEachChild(node, collect);
+  if (keys.length === 0) {
+    return null;
+  }
+  const values: string[] = [];
+  for (const key of keys) {
+    const resolved = literalsOf(key, seen);
+    if (resolved === null) {
+      return null;
+    }
+    values.push(...resolved);
+  }
+  return values;
+}
+
+// The strings an expression can take: a literal, either branch of a condition, or a `const` the
+// file declares; null for anything else.
+function literalsOf(node: ts.Expression, seen: Set<ts.Node>): string[] | null {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return [node.text];
+  }
+  if (ts.isParenthesizedExpression(node)) {
+    return literalsOf(node.expression, seen);
+  }
+  if (ts.isConditionalExpression(node)) {
+    const whenTrue = literalsOf(node.whenTrue, seen);
+    const whenFalse = literalsOf(node.whenFalse, seen);
+    return whenTrue === null || whenFalse === null ? null : [...whenTrue, ...whenFalse];
+  }
+  if (ts.isIdentifier(node)) {
+    const declaration = declarationOf(node, seen);
+    return declaration !== null && ts.isExpression(declaration)
+      ? literalsOf(declaration, new Set(seen).add(declaration))
+      : null;
+  }
+  return null;
+}
+
+// What the one declaration of a name in the same file holds: a variable's initializer or a
+// function; null when the file declares the name never or more than once, or when resolving it
+// already passed through it.
+function declarationOf(name: ts.Identifier, seen: Set<ts.Node>): ts.Node | null {
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === name.text &&
+      node.initializer !== undefined
+    ) {
+      found.push(node.initializer);
+    } else if (ts.isFunctionDeclaration(node) && node.name?.text === name.text) {
+      found.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(name.getSourceFile());
+  const [only] = found;
+  return found.length === 1 && only !== undefined && !seen.has(only) ? only : null;
 }
 
 // What a page draws: its default-exported component, or the whole file where it exports none.
