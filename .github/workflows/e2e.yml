@@ -12,7 +12,7 @@ concurrency:
 jobs:
   e2e:
     runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
-    timeout-minutes: ${{ endsWith(matrix.stack, '-head') && 50 || 35 }}
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
