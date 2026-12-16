@@ -38,15 +38,6 @@ function layOut(): void {
   });
 }
 
-// A table the app draws in its panel, two body rows holding `cell` and a sort button in its head.
-function tableRow(cell: string): string {
-  return `<tr data-box="600 40"><td data-box="200 40">Ana Ruiz</td><td data-box="200 40">${cell}</td></tr>`;
-}
-
-function ownTable(label: string, cell: string): string {
-  return `<section aria-label="${label}"><table data-box="600 80"><thead><tr data-box="600 36"><th data-box="200 36"><button data-box="60 20">Store</button></th></tr></thead><tbody>${tableRow(cell)}${tableRow(cell)}</tbody></table></section>`;
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, "checkVisibility");
@@ -86,27 +77,6 @@ describe("collectFacts", () => {
     const facts = runInPage({ view: "desktop", listMax: 25 });
     expect(facts).toMatchObject({
       charts: [{ title: null, colors: ["#4d4c4f", "#ff5c8a"], texts: [] }],
-    });
-  });
-
-  it("reads whether a table the app draws has a control on its rows or a cell drawn wider than an icon", () => {
-    layOut();
-    const meter = `<span role="meter" data-box="96 8"><span data-box="40 8"></span><span data-box="2 12"></span></span>`;
-    document.body.innerHTML = [
-      ownTable("Low stock", meter),
-      ownTable("Reorders", `<button data-box="72 32">Approve</button>`),
-      ownTable("Trend", `<svg data-box="96 24"><path data-box="96 20" /></svg>`),
-      ownTable("Status", `<svg data-box="16 16"><path data-box="16 16" /></svg>`),
-      `<div class="mb-wrapper">${ownTable("Metabase's", "Lisbon")}</div>`,
-    ].join("");
-    const facts = runInPage({ view: "desktop", listMax: 25 });
-    expect(facts).toMatchObject({
-      ownTables: [
-        { label: "Low stock", rows: 2, control: false, visual: false },
-        { label: "Reorders", rows: 2, control: true, visual: false },
-        { label: "Trend", rows: 2, control: false, visual: true },
-        { label: "Status", rows: 2, control: false, visual: false },
-      ],
     });
   });
 

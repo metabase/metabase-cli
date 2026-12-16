@@ -18,7 +18,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     bodyText: "Sales",
     loading: 0,
     lists: [],
-    ownTables: [],
     metabaseTables: [],
     legends: [],
     periodNamed: null,
@@ -167,23 +166,6 @@ describe("checkRender", () => {
       "desktop overflow",
       "desktop chart-error",
       "mobile overflow",
-    ]);
-  });
-
-  it("flags a table the app draws with neither a row control nor a drawn cell, on the desktop alone", () => {
-    const ownTables = [
-      { label: "Stores to look at", rows: 10, control: false, visual: false },
-      { label: "Reorders to approve", rows: 10, control: true, visual: false },
-      { label: "Stores by trend", rows: 8, control: false, visual: true },
-      { label: "Nothing yet", rows: 0, control: false, visual: false },
-    ];
-    const findings = checkRender(
-      [view({ ownTables }), view({ ownTables, ...PHONE })],
-      TOKENS,
-      null,
-    );
-    expect(findings.map(({ view: name, message }) => `${name} ${message}`)).toEqual([
-      "desktop \"Stores to look at\" is a table the app draws, with no button on its rows and no cell Metabase's table can't draw.",
     ]);
   });
 

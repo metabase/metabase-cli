@@ -18,5 +18,5 @@ An internal tool for a queue of things that each need a decision: refunds to app
 - A decision that changes only local state: every decision runs an action, and the app runs one (`check:design`: `tool-action`, `action-wiring`).
 - A rule or threshold typed in rather than taken from the request or the data's meaning.
 - Decisions painted in a state's colours: Approve is not green and Reject is not red.
-- A queue past a page with no pager (`check:render`), or a table the app draws with no button on its rows (`check:render`: `read-only-table`).
+- A queue past a page with no pager (`check:render`), or a table the app draws with no button on its rows.
 - An empty queue drawn as an empty table: it is good news, said in words ("Nothing waits for approval").

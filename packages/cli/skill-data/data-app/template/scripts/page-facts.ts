@@ -351,35 +351,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     return [{ label, rows, paged: pager || more }];
   });
 
-  // The tables the app draws itself: their body rows, whether a row holds a control, and whether a
-  // cell draws what Metabase's table can't, an svg or a canvas wider than an icon. A bar of divs,
-  // whatever its role, is Metabase's `show_mini_bar`; an image is its image column; a chip is its
-  // tint by a rule.
-  const TABLE = "table, [role='table'], [role='grid']";
-  const CELL = "td, [role='cell'], [role='gridcell']";
-  const ROW_CONTROL =
-    "button, a[href], input, select, textarea, [role='button'], [role='link'], [role='checkbox'], [role='switch'], [tabindex='0']";
-  const ICON_MAX = 24;
-  const ownTables = [...document.querySelectorAll(TABLE)].flatMap((el) => {
-    const nested = (el.parentElement?.closest(TABLE) ?? null) !== null;
-    if (nested || inFrame(el) || inMetabase(el) || !isShown(el)) {
-      return [];
-    }
-    const cells = [...el.querySelectorAll(CELL)].filter(isShown);
-    const rows = new Set(cells.map((cell) => cell.closest("tr, [role='row']") ?? cell)).size;
-    const control = cells.some((cell) => [...cell.querySelectorAll(ROW_CONTROL)].some(isShown));
-    const visual = cells.some((cell) =>
-      [...cell.querySelectorAll("svg, canvas")].some(
-        (drawn) =>
-          (drawn.parentElement?.closest("svg") ?? null) === null &&
-          isShown(drawn) &&
-          drawn.getBoundingClientRect().width > ICON_MAX,
-      ),
-    );
-    const label = panelOf(el) ?? el.getAttribute("aria-label") ?? "A table";
-    return [{ label, rows, control, visual }];
-  });
-
   // Metabase's tables: their body rows, and each column's title over the text of its first few
   // cells.
   const SAMPLE_CELLS = 5;
@@ -482,7 +453,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     // Skeletons and loaders still on screen once the page stopped changing.
     loading: shownLoaders().length,
     lists,
-    ownTables,
     metabaseTables,
     legends,
     // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.

@@ -21,8 +21,6 @@ const FIX = {
   stuck: "render the hook's `error`, and check its `enabled` is ever true",
   pager:
     "page the list at 10 rows with its count (`DataTable` and `Pager` do), or `limit` the question; a Metabase table on a page that reports shows at most 10 rows, its question `limit`ed",
-  "read-only-table":
-    "draw it as a `StaticQuestion` with `visualization: \"table\"`: a table of your own is only for rows with a button that runs an action, or a cell that draws a visual Metabase's table can't (a sparkline, a chart in SVG); a name over a detail line, a toned chip and a plain bar per row are Metabase's too (a join in the query, `table.column_formatting`, and `show_mini_bar` in its `column_settings`)",
   "legend-truncated":
     "give a pie or a donut a card at least about 520px wide, beside a narrow chart rather than a table, or draw it as a `row` chart when its labels are long",
   "partial-period":
@@ -347,17 +345,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
             `${quoted(list.label)} lists ${list.rows} rows with no pager.`,
           ),
     ),
-  // The desktop alone: on a phone `DataTable` drops the columns past its second, a drawn one too.
-  ({ view, ownTables }) =>
-    view === "mobile"
-      ? []
-      : ownTables.flatMap((table) =>
-          when(
-            table.rows > 0 && !table.control && !table.visual,
-            "read-only-table",
-            `${quoted(table.label)} is a table the app draws, with no button on its rows and no cell Metabase's table can't draw.`,
-          ),
-        ),
   ({ metabaseTables }, { reports }) =>
     metabaseTables.flatMap((table) => {
       const name = `Metabase's table ${quoted(table.label)}`;
