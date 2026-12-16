@@ -93,7 +93,7 @@ The response is what the action's kind answers (`data-app-actions`): `created-ro
 
 ## End-to-end tests
 
-The specs in `e2e/` are Playwright tests against the dev preview (`data-app`, _Dev preview_) and the instance's real data: they check that the pieces fit — every page opens, its questions return rows, its actions exist — not that the numbers are right. `npm run test:e2e` starts the preview, or reuses one already running, so it needs `<repo>/.env.local` like `npm run dev`; the first run on a machine needs `npx playwright install chromium`.
+The specs in `e2e/` are Playwright tests against the dev preview (`data-app`, _Dev preview_) and the instance's real data: they check that the pieces fit — every page opens, its questions return rows, its actions exist — not that the numbers are right. `npm run test:e2e` starts the preview, or reuses the one already running at the URL `.dev-url` holds, so it needs `<repo>/.env.local` like `npm run dev`; the first run on a machine needs `npx playwright install chromium`.
 
 Write one spec per page in `e2e/`. The template's `e2e/app.spec.ts` checks that the first page opens with no uncaught error and draws a level-1 heading, which holds for any app: keep it, and add a spec beside it for each page:
 
