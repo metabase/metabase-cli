@@ -195,7 +195,6 @@ export function lookFromInstance({ brand, charts, font }: InstanceLook): LookSee
   };
 }
 
-// The text of src/look.ts.
 export function lookSource(look: LookSeeds): string {
   return [
     "// Written by `npm run brief` from the instance's whitelabel colors and font, as BRIEF.md's",
