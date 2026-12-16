@@ -61,7 +61,7 @@ export async function archiveEntityFiles(
 ): Promise<EntityFileArchive> {
   if (patterns === null) {
     throw new ConfigError(
-      "this Metabase is too old for mb serialization lint and mb serialization normalize: it doesn't report which files are entity files (the serialization-entity-files setting)",
+      "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for mb serialization lint and normalize, or not an enterprise build",
     );
   }
   const files = await selectEntityFiles(CURRENT_DIR, selection, patterns);

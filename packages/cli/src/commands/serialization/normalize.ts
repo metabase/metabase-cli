@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 import { LintStatus } from "@metabase/client/domain/lint";
+import { errorMessage } from "@metabase/client/errors";
 import type { SerializationNormalizeAnswer } from "@metabase/client/resources/serialization";
 
 import { pluralize } from "../../output/pluralize";
-import type { VerdictFailure } from "../../output/render";
 import { renderSavedVerdict, renderVerdict } from "../../output/render";
 import { serializationFailure } from "../../output/serialization-lint";
 import { printable } from "../../output/table";
@@ -21,7 +21,9 @@ import {
 } from "./entity-file-flags";
 
 export const NormalizeResult = z.object({
-  status: LintStatus.describe("`failed` when Metabase refused the entity files"),
+  status: LintStatus.describe(
+    "`failed` when Metabase refused the entity files, or a file could not be written",
+  ),
   files: z.number().int().nonnegative().describe("How many entity files were sent"),
   rewritten: z
     .array(z.string())
@@ -30,7 +32,7 @@ export const NormalizeResult = z.object({
     .string()
     .nullable()
     .describe(
-      "Why Metabase refused the entity files, naming the one at fault; null when it didn't",
+      "Why it failed: Metabase's reason for refusing the entity files, naming the one at fault, or the file that could not be written; null when it passed",
     ),
 });
 type NormalizeResult = z.infer<typeof NormalizeResult>;
@@ -42,45 +44,61 @@ const normalizeResultView: ResourceView<NormalizeResult> = {
 
 function normalizeLines({ files, rewritten, reason }: NormalizeResult): string[] {
   const sent = pluralize(files, "entity file", "entity files");
-  if (reason !== null) {
-    return [`✗ ${printable(reason)}`, `FAILED  ${sent} sent, none rewritten`];
-  }
   const rewrote = rewritten.map((file) => `Rewrote ${printable(file)}`);
-  return [...rewrote, `PASSED  ${sent} normalized, ${rewritten.length} rewritten`];
-}
-
-function normalizeFailure({ reason }: NormalizeResult): VerdictFailure | null {
   if (reason === null) {
-    return null;
+    return [...rewrote, `PASSED  ${sent} normalized, ${rewritten.length} rewritten`];
   }
-  return serializationFailure(
-    "serialization normalize",
-    "Metabase refused the entity files, so none was rewritten",
-  );
+  const count = rewritten.length === 0 ? "none rewritten" : `${rewritten.length} rewritten`;
+  return [...rewrote, `✗ ${printable(reason)}`, `FAILED  ${sent} sent, ${count}`];
 }
 
 // Every file is read from the archive before any is written, so an archive that lacks one leaves
 // them all as they were.
-async function rewriteNormalized(archive: Uint8Array, files: readonly string[]): Promise<string[]> {
+interface Rewrite {
+  rewritten: string[];
+  failedWrite: string | null;
+}
+
+// A file that can't be written stops the run, so what it reports is what changed on disk.
+async function rewriteNormalized(archive: Uint8Array, files: readonly string[]): Promise<Rewrite> {
   const normalized = await readArchivedFiles(archive, files, interruptSignal);
   const rewritten: string[] = [];
   for (const { path, content } of normalized) {
-    if (await rewriteFile(CURRENT_DIR, path, content)) {
-      rewritten.push(path);
+    try {
+      if (await rewriteFile(CURRENT_DIR, path, content)) {
+        rewritten.push(path);
+      }
+    } catch (error) {
+      return { rewritten, failedWrite: `could not write ${path}: ${errorMessage(error)}` };
     }
   }
-  return rewritten;
+  return { rewritten, failedWrite: null };
 }
 
-async function normalizeResult(
+interface Normalized {
+  result: NormalizeResult;
+  cause: string | null;
+}
+
+async function normalizeOutcome(
   answer: SerializationNormalizeAnswer,
   files: readonly string[],
-): Promise<NormalizeResult> {
+): Promise<Normalized> {
+  const sent = files.length;
   if (answer.status === "refused") {
-    return { status: "failed", files: files.length, rewritten: [], reason: answer.reason };
+    return {
+      result: { status: "failed", files: sent, rewritten: [], reason: answer.reason },
+      cause: "Metabase refused the entity files, so none was rewritten",
+    };
   }
-  const rewritten = await rewriteNormalized(answer.archive, files);
-  return { status: "passed", files: files.length, rewritten, reason: null };
+  const { rewritten, failedWrite } = await rewriteNormalized(answer.archive, files);
+  if (failedWrite !== null) {
+    return {
+      result: { status: "failed", files: sent, rewritten, reason: failedWrite },
+      cause: `a file could not be written, after ${rewritten.length} rewritten`,
+    };
+  }
+  return { result: { status: "passed", files: sent, rewritten, reason: null }, cause: null };
 }
 
 export default defineMetabaseCommand({
@@ -102,15 +120,15 @@ export default defineMetabaseCommand({
     const patterns = await client.serialization.entityFilePatterns({ signal: interruptSignal });
     const { files, archive } = await archiveEntityFiles(selection, patterns);
     const answer = await client.serialization.normalize(archive, { signal: interruptSignal });
-    const result = await normalizeResult(answer, files);
-    // Once Metabase answered with the archive, the files are rewritten: a write that has happened.
-    const render = result.status === "passed" ? renderSavedVerdict : renderVerdict;
+    const { result, cause } = await normalizeOutcome(answer, files);
+    // Once a file is rewritten, a write has happened: the output renders as a saved write's.
+    const render = result.rewritten.length > 0 ? renderSavedVerdict : renderVerdict;
     render(
       {
         item: result,
         view: normalizeResultView,
         summaryText: () => normalizeLines(result).join("\n"),
-        failure: normalizeFailure(result),
+        failure: cause === null ? null : serializationFailure("serialization normalize", cause),
       },
       ctx,
     );

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -185,7 +185,7 @@ describe("serialization normalize command", () => {
 
     expect(process.exitCode).toBe(2);
     expect(errorMessageOf(stderr)).toBe(
-      "this Metabase is too old for mb serialization lint and mb serialization normalize: it doesn't report which files are entity files (the serialization-entity-files setting)",
+      "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for mb serialization lint and normalize, or not an enterprise build",
     );
     expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
   });
@@ -207,6 +207,36 @@ describe("serialization normalize command", () => {
     expect(read("collections/sales/big_orders.yaml")).toBe(NORMALIZED_QUESTION);
     expect(stdout).toContain("truncated");
   });
+
+  it.skipIf(process.getuid?.() === 0)(
+    "reports the files it rewrote before a file it couldn't write, and fails",
+    async () => {
+      put(repo, "collections/sales/all_orders.yaml", HAND_WRITTEN_QUESTION);
+      chmodSync(join(repo, "collections/sales/big_orders.yaml"), 0o444);
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        await answerArchive({
+          "collections/sales.yaml": COLLECTION,
+          "collections/sales/all_orders.yaml": NORMALIZED_QUESTION,
+          "collections/sales/big_orders.yaml": NORMALIZED_QUESTION,
+        }),
+      ]);
+
+      await runCommand(normalizeCommand, { rawArgs: ["--directory", "collections", "--json"] });
+
+      expect(process.exitCode).toBe(1);
+      expect(parseJson(stdout, NormalizeResult)).toMatchObject({
+        status: "failed",
+        files: 3,
+        rewritten: ["collections/sales/all_orders.yaml"],
+      });
+      expect(parseJson(stdout, NormalizeResult).reason).toContain(
+        "could not write collections/sales/big_orders.yaml",
+      );
+      expect(read("collections/sales/all_orders.yaml")).toBe(NORMALIZED_QUESTION);
+      expect(read("collections/sales/big_orders.yaml")).toBe(HAND_WRITTEN_QUESTION);
+    },
+  );
 
   it("refuses an empty --directory rather than sending the whole repository", async () => {
     const capture = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
