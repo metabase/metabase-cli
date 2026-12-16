@@ -211,6 +211,10 @@ const LARGE_APP_ID_BASE = 1000;
 
 const SCOPE = { type: "data-app", id: APP_ID, slug: APP.slug, name: APP.name };
 
+// An app name a server can send at any length, longer than the cap the test asks for.
+const SMALL_CAP = 2000;
+const LONG_APP_NAME = "x".repeat(SMALL_CAP * 2);
+
 const SUMMARY = {
   entities: { total: 24, covered: 9, uncovered: 15, passing: 5, failing: 3, unrun: 1 },
   tests: { total: 16, passed: 11, failed: 2, error: 1, timeout: 0, started: 0, "never-run": 2 },
@@ -279,6 +283,7 @@ describe("test coverage command against a fake Project Linter", () => {
   });
 
   afterEach(() => {
+    delete process.env["MB_VERBOSE"];
     process.exitCode = previousExitCode;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -658,8 +663,9 @@ describe("test coverage command against a fake Project Linter", () => {
     );
   });
 
-  it("refuses on a server without newest runs before reading the app, with no remedy meant for another command", async () => {
+  it("refuses on a server without newest runs before reading the app, as a capability refusal with no remedy", async () => {
     serve({ ...ROUTES, "/api/session/properties": { ...PROPERTIES, version: { tag: "v1.65.0" } } });
+    process.env["MB_VERBOSE"] = "1";
 
     await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json"] });
 
@@ -668,15 +674,41 @@ describe("test coverage command against a fake Project Linter", () => {
     expect(parseJson(stderr, z.unknown())).toEqual({
       ok: false,
       error: {
-        category: "config",
+        category: "capability",
         code: "server.version-too-old",
         message:
           "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
         exitCode: 2,
         remedies: [],
+        detail: {
+          reason: "version-too-old",
+          detail:
+            "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
+          feature: "dataTestRuns",
+          since: 66,
+          tokenFeature: "transforms-testing",
+          serverVersion: "v1.65.0",
+        },
       },
     });
     expect(requests).toEqual(["GET /api/session/properties"]);
+  });
+
+  it.each([
+    ["text", ["--format", "text"]],
+    ["JSON", ["--json"]],
+  ])("refuses %s output whose app name alone passes --max-bytes", async (_format, flags) => {
+    serve({ ...ROUTES, [`/api/ee/apps/${APP.slug}`]: { ...APP, name: LONG_APP_NAME } });
+
+    await runCommand(coverageCommand, {
+      rawArgs: ["--data-app", APP.slug, "--max-bytes", String(SMALL_CAP), ...flags],
+    });
+
+    expect(process.exitCode).toBe(2);
+    expect(stdout).toBe("");
+    expect(stderr).toContain(
+      `over the ${SMALL_CAP}-byte --max-bytes cap; raise the cap with --max-bytes <n>: the app's name and slug alone pass it`,
+    );
   });
 
   it("refuses a call that names no data app before any request", async () => {

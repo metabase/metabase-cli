@@ -96,7 +96,7 @@ const EntityCounts = z
     unrun: count,
   })
   .strip()
-  .describe("Every entity, by its `status`.");
+  .describe("The report's entities: all of them, those with a test, and each `status`.");
 type EntityCounts = z.infer<typeof EntityCounts>;
 
 const TestCounts = z
@@ -110,7 +110,7 @@ const TestCounts = z
     [NEVER_RUN]: count,
   })
   .strip()
-  .describe("Every test of those entities, by its newest run's `status`.");
+  .describe("The tests of the report's entities, by their newest run's `status`.");
 type TestCounts = z.infer<typeof TestCounts>;
 
 export const CoverageSummary = z

@@ -215,9 +215,10 @@ export function dataTestResource(transport: Transport) {
   return {
     list: explain("list", list, (type) => typeRequirements(type)),
     // Before 66, 65.0 lists no newest run, and 65.1 and later list it in an older shape that names
-    // the test as `transform_test_id` and has no `test_type`. This method reads only the shape of
-    // 66, so it is refused before the request rather than failing to read the answer. A server with
-    // `dataTestRuns` serves every test type, so the type needs no check of its own.
+    // the test as `transform_test_id` and has no `test_type`. No feature tells 65.0 from 65.1, so no
+    // converter can tell a test never run from a release that lists no run, and the method is
+    // refused on a server without `dataTestRuns`. A server with it serves every test type, so the
+    // type needs no check of its own.
     listWithLastRun: refuse("listWithLastRun", listWithLastRun),
     get: explain("get", get, (type) => typeRequirements(type)),
     create: explain("create", create, (type, _entityId, definition) =>

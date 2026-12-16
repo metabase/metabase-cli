@@ -1,12 +1,18 @@
+import { ConfigError } from "@metabase/client/errors";
+
 import {
   CoverageEntity,
   CoverageKind,
   type CoverageRow,
   type TestCoverage,
 } from "../../core/test-coverage";
+import { itemOversizeMessage } from "../notice";
 import { pluralize } from "../pluralize";
+import { renderListWithExtras, writeText } from "../render";
 import { printable } from "../table";
+import type { ListOptions } from "../types";
 import type { ResourceView } from "../view";
+import { windowList } from "../window";
 
 function testsCell(row: CoverageRow): string {
   const notPassed = new Map<string, number>();
@@ -68,8 +74,7 @@ function kindLine({ summary }: TestCoverage): string {
     .join(", ");
 }
 
-/** The lines the text output prints above the table of entities. */
-export function testCoverageHeader(report: TestCoverage): string {
+function testCoverageHeader(report: TestCoverage): string {
   if (report.summary.entities.total === 0) {
     return entityLine(report);
   }
@@ -79,4 +84,33 @@ export function testCoverageHeader(report: TestCoverage): string {
   }
   lines.push(kindLine(report));
   return lines.join("\n");
+}
+
+const BESIDE_OVERSIZE_HINT =
+  "raise the cap with --max-bytes <n>: the app's name and slug alone pass it";
+
+/**
+ * Print the report within `--max-bytes`: in text, the header lines and then the rows; in JSON, the
+ * envelope with `scope` and `summary` beside the rows. A server's app name has no length bound, so
+ * what prints beside the rows counts against the cap too, and a cap it alone passes is refused.
+ */
+export function renderTestCoverage(report: TestCoverage, opts: ListOptions): void {
+  const extras = { scope: report.scope, summary: report.summary };
+  const json = opts.format === "json";
+  const beside = json
+    ? JSON.stringify({ ...windowList([], opts.range), ...extras })
+    : testCoverageHeader(report);
+  const besideBytes = Buffer.byteLength(beside, "utf8");
+  const capped = opts.maxBytes > 0;
+  if (capped && besideBytes >= opts.maxBytes) {
+    throw new ConfigError(itemOversizeMessage(besideBytes, opts.maxBytes, BESIDE_OVERSIZE_HINT));
+  }
+  if (!json) {
+    writeText(beside);
+  }
+  const rowBytes = capped && !json ? opts.maxBytes - besideBytes : opts.maxBytes;
+  renderListWithExtras(windowList(report.rows, opts.range), extras, testCoverageView, {
+    ...opts,
+    maxBytes: rowBytes,
+  });
 }
