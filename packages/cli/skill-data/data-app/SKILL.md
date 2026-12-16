@@ -14,7 +14,7 @@ The work, in order:
 1. Scaffold the app in the synced repository and install the SDK.
 2. Give it data: fetch `src/metabase.schema.ts`, then define questions over the Library's published tables and metrics (`data-app-data`); writes are `data-app-actions`.
 3. Read `data-app-ui` (`mb skills get data-app-ui`) before you write any UI, whatever the request: every app takes the instance's look into `src/look.ts` and writes its brief, `npm run brief`, then `BRIEF.md` (`data-app-ui`, _Visual design_), and the floor in `data-app-ui`'s _Floor_ binds every app.
-4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`).
+4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`), and pass `npm run check:render` on the running preview, again after your last edit.
 5. Pass the tests, then generate the collection, build, push and import (_Release_).
 
 For every later change: first pass the checks in _An existing project_ (_Scaffold and install_), then change the source, then release (_Release_). The live app changes only through the import.
@@ -55,22 +55,22 @@ cd data_apps/sales-overview &&
 
 `mb data-app sdk-version` reads the instance's version and, from the registry `npm install` uses, answers the SDK tag published for that Metabase major: its stable tag, or while it has none, its beta, then its alpha. Installing the tag writes the version it points at into `package.json` (`^0.65.1`), in place of the template's `*` or any version an existing project named. Run the block as one command: it stops at the first failure, so a refused tag installs nothing, where a plain `npm install` would install `latest` for the template's `*`. Never install a tag you picked yourself. When `package.json` already points the SDK at a local build (`file:` or `link:`), run only `npm install && npm run typecheck`. `sdk-version` fails on a development build (`vUNKNOWN`, `vLOCAL_DEV`, a `-SNAPSHOT` tag), which no published SDK matches: ask the user which SDK build to install. On any other failure, stop and tell the user what it says. The starter renders "Hello, data app".
 
-The template is the bundle contract. Don't edit `package.json` by hand, and never rewrite `vite.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `tsconfig.json` or `src/index.tsx`: `vite.config.ts` exports `dataAppConfig()` (its only option is `port`) merged with the template's `instanceFonts()` plugin, which relays the instance's fonts to the preview: keep it, and `src/index.tsx` default-exports the `DataAppFactory` — change it only to add a `providerProps` key. Metabase and the dev preview each wrap the app in a `<MetabaseProvider>`, so the app never renders one.
+The template is the bundle contract. Don't edit `package.json` by hand, and never rewrite `vite.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `tsconfig.json` or `src/index.tsx`: `vite.config.ts` exports `dataAppConfig()` (its only option is `port`) merged with the template's `instanceFonts()` plugin, which relays the instance's fonts to the preview, and its `devUrlFile()` plugin, which records the preview's URL for `check:render`: keep them, and `src/index.tsx` default-exports the `DataAppFactory` — change it only to add a `providerProps` key. Metabase and the dev preview each wrap the app in a `<MetabaseProvider>`, so the app never renders one.
 
 **An existing project.** Before changing an app you didn't scaffold in this session, pass four checks:
 
-- `vite.config.ts` exports `dataAppConfig()` from `@metabase/embedding-sdk-react/data-app-dev/config`, alone or through `mergeConfig` with the template's `instanceFonts()`, with no local `config/` directory.
+- `vite.config.ts` exports `dataAppConfig()` from `@metabase/embedding-sdk-react/data-app-dev/config`, alone or through `mergeConfig` with the template's `instanceFonts()` and `devUrlFile()`, with no local `config/` directory.
 - `src/index.tsx` default-exports a `DataAppFactory` that takes no arguments and returns `{ component, providerProps? }`.
 - `npm ls react react-dom` exits 0 and reports 19.2.0 or a later 19.x. A version it marks `invalid` fails. This check applies whatever the instance or SDK version; to skip it, ask the user first.
 - `npm ls @metabase/embedding-sdk-react` exits 0 and reports a version on the same `0.<major>` line, with the same pre-release label (`-beta`, `-alpha` or none), as the `version` in `mb data-app sdk-version --profile <name> --registry "$(npm config get registry)" --json`: for `0.65.1`, any `0.65.x` with no label passes and `0.65.0-beta.1` fails. Skip the check when `package.json` points the SDK at a local build (`file:` or `link:`), or `sdk-version` fails on a development build; on any other `sdk-version` failure, stop and tell the user what it says.
 
 Fix a failed React or SDK check yourself, before any other change: for React, upgrade `react`, `react-dom`, `@types/react` and `@types/react-dom` to 19.2 or later; for the SDK, run the install block in _Scaffold and install_. Go on until `npm run typecheck` passes and the diagnostics feed is clean (_Dev preview_); then release (_Release_). If either of the first two checks fails, stop: tell the user the project differs from the template, and ask whether to scaffold a fresh project and port the code over, or go on at their own risk.
 
-The brief (`npm run brief`) applies to an app whose `package.json` has that script. An app without it keeps its own look: follow its existing patterns, add no brief, look or tokens, and pass its own tests and typecheck. Move it onto the current template only when the user asks.
+The brief and render check (`npm run brief`, `check:render`) apply to an app whose `package.json` has those scripts. An app without them keeps its own look: follow its existing patterns, add no brief, look or tokens, and pass its own tests and typecheck. Move it onto the current template only when the user asks.
 
 ## Dev preview
 
-`npm run dev` serves the app at `http://localhost:5174` — or the next free port, in Vite's `Local:` line — under the restrictions Metabase puts on a data app (its CSP and blocked APIs), in the page itself rather than in an iframe. An edit under `src/` rebuilds the bundle and remounts the app, resetting component state. The preview runs each question from its definition and each action without saving it, against the instance whose IDs `src/metabase.schema.ts` holds, so that instance needs nothing of the app.
+`npm run dev` serves the app at `http://localhost:5174` — or the next free port, in Vite's `Local:` line and in the app's `.dev-url` while it runs — under the restrictions Metabase puts on a data app (its CSP and blocked APIs), in the page itself rather than in an iframe. An edit under `src/` rebuilds the bundle and remounts the app, resetting component state. The preview runs each question from its definition and each action without saving it, against the instance whose IDs `src/metabase.schema.ts` holds, so that instance needs nothing of the app.
 
 The preview reads `DATA_APP_MB_URL` and an admin `DATA_APP_MB_API_KEY` from `<repo>/.env.local`, which `<repo>/.gitignore` lists once the app is scaffolded: check the line is there before writing the file, and add it when it isn't. Create that key only on the user's yes: ask with your agent's question tool ("Create an admin API key `data-app <slug> dev` for the preview? It goes in `.env.local` and is deleted at handoff."). On a no, the user fills in `<repo>/.env.local` from the app's `.env.local.example`. A `<repo>/.env.local` that already exists is never overwritten or printed. It usually holds an earlier preview's key, which that preview's handoff deleted, so test it first, printing only the verdict:
 
@@ -95,10 +95,10 @@ Group `2` is Administrators. Never print `.env.local`. Delete the key at handoff
 
 ### The diagnostics feed
 
-Sandbox blocks, failed queries and uncaught errors never reach the terminal. With a preview tab open, read them from the feed:
+Sandbox blocks, failed queries and uncaught errors never reach the terminal. With a preview tab open, read them from the feed, in the app:
 
 ```bash
-curl -s "http://localhost:5174/__data-app/diagnostics?startEventId=0"
+curl -s "$(cat .dev-url)__data-app/diagnostics?startEventId=0"
 ```
 
 ```jsonc

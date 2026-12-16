@@ -5,4 +5,6 @@ node_modules
 .scratch
 test-results
 playwright-report
+.render
+.dev-url
 src/lib/cn-tables.ts
