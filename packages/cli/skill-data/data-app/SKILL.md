@@ -27,8 +27,9 @@ The work, in order:
 
 1. Scaffold the app in the synced repository and install the SDK.
 2. Give it data: its questions and the `src/metabase.queries.ts` that defines them (`data-app-data`); writes are `data-app-actions`.
-3. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`).
-4. Pass the tests, then release the app (_Release_).
+3. Read `data-app-ui` (`mb skills get data-app-ui`) before you write any UI, whatever the request: every app takes the instance's look into `src/look.ts` and writes its brief, `npm run brief`, then `BRIEF.md` (`data-app-ui`, _Visual design_), and the floor in `data-app-ui`'s _Floor_ binds every app.
+4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`).
+5. Pass the tests, then release the app (_Release_).
 
 For every later change: first pass the checks in _An existing project_ (_Scaffold and install_), then change the source, then release (_Release_). The live app changes only through the import.
 
@@ -86,6 +87,8 @@ An app whose `src/` has a `metabase.schema.ts` keeps its questions and actions i
 <!-- /requires -->
 
 An app with no `src/kit/ui.tsx` predates the kit: keep its own patterns and plain elements, or ask the user whether to scaffold a fresh project and port the code over.
+
+The brief (`npm run brief`) applies to an app whose `package.json` has that script. An app without it keeps its own look: follow its existing patterns, add no brief, look or tokens, and pass its own tests and typecheck. Move it onto the current template only when the user asks.
 
 ## Dev preview
 

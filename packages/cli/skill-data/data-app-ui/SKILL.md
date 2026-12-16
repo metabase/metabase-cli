@@ -11,6 +11,21 @@ Before changing an existing app, pass its checks, React 19 among them (`data-app
 
 Everything here runs inside the sandbox, the same in the dev preview as in Metabase; check each change in the preview and its diagnostics feed (`data-app`).
 
+## Floor
+
+The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. The brief and _Visual design_ apply only where `package.json` has `brief` (`data-app`, _An existing project_).
+
+1. Every figure comes from a query: no invented metric, status, trend or "live" label.
+2. Every color and font is the instance's look: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
+3. Type and space come from the theme's scales (`src/index.css`): no Tailwind value in brackets in a page file; a part of your own in `src/components/` may hold exact geometry. `cn` comes from `@/lib/utils`.
+4. Names joined in the query, never ids; labels humanized, never a raw `snake_case` column. Rows that share a name say what tells them apart (city, code); rows that repeat one another merge with a count. Every quantity carries its unit. A column that says the same on every row is said once, in the title.
+5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value: a skeleton at the content's height (`Skeleton`), an error in the reader's words, and an empty state that says which kind of empty ("No orders this week").
+6. On a phone nothing overflows the page and no table is cut by its card.
+7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
+8. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons.
+9. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
+10. The look `npm run brief` writes, and a filled `BRIEF.md`, before any UI code.
+
 ## Source
 
 - Plain ESM and TSX. SDK components come from `@metabase/embedding-sdk-react`; the data hooks, routing, `copy`, `DateRangePopover`, `DateRangeCalendar` and `useDateFormatter` from `@metabase/embedding-sdk-react/data-app`. JSX needs no `import React`; import hooks and React types by name.
@@ -24,8 +39,24 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 - Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semantic_type` (`mb field get <field-id> --json`), or the user, says so.
-- Every panel has a loading state at the content's height (`Skeleton`), its error, and an empty state for no rows — never an empty slot or a stale value.
 - Label with names, not ids (another table's names come through a column marked `type/FK`, `data-app-data`, _Questions_); currency to two decimals, counts as integers; a `null` name or breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists with a limit, pages or a scroll area.
+
+## Visual design
+
+Where `package.json` has `brief` (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
+
+1. `npm run brief -- --playbook none --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 1); `--instance none` only where the instance's settings can't be read.
+   <!-- requires: whitelabelLook -->
+   Else `<look>` is the instance's colors and font: `"$(for k in application-colors application-font application-font-files; do mb setting get "$k" --profile <name> --json; done | jq -sc 'map({(.key): .value}) | add')"`.
+   <!-- /requires -->
+2. Fill in every line of `BRIEF.md`: the job, and your own idea for this app (`references/visual-design.md`, section 2).
+3. Build it, Metabase charts first, from the primitives in `src/components/ui`, the template's behavior (`references/components.md`) and parts of your own in `src/components/`, on the theme's scales.
+4. End your final message with the brief's "Tell the user" line: what you built and why.
+
+```bash
+mb skills get data-app-ui --full --max-bytes 0 --json \
+  | jq -r '.data[0].references[] | select(.path == "references/visual-design.md") | .content'
+```
 
 ## What the sandbox blocks
 

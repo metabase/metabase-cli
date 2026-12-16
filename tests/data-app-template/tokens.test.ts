@@ -14,6 +14,10 @@ import {
   toOklch,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 import type { Tokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
+import {
+  lookFromInstance,
+  readInstanceLook,
+} from "../../packages/cli/skill-data/data-app/template/scripts/instance-look";
 
 // CIE L* points between a card and the fill inside it: below this they read as one layer.
 const MIN_LAYER_GAP = 3;
@@ -213,10 +217,6 @@ describe("tokens.ts, for Metabase's look", () => {
     });
   });
 
-  it("reads: every text color on its ground, every mark on its own", () => {
-    expect(tokenProblems(tokens)).toEqual([]);
-  });
-
   it("keeps the state fills amber and apart, in a grey print and to a deuteranope", () => {
     expect([...warningOff(tokens), ...tonesClose(tokens)]).toEqual([]);
   });
@@ -252,16 +252,40 @@ const SELECTED_CONTRAST = 1.2;
 // Brands an instance may set: a deep green, a pale yellow, a mid blue, white and black.
 const BRANDS = ["#1A6B54", "#FFCC00", "#509EE3", "#FFFFFF", "#000000"];
 
-// Metabase's look under another brand, which takes the accent, its ink and the button.
 function brandTokens(brand: string): Tokens {
-  return deriveTokens({ ...look, accent: brand, accentInk: brand, primary: brand });
+  const read = JSON.stringify({ "application-colors": { brand } });
+  return deriveTokens(lookFromInstance(readInstanceLook(read)));
 }
 
-describe("tokens.ts, for any brand", () => {
-  it("keeps a pale brand as it is where it fills a shape, and deepens its thin lines in its own hue", () => {
+describe("tokens.ts, for any look an instance gives", () => {
+  it("reads: every text color on its ground, every mark on its own", () => {
+    expect([tokens, ...BRANDS.map(brandTokens)].map(tokenProblems)).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  it("keeps a pale brand as it is where it fills a shape under its ink, and deepens its text and its thin lines", () => {
     const yellow = brandTokens("#FFCC00");
-    expect({ accent: yellow.accent, accentLine: yellow.accentLine }).toEqual({
+    expect({
+      accent: yellow.accent,
+      primary: yellow.primary,
+      onPrimary: yellow.onPrimary,
+      mark: yellow.mark,
+      charts0: yellow.charts[0],
+      accentInk: yellow.accentInk,
+      accentLine: yellow.accentLine,
+    }).toEqual({
       accent: "#FFCC00",
+      primary: "#FFCC00",
+      onPrimary: "#2F3C45",
+      mark: "#FFCC00",
+      charts0: "#FFCC00",
+      accentInk: "#7B650F",
       accentLine: "#C08805",
     });
   });
