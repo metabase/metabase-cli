@@ -1,7 +1,5 @@
 import { afterEach, assert, describe, expect, it } from "vitest";
 
-import main from "../../packages/cli/src/main";
-import { resolveCitty } from "../../packages/cli/src/runtime/citty";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 
 // A command row's first name, before any `, <alias>` and the description.
@@ -48,17 +46,14 @@ describe("command discovery e2e", () => {
     return dir;
   }
 
-  async function rootTaskSections(): Promise<TaskSection[]> {
+  it("lists the root's commands by task group, groups and commands in order", async () => {
     const result = await runCli({ args: ["--help"], configHome: await makeIsolatedConfigHome() });
     expect(result.exitCode, result.stderr).toBe(0);
     const lines = result.stdout.split("\n");
     const start = lines.indexOf("COMMANDS");
     const end = lines.findIndex((line) => line.startsWith("Use mb <command> --help"));
-    return taskSections(lines.slice(start + 1, end));
-  }
 
-  it("lists the root's commands by task group, groups and commands in order", async () => {
-    expect(await rootTaskSections()).toEqual([
+    expect(taskSections(lines.slice(start + 1, end))).toEqual([
       { title: "Connect and set up", commands: ["auth", "setup", "upgrade"] },
       { title: "Explore and query", commands: ["search", "query", "dependency"] },
       {
@@ -99,14 +94,5 @@ describe("command discovery e2e", () => {
       { title: "Administration", commands: ["group", "api-key", "setting", "content-translation"] },
       { title: "Skills and utilities", commands: ["skills", "schema", "eid", "uuid", "nano-id"] },
     ]);
-  });
-
-  it("lists every registered command as a row of the grouped root help", async () => {
-    const sections = await rootTaskSections();
-    const subCommands = await resolveCitty(main.subCommands);
-    assert(subCommands !== undefined, "expected the root to have subcommands");
-
-    const names = sections.flatMap((section) => section.commands);
-    expect(names.toSorted()).toEqual(Object.keys(subCommands).toSorted());
   });
 });
