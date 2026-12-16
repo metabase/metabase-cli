@@ -65,7 +65,8 @@ export function formatSigned(
     return MISSING;
   }
   const magnitude = format(Math.abs(value));
-  if (value === 0) {
+  // A change that rounds to no change reads as one: "0", never "+0".
+  if (magnitude === format(0)) {
     return magnitude;
   }
   return `${value > 0 ? "+" : MINUS}${magnitude}`;

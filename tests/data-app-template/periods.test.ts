@@ -108,7 +108,7 @@ describe("completeWindow with every bucket", () => {
 
   it("refuses every bucket without the data's first date", () => {
     expect(() => completeWindow({ lastDate: "2026-05-01", unit: "month", count: "all" })).toThrow(
-      'count "all" needs firstDate',
+      new RangeError('count "all" needs firstDate, the data\'s first date'),
     );
   });
 });
@@ -187,6 +187,27 @@ describe("trendOfQuery", () => {
     expect(trendOfQuery(query)).toEqual({ unit: "month", end: "2026-03-31" });
   });
 
+  it("reads the between filter the SDK adds in a later stage, on the column's result name", () => {
+    const query = {
+      "lib/type": "mbql/query",
+      stages: [
+        { breakout: [byWeek], filters: [] },
+        {
+          filters: [
+            [
+              "between",
+              {},
+              ["field", { "base-type": "type/DateTime" }, "ORDERED_AT"],
+              "2026-02-01",
+              "2026-04-30",
+            ],
+          ],
+        },
+      ],
+    };
+    expect(trendOfQuery(query)).toEqual({ unit: "week", end: "2026-04-30" });
+  });
+
   it("has no end when no between filter bounds the trend's column", () => {
     const query = stage([byWeek], [["between", {}, ["field", {}, 80], "2026-02-01", "2026-04-30"]]);
     expect(trendOfQuery(query)).toEqual({ unit: "week", end: null });
@@ -261,6 +282,15 @@ describe("resolveRange", () => {
         trend: { firstBucket: "2024-12-15", lastBucket: "2025-02-02", lastDay: "2025-02-08" },
       },
     ]);
+  });
+
+  it("starts a custom range's trend at the data's first whole bucket when the range starts before the data", () => {
+    const shown = resolveRange({ kind: "custom", start: "2024-10-01", end: "2025-06-30" }, DATA);
+    expect(shown === null ? null : shown.trend).toEqual({
+      firstBucket: "2025-01-01",
+      lastBucket: "2025-06-01",
+      lastDay: "2025-06-30",
+    });
   });
 
   it("waits for the data's dates", () => {
