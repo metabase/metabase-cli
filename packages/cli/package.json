@@ -15,7 +15,7 @@
     "dist",
     "skills",
     "skill-data",
-    "!skill-data/**/*.test.mjs"
+    "!skill-data/**/*.test*.mjs"
   ],
   "type": "module",
   "publishConfig": {

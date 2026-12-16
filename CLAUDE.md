@@ -39,7 +39,7 @@ This file is rules only. Architecture and rationale live in `docs/architecture.m
 - Within `packages/client`, only `client.ts` and `resources/` may import from `resources/`. The CLI may `import type` from the resource subpaths the `exports` map publishes.
 - `JSON.parse` only in `json.ts`. `fetch` only in `http/` (plus `packages/cli/src/core/npm-registry.ts`, which is not a Metabase endpoint). `new URL(` only in `url.ts` and `http/`. Within `packages/client`, a `setTimeout` wait loop only in `poll.ts` and `http/retry.ts`; in `packages/cli`, a hand-rolled one nowhere — wait on `node:timers/promises`.
 - `process.exit` only in the CLI entry; `process.stdout.write` only in `output/`; `child_process` only in `runtime/process.ts`. `src/output/` must not import the HTTP layer — reach for `@metabase/client/errors`.
-- A script that ships beside a skill's `SKILL.md` (`packages/cli/skill-data/data-test-coverage/gate.mjs`) runs on plain Node and calls `mb` as a separate process, outside the bundle. The layering rules in this section are for `src/` and do not apply to it.
+- A script that ships beside a skill's `SKILL.md` (`packages/cli/skill-data/data-test-coverage/gate.mjs`) runs on plain Node and calls `mb` as a separate process, outside the bundle. These rules are for `src/` and do not bind it: where `JSON.parse`, `fetch`, `new URL(`, `process.exit`, `process.stdout.write` and `child_process` may appear, and "No file extensions in imports" (Node needs `./depth.mjs`). The other rules here and in Code, Types and Tests still apply.
 - TLS trust is the host application's to configure, so `node:tls` appears nowhere in `packages/client`; the CLI opts in for itself via `core/system-ca.ts`.
 - Every `MB_` env var name is a const in `packages/cli/src/core/env.ts` and is read through `readEnv`, never raw `process.env[...]`. `MB_URL` / `MB_API_KEY` are read in `core/config.ts` only.
 - Multi-instance commands use profiles (`--from-profile` / `--to-profile`) routed through the same `resolveConfig`. No `MB_SOURCE_*` family, no parallel client getter.
@@ -87,10 +87,10 @@ Every resource lives in `packages/client/src/domain/<resource-singular>.ts` and 
 - `vi.mock` is a last resort. Acceptable only to isolate a side-effecting dep that pollutes the host (e.g. the OS keyring) or to inject a fixture into a fully-exercised pipeline. Never to make a one-line wrapper "testable in isolation".
 - Layering rules apply to production source only; `*.test.ts` may import across layers.
 
-| Tier   | Glob                          | Network       | When                |
-| ------ | ----------------------------- | ------------- | ------------------- |
-| `unit` | `packages/*/src/**/*.test.ts` | none          | every source change |
-| `e2e`  | `tests/e2e/**/*.e2e.test.ts`  | live Metabase | every new command   |
+| Tier   | Glob                                                                   | Network       | When                |
+| ------ | ---------------------------------------------------------------------- | ------------- | ------------------- |
+| `unit` | `packages/*/src/**/*.test.ts`, `packages/cli/skill-data/**/*.test.mjs` | none          | every source change |
+| `e2e`  | `tests/e2e/**/*.e2e.test.ts`                                           | live Metabase | every new command   |
 
 E2E invariants — the full contract is in `.claude/skills/add-e2e-test`:
 

@@ -6,21 +6,29 @@ function rows(count, firstId = 0) {
   return Array.from({ length: count }, (_, i) => ({ id: firstId + i }));
 }
 
+const ID_COLUMN = [{ name: "id", cast_type: "Int32" }];
+
 function rowsInput(count, firstId = 0) {
   return {
     table: { schema: "s", name: "t" },
     format: "rows",
-    columns: [],
+    columns: ID_COLUMN,
     rows: rows(count, firstId),
   };
 }
 
 function equals(count) {
-  return { type: "equals", name: "output", format: "rows", columns: [], rows: rows(count) };
+  return { type: "equals", name: "output", format: "rows", columns: ID_COLUMN, rows: rows(count) };
+}
+
+function casesShort(count) {
+  return `${count} case(s), needs 4: cast a row on each side of a filter, one on its boundary and one with NULL`;
 }
 
 const EMPTY = { type: "empty", name: "key is unique", sql: "SELECT 1" };
 const TRANSFORM = { kind: "transform" };
+const FIXTURE_INPUT = { table: { schema: "s", name: "u" }, format: "fixture", fixture_id: "3" };
+const SQL_INPUT = { table: { schema: "s", name: "t" }, format: "sql", sql: "SELECT 1" };
 
 describe("casesOf", () => {
   it("takes the larger of the biggest rows input and the biggest rows equals", () => {
@@ -30,10 +38,8 @@ describe("casesOf", () => {
   });
 
   it("counts sql and fixture inputs and a sql equals as nothing, since their size is unknown before a run", () => {
-    const sqlInput = { table: { schema: "s", name: "t" }, format: "sql", sql: "SELECT 1" };
-    const fixtureInput = { table: { schema: "s", name: "u" }, format: "fixture", fixture_id: 3 };
     const sqlEquals = { type: "equals", name: "output", format: "sql", sql: "SELECT 1" };
-    expect(casesOf({ inputs: [sqlInput, fixtureInput], expectations: [sqlEquals] })).toBe(0);
+    expect(casesOf({ inputs: [SQL_INPUT, FIXTURE_INPUT], expectations: [sqlEquals] })).toBe(0);
   });
 
   it("counts four copies of one row as one case", () => {
@@ -80,9 +86,9 @@ describe("depthProblems", () => {
     );
   });
 
-  it("asks a question for an invariant", () => {
+  it.each(["question", "model", "metric"])("asks a %s for an invariant", (kind) => {
     expect(
-      depthProblems({ kind: "question" }, [{ inputs: [rowsInput(4)], expectations: [equals(2)] }]),
+      depthProblems({ kind }, [{ inputs: [rowsInput(4)], expectations: [equals(2)] }]),
     ).toEqual(["no empty expectation: state an invariant the output must hold"]);
   });
 
@@ -91,6 +97,77 @@ describe("depthProblems", () => {
     expect(depthProblems({ kind: "measure" }, [test, structuredClone(test)])).toEqual([
       "1 test(s), needs 2: one value hides offsetting errors, so give the zero case a test of its own",
     ]);
+  });
+
+  it("counts the cases of two identical tests once", () => {
+    const test = { inputs: [rowsInput(2)], expectations: [equals(1), EMPTY] };
+    expect(depthProblems({ kind: "question" }, [test, structuredClone(test)])).toEqual([
+      casesShort(2),
+    ]);
+  });
+
+  it("counts two action tests that differ only in their parameters as two tests", () => {
+    const test = {
+      inputs: [rowsInput(2)],
+      expectations: [EMPTY, { ...EMPTY, name: "row count is unchanged" }],
+    };
+    const tests = [
+      { ...test, parameters: { order_id: 0 } },
+      { ...test, parameters: { order_id: 1 } },
+    ];
+    expect(depthProblems({ kind: "action" }, tests)).toEqual([]);
+  });
+
+  it("counts two card tests that differ only in their now as two tests", () => {
+    const test = { inputs: [rowsInput(2)], expectations: [equals(1), EMPTY] };
+    const tests = [
+      { ...test, now: "2026-01-01T00:00:00Z" },
+      { ...test, now: "2026-07-01T00:00:00Z" },
+    ];
+    expect(depthProblems({ kind: "question" }, tests)).toEqual([]);
+  });
+
+  it("counts two tests that share a cast and pin different outputs as two tests", () => {
+    const tests = [
+      { inputs: [rowsInput(4)], expectations: [equals(2)] },
+      { inputs: [rowsInput(4)], expectations: [equals(0)] },
+    ];
+    expect(depthProblems({ kind: "measure" }, tests)).toEqual([]);
+  });
+
+  it("counts rows that differ only in key order as one case", () => {
+    const input = {
+      table: { schema: "s", name: "t" },
+      format: "rows",
+      columns: [
+        { name: "a", cast_type: "Int32" },
+        { name: "b", cast_type: "Int32" },
+      ],
+      rows: [
+        { a: 1, b: 2 },
+        { b: 2, a: 1 },
+      ],
+    };
+    expect(
+      depthProblems({ kind: "segment" }, [{ inputs: [input], expectations: [equals(1)] }]),
+    ).toEqual([casesShort(1)]);
+  });
+
+  it.each([
+    ["a saved fixture", FIXTURE_INPUT],
+    ["a sql input", SQL_INPUT],
+  ])("asks for cases from a test whose only input is %s", (_shape, input) => {
+    expect(
+      depthProblems({ kind: "question" }, [{ inputs: [input], expectations: [equals(1), EMPTY] }]),
+    ).toEqual([casesShort(1)]);
+  });
+
+  it("asks for cases when one test reads a table and another reads none", () => {
+    const tests = [
+      { inputs: [rowsInput(1)], expectations: [equals(1), EMPTY] },
+      { inputs: [], expectations: [equals(1), EMPTY] },
+    ];
+    expect(depthProblems({ kind: "question" }, tests)).toEqual([casesShort(2)]);
   });
 
   it("asks no invariant of a segment", () => {

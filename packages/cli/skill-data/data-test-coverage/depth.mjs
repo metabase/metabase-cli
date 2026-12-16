@@ -4,34 +4,33 @@
 
 // The smallest cast that proves one filter: a row on each side of it, one on its boundary and one
 // with NULL in its column.
-export const MIN_CASES = 4;
-export const MIN_MEASURE_TESTS = 2;
-export const MIN_ACTION_EMPTIES = 2;
+const MIN_CASES = 4;
+const MIN_MEASURE_TESTS = 2;
+const MIN_ACTION_EMPTIES = 2;
 
 // A segment's or measure's `equals` already states everything it keeps or computes; a transform's
 // or card's output also holds invariants that survive a change to the cast.
 const KINDS_NEEDING_INVARIANT = new Set(["transform", "question", "model", "metric"]);
-
-function largest(numbers) {
-  return numbers.reduce((max, n) => Math.max(max, n), 0);
-}
 
 // Four copies of one row prove one case.
 function distinctRows(rows) {
   return new Set(rows.map((row) => JSON.stringify(row, Object.keys(row).toSorted()))).size;
 }
 
-// `mb test create` run twice saves two identical tests, which prove what one does.
+// `mb test create` run twice saves two identical tests, which prove what one does. Tests that
+// differ only in an action's `parameters` or in `now` are different tests.
 function distinctBodies(bodies) {
   const byContent = new Map(
-    bodies.map((body) => [JSON.stringify([body.inputs, body.expectations]), body]),
+    bodies.map((body) => [
+      JSON.stringify([body.inputs, body.expectations, body.parameters, body.now]),
+      body,
+    ]),
   );
   return [...byContent.values()];
 }
 
-// A test's cases: the distinct rows of its largest fixture table or of its largest pinned output,
-// whichever is larger. A `sql` or `fixture` input and a `sql` equals count for nothing: their size
-// is unknown until a run.
+// A test's cases: the largest number of distinct rows in any one `rows` input or `rows` equals. A
+// `sql` or `fixture` input and a `sql` equals count for nothing: their size is unknown until a run.
 export function casesOf(body) {
   const fixtureRows = body.inputs
     .filter((input) => input.format === "rows")
@@ -39,7 +38,7 @@ export function casesOf(body) {
   const pinnedRows = body.expectations
     .filter((expectation) => expectation.type === "equals" && expectation.format === "rows")
     .map((expectation) => distinctRows(expectation.rows));
-  return largest([...fixtureRows, ...pinnedRows]);
+  return Math.max(0, ...fixtureRows, ...pinnedRows);
 }
 
 // What keeps `entity` (a `mb test coverage` entity) short of the floor, given the bodies of all
