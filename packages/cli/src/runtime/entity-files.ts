@@ -1,5 +1,15 @@
 import { constants, realpathSync, statSync, type Stats } from "node:fs";
-import { access, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  access,
+  chmod,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -229,13 +239,15 @@ export async function rewriteFile(
 const PERMISSION_BITS = 0o777;
 
 // The content goes to a dotfile beside `file`, renamed over it, so a write that fails partway leaves
-// the file as it was. A file that can't be written is refused, as writing to it would be.
+// the file as it was. A file that can't be written is refused, as writing to it would be. The
+// dotfile takes the file's permissions with chmod, which the umask doesn't narrow.
 async function replaceFile(file: string, content: string): Promise<void> {
   await access(file, constants.W_OK);
   const { mode } = await stat(file);
   const temporary = join(dirname(file), `.${basename(file)}.${process.pid}.tmp`);
   try {
-    await writeFile(temporary, content, { encoding: "utf8", mode: mode & PERMISSION_BITS });
+    await writeFile(temporary, content, "utf8");
+    await chmod(temporary, mode & PERMISSION_BITS);
     await rename(temporary, file);
   } catch (error) {
     await rm(temporary, { force: true });

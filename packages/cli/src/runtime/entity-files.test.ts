@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -501,6 +503,18 @@ describe("entity files", () => {
     expect(readFileSync(file, "utf8")).toBe("name: Big orders\n");
     expect(readdirSync(dirname(file))).toEqual(["big_orders.yaml"]);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "keeps the permissions of a file it rewrites, whatever the umask",
+    async () => {
+      const file = put("collections/sales/big_orders.yaml", "name: Big orders\n");
+      chmodSync(file, 0o666);
+
+      await rewriteFile(root, "collections/sales/big_orders.yaml", QUESTION, "name: Big orders\n");
+
+      expect(statSync(file).mode & 0o777).toBe(0o666);
+    },
+  );
 
   it("leaves a file that already holds the content", async () => {
     put("collections/sales/big_orders.yaml", QUESTION);
