@@ -21,7 +21,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     ownTables: [],
     metabaseTables: [],
     legends: [],
-    blankButtons: [],
     periodNamed: null,
     windows: [],
     textPairs: [],
@@ -216,17 +215,15 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags a cut legend and buttons that draw nothing", () => {
+  it("flags a cut legend", () => {
     const page = {
       legends: [
         { chart: "Spend by category", truncated: ["Travel", "Software", "Meals", "Hotels"] },
         { chart: "Claims by team", truncated: [] },
       ],
-      blankButtons: ["Previous page", "Next page", "Next page"],
     };
     expect(messages(page, "monitor")).toEqual([
       '"Spend by category" cuts its legend short: "Travel", "Software", "Meals".',
-      'Buttons that draw nothing: "Previous page", "Next page".',
     ]);
   });
 

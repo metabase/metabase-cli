@@ -34,10 +34,6 @@ function isOwn(el: Element): boolean {
   return isShown(el) && !inMetabase(el) && !inFrame(el);
 }
 
-function ownAll(selector: string): Element[] {
-  return [...document.querySelectorAll(selector)].filter(isOwn);
-}
-
 // A color's channels and alpha, 0 to 255 and 0 to 1, from `rgb()`, `rgba()` or the
 // `color(srgb …)` of a `color-mix()`; null for a color it can't read.
 function channelsOf(color: string): number[] | null {
@@ -197,41 +193,6 @@ function opacityOf(el: Element): number {
   return opacity;
 }
 
-// A button draws something: its text, an image, a painted svg shape, a filled child, or a
-// pseudo-element's content.
-function drawsSomething(button: Element): boolean {
-  if (button instanceof HTMLElement && button.innerText.trim() !== "") {
-    return true;
-  }
-  const pseudo = ["::before", "::after"].some((part) => {
-    const content = getComputedStyle(button, part).content;
-    return content !== "none" && content !== "normal" && content !== '""';
-  });
-  const shapes = [
-    ...button.querySelectorAll(
-      "svg path, svg rect, svg circle, svg ellipse, svg polygon, svg polyline, svg line, svg use, svg text",
-    ),
-  ].filter((shape) => {
-    const svg = shape.closest("svg");
-    return svg !== null && isShown(svg);
-  });
-  const painted = shapes.some((shape) => {
-    const style = getComputedStyle(shape);
-    const stroked = toHex(style.stroke) !== null && Number.parseFloat(style.strokeWidth) > 0;
-    return toHex(style.fill) !== null || stroked;
-  });
-  const filledChild = [...button.querySelectorAll("*")].some(
-    (child) =>
-      isShown(child) &&
-      (toHex(getComputedStyle(child).backgroundColor) !== null ||
-        getComputedStyle(child).backgroundImage !== "none"),
-  );
-  const image = [...button.querySelectorAll("img")].some(isShown);
-  return (
-    pseudo || painted || filledChild || image || getComputedStyle(button).backgroundImage !== "none"
-  );
-}
-
 // The skeletons and spinners on screen, Metabase's and the app's, each counted once.
 function shownLoaders(): Element[] {
   const loaders = [
@@ -270,7 +231,6 @@ export const PAGE_HELPERS = [
   inMetabase,
   inFrame,
   isOwn,
-  ownAll,
   channelsOf,
   hexOf,
   toHex,
@@ -287,7 +247,6 @@ export const PAGE_HELPERS = [
   composite,
   groundOf,
   opacityOf,
-  drawsSomething,
   shownLoaders,
   metabaseRowCount,
 ];
@@ -457,11 +416,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
         .map(textOf),
     }));
 
-  // The names of the app's own buttons that show no text, no drawn icon and no image.
-  const blankButtons = ownAll("button")
-    .filter((button) => !drawsSomething(button))
-    .map((button) => button.getAttribute("aria-label") ?? "an unnamed button");
-
   // The head of the page: the header and the KPI row name the period.
   const NAMED_BAND = 480;
   const MONTH_YEAR = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}\b/;
@@ -531,7 +485,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     ownTables,
     metabaseTables,
     legends,
-    blankButtons,
     // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.
     periodNamed: named.length === 0 ? null : named[0],
     windows,

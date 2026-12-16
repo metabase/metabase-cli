@@ -31,8 +31,6 @@ const FIX = {
     "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
   "bare-money":
     'format a column of money as money: `column_settings: moneyColumns(["net_amount"], "USD")` from `src/kit/charts.ts`, beside its `"table.columns"`, puts the symbol in every cell',
-  "blank-icon-button":
-    'draw the icon as an inline SVG in `currentColor`, such as a 16px chevron: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>` (next: `M6 3.5 10.5 8 6 12.5`), and name the button with `aria-label`',
 } as const;
 
 type RenderRule = keyof typeof FIX;
@@ -384,12 +382,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         "legend-truncated",
         `${quoted(legend.chart)} cuts its legend short: ${quotedList(legend.truncated, 3)}.`,
       ),
-    ),
-  ({ blankButtons }) =>
-    when(
-      blankButtons.length > 0,
-      "blank-icon-button",
-      `Buttons that draw nothing: ${quotedList([...new Set(blankButtons)], 4)}.`,
     ),
   ({ windows, periodNamed }, { monitor }) => [
     ...windows.flatMap((window) => {

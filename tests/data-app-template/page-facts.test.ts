@@ -70,7 +70,6 @@ describe("collectFacts", () => {
       lists: [{ label: "Stores", rows: 30, paged: false }],
       metabaseTables: [],
       legends: [],
-      blankButtons: [],
       periodNamed: null,
       textPairs: [],
     });

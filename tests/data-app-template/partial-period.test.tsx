@@ -55,7 +55,6 @@ function monitorPage(periodNamed: string, windows: Window[]): ViewFacts {
     ownTables: [],
     metabaseTables: [],
     legends: [],
-    blankButtons: [],
     periodNamed,
     windows,
     textPairs: [],
