@@ -45,9 +45,9 @@ describe("complete e2e", () => {
       exitCode: 0,
       stderr: "",
       stdout: [
-        "dashboard\tManage Metabase dashboards",
-        "data-action\tManage Metabase data actions",
-        "data-app\tManage Metabase data apps",
+        "dashboard\tManage dashboards",
+        "data-action\tManage data actions",
+        "data-app\tManage data apps",
         ":4",
       ].join("\n"),
     });

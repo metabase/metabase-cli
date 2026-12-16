@@ -116,9 +116,9 @@ describe("complete -- <words>", () => {
 
   it("offers the root commands a prefix can still name, with their descriptions", async () => {
     expect(await complete(["da"])).toEqual([
-      "dashboard\tManage Metabase dashboards",
-      "data-action\tManage Metabase data actions",
-      "data-app\tManage Metabase data apps",
+      "dashboard\tManage dashboards",
+      "data-action\tManage data actions",
+      "data-app\tManage data apps",
       ":4",
     ]);
   });
