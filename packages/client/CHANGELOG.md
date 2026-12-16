@@ -2,6 +2,13 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.16.0
+
+- The dependency readers accept the saved data tests and test fixtures that a server with `dataTestDependencyGraph` puts in the graph. `DependencyType` takes `transform-test`, `card-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`. `DependencyUsageType`, the keys of `dependents_count`, takes `transform-test`, `question-test`, `model-test`, `metric-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`: the server counts a card test under its card's type, so there is no `card-test` key.
+- `DependencyEntityData` reads a saved test's subject, the entity it checks, as `{ id, name }` under `transform`, `card`, `segment`, `measure` or `action`. Its compact form leaves the subject out.
+- A data test or test fixture as the entity of `dependency.graph`, `dependency.dependents` or `dependency.broken`, or in a `dependent-types` or `types` filter, needs `dataTestDependencyGraph`, and an older server's 400 is explained as a `CapabilityError`.
+- `DependencyFindingErrorType` takes `test-refusal`, and `DependencyErrorSourceType` takes `segment`, `measure` and `action`, which a server with `dependencySegmentMeasureActionErrorSources` names as error sources.
+
 ## 0.15.0
 
 - `mcpServer` on `@metabase/client/version/features` holds on a server with an MCP server at `/api/metabase-mcp`, from Metabase 60, and `mcpServerOAuthOnly` on one whose MCP server takes only OAuth tokens, from Metabase 65.
