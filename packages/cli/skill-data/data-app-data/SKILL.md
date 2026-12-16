@@ -50,6 +50,15 @@ The file runs to thousands of lines. Every table, field, segment, measure and me
 
 2. Read each table or metric the question uses from its line to the next line in the list: a table's fields, each with its metadata line, or a metric's dimensions.
 
+## Know the data first
+
+- Before planning, profile the tables with one read-only `mb query` of native SQL (`"stages":[{"lib/type":"mbql.stage/native","native":"SELECT …"}]`; the app itself uses only `defineQuery`): each date column's `min` and `max`, and each name column's `count(distinct …)` against `count(*)`.
+- Anchor every window to the data's last date with `completeWindow` from `src/kit/periods.ts`, never to today: the data may end months ago, and `time-interval` or "last 30 days" then returns nothing.
+- Trends start and end at complete periods: a partial first or last month plots as a cliff.
+- When names repeat (`count(distinct name) < count(*)`), break out and list by id, and show a second identifier beside the name (city, region).
+- A headline number and the breakdown under it come from the same question or the same filters, so they reconcile.
+- A KPI that comes back `null` is a query to fix, not a "–" to ship.
+
 ## Questions
 
 `src/metabase.queries.ts` holds one export per question:
