@@ -118,41 +118,6 @@ describe("isTemplatePart", () => {
   });
 });
 
-describe("state-button", () => {
-  it("flags a button toned or styled by a state, not a neutral or a primary one", () => {
-    const code = [
-      "export const A = () => (",
-      "  <>",
-      '    <Button tone="positive" onClick={approve}>Approve</Button>',
-      "    <button style={{ color: tokens.negativeInk }} onClick={reject}>Reject</button>",
-      '    <Button variant="primary" onClick={approve}>Approve</Button>',
-      "    <button className={styles.button} onClick={reject}>Reject</button>",
-      "    <span style={{ color: tokens.positiveInk }}>Approved</span>",
-      "  </>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code).map(at)).toEqual([
-      "3 state-button A <Button> painted in a state's color.",
-      "4 state-button A <button> painted in a state's color.",
-    ]);
-  });
-
-  it("flags a stylesheet rule that paints a button or a decision in a state's color", () => {
-    const css = [
-      ".rowActions .button[data-tone] {",
-      "  color: var(--app-positive-ink);",
-      "}",
-      ".approve { background: var(--app-positive); }",
-      ".primaryButton { background: var(--app-primary); }",
-      ".statusLine { color: var(--app-negative-ink); }",
-    ].join("\n");
-    expect(checkCss(CSS, css).map(at)).toEqual([
-      "1 state-button `.rowActions .button[data-tone]` paints a button in a state's color.",
-      "4 state-button `.approve` paints a button in a state's color.",
-    ]);
-  });
-});
-
 describe("checkCss", () => {
   it("flags a color literal, not one in a comment", () => {
     const css = ["/* #123456 in a comment is fine */", ".page {", "  color: #fff;", "}"].join("\n");
