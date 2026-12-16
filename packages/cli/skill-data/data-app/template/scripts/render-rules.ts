@@ -1,5 +1,6 @@
 import { isPeriodUnit, lastCompleteDay, lastDayOfBucket } from "../src/kit/periods";
 import { APCA_TEXT_MIN, apcaContrast, contrast } from "../src/kit/tokens";
+import type { Tokens } from "../src/kit/tokens";
 import type { ViewFacts, ViewName } from "./page-facts";
 
 // The rules `npm run check:render` holds the rendered page to, as plain functions over the facts
@@ -39,6 +40,9 @@ export const LIST_PAGE_SIZE = 10;
 const UNPAGED_LIST_MAX = 25;
 // More rows than this in a Metabase table make its card a spreadsheet.
 const METABASE_TABLE_ROWS_MAX = 10;
+// Playwright's `response.ok()`: a 2xx status.
+const HTTP_OK_MIN = 200;
+const HTTP_OK_END = 300;
 // WCAG 2's floors: 4.5:1 for text, 3:1 for large text.
 const TEXT_CONTRAST_MIN = 4.5;
 const LARGE_TEXT_CONTRAST_MIN = 3;
@@ -60,15 +64,42 @@ function contrastFloor(pair: Item<"textPairs">): number {
   return pair.large ? LARGE_TEXT_CONTRAST_MIN : TEXT_CONTRAST_MIN;
 }
 
+// Text in `color` on `background`, both `#rrggbb`.
+interface ColorPair {
+  color: string;
+  background: string;
+}
+
+// The look's labels on the brand's fills. The brand fills them exactly, under whichever label
+// reads best, so that label may fall under APCA's floor; WCAG 2's ratio still holds it.
+export function brandPairs(tokens: Tokens): ColorPair[] {
+  return [
+    [tokens.onPrimary, tokens.primary],
+    [tokens.onPrimary, tokens.primaryHover],
+    [tokens.onAccent, tokens.accent],
+    [tokens.onMark, tokens.mark],
+  ].map(([color, background]) => ({
+    color: color.toLowerCase(),
+    background: background.toLowerCase(),
+  }));
+}
+
+function isBrandPair(pair: ColorPair, brand: ColorPair[]): boolean {
+  return brand.some(
+    (own) =>
+      own.color === pair.color.toLowerCase() && own.background === pair.background.toLowerCase(),
+  );
+}
+
 // Why a text's color pair fails, or null when it reads.
-function contrastShortfall(pair: Item<"textPairs">): string | null {
+function contrastShortfall(pair: Item<"textPairs">, brand: ColorPair[]): string | null {
   const ratio = contrast(pair.color, pair.background);
   const floor = contrastFloor(pair);
   if (ratio < floor) {
     return `${Math.floor(ratio * 10) / 10}:1, under ${floor}:1`;
   }
   const lightness = apcaContrast(pair.color, pair.background);
-  if (lightness < APCA_TEXT_MIN) {
+  if (lightness < APCA_TEXT_MIN && !isBrandPair(pair, brand)) {
     return `${Math.round(ratio * 10) / 10}:1, but its lightness contrast is Lc ${Math.round(lightness)}, under Lc ${APCA_TEXT_MIN}`;
   }
   return null;
@@ -92,7 +123,7 @@ function when(condition: boolean, rule: RenderRule, message: string): Emitted {
 }
 
 // Each check in the order its findings print.
-const CHECKS: ((facts: ViewFacts) => Emitted)[] = [
+const CHECKS: ((facts: ViewFacts, brand: ColorPair[]) => Emitted)[] = [
   ({ pageWidth, viewportWidth, overflowing }) => {
     const at = quotedList(overflowing, 3);
     if (pageWidth > viewportWidth + 1) {
@@ -165,14 +196,14 @@ const CHECKS: ((facts: ViewFacts) => Emitted)[] = [
         `${quoted(window.label)} ends on ${window.end}, partway through its last ${unit} (to ${bucketLast}): its last point holds only part of one.`,
       );
     }),
-  ({ textPairs }) => {
-    const failing = textPairs.filter((pair) => contrastShortfall(pair) !== null);
+  ({ textPairs }, brand) => {
+    const failing = textPairs.filter((pair) => contrastShortfall(pair, brand) !== null);
     const keyOf = (pair: Item<"textPairs">) =>
       `${pair.color} ${pair.background} ${contrastFloor(pair)}`;
     return [...new Set(failing.map(keyOf))].flatMap((key) => {
       const pairs = failing.filter((pair) => keyOf(pair) === key);
       const [first] = pairs;
-      const shortfall = contrastShortfall(first);
+      const shortfall = contrastShortfall(first, brand);
       const count = pairs.length > 1 ? ` (×${pairs.length})` : "";
       return shortfall === null
         ? []
@@ -184,11 +215,11 @@ const CHECKS: ((facts: ViewFacts) => Emitted)[] = [
   },
 ];
 
-// The findings of both views. A rule the desktop and the phone both break is said once, by the
-// desktop, unless it is about width.
-export function checkRender(views: ViewFacts[]): RenderFinding[] {
+// The findings of both views, with `brand` the look's labels on its brand (`brandPairs`). A rule
+// the desktop and the phone both break is said once, by the desktop, unless it is about width.
+export function checkRender(views: ViewFacts[], brand: ColorPair[]): RenderFinding[] {
   const findings = views.flatMap((facts) =>
-    CHECKS.flatMap((check) => check(facts)).map(
+    CHECKS.flatMap((check) => check(facts, brand)).map(
       ([rule, message]): RenderFinding => ({ view: facts.view, rule, message }),
     ),
   );
@@ -199,6 +230,12 @@ export function checkRender(views: ViewFacts[]): RenderFinding[] {
         (other) => other.rule === finding.rule && other.message === finding.message,
       ) === index,
   );
+}
+
+// Why the page the preview answered isn't the app's: an HTTP error, such as a 404 from a server
+// that isn't this app's preview. Null for a page to read.
+export function pageRefusal(status: number): string | null {
+  return status >= HTTP_OK_MIN && status < HTTP_OK_END ? null : `it answered HTTP ${status}`;
 }
 
 export function formatRenderFinding({ view, rule, message }: RenderFinding): string {
