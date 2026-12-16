@@ -32,12 +32,35 @@ describe("checkSource", () => {
     ]);
   });
 
+  it("passes page text, a link's fragment and an SVG reference that look like colors", () => {
+    const code = [
+      "export const A = () => (",
+      '  <a href="#add" title="Ticket #1234">',
+      "    Ticket #1234",
+      '    <svg><rect fill="url(#fade)" /></svg>',
+      "  </a>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([]);
+  });
+
+  it("passes an id a control holds as its value or name rather than shows", () => {
+    const code = [
+      "export const A = () => (",
+      "  <select name={field.store_id}>",
+      "    <option value={row.store_id}>{row.store_name}</option>",
+      "  </select>",
+      ");",
+    ].join("\n");
+    expect(checkSource(APP, code)).toEqual([]);
+  });
+
   it("flags a raw id rendered as a child, a rendered prop or literal text", () => {
     const code = [
       "export const A = () => (",
       "  <div key={row.id} onClick={() => open(row.order_id)}>",
       "    <span>{row.store_id}</span>",
-      "    <ListRow name={`Customer ${row.customerId}`} selected={false} onSelect={pick} />",
+      "    <ListRow title={`Customer ${row.customerId}`} selected={false} onSelect={pick} />",
       "    <p>store_12 is late</p>",
       "    {selected === row.store_id && <Chip>Open</Chip>}",
       "  </div>",
@@ -146,6 +169,38 @@ describe("checkActions", () => {
     ]).toEqual([]);
   });
 
+  it("passes a hook whose execute is handed on as a handler, by its own name or the hook's", () => {
+    const page = [
+      "export function Approve() {",
+      "  const { execute: approve } = useAction(approveRequest);",
+      "  return <NoteForm onSave={approve} />;",
+      "}",
+      "export function Flag() {",
+      "  const flag = useAction(flagStore);",
+      "  return <form onSubmit={flag.execute} />;",
+      "}",
+    ].join("\n");
+    expect(checkActions(ACTIONS, sources({ [APP]: page }))).toEqual([]);
+  });
+
+  it("fails a hook whose execute only another function runs, and counts no commented-out hook", () => {
+    const page = [
+      "export function Approve() {",
+      "  const { execute } = useAction(approveRequest);",
+      "  return <p>Approve</p>;",
+      "}",
+      "export function Other() {",
+      "  const { execute } = useOther();",
+      "  // const flag = useAction(flagStore);",
+      "  return <button onClick={() => execute()}>Go</button>;",
+      "}",
+    ].join("\n");
+    expect(checkActions(ACTIONS, sources({ [APP]: page })).map(at)).toEqual([
+      "2 action-wiring `approveRequest` is taken with useAction but never run.",
+      "3 action-wiring `flagStore` is defined but no page runs it.",
+    ]);
+  });
+
   it("fails an action no page reaches and a hook whose execute is never called", () => {
     const page = [
       "",
@@ -178,6 +233,7 @@ describe("checkBrief", () => {
     "Playbook: none",
     "Job: area managers check their stores for trouble each morning and flag one.",
     "Idea: a night shift's handover: the <TroubleList> of stores out of stock reads first, each with its flag.",
+    "Instance: none",
     "Look: Metabase, accent #509ee3: the flag button and the trouble list's picked store.",
     "Tell the user: Built a Monitor: managers need the stores in trouble first, with a flag on each.",
   ].join("\n");
@@ -200,6 +256,7 @@ describe("checkBrief", () => {
     expect(checkBrief(brief, LOOK).map(at)).toEqual([
       '1 brief No "Job:" line.',
       '1 brief No "Idea:" line.',
+      '1 brief No "Instance:" line.',
       '1 brief No "Tell the user:" line.',
       "2 brief An unfilled placeholder: <the user's request, in one line>.",
       "3 brief The Playbook line isn't exactly one of none.",
