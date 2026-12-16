@@ -23,7 +23,9 @@ export const FEATURE_RULES = {
   // An enterprise build takes `data-app` as a search model without the data-apps token.
   dataAppSearch: { since: 65 },
   dataAppPdfExport: { since: 66 },
-  serializationLint: { since: 67, tokenFeature: "serialization" },
+  serializationLint: { since: 66, tokenFeature: "serialization" },
+  // Normalize, and the setting naming the entity files that lint and normalize from a repository read.
+  serializationEntityFiles: { since: 67, tokenFeature: "serialization" },
   metadataSync: { since: 67 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },

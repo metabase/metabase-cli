@@ -194,7 +194,7 @@ This file covers any single-command task. For anything deeper, load the relevant
   <!-- requires: remoteSync -->
 - **`git-sync`** — round-tripping content to/from a git remote.
   <!-- /requires -->
-  <!-- requires: serializationLint -->
+  <!-- requires: serializationEntityFiles -->
 - **`serialization`** — `lint` and `normalize` serialized YAML.
   <!-- /requires -->
   <!-- requires: dataApps -->

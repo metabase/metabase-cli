@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -515,6 +516,17 @@ describe("entity files", () => {
       expect(statSync(file).mode & 0o777).toBe(0o666);
     },
   );
+
+  it("rewrites a file in place, so its owner and its hard links keep it", async () => {
+    const file = put("collections/sales/big_orders.yaml", "name: Big orders\n");
+    const linked = join(root, "big_orders_link.yaml");
+    linkSync(file, linked);
+
+    await rewriteFile(root, "collections/sales/big_orders.yaml", QUESTION, "name: Big orders\n");
+
+    expect(readFileSync(linked, "utf8")).toBe(QUESTION);
+    expect(statSync(file).ino).toBe(statSync(linked).ino);
+  });
 
   it("leaves a file that already holds the content", async () => {
     put("collections/sales/big_orders.yaml", QUESTION);

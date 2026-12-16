@@ -1,7 +1,8 @@
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import { createClient } from "../client";
-import type { ClientCredentials } from "../http/transport";
+import { HttpError } from "../http/errors";
+import type { ClientCredentials, GuardedRequest } from "../http/transport";
 import {
   captureFetch,
   type FetchScript,
@@ -69,10 +70,10 @@ const FAILED_REPORT = {
   ],
 };
 
-function serverWith(tokenFeatures: Record<string, boolean>): ServerProfile {
+function serverWith(tokenFeatures: Record<string, boolean>, major = 67): ServerProfile {
   return createServerProfile({
     edition: "ee",
-    version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
+    version: { kind: "release", tag: `v1.${major}.0`, major, patch: 0 },
     date: null,
     hash: null,
     tokenFeatures,
@@ -81,6 +82,7 @@ function serverWith(tokenFeatures: Record<string, boolean>): ServerProfile {
 
 const SERVER = serverWith({ serialization: true });
 const UNLICENSED_SERVER = serverWith({ serialization: false });
+const SERVER_66 = serverWith({ serialization: true }, 66);
 
 function clientOver(responses: FetchScript, server: ServerProfile = SERVER) {
   const capture = captureFetch(responses);
@@ -126,6 +128,46 @@ describe("serialization resource wire requests", () => {
         body: { parts: [ARCHIVE_PART] },
       },
     ]);
+  });
+
+  it("shows a guard lint and normalize as reads, since neither changes anything on the server", async () => {
+    const seen: GuardedRequest[] = [];
+    const capture = captureFetch([
+      jsonResponse(FAILED_REPORT),
+      new Response(new Uint8Array([31, 139]), {
+        status: 200,
+        headers: { "content-type": "application/gzip" },
+      }),
+    ]);
+    const mb = createClient(CREDENTIALS, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: capture.fetch,
+      server: SERVER,
+      guard: (request) => {
+        seen.push(request);
+        return undefined;
+      },
+    });
+
+    await mb.serialization.lint(ARCHIVE);
+    await mb.serialization.normalize(ARCHIVE);
+
+    expect(seen.map(({ method, readOnly }) => ({ method, readOnly }))).toEqual([
+      { method: "POST", readOnly: true },
+      { method: "POST", readOnly: true },
+    ]);
+  });
+
+  it("passes on Metabase 66's own refusal of an archive to lint, as 66 serves lint", async () => {
+    const { mb } = clientOver(
+      [jsonResponse({ message: "No source dir detected" }, 400), probeResponse(SERVER_66)],
+      SERVER_66,
+    );
+
+    const error = await thrownBy(() => mb.serialization.lint(ARCHIVE));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toContain("No source dir detected");
   });
 
   it("answers the reason Metabase gives for refusing the archive to normalize", async () => {
@@ -181,7 +223,7 @@ describe("serialization resource wire requests", () => {
     assert(error instanceof CapabilityError, "expected CapabilityError");
     expect(error.developerDetail).toMatchObject({
       reason: "missing-token-feature",
-      feature: "serializationLint",
+      feature: "serializationEntityFiles",
     });
   });
 
@@ -199,7 +241,7 @@ describe("serialization resource wire requests", () => {
       detail:
         "This operation requires the 'serialization' premium feature (not enabled on this server).",
       feature: "serializationLint",
-      since: 67,
+      since: 66,
       tokenFeature: "serialization",
       serverVersion: "v1.67.0",
     });

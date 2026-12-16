@@ -2,6 +2,7 @@ import { SerializationEntityFilePatterns, SerializationLintReport } from "../dom
 import { HttpError, UNPROCESSABLE_CONTENT_STATUS } from "../http/errors";
 import { NODE_HEADERS_TIMEOUT_MS, type RequestOptions, type Transport } from "../http/transport";
 import { explainer } from "../version/refusal";
+import { methodRequirements } from "../version/requirements";
 
 import { fetchOptionalParsed } from "./optional-parsed";
 import { isUnknownSettingError } from "./setting";
@@ -54,6 +55,8 @@ export function serializationResource(transport: Transport) {
       ...options,
       timeoutMs: options.timeoutMs ?? ARCHIVE_DEADLINE_MS,
       method: "POST",
+      // Neither lint nor normalize changes anything on the server.
+      readOnly: true,
       body: buildArchiveFormData(archive),
     });
   }
@@ -75,6 +78,7 @@ export function serializationResource(transport: Transport) {
         ...options,
         timeoutMs: options.timeoutMs ?? ARCHIVE_DEADLINE_MS,
         method: "POST",
+        readOnly: true,
         body: buildArchiveFormData(archive),
         expectContentType: "binary",
       });
@@ -108,7 +112,10 @@ export function serializationResource(transport: Transport) {
       }
       // A server without the setting answers a 500 whose message it can hide, so a failed read on one
       // without serialization lint is refused as the feature it lacks.
-      await transport.requireFeatures(["serializationLint"], options);
+      await transport.requireFeatures(
+        methodRequirements("serialization.entityFilePatterns"),
+        options,
+      );
       throw error;
     }
   }
@@ -116,6 +123,6 @@ export function serializationResource(transport: Transport) {
   return {
     lint: explain("lint", lint),
     normalize: explain("normalize", normalize),
-    entityFilePatterns,
+    entityFilePatterns: explain("entityFilePatterns", entityFilePatterns),
   };
 }

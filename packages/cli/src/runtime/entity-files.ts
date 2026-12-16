@@ -1,22 +1,12 @@
 import { constants, realpathSync, statSync, type Stats } from "node:fs";
-import {
-  access,
-  chmod,
-  mkdtemp,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { access, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { glob } from "tinyglobby";
 
 import type { SerializationEntityFilePatterns } from "@metabase/client/domain/serialization";
-import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
+import { ConfigError, errorMessage, isFileNotFoundError } from "@metabase/client/errors";
 
 import { CodedConfigError } from "./coded-config-error";
 import { runProcessBinary } from "./process";
@@ -232,27 +222,23 @@ export async function rewriteFile(
   if (current !== sent) {
     throw new ConfigError(`${path} changed while normalize ran, so it was left as it is`);
   }
-  await replaceFile(file, content);
-  return true;
-}
-
-const PERMISSION_BITS = 0o777;
-
-// The content goes to a dotfile beside `file`, renamed over it, so a write that fails partway leaves
-// the file as it was. A file that can't be written is refused, as writing to it would be. The
-// dotfile takes the file's permissions with chmod, which the umask doesn't narrow.
-async function replaceFile(file: string, content: string): Promise<void> {
+  // Written in place, the file keeps its owner, its permissions and its hard links. A file that can't
+  // be written is refused before it is touched; writeFile empties the file before it writes, so a
+  // write that fails partway puts back what was sent.
   await access(file, constants.W_OK);
-  const { mode } = await stat(file);
-  const temporary = join(dirname(file), `.${basename(file)}.${process.pid}.tmp`);
   try {
-    await writeFile(temporary, content, "utf8");
-    await chmod(temporary, mode & PERMISSION_BITS);
-    await rename(temporary, file);
+    await writeFile(file, content, "utf8");
   } catch (error) {
-    await rm(temporary, { force: true });
+    try {
+      await writeFile(file, sent, "utf8");
+    } catch {
+      throw new ConfigError(
+        `${path} was cut short by a failed write and could not be put back: ${errorMessage(error)}`,
+      );
+    }
     throw error;
   }
+  return true;
 }
 
 // macOS tar otherwise adds a `._` file of extended attributes beside each entry.

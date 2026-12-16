@@ -691,7 +691,7 @@ describe("the shipped skills", () => {
       "data-test": ["transformTests"],
       "data-test-plan": ["transformTests"],
       "git-sync": ["remoteSync"],
-      serialization: ["serializationLint"],
+      serialization: ["serializationEntityFiles"],
       transform: ["transforms"],
     });
     const withMarkersLeft = all
