@@ -1,7 +1,7 @@
 // This starter is a plain page: the request picks what the app is. Before writing UI (`data-app-ui`,
 // its kind and floor, and references/visual-design.md):
 // 1. Name the kind the request is for, without stopping to ask: a dashboard (monitor), an internal
-//    tool (desk, form-tool, board) or a read-through (long-read). Read its
+//    tool (desk, form-tool, board) or a read-through (long-read, story-cards, deck). Read its
 //    references/playbook-<name>.md: the kind's good practice, its layouts by the data's shape and
 //    its floor, never a fixed layout.
 // 2. `npm run brief -- --playbook <name or none> --instance <look>` starts BRIEF.md and writes
