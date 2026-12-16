@@ -54,6 +54,8 @@ const FEATURES_PARAGRAPH =
 // A YAML comment, so it shows to a person who opens the file and to no reader of the page.
 const GENERATED_COMMENT =
   "# Generated in https://github.com/metabase/metabase-cli. Edit it there: a change made here is lost.";
+// The docs site hides its edit link on a page with this key.
+const GENERATED_FIELD = "generated: true";
 const BODY_SCHEMA_COMMAND = schemaCommand("<command>");
 const OUTPUT_SCHEMA_COMMAND = `${BODY_SCHEMA_COMMAND} ${OUTPUT_SCHEMA_FLAG}`;
 const SCHEMAS_PARAGRAPH = `\`${BODY_SCHEMA_COMMAND}\` prints the JSON Schema of the body a command reads, and \`${OUTPUT_SCHEMA_COMMAND}\` the schema of what it prints.`;
@@ -516,7 +518,7 @@ function commandBlocks(
 
 function frontMatter(title: string, summary: string | null): string {
   // A JSON string is a YAML double-quoted scalar, so any text survives the round trip.
-  const lines = ["---", GENERATED_COMMENT, `title: ${JSON.stringify(title)}`];
+  const lines = ["---", GENERATED_COMMENT, GENERATED_FIELD, `title: ${JSON.stringify(title)}`];
   if (summary !== null) {
     lines.push(`summary: ${JSON.stringify(sentence(summary))}`);
   }

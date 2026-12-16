@@ -96,6 +96,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb thing"',
         'summary: "Manage things."',
         "---",
@@ -150,6 +151,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "Metabase CLI command reference"',
         'summary: "Each mb command, with its arguments, flags, examples, and the Metabase features it needs."',
         "---",
@@ -335,6 +337,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb thing"',
         'summary: "Manage things."',
         "---",
@@ -393,6 +396,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb thing"',
         'summary: "Manage things."',
         "---",
@@ -475,6 +479,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb search"',
         'summary: "Search things."',
         "---",
@@ -747,6 +752,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb tag"',
         'summary: "Print {{tag}} as typed."',
         "---",
@@ -827,6 +833,7 @@ describe("renderCommandReference with guides", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "Export rows"',
         'summary: "How to export {{rows}}."',
         "---",
