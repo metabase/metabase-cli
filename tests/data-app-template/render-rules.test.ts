@@ -30,6 +30,8 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     errorText: "",
     loading: [],
     metabaseTables: [],
+    cardLists: [],
+    cardWalls: [],
     periodNamed: null,
     windows: [],
     periodControls: 0,
@@ -60,7 +62,7 @@ function row(y: number, width: number) {
 }
 
 function barChart(title: string, marks: ReturnType<typeof mark>[]) {
-  return { title, texts: [], marks };
+  return { title, texts: [], turned: [], marks };
 }
 
 describe("checkRender", () => {
@@ -145,6 +147,55 @@ describe("checkRender", () => {
     };
     expect(messages({ charts: [chart] })).toEqual([
       '"By team" draws 3 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
+    ]);
+  });
+
+  it("flags an axis that turns its category labels, past a turned title and turned dates, hours and numbers", () => {
+    const stores = {
+      ...barChart("Revenue by store", []),
+      turned: ["Revenue", "Austin", "Bangkok", "Chiang Mai"],
+    };
+    const months = {
+      ...barChart("Orders by month", []),
+      turned: ["Orders", "Jan 2026", "Feb 2026", "Mar 2026"],
+    };
+    const hours = {
+      ...barChart("Orders by hour", []),
+      turned: ["12 AM", "1 AM", "2 PM", "13:00"],
+    };
+    const counts = {
+      ...barChart("Customers by orders placed", []),
+      turned: ["0", "1", "12", "$1,200", "25 – 50"],
+    };
+    expect(messages({ charts: [stores, months, hours, counts] })).toEqual([
+      '"Revenue by store" turns 4 labels to fit them on its axis.',
+    ]);
+  });
+
+  it("gives a box plot whose groups turn to fit a move that keeps it a box plot", () => {
+    const franchises = {
+      ...barChart("Store revenue by franchise", []),
+      turned: ["Revenue", "Boba Bliss", "Tea Time", "Pearl Palace", "Sip Stop"],
+    };
+    expect(
+      checkRender([view({ charts: [franchises] })], SETTINGS).map(formatRenderFinding),
+    ).toEqual([
+      'FAIL crowded-axis desktop "Store revenue by franchise" turns 5 labels to fit them on its axis. Fix: draw many categories as a `row` chart, whose names read flat beside their bars, or as a table; keep the ones the question is about, such as the top and the bottom ten, and say how many more there are. Metabase can\'t turn a box plot sideways: give it a box per group one level up (a brand or a region, the entity in a drill-down or a second chart), or keep the boxes the question is about (the ten lowest medians, sorted by median, with how many more under it); when every entity matters, draw a table sorted by median with a small range bar on each row.',
+    ]);
+  });
+
+  it("flags a card holding two lists, and a wall of cards past their text", () => {
+    expect(
+      messages({
+        cardLists: [{ label: "How orders arrive", lists: 2 }],
+        cardWalls: [
+          { label: "Franchises side by side", cards: 10, pieces: 11 },
+          { label: "Purchase orders", cards: 4, pieces: 8 },
+        ],
+      }),
+    ).toEqual([
+      '"How orders arrive" holds 2 tables or lists in one card.',
+      '10 cards under "Franchises side by side" hold up to 11 pieces of text each, over 8.',
     ]);
   });
 
@@ -239,6 +290,7 @@ describe("checkRender", () => {
     const trend = {
       title: "Revenue by month",
       texts: ["Jan 2026", "Feb 2026", "Mar 2026"],
+      turned: [],
       marks: [],
     };
     const monitor = { ...SETTINGS, playbook: "monitor" } as const;
@@ -257,9 +309,15 @@ describe("checkRender", () => {
     const trend = {
       title: "Revenue by month",
       texts: ["Jan 2026", "Feb 2026", "Mar 2026"],
+      turned: [],
       marks: [],
     };
-    const amounts = { title: "Orders by size", texts: ["1000", "2000", "3000"], marks: [] };
+    const amounts = {
+      title: "Orders by size",
+      texts: ["1000", "2000", "3000"],
+      turned: [],
+      marks: [],
+    };
     const monitor = { ...SETTINGS, playbook: "monitor" } as const;
     expect([
       checkRender([view({ charts: [trend], periodControls: 1 })], monitor),

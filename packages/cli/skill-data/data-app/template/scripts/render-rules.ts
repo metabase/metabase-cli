@@ -1,7 +1,10 @@
 import type { ViewFacts, ViewName } from "./page-facts";
 import { bareMoney } from "./render/bare-money";
 import { blank } from "./render/blank";
+import { cardLists } from "./render/card-lists";
 import { chartError } from "./render/chart-error";
+import { crowdedAxis } from "./render/crowded-axis";
+import { denseCards } from "./render/dense-cards";
 import { flatChart } from "./render/flat-chart";
 import { lowContrast } from "./render/low-contrast";
 import { noRange } from "./render/no-range";
@@ -13,7 +16,10 @@ import { stuck } from "./render/stuck";
 const RULES = [
   blank,
   overflow,
+  crowdedAxis,
   flatChart,
+  cardLists,
+  denseCards,
   chartError,
   stuck,
   bareMoney,

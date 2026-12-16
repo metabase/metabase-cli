@@ -29,11 +29,15 @@ export function chartFacts(page: PageHelpers) {
     }
     const marks: FilledBox[] = [];
     const texts: string[] = [];
+    const turned: string[] = [];
     for (const svg of svgs) {
       for (const text of svg.querySelectorAll("text")) {
         const content = (text.textContent ?? "").trim();
         if (content !== "") {
           texts.push(content);
+          if (page.isTurned(text)) {
+            turned.push(content);
+          }
         }
       }
       for (const shape of svg.querySelectorAll(
@@ -53,7 +57,7 @@ export function chartFacts(page: PageHelpers) {
         }
       }
     }
-    return [{ title: page.panelOf(root), texts, marks }];
+    return [{ title: page.panelOf(root), texts, turned, marks }];
   });
   return { charts };
 }
