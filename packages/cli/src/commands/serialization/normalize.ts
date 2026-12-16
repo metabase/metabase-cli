@@ -5,7 +5,7 @@ import type { SerializationNormalizeAnswer } from "@metabase/client/resources/se
 
 import { pluralize } from "../../output/pluralize";
 import type { VerdictFailure } from "../../output/render";
-import { renderVerdict } from "../../output/render";
+import { renderSavedVerdict, renderVerdict } from "../../output/render";
 import { serializationFailure } from "../../output/serialization-lint";
 import { printable } from "../../output/table";
 import type { ResourceView } from "../../output/view";
@@ -103,7 +103,9 @@ export default defineMetabaseCommand({
     const { files, archive } = await archiveEntityFiles(selection, patterns);
     const answer = await client.serialization.normalize(archive, { signal: interruptSignal });
     const result = await normalizeResult(answer, files);
-    renderVerdict(
+    // Once Metabase answered with the archive, the files are rewritten: a write that has happened.
+    const render = result.status === "passed" ? renderSavedVerdict : renderVerdict;
+    render(
       {
         item: result,
         view: normalizeResultView,

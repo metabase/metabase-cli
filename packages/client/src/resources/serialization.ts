@@ -10,6 +10,9 @@ const SERIALIZATION_PATH = "/api/ee/serialization";
 const ENTITY_FILES_SETTING_PATH = "/api/setting/serialization-entity-files";
 const ARCHIVE_CONTENT_TYPE = "application/gzip";
 const ARCHIVE_FILENAME = "archive.tgz";
+// Metabase answers once it has read the whole archive, which on a large repository outlasts a
+// request's default deadline, as the analysis `lint.report` waits for does.
+const ARCHIVE_DEADLINE_MS = 30 * 60_000;
 
 /** The `.tar.gz` Metabase answers a normalize with. */
 export interface NormalizedArchive {
@@ -46,6 +49,7 @@ export function serializationResource(transport: Transport) {
   ): Promise<SerializationLintReport> {
     return transport.requestParsed(SerializationLintReport, `${SERIALIZATION_PATH}/lint`, {
       ...options,
+      timeoutMs: options.timeoutMs ?? ARCHIVE_DEADLINE_MS,
       method: "POST",
       body: buildArchiveFormData(archive),
     });
@@ -66,6 +70,7 @@ export function serializationResource(transport: Transport) {
     try {
       const response = await transport.requestRaw(`${SERIALIZATION_PATH}/normalize`, {
         ...options,
+        timeoutMs: options.timeoutMs ?? ARCHIVE_DEADLINE_MS,
         method: "POST",
         body: buildArchiveFormData(archive),
         expectContentType: "binary",

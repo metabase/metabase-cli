@@ -189,4 +189,35 @@ describe("serialization normalize command", () => {
     );
     expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
   });
+
+  it("exits 0 over --max-bytes once it has rewritten files, marking the output cut", async () => {
+    serve([
+      jsonResponse(ENTITY_FILE_PATTERNS),
+      await answerArchive({
+        "collections/sales.yaml": COLLECTION,
+        "collections/sales/big_orders.yaml": NORMALIZED_QUESTION,
+      }),
+    ]);
+
+    await runCommand(normalizeCommand, {
+      rawArgs: ["--directory", "collections", "--json", "--max-bytes", "40"],
+    });
+
+    expect(process.exitCode).toBe(0);
+    expect(read("collections/sales/big_orders.yaml")).toBe(NORMALIZED_QUESTION);
+    expect(stdout).toContain("truncated");
+  });
+
+  it("refuses an empty --directory rather than sending the whole repository", async () => {
+    const capture = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+    await runCommand(normalizeCommand, { rawArgs: ["--directory=", "--json"] });
+
+    expect(process.exitCode).toBe(2);
+    expect(errorMessageOf(stderr)).toBe(
+      "--directory needs a folder, from the root of the repository (`.` for all of it)",
+    );
+    expect(read("collections/sales/big_orders.yaml")).toBe(HAND_WRITTEN_QUESTION);
+    expect(capture.calls).toEqual([]);
+  });
 });

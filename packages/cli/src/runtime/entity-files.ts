@@ -92,6 +92,17 @@ async function entityFile(
   return path;
 }
 
+// tar sends a symbolic link rather than the file it points to, and a rewrite would write through
+// it, so a selected file has to be the file itself, under no linked folder.
+async function refuseLinked(root: string, paths: readonly string[]): Promise<void> {
+  const realRoot = await realpath(root);
+  for (const path of paths) {
+    if ((await realpath(join(root, path))) !== join(realRoot, path)) {
+      throw new ConfigError(`${path} is a symbolic link or lies under one: send the file itself`);
+    }
+  }
+}
+
 export interface EntityFileSelection {
   directories: readonly string[];
   files: readonly string[];
@@ -118,7 +129,9 @@ export async function selectEntityFiles(
   for (const file of selection.files) {
     selected.add(await entityFile(root, file, patterns, entityFiles));
   }
-  return [...selected].toSorted();
+  const paths = [...selected].toSorted();
+  await refuseLinked(root, paths);
+  return paths;
 }
 
 /**

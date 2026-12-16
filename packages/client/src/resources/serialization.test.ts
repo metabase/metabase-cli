@@ -1,4 +1,4 @@
-import { assert, describe, expect, it } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import { createClient } from "../client";
 import type { ClientCredentials } from "../http/transport";
@@ -188,5 +188,38 @@ describe("serialization resource wire requests", () => {
       tokenFeature: "serialization",
       serverVersion: "v1.67.0",
     });
+  });
+});
+
+// A request Metabase never answers, so only its deadline can end it.
+function unanswered(): Promise<Response> {
+  return new Promise(() => {});
+}
+
+describe("serialization resource deadlines", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("gives lint and normalize the 30-minute deadline of an analysis on the server", async () => {
+    vi.useFakeTimers();
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    // Fake timers don't drive the runtime's own AbortSignal.timeout, so it is rebuilt on one they do.
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => {
+        controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+      }, ms);
+      return controller.signal;
+    });
+    const { mb } = clientOver([unanswered, unanswered]);
+
+    void mb.serialization.lint(ARCHIVE);
+    void mb.serialization.normalize(ARCHIVE);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const started = timers.mock.calls.map(([, ms]) => ms);
+    expect(started.filter((ms) => ms === 30 * 60_000)).toHaveLength(2);
   });
 });

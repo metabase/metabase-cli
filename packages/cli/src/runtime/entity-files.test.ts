@@ -227,6 +227,43 @@ describe("entity files", () => {
     expect(error.message).toBe(`path not found: ${join(root, "collections/missing.yaml")}`);
   });
 
+  describe("symbolic links, whose targets tar would not send and a rewrite would write through", () => {
+    let outside: string;
+
+    beforeEach(() => {
+      outside = mkdtempSync(join(tmpdir(), "mb-entity-files-outside-"));
+      writeFileSync(join(outside, "shared.yaml"), QUESTION, "utf8");
+      put("collections/sales/big_orders.yaml", QUESTION);
+    });
+
+    afterEach(() => {
+      rmSync(outside, { recursive: true, force: true });
+    });
+
+    it("refuses an entity file that is a link, naming it", async () => {
+      symlinkSync(join(outside, "shared.yaml"), join(root, "collections/shared.yaml"));
+
+      const error = await selectionError({ directories: ["collections"], files: [] });
+
+      expect(error.message).toBe(
+        "collections/shared.yaml is a symbolic link or lies under one: send the file itself",
+      );
+    });
+
+    it("refuses an entity file under a linked folder, naming it", async () => {
+      symlinkSync(outside, join(root, "collections/linked"));
+
+      const error = await selectionError({
+        directories: [],
+        files: ["collections/linked/shared.yaml"],
+      });
+
+      expect(error.message).toBe(
+        "collections/linked/shared.yaml is a symbolic link or lies under one: send the file itself",
+      );
+    });
+  });
+
   it("archives exactly the files named, under their paths from the root", async () => {
     put("collections/sales/big_orders.yaml", QUESTION);
     put("data_apps/sales/data_app.yaml", "name: sales\n");
