@@ -121,9 +121,19 @@ function mbJson(args, cli) {
   return parseJson(result.stdout, source);
 }
 
+// People name an app by its slug; mb test coverage takes the app's id.
+function appIdOf(slug, cli) {
+  const app = mbJson(["data-app", "get", slug, "--json"], cli);
+  if (!Number.isInteger(app?.id)) {
+    throw new CannotCheck(`mb data-app get ${slug} printed no app id`);
+  }
+  return app.id;
+}
+
 // Every entity behind the app, each with its saved tests' bodies (`--full`).
 function coverageOf(slug, cli) {
-  const args = ["test", "coverage", "--data-app", slug, "--full", "--json", "--max-bytes", "0"];
+  const id = `data-app:${appIdOf(slug, cli)}`;
+  const args = ["test", "coverage", "--id", id, "--full", "--json", "--max-bytes", "0"];
   const page = mbJson(args, cli);
   if (page?.has_more !== false || !Array.isArray(page.data)) {
     throw new CannotCheck(`mb ${args.join(" ")} returned a partial list`);
