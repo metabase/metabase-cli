@@ -555,8 +555,11 @@ export function collectFacts({ view, listMax }: CollectArgs) {
               cardOf(el) === card,
           ).length,
       );
+      // Named for the card around the wall, such as its panel, else for the wall itself.
+      const wall = cards[0].parentElement ?? cards[0];
+      const around = wall.parentElement === null ? null : cardOf(wall.parentElement);
       return {
-        label: nameOfCard(cards[0].parentElement ?? cards[0]),
+        label: nameOfCard(around ?? wall),
         cards: cards.length,
         pieces: Math.max(...pieces),
       };
