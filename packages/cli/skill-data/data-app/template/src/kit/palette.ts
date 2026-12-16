@@ -13,6 +13,7 @@ export interface Look {
   // A breakout's colors while its values fit them: shades of the color a request names where the
   // instance sets no chart colors of its own, else the chart series.
   breakout: readonly string[];
+  families: Readonly<Record<string, string>>;
   font: string;
   // The family `fontFiles` are declared under.
   fontFamily: string;
