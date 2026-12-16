@@ -276,9 +276,10 @@ describe("open command: refusing what it cannot link", () => {
   });
 
   it("exits 2 on a type without an id, launching nothing", async () => {
-    expect(await run(["dashboard", "--format", "text"], ON_A_TERMINAL)).toEqual({
+    expect(await run(["dashboard", "--json"], OFF_A_TERMINAL)).toEqual({
       stdout: "",
-      stderr: "missing argument: <id> (usage: mb open dashboard <id>)\n",
+      stderr:
+        '{"ok":false,"error":{"category":"config","code":"usage.missing-argument","message":"missing argument: <id> (usage: mb open dashboard <id>)","remedies":[],"exitCode":2}}\n',
       exitCode: 2,
       launched: [],
     });

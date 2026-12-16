@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { ConfigError } from "@metabase/client/errors";
-
 import { resolveServerUrl } from "../core/config";
 import {
   appUrl,
@@ -13,6 +11,7 @@ import {
 } from "../core/open-target";
 import { warn } from "../output/notice";
 import { writeJson, writeText } from "../output/render";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { openBrowser } from "../runtime/process";
 import { connectionFlags, formatFlags, profileFlag } from "./flags";
 import { parseEnumFlag } from "./parse-enum";
@@ -80,7 +79,10 @@ export function parseOpenTarget(type: string | undefined, id: string | undefined
   }
   const openType = parseEnumFlag(type, OpenType, "type");
   if (id === undefined) {
-    throw new ConfigError(`missing argument: <id> (usage: mb open ${openType} <id>)`);
+    throw new CodedConfigError(
+      "usage.missing-argument",
+      `missing argument: <id> (usage: mb open ${openType} <id>)`,
+    );
   }
   const parsedId = parseId(id);
   if (openType === "card" || openType === "table") {
