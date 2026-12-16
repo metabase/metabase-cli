@@ -283,8 +283,7 @@ export function trendOfQuery(query: unknown): QueryTrend | null {
   return { unit, end: ends.length === 0 ? null : ends[0] };
 }
 
-// What a period part says of the window it shows, for `npm run check:render`: the last day the
-// window covers, the data's last date as the page's min and max question read it, and the unit
+// What a period part says of the window it shows: the last day the window covers, the data's last date as the page's min and max question read it, and the unit
 // the window is counted in, a trend's bucket ("day" for a range of days).
 export interface WindowEnd {
   end: string;
@@ -309,12 +308,11 @@ export function windowAttributes(window: WindowEnd | null): WindowAttributes {
       };
 }
 
-// A range bar's preset: the last `count` whole buckets of `unit`, counted back from the data's
-// last date.
+// The last `count` whole buckets of `unit`, counted back from the data's last date.
 export interface RangePreset {
   key: string;
   label: string;
-  // The label on a phone's row, where five segments share the width: "3M".
+  // The label for a narrow row: "3M".
   short: string;
   unit: PeriodUnit;
   count: number;
@@ -326,8 +324,7 @@ export const RANGE_PRESETS: readonly RangePreset[] = [
   { key: "12m", label: "12 months", short: "12M", unit: "month", count: 12 },
 ];
 
-// What the range bar holds: a preset by its key, every whole day of the data, or a range the
-// reader picked, both ends set.
+// A preset by its key, every whole day of the data, or a range the reader picked, both ends set.
 export type RangePick =
   | { kind: "preset"; key: string }
   | { kind: "all" }
@@ -341,8 +338,7 @@ export interface DayRange {
 
 export interface ShownRange extends DayRange {
   // The range before it, as long as it (for a preset, the same number of whole buckets), for
-  // each figure's change; `null` for All time, and
-  // when the data doesn't reach back that far.
+  // each figure's change; `null` for All time, and when the data doesn't reach back that far.
   previous: DayRange | null;
   // The trend's bucket, following the range's length (a month by day, three months by week), and
   // the trend's window: the whole buckets inside the range, so its last point is never partial.
