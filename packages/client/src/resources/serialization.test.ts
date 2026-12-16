@@ -162,12 +162,27 @@ describe("serialization resource wire requests", () => {
 
   it("answers null for the patterns of the entity files on a server without their setting", async () => {
     const { mb } = clientOver([
-      jsonResponse({ message: "Unknown setting: :serialization-entity-files" }, 400),
+      jsonResponse({ message: "Unknown setting: :serialization-entity-files" }, 500),
     ]);
 
-    const patterns = await mb.serialization.entityFilePatterns();
+    const patterns = await mb.serialization.entityFilePatterns({ retries: 0 });
 
     expect(patterns).toBeNull();
+  });
+
+  it("explains a failed read of the patterns on a server without the serialization token", async () => {
+    const { mb } = clientOver(
+      [jsonResponse({ message: "Something went wrong" }, 500), probeResponse(UNLICENSED_SERVER)],
+      UNLICENSED_SERVER,
+    );
+
+    const error = await thrownBy(() => mb.serialization.entityFilePatterns({ retries: 0 }));
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toMatchObject({
+      reason: "missing-token-feature",
+      feature: "serializationLint",
+    });
   });
 
   it("explains a premium refusal as the missing serialization token", async () => {
@@ -202,7 +217,7 @@ describe("serialization resource deadlines", () => {
     vi.useRealTimers();
   });
 
-  it("gives lint and normalize the 30-minute deadline of an analysis on the server", async () => {
+  it("gives lint and normalize a deadline just before Node gives up waiting for headers", async () => {
     vi.useFakeTimers();
     const timers = vi.spyOn(globalThis, "setTimeout");
     // Fake timers don't drive the runtime's own AbortSignal.timeout, so it is rebuilt on one they do.
@@ -220,6 +235,6 @@ describe("serialization resource deadlines", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     const started = timers.mock.calls.map(([, ms]) => ms);
-    expect(started.filter((ms) => ms === 30 * 60_000)).toHaveLength(2);
+    expect(started.filter((ms) => ms === 290_000)).toHaveLength(2);
   });
 });

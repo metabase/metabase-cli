@@ -1,6 +1,6 @@
 import { SerializationEntityFilePatterns, SerializationLintReport } from "../domain/serialization";
 import { HttpError, UNPROCESSABLE_CONTENT_STATUS } from "../http/errors";
-import type { RequestOptions, Transport } from "../http/transport";
+import { NODE_HEADERS_TIMEOUT_MS, type RequestOptions, type Transport } from "../http/transport";
 import { explainer } from "../version/refusal";
 
 import { fetchOptionalParsed } from "./optional-parsed";
@@ -11,8 +11,11 @@ const ENTITY_FILES_SETTING_PATH = "/api/setting/serialization-entity-files";
 const ARCHIVE_CONTENT_TYPE = "application/gzip";
 const ARCHIVE_FILENAME = "archive.tgz";
 // Metabase answers once it has read the whole archive, which on a large repository outlasts a
-// request's default deadline, as the analysis `lint.report` waits for does.
-const ARCHIVE_DEADLINE_MS = 30 * 60_000;
+// request's default deadline, and sends nothing until then. Node fails a request whose headers take
+// longer than its limit, and a resent request would start over, so the deadline ends just before
+// that limit, as a timeout rather than a network failure.
+const ARCHIVE_HEADERS_BUFFER_MS = 10_000;
+const ARCHIVE_DEADLINE_MS = NODE_HEADERS_TIMEOUT_MS - ARCHIVE_HEADERS_BUFFER_MS;
 
 /** The `.tar.gz` Metabase answers a normalize with. */
 export interface NormalizedArchive {
@@ -103,6 +106,9 @@ export function serializationResource(transport: Transport) {
       if (isUnknownSettingError(error)) {
         return null;
       }
+      // A server without the setting answers a 500 whose message it can hide, so a failed read on one
+      // without serialization lint is refused as the feature it lacks.
+      await transport.requireFeatures(["serializationLint"], options);
       throw error;
     }
   }
