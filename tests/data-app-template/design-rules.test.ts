@@ -4,6 +4,7 @@ import {
   briefPlaybook,
   checkApp,
   checkSource,
+  checkTool,
   formatFinding,
 } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
 import type { Finding } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
@@ -171,11 +172,12 @@ function found(app: Map<string, string>): string[][] {
 }
 
 describe("checkApp", () => {
-  it("passes a dashboard page with two Metabase charts, and holds an app of no kind to none", () => {
+  it("passes a dashboard page with two Metabase charts, and holds a tool or an app of no kind to none", () => {
     const twoCharts = `${chart("Trend", "line")}\n${chart("Mix", "bar")}`;
     const table = chart("Orders", "table");
     expect([
       ...checkApp(sources({ [APP]: twoCharts }), "monitor"),
+      ...checkApp(sources({ [APP]: table }), "desk"),
       ...checkApp(sources({ [APP]: table }), null),
     ]).toEqual([]);
   });
@@ -253,6 +255,60 @@ describe("checkApp", () => {
       ].join("\n"),
     });
     expect(found(app)).toEqual([floor("src/pages/Orders.tsx", 0), floor("src/pages/Sales.tsx", 1)]);
+  });
+});
+
+describe("checkTool", () => {
+  const LIST = "const Queue = () => <ul>{rows.map((row) => <QueueRow row={row} />)}</ul>;";
+  const ACTS = [
+    "const { execute } = useAction(approve);",
+    "const Decide = () => <button onClick={() => execute({ id })}>Approve</button>;",
+  ].join("\n");
+  const FORM = [
+    "const { execute } = useAction(propose);",
+    "const Entry = () => <form onSubmit={() => execute({ id })}><button>Propose</button></form>;",
+  ].join("\n");
+
+  it("holds an internal tool to an action and a form-led tool to its form", () => {
+    expect([
+      checkTool(sources({ [APP]: LIST }), "desk", null).map(at),
+      checkTool(sources({ [APP]: `${LIST}\n${ACTS}` }), "form-tool", null).map(at),
+      checkTool(sources({ [APP]: LIST }), "form-tool", null).map(at),
+    ]).toEqual([
+      ["1 tool-action A desk people act in, with no `useAction` run from a button or a form."],
+      ["1 tool-action A form-tool people act in, with no `<form>` the entry is saved from."],
+      [
+        "1 tool-action A form-tool people act in, with no `<form>` the entry is saved from and no `useAction` run from a button or a form.",
+      ],
+    ]);
+  });
+
+  it("passes a tool that runs an action, and a tool BRIEF.md says has no actions", () => {
+    const noActions =
+      "# Brief\nPlaybook: board\nNo actions: actions are off on the Sales database.";
+    expect([
+      ...checkTool(sources({ [APP]: `${LIST}\n${ACTS}` }), "desk", null),
+      ...checkTool(sources({ [APP]: FORM }), "form-tool", null),
+      ...checkTool(sources({ [APP]: LIST }), "board", noActions),
+    ]).toEqual([]);
+  });
+
+  it("holds a tool whose `No actions:` line gives no reason, and counts no action a template part takes", () => {
+    const part = "src/components/app/row-action.tsx";
+    expect([
+      checkTool(sources({ [APP]: LIST }), "board", "No actions:").map(at),
+      checkTool(sources({ [APP]: LIST, [part]: ACTS }), "desk", null).map(at),
+    ]).toEqual([
+      ["1 tool-action A board people act in, with no `useAction` run from a button or a form."],
+      ["1 tool-action A desk people act in, with no `useAction` run from a button or a form."],
+    ]);
+  });
+
+  it("holds a dashboard or an app of no kind to no action", () => {
+    expect([
+      ...checkTool(sources({ [APP]: LIST }), "monitor", null),
+      ...checkTool(sources({ [APP]: LIST }), null, null),
+    ]).toEqual([]);
   });
 });
 

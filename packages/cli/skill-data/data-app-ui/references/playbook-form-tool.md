@@ -1,0 +1,22 @@
+# Playbook: Form-led tool
+
+An internal tool built around one action that takes inputs: propose a renewal, raise a purchase order, log an incident, flag an account for follow-up, quote a price. The user picks what the entry is about, reads it, fills the form, and saves.
+
+**Pick it when** the request names an entry, a request, a log, submit, record, quote, a calculator, "a form to …", or one action the whole app exists to run. Not when the action is a yes or no on each item of a queue (Desk).
+
+## Good practice
+
+- **Keep what the entry is about in view.** The record the entry changes (who or what it is, its status, the measure the entry moves, why it needs an entry now) beside or above the form, so the user fills it in knowing the facts: a small card per subject (the stock, its recent deliveries), not one card of everything.
+- **Offer the ones that need it most first,** each with the signal in words ("Health 42 · renews in 12 d").
+- **Take choices from the data.** Options from queries, defaults and limits from the record, fields in labelled groups once there are more than a few: the user never types what the app already knows.
+- **One save, named for what it saves** ("Propose renewal"), run once from the form's `onSubmit`.
+- **Say it worked.** The result in words in a status line (`role="status"`), the form ready for the next entry, and the saved entry where the list or log shows it.
+- **The form is yours.** A record over its form, a wizard of steps, a calculator whose result updates as it is filled, a log with an entry row: whatever this entry reads best as. The form leads the page; a list to pick from is a field or a step of it, not a column beside it.
+
+## Floor
+
+- No `<form>` (`check:design`: `tool-action`), or a save that runs no action, unless BRIEF.md's `No actions:` line says why the tool has none (`tool-action`).
+- A field without a label, or an error that doesn't say how to fix it.
+- A hard-coded list of choices the data holds.
+- A save that changes only local state, or runs twice.
+- A form cut off or a page that overflows on a phone (`check:render`: `overflow`).
