@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  displayName,
   formatBucket,
   formatDay,
-  formatHour,
   formatMoney,
   formatNumber,
   formatPercent,
   formatSigned,
-  formatSpan,
   formatWindow,
-  summarySentence,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/format";
 
 describe("number formatters", () => {
@@ -53,17 +49,6 @@ describe("formatWindow", () => {
   });
 });
 
-it("writes an hour of the day on a 12-hour clock", () => {
-  expect([0, 9, 12, 15, 23, 24].map(formatHour)).toEqual([
-    "12 am",
-    "9 am",
-    "12 pm",
-    "3 pm",
-    "11 pm",
-    "–",
-  ]);
-});
-
 describe("formatSigned", () => {
   it("signs a change and formats its size", () => {
     expect([
@@ -82,31 +67,6 @@ describe("formatSigned", () => {
   });
 });
 
-describe("displayName", () => {
-  it("prefers the name field, and falls back to the noun and id only when it is empty", () => {
-    expect([
-      displayName("  Downtown ", { noun: "Store", id: 154 }),
-      displayName(null, { noun: "Store", id: 154 }),
-      displayName("", { noun: "Store", id: "A7" }),
-      displayName(undefined, { noun: "Store", id: null }),
-    ]).toEqual(["Downtown", "Store 154", "Store A7", "Unknown store"]);
-  });
-});
-
-describe("summarySentence", () => {
-  it("joins the clauses that hold as sentences, and is null when none holds", () => {
-    expect(
-      summarySentence([
-        "2 stores need a reorder this week",
-        false,
-        "nothing is out of stock",
-        null,
-      ]),
-    ).toBe("2 stores need a reorder this week. Nothing is out of stock.");
-    expect(summarySentence([false, null, " "])).toBeNull();
-  });
-});
-
 describe("formatBucket", () => {
   it("names one bucket by its start", () => {
     expect([
@@ -115,13 +75,5 @@ describe("formatBucket", () => {
       formatBucket("2026-04-01", "month"),
       formatBucket("2026-04-01", "quarter"),
     ]).toEqual(["Apr 5, 2026", "Week of Apr 5, 2026", "Apr 2026", "Q2 2026"]);
-  });
-});
-
-describe("formatSpan", () => {
-  it("states the whole periods a picker steps through", () => {
-    expect(formatSpan("2024-12-01", "2026-04-01", "month")).toBe(
-      "every whole month from Dec 2024 to Apr 2026",
-    );
   });
 });
