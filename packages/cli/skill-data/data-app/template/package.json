@@ -10,6 +10,7 @@
     "prebuild": "npm run cn:tables",
     "build": "vite build --outDir dist",
     "typecheck": "tsc --noEmit",
+    "pretest:unit": "npm run cn:tables",
     "test:unit": "vitest run",
     "test:e2e": "playwright test"
   },

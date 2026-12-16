@@ -69,6 +69,7 @@ function ToggleGroup({
   disabled = false,
   loopFocus = true,
   onKeyDown,
+  style: ownStyle,
   children,
   ...props
 }: ToggleGroupProps) {
@@ -83,7 +84,7 @@ function ToggleGroup({
   const firstPressed = items.find((item) => groupValue.includes(item));
   const tabStop =
     focused !== null && items.includes(focused) ? focused : (firstPressed ?? items[0] ?? null);
-  const style: GapStyle = { "--gap": spacing };
+  const style: GapStyle = { ...ownStyle, "--gap": spacing };
   const state: ToggleGroupState = {
     variant,
     size,
