@@ -19,6 +19,7 @@ The app's colors and font are the Metabase instance's, so it reads as part of th
 - `src/kit/tokens.ts` derives the rest: the fill inside a panel, the selected row's tint (`var(--app-accent-subtle)`) and a row's hover (`var(--app-accent-hover)`), the strong border, the primary's hover, each state's fill, ink and chip, the identity hues, and `src/kit/theme.ts` the SDK's theme.
 - **Green, amber and red are states.** They never fill a chart or a button: a waterfall's steps take the look's first two series. A state's fill (`tokens.positive`) draws its mark, its ink (`tokens.positiveInk`) its words, and `tokens.positiveSubtle` the chip under them; `warning` and `negative` take the same three. A state's fill is for its mark, so its words always take its ink.
 - **Color is never the only code**: a tone has its number or its words beside it, a series its name in the legend or at the line's end, a status dot its label.
+- **A change takes the color of whether it is good for the reader**: sales up is `positive`, and so are refunds or wait times down. Its sign and number sit beside it, and it stays grey (`text-ink-secondary`) when neither direction is better.
 - A brand the request names goes in the same way, as the instance's would: `--instance '{"application-colors":{"brand":"#RRGGBB"}}'`.
 - Load no webfont (a CDN font is a `csp-violation` in the diagnostics feed), write no global selector (`body`, `h1`, `button`: the SDK's components share the page), and keep popovers inside the root element, never `createPortal(…, document.body)`, where they lose the tokens.
 
