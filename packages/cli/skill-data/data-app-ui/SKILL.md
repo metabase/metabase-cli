@@ -13,7 +13,7 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Floor
 
-The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. The brief and _Visual design_ apply only where `package.json` has `brief` (`data-app`, _An existing project_).
+The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. Item 11 and _Visual design_ apply only where `package.json` has `brief` and `check:design` (`data-app`, _An existing project_).
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
 2. Every color and font is the instance's look: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
@@ -25,6 +25,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 8. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons.
 9. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 10. The look `npm run brief` writes, and a filled `BRIEF.md`, before any UI code.
+11. Run `npm run check:design` after your last edit, and fix every FAIL.
 
 ## Source
 
@@ -43,7 +44,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 
 ## Visual design
 
-Where `package.json` has `brief` (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
+Where `package.json` has `brief` and `check:design` (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
 
 1. `npm run brief -- --playbook none --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 1); `--instance none` only where the instance's settings can't be read; `--brand <#RRGGBB>` for a color the request names.
    <!-- requires: whitelabelLook -->
@@ -51,7 +52,8 @@ Where `package.json` has `brief` (_Floor_), read `references/visual-design.md` b
    <!-- /requires -->
 2. Fill in every line of `BRIEF.md`: the job, and your own idea for this app (`references/visual-design.md`, section 2).
 3. Build it, Metabase charts first, from the primitives in `src/components/ui`, the template's behavior (`references/components.md`) and parts of your own in `src/components/`, on the theme's scales.
-4. End your final message with the brief's "Tell the user" line: what you built and why.
+4. Pass `npm run check:design` (`references/visual-design.md`, _Before handoff_).
+5. End your final message with the brief's "Tell the user" line: what you built and why.
 
 ```bash
 mb skills get data-app-ui --full --max-bytes 0 --json \
@@ -161,4 +163,4 @@ Needs Metabase 66 or later, with the SDK on `0.66` or later. `window.print()` an
 
 ## Before handoff
 
-`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).
+`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Run `npm run check:design` and fix every FAIL. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).
