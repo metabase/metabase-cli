@@ -55,7 +55,7 @@ describe("command discovery e2e", () => {
 
     expect(taskSections(lines.slice(start + 1, end))).toEqual([
       { title: "Connect and set up", commands: ["auth", "setup", "upgrade"] },
-      { title: "Explore and query", commands: ["search", "query", "dependency"] },
+      { title: "Explore and query", commands: ["search", "open", "query", "dependency"] },
       {
         title: "Data model",
         commands: ["db", "table", "field", "upload", "library", "segment", "measure", "glossary"],

@@ -2345,6 +2345,56 @@ mb search revenue --search-native-query --include-metadata --full --json
 | `--include-metadata`            | Attach the `result_metadata` of each card, model and metric row. Only `--json` with `--full`, or `--fields` naming `result_metadata`, prints it, so the flag needs one of them.                                                                                                                                                                                         |
 | `--include-dashboard-questions` | Also match questions saved into a dashboard, which search leaves out by default.                                                                                                                                                                                                                                                                                        |
 
+## Open in the browser
+
+### `mb open [type] [id]`
+
+Open a piece of Metabase content in the browser, or print its URL. With no type it opens the instance's home page.
+
+```sh
+mb open                              # the home page
+mb open dashboard 12                 # a dashboard
+mb open card 3 --no-browser          # print the URL, launch nothing
+URL=$(mb open table 7 --format text) # capture the bare URL in a shell variable
+```
+
+| Type            | Page                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `card`          | `/question/<id>`, `/model/<id>` or `/metric/<id>`, by the card's type, which `open` reads from the server. |
+| `dashboard`     | `/dashboard/<id>`                                                                                          |
+| `collection`    | `/collection/<id>`                                                                                         |
+| `document`      | `/document/<id>`                                                                                           |
+| `database`      | `/browse/databases/<id>`                                                                                   |
+| `table`         | `/question#?db=<db-id>&table=<id>`, with the table's database id, which `open` reads from the server.      |
+| `transform`     | `/data-studio/transforms/<id>`                                                                             |
+| `transform-job` | `/data-studio/transforms/jobs/<id>`                                                                        |
+
+The path is joined to the instance URL as configured, without any query or fragment it carries, so an instance hosted under a subpath keeps it (`https://my.org/metabase/dashboard/12`). The URL comes from `--url`, `MB_URL` or the profile's stored URL, by the same precedence as every other command. Every type but `card` and `table` needs no API key and sends no request. A card is read from the server (`GET /api/card/:id`) for its type, and a table (`GET /api/table/:id`) for its database id. When the profile holds no probe of the URL, `open` probes the server (`GET /api/session/properties`) before that read. A request takes the credential any other command needs.
+
+When stdout is a terminal, `open` launches a browser on the URL and also prints it. Under `--no-browser`, or when stdout is not a terminal, it only prints the URL. Who runs `open` makes no difference: run by a script or an agent whose stdout is a terminal, it launches a browser unless given `--no-browser`. When the platform's opener (`open` on macOS, `cmd /c start` on Windows, `xdg-open` elsewhere) cannot be started, `open` warns on stderr, prints the URL and exits `0`. An opener that starts and then fails gives no warning.
+
+Output: the URL on stdout. Text mode prints it bare on one line; JSON mode prints `{"url": "…"}`.
+
+| Arg / Flag     | Description                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| `[type]`       | `card`, `dashboard`, `collection`, `document`, `database`, `table`, `transform` or `transform-job`. |
+| `[id]`         | The item's id, a positive integer, required with a type.                                            |
+| `--no-browser` | Only print the URL, even on a terminal.                                                             |
+| `--profile`    | The profile whose stored URL and credential `open` uses.                                            |
+| `--url`        | The Metabase URL to link to.                                                                        |
+
+Exit codes:
+
+- `0` — the URL was printed, whether or not a browser opened.
+- `1` — a request to the server failed: reading a card, probing the server, or reading a table.
+- `2` — the command refused, for one of these reasons:
+  - an unknown type, or a type without an id;
+  - an id that is not a positive integer, or one above 9007199254740991;
+  - no URL to link to, or a URL that is not `http://` or `https://`;
+  - for a card or a table, no credential, or a credential or connection setting that every request command refuses (`--api-key -` or an invalid `--worktree`, for example);
+  - as for every command, an unknown or invalid flag, or an extra argument.
+- `130` — interrupted (Ctrl+C) during a request.
+
 ## Git Sync
 
 Drive Metabase Enterprise Remote Sync (`/api/ee/remote-sync`) — import / export Metabase content against a configured git remote, inspect dirty state, and manage branches. All git-sync commands require the `remote_sync` premium feature on an active EE token and superuser credentials.
