@@ -687,68 +687,31 @@ describe("showUsage", () => {
     ]);
   });
 
-  it("keeps a multi-line description with its row when rows are regrouped", async () => {
-    const root = groupedRoot(
-      { beta: "connect", alpha: "explore", gamma: "explore" },
-      "Alpha line one\nbeta is line two",
-    );
+  // Each second line could pass for a row: it names another command, it is as wide as the name
+  // column, or it is laid out like another command's row.
+  it.each(["beta is line two", "Line two.", "     beta  is line two"])(
+    "keeps a multi-line description with its row when rows are regrouped, second line %j",
+    async (secondLine) => {
+      const root = groupedRoot(
+        { beta: "connect", alpha: "explore", gamma: "explore" },
+        `Alpha line one\n${secondLine}`,
+      );
 
-    await showUsage(root, undefined, "mb");
-    expect(commandsSection(chunks.join(""))).toEqual([
-      "COMMANDS",
-      "",
-      "  Connect and set up",
-      "  beta, b    Beta things",
-      "",
-      "  Explore and query",
-      "    alpha    Alpha line one",
-      "beta is line two",
-      "    gamma    Gamma things",
-      "",
-    ]);
-  });
-
-  it("keeps a description line exactly as wide as the name column with its row", async () => {
-    const root = groupedRoot(
-      { beta: "connect", alpha: "explore", gamma: "explore" },
-      "Alpha line one\nLine two.",
-    );
-
-    await showUsage(root, undefined, "mb");
-    expect(commandsSection(chunks.join(""))).toEqual([
-      "COMMANDS",
-      "",
-      "  Connect and set up",
-      "  beta, b    Beta things",
-      "",
-      "  Explore and query",
-      "    alpha    Alpha line one",
-      "Line two.",
-      "    gamma    Gamma things",
-      "",
-    ]);
-  });
-
-  it("keeps a description line laid out like another command's row with its own row", async () => {
-    const root = groupedRoot(
-      { beta: "connect", alpha: "explore", gamma: "explore" },
-      "Alpha line one\n     beta  is line two",
-    );
-
-    await showUsage(root, undefined, "mb");
-    expect(commandsSection(chunks.join(""))).toEqual([
-      "COMMANDS",
-      "",
-      "  Connect and set up",
-      "  beta, b    Beta things",
-      "",
-      "  Explore and query",
-      "    alpha    Alpha line one",
-      "     beta  is line two",
-      "    gamma    Gamma things",
-      "",
-    ]);
-  });
+      await showUsage(root, undefined, "mb");
+      expect(commandsSection(chunks.join(""))).toEqual([
+        "COMMANDS",
+        "",
+        "  Connect and set up",
+        "  beta, b    Beta things",
+        "",
+        "  Explore and query",
+        "    alpha    Alpha line one",
+        secondLine,
+        "    gamma    Gamma things",
+        "",
+      ]);
+    },
+  );
 
   it("groups every row under its heading when a description has a blank line", async () => {
     const root = groupedRoot(
