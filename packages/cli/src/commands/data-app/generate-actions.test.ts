@@ -139,4 +139,56 @@ describe("data-app generate-actions command", () => {
       [`${TARGET.url}/api/ee/apps/generate/actions`, JSON.stringify({ actions: [] })],
     ]);
   });
+
+  it("sends each action's form settings, which leave a hidden field out of its parameters", async () => {
+    await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
+    put(
+      "collections/data_apps/data_app__sales/update_order.yaml",
+      [
+        "name: update_order",
+        "entity_id: UpdateOrderAction0000",
+        `collection_id: ${APP_COLLECTION}`,
+        "type: implicit",
+        "implicit:",
+        "  - kind: row/update",
+        "    table_id: [Sample, PUBLIC, ORDERS]",
+        "visualization_settings:",
+        "  fields:",
+        "    status:",
+        "      id: status",
+        "      hidden: true",
+        "serdes/meta:",
+        "  - model: Action",
+        "",
+      ].join("\n"),
+    );
+    const capture = serve([
+      probeResponse(liveServerAt(67)),
+      jsonResponse({
+        query: {
+          "lib/type": "mbql/query",
+          database: 1,
+          stages: [{ "lib/type": "mbql.stage/mbql", "source-table": 42 }],
+        },
+      }),
+      jsonResponse({ path: "src/metabase.actions.ts", contents: "export {};\n" }),
+    ]);
+
+    await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
+
+    expect(process.exitCode).toBe(0);
+    expect(capture.calls.at(-1)?.body).toBe(
+      JSON.stringify({
+        actions: [
+          {
+            name: "update_order",
+            entity_id: "UpdateOrderAction0000",
+            kind: "row/update",
+            table_id: 42,
+            visualization_settings: { fields: { status: { id: "status", hidden: true } } },
+          },
+        ],
+      }),
+    );
+  });
 });

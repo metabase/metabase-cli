@@ -41,6 +41,7 @@ export const SerializedImplicitAction = z
     name: z.string(),
     entity_id: ENTITY_ID,
     implicit: z.tuple([SerializedImplicitActionDetails]),
+    visualization_settings: z.record(z.string(), z.unknown()).nullish(),
   })
   .loose();
 

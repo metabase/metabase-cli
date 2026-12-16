@@ -62,6 +62,7 @@ export default defineMetabaseCommand({
         entity_id: entity.entity_id,
         kind,
         table_id: tableQueryTableId(query),
+        visualization_settings: entity.visualization_settings ?? undefined,
       });
     }
     const file = await client.dataApp.generateActions({ actions }, { signal: interruptSignal });

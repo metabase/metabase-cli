@@ -135,6 +135,8 @@ export const DataAppActionDefinition = z
     entity_id: z.string(),
     kind: ImplicitActionKind,
     table_id: z.number().int(),
+    /** The action's form settings, whose hidden fields and defaults shape the parameters as they shape its runs. */
+    visualization_settings: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 export type DataAppActionDefinition = z.infer<typeof DataAppActionDefinition>;
