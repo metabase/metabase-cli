@@ -113,7 +113,7 @@ Every command here runs from the repository root, with `--profile <name>`.
 
 ## Sources
 
-- A question reads **one table**, in **one stage of MBQL**: no native SQL, no explicit joins, no custom columns, no parameters. Compute in the app, though Metabase can't draw a value computed there (`data-app-ui`).
+- A question reads **one table**, in **one stage of MBQL**: no native SQL, no explicit joins (a column reached through a foreign key, `source-field` in `mbql`, is not one), no custom columns, no parameters. Compute in the app, though Metabase can't draw a value computed there (`data-app-ui`).
 - Any table of the instance may be the source. A metric, measure or segment the question uses must already exist on the instance: prefer one that matches the concept over rebuilding it with filters of your own.
 - **No other question as a source**, the app's own included.
 
@@ -186,6 +186,8 @@ export const bigOrders = defineQuery({
 Run it again after every change to a question file, yours or one a `git pull` or an import brings, and after a change to the columns of a table a question reads; then `npm run typecheck` in the app, which catches code still using a renamed or removed question or column. Never edit the file.
 
 `columns` holds the columns the question returns, keyed by `name`, each with the `displayName` Metabase shows for it and a `jsType` of `string`, `number`, `boolean`, `Date` or `unknown`. A column's `name` keys the rows and names the column in runtime clauses: read it from this file, in the database's own case (`CREATED_AT` on H2, `created_at` on Postgres), never from SQL. A `Date` column's values arrive as ISO strings, and its row type is `string | null`: format them through `new Date(value)`.
+
+A column reached through a foreign key keeps its name, plus `_2` when the result already has it: a venue's `name` and its category's are `name` and `name_2`. A foreign key displayed as a name adds that name as a column: show it, filter by the key.
 
 <!-- /requires -->
 
@@ -283,6 +285,7 @@ const { query } = useMetabaseQueryObject(orderRows, {
   aggregations: [aggregations.sum(orderRows.columns.total, { name: "revenue" })],
   breakouts: [{ type: "column", name: "created_at", unit: "month" }],
   orderBys: [orderBy({ type: "column", name: "created_at" }, "asc")],
+  limit: 12,
 });
 ```
 
