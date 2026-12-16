@@ -28,10 +28,11 @@ interface CalendarBounds {
   maxDate?: string;
 }
 
-// One track of segments, the picked one raised. On a phone the row is the screen's width: the
-// presets share it in their short labels, and Custom takes what its range's label needs.
+// One track of segments, the picked one raised. On a phone the row is the screen's width: each
+// segment grows from its own label, so the spare width is shared evenly and every label, Custom's
+// range included, keeps the same padding.
 const ITEM =
-  "h-8 flex-1 px-3 rounded-md text-label font-medium whitespace-nowrap text-ink-secondary hover:bg-surface-hover hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm group-data-[spacing=0]/toggle-group:rounded-md max-sm:h-9 max-sm:px-2 sm:flex-none";
+  "h-8 flex-auto px-3 rounded-md text-label font-medium whitespace-nowrap text-ink-secondary hover:bg-surface-hover hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm group-data-[spacing=0]/toggle-group:rounded-md max-sm:h-9 max-sm:px-2 sm:flex-none";
 
 // A custom range's phone label drops the year when both ends share it: "Feb 9 – Mar 18".
 const SHORT_FORMAT = "MMM D";
@@ -143,7 +144,7 @@ export function RangeBar({
           <ToggleGroupItem
             value={CUSTOM}
             aria-label={value.kind === "custom" ? `Custom: ${customLabel}` : "Custom"}
-            className={cn(ITEM, "tabular-nums max-sm:flex-auto")}
+            className={cn(ITEM, "tabular-nums")}
           >
             <SegmentLabel label={customLabel} short={customShort} />
           </ToggleGroupItem>
