@@ -1,0 +1,315 @@
+#!/usr/bin/env node
+// The data-test-coverage gate: exits 0 only when every entity behind a data app has tests that
+// clear the depth floor in depth.mjs, no test has an error in lint.mjs, and every test passes when
+// run now. USAGE below states its arguments. It calls the mb that `--mb` names, else `mb` on PATH,
+// and passes it every flag it does not take itself.
+
+import { spawnSync } from "node:child_process";
+
+import { depthProblems } from "./depth.mjs";
+import { lintTest } from "./lint.mjs";
+
+const EXIT_PASS = 0;
+const EXIT_FAIL = 1;
+const EXIT_CANNOT_CHECK = 2;
+// mb exits 0 on a passed run and 1 on any other result it prints.
+const RUN_EXIT = { passed: 0, other: 1 };
+
+const KINDS = ["transform", "model", "metric", "question", "segment", "measure", "action"];
+const MB_OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
+// mb error categories that say nothing about a test: the gate could not reach a verdict.
+const NO_VERDICT_CATEGORIES = new Set([
+  "network",
+  "timeout",
+  "abort",
+  "config",
+  "capability",
+  "response-shape",
+  "internal",
+  "unknown",
+]);
+// An `http` error is the server's verdict on the test (`unsupported-transform`), except these,
+// where the server, a proxy or the credential failed.
+const NO_VERDICT_CODES = new Set([
+  "http.server-error",
+  "http.rate-limited",
+  "auth.rejected",
+  "auth.forbidden",
+]);
+// A terminal acts on a control character and a GitHub Actions runner on `##[` or a line-leading
+// `::`, so text from the server is escaped as the CLI's `printable` escapes it.
+const C0 = "\\u0000-\\u001f";
+const DEL_C1_AND_BIDI = "\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069";
+const CONTROL = new RegExp(`[${C0}${DEL_C1_AND_BIDI}]`, "g");
+const LINE_START_COMMAND = new RegExp("^((?:[^\\S\\r\\n\\u2028\\u2029]|\\u0085)*)::", "gm");
+
+const USAGE = `usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--mb <path>] [mb flags, such as --profile <name>]
+kinds: ${KINDS.join(", ")}
+exit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check
+`;
+
+class CannotCheck extends Error {}
+// A mistake in the gate's own arguments, printed as written.
+class UsageError extends CannotCheck {}
+
+function printable(text) {
+  return text
+    .replace(CONTROL, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`)
+    .replaceAll("##[", "##\\u005b")
+    .replace(LINE_START_COMMAND, "$1\\u003a:");
+}
+
+// `--name value` or `--name=value`: the value, and how many arguments it took.
+function flagValue(rest, i, name) {
+  const arg = rest[i];
+  if (arg === name) {
+    return { value: rest[i + 1], taken: 2 };
+  }
+  return arg.startsWith(`${name}=`) ? { value: arg.slice(name.length + 1), taken: 1 } : null;
+}
+
+function parseArgs(argv) {
+  const [slug, ...rest] = argv;
+  if (slug === undefined || slug.startsWith("-")) {
+    throw new UsageError(USAGE.trimEnd());
+  }
+  const flags = [];
+  const runFlags = [];
+  let kinds = null;
+  let command = "mb";
+  for (let i = 0; i < rest.length; ) {
+    const mbPath = flagValue(rest, i, "--mb");
+    const kind = flagValue(rest, i, "--kind");
+    // Only `mb test run` takes `--timeout`, and a slow test needs it.
+    const timeout = flagValue(rest, i, "--timeout");
+    if (mbPath !== null) {
+      if (mbPath.value === undefined || mbPath.value === "") {
+        throw new UsageError("--mb takes the path of the mb to run");
+      }
+      command = mbPath.value;
+    } else if (kind !== null) {
+      const named = (kind.value ?? "").split(",").filter((name) => name !== "");
+      if (named.length === 0 || named.some((name) => !KINDS.includes(name))) {
+        throw new UsageError(`--kind takes one or more of: ${KINDS.join(", ")}`);
+      }
+      kinds = [...new Set([...(kinds ?? []), ...named])];
+    } else if (timeout !== null) {
+      if (timeout.value === undefined || timeout.value === "") {
+        throw new UsageError("--timeout takes a number of milliseconds for each test run");
+      }
+      runFlags.push("--timeout", timeout.value);
+    } else {
+      flags.push(rest[i]);
+    }
+    const matched = mbPath ?? kind ?? timeout;
+    i += matched === null ? 1 : matched.taken;
+  }
+  return { slug, kinds, cli: { command, flags, runFlags } };
+}
+
+function mb(args, cli) {
+  const result = spawnSync(cli.command, [...args, ...cli.flags], {
+    encoding: "utf8",
+    maxBuffer: MB_OUTPUT_LIMIT_BYTES,
+  });
+  if (result.error?.code === "ENOBUFS") {
+    throw new CannotCheck(`mb ${args.join(" ")} printed more than ${MB_OUTPUT_LIMIT_BYTES} bytes`);
+  }
+  if (result.error !== undefined) {
+    throw new CannotCheck(`could not start ${cli.command}: ${result.error.message}`);
+  }
+  return result;
+}
+
+function parseJson(text, source) {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
+    throw new CannotCheck(`${source} printed no valid JSON: ${error.message}`);
+  }
+}
+
+// What mb said when it failed: `{ category, code, message }` from the JSON error envelope on the
+// last line of its stderr that starts with `{` (mb may print a notice line before it). Without an
+// envelope, `category` and `code` are null and `message` is all mb printed.
+function mbError(result) {
+  const text = result.stderr.trim() || result.stdout.trim();
+  const envelopeLine = text.split("\n").findLast((line) => line.startsWith("{"));
+  let error = null;
+  try {
+    error = envelopeLine === undefined ? null : JSON.parse(envelopeLine)?.error;
+  } catch (parseError) {
+    if (!(parseError instanceof SyntaxError)) {
+      throw parseError;
+    }
+  }
+  if (typeof error?.message !== "string") {
+    return { category: null, code: null, message: text };
+  }
+  const named = (field) => (typeof error[field] === "string" ? error[field] : null);
+  return { category: named("category"), code: named("code"), message: error.message };
+}
+
+function isVerdict(error) {
+  return (
+    error.category !== null &&
+    !NO_VERDICT_CATEGORIES.has(error.category) &&
+    !NO_VERDICT_CODES.has(error.code)
+  );
+}
+
+function mbJson(args, cli) {
+  const result = mb(args, cli);
+  const source = `mb ${args.join(" ")}`;
+  if (result.status !== 0) {
+    throw new CannotCheck(`${source} failed: ${mbError(result).message}`);
+  }
+  return parseJson(result.stdout, source);
+}
+
+// The rows of a list that `--max-bytes 0` printed whole, each of which `isWhole` accepts.
+function wholeList(args, cli, isWhole, lacking) {
+  const page = mbJson(args, cli);
+  if (page?.has_more !== false || !Array.isArray(page.data)) {
+    throw new CannotCheck(`mb ${args.join(" ")} returned a partial list`);
+  }
+  if (!page.data.every(isWhole)) {
+    throw new CannotCheck(`mb ${args.join(" ")} printed ${lacking}`);
+  }
+  return page.data;
+}
+
+// People name an app by its slug; mb test coverage takes the app's id.
+function appIdOf(slug, cli) {
+  const app = mbJson(["data-app", "get", slug, "--json"], cli);
+  if (!Number.isInteger(app?.id)) {
+    throw new CannotCheck(`mb data-app get ${slug} printed no app id`);
+  }
+  return app.id;
+}
+
+function hasBody(test) {
+  return Array.isArray(test?.inputs) && Array.isArray(test?.expectations);
+}
+
+// Every entity behind the app, each with its saved tests' bodies (`--full`).
+function coverageOf(slug, cli) {
+  const id = `data-app:${appIdOf(slug, cli)}`;
+  return wholeList(
+    ["test", "coverage", "--id", id, "--full", "--json", "--max-bytes", "0"],
+    cli,
+    (entity) => Array.isArray(entity?.tests) && entity.tests.every(hasBody),
+    "an entity or test without its body",
+  );
+}
+
+// The lint judges whether a transform's `empty` expectations read its output, which is its target
+// table, and a test body names only the transform's id.
+function transformTargets(cli) {
+  const transforms = wholeList(
+    ["transform", "list", "--json", "--fields", "id,target", "--max-bytes", "0"],
+    cli,
+    (transform) => typeof transform?.target?.name === "string",
+    "a transform without its target table",
+  );
+  return new Map(transforms.map((transform) => [transform.id, transform.target]));
+}
+
+function runProblem(ref, cli) {
+  const args = ["test", "run", "--id", ref, "--json", "--max-bytes", "0", ...cli.runFlags];
+  const source = `mb ${args.join(" ")}`;
+  const result = mb(args, cli);
+  if (result.signal !== null) {
+    throw new CannotCheck(`${source} was killed by ${result.signal}`);
+  }
+  const stdout = result.stdout.trim();
+  if (stdout === "") {
+    const error = mbError(result);
+    if (!isVerdict(error)) {
+      throw new CannotCheck(`${source} failed: ${error.message}`);
+    }
+    return `${ref} did not run: ${error.message}`;
+  }
+  const run = parseJson(stdout, source);
+  const expectedExit = run.status === "passed" ? RUN_EXIT.passed : RUN_EXIT.other;
+  if (result.status !== expectedExit) {
+    throw new CannotCheck(`${source} printed a ${run.status} run and exited ${result.status}`);
+  }
+  if (run.status === "passed") {
+    return null;
+  }
+  const expectations = Array.isArray(run.expectations) ? run.expectations : [];
+  const failed = expectations
+    .filter((expectation) => expectation.status !== "passed")
+    .map((expectation) => `"${expectation.name}" ${expectation.status}`);
+  return failed.length === 0
+    ? `${ref} ${run.status}`
+    : `${ref} ${run.status}: ${failed.join(", ")}`;
+}
+
+function gate(argv) {
+  const { slug, kinds, cli } = parseArgs(argv);
+  const entities = coverageOf(slug, cli).filter(
+    (entity) => kinds === null || kinds.includes(entity.kind),
+  );
+  if (entities.length === 0) {
+    const what = kinds === null ? "no entity" : `no ${kinds.join(" or ")}`;
+    throw new CannotCheck(`mb test coverage lists ${what} behind ${slug}: nothing to gate`);
+  }
+  const targets = entities.some((entity) => entity.type === "transform")
+    ? transformTargets(cli)
+    : new Map();
+
+  const lines = [];
+  let shallow = 0;
+  let lintErrors = 0;
+  let lintWarnings = 0;
+  let red = 0;
+  let testCount = 0;
+  for (const entity of entities) {
+    const depth = depthProblems(entity, entity.tests);
+    const target = entity.type === "transform" ? targets.get(entity.id) : null;
+    if (target === undefined) {
+      throw new CannotCheck(`${entity.ref} is in mb test coverage but not in mb transform list`);
+    }
+    const lints = entity.tests.map((test) => lintTest(test.ref, entity, test, target));
+    const lint = {
+      errors: lints.flatMap((l) => l.errors),
+      warnings: lints.flatMap((l) => l.warnings),
+    };
+    const runs = entity.tests.map((test) => runProblem(test.ref, cli)).filter((p) => p !== null);
+    testCount += entity.tests.length;
+    shallow += depth.length > 0 ? 1 : 0;
+    lintErrors += lint.errors.length;
+    lintWarnings += lint.warnings.length;
+    red += runs.length;
+    const problems = [...depth, ...lint.errors, ...runs];
+    const label = `${entity.ref} ${entity.name} (${entity.kind})`;
+    lines.push(problems.length === 0 ? `ok   ${label}` : `FAIL ${label}: ${problems.join("; ")}`);
+    lines.push(...lint.warnings.map((warning) => `warn ${label}: ${warning}`));
+  }
+
+  const scope = kinds === null ? "" : ` (${kinds.join(", ")})`;
+  const verdict = shallow === 0 && lintErrors === 0 && red === 0 ? "PASS" : "FAIL";
+  lines.push(
+    `${verdict} ${slug}${scope}: ${shallow} of ${entities.length} entities short of the depth floor, ${lintErrors} lint errors, ${red} of ${testCount} tests not passing, ${lintWarnings} lint warnings`,
+  );
+  process.stdout.write(`${lines.map(printable).join("\n")}\n`);
+  return verdict === "PASS" ? EXIT_PASS : EXIT_FAIL;
+}
+
+try {
+  process.exitCode = gate(process.argv.slice(2));
+} catch (error) {
+  // Anything the gate did not expect is a fault in the gate, never a verdict on the app's tests.
+  const detail = !(error instanceof CannotCheck)
+    ? `unexpected error: ${error?.stack ?? error}`
+    : error instanceof UsageError
+      ? error.message
+      : printable(error.message);
+  process.stderr.write(`gate: ${detail}\n`);
+  process.exitCode = EXIT_CANNOT_CHECK;
+}
