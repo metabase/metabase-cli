@@ -1,8 +1,13 @@
 import ts from "typescript";
 
+import { isPlaybookName } from "./brief";
+import type { PlaybookName } from "./brief";
+
 const FIX = {
   "raw-id": "join the entity's name in the query and show that",
   "raw-id-text": "show the name the data gives, never an id written into the source",
+  "chart-floor":
+    'draw at least two Metabase charts on each page of a dashboard: `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists; or name the playbook of the kind the app is, when it isn\'t a dashboard',
 } as const;
 
 type RuleName = keyof typeof FIX;
@@ -17,6 +22,33 @@ export interface Finding {
 export function formatFinding({ file, line, rule, message }: Finding): string {
   return `FAIL ${rule} ${file}:${line} ${message} Fix: ${FIX[rule]}.`;
 }
+
+// What Metabase draws as a chart. A table, a pivot, a number or an object display isn't one.
+const CHART_VISUALIZATIONS = new Set([
+  "line",
+  "area",
+  "bar",
+  "combo",
+  "row",
+  "pie",
+  "scatter",
+  "waterfall",
+  "funnel",
+  "sankey",
+  "map",
+  "boxplot",
+]);
+// Metabase's question components, and the template's parts that draw one: a page that draws
+// `Chart` draws a Metabase question, whose `visualization` the page sets.
+const QUESTION_TAGS = new Set(["StaticQuestion", "InteractiveQuestion", "Chart", "ChartCard"]);
+// Charts every page of a dashboard shows.
+const MIN_CHARTS = 2;
+// The template's plumbing: what it could render counts for no page until a page renders it.
+const PART_FILES = new Set(["src/kit/ui.tsx"]);
+// The import prefix tsconfig maps to src/.
+const SOURCE_ALIAS = "@/";
+const PAGE_DIR = /^src\/pages\/[^/]+\.tsx$/;
+const APP_FILE = "src/App.tsx";
 
 const RENDERED_PROPS = new Set([
   "title",
@@ -37,6 +69,17 @@ const RENDERED_PROPS = new Set([
 
 const RAW_ID_TEXT = /\b[a-z]+_\d+\b/g;
 const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
+function tagNameOf(node: ts.JsxElement | ts.JsxSelfClosingElement): string {
+  const tag = ts.isJsxElement(node) ? node.openingElement.tagName : node.tagName;
+  return tag.getText();
+}
+
+type JsxNode = ts.JsxElement | ts.JsxSelfClosingElement;
+
+function isJsxNode(node: ts.Node): node is JsxNode {
+  return ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node);
+}
+
 const PASS_THROUGH_OPERATORS = new Set([
   ts.SyntaxKind.PlusToken,
   ts.SyntaxKind.QuestionQuestionToken,
@@ -126,4 +169,168 @@ export function checkSource(file: string, text: string): Finding[] {
 
   visit(source);
   return findings;
+}
+
+interface PageFacts {
+  charts: number;
+  questions: number;
+}
+
+interface SourceFacts extends PageFacts {
+  imports: string[];
+}
+
+const NO_FACTS: PageFacts = { charts: 0, questions: 0 };
+
+function addFacts(first: PageFacts, second: PageFacts): PageFacts {
+  return {
+    charts: first.charts + second.charts,
+    questions: first.questions + second.questions,
+  };
+}
+
+// The app module an import or a re-export names (`./Trend`, `@/queries`); null for a package, a
+// type-only import, or another statement.
+function appModuleOf(node: ts.Node): string | null {
+  const named =
+    (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly !== true) ||
+    (ts.isExportDeclaration(node) && !node.isTypeOnly);
+  if (!named || node.moduleSpecifier === undefined || !ts.isStringLiteral(node.moduleSpecifier)) {
+    return null;
+  }
+  const specifier = node.moduleSpecifier.text;
+  return specifier.startsWith(".") || specifier.startsWith(SOURCE_ALIAS) ? specifier : null;
+}
+
+function literalValues(node: ts.Node): string[] {
+  if (ts.isStringLiteralLike(node)) {
+    return [node.text];
+  }
+  const values: string[] = [];
+  ts.forEachChild(node, (child) => {
+    values.push(...literalValues(child));
+  });
+  return values;
+}
+
+// Every `visualization` a card or a chart component is given, and the questions drawn.
+function sourceFacts(file: string, text: string): SourceFacts {
+  const source = parse(file, text);
+  const facts: PageFacts = { ...NO_FACTS };
+  const imports: string[] = [];
+  const visit = (node: ts.Node) => {
+    const specifier = appModuleOf(node);
+    if (specifier !== null) {
+      imports.push(specifier);
+    }
+    const visualizations =
+      ts.isJsxAttribute(node) && node.name.getText() === "visualization" && node.initializer
+        ? literalValues(node.initializer)
+        : visualizationsOf(node);
+    if (visualizations !== null) {
+      facts.charts += visualizations.filter((value) => CHART_VISUALIZATIONS.has(value)).length;
+    }
+    if (isJsxNode(node) && QUESTION_TAGS.has(tagNameOf(node).split(".")[0])) {
+      facts.questions += 1;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return { ...facts, imports };
+}
+
+// `./Orders` from `src/pages/Sales.tsx`, or `@/components/Orders` from anywhere, as the source
+// file it names.
+function resolveImport(from: string, specifier: string, files: Set<string>): string | null {
+  const aliased = specifier.startsWith(SOURCE_ALIAS);
+  const parts = aliased ? ["src"] : from.split("/").slice(0, -1);
+  const path = aliased ? specifier.slice(SOURCE_ALIAS.length) : specifier;
+  for (const segment of path.split("/")) {
+    if (segment === "..") {
+      parts.pop();
+    } else if (segment !== ".") {
+      parts.push(segment);
+    }
+  }
+  const base = parts.join("/");
+  const candidates = [base, `${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`];
+  return candidates.find((candidate) => files.has(candidate)) ?? null;
+}
+
+// What a page draws: its own file and every app file it imports, the template's parts and plumbing
+// left out.
+function pageFacts(entry: string, facts: Map<string, SourceFacts>): PageFacts {
+  const files = new Set(facts.keys());
+  const seen = new Set<string>();
+  const queue = [entry];
+  let total = NO_FACTS;
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    const own = facts.get(file);
+    if (seen.has(file) || own === undefined || PART_FILES.has(file) || isTemplatePart(file)) {
+      continue;
+    }
+    seen.add(file);
+    total = addFacts(total, own);
+    for (const specifier of own.imports) {
+      const target = resolveImport(file, specifier, files);
+      if (target !== null) {
+        queue.push(target);
+      }
+    }
+  }
+  return total;
+}
+
+// The pages a reader opens: each file in src/pages/, else src/App.tsx, else the whole app.
+function pageEntries(files: string[]): string[] {
+  const pages = files.filter((file) => PAGE_DIR.test(file));
+  if (pages.length > 0) {
+    return pages;
+  }
+  return files.includes(APP_FILE) ? [APP_FILE] : [];
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+// The floor read across the app's files: a dashboard's every page draws two Metabase charts or
+// more. The playbook is the one BRIEF.md's `Playbook:` line names; any other kind, or none, owes no
+// charts.
+export function checkApp(sources: Map<string, string>, playbook: PlaybookName | null): Finding[] {
+  if (playbook !== "monitor") {
+    return [];
+  }
+  const facts = new Map(
+    [...sources].map(([file, text]): [string, SourceFacts] => [file, sourceFacts(file, text)]),
+  );
+  const app = [...facts]
+    .filter(([file]) => !PART_FILES.has(file))
+    .reduce((total, [, own]) => addFacts(total, own), NO_FACTS);
+  const entries = pageEntries([...facts.keys()]);
+  const pages: [string, PageFacts][] =
+    entries.length > 0
+      ? entries.map((entry) => [entry, pageFacts(entry, facts)])
+      : [[APP_FILE, app]];
+  const findings: Finding[] = [];
+  for (const [entry, page] of pages) {
+    const charts = page.questions > 0 ? page.charts : 0;
+    if (charts < MIN_CHARTS) {
+      findings.push({
+        file: entry,
+        line: 1,
+        rule: "chart-floor",
+        message: `This page draws ${plural(charts, "Metabase chart")}, under ${MIN_CHARTS}.`,
+      });
+    }
+  }
+  return findings;
+}
+
+const PLAYBOOK_LABEL = "Playbook:";
+
+export function briefPlaybook(text: string | null): PlaybookName | null {
+  const line = text?.split("\n").find((candidate) => candidate.startsWith(PLAYBOOK_LABEL));
+  const name = line?.slice(PLAYBOOK_LABEL.length).trim() ?? "";
+  return isPlaybookName(name) ? name : null;
 }

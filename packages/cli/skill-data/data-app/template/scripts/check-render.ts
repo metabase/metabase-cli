@@ -7,8 +7,8 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
-import { look } from "../src/look";
-import { deriveTokens } from "../src/kit/tokens";
+import { tokens } from "../src/kit/tokens";
+import { briefPlaybook } from "./design-rules";
 import { checkRender, formatRenderFinding } from "./render-rules";
 import { collectFacts, pageScript } from "./page-facts";
 import type { ViewFacts, ViewName } from "./page-facts";
@@ -18,6 +18,7 @@ const OUT_DIR = ".render";
 // `npm run dev` writes the URL it bound to here (vite.config.ts): Vite moves past 5174 when another
 // app's preview holds it, so a fixed default would open someone else's app.
 const DEV_URL_FILE = ".dev-url";
+const BRIEF_FILE = "BRIEF.md";
 const VIEWS: Record<ViewName, { width: number; height: number }> = {
   desktop: { width: 1440, height: 900 },
   mobile: { width: 390, height: 844 },
@@ -107,7 +108,11 @@ async function main(): Promise<void> {
   }
   try {
     const views = [await readView(browser, url, "desktop"), await readView(browser, url, "mobile")];
-    const findings = checkRender(views, brandPairs(deriveTokens(look)));
+    const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
+    const findings = checkRender(views, {
+      brand: brandPairs(tokens),
+      playbook: briefPlaybook(brief),
+    });
     const shots = `Screenshots: ${OUT_DIR}/desktop.png and ${OUT_DIR}/mobile.png.`;
     if (findings.length === 0) {
       process.stdout.write(`check:render: no findings at ${url}. ${shots}\n`);
