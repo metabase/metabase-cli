@@ -23,7 +23,7 @@ import {
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 import type { RenderSettings } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
 
-// GLM's p1 monitor: its orders end six hours into May, and it opened on May, read as a 98.6% drop.
+// Orders that end six hours into May: a monitor that opens on May reads it as a 98.6% drop.
 const LAST_DATE = "2026-05-01T05:59:51+07:00";
 const FIRST_DATE = "2024-12-01T08:12:00+07:00";
 const MONITOR: RenderSettings = { brand: [], playbook: "monitor" };
@@ -76,7 +76,7 @@ function pickerOn(periods: string[]): Window[] {
 }
 
 describe("a monitor opening on a partial period", () => {
-  it("fails GLM's page: a picker of every month the data touches, opening on its six-hour May", () => {
+  it("fails a page whose picker lists every month the data touches, opening on its six-hour May", () => {
     const touched = bucketsIn(
       { firstBucket: "2024-12-01", lastBucket: "2026-05-01", lastDay: "2026-05-31" },
       "month",
@@ -87,7 +87,7 @@ describe("a monitor opening on a partial period", () => {
     ]);
   });
 
-  it("fails GLM's own picker too, which says nothing of the window it shows", () => {
+  it("fails a picker that says nothing of the window it shows", () => {
     const findings = checkRender([monitorPage("May 2026", [])], MONITOR);
     expect(findings.map((finding) => finding.rule)).toEqual(["partial-period"]);
   });
@@ -119,9 +119,9 @@ function ordersBy(unit: PeriodUnit, start: string, end: string): unknown {
   };
 }
 
-// The diversity run's orders monitor: three months by week, its trend filtered to the range's days
-// (Feb 1 – Apr 30) though its caption read the whole weeks (Feb 1 – Apr 25), so its last point was
-// the four days of the week of Apr 26.
+// An orders monitor of three months by week, its trend filtered to the range's days (Feb 1 – Apr 30)
+// though its caption reads the whole weeks (Feb 1 – Apr 25), so its last point is the four days of
+// the week of Apr 26.
 describe("a trend whose last bucket runs past its window", () => {
   interface ThreeMonths {
     start: string;
@@ -151,7 +151,7 @@ describe("a trend whose last bucket runs past its window", () => {
   const WEEK_FAIL =
     '"Orders by week" ends on 2026-04-30, partway through its last week (to 2026-05-02): its last point holds only part of one.';
 
-  it("fails the run's trend: the range's days by week, its window ending with the range", () => {
+  it("fails a trend of the range's days by week, its window ending with the range", () => {
     const { start, end, trendUnit } = threeMonths();
     const page = trendOn(ordersBy(trendUnit, start, end), end);
     expect(checkRender([page], MONITOR).map((finding) => finding.message)).toEqual([WEEK_FAIL]);
