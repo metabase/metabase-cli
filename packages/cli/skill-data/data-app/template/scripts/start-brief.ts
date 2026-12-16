@@ -121,7 +121,7 @@ export function startBrief(folder: string, args: string[]): string[] {
     guide,
     `Wrote ${BRIEF_FILE}: replace every <…> in it before writing UI code.`,
     writeLook(folder, look),
-    "Say on the Look line where the brand goes (data-app-ui, references/visual-design.md, section 1).",
+    "Say on the Look line where the brand goes (data-app-ui, references/visual-design.md, section 2).",
   ];
 }
 

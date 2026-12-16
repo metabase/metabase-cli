@@ -57,6 +57,10 @@ export type Chart = Item<"charts">;
 const SERIES_SATURATION_MIN = 0.25;
 const SERIES_LIGHTNESS_MIN = 0.15;
 const SERIES_LIGHTNESS_MAX = 0.9;
+// An axis label that names a date, a month, a quarter or a year: a series over time, whose bars may
+// be even, as a steady trend is.
+const DATE_LABEL =
+  /^(?:(?:\d{1,2}\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+\d{1,2},?)?(?:\s+\d{2,4})?|\d{4}(?:-\d{2}){0,2}|q[1-4](?:\s+\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|week\b.*)$/i;
 
 export function parseHex(color: string): number[] | null {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color.trim());
@@ -71,6 +75,10 @@ export function isSeriesColor(rgb: number[]): boolean {
     return false;
   }
   return (max - min) / (1 - Math.abs(2 * lightness - 1)) >= SERIES_SATURATION_MIN;
+}
+
+export function isDate(text: string): boolean {
+  return DATE_LABEL.test(text.trim());
 }
 
 export function chartName(chart: Chart): string {
