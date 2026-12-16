@@ -1,5 +1,6 @@
-// Metabase's own look: its brand, text, ground and chart colors and its font. src/kit/tokens.ts
-// derives the rest.
+// Written by `npm run brief` from the instance's whitelabel colors and font, as BRIEF.md's
+// Instance line keeps them, with Metabase's own wherever the instance sets none. Never edit it:
+// src/kit/tokens.ts derives the rest.
 import type { LookSeeds } from "./kit/palette";
 
 export const look: LookSeeds = {
