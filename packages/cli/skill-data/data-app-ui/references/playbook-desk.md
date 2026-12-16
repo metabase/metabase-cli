@@ -12,7 +12,7 @@ An internal tool for a queue of things that each need a decision: refunds to app
 - **Show the rules the decision rests on,** each worked out from the item's data ("$14 above the review threshold"), so every decision can be checked. When a rule stops the item, the safer decision is the prominent one.
 - **Lay the record out by subject.** Beside the queue, the item's facts are a stack of small cards, each one subject with its own title (the request, the customer, their history), so the eye finds each without reading the whole pane.
 - **Say what happened.** After a decision, the outcome in words, the item leaves the queue or changes status, and Undo where the action allows it.
-- **The form is yours.** A list beside the record, one item at a time, a table that decides inline, a stack of slips: whatever this queue's items and decisions read best as. The record's query runs for the item in view only.
+- **The queue-beside-the-record split is a habit to question, not the desk.** It earns its place when each item's record must be read beside the queue. Items decided at a glance of their row are a table that decides inline, a few items that each take reading are one at a time at full width with next and back, items that move through stages are a board (Board), and a decision that takes an entry leads with its form (Form tool). Pick the layout from this queue's job and its data; the record's query runs for the item in view only.
 
 ## Floor
 
