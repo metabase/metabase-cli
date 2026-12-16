@@ -231,6 +231,32 @@ describe("checkApp", () => {
     ]);
   });
 
+  it("counts the charts a page draws through the template's Chart, its specs imported by the source alias", () => {
+    const app = sources({
+      "src/queries.ts": [
+        'export const trend = { query, visualization: "line" };',
+        'export const mix = { query, visualization: "bar" };',
+      ].join("\n"),
+      "src/specs/index.ts": 'export { trend, mix } from "../queries";',
+      "src/trend.ts": 'export const weekly = { query, visualization: "line" };',
+      "src/components/app/chart-card.tsx":
+        "export const Chart = ({ card }) => <StaticQuestion card={card} height={240} />;",
+      "src/pages/Sales.tsx": [
+        'import { Chart } from "@/components/app";',
+        'import { trend, mix } from "@/specs";',
+        "export const Sales = () => <><Chart card={trend} /><Chart card={mix} /></>;",
+      ].join("\n"),
+      "src/pages/Orders.tsx": [
+        'import { Chart } from "@/components/app";',
+        'import { weekly } from "@/trend";',
+        "export const Orders = () => <Chart card={weekly} />;",
+      ].join("\n"),
+    });
+    expect(checkApp(app, "monitor").map((finding) => [finding.file, finding.message])).toEqual([
+      ["src/pages/Orders.tsx", "This page draws 1 Metabase chart, under 2."],
+    ]);
+  });
+
   it("holds an internal tool to an action and a form-led tool to its form, their charts optional", () => {
     const list = "const Queue = () => <ul>{rows.map((row) => <QueueRow row={row} />)}</ul>;";
     const acts = [

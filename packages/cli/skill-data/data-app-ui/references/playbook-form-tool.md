@@ -6,12 +6,12 @@ An internal tool built around one action that takes inputs: propose a renewal, r
 
 ## Good practice
 
-- **Keep what the entry is about in view.** The record the entry changes (who or what it is, its status, the measure the entry moves, why it needs an entry now) beside or above the form, so the user fills it in knowing the facts.
+- **Keep what the entry is about in view.** The record the entry changes (who or what it is, its status, the measure the entry moves, why it needs an entry now) beside or above the form, so the user fills it in knowing the facts: a small card per subject (the stock, its recent deliveries), not one card of everything.
 - **Offer the ones that need it most first,** each with the signal in words ("Health 42 · renews in 12 d").
 - **Take choices from the data.** Options from queries, defaults and limits from the record, fields in labelled groups once there are more than a few: the user never types what the app already knows.
 - **One save, named for what it saves** ("Propose renewal"), run once from the form's `onSubmit`.
 - **Say it worked.** The result in words in a status line (`role="status"`), the form ready for the next entry, and the saved entry where the list or log shows it.
-- **The form is yours.** A record over its form, a wizard of steps, a calculator whose result updates as it is filled, a log with an entry row: whatever this entry reads best as.
+- **The form is yours.** A record over its form, a wizard of steps, a calculator whose result updates as it is filled, a log with an entry row: whatever this entry reads best as. The form leads the page; a list to pick from is a field or a step of it, not a column beside it.
 
 ## Floor
 

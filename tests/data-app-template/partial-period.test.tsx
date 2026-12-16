@@ -53,6 +53,8 @@ function monitorPage(periodNamed: string, windows: Window[]): ViewFacts {
     loading: 0,
     lists: [],
     metabaseTables: [],
+    cardLists: [],
+    cardWalls: [],
     legends: [],
     periodNamed,
     windows,
