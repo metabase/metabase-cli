@@ -46,6 +46,8 @@ mb auth status
 The command sections below aren't kept up to date. For a command's arguments, flags and examples,
 run `mb <command> --help`.
 
+[Find a command and fix a mistyped one](packages/cli/guides/find-commands.md) explains how to look up a command, and how to read the error and the suggestion that the CLI prints for a command or a flag it doesn't know.
+
 ## A throwaway Metabase: `mb-env`
 
 [`@metabase/env`](packages/env/README.md) ships `mb-env`, which boots a throwaway local Enterprise Metabase and loads one commit or working tree of a content repository into it. It runs on macOS and Linux and needs Java 21 or later. `--content` also needs a license token with `remote_sync` in `MB_PREMIUM_EMBEDDING_TOKEN`.

@@ -489,13 +489,6 @@ export function breadcrumbOf(segments: readonly string[]): string {
   return segments.length > 0 ? segments.join(" ") : CLI_NAME;
 }
 
-export async function findUnknownCommand(
-  root: CommandDef,
-  rawArgs: readonly string[],
-): Promise<string | null> {
-  return (await walkCommandPath(root, rawArgs, {})).unknownToken;
-}
-
 function skipFlags(rawArgs: readonly string[], start: number, argsDef: ArgsDef): number {
   for (const item of readArgv(rawArgs, flagSpellings(argsDef), start)) {
     if (item.kind === "positional") {

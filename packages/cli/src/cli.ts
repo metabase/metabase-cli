@@ -85,7 +85,8 @@ async function refusedLeafArgv(rawArgs: readonly string[]): Promise<boolean> {
 
 // Parsed against the output flags alone: citty's parse of the whole definition throws on the very
 // positional that is missing. A `--format` value the command would itself refuse leaves the argv
-// error in plain text.
+// error in plain text, as does a flag named `_`, on whose key citty keeps the positionals and so
+// throws.
 function reportFormat(leafArgs: readonly string[], argsDef: ArgsDef): Format | undefined {
   const outputFlags = Object.fromEntries(
     OUTPUT_FORMAT_FLAGS.flatMap((key) => {
@@ -93,10 +94,10 @@ function reportFormat(leafArgs: readonly string[], argsDef: ArgsDef): Format | u
       return def === undefined ? [] : [[key, def]];
     }),
   );
-  const parsed = parseArgs([...leafArgs], outputFlags);
-  const format = parsed["format"];
-  const json = parsed["json"] === true;
   try {
+    const parsed = parseArgs([...leafArgs], outputFlags);
+    const format = parsed["format"];
+    const json = parsed["json"] === true;
     return resolveOutputFormat(typeof format === "string" ? { json, format } : { json });
   } catch {
     return undefined;

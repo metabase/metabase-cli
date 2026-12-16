@@ -2,8 +2,9 @@ import type { CommandDef } from "citty";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { findUnknownCommand, resolveLeafArgv } from "../output/help";
+import { resolveLeafArgv } from "../output/help";
 import { assertArgv, assertRequiredArguments, separatePositionals } from "./argv";
+import { routeArgv } from "./argv-route";
 import { hoistGlobalFlags } from "./global-flags";
 
 export const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
@@ -25,11 +26,11 @@ export async function normalizeArgv(root: CommandDef, argv: readonly string[]): 
  * command checks for itself, such as a flag's value, is not checked.
  */
 export async function assertCommandLine(root: CommandDef, argv: readonly string[]): Promise<void> {
-  const rawArgs = await normalizeArgv(root, argv);
-  const unknown = await findUnknownCommand(root, rawArgs);
-  if (unknown !== null) {
-    throw new ConfigError(`unknown command: ${unknown}`);
+  const route = await routeArgv(root, argv);
+  if (route.kind === "unknown-command") {
+    throw route.error;
   }
+  const rawArgs = await normalizeArgv(root, argv);
   const leaf = await resolveLeafArgv(root, rawArgs);
   if (leaf === null) {
     assertGroupAnswers(rawArgs);
