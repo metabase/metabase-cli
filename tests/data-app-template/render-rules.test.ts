@@ -112,7 +112,7 @@ describe("checkRender", () => {
     expect(messages({ charts: [chart] })).toEqual([]);
   });
 
-  it("flags an axis that turns its category labels, past a turned title and turned dates", () => {
+  it("flags an axis that turns its category labels, past a turned title and turned dates, hours and numbers", () => {
     const stores = {
       ...barChart("Revenue by store", []),
       turned: ["Revenue", "Austin", "Bangkok", "Chiang Mai"],
@@ -121,7 +121,15 @@ describe("checkRender", () => {
       ...barChart("Orders by month", []),
       turned: ["Orders", "Jan 2026", "Feb 2026", "Mar 2026"],
     };
-    expect(messages({ charts: [stores, months] })).toEqual([
+    const hours = {
+      ...barChart("Orders by hour", []),
+      turned: ["12 AM", "1 AM", "2 PM", "13:00"],
+    };
+    const counts = {
+      ...barChart("Customers by orders placed", []),
+      turned: ["0", "1", "12", "$1,200", "25 – 50"],
+    };
+    expect(messages({ charts: [stores, months, hours, counts] })).toEqual([
       '"Revenue by store" turns 4 labels to fit them on its axis.',
     ]);
   });

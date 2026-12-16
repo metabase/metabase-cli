@@ -79,6 +79,10 @@ const CARD_PIECES_MAX = 8;
 // be even, as a steady trend is.
 const DATE_LABEL =
   /^(?:(?:\d{1,2}\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+\d{1,2},?)?(?:\s+\d{2,4})?|\d{4}(?:-\d{2}){0,2}|q[1-4](?:\s+\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|week\b.*)$/i;
+// An hour ("3 PM", "13:00"), a number or a range of numbers ("$1,200", "25 – 50"): values in order, which an
+// axis may turn without a category's name being crowded.
+const ORDERED_LABEL =
+  /^(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|\d{1,2}:\d{2}|[$€£]?-?[\d.,]+[%kmb]?(?:\s*[–-]\s*[$€£]?-?[\d.,]+[%kmb]?)?)$/i;
 // Colors closer than this per channel are the same token, rounded on its way through the SDK.
 const SAME_COLOR_DISTANCE = 12;
 // Metabase draws a series' hover, trend line and area fill as a tint or shade of its color: a mix
@@ -254,6 +258,10 @@ function isDate(text: string): boolean {
   return DATE_LABEL.test(text.trim());
 }
 
+function isOrdered(text: string): boolean {
+  return isDate(text) || ORDERED_LABEL.test(text.trim());
+}
+
 // The number of bars a chart of one series draws when they come out about the same length; null
 // otherwise. Beside another series, a flat one is the contrast the chart shows, and over time an
 // even run is a steady trend.
@@ -321,7 +329,7 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
         ...new Set(chart.texts.filter((text) => DEFAULT_AXIS_TITLE.test(text.trim()))),
       ];
       const flat = flatBars(chart);
-      const turned = chart.turned.filter((text) => !isDate(text));
+      const turned = chart.turned.filter((text) => !isOrdered(text));
       return [
         ...when(
           turned.length >= TURNED_LABELS_MIN,
