@@ -72,9 +72,57 @@ function headingIn(el: Element): string | null {
 }
 
 // Smaller than 120 by 80, an svg is an icon, not a chart.
+// A box drawn as a card: the kit's `Card`, or a rounded element with a border on every side or a
+// ground of its own over its parent's. Controls, tables and charts hold none.
+function isCard(el: Element): boolean {
+  if (el.matches("[data-slot='card']")) {
+    return isShown(el);
+  }
+  const inside = "svg, table, [role='table'], [role='grid'], button, a, input, select, textarea";
+  if (el.closest(inside) !== null || !isShown(el)) {
+    return false;
+  }
+  const style = getComputedStyle(el);
+  if (Number.parseFloat(style.borderTopLeftRadius) <= 0) {
+    return false;
+  }
+  const bordered = ["top", "right", "bottom", "left"].every(
+    (side) =>
+      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+      toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
+  );
+  if (bordered) {
+    return true;
+  }
+  const fill = channelsOf(style.backgroundColor);
+  const under = el.parentElement === null ? null : groundOf(el.parentElement);
+  return fill !== null && fill[3] >= 1 && under !== null && hexOf(fill) !== hexOf(under);
+}
+
+// The nearest card around `el`, itself included; null outside every card.
+function cardOf(el: Element): Element | null {
+  for (let at: Element | null = el; at !== null && at !== document.body; at = at.parentElement) {
+    if (isCard(at)) {
+      return at;
+    }
+  }
+  return null;
+}
+
+// What a card is called: its panel, its first heading, or its first words.
+function nameOfCard(card: Element): string {
+  return panelOf(card) ?? headingIn(card) ?? labelOf(card);
+}
+
 function isBigSvg(svg: Element): boolean {
   const rect = svg.getBoundingClientRect();
   return rect.width >= 120 && rect.height >= 80;
+}
+
+// Whether a chart's text is drawn turned, as Metabase turns category labels that don't fit flat.
+function isTurned(text: Element): boolean {
+  const matrix = text instanceof SVGGraphicsElement ? text.getCTM() : null;
+  return matrix !== null && Math.abs(matrix.b) > 0.01;
 }
 
 function scrollsOrFixed(el: Element): boolean {
@@ -167,7 +215,11 @@ export const PAGE_HELPERS = {
   textOf,
   labelOf,
   headingIn,
+  isCard,
+  cardOf,
+  nameOfCard,
   isBigSvg,
+  isTurned,
   scrollsOrFixed,
   hasOwnText,
   cardLabel,
