@@ -49,7 +49,7 @@ const { execute, isExecuting, result, error, reset } = useAction(updateOrder);
 
 - **Import it from `/data-app`.** The main `@metabase/embedding-sdk-react` entry exports the general SDK `useAction`, which takes raw ids and isn't typed from the definition. Write no generics: the definition types `execute`'s keys and values.
 - `execute(params)` resolves to the response body; on failure it both throws and sets `error`. It resolves to `null` without sending anything while the SDK is still starting, so guard a call that can happen at mount. It never runs on its own and has no `enabled`: return early in the handler to skip it.
-- `isExecuting` is true until it settles: disable the trigger and show progress, so a double click can't send twice.
+- `isExecuting` is true until it settles: disable the trigger and show progress, and keep it disabled until the refresh that follows lands (_Refresh_), so a double click can't send twice and a quick second click can't land on the row that moved under the pointer.
 - `result` is the last response, `null` before the first call: `{ "created-row": <the new row> }` for an insert, `{ "rows-updated": <n> }` for an update, `{ "rows-deleted": <n> }` for a delete. `reset()` clears `result` and `error`, for example when the user dismisses a message.
 
 ## A form
@@ -79,9 +79,9 @@ export function NoteForm({ orderId, onSaved }: { orderId: number; onSaved: () =>
         {isExecuting ? "Saving…" : "Save"}
       </button>
       {error ? (
-        <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>
+        <p role="alert" style={{ whiteSpace: "pre-wrap", margin: 0 }}>
           {error.data.message ?? "Action failed."}
-        </pre>
+        </p>
       ) : null}
     </form>
   );
