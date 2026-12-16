@@ -34,6 +34,7 @@
     "@metabase/client": "workspace:*",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.0",
+    "@types/picomatch": "^4.0.3",
     "@types/semver": "^7.7.1",
     "execa": "^9.5.2",
     "fast-check": "^4.7.0",

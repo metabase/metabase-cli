@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- `serialization.lint` uploads a `.tgz` archive of serialized content and answers a `SerializationLintReport`, one result per entity file with an error (`./domain/serialization`). `serialization.normalize` uploads one and answers a `SerializationNormalizeAnswer`: a `NormalizedArchive`, the `.tar.gz` of the archive's files with each entity file as an export writes it, or, when an entity file doesn't read or doesn't match its model's schema, a `NormalizeRefusal` with Metabase's reason, and nothing normalized. Both need `serializationLint`, which holds from Metabase 67 with the `serialization` token. `serialization.entityFilePatterns` reads the glob patterns, from the root of a repository, of the files serialization reads as entity files (`SerializationEntityFilePatterns`); it answers `null` on a server without that setting. `isUnknownSettingError(error)` (`./resources/setting`) says whether an error is Metabase's answer for a setting it doesn't have.
+
 ## 0.15.0
 
 - `mcpServer` on `@metabase/client/version/features` holds on a server with an MCP server at `/api/metabase-mcp`, from Metabase 60, and `mcpServerOAuthOnly` on one whose MCP server takes only OAuth tokens, from Metabase 65.

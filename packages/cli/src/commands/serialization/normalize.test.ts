@@ -1,0 +1,192 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { runCommand } from "citty";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+import { parseJson } from "@metabase/client/json";
+import {
+  captureFetch,
+  type FetchCapture,
+  type FetchScript,
+  jsonResponse,
+} from "@metabase/client/testing/fetch-capture";
+
+const hoisted = vi.hoisted(() => ({
+  store: new Map<string, string>(),
+  controls: { broken: false },
+}));
+
+vi.mock("@napi-rs/keyring", async () => {
+  const { createKeyringMockModule } = await import("../../core/auth/keyring-mock");
+  return createKeyringMockModule(hoisted);
+});
+
+import {
+  probeAt,
+  seedProbedProfile,
+  setupTempConfigHome,
+  type TempConfigHome,
+} from "../../core/auth/temp-config-home";
+import { archiveFiles } from "../../runtime/entity-files";
+import normalizeCommand, { NormalizeResult } from "./normalize";
+
+const TARGET = { url: "https://mb.example.com", apiKey: "secret-key" };
+const SERIALIZATION_TOKEN = { serialization: true };
+const ENTITY_FILE_PATTERNS = ["collections/**/*.yaml", "data_apps/**/data_app.yaml"];
+const PATTERNS_URL = `${TARGET.url}/api/setting/serialization-entity-files`;
+const NORMALIZE_URL = `${TARGET.url}/api/ee/serialization/normalize`;
+// Metabase answers with the archive's files under one top-level folder of its own naming.
+const ANSWER_FOLDER = "a1b2c3";
+
+const COLLECTION = "name: Sales\nserdes/meta:\n- model: Collection\n";
+const HAND_WRITTEN_QUESTION =
+  "name: Big orders\nundeclared: dropped\nserdes/meta:\n- model: Card\n";
+const NORMALIZED_QUESTION = "name: Big orders\nserdes/meta:\n- model: Card\n";
+
+const ErrorOutput = z.object({ error: z.object({ message: z.string() }) }).loose();
+
+function errorMessageOf(stderr: string): string {
+  const lines = stderr.trimEnd().split("\n");
+  return parseJson(lines.at(-1) ?? "", ErrorOutput).error.message;
+}
+
+describe("serialization normalize command", () => {
+  let home: TempConfigHome;
+  let repo: string;
+  let server: string;
+  let previousDir: string;
+  let previousExitCode: typeof process.exitCode;
+  let stdout: string;
+  let stderr: string;
+  const never = new AbortController().signal;
+
+  function put(dir: string, path: string, text: string): void {
+    const file = join(dir, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text, "utf8");
+  }
+
+  function read(path: string): string {
+    return readFileSync(join(repo, path), "utf8");
+  }
+
+  // The archive Metabase answers, with `files` under its own top-level folder.
+  async function answerArchive(files: Record<string, string>): Promise<Response> {
+    const paths = Object.entries(files).map(([path, text]) => {
+      put(server, join(ANSWER_FOLDER, path), text);
+      return `${ANSWER_FOLDER}/${path}`;
+    });
+    const archive = await archiveFiles(server, paths, never);
+    return new Response(archive, { status: 200, headers: { "content-type": "application/gzip" } });
+  }
+
+  function serve(script: FetchScript): FetchCapture {
+    const capture = captureFetch(script);
+    vi.stubGlobal("fetch", capture.fetch);
+    return capture;
+  }
+
+  beforeEach(async () => {
+    hoisted.store.clear();
+    home = setupTempConfigHome();
+    for (const name of ["URL", "API_KEY", "PROFILE"]) {
+      vi.stubEnv(`MB_${name}`, undefined);
+      vi.stubEnv(`METABASE_${name}`, undefined);
+    }
+    await seedProbedProfile("default", probeAt(67, SERIALIZATION_TOKEN), TARGET);
+    repo = mkdtempSync(join(tmpdir(), "mb-serialization-repo-"));
+    server = mkdtempSync(join(tmpdir(), "mb-serialization-server-"));
+    put(repo, "collections/sales.yaml", COLLECTION);
+    put(repo, "collections/sales/big_orders.yaml", HAND_WRITTEN_QUESTION);
+    previousDir = process.cwd();
+    process.chdir(repo);
+    previousExitCode = process.exitCode;
+    process.exitCode = 0;
+    stdout = "";
+    stderr = "";
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      stderr += String(chunk);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    process.chdir(previousDir);
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(server, { recursive: true, force: true });
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    home.cleanup();
+    process.exitCode = previousExitCode;
+  });
+
+  it("rewrites the entity files whose content Metabase changed, and lists them", async () => {
+    const capture = serve([
+      jsonResponse(ENTITY_FILE_PATTERNS),
+      await answerArchive({
+        "collections/sales.yaml": COLLECTION,
+        "collections/sales/big_orders.yaml": NORMALIZED_QUESTION,
+      }),
+    ]);
+
+    await runCommand(normalizeCommand, { rawArgs: ["--directory", "collections", "--json"] });
+
+    expect(process.exitCode).toBe(0);
+    expect(parseJson(stdout, NormalizeResult)).toEqual({
+      status: "passed",
+      files: 2,
+      rewritten: ["collections/sales/big_orders.yaml"],
+      reason: null,
+    });
+    expect([read("collections/sales.yaml"), read("collections/sales/big_orders.yaml")]).toEqual([
+      COLLECTION,
+      NORMALIZED_QUESTION,
+    ]);
+    expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL, NORMALIZE_URL]);
+  });
+
+  it("rewrites nothing and prints Metabase's reason when it refuses the files", async () => {
+    serve([
+      jsonResponse(ENTITY_FILE_PATTERNS),
+      new Response("Failed to read file: collections/sales/big_orders.yaml", {
+        status: 422,
+        headers: { "content-type": "text/plain" },
+      }),
+    ]);
+
+    await runCommand(normalizeCommand, {
+      rawArgs: ["--directory", "collections", "--format", "text"],
+    });
+
+    expect(process.exitCode).toBe(1);
+    expect(stdout).toBe(
+      "✗ Failed to read file: collections/sales/big_orders.yaml\nFAILED  2 entity files sent, none rewritten\n",
+    );
+    expect(stderr).toContain(
+      "serialization normalize failed: Metabase refused the entity files, so none was rewritten",
+    );
+    expect(read("collections/sales/big_orders.yaml")).toBe(HAND_WRITTEN_QUESTION);
+  });
+
+  it("says Metabase is too old when it doesn't report which files are entity files", async () => {
+    const capture = serve([
+      jsonResponse({ message: "Unknown setting: :serialization-entity-files" }, 400),
+    ]);
+
+    await runCommand(normalizeCommand, { rawArgs: ["--directory", "collections", "--json"] });
+
+    expect(process.exitCode).toBe(2);
+    expect(errorMessageOf(stderr)).toBe(
+      "this Metabase is too old for mb serialization lint and mb serialization normalize: it doesn't report which files are entity files (the serialization-entity-files setting)",
+    );
+    expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+  });
+});

@@ -1,0 +1,314 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { gunzipSync } from "node:zlib";
+
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
+
+import type { SerializationEntityFilePatterns } from "@metabase/client/domain/serialization";
+import { ConfigError } from "@metabase/client/errors";
+
+import {
+  archiveFiles,
+  type EntityFileSelection,
+  readArchivedFiles,
+  rewriteFile,
+  selectEntityFiles,
+} from "./entity-files";
+
+const TAR_BLOCK_BYTES = 512;
+const TAR_NAME_BYTES = 100;
+const TAR_SIZE_OFFSET = 124;
+const TAR_SIZE_BYTES = 12;
+const TAR_TYPE_OFFSET = 156;
+const TAR_REGULAR_FILE = "0";
+
+function tarField(block: Uint8Array, offset: number, length: number): string {
+  const field = block.subarray(offset, offset + length);
+  const end = field.indexOf(0);
+  return new TextDecoder().decode(end === -1 ? field : field.subarray(0, end));
+}
+
+function archivedFiles(archive: Uint8Array): string[] {
+  const tar = gunzipSync(archive);
+  const names: string[] = [];
+  let offset = 0;
+  while (offset + TAR_BLOCK_BYTES <= tar.length) {
+    const header = tar.subarray(offset, offset + TAR_BLOCK_BYTES);
+    const name = tarField(header, 0, TAR_NAME_BYTES);
+    if (name === "") {
+      break;
+    }
+    const size = Number.parseInt(tarField(header, TAR_SIZE_OFFSET, TAR_SIZE_BYTES).trim(), 8);
+    if (tarField(header, TAR_TYPE_OFFSET, 1) === TAR_REGULAR_FILE) {
+      names.push(name);
+    }
+    offset += TAR_BLOCK_BYTES + Math.ceil(size / TAR_BLOCK_BYTES) * TAR_BLOCK_BYTES;
+  }
+  return names.toSorted();
+}
+
+const ENTITY_FILE_PATTERNS: SerializationEntityFilePatterns = [
+  "collections/**/*.yaml",
+  "data_apps/**/data_app.yaml",
+  "databases/**/*.yaml",
+];
+
+const ENTITY_FILE_RULE =
+  "run the command from the root of the repository, where entity files are the files matching collections/**/*.yaml, data_apps/**/data_app.yaml, or databases/**/*.yaml";
+
+const QUESTION = ["name: Big orders", "serdes/meta:", "- model: Card", ""].join("\n");
+const COLLECTION = ["name: Sales", "serdes/meta:", "- model: Collection", ""].join("\n");
+
+describe("entity files", () => {
+  let root: string;
+  const never = new AbortController().signal;
+
+  function put(path: string, text: string): string {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text, "utf8");
+    return file;
+  }
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "mb-entity-files-"));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  async function selectionError(selection: EntityFileSelection): Promise<ConfigError> {
+    const error = await selectEntityFiles(root, selection, ENTITY_FILE_PATTERNS).catch(
+      (caught: unknown) => caught,
+    );
+    assert(error instanceof ConfigError, "expected ConfigError");
+    return error;
+  }
+
+  it("selects the entity files of a folder at any depth, outside dot folders and node_modules", async () => {
+    put("collections/sales/big_orders.yaml", QUESTION);
+    put("collections/sales/archive/old_orders.yaml", QUESTION);
+    put("collections/sales/.draft_orders.yaml", QUESTION);
+    put("collections/.drafts/new_orders.yaml", QUESTION);
+    put("collections/sales/notes.md", "notes");
+    put("collections/sales/node_modules/pkg/config.yaml", "a: 1");
+
+    const files = await selectEntityFiles(
+      root,
+      { directories: ["collections"], files: [] },
+      ENTITY_FILE_PATTERNS,
+    );
+
+    expect(files).toEqual([
+      "collections/sales/archive/old_orders.yaml",
+      "collections/sales/big_orders.yaml",
+    ]);
+  });
+
+  it("selects only the entity files of a folder that also holds other files", async () => {
+    put("data_apps/sales/data_app.yaml", "name: sales\n");
+    put("data_apps/sales/src/config.yaml", "a: 1");
+    put("data_apps/sales/dist/index.js", "export default null;\n");
+
+    const files = await selectEntityFiles(
+      root,
+      { directories: ["data_apps"], files: [] },
+      ENTITY_FILE_PATTERNS,
+    );
+
+    expect(files).toEqual(["data_apps/sales/data_app.yaml"]);
+  });
+
+  it("selects every entity file of the repository from its root", async () => {
+    put("collections/sales.yaml", COLLECTION);
+    put("data_apps/sales/data_app.yaml", "name: sales\n");
+    put("data_apps/sales/node_modules/pkg/data_app.yaml", "name: pkg\n");
+    put("settings.yaml", "site-name: Shop\n");
+    put("scripts/config.yaml", "a: 1");
+
+    const files = await selectEntityFiles(
+      root,
+      { directories: ["."], files: [] },
+      ENTITY_FILE_PATTERNS,
+    );
+
+    expect(files).toEqual(["collections/sales.yaml", "data_apps/sales/data_app.yaml"]);
+  });
+
+  it("selects the files and folders named together, each file once", async () => {
+    put("collections/sales/big_orders.yaml", QUESTION);
+    put("data_apps/sales/data_app.yaml", "name: sales\n");
+    put("databases/shop/shop.yaml", "name: Shop\n");
+
+    const files = await selectEntityFiles(
+      root,
+      {
+        directories: ["collections/sales", "databases"],
+        files: ["./collections/sales/big_orders.yaml", "data_apps/sales/data_app.yaml"],
+      },
+      ENTITY_FILE_PATTERNS,
+    );
+
+    expect(files).toEqual([
+      "collections/sales/big_orders.yaml",
+      "data_apps/sales/data_app.yaml",
+      "databases/shop/shop.yaml",
+    ]);
+  });
+
+  it("refuses a folder that holds no entity file, naming it", async () => {
+    put("data_apps/sales/src/config.yaml", "a: 1");
+
+    const error = await selectionError({ directories: ["data_apps/sales/src"], files: [] });
+
+    expect(error.message).toBe(`data_apps/sales/src holds no entity file: ${ENTITY_FILE_RULE}`);
+  });
+
+  it("refuses a folder named from above the root of the repository", async () => {
+    put("repo/collections/sales/big_orders.yaml", QUESTION);
+
+    const error = await selectionError({ directories: ["repo/collections"], files: [] });
+
+    expect(error.message).toBe(`repo/collections holds no entity file: ${ENTITY_FILE_RULE}`);
+  });
+
+  it("refuses a file that isn't an entity file, naming it", async () => {
+    put("data_apps/sales/src/config.yaml", "a: 1");
+
+    const error = await selectionError({
+      directories: [],
+      files: ["data_apps/sales/src/config.yaml"],
+    });
+
+    expect(error.message).toBe(
+      `data_apps/sales/src/config.yaml is not an entity file: ${ENTITY_FILE_RULE}`,
+    );
+  });
+
+  it("refuses a file inside node_modules, as a folder's selection leaves it out", async () => {
+    put("data_apps/sales/node_modules/pkg/data_app.yaml", "name: pkg\n");
+
+    const error = await selectionError({
+      directories: [],
+      files: ["data_apps/sales/node_modules/pkg/data_app.yaml"],
+    });
+
+    expect(error.message).toBe(
+      `data_apps/sales/node_modules/pkg/data_app.yaml is not an entity file: ${ENTITY_FILE_RULE}`,
+    );
+  });
+
+  it("refuses a folder named as a file, and a file named as a folder", async () => {
+    put("collections/sales/big_orders.yaml", QUESTION);
+
+    const asFile = await selectionError({ directories: [], files: ["collections/sales"] });
+    const asFolder = await selectionError({
+      directories: ["collections/sales/big_orders.yaml"],
+      files: [],
+    });
+
+    expect([asFile.message, asFolder.message]).toEqual([
+      "collections/sales is not a file",
+      "collections/sales/big_orders.yaml is not a folder",
+    ]);
+  });
+
+  it("refuses a path outside the root", async () => {
+    const error = await selectionError({ directories: ["../elsewhere"], files: [] });
+
+    expect(error.message).toBe(`../elsewhere is not a file or folder inside ${root}`);
+  });
+
+  it("refuses a path that does not exist", async () => {
+    const error = await selectionError({ directories: [], files: ["collections/missing.yaml"] });
+
+    expect(error.message).toBe(`path not found: ${join(root, "collections/missing.yaml")}`);
+  });
+
+  it("archives exactly the files named, under their paths from the root", async () => {
+    put("collections/sales/big_orders.yaml", QUESTION);
+    put("data_apps/sales/data_app.yaml", "name: sales\n");
+    put("data_apps/sales/dist/index.js", "export default null;\n");
+
+    const archive = await archiveFiles(
+      root,
+      ["collections/sales/big_orders.yaml", "data_apps/sales/data_app.yaml"],
+      never,
+    );
+
+    expect(archivedFiles(archive)).toEqual([
+      "collections/sales/big_orders.yaml",
+      "data_apps/sales/data_app.yaml",
+    ]);
+  });
+
+  it("reads the files named from an archive whose entries sit under one top-level folder", async () => {
+    put("export/collections/sales.yaml", COLLECTION);
+    put("export/collections/sales/big_orders.yaml", QUESTION);
+    const archive = await archiveFiles(
+      root,
+      ["export/collections/sales.yaml", "export/collections/sales/big_orders.yaml"],
+      never,
+    );
+
+    const files = await readArchivedFiles(archive, ["collections/sales/big_orders.yaml"], never);
+
+    expect(files).toEqual([{ path: "collections/sales/big_orders.yaml", content: QUESTION }]);
+  });
+
+  it("refuses an archive that lacks a file named", async () => {
+    put("export/collections/sales.yaml", COLLECTION);
+    const archive = await archiveFiles(root, ["export/collections/sales.yaml"], never);
+
+    const error = await readArchivedFiles(archive, ["collections/other.yaml"], never).catch(
+      (caught: unknown) => caught,
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("the archive Metabase answered holds no collections/other.yaml");
+  });
+
+  it("refuses a file the archive links outside itself", async () => {
+    const outside = put("outside.yaml", QUESTION);
+    mkdirSync(join(root, "export/collections"), { recursive: true });
+    symlinkSync(outside, join(root, "export/collections/sales.yaml"));
+    const archive = await archiveFiles(root, ["export/collections/sales.yaml"], never);
+
+    const error = await readArchivedFiles(archive, ["collections/sales.yaml"], never).catch(
+      (caught: unknown) => caught,
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      "the archive Metabase answered links collections/sales.yaml outside itself",
+    );
+  });
+
+  it("rewrites a file whose content differs and says so", async () => {
+    const file = put("collections/sales/big_orders.yaml", "name: Big orders\n");
+
+    const rewritten = await rewriteFile(root, "collections/sales/big_orders.yaml", QUESTION);
+
+    expect(rewritten).toBe(true);
+    expect(readFileSync(file, "utf8")).toBe(QUESTION);
+  });
+
+  it("leaves a file that already holds the content", async () => {
+    put("collections/sales/big_orders.yaml", QUESTION);
+
+    const rewritten = await rewriteFile(root, "collections/sales/big_orders.yaml", QUESTION);
+
+    expect(rewritten).toBe(false);
+  });
+
+  it("refuses to rewrite a file outside the root", async () => {
+    const error = await rewriteFile(root, "../big_orders.yaml", QUESTION).catch(
+      (caught: unknown) => caught,
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(`../big_orders.yaml is not a file or folder inside ${root}`);
+  });
+});
