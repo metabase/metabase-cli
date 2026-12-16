@@ -56,6 +56,15 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+// A store's card in a wall, and a choice's chip drawn as a rounded box.
+function storeCard(name: string): string {
+  return `<div data-slot="card" data-box="280 120"><h3>${name}</h3><p>12 orders</p></div>`;
+}
+
+function choiceChip(name: string): string {
+  return `<label data-box="120 32" style="border-top-left-radius: 6px; border-top: 1px solid #cccccc; border-right: 1px solid #cccccc; border-bottom: 1px solid #cccccc; border-left: 1px solid #cccccc"><input type="radio" name="supplier" />${name}</label>`;
+}
+
 describe("collectFacts", () => {
   it("reads the template's skeleton and a progress bar with no value as loading, by their regions, not one with a value", () => {
     layOut();
@@ -84,6 +93,18 @@ describe("collectFacts", () => {
     expect([blankPage.appShown, runInPage({ view: "desktop" }).appShown]).toEqual([false, true]);
   });
 
+  it("reads a wall of cards inside a wide card as boxed, and a choice's chips as no wall", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="900 400"><h2>Franchises</h2><div>${["Leeds", "York", "Hull"].map(storeCard).join("")}</div></div>
+      <div data-slot="card" data-box="900 200"><h2>Supplier</h2><div>${["North", "South", "West"].map(choiceChip).join("")}</div></div>
+    </div>`;
+    const facts = runInPage({ view: "desktop" });
+    expect(facts).toMatchObject({
+      cardWalls: [{ label: "Franchises", cards: 3, boxed: true }],
+    });
+  });
+
   it("counts the app's own controls that pick a date or a period, not other buttons or Metabase's", () => {
     layOut();
     document.body.innerHTML = [
@@ -97,7 +118,7 @@ describe("collectFacts", () => {
     expect(runInPage({ view: "desktop" }).periodControls).toBe(4);
   });
 
-  it("reads a chart's bars from the shapes that fill", () => {
+  it("reads a chart's colors and bars from the shapes that paint", () => {
     layOut();
     document.body.innerHTML = `<div class="x_chartFrame"><svg data-box="560 244">
       <path data-box="509 0" style="fill: none; stroke: #4d4c4f; stroke-width: 1px" />
