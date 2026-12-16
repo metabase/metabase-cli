@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { parseEntityRef, parseTestRef } from "./test-ref";
+import { parseEntityRef, parseRootRef, parseTestRef } from "./test-ref";
 
 describe("parseEntityRef", () => {
   it("reads the entity under test", () => {
@@ -50,6 +50,28 @@ describe("parseTestRef", () => {
   it("refuses an id below 1", () => {
     expect(() => parseTestRef("card-test:0")).toThrow(
       new ConfigError("invalid --id: 0 (must be ≥ 1)"),
+    );
+  });
+});
+
+describe("parseRootRef", () => {
+  it("reads an entity of any type the dependency graph takes", () => {
+    expect(parseRootRef("data-app:1")).toEqual({ type: "data-app", id: 1 });
+  });
+
+  it("refuses a test ref", () => {
+    expect(() => parseRootRef("card-test:12")).toThrow(
+      new ConfigError(
+        'invalid --id: "card-test:12" names a test; this command takes an entity, <type>:<id>, such as data-app:1 or card:12',
+      ),
+    );
+  });
+
+  it("refuses a type the dependency graph does not take", () => {
+    expect(() => parseRootRef("collection:7")).toThrow(
+      new ConfigError(
+        'invalid --id: "collection:7" (expected <type>:<id>, such as data-app:1 or card:12, where <type> is one of: table, card, snippet, transform, dashboard, document, sandbox, segment, measure, action, data-app)',
+      ),
     );
   });
 });

@@ -9,7 +9,7 @@ import type { DependencyNode } from "@metabase/client/domain/dependency";
 import { ResponseShapeError } from "@metabase/client/errors";
 import { thrownBy } from "@metabase/client/testing/fetch-capture";
 
-import { coverageReport, type EntityTest, testableEntities } from "./test-coverage";
+import { coverageReport, coverageScope, type EntityTest, testableEntities } from "./test-coverage";
 
 function node(type: DependencyNode["type"], id: number, data: DependencyNode["data"]) {
   return { id, type, data, dependents_count: null } satisfies DependencyNode;
@@ -266,5 +266,35 @@ describe("coverageReport", () => {
         "never-run": 0,
       },
     });
+  });
+});
+
+describe("coverageScope", () => {
+  it("names a data app by its id, name and slug, from its own node", () => {
+    const nodes = [
+      node("data-app", 3, { name: "Project Linter", slug: "project-linter" }),
+      node("card", 11, { name: "findings", type: "question" }),
+    ];
+
+    expect(coverageScope({ type: "data-app", id: 3 }, nodes)).toEqual(SCOPE);
+  });
+
+  it("names any other entity by its id and name", () => {
+    const nodes = [node("card", 11, { name: "findings", type: "question" })];
+
+    expect(coverageScope({ type: "card", id: 11 }, nodes)).toEqual({
+      type: "card",
+      id: 11,
+      name: "findings",
+    });
+  });
+
+  it("refuses a graph without the node it starts from", async () => {
+    const error = await thrownBy(async () => coverageScope({ type: "card", id: 11 }, []));
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.message).toBe(
+      "Dependency graph from Metabase has no node for card 11, which it starts from.",
+    );
   });
 });

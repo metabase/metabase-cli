@@ -49,7 +49,7 @@ function nonZero(counts: ReadonlyArray<readonly [string, number]>): string {
 
 function entityLine({ scope, summary }: TestCoverage): string {
   const { total, covered, passing, failing, unrun, uncovered } = summary.entities;
-  const head = `${printable(scope.name)} (${printable(scope.slug)}): ${covered} of ${pluralize(total, "entity", "entities")} covered`;
+  const head = `${printable(scope.name)} (${scope.type}:${scope.id}): ${covered} of ${pluralize(total, "entity", "entities")} covered`;
   const statuses = nonZero([
     ["passing", passing],
     ["failing", failing],
@@ -87,12 +87,12 @@ function testCoverageHeader(report: TestCoverage): string {
 }
 
 const BESIDE_OVERSIZE_HINT =
-  "raise the cap with --max-bytes <n>: the app's name and slug alone pass it";
+  "raise the cap with --max-bytes <n>: the name of the entity the report starts from alone passes it";
 
 /**
  * Print the report within `--max-bytes`: in text, the header lines and then the rows; in JSON, the
- * envelope with `scope` and `summary` beside the rows. A server's app name has no length bound, so
- * what prints beside the rows counts against the cap too, and a cap it alone passes is refused.
+ * envelope with `scope` and `summary` beside the rows. A server's entity name has no length bound,
+ * so what prints beside the rows counts against the cap too, and a cap it alone passes is refused.
  */
 export function renderTestCoverage(report: TestCoverage, opts: ListOptions): void {
   const extras = { scope: report.scope, summary: report.summary };

@@ -1,13 +1,12 @@
 import { z } from "zod";
 
 import { CardType } from "@metabase/client/domain/card";
-import { DataAppSummary } from "@metabase/client/domain/data-app";
 import {
   DataTestRunStatus,
   DataTestType,
   type DataTestWithLastRun,
 } from "@metabase/client/domain/data-test";
-import type { DependencyNode } from "@metabase/client/domain/dependency";
+import { type DependencyNode, DependencyType } from "@metabase/client/domain/dependency";
 import { ResponseShapeError } from "@metabase/client/errors";
 
 import { type DataTestRef, entityRefText, testRefText } from "./data-test";
@@ -123,11 +122,26 @@ export const CoverageSummary = z
   .describe("Counted over every entity, whatever window `data` holds.");
 type CoverageSummary = z.infer<typeof CoverageSummary>;
 
-export const CoverageScope = DataAppSummary.pick({ id: true, slug: true, name: true })
-  .extend({ type: z.literal("data-app") })
-  .strip()
-  .describe("What the report covers: the data app, by its id, slug and name.");
+const DataAppScope = z
+  .object({ type: z.literal("data-app"), id: z.number().int(), name: z.string(), slug: z.string() })
+  .strip();
+
+const EntityScope = z
+  .object({ type: DependencyType.exclude(["data-app"]), id: z.number().int(), name: z.string() })
+  .strip();
+
+export const CoverageScope = z
+  .union([DataAppScope, EntityScope])
+  .describe(
+    "The entity whose dependencies the report covers: its type, id and name, and a data app's slug.",
+  );
 type CoverageScope = z.infer<typeof CoverageScope>;
+
+// The entity a report starts from, of any type the dependency graph takes.
+export interface CoverageRoot {
+  type: DependencyType;
+  id: number;
+}
 
 export interface TestCoverage {
   scope: CoverageScope;
@@ -160,17 +174,41 @@ function entityKind(type: DataTestType, node: DependencyNode): CoverageKind {
   return cardType.data;
 }
 
+function nodeName(node: DependencyNode): string {
+  const name = node.data.name;
+  if (name === null || name === undefined) {
+    throw malformedNode(node, "name");
+  }
+  return name;
+}
+
 function testableEntity(node: DependencyNode): TestableEntity | null {
   const type = DataTestType.safeParse(node.type);
   // The server tests a query action only, so an implicit one can never be covered.
   if (!type.success || (type.data === "action" && node.data.type === "implicit")) {
     return null;
   }
-  const name = node.data.name;
-  if (name === null || name === undefined) {
-    throw malformedNode(node, "name");
+  return { type: type.data, kind: entityKind(type.data, node), id: node.id, name: nodeName(node) };
+}
+
+/** The scope of a report on `root`, read from the root's own node in the graph's `nodes`. */
+export function coverageScope(root: CoverageRoot, nodes: readonly DependencyNode[]): CoverageScope {
+  const node = nodes.find((candidate) => candidate.type === root.type && candidate.id === root.id);
+  if (node === undefined) {
+    throw new ResponseShapeError(
+      `Dependency graph from Metabase has no node for ${root.type} ${root.id}, which it starts from.`,
+      { kind: "decoded", source: "dependency graph nodes", value: `${root.type}:${root.id}` },
+    );
   }
-  return { type: type.data, kind: entityKind(type.data, node), id: node.id, name };
+  const name = nodeName(node);
+  if (node.type !== "data-app") {
+    return { type: node.type, id: node.id, name };
+  }
+  const slug = node.data.slug;
+  if (slug === null || slug === undefined) {
+    throw malformedNode(node, "slug");
+  }
+  return { type: node.type, id: node.id, name, slug };
 }
 
 const KIND_ORDER: readonly CoverageKind[] = CoverageKind.options;
@@ -298,7 +336,7 @@ function summary(rows: readonly CoverageRow[]): CoverageSummary {
 }
 
 /**
- * The coverage of the data app `scope`: each of its `entities` with the `tests` that test it, and
+ * The coverage of `scope`: each of the `entities` it depends on with the `tests` that test it, and
  * the counts. A test of an entity outside `entities` is left out.
  */
 export function coverageReport(

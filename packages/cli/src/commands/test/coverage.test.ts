@@ -153,7 +153,6 @@ const PROPERTIES = {
 
 const ROUTES: Readonly<Record<string, unknown>> = {
   "/api/session/properties": PROPERTIES,
-  [`/api/ee/apps/${APP.slug}`]: APP,
   [`/api/ee/dependencies/graph?type=data-app&id=${String(APP_ID)}`]: { nodes: NODES, edges: EDGES },
   "/api/ee/transform-test": FAKE_TESTS.map(wireTest),
   "/api/ee/card-test?include-archived=true": [],
@@ -209,7 +208,19 @@ const MIXED_ROUTES = graphRoutes(
 const LARGE_APP_TRANSFORMS = 200;
 const LARGE_APP_ID_BASE = 1000;
 
-const SCOPE = { type: "data-app", id: APP_ID, slug: APP.slug, name: APP.name };
+const ROOT_REF = `data-app:${APP_ID}`;
+const SCOPE = { type: "data-app", id: APP_ID, name: APP.name, slug: APP.slug };
+
+// The graph with the app's own node renamed.
+function appNamed(name: string): Routes {
+  return {
+    ...ROUTES,
+    [GRAPH_PATH]: {
+      nodes: [{ ...APP_NODE, data: { ...APP_NODE.data, name } }, ...NODES.slice(1)],
+      edges: EDGES,
+    },
+  };
+}
 
 // An app name a server can send at any length, longer than the cap the test asks for.
 const SMALL_CAP = 2000;
@@ -291,13 +302,13 @@ describe("test coverage command against a fake Project Linter", () => {
   });
 
   async function coverage(flags: string[] = []): Promise<z.infer<typeof TestCoverageEnvelope>> {
-    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json", ...flags] });
+    await runCommand(coverageCommand, { rawArgs: ["--id", ROOT_REF, "--json", ...flags] });
     expect(stderr).toBe("");
     return parseJson(stdout, TestCoverageEnvelope);
   }
 
   async function coverageText(): Promise<string[]> {
-    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--format", "text"] });
+    await runCommand(coverageCommand, { rawArgs: ["--id", ROOT_REF, "--format", "text"] });
     expect(stderr).toBe("");
     return stdout.split("\n");
   }
@@ -317,10 +328,10 @@ describe("test coverage command against a fake Project Linter", () => {
     expect(data.map((row) => row.ref)).toEqual(ROW_REFS);
   });
 
-  it("reads every type's test list before the app and its graph, and nothing per entity", async () => {
+  it("reads every type's test list before the graph, and nothing per entity", async () => {
     await coverage();
 
-    expect(requests.slice(0, -2).toSorted()).toEqual([
+    expect(requests.slice(0, -1).toSorted()).toEqual([
       "GET /api/ee/action-test?include-archived=true",
       "GET /api/ee/card-test?include-archived=true",
       "GET /api/ee/measure-test?include-archived=true",
@@ -328,7 +339,7 @@ describe("test coverage command against a fake Project Linter", () => {
       "GET /api/ee/transform-test",
       "GET /api/session/properties",
     ]);
-    expect(requests.slice(-2)).toEqual([`GET /api/ee/apps/${APP.slug}`, `GET ${GRAPH_PATH}`]);
+    expect(requests.slice(-1)).toEqual([`GET ${GRAPH_PATH}`]);
   });
 
   it("reports a transform with each test's newest run, a never-run one included", async () => {
@@ -373,7 +384,7 @@ describe("test coverage command against a fake Project Linter", () => {
 
   it("carries each test's body under --full, as mb test get --full prints it", async () => {
     await runCommand(coverageCommand, {
-      rawArgs: ["--data-app", APP.slug, "--json", "--full", "--limit", "1"],
+      rawArgs: ["--id", ROOT_REF, "--json", "--full", "--limit", "1"],
     });
 
     expect(stderr).toBe("");
@@ -432,7 +443,7 @@ describe("test coverage command against a fake Project Linter", () => {
       ),
     );
 
-    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json"] });
+    await runCommand(coverageCommand, { rawArgs: ["--id", ROOT_REF, "--json"] });
 
     expect(process.exitCode).toBeUndefined();
     const { data, truncated, ...envelope } = parseJson(stdout, TestCoverageEnvelope);
@@ -476,7 +487,7 @@ describe("test coverage command against a fake Project Linter", () => {
 
   it("keeps the counts beside one ref under --limit 1 --fields ref", async () => {
     await runCommand(coverageCommand, {
-      rawArgs: ["--data-app", APP.slug, "--json", "--limit", "1", "--fields", "ref"],
+      rawArgs: ["--id", ROOT_REF, "--json", "--limit", "1", "--fields", "ref"],
     });
 
     expect(stderr).toBe("");
@@ -497,7 +508,7 @@ describe("test coverage command against a fake Project Linter", () => {
     const lines = await coverageText();
 
     expect(lines.slice(0, 3)).toEqual([
-      "Project Linter (project-linter): 9 of 24 entities covered: 5 passing, 3 failing, 1 unrun, 15 uncovered",
+      "Project Linter (data-app:3): 9 of 24 entities covered: 5 passing, 3 failing, 1 unrun, 15 uncovered",
       "16 tests: 11 passed, 2 failed, 1 error, 2 never-run",
       "transform 9/10, metric 0/2, question 0/6, segment 0/4, measure 0/2",
     ]);
@@ -507,7 +518,7 @@ describe("test coverage command against a fake Project Linter", () => {
     serve(MIXED_ROUTES);
 
     expect(await coverageText()).toEqual([
-      "Project Linter (project-linter): 1 of 3 entities covered: 1 unrun, 2 uncovered",
+      "Project Linter (data-app:3): 1 of 3 entities covered: 1 unrun, 2 uncovered",
       "3 tests: 3 never-run",
       "transform 1/1, model 0/1, action 0/1",
       "┌───────────┬─────────────┬───────────┬──────────────────┬─────────────────┐",
@@ -527,7 +538,7 @@ describe("test coverage command against a fake Project Linter", () => {
     serve(graphRoutes([APP_NODE], {}));
 
     expect(await coverageText()).toEqual([
-      "Project Linter (project-linter): 0 of 0 entities covered",
+      "Project Linter (data-app:3): 0 of 0 entities covered",
       "(no results)",
       "",
     ]);
@@ -541,7 +552,7 @@ describe("test coverage command against a fake Project Linter", () => {
     );
 
     expect(await coverageText()).toEqual([
-      "Project Linter (project-linter): 0 of 1 entity covered: 1 uncovered",
+      "Project Linter (data-app:3): 0 of 1 entity covered: 1 uncovered",
       "transform 0/1",
       "┌───────────┬─────────────┬───────────┬──────────────┬───────┐",
       "│ Status    │ Entity      │ Kind      │ Name         │ Tests │",
@@ -630,7 +641,7 @@ describe("test coverage command against a fake Project Linter", () => {
       { [segmentTests]: FORBIDDEN_STATUS },
     );
 
-    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json"] });
+    await runCommand(coverageCommand, { rawArgs: ["--id", ROOT_REF, "--json"] });
 
     expect(process.exitCode).toBe(1);
     expect(stdout).toBe("");
@@ -639,35 +650,74 @@ describe("test coverage command against a fake Project Linter", () => {
     );
   });
 
-  it("fails with exit code 1 for a slug no app has, after the test lists", async () => {
-    const unknown = "no-such-app";
-    serve(
-      { ...ROUTES, [`/api/ee/apps/${unknown}`]: "Not found." },
-      { [`/api/ee/apps/${unknown}`]: NOT_FOUND_STATUS },
-    );
+  it("fails with exit code 1 for an id no data app has, after the test lists", async () => {
+    const unknownGraph = "/api/ee/dependencies/graph?type=data-app&id=99";
+    serve({ ...ROUTES, [unknownGraph]: "Not found." }, { [unknownGraph]: NOT_FOUND_STATUS });
 
-    await runCommand(coverageCommand, { rawArgs: ["--data-app", unknown, "--json"] });
+    await runCommand(coverageCommand, { rawArgs: ["--id", "data-app:99", "--json"] });
 
     expect(process.exitCode).toBe(1);
     expect(stdout).toBe("");
-    expect(stderr).toContain(`Not found: GET /api/ee/apps/${unknown}.`);
+    expect(stderr).toContain(`Not found: GET ${unknownGraph}.`);
+  });
+
+  it("covers a card and what it reads, starting from the card", async () => {
+    const cardId = QUESTION_ID_BASE;
+    const cardGraph = `/api/ee/dependencies/graph?type=card&id=${String(cardId)}`;
+    serve({
+      ...ROUTES,
+      [cardGraph]: {
+        nodes: [
+          node("card", cardId, { name: "findings", type: "question" }),
+          node("table", TABLE_ID_BASE, { name: "mart_linear_project", display_name: "Mart" }),
+          node("transform", TRANSFORM_ID_BASE, { name: "cfg_linear_lint_rule" }),
+        ],
+        edges: [],
+      },
+    });
+
+    await runCommand(coverageCommand, { rawArgs: ["--id", `card:${cardId}`, "--json"] });
+
+    expect(stderr).toBe("");
+    const { data, ...envelope } = parseJson(stdout, TestCoverageEnvelope);
+
+    expect(envelope).toEqual({
+      returned: 2,
+      offset: 0,
+      total: 2,
+      has_more: false,
+      next_offset: null,
+      scope: { type: "card", id: cardId, name: "findings" },
+      summary: {
+        entities: { total: 2, covered: 1, uncovered: 1, passing: 1, failing: 0, unrun: 0 },
+        tests: { total: 1, passed: 1, failed: 0, error: 0, timeout: 0, started: 0, "never-run": 0 },
+        by_kind: {
+          transform: { entities: 1, covered: 1, tests: 1 },
+          question: { entities: 1, covered: 0, tests: 0 },
+        },
+      },
+    });
+    expect(data.map((row) => [row.ref, row.status])).toEqual([
+      [`transform:${TRANSFORM_ID_BASE}`, "passing"],
+      [`card:${cardId}`, "uncovered"],
+    ]);
   });
 
   it("escapes control characters of the app name on the summary line", async () => {
-    serve({ ...ROUTES, [`/api/ee/apps/${APP.slug}`]: { ...APP, name: "A\u001b[31m\nFORGED" } });
+    serve(appNamed("A\u001b[31m\nFORGED"));
 
     const lines = await coverageText();
 
     expect(lines[0]).toBe(
-      "A\\u001b[31m\\u000aFORGED (project-linter): 9 of 24 entities covered: 5 passing, 3 failing, 1 unrun, 15 uncovered",
+      "A\\u001b[31m\\u000aFORGED (data-app:3): 9 of 24 entities covered: 5 passing, 3 failing, 1 unrun, 15 uncovered",
     );
   });
 
-  it("refuses on a server without newest runs before reading the app, as a capability refusal with no remedy", async () => {
+  it("refuses on a server without newest runs before reading the graph, as a capability refusal with no remedy", async () => {
     serve({ ...ROUTES, "/api/session/properties": { ...PROPERTIES, version: { tag: "v1.65.0" } } });
     process.env["MB_VERBOSE"] = "1";
 
-    await runCommand(coverageCommand, { rawArgs: ["--data-app", APP.slug, "--json"] });
+    await runCommand(coverageCommand, { rawArgs: ["--id", ROOT_REF, "--json"] });
 
     expect(process.exitCode).toBe(2);
     expect(stdout).toBe("");
@@ -697,27 +747,27 @@ describe("test coverage command against a fake Project Linter", () => {
   it.each([
     ["text", ["--format", "text"]],
     ["JSON", ["--json"]],
-  ])("refuses %s output whose app name alone passes --max-bytes", async (_format, flags) => {
-    serve({ ...ROUTES, [`/api/ee/apps/${APP.slug}`]: { ...APP, name: LONG_APP_NAME } });
+  ])("refuses %s output whose root's name alone passes --max-bytes", async (_format, flags) => {
+    serve(appNamed(LONG_APP_NAME));
 
     await runCommand(coverageCommand, {
-      rawArgs: ["--data-app", APP.slug, "--max-bytes", String(SMALL_CAP), ...flags],
+      rawArgs: ["--id", ROOT_REF, "--max-bytes", String(SMALL_CAP), ...flags],
     });
 
     expect(process.exitCode).toBe(2);
     expect(stdout).toBe("");
     expect(stderr).toContain(
-      `over the ${SMALL_CAP}-byte --max-bytes cap; raise the cap with --max-bytes <n>: the app's name and slug alone pass it`,
+      `over the ${SMALL_CAP}-byte --max-bytes cap; raise the cap with --max-bytes <n>: the name of the entity the report starts from alone passes it`,
     );
   });
 
-  it("refuses a call that names no data app before any request", async () => {
+  it("refuses a call that names no entity before any request", async () => {
     const error = await thrownBy(() => runCommand(coverageCommand, { rawArgs: ["--json"] }));
 
     assert(error instanceof Error, "expected an Error");
     expect({ name: error.name, message: error.message }).toEqual({
       name: "CLIError",
-      message: "Missing required argument: --data-app",
+      message: "Missing required argument: --id",
     });
     expect(requests).toEqual([]);
   });

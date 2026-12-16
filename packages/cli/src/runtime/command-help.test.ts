@@ -761,8 +761,8 @@ describe("command tree contract", () => {
       "test runs": requiresOf("dataTestRun.list"),
       "test get-run": requiresOf("dataTestRun.get"),
       "test coverage": {
-        methods: ["dataTest.listWithLastRun", "dataApp.get", "dependency.graph"],
-        features: ["dataTestRuns", "dataApps", "dependencyGraph"],
+        methods: ["dataTest.listWithLastRun", "dependency.graph"],
+        features: ["dataTestRuns", "dependencyGraph"],
       },
     });
   });

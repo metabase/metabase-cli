@@ -84,14 +84,11 @@ describe.skipIf(skipReason !== null)("test coverage e2e", () => {
     return result.stdout;
   }
 
-  async function coverage(): Promise<z.infer<typeof TestCoverageEnvelope>> {
-    return parseJson(
-      await ok(["test", "coverage", "--data-app", slug, "--json"]),
-      TestCoverageEnvelope,
-    );
+  async function coverage(root: string): Promise<z.infer<typeof TestCoverageEnvelope>> {
+    return parseJson(await ok(["test", "coverage", "--id", root, "--json"]), TestCoverageEnvelope);
   }
 
-  it("reports a question in the app's collection as uncovered, then as passing once its test has run", async () => {
+  it("reports a question in the app's collection as uncovered, then as passing once its test has run, from the app and from the card", async () => {
     const app = parseJson(await ok(["data-app", "get", slug, "--json", "--full"]), DataApp);
     const card = parseJson(
       await ok(
@@ -108,9 +105,14 @@ describe.skipIf(skipReason !== null)("test coverage e2e", () => {
       name: QUESTION_NAME,
     };
 
-    const before = await pollUntil(coverage, (report) => report.data.length > 0, ANALYSIS_POLL);
+    const appRoot = `data-app:${app.id}`;
+    const before = await pollUntil(
+      () => coverage(appRoot),
+      (report) => report.data.length > 0,
+      ANALYSIS_POLL,
+    );
 
-    const scope = { type: "data-app", id: app.id, slug, name: app.name };
+    const scope = { type: "data-app", id: app.id, name: app.name, slug };
     const page = { returned: 1, offset: 0, total: 1, has_more: false, next_offset: null };
     expect(before).toEqual({
       ...page,
@@ -132,31 +134,37 @@ describe.skipIf(skipReason !== null)("test coverage e2e", () => {
     );
     await ok(["test", "run", "--id", `card-test:${test.id}`, "--json"]);
 
-    expect(await coverage()).toEqual({
-      ...page,
-      scope,
-      summary: {
-        entities: { total: 1, covered: 1, uncovered: 0, passing: 1, failing: 0, unrun: 0 },
-        tests: { total: 1, passed: 1, failed: 0, error: 0, timeout: 0, started: 0, "never-run": 0 },
-        by_kind: { question: { entities: 1, covered: 1, tests: 1 } },
-      },
-      data: [
+    const passingRow = {
+      ...entity,
+      status: "passing",
+      test_count: 1,
+      tests: [
         {
-          ...entity,
-          status: "passing",
-          test_count: 1,
-          tests: [
-            {
-              ref: `card-test:${test.id}`,
-              id: test.id,
-              name: TEST_NAME,
-              status: "passed",
-              last_run_id: expect.any(Number),
-              last_run_at: expect.any(String),
-            },
-          ],
+          ref: `card-test:${test.id}`,
+          id: test.id,
+          name: TEST_NAME,
+          status: "passed",
+          last_run_id: expect.any(Number),
+          last_run_at: expect.any(String),
         },
       ],
+    };
+    const passingSummary = {
+      entities: { total: 1, covered: 1, uncovered: 0, passing: 1, failing: 0, unrun: 0 },
+      tests: { total: 1, passed: 1, failed: 0, error: 0, timeout: 0, started: 0, "never-run": 0 },
+      by_kind: { question: { entities: 1, covered: 1, tests: 1 } },
+    };
+    expect(await coverage(appRoot)).toEqual({
+      ...page,
+      scope,
+      summary: passingSummary,
+      data: [passingRow],
+    });
+    expect(await coverage(`card:${card.id}`)).toEqual({
+      ...page,
+      scope: { type: "card", id: card.id, name: QUESTION_NAME },
+      summary: passingSummary,
+      data: [passingRow],
     });
   });
 });
