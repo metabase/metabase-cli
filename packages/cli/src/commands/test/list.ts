@@ -13,7 +13,7 @@ import { windowList } from "../../output/window";
 import { CodedConfigError } from "../../runtime/coded-config-error";
 import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
-import { parseEntityRef, parseTypeFlag } from "../test-ref";
+import { parseEntityRef, parseTypeFlag, typeFlag } from "../test-ref";
 import { defineMetabaseCommand } from "../runtime";
 import { ENTITY_REF_FORM } from "./ref-forms";
 
@@ -34,10 +34,7 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     id: { type: "string", description: `Only the tests of this entity, as ${ENTITY_REF_FORM}` },
-    type: {
-      type: "string",
-      description: `Only tests of this type: ${DATA_TEST_TYPES.join(", ")}`,
-    },
+    type: typeFlag(`Only tests of this type: ${DATA_TEST_TYPES.join(", ")}`),
     "include-archived": {
       type: "boolean",
       description: `Also list the tests of archived entities (${ARCHIVABLE_TYPES.join(", ")} tests only)`,

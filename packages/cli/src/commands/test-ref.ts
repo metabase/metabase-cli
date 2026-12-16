@@ -6,6 +6,7 @@ import { type DataTestRef, REF_SEPARATOR, TEST_SUFFIX } from "../core/data-test"
 import type { CoverageRoot } from "../core/test-coverage";
 import { ROOT_REF_FORM } from "./test/ref-forms";
 import { CodedConfigError } from "../runtime/coded-config-error";
+import { choiceArg } from "../runtime/citty";
 import { parseEnumFlag } from "./parse-enum";
 import { parseId } from "./parse-id";
 
@@ -76,12 +77,19 @@ export function parseRootRef(value: string): CoverageRoot {
   return { type: type.data, id };
 }
 
+const typeChoices = choiceArg({ type: "string" }, DATA_TEST_TYPES);
+
+// `--type` takes the same values on every command, each under its own description.
+export function typeFlag(description: string) {
+  return { ...typeChoices, description };
+}
+
 export function parseTypeFlag(
   type: string | undefined,
   id: string | undefined,
   ref: DataTestRef | null,
 ): DataTestType | null {
-  const onlyType = type === undefined ? null : parseEnumFlag(type, DataTestType, "--type");
+  const onlyType = type === undefined ? null : parseEnumFlag(type, typeChoices, "--type");
   if (ref !== null && onlyType !== null && ref.type !== onlyType) {
     throw new CodedConfigError(
       "usage.conflicting-flags",

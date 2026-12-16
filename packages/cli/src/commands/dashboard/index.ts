@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "dashboard",
-  description: "Manage Metabase dashboards",
+  description: "Manage dashboards",
   docs: [
     "A body with an unknown parameter `type` is refused before sending, and the error lists every allowed type. An edit replaces the whole `parameters` array: a parameter it leaves out is deleted. A parameter's `id` is any non-blank string unique within the dashboard, and each dashcard's `parameter_mappings[].parameter_id` must match one exactly.",
     "## Dashcards",

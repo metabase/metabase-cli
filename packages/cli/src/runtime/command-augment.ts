@@ -3,6 +3,8 @@ import type { ZodType } from "zod";
 import type { FeatureName } from "@metabase/client/version/features";
 import type { MethodKey } from "@metabase/client/version/requirements";
 
+import type { TaskGroupKey } from "./task-groups";
+
 export interface SkillPointer {
   skill: string;
   purpose: string;
@@ -55,9 +57,14 @@ export interface MetabaseAugment {
   // person. Help, read mostly by agents, prints `details` alone.
   docs: string | null;
   skills: readonly SkillPointer[];
+  // The task group of each subcommand, by registry key; `null` when the subcommands are not grouped.
+  subCommandGroups: Readonly<Record<string, TaskGroupKey>> | null;
   input: SchemaContract | null;
   outputSchema: ZodType | null;
   requires: CommandRequirements | null;
+  // The command reads the words after `--` itself and tells a typed `--` from none, so the entry
+  // inserts none into its argv.
+  readsWordsAfterSeparator: boolean;
 }
 
 const augments = new WeakMap<object, MetabaseAugment>();

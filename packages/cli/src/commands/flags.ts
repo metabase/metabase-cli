@@ -11,8 +11,9 @@ import {
   ENV_WORKTREE_ID,
 } from "../core/env";
 import type { SharedFlagSet } from "../output/command-reference";
+import { FORMAT_VALUES } from "../output/format";
 import { DEFAULT_MAX_BYTES } from "../output/types";
-import type { ListMarker } from "../runtime/citty";
+import { choiceArg, type ListMarker } from "../runtime/citty";
 import { STDIN_FIRST_CHUNK_TIMEOUT_MS } from "../runtime/input";
 import { bodyInputFlags } from "./body-flags";
 
@@ -27,10 +28,15 @@ export function listFlag<const T extends ListFlagDef>(def: T): T & ListMarker {
   return { ...def, list: true };
 }
 
+export const BOOLEAN_WORDS = ["true", "false"] as const;
+
 // A command whose output is always the server's JSON as-is has nothing to project or cap, so it
 // takes only the format pair, which still picks the shape of an error report.
 export const formatFlags = {
-  format: { type: "string", description: "auto | json | text", default: "auto" },
+  format: choiceArg(
+    { type: "string", description: FORMAT_VALUES.join(" | "), default: "auto" },
+    FORMAT_VALUES,
+  ),
   json: { type: "boolean", description: "Shorthand for `--format json`" },
 } as const;
 

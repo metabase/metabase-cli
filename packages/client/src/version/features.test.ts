@@ -79,24 +79,19 @@ describe("evaluateFeatures", () => {
 
 describe("the data-test database checks", () => {
   it.each([
-    ["v1.65.8", false, false],
-    ["v1.66.1", true, false],
-    ["v1.67.0", true, true],
-  ] as const)(
-    "on a licensed %s server: checks %s, snake-case refusal %s",
-    (tag, checks, snakeCase) => {
-      const { features } = createServerProfile({
-        edition: "ee",
-        version: parseTag(tag),
-        date: null,
-        hash: null,
-        tokenFeatures: { "transforms-testing": true },
-      });
-      expect([features.dataTestsNeedWritableConnection, features.databaseRefusalSnakeCase]).toEqual(
-        [checks, snakeCase],
-      );
-    },
-  );
+    ["v1.65.8", false],
+    ["v1.66.1", true],
+    ["v1.67.0", true],
+  ] as const)("on a licensed %s server: checks %s", (tag, checks) => {
+    const { features } = createServerProfile({
+      edition: "ee",
+      version: parseTag(tag),
+      date: null,
+      hash: null,
+      tokenFeatures: { "transforms-testing": true },
+    });
+    expect(features.dataTestsNeedWritableConnection).toBe(checks);
+  });
 });
 
 describe("ruleGap", () => {

@@ -10,21 +10,36 @@ import type {
   DependencyItemListParams,
 } from "@metabase/client/resources/dependency";
 
-import { LIST_SEPARATOR, parseEnum, parseEnumCsv } from "../../runtime/csv";
+import { choiceArg } from "../../runtime/citty";
+import { LIST_SEPARATOR, parseEnumCsv } from "../../runtime/csv";
 import type { FlagValues } from "../flag-values";
 import { listFlag } from "../flags";
+import { parseOptionalEnumFlag } from "../parse-enum";
 import { parseOptionalText } from "../parse-text";
+
+const sortDirectionFlag = choiceArg(
+  {
+    type: "string",
+    description: `Sort direction: ${SortDirection.options.join("|")} (default: asc)`,
+  },
+  SortDirection.options,
+);
 
 const sharedFilterFlags = {
   "include-personal-collections": {
     type: "boolean",
     description: "Also list content in personal collections, which is left out by default",
   },
-  "sort-direction": {
-    type: "string",
-    description: `Sort direction: ${SortDirection.options.join("|")} (default: asc)`,
-  },
+  "sort-direction": sortDirectionFlag,
 } as const;
+
+const dependentsSortColumnFlag = choiceArg(
+  {
+    type: "string",
+    description: `Sort by: ${DependentsSortColumn.options.join("|")} (default: name)`,
+  },
+  DependentsSortColumn.options,
+);
 
 export const dependentFilterFlags = {
   "dependent-types": listFlag({
@@ -35,10 +50,7 @@ export const dependentFilterFlags = {
     type: "string",
     description: `Comma-separated card kinds to keep (narrows card dependents only): ${CardType.options.join(LIST_SEPARATOR)}`,
   }),
-  "sort-column": {
-    type: "string",
-    description: `Sort by: ${DependentsSortColumn.options.join("|")} (default: name)`,
-  },
+  "sort-column": dependentsSortColumnFlag,
   ...sharedFilterFlags,
 } as const;
 
@@ -53,8 +65,16 @@ export function readDependentFilters(
       "--dependent-card-types",
     ),
     "include-personal-collections": args["include-personal-collections"] ? true : undefined,
-    "sort-column": parseEnum(args["sort-column"], DependentsSortColumn, "--sort-column"),
-    "sort-direction": parseEnum(args["sort-direction"], SortDirection, "--sort-direction"),
+    "sort-column": parseOptionalEnumFlag(
+      args["sort-column"],
+      dependentsSortColumnFlag,
+      "--sort-column",
+    ),
+    "sort-direction": parseOptionalEnumFlag(
+      args["sort-direction"],
+      sortDirectionFlag,
+      "--sort-direction",
+    ),
   };
 }
 
@@ -66,6 +86,14 @@ export const queryFlag = {
   },
 } as const;
 
+const itemsSortColumnFlag = choiceArg(
+  {
+    type: "string",
+    description: `Sort by: ${DependencyItemsSortColumn.options.join("|")} (default: name)`,
+  },
+  DependencyItemsSortColumn.options,
+);
+
 export const itemFilterFlags = {
   types: listFlag({
     type: "string",
@@ -76,10 +104,7 @@ export const itemFilterFlags = {
     description: `Comma-separated card kinds to list (narrows cards only): ${CardType.options.join(LIST_SEPARATOR)}`,
   }),
   ...queryFlag,
-  "sort-column": {
-    type: "string",
-    description: `Sort by: ${DependencyItemsSortColumn.options.join("|")} (default: name)`,
-  },
+  "sort-column": itemsSortColumnFlag,
   ...sharedFilterFlags,
 } as const;
 
@@ -91,7 +116,11 @@ export function readItemFilters(
     "card-types": parseEnumCsv(args["card-types"], CardType, "--card-types"),
     query: parseOptionalText(args.query, "--query"),
     "include-personal-collections": args["include-personal-collections"] ? true : undefined,
-    "sort-column": parseEnum(args["sort-column"], DependencyItemsSortColumn, "--sort-column"),
-    "sort-direction": parseEnum(args["sort-direction"], SortDirection, "--sort-direction"),
+    "sort-column": parseOptionalEnumFlag(args["sort-column"], itemsSortColumnFlag, "--sort-column"),
+    "sort-direction": parseOptionalEnumFlag(
+      args["sort-direction"],
+      sortDirectionFlag,
+      "--sort-direction",
+    ),
   };
 }

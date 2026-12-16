@@ -3,6 +3,7 @@ import { ContentTranslationUploadResult } from "@metabase/client/domain/content-
 import { renderSaved } from "../../output/render";
 import { contentTranslationUploadView } from "../../output/views/content-translation";
 import { readCsvFile, requireUploadFilePath } from "../../runtime/upload";
+import { pathArg } from "../../runtime/citty";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -18,11 +19,11 @@ export default defineMetabaseCommand({
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
-    file: {
+    file: pathArg({
       type: "string",
       description: "Path to the complete translation dictionary CSV",
       required: true,
-    },
+    }),
   },
   outputSchema: ContentTranslationUploadResult,
   examples: [

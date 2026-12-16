@@ -15,8 +15,9 @@ import { tableView } from "../../output/views/table";
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
 import { windowList } from "../../output/window";
-import { parseEnum } from "../../runtime/csv";
+import { choiceArg } from "../../runtime/citty";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
+import { parseOptionalEnumFlag } from "../parse-enum";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -26,6 +27,30 @@ function filterNeeds(filter: TableListFilter): string {
   const feature = TABLE_LIST_FILTER_FEATURES[filter];
   return `needs ${featureMention(feature)}`;
 }
+
+const visibilityTypeFlag = choiceArg(
+  {
+    type: "string",
+    description: `Only tables hidden this way, on a server with ${featureMention(VISIBILITY_TYPE_GATE.feature)}; a newer one takes --data-layer hidden. One of ${TableVisibilityType.options.join("|")}`,
+  },
+  TableVisibilityType.options,
+);
+
+const dataLayerFlag = choiceArg(
+  {
+    type: "string",
+    description: `Only tables whose data_layer reads as this layer: ${TableDataLayerTier.options.join("|")}; a server without ${featureMention(DATA_LAYER_TIER_GATE.feature)} names them ${TableDataLayerMedallion.options.join("|")}`,
+  },
+  TableDataLayer.options,
+);
+
+const dataSourceFlag = choiceArg(
+  {
+    type: "string",
+    description: `Only tables from this data source: ${TableDataSource.options.join("|")}`,
+  },
+  TableDataSource.options,
+);
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List tables, optionally filtered" },
@@ -42,18 +67,9 @@ export default defineMetabaseCommand({
       description:
         "Match table names and display names by prefix, and display names by the start of any word too (`ite` matches Order Items); `*` is a wildcard",
     },
-    "visibility-type": {
-      type: "string",
-      description: `Only tables hidden this way, on a server with ${featureMention(VISIBILITY_TYPE_GATE.feature)}; a newer one takes --data-layer hidden. One of ${TableVisibilityType.options.join("|")}`,
-    },
-    "data-layer": {
-      type: "string",
-      description: `Only tables whose data_layer reads as this layer: ${TableDataLayerTier.options.join("|")}; a server without ${featureMention(DATA_LAYER_TIER_GATE.feature)} names them ${TableDataLayerMedallion.options.join("|")}`,
-    },
-    "data-source": {
-      type: "string",
-      description: `Only tables from this data source: ${TableDataSource.options.join("|")}`,
-    },
+    "visibility-type": visibilityTypeFlag,
+    "data-layer": dataLayerFlag,
+    "data-source": dataSourceFlag,
     "owner-user-id": { type: "string", description: "Only tables owned by this user id" },
     "owner-email": { type: "string", description: "Only tables owned by this email" },
     "orphan-only": { type: "boolean", description: "Only tables with no owner" },
@@ -94,13 +110,13 @@ export default defineMetabaseCommand({
     const client = await getClient();
     const { data } = await client.table.list({
       term: args.term,
-      "visibility-type": parseEnum(
+      "visibility-type": parseOptionalEnumFlag(
         args["visibility-type"],
-        TableVisibilityType,
+        visibilityTypeFlag,
         "--visibility-type",
       ),
-      "data-layer": parseEnum(args["data-layer"], TableDataLayer, "--data-layer"),
-      "data-source": parseEnum(args["data-source"], TableDataSource, "--data-source"),
+      "data-layer": parseOptionalEnumFlag(args["data-layer"], dataLayerFlag, "--data-layer"),
+      "data-source": parseOptionalEnumFlag(args["data-source"], dataSourceFlag, "--data-source"),
       "owner-user-id": ownerUserId,
       "owner-email": args["owner-email"],
       "orphan-only": args["orphan-only"] ? true : undefined,

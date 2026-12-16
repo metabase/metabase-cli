@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.15.0
+
+- `mcpServer` on `@metabase/client/version/features` holds on a server with an MCP server at `/api/metabase-mcp`, from Metabase 60, and `mcpServerOAuthOnly` on one whose MCP server takes only OAuth tokens, from Metabase 65.
+
 ## 0.14.0
 
 - `collection.get`, `collection.update` and `collection.archive` answer a `CollectionDetail`: the `Collection` with its `effective_ancestors`, the ancestors the caller can read, root-most first. The namespace's root leads them as `{ id: "root", name }` unless the collection is the root itself or the caller cannot read the root; every other ancestor is a `CollectionAncestor`. Fields the server sends on an ancestor beyond these are dropped. `CollectionDetail` and `CollectionAncestor` are on the barrel.

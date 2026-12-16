@@ -134,9 +134,6 @@ export const FEATURE_RULES = {
   // first release with these checks; the 66.0 betas, which this major-only rule also covers, lack
   // them.
   dataTestsNeedWritableConnection: { since: 66, tokenFeature: "transforms-testing" },
-  // A test's `database_refusal` names its code `error_code` and carries `database_id`; 66.1 names
-  // the code `error-code` and gives no database. A 66 patch later than 66.1 carries it too.
-  databaseRefusalSnakeCase: { since: 67, tokenFeature: "transforms-testing" },
   // A test whose transform does not run is refused with `transform-failed`; later servers say
   // `query-failed`.
   transformTestTransformFailedCode: { since: 65, until: 65, tokenFeature: "transforms-testing" },
@@ -200,6 +197,10 @@ export const FEATURE_RULES = {
   metricDefinitionQuery: { since: 60 },
   metricDimensionListing: { since: 64 },
   oauthFullAccessScopeUnadvertised: { since: 64 },
+  // An older server has no MCP server at `/api/metabase-mcp`.
+  mcpServer: { since: 60 },
+  // The MCP server takes only OAuth tokens; an older one also takes an API key.
+  mcpServerOAuthOnly: { since: 65 },
   exportCsvByteOrderMark: { since: 63 },
   // A timeline or timeline event takes the icons mail_at, info, note and event.
   timelineExtendedIcons: { since: 64 },

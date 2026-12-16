@@ -3,16 +3,25 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parseJson } from "@metabase/client/json";
 
 import main from "../../packages/cli/src/main";
+import type { ErrorCode } from "../../packages/cli/src/runtime/coded-config-error";
 import {
   buildHelpIndex,
   CommandHelpIndex,
   resolveCommandPath,
 } from "../../packages/cli/src/runtime/command-help";
+import { configErrorEnvelope } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli, type RunCliResult } from "./run-cli";
 
 type CliOutcome = Omit<RunCliResult, "configHome">;
-const UNKNOWN_TRANSFORMS_ENVELOPE =
-  '{"ok":false,"error":{"category":"config","code":"usage.unknown-command","message":"unknown command: transforms","remedies":[],"exitCode":2}}';
+const ROOT_HINT = "Run mb --help to see the commands";
+const CARD_COMMANDS = "Available: list, get, query, alerts, create, update, verify, archive";
+const UNKNOWN_TRANSFORMS = `unknown command: transforms\nDid you mean: mb transform?\n${ROOT_HINT}`;
+const TRANSFORM_TEST_REMOVED = `unknown command: transform-test (use mb test, such as mb test list --type transform)\n${ROOT_HINT}`;
+const CARD_FROB = `unknown command: card frob\n${CARD_COMMANDS}`;
+
+function jsonEnvelope(code: ErrorCode, message: string): string {
+  return JSON.stringify(configErrorEnvelope(code, message));
+}
 
 describe("unknown command e2e", () => {
   const tempDirs: string[] = [];
@@ -31,7 +40,7 @@ describe("unknown command e2e", () => {
   it("refuses an unknown command asked for help instead of printing the root help", async () => {
     expect(await runIsolated(["transforms", "--help"])).toEqual({
       stdout: "",
-      stderr: "unknown command: transforms",
+      stderr: UNKNOWN_TRANSFORMS,
       exitCode: 2,
     });
   });
@@ -50,8 +59,7 @@ describe("unknown command e2e", () => {
   it("names mb test for the removed transform-test command", async () => {
     expect(await runIsolated(["transform-test", "list"])).toEqual({
       stdout: "",
-      stderr:
-        "unknown command: transform-test (use mb test, such as mb test list --type transform)",
+      stderr: TRANSFORM_TEST_REMOVED,
       exitCode: 2,
     });
   });
@@ -59,7 +67,7 @@ describe("unknown command e2e", () => {
   it("names no successor for a removed command name below the first command", async () => {
     expect(await runIsolated(["card", "transform-test"])).toEqual({
       stdout: "",
-      stderr: "unknown command: transform-test",
+      stderr: `unknown command: card transform-test\n${CARD_COMMANDS}`,
       exitCode: 2,
     });
   });
@@ -67,8 +75,7 @@ describe("unknown command e2e", () => {
   it("reports an unknown command as a JSON envelope under --json", async () => {
     expect(await runIsolated(["transforms", "--help", "--json"])).toEqual({
       stdout: "",
-      stderr:
-        '{"ok":false,"error":{"category":"config","code":"usage.unknown-command","message":"unknown command: transforms","remedies":[],"exitCode":2}}',
+      stderr: jsonEnvelope("usage.unknown-command", UNKNOWN_TRANSFORMS),
       exitCode: 2,
     });
   });
@@ -76,8 +83,7 @@ describe("unknown command e2e", () => {
   it("names mb test for transform-test asked for help after --json", async () => {
     expect(await runIsolated(["--json", "transform-test", "--help"])).toEqual({
       stdout: "",
-      stderr:
-        '{"ok":false,"error":{"category":"config","code":"usage.unknown-command","message":"unknown command: transform-test (use mb test, such as mb test list --type transform)","remedies":[],"exitCode":2}}',
+      stderr: jsonEnvelope("usage.unknown-command", TRANSFORM_TEST_REMOVED),
       exitCode: 2,
     });
   });
@@ -156,7 +162,7 @@ describe("unknown command e2e", () => {
   it("reports an unknown command as a JSON envelope under --json without --help", async () => {
     expect(await runIsolated(["transforms", "--json"])).toEqual({
       stdout: "",
-      stderr: UNKNOWN_TRANSFORMS_ENVELOPE,
+      stderr: jsonEnvelope("usage.unknown-command", UNKNOWN_TRANSFORMS),
       exitCode: 2,
     });
   });
@@ -164,7 +170,7 @@ describe("unknown command e2e", () => {
   it("reports an unknown command as a JSON envelope under --format json without --help", async () => {
     expect(await runIsolated(["transforms", "--format", "json"])).toEqual({
       stdout: "",
-      stderr: UNKNOWN_TRANSFORMS_ENVELOPE,
+      stderr: jsonEnvelope("usage.unknown-command", UNKNOWN_TRANSFORMS),
       exitCode: 2,
     });
   });
@@ -172,7 +178,7 @@ describe("unknown command e2e", () => {
   it("reports an unknown command as a JSON envelope under --format=json without --help", async () => {
     expect(await runIsolated(["transforms", "--format=json"])).toEqual({
       stdout: "",
-      stderr: UNKNOWN_TRANSFORMS_ENVELOPE,
+      stderr: jsonEnvelope("usage.unknown-command", UNKNOWN_TRANSFORMS),
       exitCode: 2,
     });
   });
@@ -180,7 +186,7 @@ describe("unknown command e2e", () => {
   it("reads a --json after -- as an argument, not an output flag", async () => {
     expect(await runIsolated(["transforms", "--", "--json"])).toEqual({
       stdout: "",
-      stderr: "unknown command: transforms",
+      stderr: UNKNOWN_TRANSFORMS,
       exitCode: 2,
     });
   });
@@ -188,8 +194,47 @@ describe("unknown command e2e", () => {
   it("names mb test for transform-test when --help precedes it", async () => {
     expect(await runIsolated(["--help", "transform-test"])).toEqual({
       stdout: "",
-      stderr:
-        "unknown command: transform-test (use mb test, such as mb test list --type transform)",
+      stderr: TRANSFORM_TEST_REMOVED,
+      exitCode: 2,
+    });
+  });
+
+  it("suggests get for show and lists the card commands, as plain text on a pipe", async () => {
+    expect(await runIsolated(["card", "show"])).toEqual({
+      stdout: "",
+      stderr: `unknown command: card show\nDid you mean: mb card get?\n${CARD_COMMANDS}`,
+      exitCode: 2,
+    });
+  });
+
+  it("names a global flag inside the command, not its value", async () => {
+    expect(await runIsolated(["card", "--profile", "test", "list"])).toEqual({
+      stdout: "",
+      stderr: "--profile goes before or after the command, never inside it",
+      exitCode: 2,
+    });
+  });
+
+  it("reports an unknown command as plain text under --format text", async () => {
+    expect(await runIsolated(["card", "frob", "--format", "text"])).toEqual({
+      stdout: "",
+      stderr: CARD_FROB,
+      exitCode: 2,
+    });
+  });
+
+  it("reports an unknown command as plain text beside a flag named _, which citty cannot parse", async () => {
+    expect(await runIsolated(["card", "frob", "--_"])).toEqual({
+      stdout: "",
+      stderr: CARD_FROB,
+      exitCode: 2,
+    });
+  });
+
+  it("suggests the flag a typo is near, in the command's output format", async () => {
+    expect(await runIsolated(["card", "list", "--limt", "5"])).toEqual({
+      stdout: "",
+      stderr: jsonEnvelope("usage.unknown-flag", "unknown flag: --limt\nDid you mean: --limit?"),
       exitCode: 2,
     });
   });
