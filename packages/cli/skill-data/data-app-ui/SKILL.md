@@ -49,33 +49,24 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Layout
 
-- The root element gets `minHeight: "100vh"` (plus `boxSizing: "border-box"` with padding) and the page background; never `height`. Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
-- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. A KPI needs little: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`.
+- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot`, which `src/index.tsx` mounts around `App`, does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
+- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. `ChartFrame` (`src/kit/ui.tsx`) measures its column and holds the height while the question loads: `<ChartFrame height={320}>{(width) => <StaticQuestion card={card} width={width} height={320} />}</ChartFrame>`. Never a fixed pixel width. A KPI needs little: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
+- `src/index.tsx` mounts the root, `AppRoot` (`src/kit/ui.tsx`), around `App`: the look's tokens, the page ground, a scoped reset. Every grid or flex child of your own gets `min-w-0`.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
 ## Theme
 
-`src/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components, one theme for the whole app; it never styles your own UI (inline styles or CSS modules).
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change either, or the theme.
 
-| Key                                                    | Rule                                                                                                                                     |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `colors.brand`                                         | The app's accent.                                                                                                                        |
-| `colors["brand-hover"]`, `colors["brand-hover-light"]` | A light tint (`#EAF4FF` for a blue brand), never the saturated brand.                                                                    |
-| `colors.charts`                                        | All 8 slots, starting with `brand`, vivid and distinct — never pale tints, which can color labels. An empty slot keeps Metabase's color. |
-| `colors.background`, `colors["background-secondary"]`  | The color of the SDK component's own container: `white` inside a white card.                                                             |
-| `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                          |
-| `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus.          |
+| Key                                                    | Rule                                                                                                                            |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `colors.brand`                                         | The app's accent.                                                                                                               |
+| `colors["brand-hover"]`, `colors["brand-hover-light"]` | The look's tints (`tokens.accentSubtle`, `tokens.accentHover`), never the saturated brand.                                      |
+| `colors.background`, `colors["background-secondary"]`  | The SDK component's own container: `tokens.surface` inside a card.                                                              |
+| `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                 |
+| `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus. |
 
-**Error state.** A question that can't load shows Metabase's neutral error. To match the app, add an `errorComponent` to `providerProps` — it replaces the error of every SDK component, so keep the wording generic, render its `message` (a `ReactNode`) as it is, and use no data hooks in it:
-
-```tsx
-import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
-
-export function AppError({ message }: SdkErrorComponentProps) {
-  return <div style={{ padding: 16, color: "#6b7280" }}>{message}</div>;
-}
-// src/index.tsx: providerProps: { theme, errorComponent: AppError }
-```
+**Error state.** A question that can't load shows `AppError` (`src/kit/ui.tsx`, `providerProps.errorComponent` in `src/index.tsx`): it replaces every SDK error, "Question not found" included: keep it generic, never the server's `message` (the diagnostics feed keeps it), and use no data hooks.
 
 ## SDK components
 
