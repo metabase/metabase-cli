@@ -31,6 +31,7 @@ export function defineCommandGroup(def: CommandGroupDef): CommandDef {
     details: def.details ?? null,
     docs: def.docs ?? null,
     skills: def.skills ?? [],
+    subCommandGroups: null,
     input: null,
     outputSchema: null,
     requires: null,

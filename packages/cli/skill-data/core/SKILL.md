@@ -8,15 +8,21 @@ allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 
 The official Metabase CLI (`mb`) drives a Metabase instance over its REST API.
 
-Top-level command groups (run `mb <group> --help` to discover verbs):
+Commands by task:
 
 ```
-auth | db | table | field | upload | content-translation | query | card | dashboard | snippet | segment | measure | collection | library
-document | glossary | group | timeline | timeline-event | transform | transform-index | transform-job | transform-tag | test | test-suite | alert | subscription | setting
-search | dependency | git-sync | workspace | worktree | data-action | data-app | api-key | nano-id | setup | eid | uuid | upgrade | skills | schema
+Connect and set up: auth setup upgrade
+Explore and query: search query dependency
+Data model: db table field upload library segment measure glossary
+Content: card dashboard document collection snippet timeline timeline-event
+Delivery and apps: alert subscription data-app data-action
+Transforms: transform transform-job transform-tag transform-index test test-suite
+Version control and checks: git-sync worktree workspace ci lint
+Administration: group api-key setting content-translation
+Skills and utilities: skills schema eid uuid nano-id
 ```
 
-The conventions below — auth, flags, output, body input — hold across **every** group. A few flows have their own skills (see "Specialized skills"). When a card needs a query, prefer MBQL over native SQL (portable, pre-flight-validated — load `mbql`); fall back to SQL when MBQL can't express it.
+The conventions below — auth, flags, output, body input — hold on each command that takes them. A few flows have their own skills (see "Specialized skills"). When a card needs a query, prefer MBQL over SQL (portable, pre-flight-validated — load `mbql`); fall back to SQL when MBQL can't express it.
 
 ## Auth & profiles
 
@@ -115,7 +121,7 @@ Write working files to **`./.scratch`** in the current directory (`mkdir -p ./.s
 
 Cheapest source that answers the question wins:
 
-- What groups/verbs exist? → `mb --help`, then `mb <group> --help`. Add `--json` for a machine-readable `{command, description}` index (`mb --help --json` lists every command).
+- What nouns/verbs exist? → `mb --help`, then `mb <noun> --help`. Add `--json` for a `{command, description}` index (root: every command).
 - What flags does a command take? → `mb <command> --help` — flags with enums and defaults, examples, ~1 KB.
 - Body shape before authoring, output before parsing? → `mb schema <command>`: the body's JSON Schema, a feature a field needs in its `description`; `--output` for output.
 - Flags, arg types, needed features? → `mb <command> --help --json`.
