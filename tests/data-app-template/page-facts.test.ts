@@ -71,7 +71,6 @@ describe("collectFacts", () => {
       metabaseTables: [],
       legends: [],
       blankButtons: [],
-      bubbles: [],
       periodNamed: null,
       textPairs: [],
     });

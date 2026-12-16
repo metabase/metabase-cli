@@ -22,7 +22,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     metabaseTables: [],
     legends: [],
     blankButtons: [],
-    bubbles: [],
     periodNamed: null,
     windows: [],
     textPairs: [],
@@ -217,22 +216,17 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags a cut legend, buttons that draw nothing, and a bubble scatter past 15 points", () => {
+  it("flags a cut legend and buttons that draw nothing", () => {
     const page = {
       legends: [
         { chart: "Spend by category", truncated: ["Travel", "Software", "Meals", "Hotels"] },
         { chart: "Claims by team", truncated: [] },
       ],
       blankButtons: ["Previous page", "Next page", "Next page"],
-      bubbles: [
-        { title: "Franchises by revenue", points: 40 },
-        { title: "Top 15 franchises", points: 15 },
-      ],
     };
     expect(messages(page, "monitor")).toEqual([
       '"Spend by category" cuts its legend short: "Travel", "Software", "Meals".',
       'Buttons that draw nothing: "Previous page", "Next page".',
-      '"Franchises by revenue" sizes 40 points by a column, so the bubbles cover each other.',
     ]);
   });
 

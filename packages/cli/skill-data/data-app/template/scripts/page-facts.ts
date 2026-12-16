@@ -347,24 +347,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     return [{ title: panelOf(root), colors: [...colors], texts, marks }];
   });
 
-  // A chart that sizes its points by a column. The SDK draws each point of a scatter as a square
-  // path: a plain dot about 15px, a line's marker 6px, and a bubble wider than a dot.
-  const POINT_MIN = 8;
-  const DOT_MAX = 24;
-  const bubbles = chartRoots.flatMap((root) => {
-    const sides = [...root.querySelectorAll("svg path")].flatMap((path) => {
-      const svg = path.closest("svg");
-      if (svg === null || !isBigSvg(svg)) {
-        return [];
-      }
-      const box = path.getBoundingClientRect();
-      return Math.abs(box.width - box.height) <= 1 && box.width >= POINT_MIN ? [box.width] : [];
-    });
-    return sides.some((side) => side > DOT_MAX)
-      ? [{ title: panelOf(root), points: sides.length }]
-      : [];
-  });
-
   // The text of elements outside a horizontal scroll area whose right edge passes the viewport's.
   const past = [...document.body.querySelectorAll("*")].filter((el) => {
     if (inFrame(el) || (el.parentElement?.closest("svg") ?? null) !== null) {
@@ -550,7 +532,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     metabaseTables,
     legends,
     blankButtons,
-    bubbles,
     // The first month the header or the KPI row names ("Apr 2026"), or null when they name none.
     periodNamed: named.length === 0 ? null : named[0],
     windows,

@@ -31,8 +31,6 @@ const FIX = {
     "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
   "bare-money":
     'format a column of money as money: `column_settings: moneyColumns(["net_amount"], "USD")` from `src/kit/charts.ts`, beside its `"table.columns"`, puts the symbol in every cell',
-  "crowded-bubbles":
-    "drop the dot size, or keep the size only for 15 points or fewer, such as the top 10",
   "blank-icon-button":
     'draw the icon as an inline SVG in `currentColor`, such as a 16px chevron: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>` (next: `M6 3.5 10.5 8 6 12.5`), and name the button with `aria-label`',
 } as const;
@@ -48,8 +46,6 @@ interface RenderFinding {
 type Item<K extends keyof ViewFacts> = ViewFacts[K] extends (infer T)[] ? T : never;
 type Emitted = [RenderRule, string][];
 
-// Past this many points, a scatter's bubbles cover each other.
-const BUBBLE_POINTS_MAX = 15;
 // A page of a list the app draws: more rows than this make its card run on.
 export const LIST_PAGE_SIZE = 10;
 // More rows than this in a list the app draws with no pager, such as a receipt's lines, run on past
@@ -192,7 +188,7 @@ function quotedList(texts: string[], count: number): string {
   return texts.slice(0, count).map(quoted).join(", ");
 }
 
-function chartName(chart: Item<"charts"> | Item<"bubbles">): string {
+function chartName(chart: Item<"charts">): string {
   return chart.title === null ? "A chart outside a panel" : quoted(chart.title);
 }
 
@@ -394,14 +390,6 @@ const CHECKS: ((facts: ViewFacts, context: Context) => Emitted)[] = [
       blankButtons.length > 0,
       "blank-icon-button",
       `Buttons that draw nothing: ${quotedList([...new Set(blankButtons)], 4)}.`,
-    ),
-  ({ bubbles }) =>
-    bubbles.flatMap((chart) =>
-      when(
-        chart.points > BUBBLE_POINTS_MAX,
-        "crowded-bubbles",
-        `${chartName(chart)} sizes ${chart.points} points by a column, so the bubbles cover each other.`,
-      ),
     ),
   ({ windows, periodNamed }, { monitor }) => [
     ...windows.flatMap((window) => {
