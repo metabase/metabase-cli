@@ -1,7 +1,9 @@
 export default function App() {
   return (
-    <main>
-      <h1>Data app</h1>
-    </main>
+    <div style={{ padding: 24 }}>
+      <h1>Hello, data app</h1>
+
+      <p>Edit src/App.tsx to begin.</p>
+    </div>
   );
 }
