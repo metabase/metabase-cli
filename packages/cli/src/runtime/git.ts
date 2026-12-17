@@ -3,6 +3,7 @@ import { stat } from "node:fs/promises";
 import {
   AbortError,
   ConfigError,
+  errorMessage,
   hasErrorCode,
   InternalError,
   isFileNotFoundError,
@@ -31,6 +32,15 @@ interface GitResult {
   exitCode: number | null;
 }
 
+function isNotExecutable(error: unknown): boolean {
+  return hasErrorCode(error, "EACCES");
+}
+
+// Git ends what it prints with a newline; a path it prints may itself end in a space.
+function withoutTrailingNewline(output: string): string {
+  return output.endsWith("\n") ? output.slice(0, -1) : output;
+}
+
 async function withGit<T>(
   repo: string,
   args: readonly string[],
@@ -41,6 +51,12 @@ async function withGit<T>(
   } catch (error) {
     if (error instanceof ProcessNotFoundError) {
       throw new CodedConfigError("environment.missing-tool", "git is not installed or not on PATH");
+    }
+    if (isNotExecutable(error)) {
+      throw new CodedConfigError(
+        "environment.missing-tool",
+        `the git on PATH can't be run: ${errorMessage(error)}`,
+      );
     }
     if (error instanceof ProcessInterruptedError) {
       throw new AbortError(`interrupted while git ${args.join(" ")} ran in ${repo}`);
@@ -80,7 +96,7 @@ export async function repositoryRoot(repo: string, signal: AbortSignal): Promise
       `--repo ${repo} is not inside a git work tree: ${result.stderr.trim()}`,
     );
   }
-  return result.stdout.trim();
+  return withoutTrailingNewline(result.stdout);
 }
 
 // An unreadable --repo is a config error, as it is for --base.
@@ -113,13 +129,13 @@ export async function workTreeRoot(repo: string, signal: AbortSignal): Promise<s
     try {
       return await runProcess(GIT, ["-C", repo, ...args], { signal, timeoutMs: GIT_TIMEOUT_MS });
     } catch (error) {
-      if (error instanceof ProcessNotFoundError) {
+      if (error instanceof ProcessNotFoundError || isNotExecutable(error)) {
         return null;
       }
       throw error;
     }
   });
-  return result !== null && result.exitCode === 0 ? result.stdout.trim() : null;
+  return result !== null && result.exitCode === 0 ? withoutTrailingNewline(result.stdout) : null;
 }
 
 export async function resolveCommit(

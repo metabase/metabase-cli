@@ -595,7 +595,7 @@ Checks a Metabase instance the way CI does and reports each check as it finishes
 
 With `--base`, it compares `--head` with its merge base with `--base` in the git work tree at `--repo` and tests the entities whose files or tests changed; the instance must already hold the branch's content. With `--all`, `unit` runs every test of every type the credential can read on the instance, one at a time, and an instance with no test passes it with no check; git runs only to find where the run log goes. One of `--all` or `--base` is required, and `--all` cannot be combined with `--base` or `--head`.
 
-Unless `--no-run-log` is set, every run also appends its events to `.scratch/ci-runs/` under the root of the git work tree; under `--all`, a run keeps no log when git isn't installed or finds no work tree at `--repo` that it accepts. A work tree where the log can't be written, such as a read-only checkout, is a config error that names `--no-run-log`.
+Unless `--no-run-log` is set, every run also appends its events to `.scratch/ci-runs/` under the root of the git work tree; under `--all`, a run keeps no log when git isn't installed, can't be run, or finds no work tree at `--repo` that it accepts. A work tree where the log can't be written, such as a read-only checkout, is a config error that names `--no-run-log`.
 
 ```sh
 mb ci run --base origin/main
