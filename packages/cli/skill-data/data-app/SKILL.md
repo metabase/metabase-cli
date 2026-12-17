@@ -28,7 +28,7 @@ The work, in order:
 1. Scaffold the app in the synced repository and install the SDK.
 2. Give it data: its questions and the `src/metabase.queries.ts` that defines them (`data-app-data`); writes are `data-app-actions`.
 3. Read `data-app-ui` (`mb skills get data-app-ui`) before you write any UI, whatever the request: every app keeps to the _Floor_, and one whose `package.json` has `brief` takes the instance's look into `src/look.ts` and writes its brief, `npm run brief`, then `BRIEF.md` (_Visual design_).
-4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`), and pass `npm run check:design`, again after your last edit.
+4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`).
 5. Pass the tests, then release the app (_Release_).
 
 For every later change: first pass the checks in _An existing project_ (_Scaffold and install_), then change the source, then release (_Release_). The live app changes only through the import.
@@ -88,7 +88,7 @@ An app whose `src/` has a `metabase.schema.ts` keeps its questions and actions i
 
 An app with no `src/kit/ui.tsx` predates the kit: keep its own patterns and plain elements, or ask the user whether to scaffold a fresh project and port the code over.
 
-The brief and design check (`npm run brief`, `check:design`) apply to an app whose `package.json` has those scripts. An app without them keeps its own look: follow its existing patterns, add no brief, look or tokens, and pass its own tests and typecheck. Move it onto the current template only when the user asks.
+The brief (`npm run brief`) applies to an app whose `package.json` has that script. An app without it keeps its own look: follow its existing patterns, add no brief, look or tokens, and pass its own tests and typecheck. Move it onto the current template only when the user asks.
 
 ## Dev preview
 
@@ -190,7 +190,7 @@ curl -s "http://localhost:5174/__data-app/diagnostics?startEventId=0"
 
 <!-- /requires -->
 
-3. In the app, pass the tests (`data-app-testing`, _Before handoff_) and `npm run check:design` where `package.json` has it, then `npm run typecheck && npm run build`, which writes `dist/index.js`.
+3. In the app, pass the tests (`data-app-testing`, _Before handoff_), then `npm run typecheck && npm run build`, which writes `dist/index.js`.
 4. With `npm run dev` running, run `npm run test:e2e` (`data-app-testing`), which reuses that preview, then read the diagnostics feed (_Dev preview_): the run mounted every page, and the feed keeps what they reported after its tabs close. Fix what it reports, then go through steps 2 and 3 again.
 5. Commit `data_apps/<slug>/` — the source, `package.json`, `package-lock.json`, `data_app.yaml` and `dist/index.js` — and `collections/data_apps/` together, and push.
 6. `mb git-sync import --profile <name>`, whatever a cached `has-remote-changes` says. The bundle, questions and actions are live at once.
