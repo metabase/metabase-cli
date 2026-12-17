@@ -85,7 +85,7 @@ mb test run --id <type>-test:<id> --profile <n> --json               # result on
 - **`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per database: MySQL casts to `SIGNED` and reports `BIGINT`, and takes `DOUBLE` where the example's `DOUBLE PRECISION` suits Postgres; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is database-specific: never copy a run result's `database_type` into a `cast_type`, and don't expect one body to run everywhere.
 <!-- requires: dataTestFixtures -->
 
-- An input may instead name a saved test fixture (`mb test-fixture create`): `format: "fixture"` and the fixture's `entity_id` as `fixture_id`, beside its `table`.
+- An input may instead name a saved test fixture (`mb test-fixture create`): `format: "fixture"` and the fixture's `entity_id` as `fixture_id`, beside its `table`. `mb ci run` tests each entity whose test reads a changed fixture.
 
 <!-- /requires -->
 
@@ -200,7 +200,7 @@ mb test-suite runs --id <id> --profile <n> --json                         # past
 
 ## CI
 
-`mb ci run` runs the tests of every entity the branch changed, and of every entity whose test it changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests, since the change is at fault; so does a test whose SQL cannot be parsed, since Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Every other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in the same branch.
+`mb ci run` tests each entity whose file or test the branch changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests, since the change is at fault; so does a test whose SQL cannot be parsed, since Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Every other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in that branch.
 
 ## Transforms
 
