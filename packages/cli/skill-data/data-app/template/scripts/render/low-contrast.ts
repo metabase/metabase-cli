@@ -45,7 +45,6 @@ function contrastFloor(pair: TextPair): number {
   return pair.large ? LARGE_TEXT_CONTRAST_MIN : TEXT_CONTRAST_MIN;
 }
 
-// Text in `color` on `background`, both `#rrggbb`.
 export interface ColorPair {
   color: string;
   background: string;
@@ -72,7 +71,6 @@ function isBrandPair(pair: ColorPair, brand: ColorPair[]): boolean {
   );
 }
 
-// Why a text's color pair fails, or null when it reads.
 function contrastShortfall(pair: TextPair, brand: ColorPair[]): string | null {
   const ratio = contrast(pair.color, pair.background);
   const floor = contrastFloor(pair);

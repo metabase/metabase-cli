@@ -1,13 +1,10 @@
 import type { ViewFacts } from "../page-facts";
 import type { ColorPair } from "./low-contrast";
 
-// What a rule's check reads beside a view's facts: the look's labels on its brand (`brandPairs`).
 export interface RenderSettings {
   brand: ColorPair[];
 }
 
-// A rule `npm run check:render` holds the page to: its fix, and the findings its check makes of one
-// view's facts.
 export interface RenderRule<Name extends string> {
   name: Name;
   fix: string;

@@ -1,7 +1,3 @@
-// `npm run check:render [url]`: opens the running preview (`npm run dev`, at the URL it wrote to
-// `.dev-url` when no URL is given) at a desktop and a phone width, reads what the page drew, and
-// holds it to the rules in scripts/render/. Prints one `FAIL` line per finding with its fix, exits 1
-// when there is any, and leaves both screenshots in `.render/`.
 // It reads the page only: it never clicks, so no action runs.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,8 +33,6 @@ const MAX_SHOT_HEIGHT = 7_900;
 // The exit code for a check that couldn't run, apart from one that found something.
 const EXIT_CANNOT_RUN = 2;
 
-// Whether the page still shows a loader ("Loading" text, a skeleton or a spinner on screen), then
-// what changes as it fills in.
 async function fingerprint(page: Page): Promise<string> {
   const loaders = await page.evaluate(loaderCount);
   return page.evaluate((spinners) => {

@@ -1,6 +1,3 @@
-// What `npm run check:render` reads in the page: `collectFacts` runs there, through Playwright,
-// after `pageScript` installs the helpers (scripts/render/page.ts) and each rule's facts. Each rule
-// reads its facts beside its judgement, in scripts/render/.
 import { bodyTextFacts } from "./render/chart-error";
 import { textPairFacts } from "./render/low-contrast";
 import { overflowFacts } from "./render/overflow";
@@ -15,7 +12,6 @@ export interface CollectArgs {
   view: ViewName;
 }
 
-// Each rule's facts, by the name `collectFacts` reads them under in the page.
 const FACTS = {
   overflowFacts,
   bodyTextFacts,
