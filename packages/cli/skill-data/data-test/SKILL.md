@@ -1,6 +1,6 @@
 ---
 name: data-test
-description: Write, run and fix data tests via `mb test` of transforms and, where the server tests them, of cards (questions, models, metrics), segments, measures and data actions; where the server has suites, run tests together via `mb test-suite`. Covers the body, partial updates, every refusal and its fix, run results, how `mb ci run` treats a changed entity, what differs per type, and, where the server has them, run history and suites. Load to test any of these, or to debug such a test — "test a transform", "fix a failing transform test", "test this question", "add a test to my model", "why does my card test fail", "add this test to the nightly suite", or anything `mb test …` or `mb test-suite …`.
+description: Write, run and fix data tests via `mb test` of transforms and, where the server tests them, of cards (questions, models, metrics), segments, measures and data actions; where the server has suites, run tests together via `mb test-suite`. Covers the body, partial updates, every refusal and its fix, run results, how `mb ci run` treats a changed entity, what differs per type, and, where the server has them, run history and suites. Load to test any of these, or to debug such a test — "test a transform", "fix a failing transform test", "test this question", "add a test to my model", "why does my card test fail", "add this test to the nightly suite", or anything `mb test …`, `mb test-suite …` or `mb test-fixture …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -85,7 +85,7 @@ mb test run --id <type>-test:<id> --profile <n> --json               # result on
 - **`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per database: MySQL casts to `SIGNED` and reports `BIGINT`, and takes `DOUBLE` where the example's `DOUBLE PRECISION` suits Postgres; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is database-specific: never copy a run result's `database_type` into a `cast_type`, and don't expect one body to run everywhere.
 <!-- requires: dataTestFixtures -->
 
-- An input may instead name a saved test fixture: `format: "fixture"` and the fixture's entity id as `fixture_id`, beside its `table`.
+- An input may instead name a saved test fixture (`mb test-fixture create`): `format: "fixture"` and the fixture's `entity_id` as `fixture_id`, beside its `table`.
 
 <!-- /requires -->
 

@@ -21,6 +21,7 @@ import {
   DataActionExecuteInput,
   DataActionUpdateInput,
   DataAppGenerateActionsInput,
+  DataTestColumnWrite,
   DataAppGenerateQueriesInput,
   DataAppUpdateInput,
   DatabaseCreateInput,
@@ -77,6 +78,10 @@ import {
   UserCreateInput,
   WorkspaceAddDatabaseInput,
   WorkspaceCreateInput,
+  TestFixture,
+  TestFixtureCompact,
+  TestFixtureCreateInput,
+  TestFixtureUpdateInput,
   TestSuiteCreateInput,
   TestSuiteUpdateInput,
   WorktreeCheckoutInput,
@@ -181,6 +186,8 @@ const writePath = {
   UserCreateInput: pin<UserCreateInput>(UserCreateInput),
   WorkspaceAddDatabaseInput: pin<WorkspaceAddDatabaseInput>(WorkspaceAddDatabaseInput),
   WorkspaceCreateInput: pin<WorkspaceCreateInput>(WorkspaceCreateInput),
+  TestFixtureCreateInput: pin<TestFixtureCreateInput>(TestFixtureCreateInput),
+  TestFixtureUpdateInput: pin<TestFixtureUpdateInput>(TestFixtureUpdateInput),
   TestSuiteCreateInput: pin<TestSuiteCreateInput>(TestSuiteCreateInput),
   TestSuiteUpdateInput: pin<TestSuiteUpdateInput>(TestSuiteUpdateInput),
   WorktreeCheckoutInput: pin<WorktreeCheckoutInput>(WorktreeCheckoutInput),
@@ -188,6 +195,12 @@ const writePath = {
 };
 
 const INPUT_SUFFIX = "Input";
+
+const testFixtureSurface = {
+  TestFixture: pin<TestFixture>(TestFixture),
+  TestFixtureCompact: pin<TestFixtureCompact>(TestFixtureCompact),
+  DataTestColumnWrite: pin<DataTestColumnWrite>(DataTestColumnWrite),
+};
 
 // `developerDetail` is `unknown` on the abstract base, so a consumer that narrows to a concrete
 // error class has to be able to name the shape it gets back.
@@ -306,6 +319,11 @@ describe("@metabase/client barrel as a consumer surface", () => {
       .filter((name) => name.endsWith(INPUT_SUFFIX))
       .toSorted();
     expect(Object.keys(writePath).toSorted()).toEqual(onBarrel);
+  });
+
+  it("names the test-fixture schemas and the closed column write shape the barrel exports", () => {
+    const onBarrel = Object.keys(barrel).filter((name) => Object.hasOwn(testFixtureSurface, name));
+    expect(onBarrel.toSorted()).toEqual(Object.keys(testFixtureSurface).toSorted());
   });
 
   it("re-exports the data-test schemas with a last run beside the saved data-test schemas", () => {

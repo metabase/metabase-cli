@@ -16,13 +16,13 @@ Explore and query: search open query dependency
 Data model: db table field upload library segment measure glossary
 Content: card dashboard document collection snippet timeline timeline-event
 Delivery and apps: alert subscription data-app data-action
-Transforms: transform transform-job transform-tag transform-index test test-suite
+Transforms: transform transform-job transform-tag transform-index test test-fixture test-suite
 Version control and checks: git-sync worktree workspace ci lint serialization
 Administration: group api-key setting content-translation
 Skills and utilities: skills schema eid uuid nano-id
 ```
 
-The conventions below — auth, flags, output, body input — hold on each command that takes them. A few flows have their own skills (see "Specialized skills"). When a card needs a query, prefer MBQL over SQL (portable, pre-flight-validated — load `mbql`); fall back to SQL when MBQL can't express it.
+The conventions below — auth, flags, output, body input — hold on each command that takes them. A few flows have their own skills (see "Specialized skills"). When a card needs a query, prefer MBQL over SQL (portable, pre-flight-validated; load `mbql`); fall back to SQL when MBQL can't express it.
 
 ## Auth & profiles
 
@@ -41,7 +41,7 @@ mb auth status --profile <name> --json   # health probe for one profile
 - Several → ask the user which one with your agent's question tool, presenting the names from `auth list`.
 - Empty `data: []` → ask the user to run `mb auth login` themselves and tell you the profile name.
 
-Profile names are arbitrary local labels (`prod`, `staging`).
+Profile names are local labels (`prod`, `staging`).
 
 A profile may be limited on purpose, so a permission refusal is an answer to report, not an error to fix: tell the user which command failed, and never get around it by switching profile, asking for an admin key, or changing ids. A refusal has the `code` `auth.forbidden`. A dashboard pre-flight's `card <id> is not readable: …` (stdout, exit 2) is a refusal too, though its `code` is `usage.invalid-value`.
 
