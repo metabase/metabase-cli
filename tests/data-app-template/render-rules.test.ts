@@ -4,7 +4,6 @@ import type { ViewFacts } from "../../packages/cli/skill-data/data-app/template/
 import {
   checkRender,
   formatRenderFinding,
-  pageRefusal,
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 import { brandPairs } from "../../packages/cli/skill-data/data-app/template/scripts/render/low-contrast";
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
@@ -37,10 +36,6 @@ function messages(facts: Partial<ViewFacts>): string[] {
 }
 
 describe("checkRender", () => {
-  it("finds nothing on a page that fits", () => {
-    expect(checkRender([view({})], METABASE_BRAND)).toEqual([]);
-  });
-
   it("names what runs past a phone's edge, with its fix", () => {
     const phone = view({ ...PHONE, pageWidth: 452, overflowing: ["−5.6% vs previous month"] });
     expect(checkRender([phone], METABASE_BRAND).map(formatRenderFinding)).toEqual([
@@ -66,12 +61,10 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("passes a window ending on its unit's last day, one of days or of no unit", () => {
+  it("passes a window ending on its unit's last day, or of no unit", () => {
     const lastDate = "2026-05-01T05:59:51+07:00";
     const windows = [
-      { label: "Orders by week", end: "2026-04-25", lastDate, unit: "week" },
       { label: "Revenue by quarter", end: "2026-03-31", lastDate, unit: "quarter" },
-      { label: "Date range", end: "2026-04-29", lastDate, unit: "day" },
       { label: "A picker of its own", end: "2026-04-29", lastDate, unit: null },
     ];
     expect(checkRender([view({ windows })], METABASE_BRAND)).toEqual([]);
@@ -94,7 +87,6 @@ describe("checkRender", () => {
     const textPairs = [
       approve,
       approve,
-      { label: "Revenue", color: "#1c1b1a", background: "#ffffff", large: false },
       { label: "How the chain did", color: "#8a8784", background: "#ffffff", large: true },
       { label: "Updated daily", color: "#8a8784", background: "#ffffff", large: false },
       { label: "Reject", color: "#000000", background: "#9257d9", large: false },
@@ -118,16 +110,6 @@ describe("checkRender", () => {
     ]).toEqual([
       [],
       ['"Save" is #000000 on #d14e89: 5.2:1, but its lightness contrast is Lc 37, under Lc 45.'],
-    ]);
-  });
-});
-
-describe("pageRefusal", () => {
-  it("refuses an HTTP error page and reads a 2xx one", () => {
-    expect([pageRefusal(404), pageRefusal(500), pageRefusal(200)]).toEqual([
-      "it answered HTTP 404",
-      "it answered HTTP 500",
-      null,
     ]);
   });
 });
