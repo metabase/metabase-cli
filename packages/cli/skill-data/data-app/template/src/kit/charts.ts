@@ -208,7 +208,6 @@ interface BoxplotLook {
   measure: string;
   xTitle: string;
   yTitle: string;
-  // A story's chart shades: the boxes take the first.
   shades?: readonly string[];
 }
 

@@ -319,7 +319,6 @@ export function brandLine(brand: string): string {
   return `${BRAND_LABEL} ${brand}`;
 }
 
-// BRIEF.md's Families line: each family a story can take, by name, with its color.
 export function familiesLine(look: Look): string {
   const named = Object.entries(look.families).map(([name, color]) => `${name} ${color}`);
   return `${FAMILIES_LABEL} ${named.join(", ")}`;
