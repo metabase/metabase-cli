@@ -10,9 +10,9 @@ const TEXT_TARGET = 4.6;
 const NON_TEXT_TARGET = 3.1;
 const MIX_STEP = 0.01;
 const MODE = "light";
-const WHITE = "#FFFFFF";
-const NEAR_BLACK = "#1C1B1A";
-const BLACK = "#000000";
+export const WHITE = "#FFFFFF";
+export const NEAR_BLACK = "#1C1B1A";
+export const BLACK = "#000000";
 // How much of the brand tints the selected row and a checked state, and a row under the pointer:
 // for Metabase's brand they give #DCECF9, beside Metabase's own #DAEBF9, and its own #F3F8FD.
 const SELECTED_TINT = 0.2;
@@ -68,7 +68,7 @@ const METABASE_BRAND_TOKENS = {
 type BrandTokens = typeof METABASE_BRAND_TOKENS;
 type Grounds = typeof METABASE_TOKENS;
 
-function parseHex(hex: string): number[] {
+export function parseHex(hex: string): number[] {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!match) {
     throw new Error(`Write ${hex} as #RRGGBB`);
@@ -76,12 +76,12 @@ function parseHex(hex: string): number[] {
   return [match[1], match[2], match[3]].map((pair) => Number.parseInt(pair, 16));
 }
 
-function toHex(rgb: number[]): string {
+export function toHex(rgb: number[]): string {
   const pairs = rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0"));
   return `#${pairs.join("")}`.toUpperCase();
 }
 
-function mix(from: string, to: string, amount: number): string {
+export function mix(from: string, to: string, amount: number): string {
   const to255 = parseHex(to);
   return toHex(parseHex(from).map((channel, index) => channel + (to255[index] - channel) * amount));
 }
@@ -123,7 +123,7 @@ export function apcaContrast(text: string, background: string): number {
   return raw < 0.1 ? 0 : (raw - 0.027) * 100;
 }
 
-function reads(color: string, ground: string): boolean {
+export function reads(color: string, ground: string): boolean {
   return contrast(color, ground) >= TEXT_TARGET && apcaContrast(color, ground) >= APCA_TEXT_MIN;
 }
 
@@ -265,6 +265,10 @@ export function deriveTokens(
     charts: brand === null ? charts : seriesOf(charts, brand, brandSet.accentLine),
     breakout: brand === null ? breakout : seriesOf(breakout, brand, brandSet.accentLine),
     hues: CATEGORY_SEEDS,
+
+    storyPaper: grounds.bg,
+    storyInk: grounds.text,
+    storyInkMuted: grounds.textSecondary,
   };
 }
 
@@ -272,7 +276,7 @@ export type Tokens = ReturnType<typeof deriveTokens>;
 
 type TokenStyle = CSSProperties & Record<`--${string}`, string>;
 
-const OWN_PREFIX = /^(?:font|radius)[A-Z]/;
+const OWN_PREFIX = /^(?:font|radius|story)[A-Z]/;
 
 function rootStyle(tokens: Tokens): TokenStyle {
   const style: TokenStyle = { colorScheme: tokens.mode };
