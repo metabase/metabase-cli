@@ -78,18 +78,24 @@ function headingIn(el: Element): string | null {
 // Smaller than 120 by 80, an svg is an icon, not a chart.
 // A box drawn as a card: the kit's `Card`, or a rounded element with a border on every side or a
 // ground of its own over its parent's. Controls, a choice's chips and options, tables and charts
-// hold none.
+// hold none. A badge or a pill is none: the kit's `Badge`, a box set in a line of text, or one
+// shorter than a line and its padding. A link around a card is no card itself.
 function isCard(el: Element): boolean {
   if (el.matches("[data-slot='card']")) {
     return isShown(el);
   }
+  const CARD_HEIGHT_MIN = 40;
   const inside =
-    "svg, table, [role='table'], [role='grid'], button, a, input, select, textarea, label, [role='radio'], [role='option'], [role='checkbox'], [role='switch'], [role='tab']";
-  if (el.closest(inside) !== null || !isShown(el)) {
+    "svg, table, [role='table'], [role='grid'], button, input, select, textarea, label, [role='radio'], [role='option'], [role='checkbox'], [role='switch'], [role='tab']";
+  if (el.closest(inside) !== null || el.matches("a, [data-slot='badge']") || !isShown(el)) {
     return false;
   }
   const style = getComputedStyle(el);
-  if (Number.parseFloat(style.borderTopLeftRadius) <= 0) {
+  if (
+    Number.parseFloat(style.borderTopLeftRadius) <= 0 ||
+    style.display.startsWith("inline") ||
+    el.getBoundingClientRect().height < CARD_HEIGHT_MIN
+  ) {
     return false;
   }
   const bordered = ["top", "right", "bottom", "left"].every(

@@ -6,8 +6,8 @@ const FIRST_SCREEN_FIGURES_MIN = 3;
 const FIRST_SCREEN_ROWS_MIN = 2;
 
 // Runs in the page: the first screen, before anything is picked: its controls, and the data it
-// shows already, as charts, rows and texts holding a figure. A step's number ("1. Your store") is
-// no figure.
+// shows already, as charts, a table's rows and texts holding a figure. A step's number ("1. Your
+// store") and a choice's ("7 days", "Top 10") are no figure.
 export function firstScreenFacts(page: PageHelpers) {
   const STEP = /^\s*\d+[.)]\s/;
   const onFirstScreen = (el: Element) =>
@@ -19,15 +19,16 @@ export function firstScreenFacts(page: PageHelpers) {
       ),
     ].filter((el) => !page.inMetabase(el) && onFirstScreen(el)).length,
     charts: page.chartRoots().filter(onFirstScreen).length,
-    rows: [...document.querySelectorAll("#root tbody tr, #root [role='row'], #root li")].filter(
-      onFirstScreen,
-    ).length,
+    rows: [...document.querySelectorAll("#root tbody tr, #root [role='row']")].filter(onFirstScreen)
+      .length,
     figures: [...document.querySelectorAll("#root *")].filter((el) => {
       const text = page.ownText(el);
       return (
         /\d/.test(text) &&
         !STEP.test(text) &&
-        el.closest("input, select, textarea, option, svg") === null &&
+        el.closest(
+          "input, select, textarea, option, svg, button, label, [role='radio'], [role='tab']",
+        ) === null &&
         onFirstScreen(el)
       );
     }).length,
