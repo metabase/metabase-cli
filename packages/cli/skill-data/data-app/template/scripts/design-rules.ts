@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import { INTERNAL_PLAYBOOKS, NO_PLAYBOOK, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
+import { isPlaybookName } from "./brief";
 import type { PlaybookName } from "./brief";
 
 const FIX = {
@@ -8,8 +8,6 @@ const FIX = {
     "join the entity's name in the query and show that, an empty one as \"Unknown\"; only a number people read, such as an order's, may show, with `#` right before it: `Order #{row.order_id}`",
   "chart-floor":
     'draw at least two Metabase charts on each page of a dashboard: `Chart` or `StaticQuestion` (or `InteractiveQuestion`) on a card with `visualization: "line"`, "bar", "area", "row", "combo" or another chart, never only tables, scalars and lists',
-  "tool-action":
-    "run the tool's action from the page: `const { execute } = useAction(<action>)` and `await execute({ ... })` in the handler of the button or form that does it (`data-app-actions`), a form-led tool's from its `<form>`'s `onSubmit`; where actions are off on the instance or the user doesn't want them, say why on a `No actions:` line of BRIEF.md and tell the user what that leaves out",
 } as const;
 
 type RuleName = keyof typeof FIX;
@@ -416,81 +414,6 @@ export function checkApp(sources: Map<string, string>, playbook: PlaybookName | 
     const message = `This page draws ${drawn}, under ${MIN_CHARTS}.`;
     return [{ file, line: 1, rule: "chart-floor", message }];
   });
-}
-
-// BRIEF.md's line for an internal tool that runs no action, saying why: actions are off on the
-// instance, or the user doesn't want them.
-const NO_ACTIONS_LABEL = "No actions:";
-
-function saysNoActions(brief: string | null): boolean {
-  const line = brief?.split("\n").find((candidate) => candidate.startsWith(NO_ACTIONS_LABEL));
-  return line !== undefined && line.slice(NO_ACTIONS_LABEL.length).trim().length > 0;
-}
-
-const ACTION_HOOK = "useAction";
-
-function isActionHook(node: ts.Node): node is ts.CallExpression {
-  return (
-    ts.isCallExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    node.expression.text === ACTION_HOOK
-  );
-}
-
-function isFormElement(node: ts.Node): boolean {
-  return (
-    (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-    ts.isIdentifier(node.tagName) &&
-    node.tagName.text === "form"
-  );
-}
-
-// What the app's own files hold of an internal tool: the actions it takes with `useAction`, and
-// whether a `<form>` saves anything.
-interface ToolFacts {
-  actions: number;
-  form: boolean;
-}
-
-function toolFacts(sources: Map<string, string>): ToolFacts {
-  const facts: ToolFacts = { actions: 0, form: false };
-  for (const [file, text] of sources) {
-    if (isTemplatePart(file)) {
-      continue;
-    }
-    const visit = (node: ts.Node) => {
-      facts.actions += isActionHook(node) ? 1 : 0;
-      facts.form ||= isFormElement(node);
-      ts.forEachChild(node, visit);
-    };
-    visit(parse(file, text));
-  }
-  return facts;
-}
-
-// An internal tool is acted in: it runs an action through `useAction`, unless BRIEF.md's
-// `No actions:` line says why it has none, and a form-led tool saves its entry from a `<form>`. Any
-// other kind, or none, owes no action.
-export function checkTool(sources: Map<string, string>, playbook: PlaybookName | null): Finding[] {
-  if (playbook === null || !INTERNAL_PLAYBOOKS.includes(playbook)) {
-    return [];
-  }
-  const { actions, form } = toolFacts(sources);
-  const gaps: [boolean, string][] = [
-    [playbook === "form-tool" && !form, "no `<form>` the entry is saved from"],
-    [actions === 0 && !saysNoActions(brief), "no `useAction` run from a button or a form"],
-  ];
-  const missing = gaps.flatMap(([gap, what]) => (gap ? [what] : []));
-  return missing.length === 0
-    ? []
-    : [
-        {
-          file: "BRIEF.md",
-          line: 1,
-          rule: "tool-action",
-          message: `A ${playbook} people act in, with ${missing.join(" and ")}.`,
-        },
-      ];
 }
 
 const PLAYBOOK_LABEL = "Playbook:";

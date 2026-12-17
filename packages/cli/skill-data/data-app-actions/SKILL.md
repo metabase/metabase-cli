@@ -106,7 +106,7 @@ Before the first action on a database, read its toggle: `mb db get <db-id> --ful
 
 - **Turn them on now**: run `mb db set-data-actions <db-id> true --profile <name>`, then read the toggle again.
 - **I'll turn them on**: the user does it in Admin → Databases → the database ("Allow data actions that use this database to be run"); wait for them, then read the toggle again before going on.
-- **No writes**: build the app without actions, and tell the user which features that leaves out. An internal tool says why on a `No actions:` line of `BRIEF.md`, which `npm run check:design` reads (`data-app-ui`, the tool's playbook).
+- **No writes**: build the app without actions, and tell the user which features that leaves out.
 
 Never turn the toggle on without that yes.
 

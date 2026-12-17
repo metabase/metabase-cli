@@ -45,6 +45,3 @@ export function briefTemplate(
     "",
   ].join("\n");
 }
-
-// Internal tools: people act in them, so each runs an action, unless BRIEF.md says why it has none.
-export const INTERNAL_PLAYBOOKS: readonly PlaybookName[] = ["desk", "form-tool", "board"];

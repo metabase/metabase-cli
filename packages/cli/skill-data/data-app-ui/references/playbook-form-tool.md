@@ -26,7 +26,7 @@ Read the entry's data before the layout: what the entry changes, what it is chos
 
 ## Floor
 
-- No `<form>` (`check:design`: `tool-action`), or a save that runs no action, unless BRIEF.md's `No actions:` line says why the tool has none (`tool-action`).
+- No `<form>`, or a save that runs no action.
 - A field without a label, or an error that doesn't say how to fix it.
 - A hard-coded list of choices the data holds.
 - A first screen of a picker and its help text, waiting for a pick (`check:render`: `empty-start`).
