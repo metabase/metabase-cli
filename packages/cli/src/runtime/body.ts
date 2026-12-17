@@ -27,9 +27,13 @@ function assertSingleSource(sources: BodySources): void {
     provided.push("positional");
   }
   if (provided.length > 1) {
-    throw new CodedConfigError(
-      "usage.conflicting-flags",
-      `multiple body sources given (${provided.join(", ")}); pass exactly one`,
-    );
+    throw multipleSourcesError("body", provided);
   }
+}
+
+export function multipleSourcesError(input: string, provided: readonly string[]): CodedConfigError {
+  return new CodedConfigError(
+    "usage.conflicting-flags",
+    `multiple ${input} sources given (${provided.join(", ")}); pass exactly one`,
+  );
 }
