@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { look } from "@cli/skill-data/data-app/template/src/look";
 import { briefTemplate, isPlaybookName } from "@cli/skill-data/data-app/template/scripts/brief";
 
-const METABASE = { instance: "Instance: none", look };
+const METABASE = { instance: "Instance: none", brand: null, look };
 
 describe("briefTemplate", () => {
   it("writes the request, the playbook, the job, the agent's own idea, the instance read, the look and the closing line", () => {
@@ -19,6 +19,11 @@ describe("briefTemplate", () => {
       "Tell the user: <one line: what you built, and why it fits the request>",
       "",
     ]);
+  });
+
+  it("keeps the brand the request names on its own line, after the instance read", () => {
+    const lines = briefTemplate("none", { ...METABASE, brand: "#7C3AED" }).split("\n");
+    expect(lines.slice(6, 8)).toEqual(["Instance: none", "Brand: #7C3AED"]);
   });
 });
 
