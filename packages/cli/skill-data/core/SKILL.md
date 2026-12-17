@@ -201,7 +201,7 @@ This file is enough for any single-command task. For anything deeper, load the r
   <!-- requires: remoteSync -->
 - **`git-sync`** — round-tripping content to/from a git remote.
   <!-- /requires -->
-  <!-- requires: serializationEntityFiles -->
+  <!-- requires: serializationLint -->
 - **`serialization`** — lint and normalize serialized YAML.
   <!-- /requires -->
   <!-- requires: dataApps -->

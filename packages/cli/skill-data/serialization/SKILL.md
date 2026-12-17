@@ -2,7 +2,7 @@
 name: serialization
 description: Check and tidy the YAML files of serialized Metabase content in a repository with `mb serialization lint` and `mb serialization normalize` — which entity files they send (`--folder`, `--file`), what lint reports, and normalize's all-or-nothing rewrite into the form an export writes. Load when the user writes or edits serialized YAML by hand (questions, collections, actions, dashboards) and wants to "lint the YAML", "check the files before an import", "normalize the files", "write them as an export would", or anything `mb serialization …`.
 allowed-tools: Read, Write, Edit, Bash
-requires: [serializationEntityFiles]
+requires: [serializationLint]
 ---
 
 # Serialized YAML files

@@ -170,6 +170,29 @@ describe("serialization resource wire requests", () => {
     expect(error.message).toContain("No source dir detected");
   });
 
+  it("passes on Metabase 66's own refusal of an archive to normalize, as 66 serves normalize", async () => {
+    const { mb } = clientOver(
+      [jsonResponse({ message: "No source dir detected" }, 400), probeResponse(SERVER_66)],
+      SERVER_66,
+    );
+
+    const error = await thrownBy(() => mb.serialization.normalize(ARCHIVE));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toContain("No source dir detected");
+  });
+
+  it("passes on a failed read of the patterns on Metabase 66, which has the setting", async () => {
+    const { mb } = clientOver(
+      [jsonResponse({ message: "Something went wrong" }, 500), probeResponse(SERVER_66)],
+      SERVER_66,
+    );
+
+    const error = await thrownBy(() => mb.serialization.entityFilePatterns({ retries: 0 }));
+
+    assert(error instanceof HttpError, "expected HttpError");
+  });
+
   it("answers the reason Metabase gives for refusing the archive to normalize", async () => {
     const { mb } = clientOver([
       new Response("Failed to read file: collections/broken.yaml", {
@@ -223,7 +246,7 @@ describe("serialization resource wire requests", () => {
     assert(error instanceof CapabilityError, "expected CapabilityError");
     expect(error.developerDetail).toMatchObject({
       reason: "missing-token-feature",
-      feature: "serializationEntityFiles",
+      feature: "serializationLint",
     });
   });
 
