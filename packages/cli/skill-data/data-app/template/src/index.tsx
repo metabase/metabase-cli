@@ -4,7 +4,6 @@ import App from "./App";
 import { sdkTheme } from "./kit/theme";
 import { AppError, AppRoot } from "./kit/ui";
 
-// The entry mounts the root, so a page that rewrites App.tsx keeps the look.
 function Root() {
   return (
     <AppRoot>

@@ -1,11 +1,6 @@
-// Metabase's colors and font, as an instance with no whitelabel colors or font shows them.
-// `src/kit/theme.ts` builds the SDK theme from `tokens`; the root element spreads `rootTokenStyle`
-// and declares `fontFaces`, and CSS modules read `var(--app-*)` and `var(--font-*)`. Never change
-// this file.
 import type { CSSProperties } from "react";
 
 const FONT = 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif';
-// Metabase's chart colors, `accent0` to `accent7`, in its order.
 const CHARTS = [
   "#509EE3",
   "#88BF4D",
@@ -32,7 +27,6 @@ export const tokens = {
   text: "#2F3C45",
   textSecondary: "#656F76",
 
-  // The brand marks the selection and state, nothing else.
   accent: "#509EE3",
   accentSubtle: "#DCECF9",
   accentHover: "#F3F8FD",
@@ -46,9 +40,6 @@ export const tokens = {
 
 type TokenStyle = CSSProperties & Record<`--${string}`, string>;
 
-// Each string token as a CSS variable, its key in kebab case: `--font-*` and `--radius-*` under
-// their own names, the rest as `--app-*` (`accentInk` is `--app-accent-ink`). The mode sets the
-// color scheme, and the look's name stays out.
 const OWN_PREFIX = /^(?:font|radius)[A-Z]/;
 
 function rootStyle(): TokenStyle {
@@ -64,9 +55,8 @@ function rootStyle(): TokenStyle {
 
 export const rootTokenStyle = rootStyle();
 
-// Lato, from the files Metabase serves it from, so it draws on every page: the SDK declares it
-// only once one of its components is on the page. Relative to the page: in Metabase the app's page
-// is based at the instance's root, and the SDK's dev server relays `app/` to the instance.
+// Relative to the page: in Metabase the app's page is based at the instance's root, and the SDK's
+// dev server relays `app/` to the instance.
 const LATO_FILES = [
   { weight: 400, src: "app/fonts/Lato/lato-v16-latin-regular.woff2" },
   { weight: 700, src: "app/fonts/Lato/lato-v16-latin-700.woff2" },
