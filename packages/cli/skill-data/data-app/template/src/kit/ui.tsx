@@ -101,24 +101,38 @@ interface ChartFrameProps {
   // A chart over time: its last point's last day, the data's last date and its bucket, written on
   // the frame so a check can find a last point the data or the window covers only partway.
   window?: WindowEnd | null;
-  children: (width: number) => ReactNode;
+  children: (width: number, height: number) => ReactNode;
 }
 
-// SDK questions don't size to their parent: this measures its column and hands the width to the
-// chart, `{(width) => <StaticQuestion card={card} width={width} height={height} />}`. The frame
-// keeps `height` while a remounted question loads, which draws nothing until its rows arrive.
+interface FrameSize {
+  width: number;
+  height: number;
+}
+
+// SDK questions don't size to their parent: this measures its box and hands the chart its width
+// and height, `{(width, height) => <StaticQuestion card={card} width={width} height={height} />}`.
+// The frame is at least `height` tall and grows when a flex column stretches it, such as a card
+// beside a taller one. The chart sits out of the frame's height, so the frame never grows from
+// its own chart. It keeps that height while a remounted question loads, which draws nothing
+// until its rows arrive.
 export function ChartFrame({ height, shows, window = null, children }: ChartFrameProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState<number | null>(null);
+  const [size, setSize] = useState<FrameSize | null>(null);
 
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) {
       return;
     }
-    const measure = () => setWidth(Math.floor(element.getBoundingClientRect().width));
+    const measure = () => {
+      const box = element.getBoundingClientRect();
+      const next = { width: Math.floor(box.width), height: Math.floor(box.height) };
+      setSize((last) =>
+        last !== null && last.width === next.width && last.height === next.height ? last : next,
+      );
+    };
     measure();
-    // jsdom has no ResizeObserver: unit tests render the chart once, at the measured width.
+    // jsdom has no ResizeObserver: unit tests render the chart once, at the given height.
     if (typeof ResizeObserver === "undefined") {
       return;
     }
@@ -135,7 +149,11 @@ export function ChartFrame({ height, shows, window = null, children }: ChartFram
       data-metabase=""
       {...windowAttributes(window)}
     >
-      {width !== null && <Fragment key={shows}>{children(width)}</Fragment>}
+      {size !== null && (
+        <div className={styles.chartLayer}>
+          <Fragment key={shows}>{children(size.width, Math.max(height, size.height))}</Fragment>
+        </div>
+      )}
     </div>
   );
 }
