@@ -6,6 +6,7 @@ import {
   NON_TEXT_CONTRAST,
   TEXT_CONTRAST,
   apcaContrast,
+  breakoutShades,
   contrast,
   deriveTokens,
   fontFaceRules,
@@ -243,6 +244,48 @@ describe("tokens.ts, for Metabase's look", () => {
     expect(
       Math.abs(lightness(tokens.primaryHover) - lightness(tokens.primary)),
     ).toBeGreaterThanOrEqual(MIN_HOVER_GAP);
+  });
+});
+
+// The contrast a selected row's tint keeps against its panel, as Metabase's own does.
+const SELECTED_CONTRAST = 1.2;
+// Brands an instance may set: a deep green, a pale yellow, a mid blue, white and black.
+const BRANDS = ["#1A6B54", "#FFCC00", "#509EE3", "#FFFFFF", "#000000"];
+
+// Metabase's look under another brand, which takes the accent, its ink and the button.
+function brandTokens(brand: string): Tokens {
+  return deriveTokens({ ...look, accent: brand, accentInk: brand, primary: brand });
+}
+
+describe("tokens.ts, for any brand", () => {
+  it("keeps a pale brand as it is where it fills a shape, and deepens its thin lines in its own hue", () => {
+    const yellow = brandTokens("#FFCC00");
+    expect({ accent: yellow.accent, accentLine: yellow.accentLine }).toEqual({
+      accent: "#FFCC00",
+      accentLine: "#C08805",
+    });
+  });
+
+  it("draws thin lines in the brand itself where it shows on the panel", () => {
+    expect(brandTokens("#1A6B54").accentLine).toBe("#1A6B54");
+  });
+
+  it("tints the selected row until it stands off the panel, however pale a colored brand", () => {
+    const colored = BRANDS.filter((brand) => brand !== "#FFFFFF");
+    const faint = [tokens, ...colored.map(brandTokens)].filter(
+      (derived) => contrast(derived.accentSubtle, derived.surface) < SELECTED_CONTRAST,
+    );
+    expect(faint.map((derived) => derived.accent)).toEqual([]);
+  });
+});
+
+describe("breakoutShades", () => {
+  it("steps a pale color's shades only deeper, where paler ones would vanish", () => {
+    expect(breakoutShades("#FFCC00")).toEqual(["#FFCC00", "#DAA201", "#B27C08", "#8A5805"]);
+  });
+
+  it("steps a dark color's shades only paler, where deeper ones would read as black", () => {
+    expect(breakoutShades("#1E293B")).toEqual(["#1E293B", "#3C485C", "#5D697E", "#7F8DA3"]);
   });
 });
 
