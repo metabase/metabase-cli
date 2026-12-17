@@ -115,7 +115,7 @@ describe("entity files", () => {
 
     const files = await selectEntityFiles(
       root,
-      { directories: ["collections"], files: [] },
+      { folders: ["collections"], files: [] },
       ENTITY_FILE_PATTERNS,
     );
 
@@ -133,7 +133,7 @@ describe("entity files", () => {
 
     const files = await selectEntityFiles(
       root,
-      { directories: ["data_apps"], files: [] },
+      { folders: ["data_apps"], files: [] },
       ENTITY_FILE_PATTERNS,
     );
 
@@ -149,7 +149,7 @@ describe("entity files", () => {
 
     const files = await selectEntityFiles(
       root,
-      { directories: ["."], files: [] },
+      { folders: ["."], files: [] },
       ENTITY_FILE_PATTERNS,
     );
 
@@ -164,7 +164,7 @@ describe("entity files", () => {
     const files = await selectEntityFiles(
       root,
       {
-        directories: ["collections/sales", "databases"],
+        folders: ["collections/sales", "databases"],
         files: ["./collections/sales/big_orders.yaml", "data_apps/sales/data_app.yaml"],
       },
       ENTITY_FILE_PATTERNS,
@@ -180,7 +180,7 @@ describe("entity files", () => {
   it("refuses a folder that holds no entity file, naming it", async () => {
     put("data_apps/sales/src/config.yaml", "a: 1");
 
-    const error = await selectionError({ directories: ["data_apps/sales/src"], files: [] });
+    const error = await selectionError({ folders: ["data_apps/sales/src"], files: [] });
 
     expect(error.message).toBe(`data_apps/sales/src holds no entity file: ${ENTITY_FILE_RULE}`);
   });
@@ -188,7 +188,7 @@ describe("entity files", () => {
   it("refuses a folder named from above the root of the repository", async () => {
     put("repo/collections/sales/big_orders.yaml", QUESTION);
 
-    const error = await selectionError({ directories: ["repo/collections"], files: [] });
+    const error = await selectionError({ folders: ["repo/collections"], files: [] });
 
     expect(error.message).toBe(`repo/collections holds no entity file: ${ENTITY_FILE_RULE}`);
   });
@@ -197,7 +197,7 @@ describe("entity files", () => {
     put("data_apps/sales/src/config.yaml", "a: 1");
 
     const error = await selectionError({
-      directories: [],
+      folders: [],
       files: ["data_apps/sales/src/config.yaml"],
     });
 
@@ -210,7 +210,7 @@ describe("entity files", () => {
     put("data_apps/sales/node_modules/pkg/data_app.yaml", "name: pkg\n");
 
     const error = await selectionError({
-      directories: [],
+      folders: [],
       files: ["data_apps/sales/node_modules/pkg/data_app.yaml"],
     });
 
@@ -222,9 +222,9 @@ describe("entity files", () => {
   it("refuses a folder named as a file, and a file named as a folder", async () => {
     put("collections/sales/big_orders.yaml", QUESTION);
 
-    const asFile = await selectionError({ directories: [], files: ["collections/sales"] });
+    const asFile = await selectionError({ folders: [], files: ["collections/sales"] });
     const asFolder = await selectionError({
-      directories: ["collections/sales/big_orders.yaml"],
+      folders: ["collections/sales/big_orders.yaml"],
       files: [],
     });
 
@@ -235,13 +235,13 @@ describe("entity files", () => {
   });
 
   it("refuses a path outside the root", async () => {
-    const error = await selectionError({ directories: ["../elsewhere"], files: [] });
+    const error = await selectionError({ folders: ["../elsewhere"], files: [] });
 
     expect(error.message).toBe(`../elsewhere is not a file or folder inside ${root}`);
   });
 
   it("refuses a path that does not exist", async () => {
-    const error = await selectionError({ directories: [], files: ["collections/missing.yaml"] });
+    const error = await selectionError({ folders: [], files: ["collections/missing.yaml"] });
 
     expect(error.message).toBe(`path not found: ${join(root, "collections/missing.yaml")}`);
   });
@@ -253,9 +253,9 @@ describe("entity files", () => {
       writeFileSync(join(outside, "credentials.yaml"), "secret: 1\n");
       const pattern = `\\.\\./${basename(outside)}/*.yaml`;
 
-      const error = await selectEntityFiles(root, { directories: ["."], files: [] }, [
-        pattern,
-      ]).catch((caught: unknown) => caught);
+      const error = await selectEntityFiles(root, { folders: ["."], files: [] }, [pattern]).catch(
+        (caught: unknown) => caught,
+      );
 
       assert(error instanceof ConfigError, "expected ConfigError");
       expect(error).toMatchObject({ code: "response.unexpected-shape" });
@@ -276,7 +276,7 @@ describe("entity files", () => {
 
       const files = await selectEntityFiles(
         root,
-        { directories: [alias], files: [] },
+        { folders: [alias], files: [] },
         ENTITY_FILE_PATTERNS,
       );
 
@@ -295,7 +295,7 @@ describe("entity files", () => {
 
       const files = await selectEntityFiles(
         root,
-        { directories: [], files: [join(alias, "collections/sales/big_orders.yaml")] },
+        { folders: [], files: [join(alias, "collections/sales/big_orders.yaml")] },
         ENTITY_FILE_PATTERNS,
       );
 
@@ -309,7 +309,7 @@ describe("entity files", () => {
     put("collections/sales/big_orders.yaml", QUESTION);
 
     for (const pattern of ["../**/*.yaml", "/etc/**/*.yaml", "collections/../../**/*.yaml"]) {
-      const error = await selectEntityFiles(root, { directories: ["."], files: [] }, [
+      const error = await selectEntityFiles(root, { folders: ["."], files: [] }, [
         "collections/**/*.yaml",
         pattern,
       ]).catch((caught: unknown) => caught);
@@ -338,7 +338,7 @@ describe("entity files", () => {
     it("refuses an entity file that is a link, naming it", async () => {
       symlinkSync(join(outside, "shared.yaml"), join(root, "collections/shared.yaml"));
 
-      const error = await selectionError({ directories: ["collections"], files: [] });
+      const error = await selectionError({ folders: ["collections"], files: [] });
 
       expect(error.message).toBe(
         "collections/shared.yaml is a symbolic link or lies under one: send the file itself",
@@ -349,7 +349,7 @@ describe("entity files", () => {
       symlinkSync(outside, join(root, "collections/linked"));
 
       const error = await selectionError({
-        directories: [],
+        folders: [],
         files: ["collections/linked/shared.yaml"],
       });
 

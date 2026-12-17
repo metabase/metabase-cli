@@ -1,6 +1,6 @@
 ---
 name: serialization
-description: Check and tidy the YAML files of serialized Metabase content in a repository with `mb serialization lint` and `mb serialization normalize` — which entity files they send (`--directory`, `--file`), what lint reports, and normalize's all-or-nothing rewrite into the form an export writes. Load when the user writes or edits serialized YAML by hand (questions, collections, actions, dashboards) and wants to "lint the YAML", "check the files before an import", "normalize the files", "write them as an export would", or anything `mb serialization …`.
+description: Check and tidy the YAML files of serialized Metabase content in a repository with `mb serialization lint` and `mb serialization normalize` — which entity files they send (`--folder`, `--file`), what lint reports, and normalize's all-or-nothing rewrite into the form an export writes. Load when the user writes or edits serialized YAML by hand (questions, collections, actions, dashboards) and wants to "lint the YAML", "check the files before an import", "normalize the files", "write them as an export would", or anything `mb serialization …`.
 allowed-tools: Read, Write, Edit, Bash
 requires: [serializationEntityFiles]
 ---
@@ -17,18 +17,18 @@ A repository synced with Metabase holds its content as YAML files under an expor
 Run from the root of the repository, and name what to send; there's no default:
 
 ```bash
-mb serialization lint --directory .                       # every entity file of the repository
-mb serialization normalize --directory collections/sales  # the entity files under one folder
+mb serialization lint --folder .                       # every entity file of the repository
+mb serialization normalize --folder collections/sales  # the entity files under one folder
 mb serialization normalize --file collections/sales/big_orders.yaml --file collections/sales.yaml
 ```
 
-`--directory` and `--file` each repeat, and combine. Only entity files are sent: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile or a file under `node_modules`. A `--directory` that holds no entity file, or a `--file` that isn't one, is refused with its name; most often the command didn't run from the repository root.
+`--folder` and `--file` each repeat, and combine. Only entity files are sent: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile or a file under `node_modules`. A `--folder` that holds no entity file, or a `--file` that isn't one, is refused with its name; most often the command didn't run from the repository root.
 
 ## lint
 
 `results` lists each problem with its file, the rule it breaks (described in `rules`) and the cause in `detail`. The errors are a file that doesn't read as an entity, an entity that doesn't match its model's schema (an unknown key, a bad `entity_id`, an invalid query), a reference to an entity that no file sent holds, and a dependency cycle. A reference to a database, table or field that no file sent holds is a warning. Only errors fail the run: `status` is `failed` and it exits 1.
 
-References are checked only against the files sent, so lint the whole repository (`--directory .`) unless the files you name refer to nothing outside them.
+References are checked only against the files sent, so lint the whole repository (`--folder .`) unless the files you name refer to nothing outside them.
 
 ## normalize
 

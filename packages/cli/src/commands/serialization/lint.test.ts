@@ -144,11 +144,11 @@ describe("serialization lint command", () => {
 
     await runCommand(lintCommand, {
       rawArgs: [
-        "--directory",
+        "--folder",
         "collections",
         "--file",
         "data_apps/sales/data_app.yaml",
-        "--directory",
+        "--folder",
         "databases",
         "--json",
       ],
@@ -174,7 +174,7 @@ describe("serialization lint command", () => {
 
     expect(process.exitCode).toBe(2);
     expect(errorMessageOf(stderr)).toBe(
-      "name the entity files to send with --directory <dir> or --file <file>, from the root of the repository",
+      "name the entity files to send with --folder <folder> or --file <file>, from the root of the repository",
     );
     expect(capture.calls).toEqual([]);
   });

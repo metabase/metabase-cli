@@ -143,7 +143,7 @@ describe("serialization normalize command", () => {
       }),
     ]);
 
-    await runCommand(normalizeCommand, { rawArgs: ["--directory", "collections", "--json"] });
+    await runCommand(normalizeCommand, { rawArgs: ["--folder", "collections", "--json"] });
 
     expect(process.exitCode).toBe(0);
     expect(parseJson(stdout, NormalizeResult)).toEqual({
@@ -169,7 +169,7 @@ describe("serialization normalize command", () => {
     ]);
 
     await runCommand(normalizeCommand, {
-      rawArgs: ["--directory", "collections", "--format", "text"],
+      rawArgs: ["--folder", "collections", "--format", "text"],
     });
 
     expect(process.exitCode).toBe(1);
@@ -187,7 +187,7 @@ describe("serialization normalize command", () => {
       jsonResponse({ message: "Unknown setting: :serialization-entity-files" }, 400),
     ]);
 
-    await runCommand(normalizeCommand, { rawArgs: ["--directory", "collections", "--json"] });
+    await runCommand(normalizeCommand, { rawArgs: ["--folder", "collections", "--json"] });
 
     expect(process.exitCode).toBe(2);
     expect(errorMessageOf(stderr)).toBe(
@@ -207,7 +207,7 @@ describe("serialization normalize command", () => {
     ]);
 
     await runCommand(normalizeCommand, {
-      rawArgs: ["--directory", "collections", "--json", "--max-bytes", "40"],
+      rawArgs: ["--folder", "collections", "--json", "--max-bytes", "40"],
     });
 
     expect(process.exitCode).toBe(0);
@@ -229,7 +229,7 @@ describe("serialization normalize command", () => {
         }),
       ]);
 
-      await runCommand(normalizeCommand, { rawArgs: ["--directory", "collections", "--json"] });
+      await runCommand(normalizeCommand, { rawArgs: ["--folder", "collections", "--json"] });
 
       expect(process.exitCode).toBe(1);
       expect(parseJson(stdout, NormalizeResult)).toMatchObject({
@@ -258,7 +258,7 @@ describe("serialization normalize command", () => {
       },
     ]);
 
-    await runCommand(normalizeCommand, { rawArgs: ["--directory", "collections", "--json"] });
+    await runCommand(normalizeCommand, { rawArgs: ["--folder", "collections", "--json"] });
 
     expect(process.exitCode).toBe(1);
     expect(parseJson(stdout, NormalizeResult)).toMatchObject({ status: "failed", rewritten: [] });
@@ -268,14 +268,14 @@ describe("serialization normalize command", () => {
     expect(read("collections/sales/big_orders.yaml")).toBe(edited);
   });
 
-  it("refuses an empty --directory rather than sending the whole repository", async () => {
+  it("refuses an empty --folder rather than sending the whole repository", async () => {
     const capture = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
 
-    await runCommand(normalizeCommand, { rawArgs: ["--directory=", "--json"] });
+    await runCommand(normalizeCommand, { rawArgs: ["--folder=", "--json"] });
 
     expect(process.exitCode).toBe(2);
     expect(errorMessageOf(stderr)).toBe(
-      "--directory needs a folder, from the root of the repository (`.` for all of it)",
+      "--folder needs a path, from the root of the repository (`.` for all of it)",
     );
     expect(read("collections/sales/big_orders.yaml")).toBe(HAND_WRITTEN_QUESTION);
     expect(capture.calls).toEqual([]);

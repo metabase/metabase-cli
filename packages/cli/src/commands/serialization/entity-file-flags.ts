@@ -14,7 +14,7 @@ import { interruptSignal } from "../../runtime/interrupt";
 import { repeatableFlag } from "../flags";
 
 export const entityFileFlags = {
-  directory: repeatableFlag({
+  folder: repeatableFlag({
     type: "string",
     description:
       "Folder, from the root of the repository, whose entity files to send (`.` for all)",
@@ -26,27 +26,27 @@ export const entityFileFlags = {
 } as const;
 
 export const ENTITY_FILE_SELECTION =
-  "Run from the root of the repository. Sends the entity files each `--directory` holds, at any depth outside `node_modules` folders, and each `--file`: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile, as Metabase skips those. Give at least one of the two. A `--directory` that holds no entity file, a `--file` that isn't one, and an entity file that is a symbolic link or lies under one are refused.";
+  "Run from the root of the repository. Sends the entity files each `--folder` holds, at any depth outside `node_modules` folders, and each `--file`: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile, as Metabase skips those. Give at least one of the two. A `--folder` that holds no entity file, a `--file` that isn't one, and an entity file that is a symbolic link or lies under one are refused.";
 
 /** The folders and files a run names, refused when it names none. */
 export function entityFileSelection(
-  directories: readonly string[],
+  folders: readonly string[],
   files: readonly string[],
 ): EntityFileSelection {
-  if (directories.includes("")) {
+  if (folders.includes("")) {
     throw new ConfigError(
-      "--directory needs a folder, from the root of the repository (`.` for all of it)",
+      "--folder needs a path, from the root of the repository (`.` for all of it)",
     );
   }
   if (files.includes("")) {
     throw new ConfigError("--file needs a file, from the root of the repository");
   }
-  if (directories.length === 0 && files.length === 0) {
+  if (folders.length === 0 && files.length === 0) {
     throw new ConfigError(
-      "name the entity files to send with --directory <dir> or --file <file>, from the root of the repository",
+      "name the entity files to send with --folder <folder> or --file <file>, from the root of the repository",
     );
   }
-  return { directories, files };
+  return { folders, files };
 }
 
 export interface EntityFileArchive {

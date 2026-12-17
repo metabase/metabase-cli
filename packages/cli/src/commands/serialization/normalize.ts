@@ -119,11 +119,11 @@ export default defineMetabaseCommand({
   args: { ...outputFlags, ...profileFlag, ...connectionFlags, ...entityFileFlags },
   outputSchema: NormalizeResult,
   examples: [
-    "mb serialization normalize --directory collections/sales",
-    "mb serialization normalize --directory collections --directory databases --json",
+    "mb serialization normalize --folder collections/sales",
+    "mb serialization normalize --folder collections --folder databases --json",
   ],
   async run({ ctx, getClient, repeatedValues }) {
-    const selection = entityFileSelection(repeatedValues("directory"), repeatedValues("file"));
+    const selection = entityFileSelection(repeatedValues("folder"), repeatedValues("file"));
     const client = await getClient();
     const patterns = await client.serialization.entityFilePatterns({ signal: interruptSignal });
     const { files, archive } = await archiveEntityFiles(selection, patterns);

@@ -154,15 +154,15 @@ async function refuseLinked(root: string, paths: readonly string[]): Promise<voi
 }
 
 export interface EntityFileSelection {
-  directories: readonly string[];
+  folders: readonly string[];
   files: readonly string[];
 }
 
 /**
  * The entity files, by `patterns`, of `selection` inside `root`: each of its files, and those each
- * of its directories holds at any depth outside `node_modules` folders. They are `/`-separated
- * paths from the root, sorted, each once. Refuses a file that isn't an entity file and a directory
- * that holds none.
+ * of its folders holds at any depth outside `node_modules` folders. They are `/`-separated paths
+ * from the root, sorted, each once. Refuses a file that isn't an entity file and a folder that holds
+ * none.
  */
 export async function selectEntityFiles(
   root: string,
@@ -171,7 +171,7 @@ export async function selectEntityFiles(
 ): Promise<string[]> {
   const entityFiles = await repositoryEntityFiles(root, patterns);
   const selected = new Set<string>();
-  for (const folder of selection.directories) {
+  for (const folder of selection.folders) {
     for (const file of await entityFilesUnder(root, folder, patterns, entityFiles)) {
       selected.add(file);
     }
