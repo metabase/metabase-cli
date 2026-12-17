@@ -4,7 +4,7 @@ import type { ComponentPropsWithoutRef } from "react";
 import { fieldClass } from "@/components/ui/input";
 
 // One date as `YYYY-MM-DD`, through the browser's own date input: its calendar on a desktop, the
-// platform's picker on a phone, in the reader's locale. A range is the SDK's `DateRangePopover`.
+// platform's picker on a phone, in the reader's locale.
 const DateInput = forwardRef<HTMLInputElement, Omit<ComponentPropsWithoutRef<"input">, "type">>(
   function DateInput({ className, ...props }, ref) {
     return (
