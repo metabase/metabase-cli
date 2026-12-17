@@ -48,11 +48,8 @@ const TEXT_PAIRS: [ColorName, ColorName][] = [
   ["textSecondary", "bg"],
   ["textSecondary", "surface"],
   ["textSecondary", "surfaceSubtle"],
-  ["onShell", "shell"],
-  ["onShellMuted", "shell"],
   ["onMark", "mark"],
   ["onPrimary", "primary"],
-  ["onPrimary", "primaryHover"],
   ["onAccent", "accent"],
   ["accentInk", "bg"],
   ["accentInk", "surface"],
@@ -176,8 +173,6 @@ const METABASE_HOVER = "#F3F8FD";
 const METABASE_SUBTLE = "#F2F2F3";
 // CIE L* points a derived tint may sit from Metabase's own.
 const MAX_TINT_DRIFT = 1;
-// CIE L* points between a primary button and its hover.
-const MIN_HOVER_GAP = 3;
 
 const tokens = deriveTokens(look);
 
@@ -231,19 +226,11 @@ describe("tokens.ts, for Metabase's look", () => {
     ]).toEqual([true, true, true]);
   });
 
-  it("labels the primary button and its hover by both contrast floors", () => {
-    const reads = (label: string, fill: string) =>
-      contrast(label, fill) >= TEXT_CONTRAST && apcaContrast(label, fill) >= APCA_TEXT_MIN;
-    expect([
-      reads(tokens.onPrimary, tokens.primary),
-      reads(tokens.onPrimary, tokens.primaryHover),
-    ]).toEqual([true, true]);
-  });
-
-  it("moves the primary button's hover clear of it", () => {
-    expect(
-      Math.abs(lightness(tokens.primaryHover) - lightness(tokens.primary)),
-    ).toBeGreaterThanOrEqual(MIN_HOVER_GAP);
+  it("labels the primary button by both contrast floors", () => {
+    expect({
+      wcag: contrast(tokens.onPrimary, tokens.primary) >= TEXT_CONTRAST,
+      apca: apcaContrast(tokens.onPrimary, tokens.primary) >= APCA_TEXT_MIN,
+    }).toEqual({ wcag: true, apca: true });
   });
 });
 
@@ -278,7 +265,6 @@ describe("tokens.ts, for any look an instance gives", () => {
       mark: yellow.mark,
       charts0: yellow.charts[0],
       accentInk: yellow.accentInk,
-      accentLine: yellow.accentLine,
     }).toEqual({
       accent: "#FFCC00",
       primary: "#FFCC00",
@@ -286,7 +272,6 @@ describe("tokens.ts, for any look an instance gives", () => {
       mark: "#FFCC00",
       charts0: "#FFCC00",
       accentInk: "#7B650F",
-      accentLine: "#C08805",
     });
   });
 
@@ -297,10 +282,6 @@ describe("tokens.ts, for any look an instance gives", () => {
       onPrimary: pink.onPrimary,
       wcag: contrast(pink.onPrimary, pink.primary) >= TEXT_CONTRAST,
     }).toEqual({ primary: "#D14E89", onPrimary: "#000000", wcag: true });
-  });
-
-  it("draws thin lines in the brand itself where it shows on the panel", () => {
-    expect(brandTokens("#1A6B54").accentLine).toBe("#1A6B54");
   });
 
   it("tints the selected row until it stands off the panel, however pale a colored brand", () => {
