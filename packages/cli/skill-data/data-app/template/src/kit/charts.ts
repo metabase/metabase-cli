@@ -180,6 +180,7 @@ export function scatterSettings({
   size,
   currency = {},
   wholeUnits = {},
+  shades,
 }: ScatterLook): ScatterSettings {
   const untyped: UntypedKeys = {
     "graph.x_axis.title_text": xTitle,
@@ -199,7 +200,7 @@ export function scatterSettings({
     ...(Object.keys(money).length > 0 && { column_settings: money }),
     "graph.dimensions": [x],
     "graph.metrics": [y],
-    series_settings: { [y]: lineColor(undefined) },
+    series_settings: { [y]: lineColor(shades) },
   };
 }
 

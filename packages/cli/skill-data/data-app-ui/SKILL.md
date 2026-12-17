@@ -58,7 +58,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 Where _Floor_'s items 12 and 13 apply, read `references/visual-design.md` before you write the UI and follow it, in order:
 
 1. Name the kind and read its playbook (_Kind_).
-2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `--instance none` only where the instance's settings can't be read; `--brand <#RRGGBB>` for a color the request names.
+2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the look into `src/look.ts` (`references/visual-design.md`, section 2); `--instance none` only where the instance's settings can't be read; `--brand <#RRGGBB>` for a requested color.
    <!-- requires: whitelabelLook -->
    Else `<look>` is the instance's colors and font: `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("application-colors", "application-font", "application-font-files"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {env: map(select(.is_env_setting) | .env_name)}')"`. Where an environment variable sets one of them, Metabase hides its value and the brief refuses the read: ask the user for the brand's colors and pass them as `--instance '{"application-colors":{"brand":"#RRGGBB"}}'`, or pass `--instance none` and say in your final message that the app has Metabase's look.
    <!-- /requires -->
