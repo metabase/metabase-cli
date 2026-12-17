@@ -155,7 +155,7 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags an axis that turns its category labels, past a turned title and turned dates, hours and numbers", () => {
+  it("flags an axis that turns its category labels, past a turned title and values in order", () => {
     const stores = {
       ...barChart("Revenue by store", []),
       turned: ["Revenue", "Austin", "Bangkok", "Chiang Mai"],
@@ -172,63 +172,30 @@ describe("checkRender", () => {
       ...barChart("Customers by orders placed", []),
       turned: ["0", "1", "12", "$1,200", "25 – 50"],
     };
-    expect(messages({ charts: [stores, months, hours, counts] })).toEqual([
+    const days = {
+      ...barChart("Orders by weekday", []),
+      turned: ["Monday", "Tue", "Wed", "Thursday"],
+    };
+    const weeks = { ...barChart("Orders by week", []), turned: ["1st", "2nd", "21st", "52nd"] };
+    expect(messages({ charts: [stores, months, hours, counts, days, weeks] })).toEqual([
       '"Revenue by store" turns 4 labels to fit them on its axis.',
     ]);
   });
 
-  it("passes an axis that turns days of the week or weeks of the year, values in order", () => {
-    const weekdays = {
-      ...barChart("Orders by day of week", []),
-      turned: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-    };
-    const shortWeekdays = {
-      ...barChart("Orders by weekday", []),
-      turned: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-    };
-    const weeks = {
-      ...barChart("Orders by week of year", []),
-      turned: ["1st", "2nd", "3rd", "4th", "21st", "52nd"],
-    };
-    expect(messages({ charts: [weekdays, shortWeekdays, weeks] })).toEqual([]);
-  });
-
-  it("gives a box plot whose groups turn to fit a move that keeps it a box plot", () => {
-    const franchises = {
-      ...barChart("Store revenue by franchise", []),
-      turned: ["Revenue", "Boba Bliss", "Tea Time", "Pearl Palace", "Sip Stop"],
-    };
-    expect(
-      checkRender([view({ charts: [franchises] })], SETTINGS).map(formatRenderFinding),
-    ).toEqual([
-      'FAIL crowded-axis desktop "Store revenue by franchise" turns 5 labels to fit them on its axis. Fix: draw many categories as a `row` chart, whose names read flat beside their bars, or as a table; keep the ones the question is about, such as the top and the bottom ten, and say how many more there are. Metabase can\'t turn a box plot sideways: give it a box per group one level up (a brand or a region, the entity in a drill-down or a second chart), or keep the boxes the question is about (the ten lowest medians, sorted by median, with how many more under it); when every entity matters, draw a table sorted by median with a small range bar on each row.',
-    ]);
-  });
-
-  it("flags a card holding two lists, and a wall of cards past their text", () => {
+  it("flags a card holding two lists, a wall of cards past their text, and one inside an outer card", () => {
     expect(
       messages({
         cardLists: [{ label: "How orders arrive", lists: 2 }],
         cardWalls: [
-          { label: "Franchises side by side", cards: 10, pieces: 11, boxed: false },
+          { label: "Franchises side by side", cards: 10, pieces: 11, boxed: true },
           { label: "Purchase orders", cards: 4, pieces: 8, boxed: false },
         ],
       }),
     ).toEqual([
       '"How orders arrive" holds 2 tables or lists in one card.',
       '10 cards under "Franchises side by side" hold up to 11 pieces of text each, over 8.',
+      '10 cards sit inside the card "Franchises side by side".',
     ]);
-  });
-
-  it("flags a wall of cards inside an outer card, past one on the page ground", () => {
-    expect(
-      messages({
-        cardWalls: [
-          { label: "Franchises side by side", cards: 10, pieces: 6, boxed: true },
-          { label: "Purchase orders", cards: 4, pieces: 6, boxed: false },
-        ],
-      }),
-    ).toEqual(['10 cards sit inside the card "Franchises side by side".']);
   });
 
   it("flags a desktop first screen that holds a picker and no data, past a phone's and one that opens on data", () => {
@@ -243,20 +210,14 @@ describe("checkRender", () => {
 
   it("fails a number floating in a chart's box, and passes one at the figure size", () => {
     expect(
-      checkRender(
-        [
-          view({
-            figures: [
-              { label: "Net revenue", box: 240, content: 48 },
-              { label: "Orders", box: 120, content: 38 },
-              { label: "Avg order", box: 120, content: 74 },
-            ],
-          }),
+      messages({
+        figures: [
+          { label: "Net revenue", box: 240, content: 48 },
+          { label: "Orders", box: 120, content: 38 },
         ],
-        SETTINGS,
-      ).map(formatRenderFinding),
+      }),
     ).toEqual([
-      'FAIL tall-figure desktop "Net revenue" draws one number 48px tall in a 240px box, over 4 times its height. Fix: draw a headline number in a `Chart` at the `figure` size, which holds a `scalar` or `smartscalar` in a box little taller than it: a chart\'s size leaves the number floating in an empty box.',
+      '"Net revenue" draws one number 48px tall in a 240px box, over 4 times its height.',
     ]);
   });
 

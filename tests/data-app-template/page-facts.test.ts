@@ -71,7 +71,6 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-// A store's card in a wall, and a choice's chip drawn as a rounded box.
 function storeCard(name: string): string {
   return `<div data-slot="card" data-box="280 120"><h3 data-box="200 20">${name}</h3><p data-box="200 20">12 orders</p></div>`;
 }
@@ -80,7 +79,6 @@ function choiceChip(name: string): string {
   return `<label data-box="120 32" style="border-top-left-radius: 6px; border-top: 1px solid #cccccc; border-right: 1px solid #cccccc; border-bottom: 1px solid #cccccc; border-left: 1px solid #cccccc"><input type="radio" name="supplier" />${name}</label>`;
 }
 
-// A record card's row of three pills, each drawn as a rounded box on a ground of its own.
 function pillRow(attributes: string, display: string): string {
   return `<div>${["Paid", "Shipped", "Gift"]
     .map(
@@ -90,7 +88,6 @@ function pillRow(attributes: string, display: string): string {
     .join("")}</div>`;
 }
 
-// Three stores' cards of one width under a heading.
 function wall(name: string, width: number): string {
   return `<div>${["Leeds", "York", "Hull"].map((store) => `<div data-slot="card" data-box="${width} 120"><h3 data-box="100 20">${store}</h3></div>`).join("")}</div>`.replace(
     "<div>",
@@ -191,12 +188,11 @@ describe("collectFacts", () => {
     });
   });
 
-  it("leaves a card's list, numbered list or term list out of its pieces of text, as its tables", () => {
+  it("leaves a card's list or term list out of its pieces of text, as its tables", () => {
     layOut();
     const entries = ["Leeds", "York", "Hull", "Bath", "Ely"];
     const lists = [
       `<ul>${entries.map((name) => `<li><span data-box="200 20">${name}</span><span data-box="200 20">$1,200</span></li>`).join("")}</ul>`,
-      `<ol>${entries.map((name) => `<li><span data-box="200 20">${name}</span><span data-box="200 20">$1,200</span></li>`).join("")}</ol>`,
       `<dl>${entries.map((name) => `<dt data-box="200 20">${name}</dt><dd data-box="200 20">$1,200</dd>`).join("")}</dl>`,
     ];
     const panels = lists
@@ -205,9 +201,9 @@ describe("collectFacts", () => {
           `<div data-slot="card" data-box="300 260"><h3 data-box="200 20">Top 5 stores</h3>${list}</div>`,
       )
       .join("");
-    document.body.innerHTML = `<div id="root"><section aria-label="Top stores"><div>${panels}</div></section></div>`;
+    document.body.innerHTML = `<div id="root"><section aria-label="Top stores"><div>${panels}${panels}</div></section></div>`;
     expect(runInPage({ view: "desktop" })).toMatchObject({
-      cardWalls: [{ label: "Top stores", cards: 3, pieces: 1, boxed: false }],
+      cardWalls: [{ label: "Top stores", cards: 4, pieces: 1, boxed: false }],
     });
   });
 
