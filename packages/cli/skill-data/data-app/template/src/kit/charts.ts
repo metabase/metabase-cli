@@ -189,6 +189,7 @@ interface ScatterLook {
   size?: string;
   currency?: AxisCurrency;
   wholeUnits?: AxisWholeUnits;
+  shades?: readonly string[];
 }
 
 export function scatterSettings({
