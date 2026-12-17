@@ -57,7 +57,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Theme
 
-`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from Metabase's colors and font in `src/kit/tokens.ts`: never change it, or the theme. It hands the SDK the tokens' mode as its `preset`, their text, grounds, hover tint, focus ring, up and down and chart colors, and the font; every other color stays Metabase's own.
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change either, or the theme. It hands the SDK the tokens' mode as its `preset`, their text, grounds, hover tint, focus ring, up and down and chart colors, and the font; every other color stays Metabase's own.
 
 **Error state.** A question the SDK can't load, "Question not found" among them, shows `AppError` (`src/kit/ui.tsx`, `providerProps.errorComponent` in `src/index.tsx`): keep its words generic, never its `message`, and use no data hooks. A query that runs and fails shows Metabase's own error instead, with the database's message. The dev preview's diagnostics feed records a failed request's server text.
 
