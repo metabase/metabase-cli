@@ -11,6 +11,7 @@ const MIX_STEP = 0.01;
 const MODE = "light";
 const WHITE = "#FFFFFF";
 const NEAR_BLACK = "#1C1B1A";
+const BLACK = "#000000";
 // How much of the brand tints the selected row and a checked state, and a row under the pointer:
 // Metabase's own are #DAEBF9 and #F3F8FD, which these amounts give for its own brand.
 const SELECTED_TINT = 0.2;
@@ -135,8 +136,11 @@ function deepen(brand: string, text: string, grounds: string[]): string {
 
 function brandTokens(brand: string, grounds: Grounds): BrandTokens {
   const accentSubtle = mix(grounds.surface, brand, SELECTED_TINT);
-  // The brand fills a shape as it is, however pale, under whichever label reads on the fill itself.
-  const onBrand = reads(WHITE, brand) ? WHITE : NEAR_BLACK;
+  // The brand fills a shape as it is, however pale, under the first label that reads on it; a
+  // mid-tone brand that none reads on takes whichever of white and black has the higher ratio.
+  const onBrand =
+    [WHITE, NEAR_BLACK, BLACK].find((label) => reads(label, brand)) ??
+    (contrast(WHITE, brand) > contrast(BLACK, brand) ? WHITE : BLACK);
   return {
     accent: brand,
     accentSubtle,
