@@ -254,7 +254,7 @@ const BRANDS = ["#1A6B54", "#FFCC00", "#509EE3", "#FFFFFF", "#000000"];
 
 function brandTokens(brand: string): Tokens {
   const read = JSON.stringify({ "application-colors": { brand } });
-  return deriveTokens(lookFromInstance(readInstanceLook(read)));
+  return deriveTokens(lookFromInstance(readInstanceLook(read), null));
 }
 
 describe("tokens.ts, for any look an instance gives", () => {

@@ -24,10 +24,11 @@ TAG=$(mb data-app sdk-version --profile <name> --registry "$(npm config get regi
 In the app:
 
 ```bash
-npm run brief -- --playbook none --instance <json>
+npm run brief -- --playbook none --instance <json> [--brand <#RRGGBB>]
                     # starts BRIEF.md and writes src/look.ts; --instance takes the instance's
                     # application-colors, application-font and application-font-files, by key,
-                    # and under env the variables that set any of them; or none
+                    # and under env the variables that set any of them; or none. --brand, a color
+                    # the request names, sets the brand over them
 npm run dev         # preview at http://localhost:5174, in the sandbox Metabase runs apps in
 npm run typecheck   # type-checks src/ and the configs
 npm run test:unit   # runs the unit tests next to the components

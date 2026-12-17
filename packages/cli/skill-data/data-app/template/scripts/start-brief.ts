@@ -1,6 +1,7 @@
-// `npm run brief -- --playbook <name> --instance <the instance's look>` starts BRIEF.md with the
-// playbook and the instance read, and writes src/look.ts from the read. With BRIEF.md there, it
-// leaves it alone and writes src/look.ts again from its Instance line.
+// `npm run brief -- --playbook <name> --instance <the instance's look> [--brand <#RRGGBB>]` starts
+// BRIEF.md with the playbook, the instance read and the brand a request names, and writes
+// src/look.ts from them. With BRIEF.md there, it leaves it alone and writes src/look.ts again from
+// its Instance and Brand lines.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
@@ -10,17 +11,18 @@ import type { BriefPlaybook } from "./brief";
 import {
   INSTANCE_READ,
   NO_INSTANCE,
+  brandOf,
   instanceLine,
   instanceOf,
   lookFromInstance,
   lookSource,
+  readBrand,
   readInstanceLook,
 } from "./instance-look";
-import type { InstanceLook } from "./instance-look";
 
 const BRIEF_FILE = "BRIEF.md";
 const LOOK_FILE = "src/look.ts";
-const USAGE = `npm run brief -- --playbook <name, or ${NO_PLAYBOOK}> --instance <the instance's settings by key, as JSON, or ${NO_INSTANCE}>`;
+const USAGE = `npm run brief -- --playbook <name, or ${NO_PLAYBOOK}> --instance <the instance's settings by key, as JSON, or ${NO_INSTANCE}> [--brand <the #RRGGBB the request names>]`;
 
 function fail(message: string): never {
   process.stderr.write(
@@ -49,7 +51,7 @@ function readInstance(value: string | undefined): string {
   return value;
 }
 
-function parsed(read: () => InstanceLook, source: string): InstanceLook {
+function parsed<T>(read: () => T, source: string): T {
   try {
     return read();
   } catch (error) {
@@ -57,15 +59,24 @@ function parsed(read: () => InstanceLook, source: string): InstanceLook {
   }
 }
 
+// The brand a request names, if it names one.
+function requestedBrand(value: string | undefined): string | null {
+  return value === undefined ? null : parsed(() => readBrand(value), "--brand");
+}
+
 function writeLook(look: LookSeeds): string {
   writeFileSync(LOOK_FILE, lookSource(look), "utf8");
-  return `Wrote ${LOOK_FILE}, the ${look.name} look: accent ${look.accent}, series ${look.charts.join(", ")}. It is the instance's, not the app's: never edit it.`;
+  return `Wrote ${LOOK_FILE}, the ${look.name} look: accent ${look.accent}, series ${look.charts.join(", ")}, breakout ${look.breakout.join(", ")}. It is the instance's, not the app's: never edit it.`;
 }
 
 function readArgs() {
   try {
     return parseArgs({
-      options: { playbook: { type: "string" }, instance: { type: "string" } },
+      options: {
+        playbook: { type: "string" },
+        instance: { type: "string" },
+        brand: { type: "string" },
+      },
     });
   } catch (error) {
     return fail(error instanceof Error ? error.message : String(error));
@@ -83,18 +94,20 @@ function run(): string[] {
   if (existsSync(BRIEF_FILE)) {
     const brief = readFileSync(BRIEF_FILE, "utf8");
     const instance = parsed(() => instanceOf(brief), `${BRIEF_FILE}'s Instance line`);
+    const brand = parsed(() => brandOf(brief), `${BRIEF_FILE}'s Brand line`);
     return [
       guide,
       `${BRIEF_FILE} exists, so it was left alone.`,
-      writeLook(lookFromInstance(instance)),
+      writeLook(lookFromInstance(instance, brand)),
     ];
   }
   const read = readInstance(values.instance);
   const instance = parsed(() => readInstanceLook(read), "--instance");
-  const look = lookFromInstance(instance);
+  const brand = requestedBrand(values.brand);
+  const look = lookFromInstance(instance, brand);
   writeFileSync(
     BRIEF_FILE,
-    briefTemplate(playbook, { instance: instanceLine(read), look }),
+    briefTemplate(playbook, { instance: instanceLine(read), brand, look }),
     "utf8",
   );
   return [

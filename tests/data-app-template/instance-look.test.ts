@@ -6,9 +6,12 @@ import { describe, expect, it } from "vitest";
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import {
   INSTANCE_READ,
+  brandLine,
+  brandOf,
   instanceLine,
   instanceOf,
   lookFromInstance,
+  readBrand,
   readInstanceLook,
 } from "../../packages/cli/skill-data/data-app/template/scripts/instance-look";
 
@@ -30,8 +33,9 @@ function brandRead(brand: string): string {
 }
 
 function lookOf(settings: Record<string, unknown>) {
-  return lookFromInstance(readInstanceLook(JSON.stringify(settings)));
+  return lookFromInstance(readInstanceLook(JSON.stringify(settings)), null);
 }
+const NONE = readInstanceLook("none");
 
 describe("lookFromInstance", () => {
   it("gives Metabase's look, the one the template ships, to an instance that sets nothing", () => {
@@ -40,7 +44,7 @@ describe("lookFromInstance", () => {
       "application-font": "Lato",
       "application-font-files": null,
     };
-    expect([lookFromInstance(readInstanceLook("none")), lookOf(unset)]).toEqual([look, look]);
+    expect([lookFromInstance(NONE, null), lookOf(unset)]).toEqual([look, look]);
   });
 
   it("makes the brand the accent, the button and the series' first, its chart colors next, Metabase's after", () => {
@@ -52,7 +56,45 @@ describe("lookFromInstance", () => {
       accentInk: "#1A6B54",
       primary: "#1A6B54",
       charts: ["#1A6B54", "#E8A33D", "#5B8DEF", ...METABASE_CHARTS.slice(0, 5)],
+      breakout: ["#1A6B54", "#E8A33D", "#5B8DEF", ...METABASE_CHARTS.slice(0, 5)],
     });
+  });
+
+  it("lays the brand a request names over the instance's, the chart colors as they were", () => {
+    const teal = { brand: "#0D5C63", accent0: "#44A1A0" };
+    expect(
+      lookFromInstance(readInstanceLook(JSON.stringify({ "application-colors": teal })), "#7C3AED"),
+    ).toEqual({
+      ...look,
+      name: "Instance",
+      accent: "#7C3AED",
+      accentInk: "#7C3AED",
+      primary: "#7C3AED",
+      charts: ["#7C3AED", "#44A1A0", ...METABASE_CHARTS.slice(0, 6)],
+      breakout: ["#7C3AED", "#44A1A0", ...METABASE_CHARTS.slice(0, 6)],
+    });
+  });
+
+  it("breaks a chart out in shades of the brand a request names where the instance sets no chart colors", () => {
+    const branded = readInstanceLook(brandRead("#0D5C63"));
+    const shades = ["#7C3AED", "#5B03BC", "#9A74FF", "#370177"];
+    expect([lookFromInstance(NONE, "#7C3AED"), lookFromInstance(branded, "#7C3AED")]).toEqual([
+      expect.objectContaining({
+        charts: ["#7C3AED", ...METABASE_CHARTS.slice(0, 7)],
+        breakout: shades,
+      }),
+      expect.objectContaining({
+        charts: ["#7C3AED", ...METABASE_CHARTS.slice(0, 7)],
+        breakout: shades,
+      }),
+    ]);
+  });
+
+  it("derives no breakout colors from an instance's brand with no chart colors, as its own dashboards draw", () => {
+    const mixed = ["#0D5C63", ...METABASE_CHARTS.slice(0, 7)];
+    expect(lookOf({ "application-colors": { brand: "#0D5C63" } })).toEqual(
+      expect.objectContaining({ charts: mixed, breakout: mixed }),
+    );
   });
 
   it("keeps Metabase's brand and fills the series past a brand repeated as a chart color", () => {
@@ -110,6 +152,24 @@ describe("readInstanceLook", () => {
 
   it("is the read data-app-ui's skill hands the agent", () => {
     expect(readFileSync(UI_SKILL, "utf8")).toContain(`\`${INSTANCE_READ}\``);
+  });
+});
+
+describe("readBrand", () => {
+  it("reads a #RGB or #RRGGBB brand as #RRGGBB, and refuses a name", () => {
+    expect([readBrand("#7c3aed"), readBrand(" #fc0 ")]).toEqual(["#7C3AED", "#FFCC00"]);
+    expect(() => readBrand("violet")).toThrow('The brand is "violet", not a #RRGGBB color.');
+  });
+});
+
+describe("brandLine and brandOf", () => {
+  it("keep the requested brand on one line of BRIEF.md and read it back, or none", () => {
+    const line = brandLine("#7C3AED");
+    expect([line, brandOf(`# Brief\n${line}\n`), brandOf("# Brief\n")]).toEqual([
+      "Brand: #7C3AED",
+      "#7C3AED",
+      null,
+    ]);
   });
 });
 
