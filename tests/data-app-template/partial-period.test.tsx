@@ -30,7 +30,6 @@ const MONITOR: RenderSettings = { brand: [], playbook: "monitor" };
 
 type Window = ViewFacts["windows"][number];
 
-// What check:render reads of a period part: the attributes `windowAttributes` sets.
 function windowsIn(container: HTMLElement): Window[] {
   return [...container.querySelectorAll("[data-window-end][data-last-date]")].flatMap((el) => {
     const label = el.getAttribute("aria-label");

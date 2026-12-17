@@ -10,12 +10,10 @@ export interface SegmentOption<V extends string> {
 export type SegmentedSize = "compact" | "default";
 
 interface SegmentedControlProps<V extends string> {
-  // What the choice changes: "Order", "Queue".
   label: string;
   options: readonly SegmentOption<V>[];
   value: V;
   onChange: (value: V) => void;
-  // `compact` in a panel's head; `default` in a list's head or a toolbar.
   size?: SegmentedSize;
 }
 
@@ -24,8 +22,6 @@ const ITEM_SIZE: Record<SegmentedSize, string> = {
   default: "h-8 px-3 max-sm:h-9",
 };
 
-// Two or three exclusive choices on one track, the picked one raised: "Lowest · Highest",
-// "Pending · Decided". One is always picked.
 export function SegmentedControl<V extends string>({
   label,
   options,

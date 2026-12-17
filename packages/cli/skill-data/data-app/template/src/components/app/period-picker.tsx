@@ -10,19 +10,14 @@ import type { PeriodUnit } from "@/kit/periods";
 import { Chevron } from "./data-table";
 
 interface PeriodPickerProps {
-  // The period's unit, as a reader says it too: "month", "week", "quarter".
   unit: PeriodUnit;
-  // Every whole period the data covers, oldest first:
-  // `bucketsIn(completeWindow({ firstDate, lastDate, unit, count: "all" }), unit)`.
   periods: readonly string[];
   // The data's last date, the max of the min and max question; `null` while it loads.
   // `npm run check:render` compares the picked period's end with it.
   lastDate: string | null;
   value: string;
   onChange: (period: string) => void;
-  // `(period) => formatBucket(period, unit)`.
   format: (period: string) => string;
-  // A period's short name in the panel, under its year: "Apr". `format` by default.
   brief?: (period: string) => string;
 }
 
@@ -46,9 +41,8 @@ function byYear(periods: readonly string[]): YearGroup[] {
   return groups;
 }
 
-// Step through whole periods one at a time, back and next, each step naming where it goes; the
-// period itself opens a panel of every period by year. The panel is the app's own, its keys
-// handled on the picker: the data-app sandbox unmounts an app that listens on the document.
+// The panel's keys are handled on the picker: the data-app sandbox unmounts an app that listens
+// on the document.
 export function PeriodPicker({
   unit,
   periods,
