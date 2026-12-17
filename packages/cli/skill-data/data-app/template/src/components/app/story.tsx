@@ -8,6 +8,7 @@ import { ChartFrame } from "@/kit/ui";
 // The chapter being read is the last whose top has passed this share of the viewport.
 const READ_LINE = 0.3;
 const WORDS_PER_MINUTE = 230;
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 // A figure's value fits its column: at most this size, smaller as it grows longer.
 const VALUE_MAX = 56;
 const VALUE_FIT = 320;
@@ -25,7 +26,9 @@ export interface ReadingPosition {
   progress: number;
 }
 
-// Where the reader is: the chapter whose top last passed the read line, and how far through.
+// Where the reader is: the chapter whose top last passed the read line, or the last chapter once
+// the article's end is in view, as a short closing chapter's top never reaches the line; and how
+// far through.
 export function readingPosition(
   chapterTops: readonly (readonly [string, number])[],
   articleTop: number,
@@ -40,6 +43,10 @@ export function readingPosition(
   }
   const travel = articleHeight - viewportHeight;
   const progress = travel <= 0 ? 1 : Math.min(1, Math.max(0, -articleTop / travel));
+  const last = chapterTops[chapterTops.length - 1];
+  if (progress === 1 && last !== undefined) {
+    return { current: last[0], progress };
+  }
   return { current, progress };
 }
 
@@ -82,13 +89,15 @@ export function ContentsRail({ chapters, current }: ContentsRailProps) {
                 type="button"
                 aria-current={reading}
                 onClick={() =>
-                  document
-                    .getElementById(chapter.id)
-                    ?.scrollIntoView({ block: "start", behavior: "smooth" })
+                  document.getElementById(chapter.id)?.scrollIntoView({
+                    block: "start",
+                    behavior: window.matchMedia(REDUCED_MOTION).matches ? "auto" : "smooth",
+                  })
                 }
                 className={cn(
                   "-ml-px flex w-full gap-2 border-l-2 border-transparent px-3 py-1.5 text-left text-[0.9375rem] text-[var(--story-ink-muted)] hover:text-[var(--story-ink)]",
-                  reading && "border-brand font-semibold text-[var(--story-ink)]",
+                  reading &&
+                    "border-[var(--story-accent,var(--app-accent))] font-semibold text-[var(--story-ink)]",
                 )}
               >
                 <span className="tabular-nums">{String(index + 1).padStart(2, "0")}</span>
@@ -138,9 +147,16 @@ export function Article({ title, standfirst, chapters, children }: ArticleProps)
     // A scroll event doesn't bubble: the window sees it while capturing, whichever element scrolls.
     window.addEventListener("scroll", update, { capture: true, passive: true });
     window.addEventListener("resize", update);
+    // Prose and charts that arrive after the first render grow the article without a scroll. jsdom
+    // has no ResizeObserver.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    if (articleRef.current !== null) {
+      observer?.observe(articleRef.current);
+    }
     return () => {
       window.removeEventListener("scroll", update, { capture: true });
       window.removeEventListener("resize", update);
+      observer?.disconnect();
     };
   }, [chapters]);
 
@@ -148,7 +164,7 @@ export function Article({ title, standfirst, chapters, children }: ArticleProps)
     <div className="min-h-screen bg-[var(--story-paper)] font-[family-name:var(--font-story)] text-[var(--story-ink)]">
       <header className="sticky top-0 z-20 border-b border-[color-mix(in_srgb,var(--story-ink)_14%,transparent)] bg-[var(--story-paper)]">
         <div
-          className="h-[3px] origin-left bg-brand"
+          className="h-[3px] origin-left bg-[var(--story-accent,var(--app-accent))]"
           style={{ transform: `scaleX(${position.progress})` }}
           aria-hidden="true"
         />
@@ -258,7 +274,7 @@ export function Figure({
         <span className="font-semibold">{label}</span>
         {note && <span>{note}</span>}
         <span className="flex flex-wrap items-center gap-2 text-label text-[var(--story-ink-muted)] tabular-nums">
-          <span className="rounded-md bg-[color-mix(in_srgb,var(--story-ink)_10%,transparent)] px-2 py-px">
+          <span className="rounded-md bg-[color-mix(in_srgb,var(--story-ink)_10%,transparent)] px-2 py-px text-[var(--story-ink)]">
             {source}
           </span>
           {period}
