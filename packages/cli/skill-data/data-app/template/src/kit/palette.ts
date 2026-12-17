@@ -27,6 +27,10 @@ export interface LookSeeds {
   border: string;
   // The chart series, in order: the brand, the instance's chart colors, then Metabase's.
   charts: readonly string[];
+  // A breakout's colors while its values fit them: shades of the color the request names where the
+  // instance sets no chart colors of its own, else the chart series. A longer breakout takes the
+  // chart series.
+  breakout: readonly string[];
   // The font stack, the instance's font first.
   font: string;
   // The instance's own font files, declared for the whole page under the font's family.
@@ -72,6 +76,7 @@ export const METABASE_LOOK: LookSeeds = {
   page: "#F9F9FA",
   border: "#DCDFE0",
   charts: METABASE_CHARTS,
+  breakout: METABASE_CHARTS,
   font: FONT_STACK,
   fontFiles: [],
 };
