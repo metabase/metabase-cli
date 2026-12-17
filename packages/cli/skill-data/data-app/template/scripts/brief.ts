@@ -2,6 +2,7 @@
 // read its look comes from. Each playbook is `references/playbook-<name>.md` in the `data-app-ui`
 // skill: a kind's good practice and its floor, never a layout.
 import type { LookSeeds } from "../src/kit/palette";
+import { brandLine } from "./instance-look";
 
 export const PLAYBOOKS = {} as const;
 
@@ -18,9 +19,11 @@ export const NO_PLAYBOOK = "none";
 
 export type BriefPlaybook = PlaybookName | typeof NO_PLAYBOOK;
 
-// What the brief says of the look: BRIEF.md's Instance line, and the look src/look.ts holds.
+// What the brief says of the look: BRIEF.md's Instance line, the brand the request names, if any,
+// and the look src/look.ts holds.
 interface BriefLook {
   instance: string;
+  brand: string | null;
   look: LookSeeds;
 }
 
@@ -28,7 +31,7 @@ interface BriefLook {
 // carries.
 export function briefTemplate(
   playbook: BriefPlaybook | null,
-  { instance, look }: BriefLook,
+  { instance, brand, look }: BriefLook,
 ): string {
   const playbookName = playbook ?? `<one of: ${[...PLAYBOOK_NAMES, NO_PLAYBOOK].join(", ")}>`;
   return [
@@ -39,6 +42,7 @@ export function briefTemplate(
     "Job: <who uses this app, and the job it does for them>",
     "Idea: <the one idea this app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't>",
     instance,
+    ...(brand === null ? [] : [brandLine(brand)]),
     `Look: ${look.name}, accent ${look.accent}: <where the brand goes in this app: the primary action, the selection, the first series>`,
     "Tell the user: <one line: what you built, and why it fits the request>",
     "",

@@ -1,6 +1,7 @@
 // The look `npm run brief` writes into src/look.ts: the instance's whitelabel colors and font, read
-// once and handed in as `--instance`, with Metabase's own wherever the instance sets none. The
-// look is the instance's, never the app's to pick.
+// once and handed in as `--instance`, with Metabase's own wherever the instance sets none, and the
+// brand a request names, `--brand`, laid on top. The look is the instance's, never the app's to
+// pick.
 import {
   CUSTOM_FONT_FAMILY,
   FONT_STACK,
@@ -9,6 +10,7 @@ import {
   METABASE_LOOK,
 } from "../src/kit/palette";
 import type { FontFile, LookSeeds } from "../src/kit/palette";
+import { breakoutShades } from "../src/kit/tokens";
 
 const COLORS_SETTING = "application-colors";
 const FONT_SETTING = "application-font";
@@ -21,8 +23,9 @@ const ENV_KEY = "env";
 // The read `--instance` hands in, every setting in one go: each setting's value by its key, and
 // under `env` the variables that hide one. A refused read leaves every key out.
 export const INSTANCE_READ = `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("${COLORS_SETTING}", "${FONT_SETTING}", "${FONT_FILES_SETTING}"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {${ENV_KEY}: map(select(.is_env_setting) | .env_name)}')"`;
-// BRIEF.md's line that keeps the read src/look.ts is written from.
+// BRIEF.md's lines that keep the read src/look.ts is written from, and the brand a request names.
 const INSTANCE_LABEL = "Instance:";
+const BRAND_LABEL = "Brand:";
 const INSTANCE_NAME = "Instance";
 // The setting's chart colors. Its `-light` and `-dark` keys are tints Metabase derives from them.
 const CHART_COLOR_KEYS = [
@@ -103,9 +106,20 @@ function readEnv(value: unknown): string[] {
   return names;
 }
 
+// The hex digits of a #RGB, #RRGGBB or #RRGGBBAA color, or null where `value` is none.
+function hexDigits(value: unknown): string | null {
+  const digits = typeof value === "string" ? HEX_COLOR.exec(value.trim())?.[1] : undefined;
+  return digits ?? null;
+}
+
+function fullHex(digits: string): string {
+  const full = digits.length === 3 ? [...digits].map((digit) => digit + digit).join("") : digits;
+  return `#${full.toUpperCase()}`;
+}
+
 function asHex(key: string, value: unknown): string {
-  const hex = typeof value === "string" ? HEX_COLOR.exec(value.trim())?.[1] : undefined;
-  if (hex === undefined) {
+  const hex = hexDigits(value);
+  if (hex === null) {
     throw new Error(`${COLORS_SETTING}' ${key} is ${JSON.stringify(value)}, not a #RRGGBB color.`);
   }
   const digits = hex.slice(0, RGB_DIGITS);
@@ -115,8 +129,16 @@ function asHex(key: string, value: unknown): string {
       `${COLORS_SETTING}' ${key} is ${JSON.stringify(value)}, a see-through color: Metabase saves its colors opaque.`,
     );
   }
-  const full = digits.length === 3 ? [...digits].map((digit) => digit + digit).join("") : digits;
-  return `#${full.toUpperCase()}`;
+  return fullHex(digits);
+}
+
+// `--brand`: the one color a request names, as #RRGGBB.
+export function readBrand(argument: string): string {
+  const digits = hexDigits(argument);
+  if (digits === null || digits.length > RGB_DIGITS) {
+    throw new Error(`The brand is ${JSON.stringify(argument)}, not a #RRGGBB color.`);
+  }
+  return fullHex(digits);
 }
 
 function readColors(value: unknown): InstanceColors {
@@ -178,18 +200,27 @@ function isFontFile(value: unknown): value is FontFile {
   );
 }
 
-// The look the instance gives the app. Its brand is the accent, the button and the mark, kept as it
-// is wherever it fills a shape under its own ink; tokens.ts deepens it only for text and thin
-// lines. The series is the brand, then the instance's chart colors in order, then Metabase's for
-// the slots left. Whatever the instance leaves unset is Metabase's own.
-export function lookFromInstance({ brand, charts, font }: InstanceLook): LookSeeds {
+// The look the instance gives the app, with the brand a request names laid on top. The brand is
+// the accent, the button and the mark, kept as it is wherever it fills a shape under its own ink;
+// tokens.ts deepens it only for text and thin lines. The series is the brand, then the instance's
+// chart colors in order, then Metabase's for the slots left; a requested brand never changes them.
+// A breakout takes the requested brand's shades where the instance sets no chart colors of its own,
+// which win wherever it does. Whatever the instance leaves unset is Metabase's own.
+export function lookFromInstance(
+  { brand: instanceBrand, charts, font }: InstanceLook,
+  requested: string | null,
+): LookSeeds {
+  const brand = requested ?? instanceBrand;
   const setsNone = brand === null && charts.length === 0 && font === null;
   const series = [brand ?? METABASE_LOOK.accent, ...charts, ...METABASE_CHARTS];
+  const mixed = [...new Set(series)].slice(0, METABASE_CHARTS.length);
+  const shaded = requested !== null && charts.length === 0;
   return {
     ...METABASE_LOOK,
     ...(brand === null ? {} : { accent: brand, accentInk: brand, primary: brand }),
     name: setsNone ? METABASE_LOOK.name : INSTANCE_NAME,
-    charts: [...new Set(series)].slice(0, METABASE_CHARTS.length),
+    charts: mixed,
+    breakout: shaded ? breakoutShades(requested) : mixed,
     font: font === null ? FONT_STACK : `${JSON.stringify(font.family)}, ${FONT_STACK}`,
     fontFiles: font === null ? [] : font.files,
   };
@@ -213,10 +244,24 @@ export function instanceLine(argument: string): string {
   return `${INSTANCE_LABEL} ${read}`;
 }
 
+// BRIEF.md's Brand line: the brand the request names.
+export function brandLine(brand: string): string {
+  return `${BRAND_LABEL} ${brand}`;
+}
+
+function briefValue(brief: string | null, label: string): string | null {
+  const line = brief?.split("\n").find((candidate) => candidate.startsWith(label));
+  return line === undefined ? null : line.slice(label.length).trim();
+}
+
 // The read BRIEF.md's Instance line keeps; none where the brief has no such line.
 export function instanceOf(brief: string | null): InstanceLook {
-  const line = brief?.split("\n").find((candidate) => candidate.startsWith(INSTANCE_LABEL));
-  return line === undefined
-    ? NO_INSTANCE_LOOK
-    : readInstanceLook(line.slice(INSTANCE_LABEL.length).trim());
+  const read = briefValue(brief, INSTANCE_LABEL);
+  return read === null ? NO_INSTANCE_LOOK : readInstanceLook(read);
+}
+
+// The brand BRIEF.md's Brand line keeps; none where the request named none.
+export function brandOf(brief: string | null): string | null {
+  const brand = briefValue(brief, BRAND_LABEL);
+  return brand === null ? null : readBrand(brand);
 }
