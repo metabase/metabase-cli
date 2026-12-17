@@ -6,8 +6,7 @@
     "coverage/**",
     "packages/cli/skill-data/data-app/template/src/metabase.queries.ts",
     "packages/cli/skill-data/data-app/template/src/metabase.actions.ts",
-    "packages/cli/skill-data/data-app/template/src/components/ui/**",
-    "packages/cli/skill-data/data-app/template/src/lib/cn-tables.ts"
+    "packages/cli/skill-data/data-app/template/src/components/ui/**"
   ],
   "categories": {
     "correctness": "error",
