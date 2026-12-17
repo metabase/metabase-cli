@@ -2,13 +2,10 @@
 // after `pageScript` installs the helpers (scripts/render/page.ts) and each rule's facts. Each rule
 // reads its facts beside its judgement, in scripts/render/.
 import { bodyTextFacts } from "./render/chart-error";
-import { legendFacts } from "./render/legend-truncated";
 import { textPairFacts } from "./render/low-contrast";
-import { metabaseTableFacts } from "./render/metabase-tables";
 import { overflowFacts } from "./render/overflow";
 import { PAGE_HELPERS } from "./render/page";
 import type { PageHelpers } from "./render/page";
-import { listFacts } from "./render/pager";
 import { periodFacts } from "./render/partial-period";
 import { loadingFacts } from "./render/stuck";
 
@@ -16,7 +13,6 @@ export type ViewName = "desktop" | "mobile";
 
 export interface CollectArgs {
   view: ViewName;
-  listMax: number;
 }
 
 // Each rule's facts, by the name `collectFacts` reads them under in the page.
@@ -24,9 +20,6 @@ const FACTS = {
   overflowFacts,
   bodyTextFacts,
   loadingFacts,
-  listFacts,
-  metabaseTableFacts,
-  legendFacts,
   periodFacts,
   textPairFacts,
 };
@@ -55,7 +48,7 @@ export function pageScript(): string {
 
 // Runs in the page, so it reaches only its own body and what `pageScript` set. Positions are from
 // the page's top; colors are `#rrggbb`.
-export function collectFacts({ view, listMax }: CollectArgs) {
+export function collectFacts({ view }: CollectArgs) {
   const page = globalThis.dataAppPage;
   const facts = globalThis.dataAppFacts;
   return {
@@ -63,9 +56,6 @@ export function collectFacts({ view, listMax }: CollectArgs) {
     ...facts.overflowFacts(page),
     ...facts.bodyTextFacts(),
     ...facts.loadingFacts(page),
-    ...facts.listFacts(page, listMax),
-    ...facts.metabaseTableFacts(page),
-    ...facts.legendFacts(page),
     ...facts.periodFacts(page),
     ...facts.textPairFacts(page),
   };

@@ -25,9 +25,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     overflowing: [],
     bodyText: "Sales",
     loading: 0,
-    lists: [],
-    metabaseTables: [],
-    legends: [],
     windows: [],
     textPairs: [],
     ...facts,
@@ -52,22 +49,11 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags an error on screen, a stuck loader, a long list with no pager and a paged list past 10", () => {
-    const page = {
-      bodyText: "Stores Question not found",
-      loading: 2,
-      lists: [
-        { label: "Stores", rows: 40, paged: false },
-        { label: "Receipt", rows: 12, paged: false },
-        { label: "72 waiting", rows: 25, paged: true },
-        { label: "Requests", rows: 10, paged: true },
-      ],
-    };
+  it("flags an error on screen and a stuck loader", () => {
+    const page = { bodyText: "Stores Question not found", loading: 2 };
     expect(messages(page)).toEqual([
       'The page shows "Question not found".',
       "2 regions are still loading once the page settled.",
-      '"Stores" lists 40 rows with no pager.',
-      '"72 waiting" shows 25 rows a page, past 10.',
     ]);
   });
 
@@ -78,28 +64,6 @@ describe("checkRender", () => {
       "desktop overflow",
       "desktop chart-error",
       "mobile overflow",
-    ]);
-  });
-
-  it("flags a Metabase table of more than 10 rows", () => {
-    const metabaseTables = [
-      { label: "Open flags", rows: 43 },
-      { label: "Top regions", rows: 10 },
-    ];
-    expect(messages({ metabaseTables })).toEqual([
-      'Metabase\'s table "Open flags" shows 43 rows, past 10.',
-    ]);
-  });
-
-  it("flags a cut legend", () => {
-    const page = {
-      legends: [
-        { chart: "Spend by category", truncated: ["Travel", "Software", "Meals", "Hotels"] },
-        { chart: "Claims by team", truncated: [] },
-      ],
-    };
-    expect(messages(page)).toEqual([
-      '"Spend by category" cuts its legend short: "Travel", "Software", "Meals".',
     ]);
   });
 

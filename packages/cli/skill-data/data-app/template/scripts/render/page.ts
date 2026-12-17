@@ -173,24 +173,6 @@ function shownLoaders(): Element[] {
   return loaders.filter((el) => !loaders.some((other) => other !== el && other.contains(el)));
 }
 
-// The body rows of a Metabase table: it draws only those in view, so one that scrolls holds as many
-// as its scroll height fits.
-function metabaseRowCount(root: Element): number {
-  const drawn = [...root.querySelectorAll("[data-testid='table-body'] [role='row']")];
-  const first = drawn[0];
-  const scroller = root.querySelector("[data-testid='table-scroll-container']");
-  if (first === undefined || scroller === null) {
-    return drawn.length;
-  }
-  const rowHeight = first.getBoundingClientRect().height;
-  if (rowHeight <= 0 || scroller.scrollHeight <= scroller.clientHeight + 1) {
-    return drawn.length;
-  }
-  const header = root.querySelector("[data-testid='table-header']");
-  const headerHeight = header === null ? 0 : header.getBoundingClientRect().height;
-  return Math.max(drawn.length, Math.round((scroller.scrollHeight - headerHeight) / rowHeight));
-}
-
 // Runs in the page, through Playwright: the loaders still on screen.
 export function loaderCount(): number {
   return shownLoaders().length;
@@ -215,7 +197,6 @@ export const PAGE_HELPERS = {
   groundOf,
   opacityOf,
   shownLoaders,
-  metabaseRowCount,
 };
 
 export type PageHelpers = typeof PAGE_HELPERS;
