@@ -23,13 +23,11 @@ export function formatFinding({ file, line, rule, message }: Finding): string {
   return `FAIL ${rule} ${file}:${line} ${message} Fix: ${FIX[rule]}.`;
 }
 
-// Metabase's question components and the template's `Chart`: each element of one draws a question.
 const QUESTION_TAGS: ReadonlySet<string> = new Set([
   "StaticQuestion",
   "InteractiveQuestion",
   "Chart",
 ]);
-// The props that hand a question element its card: `StaticQuestion`'s `card`, `Chart`'s `spec`.
 const CARD_PROPS: ReadonlySet<string> = new Set(["card", "spec"]);
 // The SDK's card visualizations that are no chart: its table group and its single-number group.
 const NOT_A_CHART: ReadonlySet<string> = new Set([
@@ -42,7 +40,6 @@ const NOT_A_CHART: ReadonlySet<string> = new Set([
   "gauge",
   "progress",
 ]);
-// Charts every page of a dashboard shows.
 const MIN_CHARTS = 2;
 // An element drawn once per item of a list (`items.map((item) => <Chart … />)`) draws this many at
 // the least.
@@ -50,8 +47,6 @@ const MAPPED_AT_LEAST = 2;
 const LIST_METHODS: ReadonlySet<string> = new Set(["map", "flatMap"]);
 // The import prefix tsconfig maps to src/.
 const SOURCE_ALIAS = "@/";
-// A page: `src/pages/<Name>.tsx`, or `src/pages/<Name>/index.tsx`, that default-exports its
-// component.
 const PAGE_FILE = /^src\/pages\/(?:[^/]+\.tsx|[^/]+\/index\.tsx)$/;
 const APP_FILE = "src/App.tsx";
 const DEFAULT_EXPORT = "default";
@@ -492,7 +487,6 @@ function isNeverAChart(element: ts.Node): boolean {
   return values.length > 0 && values.every((value) => value !== null && NOT_A_CHART.has(value));
 }
 
-// The expressions an element's `card` and `spec` props hold.
 function attributesOf(element: ts.Node): ts.JsxAttributes | null {
   if (ts.isJsxElement(element)) {
     return element.openingElement.attributes;
@@ -609,7 +603,6 @@ function pageDraws(
     : counter.drawn(scope, source);
 }
 
-// Whether a file default-exports its component, as a page does.
 function hasDefaultExport(scope: ModuleScope | null): boolean {
   return scope !== null && scope.exports.has(DEFAULT_EXPORT);
 }
@@ -626,10 +619,6 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-// The floor read across the app's files: a dashboard's every page draws two Metabase charts or
-// more, counted by the question elements its component renders through the app's own components.
-// The playbook is the one BRIEF.md's `Playbook:` line names; any other kind, or none, owes no
-// charts.
 export function checkApp(sources: Map<string, string>, playbook: PlaybookName | null): Finding[] {
   if (playbook !== "monitor") {
     return [];

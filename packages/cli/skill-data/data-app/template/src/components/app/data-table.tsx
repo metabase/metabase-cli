@@ -16,7 +16,6 @@ import { useNarrow } from "@/kit/ui";
 
 import { PanelHead } from "./shell";
 
-// The rows a page of a list holds, the app's own lists and a report's Metabase table alike.
 export const LIST_PAGE_SIZE = 10;
 // A phone shows the identity and one more column.
 const PHONE_COLUMNS = 2;
@@ -53,7 +52,6 @@ interface PagerProps {
   onPage: (page: number) => void;
 }
 
-// "1–10 of 72", then a framed previous and next.
 export function Pager({ page, pageSize, total, onPage }: PagerProps) {
   const first = page * pageSize + 1;
   const last = Math.min(total, (page + 1) * pageSize);
@@ -88,9 +86,7 @@ export function Pager({ page, pageSize, total, onPage }: PagerProps) {
 export type RowActionKind = "main" | "second";
 
 interface RowActionProps {
-  // The verb, said as what happens: "Approve", "Flag", "Open".
   children: ReactNode;
-  // `main` is framed, `second` a ghost: no row's button is ever filled.
   kind?: RowActionKind;
   onClick: () => void;
   pending?: boolean;
@@ -114,7 +110,6 @@ export function RowAction({ children, kind = "main", onClick, pending, disabled 
 export interface Column<Row> {
   header: string;
   cell: (row: Row) => ReactNode;
-  // `end` for figures and dates: right-aligned, tabular.
   align?: "start" | "end";
 }
 
@@ -132,14 +127,10 @@ interface DataTableProps<Row> {
   rows: readonly Row[];
   rowKey: (row: Row) => string;
   columns: TableColumns<Row>;
-  // The row's buttons, last: `RowAction`s, or one "Open".
   actions?: (row: Row) => ReactNode;
-  // `LIST_PAGE_SIZE` unless fewer fit the panel.
   pageSize?: number;
 }
 
-// A table the app draws, in its panel: the identity first, figures right-aligned, the row's
-// buttons last, a pager past one page.
 export function DataTable<Row>({
   title,
   caption,

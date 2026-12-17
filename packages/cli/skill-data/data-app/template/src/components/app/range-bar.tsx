@@ -11,11 +11,9 @@ const ALL_TIME = "all";
 const CUSTOM = "custom";
 
 interface RangeBarProps {
-  // The durations, counted back from the data's last date: 30 days, 3 months, 12 months.
   presets?: readonly RangePreset[];
   value: RangePick;
   onChange: (pick: RangePick) => void;
-  // `resolveRange(value, …)`: the days the figures cover; `null` while the data's dates load.
   shown: ShownRange | null;
   // The min and max of the date column, from the page's own question; `null` while they load.
   // The presets wait for them, and `npm run check:render` compares the range's end with the last.
@@ -34,7 +32,6 @@ interface CalendarBounds {
 const ITEM =
   "h-8 flex-auto px-3 rounded-md text-label font-medium whitespace-nowrap text-ink-secondary hover:bg-surface-hover hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm group-data-[spacing=0]/toggle-group:rounded-md max-sm:h-9 max-sm:px-2 sm:flex-none";
 
-// A custom range's phone label drops the year when both ends share it: "Feb 9 – Mar 18".
 const SHORT_FORMAT = "MMM D";
 const SHORT_FORMAT_ACROSS_YEARS = "MMM D, YYYY";
 
