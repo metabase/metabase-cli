@@ -17,3 +17,4 @@ metabase-*.log
 .claude/worktrees/
 .idea
 scratch
+packages/cli/skill-data/data-app/template/src/lib/cn-tables.ts
