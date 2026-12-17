@@ -2,6 +2,7 @@
   // The data-app template's own settings, so its code and these tests compile as they do in an app.
   "extends": "../../packages/cli/skill-data/data-app/template/tsconfig.json",
   "compilerOptions": {
+    "types": ["node"],
     "paths": {
       "@cli/skill-data/*": ["../../packages/cli/skill-data/*"]
     }
