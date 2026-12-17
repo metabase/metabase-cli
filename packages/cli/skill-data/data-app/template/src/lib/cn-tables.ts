@@ -25,7 +25,7 @@ const DZ = (s: string): Int32Array => {
     }
     return out
 }
-const GROUP_COUNT = 109
+const GROUP_COUNT = 108
 const customValidatorNames: string[] = []
 const edgeStart = PS(U("A0300020130002000020120002002010500000220021400001200220003002001000"))
 const labelStart = PS(U(":111441111111191146815111185231444166711111113251111112341344324567"))
@@ -48,7 +48,7 @@ const edgeTarget = (() => {
     }
     return out
 })()
-const nodeGroup = U("02000000709:;0000000f000000000H0000000000R0T0UVWX000000[\\00000a0p000", 1)
+const nodeGroup = U("02000000709:;0000000f000000000H0000000000R0T0UVWX000000[\\00000a0o000", 1)
 // vlists = op-pattern pool + per-list refs; the engine indexes these directly
 const vlistPat = PS(U("12336335453336"))
 const vlistOps = U("9323250325B:0325B:632H<C=14325843255328328GA8B:032")
@@ -62,7 +62,7 @@ const nodeVlist = (() => {
     for (let i = 0; i < A.length; i++) out[A[i]!] = V[i]!
     return out
 })()
-const SETS = " block contents flex flow-root hidden inline inline-block inline-flex inline-grid inline-table list-item table table-caption table-cell table-column table-column-group table-footer-group table-header-group table-row table-row-group|overflow- auto clip hidden scroll visible|overflow-x- auto clip hidden scroll visible| absolute fixed relative static sticky|flex- col col-reverse row row-reverse|flex- nowrap wrap wrap-reverse|justify- around baseline between center center-safe end end-safe evenly normal start stretch|justify-self- auto center center-safe end end-safe start stretch|items- baseline baseline-last center center-safe end end-safe start stretch|self- auto baseline baseline-last center center-safe end end-safe start stretch| line-through no-underline overline|whitespace- break-spaces normal nowrap pre pre-line pre-wrap|caption- bottom top|appearance- auto none|pointer-events- auto none|select- all auto none text| normal size| baseline bottom middle sub super text-bottom text-top top| bounce none ping pulse spin| auto fr gutter gutter-phone max min px region section section-phone|clip- border content padding text| collapse separate|auto | alias all-scroll auto cell col-resize context-menu copy crosshair default e-resize ew-resize grab grabbing help move n-resize ne-resize nesw-resize no-drop none not-allowed ns-resize nw-resize nwse-resize pointer progress row-resize s-resize se-resize sw-resize text vertical-text w-resize wait zoom-in zoom-out| in in-out initial linear out| black bold extrabold extralight light medium normal semibold thin| gutter gutter-phone px region section section-phone| none subgrid| auto dvh dvw fit full gutter gutter-phone lh lvh lvw max min px region screen section section-phone svh svw| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min none page px record region screen section section-phone svh svw| auto gutter gutter-phone px region section section-phone| dashed dotted double hidden none solid| auto full gutter gutter-phone px region section section-phone| 2xl full lg md none sm xl|full | card card-raised inner none| auto dvh dvw fit full gutter gutter-phone lvh lvw max min px region section section-phone svh svw| base body card-title figure kicker label lead section title| center end justify left right start| all colors none opacity shadow transform| full gutter gutter-phone px region section section-phone| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min page px record region screen section section-phone svh svw".split('|').map((s) => {
+const SETS = " block contents flex flow-root hidden inline inline-block inline-flex inline-grid inline-table list-item table table-caption table-cell table-column table-column-group table-footer-group table-header-group table-row table-row-group|overflow- auto clip hidden scroll visible|overflow-x- auto clip hidden scroll visible| absolute fixed relative static sticky|flex- col col-reverse row row-reverse|justify- around baseline between center center-safe end end-safe evenly normal start stretch|justify-self- auto center center-safe end end-safe start stretch|items- baseline baseline-last center center-safe end end-safe start stretch|self- auto baseline baseline-last center center-safe end end-safe start stretch| line-through no-underline overline|whitespace- break-spaces normal nowrap pre pre-line pre-wrap|caption- bottom top|appearance- auto none|pointer-events- auto none|select- all auto none text| normal size| baseline bottom middle sub super text-bottom text-top top| bounce none ping pulse spin| auto fr gutter gutter-phone max min px region section section-phone|clip- border content padding text| collapse separate|auto | alias all-scroll auto cell col-resize context-menu copy crosshair default e-resize ew-resize grab grabbing help move n-resize ne-resize nesw-resize no-drop none not-allowed ns-resize nw-resize nwse-resize pointer progress row-resize s-resize se-resize sw-resize text vertical-text w-resize wait zoom-in zoom-out| in in-out initial linear out| black bold extrabold extralight light medium normal semibold thin| gutter gutter-phone px region section section-phone| none subgrid| auto dvh dvw fit full gutter gutter-phone lh lvh lvw max min px region screen section section-phone svh svw| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min none page px record region screen section section-phone svh svw| auto gutter gutter-phone px region section section-phone| dashed dotted double hidden none solid| auto full gutter gutter-phone px region section section-phone| 2xl full lg md none sm xl|full | card card-raised inner none| auto dvh dvw fit full gutter gutter-phone lvh lvw max min px region section section-phone svh svw| base body card-title figure kicker label lead section title| center end justify left right start| all colors none opacity shadow transform| full gutter gutter-phone px region section section-phone| auto dvh dvw fit full gutter gutter-phone lvh lvw max measure min page px record region screen section section-phone svh svw".split('|').map((s) => {
     const tails = s.split(' ')
     const prefix = tails.shift()!
     for (let i = 0; i < tails.length; i++) {
@@ -70,14 +70,14 @@ const SETS = " block contents flex flow-root hidden inline inline-block inline-f
     }
     return tails
 })
-const AA = DZ("0000000000000000242242<22246224264222226642222426440242422")
-const AG = DZ("222222222222222µ222²2¥22242222222222262222202242fa22222")
-const AS = DZ("022222222222222222222222222202222900000<20000EHGJ222;>2SVU")
-const litAnchor = new Int32Array(404)
-const litGroup = new Int32Array(404)
-const litPool = new Int32Array(404)
+const AA = DZ("000000000000000242242<22246224264222226642222426440242422")
+const AG = DZ("22222222222222³222°2£22242222222222262222202242d_22222")
+const AS = DZ("02222222222222222222222222202222900000<20000EHGJ222;>2SVU")
+const litAnchor = new Int32Array(401)
+const litGroup = new Int32Array(401)
+const litPool = new Int32Array(401)
 let poolText = ''
-const poolOffsets = new Int32Array(438)
+const poolOffsets = new Int32Array(432)
 {
     const tailRef = new Map()
     let nextRef = 0
@@ -102,9 +102,9 @@ const poolOffsets = new Int32Array(438)
 // conflict adjacency (engine builds claim bitmask CSR at init)
 const adjGid = DZ("0<2BD8282222:2B")
 const adjStart = PS(U("1::2:44>2222212"))
-const adjTgt = DZ("2æ22222Ýàã2ä222222222s2222223221222132222222212563232{o¬cT")
+const adjTgt = DZ("2ä22222ÛÞá2â222222222s2222223221222132222222212563232yoªaR")
 const patGid = U("]")
-const patTgt = U("")
+const patTgt = U("")
 const postfixLookupGroups = U("1")
 const orderSensitiveModifiers = "* ** after backdrop before details-content file first-letter first-line marker placeholder selection"
 export default {
