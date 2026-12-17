@@ -6,7 +6,7 @@ import {
   METABASE_FONT,
 } from "../src/kit/palette";
 import type { FontFile, Look } from "../src/kit/palette";
-import { breakoutShades } from "../src/kit/color";
+import { breakoutShades, parseHex } from "../src/kit/color";
 
 const COLORS_SETTING = "application-colors";
 const FONT_SETTING = "application-font";
@@ -20,6 +20,7 @@ const ENV_KEY = "env";
 export const INSTANCE_READ = `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("${COLORS_SETTING}", "${FONT_SETTING}", "${FONT_FILES_SETTING}"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {${ENV_KEY}: map(select(.is_env_setting) | .env_name)}')"`;
 const INSTANCE_LABEL = "Instance:";
 const BRAND_LABEL = "Brand:";
+const FAMILIES_LABEL = "Families:";
 // The setting's chart colors. Its `-light` and `-dark` keys are tints Metabase derives from them.
 const CHART_COLOR_KEYS = [
   "accent0",
@@ -219,19 +220,79 @@ function isFontFile(value: unknown): value is FontFile {
   return hasSource && hasWeight && hasFormat;
 }
 
+// The names a hue goes by, each up to the HSL hue (degrees) where the next starts: Metabase's own
+// chart colors read blue, green, purple, red, yellow, orange, teal and indigo.
+const HUE_NAMES: readonly (readonly [number, string])[] = [
+  [12, "red"],
+  [33, "orange"],
+  [44, "amber"],
+  [65, "yellow"],
+  [85, "lime"],
+  [160, "green"],
+  [195, "teal"],
+  [225, "blue"],
+  [255, "indigo"],
+  [270, "violet"],
+  [300, "purple"],
+  [330, "magenta"],
+  [350, "pink"],
+  [360, "red"],
+];
+// Channels closer than this read grey; a red, orange or amber whose brightest channel is under
+// BROWN_MAX reads brown.
+const GREY_SPREAD = 20;
+const BROWN_MAX = 150;
+const BROWN_UP_TO = 44;
+
+function hueName(color: string): string {
+  const [red, green, blue] = parseHex(color);
+  const max = Math.max(red, green, blue);
+  const spread = max - Math.min(red, green, blue);
+  if (spread < GREY_SPREAD) {
+    return "grey";
+  }
+  const sector =
+    max === red
+      ? (green - blue) / spread
+      : max === green
+        ? 2 + (blue - red) / spread
+        : 4 + (red - green) / spread;
+  const hue = (sector * 60 + 360) % 360;
+  if (max < BROWN_MAX && hue < BROWN_UP_TO) {
+    return "brown";
+  }
+  return HUE_NAMES.find(([upTo]) => hue < upTo)?.[1] ?? "red";
+}
+
+// Each color named by its hue, in order, a later one of a taken hue numbered.
+export function familiesOf(colors: readonly string[]): Record<string, string> {
+  const families: Record<string, string> = {};
+  for (const color of colors) {
+    const hue = hueName(color);
+    let name = hue;
+    for (let count = 2; families[name] !== undefined; count += 1) {
+      name = `${hue}-${count}`;
+    }
+    families[name] = color;
+  }
+  return families;
+}
+
 export function lookFromInstance(
   { brand: instanceBrand, charts, font }: InstanceLook,
   requested: string | null,
 ): Look {
   const brand = requested ?? instanceBrand;
-  // Where the instance sets chart colors, they are the series. Where it sets none, Metabase's own
-  // dashboards keep Metabase's series whatever the brand; the app leads with the brand instead.
   const led = [...new Set([brand ?? METABASE_BRAND, ...METABASE_CHARTS])];
   const mixed = charts.length > 0 ? charts : led.slice(0, METABASE_CHARTS.length);
+  const hues = [
+    ...new Set([...(requested === null ? [] : [requested]), ...charts, ...METABASE_CHARTS]),
+  ];
   return {
     brand,
     charts: mixed,
     breakout: requested !== null && charts.length === 0 ? breakoutShades(requested) : mixed,
+    families: familiesOf(hues.slice(0, METABASE_CHARTS.length)),
     font: font === null ? FONT_STACK : `${JSON.stringify(font.family)}, ${FONT_STACK}`,
     fontFamily: font === null ? METABASE_FONT : font.family,
     fontFiles: font === null ? [] : font.files,
@@ -245,7 +306,7 @@ export function lookSource(look: Look): string {
     "// src/kit/tokens.ts derives the rest.",
     'import type { Look } from "./kit/palette";',
     "",
-    `export const look: Look = ${JSON.stringify(look, null, 2)};`,
+    `export const look = ${JSON.stringify(look, null, 2)} as const satisfies Look;`,
     "",
   ].join("\n");
 }
@@ -263,6 +324,12 @@ export function instanceLine(argument: string): string {
 
 export function brandLine(brand: string): string {
   return `${BRAND_LABEL} ${brand}`;
+}
+
+// BRIEF.md's Families line: each family a story can take, by name, with its color.
+export function familiesLine(look: Look): string {
+  const named = Object.entries(look.families).map(([name, color]) => `${name} ${color}`);
+  return `${FAMILIES_LABEL} ${named.join(", ")}`;
 }
 
 function briefValue(brief: string, label: string): string | null {
