@@ -1,6 +1,3 @@
-// What `npm run brief` writes: the playbooks, one per kind of app, and BRIEF.md with the instance
-// read its look comes from. Each playbook is `references/playbook-<name>.md` in the `data-app-ui`
-// skill: a kind's good practice and its floor, never a layout.
 import type { LookSeeds } from "../src/kit/palette";
 import { brandLine } from "./instance-look";
 
@@ -14,21 +11,16 @@ export function isPlaybookName(name: string): name is PlaybookName {
   return Object.prototype.hasOwnProperty.call(PLAYBOOKS, name);
 }
 
-// `--playbook none`: a request no kind fits, held to the floor alone.
 export const NO_PLAYBOOK = "none";
 
 export type BriefPlaybook = PlaybookName | typeof NO_PLAYBOOK;
 
-// What the brief says of the look: BRIEF.md's Instance line, the brand the request names, if any,
-// and the look src/look.ts holds.
 interface BriefLook {
   instance: string;
   brand: string | null;
   look: LookSeeds;
 }
 
-// The brief: the job, the agent's own idea for the app, the look, and the line the final message
-// carries.
 export function briefTemplate(
   playbook: BriefPlaybook | null,
   { instance, brand, look }: BriefLook,

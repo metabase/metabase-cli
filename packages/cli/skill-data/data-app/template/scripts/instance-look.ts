@@ -1,7 +1,3 @@
-// The look `npm run brief` writes into src/look.ts: the instance's whitelabel colors and font, read
-// once and handed in as `--instance`, with Metabase's own wherever the instance sets none, and the
-// brand a request names, `--brand`, laid on top. The look is the instance's, never the app's to
-// pick.
 import {
   CUSTOM_FONT_FAMILY,
   FONT_STACK,
@@ -15,7 +11,6 @@ import { breakoutShades } from "../src/kit/tokens";
 const COLORS_SETTING = "application-colors";
 const FONT_SETTING = "application-font";
 const FONT_FILES_SETTING = "application-font-files";
-// What `--instance` takes where the instance's settings can't be read: Metabase's own look.
 export const NO_INSTANCE = "none";
 // The read's key for the environment variables that set any of the settings: Metabase shows no value
 // set by one.
@@ -23,7 +18,6 @@ const ENV_KEY = "env";
 // The read `--instance` hands in, every setting in one go: each setting's value by its key, and
 // under `env` the variables that hide one. A refused read leaves every key out.
 export const INSTANCE_READ = `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("${COLORS_SETTING}", "${FONT_SETTING}", "${FONT_FILES_SETTING}"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {${ENV_KEY}: map(select(.is_env_setting) | .env_name)}')"`;
-// BRIEF.md's lines that keep the read src/look.ts is written from, and the brand a request names.
 const INSTANCE_LABEL = "Instance:";
 const BRAND_LABEL = "Brand:";
 const INSTANCE_NAME = "Instance";
@@ -43,7 +37,6 @@ const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const RGB_DIGITS = 6;
 const OPAQUE = "ff";
 
-// The colors and font the instance sets: null, or no chart colors, where it sets none.
 export interface InstanceLook {
   brand: string | null;
   charts: string[];
@@ -106,7 +99,6 @@ function readEnv(value: unknown): string[] {
   return names;
 }
 
-// The hex digits of a #RGB, #RRGGBB or #RRGGBBAA color, or null where `value` is none.
 function hexDigits(value: unknown): string | null {
   const digits = typeof value === "string" ? HEX_COLOR.exec(value.trim())?.[1] : undefined;
   return digits ?? null;
@@ -132,7 +124,6 @@ function asHex(key: string, value: unknown): string {
   return fullHex(digits);
 }
 
-// `--brand`: the one color a request names, as #RRGGBB.
 export function readBrand(argument: string): string {
   const digits = hexDigits(argument);
   if (digits === null || digits.length > RGB_DIGITS) {
@@ -200,12 +191,6 @@ function isFontFile(value: unknown): value is FontFile {
   );
 }
 
-// The look the instance gives the app, with the brand a request names laid on top. The brand is
-// the accent, the button and the mark, kept as it is wherever it fills a shape under its own ink;
-// tokens.ts deepens it only for text and thin lines. The series is the brand, then the instance's
-// chart colors in order, then Metabase's for the slots left; a requested brand never changes them.
-// A breakout takes the requested brand's shades where the instance sets no chart colors of its own,
-// which win wherever it does. Whatever the instance leaves unset is Metabase's own.
 export function lookFromInstance(
   { brand: instanceBrand, charts, font }: InstanceLook,
   requested: string | null,
@@ -238,13 +223,11 @@ export function lookSource(look: LookSeeds): string {
   ].join("\n");
 }
 
-// BRIEF.md's Instance line: the read as one line of JSON, or `none`.
 export function instanceLine(argument: string): string {
   const read = argument === NO_INSTANCE ? NO_INSTANCE : JSON.stringify(JSON.parse(argument));
   return `${INSTANCE_LABEL} ${read}`;
 }
 
-// BRIEF.md's Brand line: the brand the request names.
 export function brandLine(brand: string): string {
   return `${BRAND_LABEL} ${brand}`;
 }
@@ -254,13 +237,11 @@ function briefValue(brief: string | null, label: string): string | null {
   return line === undefined ? null : line.slice(label.length).trim();
 }
 
-// The read BRIEF.md's Instance line keeps; none where the brief has no such line.
 export function instanceOf(brief: string | null): InstanceLook {
   const read = briefValue(brief, INSTANCE_LABEL);
   return read === null ? NO_INSTANCE_LOOK : readInstanceLook(read);
 }
 
-// The brand BRIEF.md's Brand line keeps; none where the request named none.
 export function brandOf(brief: string | null): string | null {
   const brand = briefValue(brief, BRAND_LABEL);
   return brand === null ? null : readBrand(brand);

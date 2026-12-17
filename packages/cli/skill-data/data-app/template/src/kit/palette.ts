@@ -1,6 +1,3 @@
-// What every look shares: the seeds src/look.ts holds, Metabase's own look, and the state hues
-// no look changes. src/kit/tokens.ts derives the tints, hovers and inks from them.
-
 // A font file, as the instance's `application-font-files` setting lists its own.
 export interface FontFile {
   src: string;
@@ -8,37 +5,25 @@ export interface FontFile {
   fontFormat: string;
 }
 
-// What src/look.ts holds: the brand, text, ground and chart colors and the font every token
-// derives from.
 export interface LookSeeds {
   name: string;
-  // The brand, as it is: fills, the selection, a picked item and the first chart series.
   accent: string;
   // The color accent text and thin lines start from: tokens.ts deepens it until it reads.
   accentInk: string;
-  // The one filled button and the app's mark, under whichever ink reads on it.
   primary: string;
-  // Slate, never black: the primary and secondary text.
   text: string;
   textSecondary: string;
-  // The near-white page under white panels.
   page: string;
-  // The hairline between panels and table rows.
   border: string;
-  // The chart series, in order: the brand, the instance's chart colors, then Metabase's.
   charts: readonly string[];
   // A breakout's colors while its values fit them: shades of the color the request names where the
   // instance sets no chart colors of its own, else the chart series. A longer breakout takes the
   // chart series.
   breakout: readonly string[];
-  // The font stack, the instance's font first.
   font: string;
-  // The instance's own font files, declared for the whole page under the font's family.
   fontFiles: readonly FontFile[];
 }
 
-// Metabase's font, declared from the files Metabase serves it from, so it draws on every page: the
-// SDK declares it only once one of its components is on the page.
 export const METABASE_FONT = "Lato";
 // Relative to the page: in Metabase the app's page is based at the instance's root, and the SDK's
 // dev server relays `app/` to the instance. A Metabase that serves no files there declares Lato in
@@ -52,7 +37,6 @@ export const FONT_STACK = `${METABASE_FONT}, ${SYSTEM_FONTS}`;
 // The family Metabase declares the instance's own font files under.
 export const CUSTOM_FONT_FAMILY = "Custom";
 
-// Metabase's chart colors, `accent0` to `accent7`, in its order.
 export const METABASE_CHARTS: readonly string[] = [
   "#509EE3",
   "#88BF4D",
@@ -64,8 +48,7 @@ export const METABASE_CHARTS: readonly string[] = [
   "#7172AD",
 ];
 
-// Metabase's own look, as an instance with no whitelabel colors or font shows it. Its brand is 2.9:1
-// on white, so its text and the filled button take the brand's deeper shade.
+// Metabase's brand is 2.9:1 on white, so its text and the filled button take its deeper shade.
 export const METABASE_LOOK: LookSeeds = {
   name: "Metabase",
   accent: "#509EE3",
@@ -93,5 +76,4 @@ export const TONE_SEEDS: Record<"positive" | "warning" | "negative", string> = {
 
 export const WHITE = "#FFFFFF";
 export const BLACK = "#000000";
-// The ink of shadows, and the end a color deepens toward until it reads.
 export const NEAR_BLACK = "#1C1B1A";
