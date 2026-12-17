@@ -54,11 +54,21 @@ afterEach(() => {
 
 // A store's card in a wall, and a choice's chip drawn as a rounded box.
 function storeCard(name: string): string {
-  return `<div data-slot="card" data-box="280 120"><h3>${name}</h3><p>12 orders</p></div>`;
+  return `<div data-slot="card" data-box="280 120"><h3 data-box="200 20">${name}</h3><p data-box="200 20">12 orders</p></div>`;
 }
 
 function choiceChip(name: string): string {
   return `<label data-box="120 32" style="border-top-left-radius: 6px; border-top: 1px solid #cccccc; border-right: 1px solid #cccccc; border-bottom: 1px solid #cccccc; border-left: 1px solid #cccccc"><input type="radio" name="supplier" />${name}</label>`;
+}
+
+// A record card's row of three pills, each drawn as a rounded box on a ground of its own.
+function pillRow(attributes: string, display: string): string {
+  return `<div>${["Paid", "Shipped", "Gift"]
+    .map(
+      (name) =>
+        `<span ${attributes} style="display: ${display}; border-top-left-radius: 9999px; background-color: #e0f0ff">${name}</span>`,
+    )
+    .join("")}</div>`;
 }
 
 describe("collectFacts", () => {
@@ -92,6 +102,81 @@ describe("collectFacts", () => {
     const facts = runInPage({ view: "desktop" });
     expect(facts).toMatchObject({
       cardWalls: [{ label: "Franchises", cards: 3, boxed: true }],
+    });
+  });
+
+  it("reads no wall from a record card's badges, inline pills or short chips", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root"><div data-slot="card" data-box="900 300"><h2>Order 1042</h2>
+      ${pillRow('data-slot="badge" data-box="72 40"', "flex")}
+      ${pillRow('data-box="72 40"', "inline-flex")}
+      ${pillRow('data-box="72 22"', "flex")}
+    </div></div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({ cardWalls: [] });
+  });
+
+  it("reads a wall of cards each inside a link or a list item, or set apart by a status class or a badge", () => {
+    layOut();
+    const bordered =
+      "border-top-left-radius: 8px; border-top: 1px solid #cccccc; border-right: 1px solid #cccccc; border-bottom: 1px solid #cccccc; border-left: 1px solid #cccccc";
+    const linked = ["Leeds", "York", "Hull"]
+      .map(
+        (name) =>
+          `<a href="/stores/${name}"><div data-box="300 120" style="${bordered}"><h3 data-box="200 20">${name}</h3><p data-box="200 20">12 orders</p></div></a>`,
+      )
+      .join("");
+    const listed = ["Leeds", "York", "Hull"].map((name) => `<li>${storeCard(name)}</li>`).join("");
+    const statuses = [
+      `<div data-slot="card" class="store ok" data-box="300 120"><h3 data-box="200 20">Leeds</h3><p data-box="200 20">12 orders</p></div>`,
+      `<div data-slot="card" class="store late" data-box="300 120"><h3 data-box="200 20">York</h3><p data-box="200 20">9 orders</p></div>`,
+      `<div data-slot="card" class="store ok" data-box="300 140"><h3 data-box="200 20">Hull</h3><p data-box="200 20">4 orders</p><span data-box="200 20">Late</span></div>`,
+    ].join("");
+    document.body.innerHTML = `<div id="root">
+      <section aria-label="Stores by link"><div>${linked}</div></section>
+      <section aria-label="Stores by list item"><ul>${listed}</ul></section>
+      <section aria-label="Stores by status"><div>${statuses}</div></section>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      cardWalls: [
+        { label: "Stores by link", cards: 3, pieces: 2, boxed: false },
+        { label: "Stores by list item", cards: 3, pieces: 2, boxed: false },
+        { label: "Stores by status", cards: 3, pieces: 3, boxed: false },
+      ],
+    });
+  });
+
+  it("leaves a card's list, numbered list or term list out of its pieces of text, as its tables", () => {
+    layOut();
+    const entries = ["Leeds", "York", "Hull", "Bath", "Ely"];
+    const lists = [
+      `<ul>${entries.map((name) => `<li><span data-box="200 20">${name}</span><span data-box="200 20">$1,200</span></li>`).join("")}</ul>`,
+      `<ol>${entries.map((name) => `<li><span data-box="200 20">${name}</span><span data-box="200 20">$1,200</span></li>`).join("")}</ol>`,
+      `<dl>${entries.map((name) => `<dt data-box="200 20">${name}</dt><dd data-box="200 20">$1,200</dd>`).join("")}</dl>`,
+    ];
+    const panels = lists
+      .map(
+        (list) =>
+          `<div data-slot="card" data-box="300 260"><h3 data-box="200 20">Top 5 stores</h3>${list}</div>`,
+      )
+      .join("");
+    document.body.innerHTML = `<div id="root"><section aria-label="Top stores"><div>${panels}</div></section></div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      cardWalls: [{ label: "Top stores", cards: 3, pieces: 1, boxed: false }],
+    });
+  });
+
+  it("reads no rows from a picker's help steps and no figures from its buttons, labels, radios and tabs", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root" data-box="1000 400">
+      <label data-box="200 20">Top 10 stores</label>
+      <select data-box="200 32"><option>Leeds</option></select>
+      <button data-box="80 32">7 days</button>
+      <div role="radio" data-box="80 32">30 days</div>
+      <div role="tab" data-box="80 32">2026</div>
+      <ol data-box="400 80"><li data-box="400 20">Pick a store</li><li data-box="400 20">Pick a range</li><li data-box="400 20">Read its orders</li></ol>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      firstScreen: { controls: 1, charts: 0, rows: 0, figures: 0 },
     });
   });
 
