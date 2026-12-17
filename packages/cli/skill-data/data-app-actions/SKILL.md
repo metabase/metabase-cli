@@ -187,7 +187,7 @@ export function NoteForm({ orderId, onSaved }: { orderId: number; onSaved: () =>
   <!-- /requires -->
   <!-- requires: dataAppGeneratedTypeScript, serializationLint -->
 - **Insert** (`row/create`): every column but an auto-increment key; the required ones are the NOT NULL columns without a default, and the rest may be left out, such as a `created_at` or `status` with a default. `result["created-row"]` holds the new row, its key among them.
-- **Update** (`row/update`): every column, of which only the key, which identifies the row, is required; send it with the columns to change.
+- **Update** (`row/update`): every column, of which the key, which identifies the row, is required, and so is a column the action file gives a default (`visualization_settings.fields.<column>.defaultValue`): a run without it writes the default over the column. Send them with the columns to change.
 <!-- /requires -->
 - An edit form starts from the row's current values, read by the query on screen, and sends them all; a button that sets one column (mark as done) sends only the key and that column. A fixed value such as `"done"` comes from the column's values (`mb field values <field-id> --profile <name>`), never a guess. A `null` is dropped, so an update can't clear a column.
 - **Delete** (`row/delete`): the key only. Ask the viewer to confirm first.
