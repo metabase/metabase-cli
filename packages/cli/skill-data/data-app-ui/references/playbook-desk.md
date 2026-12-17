@@ -12,7 +12,19 @@ An internal tool for a queue of things that each need a decision: refunds to app
 - **Show the rules the decision rests on,** each worked out from the item's data ("$14 above the review threshold"), so every decision can be checked. When a rule stops the item, the safer decision is the prominent one.
 - **Lay the record out by subject.** The record opens on its header: the item's name as the largest text in the record, with where it is, its code, its status and its age under it. Beneath, each subject that holds more than a name (the request, the customer's history, their orders) is a small card with its own title, so the eye finds each without reading the whole pane.
 - **Say what happened.** After a decision, the outcome in words, the item leaves the queue or changes status, and Undo where the action allows it.
-- **The queue-beside-the-record split is a habit to question, not the desk.** It earns its place when each item's record must be read beside the queue. Items decided at a glance of their row are a table that decides inline, a few items that each take reading are one at a time at full width with next and back, items that move through stages are a board (Board), and a decision that takes an entry leads with its form (Form tool). Pick the layout from this queue's job and its data; the record's query runs for the item in view only.
+
+## Lay it out from the data
+
+Read the queue's data before the layout: what each item is, what it is decided from, what it is checked against, how many there are. That shape picks the layout, and the record's query runs for the item in view only:
+
+- Items decided from what their row says: a table that decides inline.
+- Items each decided from a record read in full, beside the others still waiting: the queue in a column beside the record.
+- A few items that each take reading: one at a time at full width, with next, back and how many are left.
+- Two sources that should match (what was ordered and what arrived, what was billed and what was paid): the two side by side per item, the difference marked, the decision beside it.
+- Items due on a day or in a slot: a schedule by day, the overdue first.
+- People (joiners, leavers, a team to check): a roster, a row or a small card per person with what is outstanding for them.
+- A checklist per person or place: one checklist each with its progress, the least finished first.
+- Items that move through stages: a board (Board). A decision that takes an entry: its form leads (Form tool).
 
 ## Floor
 
