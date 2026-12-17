@@ -2,25 +2,23 @@ import type { PageHelpers } from "./page";
 import { quoted } from "./rule";
 import type { RenderRule } from "./rule";
 
-// Runs in the page: how each of the app's own cards spends its space, and the gaps between outer
-// cards with nothing between them. A card's content is what it paints: its lines of text, its
-// controls, images and drawn boxes, and the cards inside it. A card holding a chart sizes to its
-// row on purpose and reports no empty space.
+// Runs in the page. A card's content is what it paints: its text, controls, pictures and boxes.
 export function cardSpaceFacts(page: PageHelpers) {
   const CONTROL =
     "input:not([type='hidden']), select, textarea, button, [role='button'], [role='combobox']";
   const PICTURE = "img, canvas, svg, [role='img']";
   const TABLE = "table, [role='table'], [role='grid']";
   const CLIPS = /(auto|scroll|hidden)/;
-  const round = Math.round;
   const lines: { box: DOMRect; el: Element }[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const el = node.parentElement;
-    if (el === null || (node.textContent ?? "").trim() === "" || !page.isOwn(el)) {
-      continue;
-    }
-    if (el.closest("option, script, style") !== null) {
+    if (
+      el === null ||
+      (node.textContent ?? "").trim() === "" ||
+      !page.isOwn(el) ||
+      el.closest("option, script, style") !== null
+    ) {
       continue;
     }
     const range = document.createRange();
@@ -39,8 +37,7 @@ export function cardSpaceFacts(page: PageHelpers) {
     const fill = page.channelsOf(style.backgroundColor);
     return (fill !== null && fill[3] > 0) || Number.parseFloat(style.borderTopWidth) > 0;
   };
-  // In a box that scrolls or clips, such as a queue's list or a truncated line, text may run under
-  // the card's edge.
+  // Text in a box that scrolls or clips, such as a queue or a truncated line, runs under the edge.
   const clipped = (el: Element, card: Element) => {
     for (let at: Element | null = el; at !== null && at !== card; at = at.parentElement) {
       const style = getComputedStyle(at);
@@ -53,14 +50,12 @@ export function cardSpaceFacts(page: PageHelpers) {
   const cards = [...document.querySelectorAll("#root *")].filter(
     (el) => !page.inMetabase(el) && !page.inFrame(el) && page.isCard(el),
   );
-  const outerOf = (card: Element) =>
-    card.parentElement === null || page.cardOf(card.parentElement) === null;
   const cardSpace = cards.map((card) => {
     const box = card.getBoundingClientRect();
     const style = getComputedStyle(card);
     const innerLeft = box.left + Number.parseFloat(style.paddingLeft);
     const innerWidth = box.right - Number.parseFloat(style.paddingRight) - innerLeft;
-    // A part positioned out of the card, such as a menu or a fixed badge, isn't its content.
+    // A menu or a fixed badge positioned out of the card isn't its content.
     const inCard = (rect: DOMRect) => page.overlaps(box, rect);
     const text = lines.filter(({ el, box: line }) => card.contains(el) && inCard(line));
     const blocks = [
@@ -76,7 +71,6 @@ export function cardSpaceFacts(page: PageHelpers) {
     const charted =
       card.querySelector("[data-metabase]") !== null ||
       page.chartRoots().some((chart) => card.contains(chart));
-    // Each pixel row of the card, and each pixel column of its inner width, that content crosses.
     const covered = page.coverage(
       box.height,
       blocks.map((block) => [block.top - box.top, block.bottom - box.top]),
@@ -100,21 +94,22 @@ export function cardSpaceFacts(page: PageHelpers) {
       );
     return {
       label: page.nameOfCard(card),
-      width: round(box.width),
-      height: round(box.height),
+      width: Math.round(box.width),
+      height: Math.round(box.height),
       charted,
       table: card.querySelector(TABLE) !== null,
       emptyBottom: last < 0 ? 0 : covered.length - 1 - last,
       innerGap,
-      edge: edges.length === 0 ? null : round(Math.min(...edges)),
-      innerWidth: round(innerWidth),
+      edge: edges.length === 0 ? null : Math.round(Math.min(...edges)),
+      innerWidth: Math.round(innerWidth),
       emptiest: page.longestRun(across),
     };
   });
 
-  // Two outer cards side by side, or one over the other in one column (the same left and right
-  // edges), with no card, text or control in the band between them.
-  const outer = cards.filter(outerOf);
+  // Two outer cards side by side, or one over the other in one column, with nothing between them.
+  const outer = cards.filter(
+    (card) => card.parentElement === null || page.cardOf(card.parentElement) === null,
+  );
   const boxes = outer.map((card) => card.getBoundingClientRect());
   const content = [
     ...lines.map(({ box }) => box),
@@ -152,7 +147,7 @@ export function cardSpaceFacts(page: PageHelpers) {
             {
               between: `${page.nameOfCard(outer[i])} ${across ? "and" : "over"} ${page.nameOfCard(outer[j])}`,
               across,
-              gap: round(across ? b.left - a.right : b.top - a.bottom),
+              gap: Math.round(across ? b.left - a.right : b.top - a.bottom),
             },
           ];
     }),
@@ -160,18 +155,10 @@ export function cardSpaceFacts(page: PageHelpers) {
   return { cardSpace, gutters };
 }
 
-// A card whose content ends this far above its bottom, and this share of its height, or holds a band
-// this tall with nothing in it, spreads its space out: past a section's gap.
-const EMPTY_BOTTOM_MIN = 48;
+const SECTION_GAP = 48;
 const EMPTY_BOTTOM_SHARE = 0.25;
-const INNER_GAP_MAX = 48;
-// Text nearer a card's edge than this reads as cut off by it.
 const EDGE_MIN = 8;
-// Gaps between cards further apart than this are two rhythms, not one. On a phone a desktop row
-// stacks into the column, its gap with it, so the phone keeps both rhythms.
 const GUTTER_SPREAD_MAX = 8;
-// A card at least this wide with a strip down its whole height, over this share of its inner width,
-// that no content crosses: content kept to the left, or two columns pushed to its edges.
 const SPARSE_WIDTH_MIN = 560;
 const SPARSE_SHARE = 0.3;
 
@@ -180,16 +167,15 @@ export const emptyCard: RenderRule<"empty-card"> = {
   fix: "end the card where its content does: a card beside a taller one aligns to the start of its row (`items-start` on the grid or flex row, which `Panel` does by itself), and its parts stand apart by the card's own gap, never the page's `gap-section`",
   check: ({ cardSpace }) =>
     cardSpace.flatMap(({ label, height, charted, emptyBottom, innerGap }) => {
+      // A chart's card sizes to its row on purpose.
       if (charted) {
         return [];
       }
-      if (emptyBottom > EMPTY_BOTTOM_MIN && emptyBottom > height * EMPTY_BOTTOM_SHARE) {
+      if (emptyBottom > SECTION_GAP && emptyBottom > height * EMPTY_BOTTOM_SHARE) {
         return [`${quoted(label)} ends ${emptyBottom}px below its content, in a ${height}px card.`];
       }
-      return innerGap > INNER_GAP_MAX
-        ? [
-            `${quoted(label)} holds a ${innerGap}px band with nothing in it, over ${INNER_GAP_MAX}px.`,
-          ]
+      return innerGap > SECTION_GAP
+        ? [`${quoted(label)} holds a ${innerGap}px band with nothing in it, over ${SECTION_GAP}px.`]
         : [];
     }),
 };
@@ -209,6 +195,7 @@ export const mixedGutters: RenderRule<"mixed-gutters"> = {
   name: "mixed-gutters",
   fix: "set one gap between every pair of cards, across and down: `gap-region` on every grid and column of cards, with `gap-section` only between sections that carry a title",
   check: ({ view, gutters }) => {
+    // A phone stacks a desktop row into the column, its gap with it, so it keeps both gaps.
     if (view !== "desktop" || gutters.length === 0) {
       return [];
     }

@@ -2,8 +2,7 @@ import type { PageHelpers } from "./page";
 import { quoted } from "./rule";
 import type { RenderRule } from "./rule";
 
-// Runs in the page: the cards that hold two lists or more of the app's own: tables, and term lists
-// of a few rows.
+// Runs in the page.
 export function cardListFacts(page: PageHelpers) {
   const LIST = "table, [role='table'], [role='grid'], dl";
   const listsByCard = new Map<Element, number>();
