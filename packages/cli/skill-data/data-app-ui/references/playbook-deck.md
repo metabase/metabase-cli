@@ -1,13 +1,13 @@
 # Playbook: Deck
 
-Slides presented to a room from live data: a board deck, a quarterly review, a monthly business review. One claim per slide, shown rather than written: a chart on most slides, the presenter's words in the notes.
+Slides presented to a room from live data: a board deck, a quarterly review, a monthly business review. One claim per slide, shown rather than written: a chart on most slides.
 
 **Pick it when** the request says deck, slides, present, a board or team meeting, or speaker notes. Not when people read it alone at their own pace (Long read) or tap through it on a phone (Story cards).
 
 ## Good practice
 
-- **One claim per slide, shown by its figure.** A headline claim with its number and a Metabase chart that shows it; the talk carries the rest. A slide of only words usually reads better as notes.
-- **The presenter's words in speaker notes,** from the same queries: the why, the comparison, the caveat. They show at the start, and a toggle with `aria-pressed` shows and hides them.
+- **One claim per slide, shown by its figure.** A headline claim with its number and a Metabase chart that shows it; the talk carries the rest. A slide of only words usually reads better said aloud.
+- **Speaker notes only when the request asks for them,** from the same queries: the why, the comparison, the caveat. They are hidden at the start, so the slide fills the screen, and a toggle with `aria-pressed` shows them.
 - **Open on the deck's subject and period.**
 - **Say where the presenter is:** the deck's name and which slide of how many, the arrow keys moving the deck.
 - **Read from the back of the room.** Charts large, legends whole, labels uncut.
