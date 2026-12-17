@@ -31,14 +31,7 @@ export const SerializationLintReport = z
   .loose();
 export type SerializationLintReport = z.infer<typeof SerializationLintReport>;
 
-// The file an export writes at `path` for the archive's file at `source`: an entity's YAML for its
-// entity file, and a file an entity keeps beside it, such as a data app's bundle, for that file.
-export const SerializationNormalizedFile = z
-  .object({ source: z.string(), path: z.string(), content: z.string() })
-  .loose();
-export type SerializationNormalizedFile = z.infer<typeof SerializationNormalizedFile>;
-
-export const SerializationNormalizeReport = SerializationLintReport.extend({
-  files: z.array(SerializationNormalizedFile),
-});
-export type SerializationNormalizeReport = z.infer<typeof SerializationNormalizeReport>;
+// The glob patterns, from the root of a repository, of the files serialization reads as entity
+// files.
+export const SerializationEntityFilePatterns = z.array(z.string());
+export type SerializationEntityFilePatterns = z.infer<typeof SerializationEntityFilePatterns>;

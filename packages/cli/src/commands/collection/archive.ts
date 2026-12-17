@@ -1,6 +1,6 @@
-import { Collection } from "@metabase/client/domain/collection";
+import { CollectionDetail } from "@metabase/client/domain/collection";
 import { collectionView } from "../../output/views/collection";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -16,13 +16,13 @@ export default defineMetabaseCommand({
     ...connectionFlags,
     id: { type: "positional", description: "Collection id", required: true },
   },
-  outputSchema: Collection,
+  outputSchema: CollectionDetail,
   examples: ["mb collection archive 4", "mb collection archive 4 --json"],
   async run({ args, ctx, getClient }) {
     const id = parseId(args.id);
     const client = await getClient();
     const updated = await client.collection.archive(id);
-    renderSummary(
+    renderSaved(
       updated,
       collectionView,
       `Archived collection ${updated.id} "${updated.name}".`,

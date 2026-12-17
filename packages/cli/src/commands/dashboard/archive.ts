@@ -1,6 +1,6 @@
 import { Dashboard } from "@metabase/client/domain/dashboard";
 import { dashboardView } from "../../output/views/dashboard";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -21,11 +21,6 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     const updated = await client.dashboard.archive(id);
-    renderSummary(
-      updated,
-      dashboardView,
-      `Archived dashboard ${updated.id} "${updated.name}".`,
-      ctx,
-    );
+    renderSaved(updated, dashboardView, `Archived dashboard ${updated.id} "${updated.name}".`, ctx);
   },
 });

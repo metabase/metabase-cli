@@ -1,6 +1,6 @@
 import { Library } from "@metabase/client/domain/library";
 import { libraryView } from "../../output/views/library";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -22,6 +22,6 @@ export default defineMetabaseCommand({
   async run({ ctx, getClient }) {
     const client = await getClient();
     const library = await client.library.create();
-    renderSummary(library, libraryView, `Library ready (collection ${library.id}).`, ctx);
+    renderSaved(library, libraryView, `Library ready (collection ${library.id}).`, ctx);
   },
 });

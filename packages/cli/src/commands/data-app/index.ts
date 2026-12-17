@@ -2,10 +2,10 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "data-app",
-  description: "Manage Metabase data apps",
+  description: "Manage data apps",
   docs: [
-    "A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`. Its questions and actions are YAML files in its collection's folder under `collections/data_apps/`. Its content changes in Metabase only through an import of the repository.",
-    "To check those files and rewrite them as an export does, run [mb serialization normalize](serialization.md#mb-serialization-normalize). To import the repository, run [mb git-sync import](git-sync.md#mb-git-sync-import).",
+    "A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`, and its questions and actions live in its collection's files under `collections/data_apps/`. Its content changes in Metabase only through an import of the repository.",
+    "To import the repository, run [mb git-sync import](git-sync.md#mb-git-sync-import).",
   ].join("\n\n"),
   skills: [
     { skill: "data-app", purpose: "create, preview, build and publish a data app" },

@@ -253,3 +253,18 @@ INSERT INTO analytics.daily_sales (day, gross_cents, refund_cents, order_count, 
 GRANT USAGE ON SCHEMA analytics TO metabase_test;
 GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO metabase_test;
 ALTER DEFAULT PRIVILEGES IN SCHEMA analytics GRANT SELECT ON TABLES TO metabase_test;
+
+-- ----------------------------------------------------------------------------
+-- metabase_reader: a login that may only read, for the warehouse's default
+-- connection on a server whose data tests refuse a default login that may
+-- change a table. metabase_test is the writable connection's login there, and
+-- every table and schema it creates (a transform's target, an upload) is
+-- readable to metabase_reader too.
+-- PUBLIC keeps TEMPORARY on the database, which the tests' temp tables need.
+-- ----------------------------------------------------------------------------
+
+CREATE ROLE metabase_reader LOGIN PASSWORD 'metabase_reader';
+GRANT USAGE ON SCHEMA public, analytics TO metabase_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA public, analytics TO metabase_reader;
+ALTER DEFAULT PRIVILEGES FOR ROLE metabase_test GRANT SELECT ON TABLES TO metabase_reader;
+ALTER DEFAULT PRIVILEGES FOR ROLE metabase_test GRANT USAGE ON SCHEMAS TO metabase_reader;

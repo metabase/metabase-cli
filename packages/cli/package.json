@@ -1,6 +1,6 @@
 {
   "name": "@metabase/cli",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Metabase CLI",
   "license": "AGPL-3.0",
   "repository": {
@@ -14,7 +14,8 @@
   "files": [
     "dist",
     "skills",
-    "skill-data"
+    "skill-data",
+    "!skill-data/**/*.test*.mjs"
   ],
   "type": "module",
   "publishConfig": {
@@ -28,6 +29,7 @@
     "prepublishOnly": "tsdown && test -f dist/docs/start.md && publint && ! grep -rE --exclude-dir=docs \"(from|import|require)[[:space:]]*\\(?['\\\"]@metabase\" dist/"
   },
   "dependencies": {
+    "@bomb.sh/tab": "^0.0.23",
     "@clack/prompts": "^0.8.2",
     "@napi-rs/keyring": "^1.3.0",
     "ajv": "^8.17.1",
@@ -35,6 +37,7 @@
     "citty": "^0.2.2",
     "cli-table3": "^0.6.5",
     "semver": "^7.8.0",
+    "tinyglobby": "^0.2.17",
     "yaml": "^2.8.4",
     "zod": "^4.0.0"
   },

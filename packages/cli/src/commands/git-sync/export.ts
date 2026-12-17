@@ -4,8 +4,9 @@ import type { SyncExportParams } from "@metabase/client/resources/git-sync";
 import { featureAvailability, type FeatureName } from "@metabase/client/version/features";
 
 import { warn } from "../../output/notice";
-import { renderSummary } from "../../output/render";
+import { renderSaved, renderSavedVerdict } from "../../output/render";
 import { syncExportView } from "../../output/views/git-sync";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import type { CommonContext } from "../context";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -14,7 +15,7 @@ import { gitSyncWaitFlags, parseWaitFlags } from "../wait-flags";
 import { mergeRefusal } from "./merge-refusal";
 
 import { branchFlag } from "./branch-flag";
-import { formatSyncTask, taskPollOptions, throwIfFailedTask, WAITS_FOR_TASK } from "./sync-task";
+import { formatSyncTask, taskFailure, taskPollOptions, WAITS_FOR_TASK } from "./sync-task";
 
 const BRANCH_GUARD_FEATURE = "remoteSyncBranchGuard" satisfies FeatureName;
 const GUARDED_SERVERS = featureAvailability(BRANCH_GUARD_FEATURE);
@@ -73,7 +74,10 @@ export default defineMetabaseCommand({
   async run({ args, ctx, getClient }) {
     const wait = parseWaitFlags(args);
     if (args.merge && args.force) {
-      throw new ConfigError("--merge cannot be combined with --force");
+      throw new CodedConfigError(
+        "usage.conflicting-flags",
+        "--merge cannot be combined with --force",
+      );
     }
     const branch = branchFlag(args.branch);
     const params: SyncExportParams = {};
@@ -106,18 +110,20 @@ export default defineMetabaseCommand({
 
     const target = result.branch === null ? "" : ` Branch: ${result.branch}.`;
     if (!wait.enabled) {
-      renderSummary(
-        result,
-        syncExportView,
-        `Started export task #${result.task_id}.${target}`,
-        ctx,
-      );
+      renderSaved(result, syncExportView, `Started export task #${result.task_id}.${target}`, ctx);
     } else {
       const final = result.final ?? null;
       const text =
         final === null ? `Export task #${result.task_id} finished.` : formatSyncTask(final);
-      renderSummary(result, syncExportView, `${text}${target}`, ctx);
-      throwIfFailedTask(final, "export");
+      renderSavedVerdict(
+        {
+          item: result,
+          view: syncExportView,
+          summaryText: `${text}${target}`,
+          failure: taskFailure(final, "export"),
+        },
+        ctx,
+      );
     }
     emitRealignHint(ctx);
   },

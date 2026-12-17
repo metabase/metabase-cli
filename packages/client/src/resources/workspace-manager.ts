@@ -76,11 +76,11 @@ export function workspaceManagerResource(transport: Transport) {
    * `provisioned`.
    */
   async function config(id: number, options: RequestOptions = {}): Promise<string> {
-    const response = await transport.requestRaw(`${WORKSPACE_MANAGER_PATH}/${id}/config`, {
+    const response = await transport.requestText(`${WORKSPACE_MANAGER_PATH}/${id}/config`, {
       ...options,
       expectContentType: "binary",
     });
-    return response.text();
+    return response.text;
   }
 
   /**

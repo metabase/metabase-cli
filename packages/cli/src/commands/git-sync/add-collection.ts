@@ -1,6 +1,6 @@
 import { SyncSettingsUpdateResult } from "@metabase/client/domain/git-sync";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { syncSettingsUpdateView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -40,6 +40,6 @@ export default defineMetabaseCommand({
     const message = result.success
       ? `Collection ${collectionId} is now git-synced${taskPart}.`
       : `Could not update git-sync setting for collection ${collectionId}.`;
-    renderSummary(result, syncSettingsUpdateView, message, ctx);
+    renderSaved(result, syncSettingsUpdateView, message, ctx);
   },
 });

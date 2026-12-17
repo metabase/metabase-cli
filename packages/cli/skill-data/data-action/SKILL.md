@@ -124,7 +124,7 @@ Each `{{name}}` needs a `template-tags` entry and a `parameters` entry, all usin
 }
 ```
 
-- `kind` is `row/create`, `row/update` or `row/delete`; `table_id` comes from `mb table list --db-id <id>`. The table needs exactly one primary key, or create answers a 400 saying so.
+- `kind` is `row/create`, `row/update` or `row/delete`; `table_id` comes from `mb table list --db-id <id>`. The table needs exactly one primary key, or create answers `An implicit action needs a table with exactly one primary key.`
 - The body has no `dataset_query` or `parameters`: Metabase derives the parameters from the table's columns, without sensitive and retired ones. Each parameter `id` is its column name, slugified; `mb data-action get <id> --full --json` lists them.
 
 | `kind`       | Parameters                             | Answers                                                                 |

@@ -1,34 +1,20 @@
 ---
 name: data-app
-description: Create, preview, release and manage a Metabase data app — a React app Metabase serves at /apps/<slug> from the synced git repository — scaffold it in the repository, run the dev preview and read its diagnostics feed, generate its questions and actions, or its TypeScript from their files, build, push and import it, turn it off, move it to another instance, delete it. Triggers — "build a data app", "make an internal tool in Metabase", "scaffold a data app", "publish my data app", "update the app", "the app is blank". Start here; the UI is in `data-app-ui`, questions and charts in `data-app-data`, filter controls in `data-app-filters`, writes in `data-app-actions`, tests in `data-app-testing`.
+description: Create, preview, release and manage a Metabase data app — a React app Metabase serves at /apps/<slug> from the synced git repository — scaffold it in the repository, run the dev preview and read its diagnostics feed, generate its questions and actions, build, push and import it, turn it off, move it to another instance, delete it. Triggers — "build a data app", "make an internal tool in Metabase", "scaffold a data app", "publish my data app", "update the app", "the app is blank". Start here; the UI is in `data-app-ui`, questions and charts in `data-app-data`, filter controls in `data-app-filters`, writes in `data-app-actions`, tests in `data-app-testing`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataApps]
 ---
 
 # Data apps
 
-A **data app** is a React app built into one JavaScript bundle, which Metabase runs in a sandbox at `/apps/<slug>`. An app lives in the instance's synced git repository: `data_apps/<slug>/` holds its source, its `data_app.yaml` and its bundle `dist/index.js`, and `collections/data_apps/` its collection, with the questions and actions it runs.
-
-<!-- requires: dataAppSchemaGeneration -->
-
-The app defines those in its source, as `defineQuery` exports in `src/metabase.queries.ts` and `defineAction` exports in `src/metabase.actions.ts`; `mb data-app generate-queries` and `mb data-app generate-actions` write them as the collection's files.
-
-<!-- /requires -->
-
-<!-- requires: dataAppGeneratedTypeScript, serializationLint -->
-
-Questions and actions are YAML files you write; `mb data-app generate-queries` and `mb data-app generate-actions` write the app's `src/metabase.queries.ts` and `src/metabase.actions.ts` from them.
-
-<!-- /requires -->
-
-Nothing about an app is created or changed in Metabase through the API: the app, its collection, its questions and actions exist on an instance once the repository is imported (`mb git-sync import`). Flag conventions are in `core`.
+A **data app** is a React app built into one JavaScript bundle, which Metabase runs in a sandbox at `/apps/<slug>`. An app lives in the instance's synced git repository: `data_apps/<slug>/` holds its source, its `data_app.yaml` and its bundle `dist/index.js`, and `collections/data_apps/` its collection, with the questions and actions it runs. The app defines those in its source, as `defineQuery` exports in `src/metabase.queries.ts` and `defineAction` exports in `src/metabase.actions.ts`; `mb data-app generate-queries` and `mb data-app generate-actions` write them as the collection's files. Nothing about an app is created or changed in Metabase through the API: the app, its collection, its questions and actions exist on an instance once the repository is imported (`mb git-sync import`). Flag conventions are in `core`.
 
 The work, in order:
 
 1. Scaffold the app in the synced repository and install the SDK.
-2. Give it data: its questions and the `src/metabase.queries.ts` that defines them (`data-app-data`); writes are `data-app-actions`.
+2. Give it data: fetch `src/metabase.schema.ts`, then define questions over the Library's published tables and metrics (`data-app-data`); writes are `data-app-actions`.
 3. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`).
-4. Pass the tests, then release the app (_Release_).
+4. Pass the tests, then generate the collection, build, push and import (_Release_).
 
 For every later change: first pass the checks in _An existing project_ (_Scaffold and install_), then change the source, then release (_Release_). The live app changes only through the import.
 
@@ -42,12 +28,12 @@ The app reaches Metabase only through the instance's synced git repository, so s
 
 Then:
 
-- Use an **admin** profile. `mb auth status --profile <name> --json | jq .user.isAdmin` prints `true` for one, and every command in the data-app skills that reaches Metabase takes that `--profile` (`scaffold` and `nano-id` take none); otherwise ask the user for an admin profile (`mb auth list`).
+- Use an **admin** profile. `mb auth status --profile <name> --json | jq .user.isAdmin` prints `true` for one, and every command in the data-app skills that reaches Metabase takes that `--profile` (`scaffold` and `nano-id` take none); otherwise, if `MB_PROFILE` names the profile, stop and tell the user that data apps need an admin profile; if not, ask the user for an admin profile (`mb auth list`).
 - Run `mb data-app list --profile <name>`. A failure means the instance has no data apps: stop and tell the user.
 - **Only when the request needs the app to add, change or delete rows**, settle data actions on the database it writes to now, before designing anything (`data-app-actions`, _Data actions on the database_): the user may turn them on, or choose an app without writes. An app that only reads skips this, and never asks about data actions.
 - Settle the **slug**, the `/apps/<slug>` URL: lowercase letters, digits and single dashes (`sales-overview`), at most 100 characters, and neither in `mb data-app list` nor under `<repo>/data_apps/`. If the app's purpose is unclear, ask "what's this app for?" and propose one.
 
-The app's questions and actions name their tables and metrics portably, so they resolve on this instance as they are; moving the app to another instance needs more (_Change, move, delete_).
+The app's questions and actions refer to the Library's tables and metrics by their portable IDs, which resolve on this instance as they are: the Library needn't be in the repository to release here, only to move the app to another instance (_Change, move, delete_).
 
 ## Scaffold and install
 
@@ -74,32 +60,14 @@ The template is the bundle contract. Don't edit `package.json` by hand, and neve
 
 - `vite.config.ts` is `export default dataAppConfig()` from `@metabase/embedding-sdk-react/data-app-dev/config`, with no local `config/` directory.
 - `src/index.tsx` default-exports a `DataAppFactory` that takes no arguments and returns `{ component, providerProps? }`.
-- `npm ls react react-dom` exits 0 and reports 19.x. A 19.x it marks `invalid` fails. This check applies whatever the instance or SDK version; to skip it, ask the user first.
+- `npm ls react react-dom` exits 0 and reports 19.2.0 or a later 19.x. A version it marks `invalid` fails. This check applies whatever the instance or SDK version; to skip it, ask the user first.
 - `npm ls @metabase/embedding-sdk-react` exits 0 and reports a version on the same `0.<major>` line, with the same pre-release label (`-beta`, `-alpha` or none), as the `version` in `mb data-app sdk-version --profile <name> --registry "$(npm config get registry)" --json`: for `0.65.1`, any `0.65.x` with no label passes and `0.65.0-beta.1` fails. Skip the check when `package.json` points the SDK at a local build (`file:` or `link:`), or `sdk-version` fails on a development build; on any other `sdk-version` failure, stop and tell the user what it says.
 
-Fix a failed React or SDK check yourself, before any other change: for React, upgrade `react`, `react-dom`, `@types/react` and `@types/react-dom` to 19; for the SDK, run the install block in _Scaffold and install_. Go on until `npm run typecheck` passes and the diagnostics feed is clean (_Dev preview_); then release (_Release_). If either of the first two checks fails, stop: tell the user the project differs from the template, and ask whether to scaffold a fresh project and port the code over, or go on at their own risk.
-
-<!-- requires: dataAppGeneratedTypeScript, serializationLint -->
-
-An app whose `src/` has a `metabase.schema.ts` keeps its questions and actions in its own folder under `collections/data_apps/`, with hand-written `src/metabase.queries.ts` and `src/metabase.actions.ts`. Delete `metabase.schema.ts`, run `generate-queries` and `generate-actions` (_Release_), then fix the code until `npm run typecheck` passes.
-
-<!-- /requires -->
+Fix a failed React or SDK check yourself, before any other change: for React, upgrade `react`, `react-dom`, `@types/react` and `@types/react-dom` to 19.2 or later; for the SDK, run the install block in _Scaffold and install_. Go on until `npm run typecheck` passes and the diagnostics feed is clean (_Dev preview_); then release (_Release_). If either of the first two checks fails, stop: tell the user the project differs from the template, and ask whether to scaffold a fresh project and port the code over, or go on at their own risk.
 
 ## Dev preview
 
-`npm run dev` serves the app at `http://localhost:5174` — or the next free port, in Vite's `Local:` line — under the restrictions Metabase puts on a data app (its CSP and blocked APIs), in the page itself rather than in an iframe. An edit under `src/` rebuilds the bundle and remounts the app, resetting component state.
-
-<!-- requires: dataAppSchemaGeneration -->
-
-The preview runs each question from its definition and each action without saving it, against the instance whose IDs `src/metabase.schema.ts` holds, so that instance needs nothing of the app.
-
-<!-- /requires -->
-
-<!-- requires: dataAppGeneratedTypeScript, serializationLint -->
-
-The preview runs each question and action from its YAML file in the repository, and reloads when one changes, so the instance needs nothing of the app.
-
-<!-- /requires -->
+`npm run dev` serves the app at `http://localhost:5174` — or the next free port, in Vite's `Local:` line — under the restrictions Metabase puts on a data app (its CSP and blocked APIs), in the page itself rather than in an iframe. An edit under `src/` rebuilds the bundle and remounts the app, resetting component state. The preview runs each question from its definition and each action without saving it, against the instance whose IDs `src/metabase.schema.ts` holds, so that instance needs nothing of the app.
 
 The preview reads `DATA_APP_MB_URL` and an admin `DATA_APP_MB_API_KEY` from `<repo>/.env.local`, which `<repo>/.gitignore` lists once the app is scaffolded: check the line is there before writing the file, and add it when it isn't. Create that key only on the user's yes: ask with your agent's question tool ("Create an admin API key `data-app <slug> dev` for the preview? It goes in `.env.local` and is deleted at handoff."). On a no, the user fills in `<repo>/.env.local` from the app's `.env.local.example`. A `<repo>/.env.local` that already exists is never overwritten or printed. It usually holds an earlier preview's key, which that preview's handoff deleted, so test it first, printing only the verdict:
 
@@ -169,47 +137,35 @@ curl -s "http://localhost:5174/__data-app/diagnostics?startEventId=0"
 
 ## Release
 
-Build the bundle last, test it in the dev preview, then push it with the source and the files of its questions and actions in one commit:
+Build the bundle last, test it in the dev preview, then push it with the source and the collection in one commit:
 
 1. On a read-write instance, `mb git-sync is-dirty --profile <name> --json`: when it reports unexported changes (a table just published to the Library, say), export them first (`git-sync`, its branch guard included), or the import refuses; then `git pull --ff-only` in `<repo>`.
-
-<!-- requires: dataAppSchemaGeneration -->
-
 2. In `<repo>`, `mb data-app generate-queries <slug> --profile <name>` and `mb data-app generate-actions <slug> --profile <name>`. They load the exports of `src/metabase.queries.ts` and of `src/metabase.actions.ts` with the app's Vite, so `npm install` runs in the app first, and each replaces its kind of file in `collections/data_apps/data_app__<slug>/`: one YAML file per question or action, named after its export in lowercase and carrying its `entityId`. A generated question shows as a table in Metabase whatever the app makes of it. Nothing changes in Metabase.
-
-<!-- /requires -->
-
-<!-- requires: dataAppGeneratedTypeScript, serializationLint -->
-
-2. In `<repo>`, `mb serialization normalize collections/data_apps --profile <name>`, which rewrites the app's question and action files as an export writes them and exits 1 on one it refuses (`data-app-data`, _Questions_); `data_apps/<slug>/` needs no rewriting. Then `mb data-app generate-queries <slug> --profile <name>` (`data-app-data`) and `mb data-app generate-actions <slug> --profile <name>` (`data-app-actions`), which refuse a table or field the instance lacks. Nothing changes in Metabase.
-
-<!-- /requires -->
-
 3. In the app, pass the tests (`data-app-testing`, _Before handoff_), then `npm run typecheck && npm run build`, which writes `dist/index.js`.
-4. With `npm run dev` running, run `npm run test:e2e` (`data-app-testing`), which reuses that preview, then read the diagnostics feed (_Dev preview_): the run mounted every page, and the feed keeps what they reported after its tabs close. Fix what it reports, then go through steps 2 and 3 again.
+4. With `npm run dev` running, run `npm run test:e2e` (`data-app-testing`), which reuses that preview, then read the diagnostics feed (_Dev preview_): the run mounted every page, and the feed keeps what they reported after its tabs close. Fix what it reports, then generate and build again.
 5. Commit `data_apps/<slug>/` — the source, `package.json`, `package-lock.json`, `data_app.yaml` and `dist/index.js` — and `collections/data_apps/` together, and push.
 6. `mb git-sync import --profile <name>`, whatever a cached `has-remote-changes` says. The bundle, questions and actions are live at once.
 
-A production build runs the question or action each `entityId` names, so a bundle pushed without their files fails where they're missing.
+A production build runs the question or action each `entityId` names, so a bundle pushed without its collection's files fails where they're missing.
 
 The first import creates the app on, open to admins until a group is assigned; later imports keep its on/off state. `mb data-app set-enabled <slug> false` turns it off, which only the user decides. An app turned off opens only in Data Studio → Data apps → the app → Overview; `/apps/<slug>` says "not found", for admins too. Give the user `<metabase-url>/apps/<slug>`.
 
-A viewer needs one of their groups assigned to the app (otherwise "You don't have access"), which only the user can do (Data Studio > Data apps > the app > Permissions). A group reaches the app's collection and nothing more, so a viewer also needs data access to the tables its questions read.
+A viewer needs one of their groups assigned to the app (otherwise "You don't have access"), which only the user can do (Data Studio → Data apps → the app → Permissions). A group reaches the app's collection and nothing more, so a viewer also needs data access to the tables its questions read.
 
 ## Pitfalls
 
-| Symptom                                                                           | Fix                                                                                                                    |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| The app still runs the old bundle                                                 | `dist/index.js` isn't in the pushed commit, or the push wasn't imported: build, commit, push, import.                  |
-| Blank app, `Bundle did not assign a function to __dataAppFactory__`               | `src/index.tsx` must `export default` the factory and nothing else; otherwise the diagnostics feed has the real error. |
-| "Failed to fetch the user, the session might be invalid."                         | A wrong or deleted key in `<repo>/.env.local`, or CORS (_Dev preview_).                                                |
-| The app stays on loading; the terminal says "Failed to load Embedding SDK bundle" | No `<repo>/.env.local`, or a wrong `DATA_APP_MB_URL` in it (_Dev preview_).                                            |
-| A bundle of several MB                                                            | `vite.config.ts` doesn't use `dataAppConfig()`, or the SDK isn't the tag `mb data-app sdk-version` answers.            |
-| "Invalid hook call"                                                               | A second React got bundled: nothing may add another `react` or `react-dom`.                                            |
-| Drill-through popups don't open                                                   | The app renders its own `<MetabaseProvider>`: remove it.                                                               |
-| An upgraded SDK still behaves like the old one                                    | Vite caches it: stop `npm run dev`, delete `node_modules/.vite`, start again.                                          |
-| Works in the preview, a question or action fails in Metabase                      | The last change didn't go through _Release_: its files weren't generated, committed and imported with the bundle.      |
-| A viewer's query or action fails with 403                                         | The viewer lacks data access to its tables, or a table the app reads from the Library isn't published there.           |
+| Symptom                                                                           | Fix                                                                                                                                   |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| The app still runs the old bundle                                                 | `dist/index.js` isn't in the pushed commit, or the push wasn't imported: build, commit, push, import.                                 |
+| Works in the preview, a question or action fails in Metabase                      | `generate-queries` or `generate-actions` didn't run after the last change, or the files weren't committed with the bundle: _Release_. |
+| Blank app, `Bundle did not assign a function to __dataAppFactory__`               | `src/index.tsx` must `export default` the factory and nothing else; otherwise the diagnostics feed has the real error.                |
+| "Failed to fetch the user, the session might be invalid."                         | A wrong or deleted key in `<repo>/.env.local`, or CORS (_Dev preview_).                                                               |
+| The app stays on loading; the terminal says "Failed to load Embedding SDK bundle" | No `<repo>/.env.local`, or a wrong `DATA_APP_MB_URL` in it (_Dev preview_).                                                           |
+| A bundle of several MB                                                            | `vite.config.ts` doesn't use `dataAppConfig()`, or the SDK isn't the tag `mb data-app sdk-version` answers.                           |
+| "Invalid hook call"                                                               | A second React got bundled: nothing may add another `react` or `react-dom`.                                                           |
+| Drill-through popups don't open                                                   | The app renders its own `<MetabaseProvider>`: remove it.                                                                              |
+| An upgraded SDK still behaves like the old one                                    | Vite caches it: stop `npm run dev`, delete `node_modules/.vite`, start again.                                                         |
+| A viewer's query or action fails with 403                                         | It reads a table not published to the Library on that instance, or the viewer lacks data access to its tables.                        |
 
 ## Change, move, delete
 
@@ -217,11 +173,5 @@ Every change below is a commit to `<repo>`, pushed and imported (_Release_).
 
 - **Turn off:** `mb data-app set-enabled <slug> false`. **Rename:** `name` in `data_app.yaml` (also `description`, `allowed_hosts`); the app's collection keeps its name, `Data App: <slug>`.
 - **Outdated:** an app Data Studio lists as _Outdated_ targets an older data-app contract: it won't open for anyone, and only admins see it, until it's migrated. Tell the user; don't change its code ad hoc.
-- **Move to another instance:** import the repository there. The app, its collection, questions and actions keep their entity IDs, so the same bundle runs there; an action needs its database's actions toggle on there too. `dist/index.js` changes only through `npm run build`. The app's `.gitignore` keeps `node_modules/` out, and `<repo>/.gitignore` keeps `.env.local` out.
-<!-- requires: dataAppSchemaGeneration -->
-- **Its tables there:** the import doesn't check that the questions' tables are published on that instance, so the Library content they read goes in the same repository (`git-sync`, "Published table metadata").
-  <!-- /requires -->
-  <!-- requires: dataAppGeneratedTypeScript, serializationLint -->
-- **Its tables there:** the questions and actions name their tables by database, schema and table name, so that instance needs the same ones, with whatever metrics, measures and segments the questions use.
-<!-- /requires -->
+- **Move to another instance:** import the repository there. The app, its collection, questions and actions keep their entity IDs, so the same bundle runs there. The import doesn't check that the questions' tables are published on that instance, so the Library content they read goes in the same repository (`git-sync`, "Published table metadata"); an action needs its database's actions toggle on there too. `dist/index.js` changes only through `npm run build`. The app's `.gitignore` keeps `node_modules/` out, and `<repo>/.gitignore` keeps `.env.local` out.
 - **Delete:** confirm with the user, then delete `data_apps/<slug>/`, `collections/data_apps/data_app__<slug>.yaml` and `collections/data_apps/data_app__<slug>/` in a commit of your own, push, and import.

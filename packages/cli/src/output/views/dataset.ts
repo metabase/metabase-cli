@@ -10,7 +10,6 @@ import {
   VirtualTable,
 } from "@metabase/client/domain/dataset";
 import { Field } from "@metabase/client/domain/field";
-import { DatasetQuery, ExternalQuery } from "@metabase/client/domain/query";
 import { Snippet } from "@metabase/client/domain/snippet";
 import { TableQueryMetadata } from "@metabase/client/domain/table";
 
@@ -83,15 +82,4 @@ export const queryMetadataView: ResourceView<QueryMetadata> = {
       format: joinLabels(SnippetNames, (snippet) => snippet.name),
     },
   ],
-};
-
-// A query is printed whole, as the JSON it is, so neither view has a table.
-export const datasetQueryView: ResourceView<DatasetQuery> = {
-  compactPick: DatasetQuery,
-  tableColumns: [],
-};
-
-export const externalQueryView: ResourceView<ExternalQuery> = {
-  compactPick: ExternalQuery,
-  tableColumns: [],
 };

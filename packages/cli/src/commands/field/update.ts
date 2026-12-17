@@ -6,7 +6,7 @@ import {
 } from "@metabase/client/domain/field";
 import { featureMention } from "../../runtime/command-help";
 import { fieldView, fieldWithDataSensitivityView } from "../../output/views/field";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -40,9 +40,9 @@ export default defineMetabaseCommand({
     const updated = await client.field.update(id, body);
     const summary = `Updated field ${updated.id} "${updated.display_name}".`;
     if (hasDataSensitivity(updated)) {
-      renderSummary(updated, fieldWithDataSensitivityView, summary, ctx);
+      renderSaved(updated, fieldWithDataSensitivityView, summary, ctx);
       return;
     }
-    renderSummary(updated, fieldView, summary, ctx);
+    renderSaved(updated, fieldView, summary, ctx);
   },
 });

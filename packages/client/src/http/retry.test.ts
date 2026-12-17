@@ -34,7 +34,7 @@ describe("runWithRetries", () => {
     const attempts: number[] = [];
     const result = await runWithRetries(async (attempt) => {
       attempts.push(attempt);
-      return { kind: "success", response };
+      return { kind: "success", value: response };
     });
     expect(result).toBe(response);
     expect(attempts).toEqual([0]);
@@ -48,7 +48,7 @@ describe("runWithRetries", () => {
       if (attempt < 2) {
         return { kind: "retry", delayMs: 0 };
       }
-      return { kind: "success", response };
+      return { kind: "success", value: response };
     });
     expect(result).toBe(response);
     expect(attempts).toEqual([0, 1, 2]);

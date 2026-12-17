@@ -453,6 +453,55 @@ describe.each(DATA_TEST_TYPES)("data-test resource wire requests for a %s test",
   });
 });
 
+describe("data-test resource list with each test's newest run", () => {
+  const RUN = {
+    id: 40,
+    test_type: "segment",
+    test_id: 12,
+    status: "failed",
+    initiated_by: 1,
+    database_id: 2,
+    start_time: "2026-12-01T00:00:00Z",
+    end_time: "2026-12-01T00:00:03Z",
+    last_heartbeat: "2026-12-01T00:00:03Z",
+  };
+  const { transform_id: _transformId, ...shared } = TEST;
+  const ran = { ...shared, segment_id: 7, now: null, can_run: true, last_run: RUN };
+  const neverRan = { ...ran, id: 13, last_run: null };
+
+  it("reads every test of one type with its newest run, or null for a test never run, in one request after the probe", async () => {
+    const { mb, capture } = clientOver([probeResponse(LICENSED_66), jsonResponse([ran, neverRan])]);
+
+    expect(
+      await mb.dataTest.listWithLastRun("segment", null, { "include-archived": true }),
+    ).toEqual({ data: [ran, neverRan], total: null });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+      "https://mb.example.com/metabase/api/ee/segment-test?include-archived=true",
+    ]);
+  });
+
+  it("refuses before the list on a server that stores no runs, whose tests carry no newest run", async () => {
+    const { mb, capture } = clientOver([probeResponse(SERVER)]);
+
+    const error = await thrownBy(() => mb.dataTest.listWithLastRun("transform"));
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "version-too-old",
+      detail:
+        "This operation requires Metabase v66+ (this server is v1.65.0). Upgrade Metabase to use it.",
+      feature: "dataTestRuns",
+      since: 66,
+      tokenFeature: "transforms-testing",
+      serverVersion: "v1.65.0",
+    });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+});
+
 describe("data-test resource refusals of a card test", () => {
   it("keeps the columns each input lacks, keyed by its table, when a card test is refused for them", async () => {
     const { mb } = clientOver([
@@ -515,6 +564,41 @@ describe("data-test resource refusals of a card test", () => {
     assert(error instanceof HttpError, "expected HttpError");
     expect(error.placeholders).toEqual(["{{orders}}"]);
   });
+
+  const DATABASE_REFUSAL = {
+    message:
+      "Data tests on this database require a read-only default connection, apart from temporary tables. Its login may change public.orders (insert, update, delete).",
+    "error-code": "card-test.writable-default-login",
+  };
+
+  // A 422 is no feature's refusal, so the client sends no probe to explain it.
+  it.each([
+    ["create", (mb: MetabaseClient) => mb.dataTest.create("card", 7, DEFINITION)],
+    [
+      "update",
+      (mb: MetabaseClient) =>
+        mb.dataTest.update("card", 12, { expectations: DEFINITION.expectations }),
+    ],
+    ["run", (mb: MetabaseClient) => mb.dataTest.run("card", 12)],
+  ])(
+    "surfaces a refusal of the card's database on %s as the server's message and code, asking nothing more",
+    async (_method, call) => {
+      const { mb, capture } = clientOver(
+        [jsonResponse(DATABASE_REFUSAL, UNPROCESSABLE_STATUS)],
+        LICENSED_66,
+      );
+
+      const error = await thrownBy(() => call(mb));
+
+      assert(error instanceof HttpError, "expected HttpError");
+      expect([error.status, error.errorCode, error.userMessage]).toEqual([
+        UNPROCESSABLE_STATUS,
+        "card-test.writable-default-login",
+        DATABASE_REFUSAL.message,
+      ]);
+      expect(capture.calls).toHaveLength(1);
+    },
+  );
 });
 
 describe("data-test resource path", () => {

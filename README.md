@@ -6,16 +6,16 @@ Command-line client for Metabase. Logs in to an instance in your browser (OAuth,
 
 The CLI is built against Metabase majors **58 through 66** (the client's `KNOWN_RANGE`), the latest patch of each; a newer release runs as the major after the newest known one, with one stderr notice per run; a development build (master or a local build, reporting a tag such as `vUNKNOWN`) is treated as newer than every release, with every version-gated command available and no notice; and an older one keeps its real major and gets one stderr notice per run pointing at a Metabase upgrade; a command the server refuses for a feature it lacks names that feature and the version it needs.
 
-Every command declares the client methods it calls, and each method names the server features it needs — a feature is a minimum major version, a premium token feature, or both. The server decides whether a request is allowed: every command sends its requests, and when the server refuses one (an endpoint it does not serve, or a premium feature it does not grant), the CLI probes the server once and reports what is missing with an actionable message (exit code `2`):
+Every command declares the client methods it calls, and each method names the server features it needs — a feature is a minimum major version, a premium token feature, or both. The server decides whether a request is allowed: every command sends its requests, and when the server refuses one (a premium feature it does not grant, or an endpoint it does not serve where the call needs a server feature and the server is a release inside `knownRange`), the CLI probes the server once and reports what is missing with an actionable message (exit code `2`):
 
 - the server is older than the command's minimum version, or
 - the command needs a premium feature (e.g. `remote_sync`, `content_translation`, `library`) that isn't enabled.
 
 A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `git-sync status`, `git-sync import`, `git-sync export` and `git-sync export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `test create` and `test update` refuse a transform test's non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. A command run in a worktree (`--worktree <id>`, or a profile's stored worktree id) is refused before every request on a server without worktrees (before Metabase 66, or without the `remote_sync` token), which would ignore the choice and answer from the main app; `--worktree main` is sent to every server, since the main app is all such a server has. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
 
-These refusals are the CLI's own judgement, read from its table of which release and which premium feature brings each feature, so a feature backported to an older release, or a rule the table gets wrong, is refused although the server would serve it. `--skip-preflight`, taken by every command that takes `--url` and `--api-key` (all but `auth list`, `auth status`, `auth logout`, `skills`, `uuid` and `upgrade`, none of which makes these checks), or `MB_CLI_SKIP_PREFLIGHT=1` in the environment, skips them, sends the request anyway and lets the server answer; a refusal of a feature the server lacks names the flag. Each check it lets through prints one stderr warning naming what was skipped, because a server that truly lacks the feature may ignore or rewrite what it does not support and answer without saying so; when the server cannot be checked at all, the request goes out unchecked with one warning per run. It skips nothing else: input the CLI rejects, a refusal read from the server's own settings (pivoted exports turned off, an unset or unreadable tracked branch), and a refusal the server answers itself stand as they are.
+These refusals are the CLI's own judgement, read from its table of which release and which premium feature brings each feature, so a feature backported to an older release, or a rule the table gets wrong, is refused although the server would serve it. `--skip-preflight`, taken by every command that takes `--url` and `--api-key` (all but `auth list`, `auth status`, `auth logout`, `complete`, `data-app scaffold`, `nano-id`, `schema`, `skills`, `uuid` and `upgrade`, none of which makes these checks), or `MB_CLI_SKIP_PREFLIGHT=1` in the environment, skips them, sends the request anyway and lets the server answer; a refusal of a feature the server lacks names the flag. Each check it lets through prints one stderr warning naming what was skipped, because a server that truly lacks the feature may ignore or rewrite what it does not support and answer without saying so; when the server cannot be checked at all, the request goes out unchecked with one warning per run. It skips nothing else: input the CLI rejects, a refusal read from the server's own settings (pivoted exports turned off, an unset or unreadable tracked branch), and a refusal the server answers itself stand as they are.
 
-`mb auth status --json` reports the window as `knownRange` and where the server sits as `skew`. A release above the window is read as the major after the newest known one: its additions pass through, and one stderr notice per run points at `mb upgrade`. A development build is `development`, ahead of every release, and prints no notice; a server below the window is `older-than-known`, still evaluated at its own major, with a notice naming the oldest major the CLI supports. A response the CLI cannot parse under a cached profile triggers one fresh probe: if the server's version or premium features changed since the cache was written, the profile is refreshed and the error says so — retry the command.
+`mb auth status --json` reports the window as `knownRange` and where the server sits as `skew`. A release above the window is read as the major after the newest known one: its additions pass through, and one stderr notice per run points at `mb upgrade`. A development build is `development`, ahead of every release, and prints no notice; a server below the window is `older-than-known`, still evaluated at its own major, with a notice naming the oldest major the CLI supports. A response the CLI cannot parse under a cached profile triggers one fresh probe: if the server's version or premium features changed since the cache was written, the profile is refreshed and the error says whether a retry is safe: `auth.profile-refreshed` when the command only read, a query Metabase serves over POST included, so retry it once, and `auth.profile-refreshed-maybe-applied` when it sent a write, which may have landed, so check before retrying.
 
 ## Install
 
@@ -36,6 +36,28 @@ The binary is `mb`. Examples below use that name.
 
 File paths in this document are relative to the repository root, so they resolve in a checkout of <https://github.com/metabase/metabase-cli> rather than in the installed package — the npm tarball carries only `dist`, `skills` and `skill-data`.
 
+### Shell completion
+
+Tab completes command names, flag names in kebab case, the allowed values of some flags and arguments (`mb card list --format <Tab>` offers `auto`, `json` and `text`), and saved profile names after `--profile` or `-p`. zsh shows a description beside each command name, and bash shows the names alone. The fish script passes the descriptions to fish; the PowerShell script shows them when Tab is bound to `MenuComplete` or `Complete`, and not under `TabCompleteNext`, which cycles through the candidates. `eid --model`, and the flags that take a comma-separated list of allowed values, such as `collection items --models`, offer no values on Tab; their `--help` lists the values. Ids and names that live on a Metabase server are not completed. At the value of `--file`, and of `ci run --repo` and `--results`, the flags that take a path on your machine, `mb` offers nothing and leaves the word to the shell: zsh completes file names there, after the flag and after `--file=`; the fish script asks fish for its own file completion; the PowerShell script returns no candidate, which leaves the word to PowerShell; and bash completes file names. Everywhere else, `mb` tells the shell not to complete file names. When a request fails, zsh offers nothing, and bash and fish complete file names. Add the line for your shell to its startup file; `mb` never edits it.
+
+```sh
+# zsh, in ~/.zshrc after compinit
+source <(mb complete zsh)
+
+# bash, in ~/.bashrc
+source <(mb complete bash)
+
+# fish, in ~/.config/fish/config.fish
+mb complete fish | source
+```
+
+```powershell
+# PowerShell, in $PROFILE
+mb complete powershell | Out-String | Invoke-Expression
+```
+
+The script asks `mb` for the candidates on every Tab, so completion follows every upgrade. bash needs version 4 or later, with the bash-completion package loaded, because the script calls the package's functions. In the bash 3.2 that macOS ships, the line loads nothing and prints no error; install a newer bash, from Homebrew for example. Loading the script a second time in one shell, or after the script of another CLI that uses the same library (`@bomb.sh/tab`), prints `readonly variable` messages, which are harmless: completion works as before. A macOS terminal starts bash as a login shell, which reads `~/.bash_profile` and not `~/.bashrc`, so on macOS put the line in `~/.bash_profile`.
+
 ## Quick start
 
 ```sh
@@ -45,6 +67,8 @@ mb auth status
 
 The command sections below aren't kept up to date. For a command's arguments, flags and examples,
 run `mb <command> --help`.
+
+[Find a command and fix a mistyped one](packages/cli/guides/find-commands.md) explains how to look up a command, and how to read the error and the suggestion that the CLI prints for a command or a flag it doesn't know.
 
 ## A throwaway Metabase: `mb-env`
 
@@ -1307,7 +1331,7 @@ mb data-action execute 1 --file values.json
 
 ## Data apps
 
-A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`, with its questions and actions as YAML files in its collection's folder under `collections/data_apps/`, and changes in Metabase only through an import of the repository. Data apps need the `data-apps` premium feature. Admins see every app, but a disabled one opens only in Data Studio and an outdated one not at all; other users see only the apps they can open, with just their `id`, `slug`, `name`, `enabled` and `outdated`. The `data-app` skill covers building one, with `data-app-ui`, `data-app-data`, `data-app-filters`, `data-app-actions` and `data-app-testing` for its parts.
+A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`, with its questions and actions in its collection's files under `collections/data_apps/`, and changes in Metabase only through an import of the repository. Data apps need the `data-apps` premium feature. Admins see every app, but a disabled one opens only in Data Studio and an outdated one not at all; other users see only the apps they can open, with just their `id`, `slug`, `name`, `enabled` and `outdated`. The `data-app` skill covers building one, with `data-app-ui`, `data-app-data`, `data-app-filters`, `data-app-actions` and `data-app-testing` for its parts.
 
 ### `mb data-app scaffold <slug>`
 
@@ -1332,7 +1356,7 @@ TAG=$(mb data-app sdk-version --format text) && npm install "@metabase/embedding
 
 ### `mb data-app generate-schema <slug>`
 
-Against Metabase 65 or 66, run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs. Later servers have no schema to write.
+Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs.
 
 ```sh
 mb data-app generate-schema sales-overview
@@ -1340,7 +1364,7 @@ mb data-app generate-schema sales-overview
 
 ### `mb data-app generate-queries <slug>`
 
-Run from the root of the synced repository. Write the app's `src/metabase.queries.ts` from the question files under `collections/data_apps/` whose `collection_id` is the app's collection: one `defineQuery` export per question, named after it as it is when that is a JavaScript identifier and otherwise in camel case, with the columns it returns. Nothing changes in Metabase. Against Metabase 65 or 66, which generate the other way, it builds the question files of the app's collection from the `defineQuery` exports of `src/metabase.queries.ts` instead, after `npm install` in the app.
+Run from the root of the synced repository, after `npm install` in the app. Build the question of each `defineQuery` export in `src/metabase.queries.ts`, named after the export and with its `entityId`, and replace the question files of the app's collection with them. Nothing changes in Metabase until the repository is imported.
 
 ```sh
 mb data-app generate-queries sales-overview
@@ -1348,7 +1372,7 @@ mb data-app generate-queries sales-overview
 
 ### `mb data-app generate-actions <slug>`
 
-The same for `src/metabase.actions.ts`, from the files of the app's implicit actions: one `defineAction` export per action, with its parameters. Against Metabase 65 or 66, it builds the app's action files from the `defineAction` exports of `src/metabase.actions.ts`.
+The same for the implicit action of each `defineAction` export in `src/metabase.actions.ts`, replacing the action files of the app's collection.
 
 ```sh
 mb data-app generate-actions sales-overview
@@ -1378,7 +1402,7 @@ mb data-app set-enabled sales-overview false
 
 ### `mb nano-id`
 
-Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entity_id` of a serialized file written by hand, such as a data app's question or action. Needs no server.
+Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entityId` of a data app's `defineQuery` and `defineAction` definitions. Needs no server.
 
 ```sh
 mb nano-id
@@ -1387,7 +1411,7 @@ mb nano-id --count 5 --json
 
 ## API keys
 
-CRUD on `/api/api-key`. An API key acts as a member of one group. Only admins manage API keys.
+CRUD on `/api/api-key`. An API key has the permissions of its group and of All Users (see [Give an agent limited access](packages/cli/guides/limited-agent-access.md)). Only admins manage API keys.
 
 ### `mb api-key list`
 
@@ -2343,6 +2367,56 @@ mb search revenue --search-native-query --include-metadata --full --json
 | `--include-metadata`            | Attach the `result_metadata` of each card, model and metric row. Only `--json` with `--full`, or `--fields` naming `result_metadata`, prints it, so the flag needs one of them.                                                                                                                                                                                         |
 | `--include-dashboard-questions` | Also match questions saved into a dashboard, which search leaves out by default.                                                                                                                                                                                                                                                                                        |
 
+## Open in the browser
+
+### `mb open [type] [id]`
+
+Open a piece of Metabase content in the browser, or print its URL. With no type it opens the instance's home page.
+
+```sh
+mb open                              # the home page
+mb open dashboard 12                 # a dashboard
+mb open card 3 --no-browser          # print the URL, launch nothing
+URL=$(mb open table 7 --format text) # capture the bare URL in a shell variable
+```
+
+| Type            | Page                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `card`          | `/question/<id>`, `/model/<id>` or `/metric/<id>`, by the card's type, which `open` reads from the server. |
+| `dashboard`     | `/dashboard/<id>`                                                                                          |
+| `collection`    | `/collection/<id>`                                                                                         |
+| `document`      | `/document/<id>`                                                                                           |
+| `database`      | `/browse/databases/<id>`                                                                                   |
+| `table`         | `/question#?db=<db-id>&table=<id>`, with the table's database id, which `open` reads from the server.      |
+| `transform`     | `/data-studio/transforms/<id>`                                                                             |
+| `transform-job` | `/data-studio/transforms/jobs/<id>`                                                                        |
+
+The path is joined to the instance URL as configured, without any query or fragment it carries, so an instance hosted under a subpath keeps it (`https://my.org/metabase/dashboard/12`). The URL comes from `--url`, `MB_URL` or the profile's stored URL, by the same precedence as every other command. Every type but `card` and `table` needs no API key and sends no request. A card is read from the server (`GET /api/card/:id`) for its type, and a table (`GET /api/table/:id`) for its database id. When the profile holds no probe of the URL, `open` probes the server (`GET /api/session/properties`) before that read. A request takes the credential any other command needs.
+
+When stdout is a terminal, `open` launches a browser on the URL and also prints it. Under `--no-browser`, or when stdout is not a terminal, it only prints the URL. Who runs `open` makes no difference: run by a script or an agent whose stdout is a terminal, it launches a browser unless given `--no-browser`. When the platform's opener (`open` on macOS, `cmd /c start` on Windows, `xdg-open` elsewhere) cannot be started, `open` warns on stderr, prints the URL and exits `0`. An opener that starts and then fails gives no warning.
+
+Output: the URL on stdout. Text mode prints it bare on one line; JSON mode prints `{"url": "…"}`.
+
+| Arg / Flag     | Description                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| `[type]`       | `card`, `dashboard`, `collection`, `document`, `database`, `table`, `transform` or `transform-job`. |
+| `[id]`         | The item's id, a positive integer, required with a type.                                            |
+| `--no-browser` | Only print the URL, even on a terminal.                                                             |
+| `--profile`    | The profile whose stored URL and credential `open` uses.                                            |
+| `--url`        | The Metabase URL to link to.                                                                        |
+
+Exit codes:
+
+- `0` — the URL was printed, whether or not a browser opened.
+- `1` — a request to the server failed: reading a card, probing the server, or reading a table.
+- `2` — the command refused, for one of these reasons:
+  - an unknown type, or a type without an id;
+  - an id that is not a positive integer, or one above 9007199254740991;
+  - no URL to link to, or a URL that is not `http://` or `https://`;
+  - for a card or a table, no credential, or a credential or connection setting that every request command refuses (`--api-key -` or an invalid `--worktree`, for example);
+  - as for every command, an unknown or invalid flag, or an extra argument.
+- `130` — interrupted (Ctrl+C) during a request.
+
 ## Git Sync
 
 Drive Metabase Enterprise Remote Sync (`/api/ee/remote-sync`) — import / export Metabase content against a configured git remote, inspect dirty state, and manage branches. All git-sync commands require the `remote_sync` premium feature on an active EE token and superuser credentials.
@@ -2841,7 +2915,7 @@ JSON output (UpgradeStatus):
 
 Auto-install happens only when `installMethod === "npm-global"`; everything else (local installs, npx, dev checkouts) prints the upgrade command and exits. In non-TTY runs without `--yes`, the command never prompts.
 
-Exit codes: `0` success (including up-to-date / printed-instructions), `1` registry or install failure, `2` invalid `--to` value, `130` user cancelled the prompt.
+Exit codes: `0` success (including up-to-date / printed-instructions), `1` registry failure, `2` invalid `--to` value or install failure (the package manager missing or exiting non-zero), `130` user cancelled the prompt.
 
 ## Skills
 
@@ -2918,6 +2992,10 @@ mb schema card create                             # the JSON body it validates
 
 The entry and index schemas (`CommandHelpEntry`, `CommandHelpIndex`) are exported from `packages/cli/src/runtime/command-help.ts`.
 
+### Giving an agent limited access
+
+[Give an agent limited access](packages/cli/guides/limited-agent-access.md) explains how to give an agent an API key that reaches only what it needs, and why All Users has to be restricted too.
+
 ## Exit codes
 
 | Code  | Meaning                                                                                         |
@@ -2926,6 +3004,44 @@ The entry and index schemas (`CommandHelpEntry`, `CommandHelpIndex`) are exporte
 | `1`   | Verification or operation failed, or the server applied a write only in part (`partial-write`). |
 | `2`   | Configuration error (invalid flag, missing TTY, etc.).                                          |
 | `130` | Interactive prompt cancelled (Ctrl+C).                                                          |
+
+When output is JSON, under `--json` or `--format json`, or with neither when stdout is not a terminal, a failure is written to stderr as JSON, one line when stderr is not a terminal and pretty-printed at one, `{"ok":false,"error":{"category","code","message","remedies","exitCode"}}`, plus `detail` under `MB_VERBOSE=1`. An unknown command, or a command group named without one of its commands, is reported as JSON only under `--json` or `--format json`, and an invalid `--format` value, or `--json` with `--format text`, is reported as text. `code` is stable: branch on it rather than on `message`, whose wording may change. `remedies` holds the next steps the CLI suggests; `message` ends with the same lines.
+
+| `code`                                 | Meaning                                                                                                                                                                                                                                                                                                 | Exit                                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `usage.unknown-command`                | The command path names no command.                                                                                                                                                                                                                                                                      | `2`                                                                                                     |
+| `usage.unknown-flag`                   | A flag the command does not declare.                                                                                                                                                                                                                                                                    | `2`                                                                                                     |
+| `usage.missing-argument`               | A required argument or flag is missing, a flag that needs another was given without it, or a prompt was needed with stdin not a terminal.                                                                                                                                                               | `2`                                                                                                     |
+| `usage.invalid-value`                  | An argument or flag value the command refuses, an extra positional, or any other invalid input the CLI checks before sending. Also any configuration error the CLI does not classify further, including a browser login that timed out or was denied.                                                   | `2`                                                                                                     |
+| `usage.conflicting-flags`              | Flags that cannot be combined, or a value flag given more than once.                                                                                                                                                                                                                                    | `2`                                                                                                     |
+| `auth.not-logged-in`                   | No credential resolves for the profile, or its OAuth login can no longer be refreshed.                                                                                                                                                                                                                  | `2`                                                                                                     |
+| `auth.rejected`                        | Metabase rejected the credential (HTTP 401).                                                                                                                                                                                                                                                            | `1`                                                                                                     |
+| `auth.forbidden`                       | Metabase refused the request for this user (HTTP 403), or the CLI refused it before sending because the user can't read what it needs, such as git-sync's tracked branch, which only admins see.                                                                                                        | `1`, or `2` when refused before sending                                                                 |
+| `auth.profile-refreshed`               | A command that only read, a query Metabase serves over POST included, failed on a server that changed since the profile's last probe, and the profile now holds the new probe; retry once.                                                                                                              | `1`                                                                                                     |
+| `auth.profile-refreshed-maybe-applied` | As `auth.profile-refreshed`, for a command that also sent a write, which may have landed even when a later read is what failed; check before retrying.                                                                                                                                                  | `1`                                                                                                     |
+| `server.feature-missing`               | The server lacks a feature or premium token feature the command needs, or is too new for it.                                                                                                                                                                                                            | `2`                                                                                                     |
+| `server.version-too-old`               | The command needs a newer Metabase major.                                                                                                                                                                                                                                                               | `2`                                                                                                     |
+| `server.route-missing`                 | The server does not serve the endpoint (an unrouted 404), even where its version should, as on a pre-release build.                                                                                                                                                                                     | `1`, or `2` when the failed call needs a server feature and the server is a release inside `knownRange` |
+| `server.no-matching-sdk`               | No published Embedding SDK matches the server's version: a development build, or a major npm has no tag for.                                                                                                                                                                                            | `2`                                                                                                     |
+| `http.not-found`                       | The requested item does not exist (HTTP 404).                                                                                                                                                                                                                                                           | `1`                                                                                                     |
+| `http.conflict`                        | The request conflicts with existing state (HTTP 409).                                                                                                                                                                                                                                                   | `1`                                                                                                     |
+| `http.rate-limited`                    | The server is rate limiting requests (HTTP 429).                                                                                                                                                                                                                                                        | `1`                                                                                                     |
+| `http.redirect`                        | The server answered with a redirect, usually a wrong URL or scheme.                                                                                                                                                                                                                                     | `1`                                                                                                     |
+| `http.client-error`                    | Any other 4xx answer, including an HTML 404 page and a 403 to the login check, or a 2xx answer that is not the content type the CLI asked for: these come from whatever answers in front of Metabase rather than from Metabase.                                                                         | `1`                                                                                                     |
+| `http.server-error`                    | A 5xx answer.                                                                                                                                                                                                                                                                                           | `1`                                                                                                     |
+| `network.unreachable`                  | The server could not be reached, or the connection dropped before its answer arrived whole.                                                                                                                                                                                                             | `1`                                                                                                     |
+| `network.tls`                          | The TLS connection failed: a certificate the OS does not trust, such as one from a private CA or a proxy, an expired one, or `https://` against a plain-HTTP server.                                                                                                                                    | `1`                                                                                                     |
+| `timeout`                              | A request or a wait timed out.                                                                                                                                                                                                                                                                          | `1`, or `2` from a git command `mb ci run` runs                                                         |
+| `environment.missing-tool`             | A program the command runs, such as git, is not installed or not on `PATH`.                                                                                                                                                                                                                             | `2`                                                                                                     |
+| `environment.tool-failed`              | A program the command runs, such as git, failed.                                                                                                                                                                                                                                                        | `2`                                                                                                     |
+| `interrupted`                          | The run was interrupted (Ctrl+C) or a prompt was cancelled.                                                                                                                                                                                                                                             | `130`                                                                                                   |
+| `input.invalid`                        | A JSON body or document failed validation.                                                                                                                                                                                                                                                              | `1`                                                                                                     |
+| `response.unexpected-shape`            | The server answered with a shape the CLI does not expect, such as no body to stream or a list that ignores `--offset`, also when the server changed since the profile's last probe and the new probe could not be saved to the profile. Also an npm registry answer that is not its dist-tags document. | `1`                                                                                                     |
+| `write.partial`                        | The server applied a write only in part.                                                                                                                                                                                                                                                                | `1`                                                                                                     |
+| `result.failed`                        | The operation ran and reported a failure, such as a failing test or run.                                                                                                                                                                                                                                | `1`                                                                                                     |
+| `internal`                             | An unexpected failure: an OS error the message names, such as a file the CLI can't read or write, or a CLI bug.                                                                                                                                                                                         | `1`                                                                                                     |
+
+`mb auth login` exits `2` when it cannot reach the server or its credential check fails, whatever the `code`, and also when Ctrl+C interrupts that check (`code` is `interrupted`).
 
 ## Working in the repo
 

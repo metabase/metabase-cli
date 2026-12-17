@@ -1,6 +1,6 @@
 import { Notification, NotificationCreateInput } from "@metabase/client/domain/notification";
 import { notificationView } from "../../output/views/notification";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -34,6 +34,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.notification.create(body);
-    renderSummary(created, notificationView, describeAlert("Created", created), ctx);
+    renderSaved(created, notificationView, describeAlert("Created", created), ctx);
   },
 });

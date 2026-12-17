@@ -88,7 +88,7 @@ function successServer(): ServerInfo {
 function successVerify(): Verification {
   return {
     ok: true,
-    user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
+    user: { id: 1, name: "Tester", isAdmin: true },
     server: successServer(),
   };
 }
@@ -100,7 +100,7 @@ function okEntry(profile: string, url: string): AuthProfileEntry {
     method: "apiKey",
     authenticated: true,
     status: "ok",
-    user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
+    user: { id: 1, name: "Tester", isAdmin: true },
     version: { kind: "release", tag: "v0.58.7", major: 58, patch: 7 },
     edition: "oss",
     skew: "supported",
@@ -126,7 +126,7 @@ function probedRecord(name: string, url: string): ProfileRecord {
       date: null,
       hash: null,
       tokenFeatures: null,
-      user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
+      user: { id: 1, name: "Tester", isAdmin: true },
     },
     lastFailure: null,
   };
@@ -194,6 +194,7 @@ describe("auth list command", () => {
       ok: false,
       which: "user",
       kind: "auth",
+      code: "auth.rejected",
       status: 401,
       message: "Invalid or unauthorized API key",
     });
@@ -255,6 +256,7 @@ describe("auth list command", () => {
       ok: false,
       which: "user",
       kind: "auth",
+      code: "auth.rejected",
       status: 401,
       message: "Invalid or unauthorized API key",
     });
@@ -303,6 +305,7 @@ describe("auth list command", () => {
       ok: false,
       which: "server",
       kind: "network",
+      code: "network.unreachable",
       message: "Could not reach Metabase: getaddrinfo ENOTFOUND",
     });
     await runCommand(authListCommand, { rawArgs: ["--json"] });

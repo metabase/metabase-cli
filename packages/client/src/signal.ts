@@ -49,3 +49,19 @@ export function whenAborted(
   signal.addEventListener("abort", listener, { once: true });
   return () => signal.removeEventListener("abort", listener);
 }
+
+// A signal that aborts once `ms` pass, as `AbortSignal.timeout` does, unless `clear` stops it first.
+export interface Deadline {
+  signal: AbortSignal;
+  clear(): void;
+}
+
+export function startDeadline(ms: number): Deadline {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+  }, ms);
+  // Like `AbortSignal.timeout`, it never holds the process open on its own.
+  timer.unref();
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+}

@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-import { ConfigError } from "@metabase/client/errors";
 import {
   describeVersion,
   type ReleaseVersion,
   type ServerVersion,
 } from "@metabase/client/version/tag";
 
+import { CodedConfigError } from "../runtime/coded-config-error";
 import type { NpmDistTags } from "./npm-registry";
 import { SemverString } from "./semver";
 
@@ -24,7 +24,8 @@ export type SdkRelease = z.infer<typeof SdkRelease>;
 
 export function requireReleaseBuild(server: ServerVersion): ReleaseVersion {
   if (server.kind === "development") {
-    throw new ConfigError(
+    throw new CodedConfigError(
+      "server.no-matching-sdk",
       `Metabase ${describeVersion(server)} matches no published ${EMBEDDING_SDK_PACKAGE} release — install an SDK built from the same Metabase source`,
     );
   }
@@ -39,7 +40,8 @@ export function pickSdkRelease(server: ReleaseVersion, distTags: NpmDistTags): S
       return { tag, version };
     }
   }
-  throw new ConfigError(
+  throw new CodedConfigError(
+    "server.no-matching-sdk",
     `npm publishes no ${EMBEDDING_SDK_PACKAGE} tag for Metabase ${server.tag} (looked for ${tags.join(", ")})`,
   );
 }

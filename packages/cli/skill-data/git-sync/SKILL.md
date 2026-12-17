@@ -81,7 +81,7 @@ Workflow:
 
 <!-- requires: serializationLint, lintReport -->
 
-Before step 2, from a checkout's root, run `mb serialization lint collections …`; on exit 1 fix the branch, don't import. After it, run `mb lint`.
+Before step 2, from a checkout's root, run `mb serialization lint --folder .`; on exit 1 fix the branch, don't import. After it, run `mb lint`.
 
 <!-- /requires -->
 

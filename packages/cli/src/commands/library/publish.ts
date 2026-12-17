@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { Collection, CollectionCompact } from "@metabase/client/domain/collection";
 import type { ResourceView } from "../../output/view";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { warnIfOutsideSyncScope } from "../git-sync/sync-scope";
 import { defineMetabaseCommand } from "../runtime";
@@ -65,7 +65,7 @@ export default defineMetabaseCommand({
     });
 
     const result: LibraryPublishResultJson = { target_collection: target };
-    renderSummary(result, libraryPublishResultView, summaryLine(result), ctx);
+    renderSaved(result, libraryPublishResultView, summaryLine(result), ctx);
     const rootId = libraryRootId(target);
     const root = rootId === null ? target : await client.collection.get(rootId).catch(() => target);
     await warnIfOutsideSyncScope(client, root);

@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "snippet",
-  description: "Manage Metabase native query snippets",
+  description: "Manage native query snippets",
   docs: [
     "A native query includes a snippet by name, as `{{snippet: Name}}`.",
     "## A snippet is reusable SQL text",

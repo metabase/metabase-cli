@@ -19,7 +19,6 @@ import {
   renderAuthMethod,
   renderSkew,
   renderTimestamp,
-  renderUserEmail,
   renderUserName,
   renderUserRole,
   renderVersionTag,
@@ -45,7 +44,6 @@ const authStatusView: ResourceView<AuthStatusJson> = {
     { key: "url", label: "URL" },
     { key: "method", label: "Auth", format: (value) => renderAuthMethod(value) },
     { key: "user", label: "Logged in as", format: (value) => renderUserName(value) },
-    { key: "user", label: "Email", format: (value) => renderUserEmail(value) },
     { key: "user", label: "Role", format: (value) => renderUserRole(value) },
     { key: "version", label: "Version", format: (value) => renderVersionTag(value) },
     { key: "skew", label: "Skew", format: (value) => renderSkew(value) },
@@ -55,7 +53,7 @@ const authStatusView: ResourceView<AuthStatusJson> = {
 
 export default defineMetabaseCommand({
   meta: { name: "status", description: "Show authentication status for a profile" },
-  docs: "Reads what the last probe cached, and never contacts the server. Shows the auth method (`OAuth` or `API key`), user, their email, role, server version and skew. `user.email` is `null` for a profile last probed by an older CLI, until the next `mb auth login` or `mb auth list`.",
+  docs: "Reads what the last probe cached, and never contacts the server. Shows the auth method (`OAuth` or `API key`), user, role, server version and skew.",
   requires: null,
   args: { ...outputFlags, ...profileFlag },
   outputSchema: AuthStatus,

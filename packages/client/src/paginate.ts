@@ -1,6 +1,6 @@
 import { z, type ZodType } from "zod";
 
-import { ConfigError, InternalError } from "./errors";
+import { InternalError, ResponseShapeError } from "./errors";
 import type { Transport, QueryValue } from "./http/transport";
 
 export const DEFAULT_PAGE_SIZE = 50;
@@ -56,11 +56,12 @@ export async function* paginatePages<T>(
     const head = items.length === 0 ? null : JSON.stringify(items[0]);
     // A server that ignores `offset` hands back the rows it already handed back, so the walk either
     // requests forever or serves the same rows twice under a count that bounds it. Neither is a
-    // listing, so a repeated head row ends it loudly.
+    // listing, so a repeated head row ends it loudly, as the server's fault rather than the caller's.
     const repeatsPreviousPage = head !== null && head === previousHead;
     if (repeatsPreviousPage) {
-      throw new ConfigError(
+      throw new ResponseShapeError(
         `the endpoint returned the same first row at offset ${offset} as at the previous offset; it is ignoring the offset parameter, so paging cannot advance`,
+        { kind: "decoded", source: path, value: null },
       );
     }
     previousHead = head;

@@ -19,6 +19,7 @@ import {
 } from "../flags";
 import { featureMention } from "../../runtime/command-help";
 import { defineMetabaseCommand } from "../runtime";
+import { typeFlag } from "../test-ref";
 import { TEST_REF_FORM } from "./ref-forms";
 import { runScope } from "./run-scope";
 
@@ -39,10 +40,7 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     id: { type: "string", description: `Only the runs of this test, as ${TEST_REF_FORM}` },
-    type: {
-      type: "string",
-      description: `The runs of every test of this type: ${DATA_TEST_TYPES.join(", ")}`,
-    },
+    type: typeFlag(`The runs of every test of this type: ${DATA_TEST_TYPES.join(", ")}`),
     statuses: listFlag({
       type: "string",
       description: `Only runs in these states, comma separated: ${DataTestRunStatus.options.join(", ")}`,

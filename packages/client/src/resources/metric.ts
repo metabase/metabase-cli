@@ -28,6 +28,7 @@ export function metricResource(transport: Transport) {
     return transport.requestParsed(CardQueryResult, "/api/metric/dataset", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: { definition },
     });
   }
@@ -43,6 +44,7 @@ export function metricResource(transport: Transport) {
     return transport.requestParsed(MetricBreakoutValues, "/api/metric/breakout-values", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: { definition },
     });
   }

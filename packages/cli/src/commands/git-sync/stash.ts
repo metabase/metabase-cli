@@ -2,13 +2,13 @@ import { SyncStashResult } from "@metabase/client/domain/git-sync";
 import { ConfigError } from "@metabase/client/errors";
 import type { SyncStashParams } from "@metabase/client/resources/git-sync";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved, renderSavedVerdict } from "../../output/render";
 import { syncStashView } from "../../output/views/git-sync";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import { gitSyncWaitFlags, parseWaitFlags } from "../wait-flags";
 
-import { formatSyncTask, taskPollOptions, throwIfFailedTask, WAITS_FOR_TASK } from "./sync-task";
+import { formatSyncTask, taskFailure, taskPollOptions, WAITS_FOR_TASK } from "./sync-task";
 
 const DEFAULT_STASH_MESSAGE = "Stashed from mb CLI";
 
@@ -65,7 +65,7 @@ export default defineMetabaseCommand({
     const result = await mb.gitSync.stash(params);
 
     if (!wait.enabled) {
-      renderSummary(
+      renderSaved(
         result,
         syncStashView,
         `Started stash to branch "${newBranch}" (task #${result.task_id}).`,
@@ -79,7 +79,14 @@ export default defineMetabaseCommand({
     const text = succeeded
       ? `Stashed Metabase state to branch "${newBranch}" (task #${result.task_id}).`
       : formatSyncTask(final);
-    renderSummary(result, syncStashView, text, ctx);
-    throwIfFailedTask(final, "stash");
+    renderSavedVerdict(
+      {
+        item: result,
+        view: syncStashView,
+        summaryText: text,
+        failure: taskFailure(final, "stash"),
+      },
+      ctx,
+    );
   },
 });

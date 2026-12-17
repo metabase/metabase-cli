@@ -1,6 +1,6 @@
 # Records: pages that pair analytics with lists and actions
 
-Many admin screens put a chart above a list of records the viewer manages: users with edit and delete buttons, invoices with a void action. A data app can carry such a page whole: its lists read published tables like any widget, and its actions write through a table action (`data-app-actions`) or a call to the source's own backend (`data-app-ui`, _External APIs_). Whether they move is the user's choice (_The question_); this file is how you find out what moving them takes, and what it changes.
+Many admin screens put a chart above a list of records the viewer manages: users with edit and delete buttons, invoices with a void action. A data app can carry such a page whole: its lists read the Library like any widget, and its actions write through a table action (`data-app-actions`) or a call to the source's own backend (`data-app-ui`, _External APIs_). Whether they move is the user's choice (_The question_); this file is how you find out what moving them takes, and what it changes.
 
 ## In the probe
 

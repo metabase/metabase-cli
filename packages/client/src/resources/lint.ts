@@ -1,6 +1,6 @@
 import { LintReport } from "../domain/lint";
 import { TimeoutError } from "../errors";
-import type { RequestOptions, Transport } from "../http/transport";
+import { NODE_HEADERS_TIMEOUT_MS, type RequestOptions, type Transport } from "../http/transport";
 import { combineAborts, throwIfAborted } from "../signal";
 import { explainer } from "../version/refusal";
 
@@ -9,7 +9,6 @@ import { explainer } from "../version/refusal";
 // headers take longer than its limit, so each attempt gives up just before it and the loop resends,
 // until the deadline. The server keeps running an abandoned attempt's analysis; the resent POST
 // waits for it, then answers.
-const NODE_HEADERS_TIMEOUT_MS = 300_000;
 const ATTEMPT_BUFFER_MS = 10_000;
 const ATTEMPT_TIMEOUT_MS = NODE_HEADERS_TIMEOUT_MS - ATTEMPT_BUFFER_MS;
 const REPORT_DEADLINE_MS = 30 * 60_000;
@@ -33,6 +32,7 @@ export function lintResource(transport: Transport) {
         return await transport.requestParsed(LintReport, "/api/ee/lint", {
           ...options,
           method: "POST",
+          readOnly: true,
           // Safe to resend: the POST changes nothing but the analysis the server's jobs would run anyway.
           idempotent: true,
           // This loop resends a timeout; transport retries would multiply its attempts. The transport

@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "data-action",
-  description: "Manage Metabase data actions",
+  description: "Manage data actions",
   skills: [
     { skill: "data-action", purpose: "author and run data actions" },
     { skill: "native-sql", purpose: "the data action's native query and its template tags" },

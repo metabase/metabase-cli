@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { ResourceView } from "../../output/view";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -53,6 +53,6 @@ export default defineMetabaseCommand({
     await client.library.unpublishTables(selectors);
 
     const result: LibraryUnpublishResultJson = { unpublished: true, ...selectors };
-    renderSummary(result, libraryUnpublishResultView, "Unpublished tables from the Library.", ctx);
+    renderSaved(result, libraryUnpublishResultView, "Unpublished tables from the Library.", ctx);
   },
 });

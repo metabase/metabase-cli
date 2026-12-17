@@ -1,6 +1,6 @@
 import { Snippet } from "@metabase/client/domain/snippet";
 import { snippetView } from "../../output/views/snippet";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -21,6 +21,6 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     const updated = await client.snippet.archive(id);
-    renderSummary(updated, snippetView, `Archived snippet ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, snippetView, `Archived snippet ${updated.id} "${updated.name}".`, ctx);
   },
 });

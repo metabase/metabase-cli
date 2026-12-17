@@ -1,6 +1,6 @@
 import { Timeline, TimelineCreateInput } from "@metabase/client/domain/timeline";
 import { timelineView } from "../../output/views/timeline";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -29,6 +29,6 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const created = await client.timeline.create(body);
-    renderSummary(created, timelineView, `Created timeline ${created.id} "${created.name}".`, ctx);
+    renderSaved(created, timelineView, `Created timeline ${created.id} "${created.name}".`, ctx);
   },
 });

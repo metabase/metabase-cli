@@ -1,6 +1,6 @@
 import { DashboardDetail, DashboardUpdateInput } from "@metabase/client/domain/dashboard";
 import { dashboardView } from "../../output/views/dashboard";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -45,11 +45,6 @@ export default defineMetabaseCommand({
     const client = await getClient();
     await preflightDashcardCardReferences(client, body.dashcards);
     const updated = await client.dashboard.update(id, body);
-    renderSummary(
-      updated,
-      dashboardView,
-      `Updated dashboard ${updated.id} "${updated.name}".`,
-      ctx,
-    );
+    renderSaved(updated, dashboardView, `Updated dashboard ${updated.id} "${updated.name}".`, ctx);
   },
 });

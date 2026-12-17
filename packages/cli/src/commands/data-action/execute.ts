@@ -3,7 +3,7 @@ import {
   DataActionExecuteResult,
 } from "@metabase/client/domain/data-action";
 import { dataActionExecuteResultView } from "../../output/views/data-action";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -41,7 +41,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const result = await client.dataAction.execute(id, body);
-    renderSummary(
+    renderSaved(
       result,
       dataActionExecuteResultView,
       `Ran data action ${id}; ${executeOutcome(result)}.`,

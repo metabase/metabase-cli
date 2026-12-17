@@ -1,14 +1,17 @@
 import { promises as fs } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execa } from "execa";
 import { z } from "zod";
 
 import { CardQueryResult } from "@metabase/client/domain/card";
+import { DataApp } from "@metabase/client/domain/data-app";
 import { DatabaseWithSettings } from "@metabase/client/domain/database";
 import { CurrentUser } from "@metabase/client/domain/user";
 import { errorMessage, isFileNotFoundError, MetabaseError } from "@metabase/client/errors";
 import { createTransport, type Transport } from "@metabase/client/http/transport";
-import { HttpError } from "@metabase/client/http/errors";
+import { BAD_REQUEST_STATUS, HttpError } from "@metabase/client/http/errors";
 import { tryDiscoverMetadata } from "@metabase/client/http/oauth";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries } from "@metabase/client/http/retry";
 import { parseJsonResult } from "@metabase/client/json";
@@ -31,6 +34,11 @@ import {
   resolveStackId,
 } from "../defaults";
 import { E2E_GROUPS } from "../seed/ids";
+import {
+  WAREHOUSE_READER,
+  WAREHOUSE_WRITE_DETAILS,
+  WAREHOUSE_WRITER,
+} from "../warehouse-connections";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E2E_ROOT = resolve(HERE, "..");
@@ -58,21 +66,19 @@ const WAREHOUSE_CONNECTION = {
   host: "data-db",
   port: 5432,
   dbname: "warehouse",
-  user: "metabase_test",
-  password: "metabase_test",
+  ...WAREHOUSE_WRITER,
   ssl: false,
 } as const;
 // A workspace attaches only a database an admin enabled for workspaces, with the admin connection it
 // provisions through: that login creates each workspace's schema and user and grants the user reads
-// on the input schemas. The warehouse's own login is its superuser, so it serves as both.
-const WAREHOUSE_ADMIN_DETAILS = {
-  "admin-connection": true,
-  user: WAREHOUSE_CONNECTION.user,
-  password: WAREHOUSE_CONNECTION.password,
-} as const;
+// on the input schemas. The writer is the warehouse's superuser, so it serves as both.
+const WAREHOUSE_ADMIN_DETAILS = { "admin-connection": true, ...WAREHOUSE_WRITER } as const;
 const WORKSPACES_SETTING = "database-enable-workspaces";
 const DEFAULT_COLLECTION_NAME = "E2E Default";
 const ORDERS_BY_STATUS_CARD_NAME = "Orders by status";
+const DATA_APP_SLUG = "coverage-fixture";
+const DATA_APP_NAME = "Coverage fixture";
+const DATA_APP_ENTITY_ID = "CoverageFixtureApp000";
 const ORDERS_BY_STATUS_SQL = "SELECT status, COUNT(*) AS n FROM orders GROUP BY status";
 const ORDERS_OVERVIEW_DASHBOARD_NAME = "Orders Overview";
 const ORDERS_OVERVIEW_DASHBOARD_DESCRIPTION = "E2E seeded dashboard with one orders dashcard.";
@@ -91,6 +97,7 @@ const ApiKeyResponse = z.object({ unmasked_key: z.string() }).loose();
 const AdminUserResponse = z.object({ personal_collection_id: z.number().int().positive() }).loose();
 const EntityWithIdResponse = z.object({ id: z.number() }).loose();
 const BackfillStatusResponse = z.object({ complete: z.boolean() }).loose();
+const DatabaseLoginResponse = z.object({ details: z.object({ user: z.string() }).loose() }).loose();
 const FieldMeta = z.object({ id: z.number().int(), name: z.string() }).loose();
 const TableMeta = z
   .object({ id: z.number().int(), name: z.string(), fields: z.array(FieldMeta).optional() })
@@ -144,6 +151,11 @@ async function main(): Promise<void> {
       server,
       existing.seeded.warehouseDbId,
     );
+    await reportSnapshotWarehouseLogins(
+      apiKeyClient(existing.adminApiKey),
+      server,
+      existing.seeded.warehouseDbId,
+    );
     await writeStoredBootstrap(reused);
     process.stdout.write(`bootstrap: reusing ${BOOTSTRAP_FILE_PATH}\n`);
     return;
@@ -161,7 +173,13 @@ async function main(): Promise<void> {
     await enableTransforms(client);
     await reportTransformsUsable(client);
   }
-  const seeded = await seedContent(client, libraryReady(server), adminPersonalCollectionId);
+  const seeded = await seedContent(client, adminPersonalCollectionId, {
+    libraryEnabled: libraryReady(server),
+    dataAppImportable: canImportDataApp(server),
+  });
+  if (dataTestsNeedWritableConnection(server)) {
+    await separateWarehouseLogins(client, seeded.warehouseDbId);
+  }
   if (workspacesReady(server)) {
     await enableWorkspaces(client, seeded.warehouseDbId);
   }
@@ -247,7 +265,7 @@ async function ensureAdminSessionId(): Promise<string> {
 async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
   return runWithRetries(async (attempt) => {
     try {
-      return { kind: "success", response: await seedFetch(url, init) };
+      return { kind: "success", value: await seedFetch(url, init) };
     } catch (error) {
       if (attempt >= DEFAULT_MAX_RETRIES) {
         const method = init.method ?? "GET";
@@ -411,6 +429,69 @@ function workspacesReady(server: ServerInfo): boolean {
   return createServerProfile(server).features.workspaces;
 }
 
+function dataTestsNeedWritableConnection(server: ServerInfo): boolean {
+  return createServerProfile(server).features.dataTestsNeedWritableConnection;
+}
+
+// A connection test that fails answers 400, as it does for a data-db container created before the
+// reader role existed.
+const STALE_DATA_DB_HINT = `a data-db container older than the ${WAREHOUSE_READER.user} role refuses its login, so rebuild with \`bun run e2e:down && bun run e2e:up && bun run e2e:bootstrap\``;
+
+function warnWarehouseLoginsShared(detail: string): void {
+  process.stderr.write(`bootstrap: data test suites will fail: ${detail}\n`);
+}
+
+// Such a server refuses every data test on a warehouse whose writable connection does not differ from
+// its default one, or whose default login may change a table, so the reader becomes the default login
+// and the writer moves to the writable connection, which transforms, uploads and actions write
+// through. The warehouse is created and synced with the writer, as on every other server, so a server
+// that will not take the writable connection still writes through the default one, and only the data
+// test suites fail. A database update starts no sync.
+async function separateWarehouseLogins(client: Transport, warehouseDbId: number): Promise<void> {
+  try {
+    await client.requestRaw(`/api/database/${warehouseDbId}`, {
+      method: "PUT",
+      body: {
+        details: { ...WAREHOUSE_CONNECTION, ...WAREHOUSE_READER },
+        write_data_details: WAREHOUSE_WRITE_DETAILS,
+      },
+      idempotent: true,
+      expectContentType: "binary",
+    });
+  } catch (error) {
+    if (error instanceof HttpError) {
+      const refused = `${BASE_URL} refused the warehouse's read-only default login and writable connection (HTTP ${error.status})`;
+      warnWarehouseLoginsShared(
+        error.status === BAD_REQUEST_STATUS ? `${refused}; ${STALE_DATA_DB_HINT}` : refused,
+      );
+      return;
+    }
+    throw error;
+  }
+}
+
+// The logins live in the app DB, so a snapshot captured before the bootstrap separated them restores
+// a warehouse every data test is refused on. Nothing has run yet, so the live server still holds what
+// the snapshot does.
+async function reportSnapshotWarehouseLogins(
+  client: Transport,
+  server: ServerInfo,
+  warehouseDbId: number,
+): Promise<void> {
+  if (!dataTestsNeedWritableConnection(server)) {
+    return;
+  }
+  const database = await client.requestParsed(
+    DatabaseLoginResponse,
+    `/api/database/${warehouseDbId}`,
+  );
+  if (database.details.user !== WAREHOUSE_READER.user) {
+    warnWarehouseLoginsShared(
+      `snapshot ${SNAPSHOT_NAME} predates the warehouse's read-only default login; rebuild it with \`bun run e2e:down && bun run e2e:up && bun run e2e:bootstrap\``,
+    );
+  }
+}
+
 // Only the workspace suite's provisioning lane attaches a database, so a stack that will not take
 // the setting costs that lane alone; as with the transform opt-in, a warning names the cause rather
 // than ending the run for every suite.
@@ -550,10 +631,15 @@ async function enableTransforms(client: Transport): Promise<void> {
   }
 }
 
+interface SeedOptions {
+  libraryEnabled: boolean;
+  dataAppImportable: boolean;
+}
+
 async function seedContent(
   client: Transport,
-  libraryEnabled: boolean,
   adminPersonalCollectionId: number,
+  { libraryEnabled, dataAppImportable }: SeedOptions,
 ): Promise<SeededIds> {
   const warehouseDbId = await createEntityId(client, "/api/database", {
     name: WAREHOUSE_DB_NAME,
@@ -616,6 +702,7 @@ async function seedContent(
   const { tables, fields } = await discoverWarehouseSchema(client, warehouseDbId);
 
   const libraryDataCollectionId = libraryEnabled ? await ensureLibraryDataCollection(client) : null;
+  const dataAppSlug = dataAppImportable ? await importDataApp(client) : null;
 
   return {
     warehouseDbId,
@@ -627,7 +714,66 @@ async function seedContent(
     fields,
     libraryDataCollectionId,
     adminPersonalCollectionId,
+    dataAppSlug,
   };
+}
+
+// A data app comes into being only by an import, which needs the `serialization` license as well as
+// the data-apps one.
+function canImportDataApp(server: ServerInfo): boolean {
+  if (!createServerProfile(server).features.dataApps) {
+    return false;
+  }
+  if (server.tokenFeatures?.["serialization"] === true) {
+    return true;
+  }
+  process.stderr.write(
+    "bootstrap: seeding no data app: the license grants data apps but not the serialization import\n",
+  );
+  return false;
+}
+
+const DATA_APP_ARCHIVE_ROOT = "e2e-data-app";
+
+// The app's manifest names no collection, so the server makes the app a resource collection of its
+// own. The suites put their cards in it, since a card in it must be a question reading one table.
+const DATA_APP_MANIFEST = [
+  `entity_id: ${DATA_APP_ENTITY_ID}`,
+  `name: ${DATA_APP_NAME}`,
+  "description: The app the coverage suite fills with cards",
+  `slug: ${DATA_APP_SLUG}`,
+  "version: 1",
+  "allowed_hosts: []",
+  "path: dist/index.js",
+  "serdes/meta:",
+  "- model: DataApp",
+  "",
+].join("\n");
+
+const DATA_APP_BUNDLE = "export default function App() {\n  return null;\n}\n";
+
+async function importDataApp(client: Transport): Promise<string> {
+  const dir = await fs.mkdtemp(join(tmpdir(), "mb-e2e-data-app-"));
+  try {
+    const appDir = join(dir, DATA_APP_ARCHIVE_ROOT, "data_apps", DATA_APP_SLUG);
+    await fs.mkdir(join(appDir, "dist"), { recursive: true });
+    await fs.writeFile(join(appDir, "data_app.yaml"), DATA_APP_MANIFEST);
+    await fs.writeFile(join(appDir, "dist", "index.js"), DATA_APP_BUNDLE);
+    const archive = join(dir, `${DATA_APP_ARCHIVE_ROOT}.tgz`);
+    await execa("tar", ["-czf", archive, "-C", dir, DATA_APP_ARCHIVE_ROOT]);
+    const form = new FormData();
+    form.append("file", new Blob([await fs.readFile(archive)]), basename(archive));
+    await client.requestRaw("/api/ee/serialization/import", {
+      method: "POST",
+      query: { continue_on_error: false },
+      body: form,
+      expectContentType: "binary",
+    });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+  const app = await client.requestParsed(DataApp, `/api/ee/apps/${DATA_APP_SLUG}`);
+  return app.slug;
 }
 
 const LIBRARY_DATA_COLLECTION_TYPE = "library-data";

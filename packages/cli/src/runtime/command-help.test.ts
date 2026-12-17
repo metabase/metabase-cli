@@ -5,6 +5,7 @@ import { z } from "zod";
 import { errorMessage } from "@metabase/client/errors";
 import { type MethodKey, methodRequirements } from "@metabase/client/version/requirements";
 
+import { repeatableFlag } from "../commands/flags";
 import { defineCommandGroup } from "../commands/group";
 import { assertScriptCommands } from "../commands/guide-commands";
 import { defineMetabaseCommand } from "../commands/runtime";
@@ -179,6 +180,23 @@ describe("buildHelpEntry", () => {
         description: "mode",
         options: ["a", "b"],
       },
+    ]);
+  });
+
+  it("says a repeatable flag repeats in its description", async () => {
+    const leaf = defineMetabaseCommand({
+      meta: { name: "leaf", description: "leaf" },
+      requires: [],
+      args: { file: repeatableFlag({ type: "string", description: "A file to send" }) },
+      run() {
+        return;
+      },
+    });
+
+    const entry = await buildHelpEntry(leaf, ["leaf"]);
+
+    expect(entry.args).toEqual([
+      { name: "file", type: "string", required: false, description: "A file to send; repeatable" },
     ]);
   });
 
@@ -442,6 +460,7 @@ const ALL_COMMANDS = [
   "test run",
   "test runs",
   "test get-run",
+  "test coverage",
   "test-suite list",
   "test-suite get",
   "test-suite create",
@@ -455,11 +474,10 @@ const ALL_COMMANDS = [
   "setting get",
   "setting set",
   "search",
+  "open",
   "serialization lint",
-  "serialization import",
   "serialization normalize",
-  "serialization external-query",
-  "serialization instance-query",
+  "serialization import",
   "git-sync status",
   "git-sync is-dirty",
   "git-sync has-remote-changes",
@@ -526,6 +544,7 @@ const ALL_COMMANDS = [
   "skills list",
   "skills get",
   "skills path",
+  "complete",
 ];
 
 const BODY_COMMANDS = [
@@ -563,8 +582,6 @@ const BODY_COMMANDS = [
   "test update",
   "test-suite create",
   "test-suite update",
-  "serialization external-query",
-  "serialization instance-query",
   "setup",
   "snippet create",
   "snippet update",
@@ -750,7 +767,7 @@ describe("command tree contract", () => {
     });
   });
 
-  it("declares each test command's single client method", async () => {
+  it("declares each test command's client methods", async () => {
     const entries = await allEntries();
     const requires = Object.fromEntries(
       entries
@@ -766,6 +783,10 @@ describe("command tree contract", () => {
       "test run": requiresOf("dataTest.run"),
       "test runs": requiresOf("dataTestRun.list"),
       "test get-run": requiresOf("dataTestRun.get"),
+      "test coverage": {
+        methods: ["dataTest.listWithLastRun", "dependency.graph"],
+        features: ["dataTestRuns", "dependencyGraph"],
+      },
     });
   });
 
@@ -799,6 +820,7 @@ describe("command tree contract", () => {
     const local = entries.filter((entry) => entry.requires === null).map((entry) => entry.command);
     expect(local.toSorted()).toEqual([
       "auth status",
+      "complete",
       "data-app scaffold",
       "nano-id",
       "schema",
@@ -842,9 +864,9 @@ async function skillPointersUnder(cmd: CommandDef, path: string[]): Promise<Plac
 describe("help content of the command tree", () => {
   it("states the test group's ref grammar and points at the data-test skills", async () => {
     expect(await helpHeader(["test"])).toEqual({
-      description: "Manage data tests — fixtures and expectations that check an entity's query",
+      description: "Manage data tests that check an entity's query",
       details:
-        "`--id` names the entity under test for `list` and `create`, as <type>:<id>, such as transform:5, and the test for `get`, `update`, `delete`, `run` and `runs`, as <type>-test:<id>, such as transform-test:7. `<type>` is transform, card, segment, measure or action. `create` returns the test's numeric `id`; write it as `<type>-test:<id>` for the other commands. No `mb test` command takes a test id as a positional argument; `get-run` takes a run id, not a test id, as one. The commands of an entity under test take its id only as a positional argument, never through `--id`: `mb transform get 5`, `mb card get 12`, `mb segment get 3`. `runs` and `get-run` need `dataTestRuns` (v66+, token transforms-testing). A bare `list` leaves out a type the server is too old to test, and fails on a server that cannot test transforms.",
+        "`--id` names the entity under test for `list` and `create`, as <type>:<id>, such as transform:5, the test for `get`, `update`, `delete`, `run` and `runs`, as <type>-test:<id>, such as transform-test:7, and the entity a `coverage` report starts from, as <type>:<id>, such as data-app:1 or card:12. `<type>` is transform, card, segment, measure or action, and for `coverage` any type `mb dependency graph` takes. `create` returns the test's numeric `id`; write it as `<type>-test:<id>` for the other commands. No `mb test` command takes a test id as a positional argument; `get-run` takes a run id, not a test id, as one. The commands of an entity under test take its id only as a positional argument, never through `--id`: `mb transform get 5`, `mb card get 12`, `mb segment get 3`. `runs`, `get-run` and `coverage` need `dataTestRuns` (v66+, token transforms-testing). A bare `list` leaves out a type the server is too old to test, and fails on a server that cannot test transforms.",
       skills: [
         {
           skill: "data-test",
@@ -857,7 +879,7 @@ describe("help content of the command tree", () => {
 
   it("states how a test-suite member names its test and points at the data-test skill", async () => {
     expect(await helpHeader(["test-suite"])).toEqual({
-      description: "Manage test suites — named sets of data tests run together",
+      description: "Manage test suites — sets of data tests run together",
       details:
         '`--id` is the suite\'s numeric id, from `mb test-suite list`. A member names its test by `test_type` and `test_id`, the two parts of the `<type>-test:<id>` that `mb test` takes: transform-test:7 is `{"test_type":"transform","test_id":7}`. A member can name its test by `test_type` and `test_entity_id` instead. Test suites need `testSuites` (v66+, token transforms-testing).',
       skills: [
@@ -868,7 +890,7 @@ describe("help content of the command tree", () => {
 
   it("points the transform group at data-test-plan between its transform and mbql skills", async () => {
     expect(await helpHeader(["transform"])).toEqual({
-      description: "Manage Metabase transforms",
+      description: "Manage transforms",
       skills: [
         { skill: "transform", purpose: "body shape, run-with-wait, iterate" },
         {
@@ -880,9 +902,12 @@ describe("help content of the command tree", () => {
     });
   });
 
-  it("tells a piped reader at the root how to read a skill as markdown", async () => {
+  it("tells the root's reader to consult a skill first, then how to read one as markdown", async () => {
     expect((await helpHeader([])).details).toBe(
-      "When its output is not a terminal, `mb skills get` prints JSON, with each skill's markdown in an escaped string. To read a skill as markdown, add --format text: `mb skills get core --format text`.",
+      [
+        "Always consult the matching skill before acting on a task: the skills are the source of truth for every workflow.",
+        "When its output is not a terminal, `mb skills get` prints JSON, with each skill's markdown in an escaped string. To read a skill as markdown, add --format text: `mb skills get core --format text`.",
+      ].join("\n\n"),
     );
   });
 

@@ -9,6 +9,9 @@ import type { SyncRefusal } from "../domain/git-sync";
 import { ERROR_BODY_BYTE_CAP, errorBodyJson, keepErrorBodyJson } from "./error-body";
 import { redactBody, redactHeaders, type RedactionContext } from "./sanitize";
 
+// Public beside the classification of an HTTP answer, for a caller that runs its own fetch.
+export { networkErrorKind } from "./network-error";
+
 export type HttpErrorKind =
   | "redirect"
   | "route-missing"
@@ -30,7 +33,9 @@ export const UNAUTHORIZED_STATUS = 401;
 export const PAYMENT_REQUIRED_STATUS = 402;
 export const FORBIDDEN_STATUS = 403;
 export const NOT_FOUND_STATUS = 404;
+export const REQUEST_TIMEOUT_STATUS = 408;
 export const CONFLICT_STATUS = 409;
+export const UNPROCESSABLE_CONTENT_STATUS = 422;
 export const TOO_MANY_REQUESTS_STATUS = 429;
 export const INTERNAL_SERVER_ERROR_STATUS = 500;
 export const SERVICE_UNAVAILABLE_STATUS = 503;

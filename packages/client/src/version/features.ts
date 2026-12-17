@@ -23,17 +23,9 @@ export const FEATURE_RULES = {
   // An enterprise build takes `data-app` as a search model without the data-apps token.
   dataAppSearch: { since: 65 },
   dataAppPdfExport: { since: 66 },
-  // Metabase writes an app's `src/metabase.queries.ts` and `src/metabase.actions.ts` from the
-  // questions and actions the request names.
-  dataAppGeneratedTypeScript: { since: 67, tokenFeature: "data-apps" },
-  // Metabase writes an app's `src/metabase.schema.ts`, and the YAML files of its questions and
-  // actions from their `defineQuery` and `defineAction` exports.
-  dataAppSchemaGeneration: { since: 65, until: 66, tokenFeature: "data-apps" },
-  // An MBQL query converts between its instance form, with ids, and the external form serialized
-  // files hold.
-  queryFormConversion: { since: 67 },
+  // Lint, normalize, and the setting naming the entity files they read from a repository.
   serialization: { since: 58, tokenFeature: "serialization" },
-  serializationLint: { since: 67, tokenFeature: "serialization" },
+  serializationLint: { since: 66, tokenFeature: "serialization" },
   metadataSync: { since: 67 },
   transforms: { since: 59 },
   transformJobActivation: { since: 61 },
@@ -139,6 +131,12 @@ export const FEATURE_RULES = {
   // format with a 400.
   dataTestFixtures: { since: 66, tokenFeature: "transforms-testing" },
   testSuites: { since: 66, tokenFeature: "transforms-testing" },
+  // Every data test needs a writable connection that differs from the default one on its database
+  // and, where the driver lists table privileges, a default login that may change no table. A test
+  // read in full carries `database_refusal`, and a transform or action test `can_run`. 66.1 is the
+  // first release with these checks; the 66.0 betas, which this major-only rule also covers, lack
+  // them.
+  dataTestsNeedWritableConnection: { since: 66, tokenFeature: "transforms-testing" },
   // A test whose transform does not run is refused with `transform-failed`; later servers say
   // `query-failed`.
   transformTestTransformFailedCode: { since: 65, until: 65, tokenFeature: "transforms-testing" },
@@ -168,10 +166,16 @@ export const FEATURE_RULES = {
   // Query analysis traces an error back to a transform. A 60 server does so from 60.10.1 on, a 61
   // one from 61.5, a 62 one from 62.2, and a 63 one always does.
   dependencyTransformErrorSources: { since: 63, tokenFeature: "dependencies" },
+  // Query analysis traces an error back to a segment, measure or action, and `breaking` lists every
+  // kind that can be a source unless `types` narrows it; a 66 patch release may carry it too.
+  dependencySegmentMeasureActionErrorSources: { since: 67, tokenFeature: "dependencies" },
   lintReport: { since: 66, tokenFeature: "dependencies" },
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
+  // Saved data tests and test fixtures are graph nodes, and `dependents_count` counts them; a 66
+  // patch release may carry it too.
+  dataTestDependencyGraph: { since: 67 },
   // From v66 no database stands in for the saved questions.
   savedQuestionsDatabase: { since: 58, until: 65 },
   // A database can be made a stub, which keeps its tables and the content on them and loses its
@@ -202,6 +206,10 @@ export const FEATURE_RULES = {
   metricDefinitionQuery: { since: 60 },
   metricDimensionListing: { since: 64 },
   oauthFullAccessScopeUnadvertised: { since: 64 },
+  // An older server has no MCP server at `/api/metabase-mcp`.
+  mcpServer: { since: 60 },
+  // The MCP server takes only OAuth tokens; an older one also takes an API key.
+  mcpServerOAuthOnly: { since: 65 },
   exportCsvByteOrderMark: { since: 63 },
   // A timeline or timeline event takes the icons mail_at, info, note and event.
   timelineExtendedIcons: { since: 64 },

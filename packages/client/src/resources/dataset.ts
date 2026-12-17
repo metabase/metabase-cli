@@ -1,17 +1,13 @@
-import { z } from "zod";
-
 import { CardQueryResult } from "../domain/card";
 import { CompiledQuery, type QueryMetadata, queryMetadataSchema } from "../domain/dataset";
 import {
   CSV_BYTE_ORDER_MARK_FEATURE,
-  DatasetQuery,
+  type DatasetQuery,
   type ExportFormat,
-  ExternalQuery,
   templateTagFeatures,
   type VisualizationSettings,
 } from "../domain/query";
 import type { RequestOptions, Transport } from "../http/transport";
-import { explainer } from "../version/refusal";
 import { assertPivotedExport } from "./pivot-export";
 
 export interface DatasetNativeParams {
@@ -26,12 +22,7 @@ export interface DatasetExportParams {
   csv_include_bom: boolean;
 }
 
-const ExternalQueryEnvelope = z.object({ query: ExternalQuery });
-const InstanceQueryEnvelope = z.object({ query: DatasetQuery });
-
 export function datasetResource(transport: Transport) {
-  const { explain } = explainer(transport, "dataset");
-
   /**
    * Run an ad-hoc query and return its result envelope. The body is a whole query — MBQL 5, legacy
    * MBQL, or native — rather than a reference to a saved one, so nothing here is a card.
@@ -40,6 +31,7 @@ export function datasetResource(transport: Transport) {
     return transport.requestParsed(CardQueryResult, "/api/dataset", {
       ...options,
       method: "POST",
+      readOnly: true,
       body,
     });
   }
@@ -56,6 +48,7 @@ export function datasetResource(transport: Transport) {
     return transport.requestParsed(CompiledQuery, "/api/dataset/native", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: { ...datasetQuery, pretty: params.pretty },
     });
   }
@@ -76,6 +69,7 @@ export function datasetResource(transport: Transport) {
     return transport.requestParsed(queryMetadataSchema(features), "/api/dataset/query_metadata", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: datasetQuery,
     });
   }
@@ -106,6 +100,7 @@ export function datasetResource(transport: Transport) {
     return transport.requestStream(`/api/dataset/${format}`, {
       ...options,
       method: "POST",
+      readOnly: true,
       body: {
         query: exported,
         visualization_settings: params.visualization_settings,
@@ -116,44 +111,5 @@ export function datasetResource(transport: Transport) {
     });
   }
 
-  /**
-   * The external form of an MBQL query, as serialization writes it, with references in place of
-   * ids. Superusers only.
-   */
-  async function externalQuery(
-    datasetQuery: DatasetQuery,
-    options: RequestOptions = {},
-  ): Promise<ExternalQuery> {
-    const envelope = await transport.requestParsed(ExternalQueryEnvelope, "/api/dataset/external", {
-      ...options,
-      method: "POST",
-      body: { query: datasetQuery },
-    });
-    return envelope.query;
-  }
-
-  /**
-   * The instance form of an external MBQL query, with ids in place of references. Superusers only;
-   * a reference that does not resolve on the instance is a 400.
-   */
-  async function instanceQuery(
-    external: ExternalQuery,
-    options: RequestOptions = {},
-  ): Promise<DatasetQuery> {
-    const envelope = await transport.requestParsed(InstanceQueryEnvelope, "/api/dataset/instance", {
-      ...options,
-      method: "POST",
-      body: { query: external },
-    });
-    return envelope.query;
-  }
-
-  return {
-    query,
-    native,
-    queryMetadata,
-    exportQuery,
-    externalQuery: explain("externalQuery", externalQuery),
-    instanceQuery: explain("instanceQuery", instanceQuery),
-  };
+  return { query, native, queryMetadata, exportQuery };
 }

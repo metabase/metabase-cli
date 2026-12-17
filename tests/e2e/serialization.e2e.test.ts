@@ -9,15 +9,37 @@ import { parseJson } from "@metabase/client/json";
 
 import { nanoId } from "../../packages/cli/src/commands/nano-id";
 import { SerializationImportResult } from "../../packages/cli/src/commands/serialization/import";
-import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
+import { readBootstrap, readBootstrapSync, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
-import { requireServer } from "./server-gate";
+import { requireSeeded, requireServer } from "./server-gate";
 
-const skipReason = requireServer(
-  "serialization › import lints the files, imports them, then lints the instance",
-  ["serializationLint", "lintReport"],
-);
+const LANE = "serialization › import lints the files, imports them, then lints the instance";
+
+// A release of a major the feature table grants may predate the serialization lint, as 66.1.1
+// does. Such a server doesn't report which files are entity files, so the command refuses there.
+async function reportsEntityFiles(): Promise<boolean> {
+  const { baseUrl, adminApiKey } = readBootstrapSync();
+  const configHome = await mkTempConfigHome();
+  try {
+    const result = await runCli({
+      args: ["setting", "get", "serialization-entity-files", "--json"],
+      configHome,
+      env: { MB_URL: baseUrl, MB_API_KEY: adminApiKey },
+    });
+    return result.exitCode === 0;
+  } finally {
+    await cleanupConfigHome(configHome);
+  }
+}
+
+const skipReason =
+  requireServer(LANE, ["serializationLint", "lintReport"]) ??
+  requireSeeded(
+    LANE,
+    await reportsEntityFiles(),
+    "this server doesn't report its entity files (the serialization-entity-files setting), so it predates the serialization lint",
+  );
 
 const BROKEN_FILE = "collections/main/broken.yaml";
 
@@ -113,7 +135,7 @@ describe.skipIf(skipReason !== null)("serialization import", () => {
       [BROKEN_FILE]: "name: [unclosed\n",
     });
 
-    const result = await mb(["serialization", "import", "collections", "--json"], root);
+    const result = await mb(["serialization", "import", "--folder", "collections", "--json"], root);
 
     expect(result.exitCode).toBe(1);
     expect(cliErrorCategory(result.stderr)).toBe("failed");
@@ -134,7 +156,7 @@ describe.skipIf(skipReason !== null)("serialization import", () => {
       "collections/main/imported.yaml": collectionFile(entityId, "Imported by mb"),
     });
 
-    const result = await mb(["serialization", "import", "collections", "--json"], root);
+    const result = await mb(["serialization", "import", "--folder", "collections", "--json"], root);
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseJson(result.stdout, SerializationImportResult)).toEqual({

@@ -1,17 +1,9 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
-import { NetworkError } from "../errors";
+import { ResponseShapeError } from "../errors";
 import type { ClientCredentials } from "../http/transport";
-import {
-  captureFetch,
-  jsonResponse,
-  probeResponse,
-  routeMissingResponse,
-  TEST_USER_AGENT,
-  thrownBy,
-} from "../testing/fetch-capture";
-import { CapabilityError } from "../version/capability-error";
+import { captureFetch, jsonResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
 import { KNOWN_RANGE } from "../version/known-range";
 import { createServerProfile } from "../version/profile";
 
@@ -42,14 +34,6 @@ const MBQL_QUERY = {
 
 const MBQL_QUERY_JSON =
   '{"lib/type":"mbql/query","database":1,"stages":[{"lib/type":"mbql.stage/mbql","source-table":2}]}';
-
-const EXTERNAL_QUERY = {
-  "lib/type": "mbql/query",
-  database: "Sample Database",
-  stages: [
-    { "lib/type": "mbql.stage/mbql", "source-table": ["Sample Database", "PUBLIC", "ORDERS"] },
-  ],
-};
 
 const COMPILED = { query: "SELECT 1", params: null };
 
@@ -185,62 +169,13 @@ describe("dataset resource wire requests", () => {
       })
       .catch((caught: unknown) => caught);
 
-    expect(error).toBeInstanceOf(NetworkError);
-    assert(error instanceof NetworkError, "expected NetworkError");
+    expect(error).toBeInstanceOf(ResponseShapeError);
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
     expect(error.message).toBe("Response had no body to stream");
     expect(error.developerDetail).toEqual({
-      method: "POST",
-      url: "https://mb.example.com/metabase/api/dataset/csv",
-      cause: "missing body",
-    });
-  });
-
-  it("sends an instance query under its key and reads the external query out of the answer", async () => {
-    const { mb, capture } = clientOver([jsonResponse({ query: EXTERNAL_QUERY })]);
-
-    const result = await mb.dataset.externalQuery(MBQL_QUERY);
-
-    expect(result).toEqual(EXTERNAL_QUERY);
-    expect(capture.calls).toEqual([
-      {
-        url: "https://mb.example.com/metabase/api/dataset/external",
-        method: "POST",
-        headers: JSON_REQUEST_HEADERS,
-        body: `{"query":${MBQL_QUERY_JSON}}`,
-      },
-    ]);
-  });
-
-  it("sends an external query under its key and reads the instance query out of the answer", async () => {
-    const { mb, capture } = clientOver([jsonResponse({ query: MBQL_QUERY })]);
-
-    const result = await mb.dataset.instanceQuery(EXTERNAL_QUERY);
-
-    expect(result).toEqual(MBQL_QUERY);
-    expect(capture.calls).toEqual([
-      {
-        url: "https://mb.example.com/metabase/api/dataset/instance",
-        method: "POST",
-        headers: JSON_REQUEST_HEADERS,
-        body: JSON.stringify({ query: EXTERNAL_QUERY }),
-      },
-    ]);
-  });
-
-  it("explains an unrouted conversion as the Metabase release it needs", async () => {
-    const { mb } = clientOver([routeMissingResponse(), probeResponse(SERVER)]);
-
-    const error = await thrownBy(() => mb.dataset.instanceQuery(EXTERNAL_QUERY));
-
-    assert(error instanceof CapabilityError, "expected CapabilityError");
-    expect(error.developerDetail).toEqual({
-      reason: "version-too-old",
-      detail:
-        "This operation requires Metabase v67+ (this server is v0.66.0). Upgrade Metabase to use it.",
-      feature: "queryFormConversion",
-      since: 67,
-      tokenFeature: null,
-      serverVersion: "v0.66.0",
+      kind: "decoded",
+      source: "https://mb.example.com/metabase/api/dataset/csv",
+      value: null,
     });
   });
 });

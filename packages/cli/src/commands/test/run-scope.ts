@@ -1,6 +1,6 @@
 import type { DataTestType } from "@metabase/client/domain/data-test";
-import { ConfigError } from "@metabase/client/errors";
 
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { parseTestRef, parseTypeFlag } from "../test-ref";
 
 export interface RunScope {
@@ -17,5 +17,8 @@ export function runScope(id: string | undefined, type: string | undefined): RunS
   if (onlyType !== null) {
     return { type: onlyType, testId: undefined };
   }
-  throw new ConfigError("pass --id for the runs of one test, or --type for those of a test type");
+  throw new CodedConfigError(
+    "usage.missing-argument",
+    "pass --id for the runs of one test, or --type for those of a test type",
+  );
 }

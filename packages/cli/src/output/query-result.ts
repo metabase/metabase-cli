@@ -5,11 +5,12 @@ import { formatScalar, printable, renderRows } from "./table";
 
 export function formatQueryResult(result: CardQueryResult): string {
   if (result.status !== "completed" || result.data === undefined) {
-    const hasError = typeof result.error === "string" && result.error !== "";
-    const detail = hasError ? `: ${result.error}` : "";
-    return `Query ${result.status}${detail}`;
+    if (typeof result.error !== "string" || result.error === "") {
+      return `Query ${result.status}`;
+    }
+    return `Query ${result.status}: ${printable(result.error)}`;
   }
-  const head = result.data.cols.map((col) => col.display_name ?? col.name);
+  const head = result.data.cols.map((col) => printable(col.display_name ?? col.name));
   const rowCount = rowCountSummary(
     result.row_count ?? result.data.rows.length,
     result.data.rows_truncated ?? result.data.pivot_rows_truncated,
@@ -34,5 +35,5 @@ function withCacheNote(summary: string, cachedAt: string | null | undefined): st
   if (cachedAt === undefined || cachedAt === null) {
     return summary;
   }
-  return `${summary} Served from the cache computed at ${cachedAt}.`;
+  return `${summary} Served from the cache computed at ${printable(cachedAt)}.`;
 }

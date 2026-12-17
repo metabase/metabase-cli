@@ -4,11 +4,20 @@ import {
   CollectionNamespace,
 } from "@metabase/client/domain/collection";
 import { collectionView } from "../../output/views/collection";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
+import { choiceArg } from "../../runtime/citty";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
 import { defineMetabaseCommand } from "../runtime";
+
+const namespaceFlag = choiceArg(
+  {
+    type: "string",
+    description: `Collection namespace: ${CollectionNamespace.options.join("|")} (omit for a normal collection)`,
+  },
+  CollectionNamespace.options,
+);
 
 export default defineMetabaseCommand({
   meta: { name: "create", description: "Create a collection from a JSON spec" },
@@ -21,10 +30,7 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     ...bodyInputFlags,
-    namespace: {
-      type: "string",
-      description: `Collection namespace: ${CollectionNamespace.options.join("|")} (omit for a normal collection)`,
-    },
+    namespace: namespaceFlag,
   },
   inputSchema: CollectionCreateInput,
   outputSchema: Collection,
@@ -37,11 +43,11 @@ export default defineMetabaseCommand({
   async run({ args, ctx, getClient, readBody }) {
     const body = await readBody({ flag: args.body, file: args.file });
     if (typeof args.namespace === "string" && args.namespace !== "") {
-      body.namespace = parseEnumFlag(args.namespace, CollectionNamespace, "namespace");
+      body.namespace = parseEnumFlag(args.namespace, namespaceFlag, "namespace");
     }
     const client = await getClient();
     const created = await client.collection.create(body);
-    renderSummary(
+    renderSaved(
       created,
       collectionView,
       `Created collection ${created.id} "${created.name}".`,
