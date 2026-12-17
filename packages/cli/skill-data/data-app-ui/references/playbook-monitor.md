@@ -20,7 +20,7 @@ A dashboard: a page people check to see how things are going, whether anything i
 - A page with fewer than two Metabase charts (`check:design`: `chart-floor`).
 - A chart of one series whose bars come out about the same length (`check:render`: `flat-chart`): say it in a sentence and chart where the data has a shape.
 - More categories than an axis holds flat, its names turned to fit (`check:render`: `crowded-axis`): a `row` chart, or the ones the question is about; a box plot's groups one level up.
-- A wall of cards, one per subject, each a page of figures (`check:render`: `dense-cards`): a card carries what the reader compares; the rest is a table or the subject's own view. The wall sits on the page ground under its title, its pager below it, never inside an outer card (`boxed-wall`).
+- A wall of cards each a page of figures (`check:render`: `dense-cards`), or inside an outer card (`boxed-wall`).
 - Headline numbers in a chart's box, floating in empty space (`check:render`: `tall-figure`), or jammed side by side in one card: tiles at `Chart`'s `figure` size with the region gap between them.
 - A period or trend that ends partway through the data, so a partial period reads as a collapse (`check:render`: `partial-period`), or figures over a span with no range or period control (`no-range`).
 - A threshold the request or the data's meaning doesn't give.
