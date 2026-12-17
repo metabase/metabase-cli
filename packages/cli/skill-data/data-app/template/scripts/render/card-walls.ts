@@ -1,7 +1,5 @@
-// The walls of cards on the page, which dense-cards and boxed-wall judge.
 import type { PageHelpers } from "./page";
 
-// The cards of one wall, and the element that lays them out.
 interface Wall {
   holder: Element;
   cards: Element[];

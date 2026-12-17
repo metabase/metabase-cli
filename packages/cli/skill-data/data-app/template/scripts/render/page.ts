@@ -111,7 +111,6 @@ function isCard(el: Element): boolean {
   return fill !== null && fill[3] >= 1 && under !== null && hexOf(fill) !== hexOf(under);
 }
 
-// The nearest card around `el`, itself included; null outside every card.
 function cardOf(el: Element): Element | null {
   for (let at: Element | null = el; at !== null && at !== document.body; at = at.parentElement) {
     if (isCard(at)) {
@@ -121,7 +120,6 @@ function cardOf(el: Element): Element | null {
   return null;
 }
 
-// What a card is called: its panel, its first heading, or its first words.
 function nameOfCard(card: Element): string {
   return panelOf(card) ?? headingIn(card) ?? textOf(card);
 }
