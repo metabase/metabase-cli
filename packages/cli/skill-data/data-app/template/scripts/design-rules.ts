@@ -1,5 +1,3 @@
-// The craft floor `npm run check:design` holds an app to, read from its source alone: nothing here
-// renders the app. Each rule names what it found and the one-line fix.
 import ts from "typescript";
 
 import { NO_PLAYBOOK, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
@@ -24,7 +22,6 @@ export interface Finding {
   message: string;
 }
 
-// In line order, keeping the order found within a line.
 function byLine(findings: Finding[]): Finding[] {
   const sorted: Finding[] = [];
   for (const finding of findings) {
@@ -195,7 +192,6 @@ function renderedText(node: ts.Node): string | null {
   return ts.isJsxText(node) || isRendered(owner) ? textOf(node) : null;
 }
 
-// The values a card's `visualization: …` can take; null for any other node.
 function visualizationsOf(node: ts.Node): string[] | null {
   return ts.isPropertyAssignment(node) && propertyKey(node) === "visualization"
     ? literalValues(node.initializer)
@@ -257,7 +253,6 @@ export function checkSource(file: string, text: string): Finding[] {
   return byLine(findings);
 }
 
-// The string literals an expression can take: `"line"`, or each branch of `wide ? "bar" : "row"`.
 function literalValues(node: ts.Node): string[] {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
     return [node.text];
@@ -283,14 +278,11 @@ const BRIEF_LABELS = [
 ] as const;
 type BriefLabel = (typeof BRIEF_LABELS)[number];
 
-// What BRIEF.md's Look line must name: the look src/look.ts holds and its accent.
 interface LookNames {
   name: string;
   accent: string;
 }
 
-// BRIEF.md: written by `npm run brief`, every line there and filled, a known playbook alone on its
-// line, and the look src/look.ts holds, by name and accent.
 export function checkBrief(text: string | null, { name: lookName, accent }: LookNames): Finding[] {
   const file = "BRIEF.md";
   const findings: Finding[] = [];
