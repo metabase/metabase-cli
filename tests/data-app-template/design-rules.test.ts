@@ -111,7 +111,7 @@ describe("checkBrief", () => {
           '1 brief No "Tell the user:" line.',
           "2 brief An unfilled placeholder: <the user's request, in one line>.",
           "3 brief The Playbook line isn't exactly one of none.",
-          "4 brief The Look line doesn't name Metabase and its accent #509EE3, from src/look.ts.",
+          "4 brief The Look line doesn't name Metabase, accent #509EE3, from src/look.ts.",
         ],
       ],
     );
@@ -130,7 +130,7 @@ describe("checkLook", () => {
 
   it("fails an edited look, another instance's look and an Instance line that isn't a read", () => {
     expect([
-      checkLook({ ...look, accent: "#E8A33D" }, "Instance: none\n"),
+      checkLook({ ...look, brand: "#E8A33D" }, "Instance: none\n"),
       checkLook(look, 'Instance: {"application-colors":{"brand":"#1A6B54"}}\n'),
       checkLook(look, 'Instance: {"application-colors":"green"}\n'),
     ]).toEqual([
