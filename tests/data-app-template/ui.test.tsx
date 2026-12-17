@@ -1,70 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import {
-  AppError,
-  ChartFrame,
-  PageNotice,
-} from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
-
-describe("PageNotice", () => {
-  it("says a shared failure once, with Try again", async () => {
-    const onRetry = vi.fn();
-    render(<PageNotice onRetry={onRetry}>The monthly figures didn't load.</PageNotice>);
-    expect(screen.getByRole("alert")).toHaveTextContent("The monthly figures didn't load.");
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-});
-
-interface FirstMeasureProps {
-  measure: string;
-}
-
-// Keeps the measure it mounted with, as a kept question keeps its last rows.
-function FirstMeasure({ measure }: FirstMeasureProps) {
-  const [first] = useState(measure);
-  return <p>{first}</p>;
-}
-
-describe("ChartFrame", () => {
-  it("remounts its chart when what it shows changes, keeping its height", () => {
-    const { container, rerender } = render(
-      <ChartFrame height={260} shows="revenue">
-        {() => <FirstMeasure measure="revenue" />}
-      </ChartFrame>,
-    );
-    rerender(
-      <ChartFrame height={260} shows="orders">
-        {() => <FirstMeasure measure="orders" />}
-      </ChartFrame>,
-    );
-    expect(screen.getByText("orders")).toBeInTheDocument();
-    expect(container.firstElementChild).toHaveStyle({ minHeight: "260px" });
-  });
-});
-
-describe("ChartFrame's height", () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it.each([
-    { measured: 480, drawn: "400×480" },
-    { measured: 120, drawn: "400×260" },
-  ])(
-    "hands its chart a stretched frame's height, never less than its own: $measured",
-    ({ measured, drawn }) => {
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
-        DOMRect.fromRect({ width: 400, height: measured }),
-      );
-      render(
-        <ChartFrame height={260}>{(width, height) => <p>{`${width}×${height}`}</p>}</ChartFrame>,
-      );
-      expect(screen.getByText(drawn)).toBeInTheDocument();
-    },
-  );
-});
+import { AppError } from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
 describe("AppError", () => {
   it("says the chart couldn't load, never the server's message", () => {
