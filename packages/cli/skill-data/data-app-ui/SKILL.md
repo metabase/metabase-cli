@@ -33,7 +33,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
 8. A dashboard's page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object; never gauges or sparklines in place of a chart Metabase can draw. Any other kind owes none.
 9. A list the app draws pages with `DataTable` or `Pager` at the template's page size (`LIST_PAGE_SIZE`); a Metabase table takes `limit: LIST_PAGE_SIZE`.
-10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons.
+10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons. An internal tool runs its action through `useAction`, never local state alone; where actions are off or unwanted, a tool without them is fine.
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 12. The look `npm run brief` writes, and a filled `BRIEF.md`, before any UI code.
 13. Run `npm run check:design` after your last edit, and fix every FAIL.
@@ -50,11 +50,11 @@ The **floor** binds every app, even when nothing else here is read. The template
 
 - Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semanticType` in `src/metabase.schema.ts`, or the user, says so.
-- Label with names joined in the query, not ids ("Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists (floor 9).
+- Label with names joined in the query, not ids ("Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value.
 
 ## Visual design
 
-Where `package.json` has `brief` (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
+Where _Floor_'s items 12 and 13 apply, read `references/visual-design.md` before you write the UI and follow it, in order:
 
 1. Name the kind and read its playbook (_Kind_).
 2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `--instance none` only where the instance's settings can't be read; `--brand <#RRGGBB>` for a color the request names.
@@ -141,7 +141,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
 **Chart settings.** Every `bar`, `line`, `area`, `combo` and `row` card takes `visualizationSettings: chartSettings({ measure, dimensions, xTitle, yTitle, … })` from `src/kit/charts.ts`:
 
 - `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; Metabase otherwise colors a series by a hash of its column's name, a different hue on each chart.
-- `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it. Metabase's own read "Ordered At: Day" and "Sum of Net Revenue".
+- `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it.
 - `dates: true` on a time axis shortens month and day names, so more ticks fit.
 - A chart broken out by a category draws one series per value. List them, `values: ["approved", "pending", "rejected"]`: each takes its own color of the look, where Metabase's hash puts two in one hue and paints "pending" red. A value whose name implies a hue takes it: `series: { lime: "green" }`, names from `CATEGORY_SEEDS` (`src/kit/palette.ts`). Green, amber and red mark a chip or a dot, never a series.
 - Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
@@ -192,4 +192,4 @@ Needs Metabase 66 or later, with the SDK on `0.66` or later. `window.print()` an
 
 ## Before handoff
 
-`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Run `npm run check:design` and fix every FAIL. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).
+`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).

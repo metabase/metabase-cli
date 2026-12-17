@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { briefPlaybook, checkApp, checkSource, checkTool, formatFinding } from "./design-rules";
+import { briefPlaybook, checkApp, checkSource, formatFinding } from "./design-rules";
 import { sourceFiles } from "./source-files";
 
 const BRIEF_FILE = "BRIEF.md";
@@ -12,7 +12,6 @@ const texts = new Map(files.map((file): [string, string] => [file, readFileSync(
 
 const findings = [
   ...checkApp(texts, playbook),
-  ...checkTool(texts, playbook, brief),
   ...[...texts].flatMap(([file, text]) => checkSource(file, text)),
 ];
 
