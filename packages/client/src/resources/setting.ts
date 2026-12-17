@@ -12,10 +12,15 @@ const SettingApiList = z.array(Setting);
 
 const UNKNOWN_SETTING_PREFIX = "Unknown setting:";
 
+/** Whether `error` is Metabase's answer to a read or write of a setting it doesn't have. */
+export function isUnknownSettingError(error: unknown): boolean {
+  return errorMessage(error).startsWith(UNKNOWN_SETTING_PREFIX);
+}
+
 // Metabase rejects an unknown key with a 400 that echoes it back as a Clojure keyword (":foo").
 // Surface the caller's own key instead of the leading colon, and classify it as bad input.
 function rethrowSettingError(error: unknown, key: string): never {
-  if (errorMessage(error).startsWith(UNKNOWN_SETTING_PREFIX)) {
+  if (isUnknownSettingError(error)) {
     throw new ConfigError(`unknown setting: ${key}`);
   }
   throw error;

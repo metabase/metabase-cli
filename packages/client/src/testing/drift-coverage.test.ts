@@ -71,6 +71,8 @@ const UNCHECKED_BODIES: readonly UncheckedBody[] = [
   { key: "notification.archive", bodyType: null, reason: "a fixed body sent through update" },
   { key: "pulse.archive", bodyType: null, reason: "a fixed body sent through update" },
   { key: "segment.archive", bodyType: null, reason: "a fixed body sent through update" },
+  { key: "serialization.lint", bodyType: "Uint8Array", reason: "a multipart upload" },
+  { key: "serialization.normalize", bodyType: "Uint8Array", reason: "a multipart upload" },
   { key: "setting.set", bodyType: null, reason: "a setting's value, whose shape the key decides" },
   { key: "snippet.archive", bodyType: null, reason: "a fixed body sent through update" },
   { key: "table.appendCsv", bodyType: "CsvFile", reason: "a multipart upload" },

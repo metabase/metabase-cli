@@ -44,6 +44,7 @@ import {
   type SkillPointer,
 } from "../runtime/command-augment";
 import { readJsonBody, type BodySources } from "../runtime/body";
+import type { RepeatMarker } from "../runtime/citty";
 import { interruptSignal } from "../runtime/interrupt";
 import {
   resolveCommonFlags,
@@ -51,12 +52,18 @@ import {
   type CommonArgs,
   type CommonContext,
 } from "./context";
-import { assertArgv, givenFlagKeys, splitAtSeparator } from "./argv";
+import { assertArgv, givenFlagKeys, repeatedFlagValues, splitAtSeparator } from "./argv";
 
 export type ClientGetter = () => Promise<MetabaseClient>;
 
+type RepeatableKey<A extends ArgsDef> = {
+  [K in keyof A & string]: A[K] extends RepeatMarker ? K : never;
+}[keyof A & string];
+
 interface MetabaseCommandContext<A extends ArgsDef> {
   args: ParsedArgs<A>;
+  // Every value of a repeatable flag, in the order given, where `args` holds only the last.
+  repeatedValues: (key: RepeatableKey<A>) => string[];
   // The words after `--`, or `null` when no `--` was typed.
   wordsAfterSeparator: readonly string[] | null;
   ctx: CommonContext;
@@ -195,9 +202,18 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
           return client;
         };
         try {
+          const repeatedValues = (key: string): string[] =>
+            repeatedFlagValues(separated.before, def.args, key);
           await runCommandBody(
             def,
-            { args, wordsAfterSeparator: separated.after, ctx, getClient, getResolvedConfig },
+            {
+              args,
+              repeatedValues,
+              wordsAfterSeparator: separated.after,
+              ctx,
+              getClient,
+              getResolvedConfig,
+            },
             args["skip-validate"] === true,
           );
         } catch (error) {

@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.17.0
+
+- `serialization.lint` uploads a `.tgz` archive of serialized content and answers a `SerializationLintReport`, one result per entity file with an error (`./domain/serialization`). `serialization.normalize` uploads one and answers a `SerializationNormalizeAnswer`: a `NormalizedArchive`, the `.tar.gz` of the archive's files with each entity file as an export writes it, or, when an entity file doesn't read or doesn't match its model's schema, a `NormalizeRefusal` with Metabase's reason, and nothing normalized. Both need `serializationLint`, which holds from Metabase 66 with the `serialization` token, and wait for Metabase's answer until just before Node's fetch gives up on its headers (290 seconds) unless `timeoutMs` says otherwise. `serialization.entityFilePatterns` reads the glob patterns, from the root of a repository, of the files serialization reads as entity files (`SerializationEntityFilePatterns`); it answers `null` on a server without that setting, and needs `serializationLint` too: a failed read on a server without it is reported as that missing feature, since such a server answers a 500 whose message it can hide. `isUnknownSettingError(error)` (`./resources/setting`) says whether an error is Metabase's answer for a setting it doesn't have.
+
 ## 0.16.0
 
 - The dependency readers accept the saved data tests and test fixtures that a server with `dataTestDependencyGraph` puts in the graph. `DependencyType` takes `transform-test`, `card-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`. `DependencyUsageType`, the keys of `dependents_count`, takes `transform-test`, `question-test`, `model-test`, `metric-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`: the server counts a card test under its card's type, so there is no `card-test` key.
