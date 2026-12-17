@@ -66,8 +66,7 @@ export const rootTokenStyle = rootStyle();
 
 // Lato, from the files Metabase serves it from, so it draws on every page: the SDK declares it
 // only once one of its components is on the page. Relative to the page: in Metabase the app's page
-// is based at the instance's root, and the preview relays the path to the instance
-// (vite.config.ts).
+// is based at the instance's root, and the SDK's dev server relays `app/` to the instance.
 const LATO_FILES = [
   { weight: 400, src: "app/fonts/Lato/lato-v16-latin-regular.woff2" },
   { weight: 700, src: "app/fonts/Lato/lato-v16-latin-700.woff2" },
