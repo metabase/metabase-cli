@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { NO_PLAYBOOK, PLAYBOOKS, PLAYBOOK_NAMES, briefTemplate, isPlaybookName } from "./brief";
-import type { LookSeeds } from "../src/kit/palette";
+import type { Look } from "../src/kit/palette";
 import type { BriefPlaybook } from "./brief";
 import {
   INSTANCE_READ,
@@ -15,6 +15,7 @@ import {
   instanceLine,
   instanceOf,
   lookFromInstance,
+  lookPhrase,
   lookSource,
   readBrand,
   readInstanceLook,
@@ -63,9 +64,9 @@ function requestedBrand(value: string | undefined): string | null {
   return value === undefined ? null : parsed(() => readBrand(value), "--brand");
 }
 
-function writeLook(look: LookSeeds): string {
+function writeLook(look: Look): string {
   writeFileSync(LOOK_FILE, lookSource(look), "utf8");
-  return `Wrote ${LOOK_FILE}, the ${look.name} look: accent ${look.accent}, series ${look.charts.join(", ")}, breakout ${look.breakout.join(", ")}. It is the instance's, not the app's: never edit it.`;
+  return `Wrote ${LOOK_FILE}, the look ${lookPhrase(look)}, series ${look.charts.join(", ")}. It is the instance's, not the app's: never edit it.`;
 }
 
 function readArgs() {

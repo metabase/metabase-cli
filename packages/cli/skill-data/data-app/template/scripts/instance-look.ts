@@ -1,12 +1,11 @@
 import {
   CUSTOM_FONT_FAMILY,
   FONT_STACK,
+  METABASE_BRAND,
   METABASE_CHARTS,
   METABASE_FONT,
-  METABASE_LOOK,
 } from "../src/kit/palette";
-import type { FontFile, LookSeeds } from "../src/kit/palette";
-import { breakoutShades } from "../src/kit/tokens";
+import type { FontFile, Look } from "../src/kit/palette";
 
 const COLORS_SETTING = "application-colors";
 const FONT_SETTING = "application-font";
@@ -20,7 +19,6 @@ const ENV_KEY = "env";
 export const INSTANCE_READ = `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("${COLORS_SETTING}", "${FONT_SETTING}", "${FONT_FILES_SETTING}"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {${ENV_KEY}: map(select(.is_env_setting) | .env_name)}')"`;
 const INSTANCE_LABEL = "Instance:";
 const BRAND_LABEL = "Brand:";
-const INSTANCE_NAME = "Instance";
 // The setting's chart colors. Its `-light` and `-dark` keys are tints Metabase derives from them.
 const CHART_COLOR_KEYS = [
   "accent0",
@@ -32,10 +30,8 @@ const CHART_COLOR_KEYS = [
   "accent6",
   "accent7",
 ] as const;
-// Metabase's color picker saves `#RRGGBBAA`, always opaque.
-const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const RGB_DIGITS = 6;
-const OPAQUE = "ff";
+// Metabase's color picker saves `#RRGGBB`, or `#RRGGBBAA` with an opaque alpha.
+const HEX_COLOR = /^#([0-9a-f]{6})(?:ff)?$/i;
 
 export interface InstanceLook {
   brand: string | null;
@@ -68,13 +64,11 @@ export function readInstanceLook(argument: string): InstanceLook {
     return NO_INSTANCE_LOOK;
   }
   const value: unknown = JSON.parse(argument);
-  if (value === null) {
-    return NO_INSTANCE_LOOK;
-  }
   if (!isRecord(value)) {
     throw new Error(`The instance's settings are ${argument}, not an object of settings by key.`);
   }
-  const hidden = readEnv(value[ENV_KEY]);
+  const names: unknown[] = Array.isArray(value[ENV_KEY]) ? value[ENV_KEY] : [];
+  const hidden = names.filter((name): name is string => typeof name === "string");
   if (hidden.length > 0) {
     throw new Error(
       `The instance sets its look with ${hidden.join(", ")}, an environment variable whose value Metabase never shows. Ask the user for the brand's colors and pass them in place of the read, as --instance '{"${COLORS_SETTING}":{"brand":"#RRGGBB"}}', or pass --instance ${NO_INSTANCE} for Metabase's look and say so in your final message.`,
@@ -86,50 +80,25 @@ export function readInstanceLook(argument: string): InstanceLook {
   };
 }
 
-function readEnv(value: unknown): string[] {
-  if (value === undefined || value === null) {
-    return [];
-  }
-  const names = Array.isArray(value)
-    ? value.filter((name: unknown): name is string => typeof name === "string")
-    : [];
-  if (!Array.isArray(value) || names.length !== value.length) {
-    throw new Error(`The read's ${ENV_KEY} is ${JSON.stringify(value)}, not a list of names.`);
-  }
-  return names;
-}
-
-function hexDigits(value: unknown): string | null {
+function hex(value: unknown): string | null {
   const digits = typeof value === "string" ? HEX_COLOR.exec(value.trim())?.[1] : undefined;
-  return digits ?? null;
-}
-
-function fullHex(digits: string): string {
-  const full = digits.length === 3 ? [...digits].map((digit) => digit + digit).join("") : digits;
-  return `#${full.toUpperCase()}`;
+  return digits === undefined ? null : `#${digits.toUpperCase()}`;
 }
 
 function asHex(key: string, value: unknown): string {
-  const hex = hexDigits(value);
-  if (hex === null) {
+  const color = hex(value);
+  if (color === null) {
     throw new Error(`${COLORS_SETTING}' ${key} is ${JSON.stringify(value)}, not a #RRGGBB color.`);
   }
-  const digits = hex.slice(0, RGB_DIGITS);
-  const alpha = hex.slice(RGB_DIGITS);
-  if (alpha !== "" && alpha.toLowerCase() !== OPAQUE) {
-    throw new Error(
-      `${COLORS_SETTING}' ${key} is ${JSON.stringify(value)}, a see-through color: Metabase saves its colors opaque.`,
-    );
-  }
-  return fullHex(digits);
+  return color;
 }
 
 export function readBrand(argument: string): string {
-  const digits = hexDigits(argument);
-  if (digits === null || digits.length > RGB_DIGITS) {
+  const color = hex(argument);
+  if (color === null) {
     throw new Error(`The brand is ${JSON.stringify(argument)}, not a #RRGGBB color.`);
   }
-  return fullHex(digits);
+  return color;
 }
 
 function readColors(value: unknown): InstanceColors {
@@ -194,33 +163,35 @@ function isFontFile(value: unknown): value is FontFile {
 export function lookFromInstance(
   { brand: instanceBrand, charts, font }: InstanceLook,
   requested: string | null,
-): LookSeeds {
+): Look {
   const brand = requested ?? instanceBrand;
-  const setsNone = brand === null && charts.length === 0 && font === null;
-  const series = [brand ?? METABASE_LOOK.accent, ...charts, ...METABASE_CHARTS];
-  const mixed = [...new Set(series)].slice(0, METABASE_CHARTS.length);
-  const shaded = requested !== null && charts.length === 0;
+  // Metabase draws a dashboard's series from its own chart colors wherever the instance sets none,
+  // whatever its brand, so a brand leads the series only where the instance sets no colors either.
+  const series = charts.length > 0 ? charts : [brand ?? METABASE_BRAND];
   return {
-    ...METABASE_LOOK,
-    ...(brand === null ? {} : { accent: brand, accentInk: brand, primary: brand }),
-    name: setsNone ? METABASE_LOOK.name : INSTANCE_NAME,
-    charts: mixed,
-    breakout: shaded ? breakoutShades(requested) : mixed,
+    brand,
+    charts: [...new Set([...series, ...METABASE_CHARTS])].slice(0, METABASE_CHARTS.length),
     font: font === null ? FONT_STACK : `${JSON.stringify(font.family)}, ${FONT_STACK}`,
     fontFiles: font === null ? [] : font.files,
   };
 }
 
-export function lookSource(look: LookSeeds): string {
+export function lookSource(look: Look): string {
   return [
     "// Written by `npm run brief` from the instance's whitelabel colors and font, as BRIEF.md's",
     "// Instance line keeps them, with Metabase's own wherever the instance sets none. Never edit it:",
     "// src/kit/tokens.ts derives the rest.",
-    'import type { LookSeeds } from "./kit/palette";',
+    'import type { Look } from "./kit/palette";',
     "",
-    `export const look: LookSeeds = ${JSON.stringify(look, null, 2)};`,
+    `export const look: Look = ${JSON.stringify(look, null, 2)};`,
     "",
   ].join("\n");
+}
+
+// BRIEF.md's Look line and what `npm run brief` reports: the look's name and its accent, which is
+// the brand where there is one and Metabase's own where there is none.
+export function lookPhrase({ brand }: Look): string {
+  return brand === null ? `Metabase, accent ${METABASE_BRAND}` : `Instance, accent ${brand}`;
 }
 
 export function instanceLine(argument: string): string {
