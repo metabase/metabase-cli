@@ -17,7 +17,6 @@ import { collectFacts, pageScript } from "./page-facts";
 import type { ViewFacts, ViewName } from "./page-facts";
 import { brandPairs } from "./render/low-contrast";
 import { loaderCount } from "./render/page";
-import { LIST_PAGE_SIZE } from "./render/pager";
 
 const OUT_DIR = ".render";
 // `npm run dev` writes the URL it bound to here (vite.config.ts): Vite moves past 5174 when another
@@ -82,7 +81,7 @@ async function readView(browser: Browser, url: string, view: ViewName): Promise<
   }
   await settle(page);
   // Read before the screenshot: a full-page shot resizes the page, and charts lay out again.
-  const facts = await page.evaluate(collectFacts, { view, listMax: LIST_PAGE_SIZE });
+  const facts = await page.evaluate(collectFacts, { view });
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   const clip = { x: 0, y: 0, width: VIEWS[view].width, height: Math.min(height, MAX_SHOT_HEIGHT) };
   await page.screenshot({ path: join(OUT_DIR, `${view}.png`), fullPage: true, clip });

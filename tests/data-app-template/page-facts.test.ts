@@ -53,16 +53,12 @@ afterEach(() => {
 
 describe("collectFacts", () => {
   it("runs from its source with only the helpers the page script installs", () => {
-    const items = Array.from({ length: 30 }, (_, index) => `<li>Store ${index + 1}</li>`).join("");
-    document.body.innerHTML = `<section aria-label="Stores"><ul>${items}</ul></section><table><tbody><tr><td>Store 1</td><td><button>Open</button></td></tr></tbody></table>`;
-    const facts = runInPage({ view: "mobile", listMax: 25 });
+    document.body.innerHTML = `<table><tbody><tr><td>Store 1</td><td><button>Open</button></td></tr></tbody></table>`;
+    const facts = runInPage({ view: "mobile" });
     expect(facts).toMatchObject({
       view: "mobile",
       overflowing: [],
       loading: 0,
-      lists: [{ label: "Stores", rows: 30, paged: false }],
-      metabaseTables: [],
-      legends: [],
       textPairs: [],
     });
   });
@@ -74,22 +70,7 @@ describe("collectFacts", () => {
       '<div role="progressbar" data-box="200 4"></div>',
       '<div role="progressbar" aria-valuenow="40" data-box="200 4"></div>',
     ].join("");
-    expect(runInPage({ view: "desktop", listMax: 25 })).toMatchObject({ loading: 2 });
-  });
-
-  it("reads each Metabase table's heading and body rows", () => {
-    layOut();
-    document.body.innerHTML = `<section><h2>Largest claims</h2><div data-testid="table-root" data-box="600 200">
-      <div data-testid="table-header">
-        <div role="columnheader" data-header-id="employee" data-box="200 36">Employee</div>
-      </div>
-      <div data-testid="table-body">
-        <div role="row"><div role="gridcell" data-column-id="employee">Ana Ruiz</div></div>
-        <div role="row"><div role="gridcell" data-column-id="employee">Ben Ito</div></div>
-      </div>
-    </div></section>`;
-    const facts = runInPage({ view: "desktop", listMax: 25 });
-    expect(facts).toMatchObject({ metabaseTables: [{ label: "Largest claims", rows: 2 }] });
+    expect(runInPage({ view: "desktop" })).toMatchObject({ loading: 2 });
   });
 });
 

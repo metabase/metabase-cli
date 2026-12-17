@@ -1,10 +1,8 @@
 import type { ViewFacts, ViewName } from "./page-facts";
 import { chartError } from "./render/chart-error";
-import { legendTruncated } from "./render/legend-truncated";
 import type { ColorPair } from "./render/low-contrast";
 import { lowContrast } from "./render/low-contrast";
 import { overflow } from "./render/overflow";
-import { pager } from "./render/pager";
 import { partialPeriod } from "./render/partial-period";
 import { stuck } from "./render/stuck";
 
@@ -14,15 +12,7 @@ const HTTP_OK_END = 300;
 
 // The rules `npm run check:render` holds the rendered page to, each in scripts/render/ beside the
 // facts it reads, in the order their findings print.
-const RULES = [
-  overflow,
-  chartError,
-  stuck,
-  pager,
-  legendTruncated,
-  partialPeriod,
-  lowContrast,
-] as const;
+const RULES = [overflow, chartError, stuck, partialPeriod, lowContrast] as const;
 
 type RuleName = (typeof RULES)[number]["name"];
 
