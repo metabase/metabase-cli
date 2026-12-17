@@ -80,7 +80,7 @@ describe("verifyAndProbe", () => {
 
     expect(await pending).toEqual({
       ok: true,
-      user: { id: 1, name: "Admin", email: "admin@example.com", isAdmin: true },
+      user: { id: 1, name: "Admin", isAdmin: true },
       server: {
         version: { kind: "release", tag: "v0.58.0", major: 58, patch: 0 },
         edition: "oss",

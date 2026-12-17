@@ -50,7 +50,6 @@ Each action is one file in `collections/data_apps/data_app__<slug>/`, the folder
    ```yaml
    name: Update order
    entity_id: <from mb nano-id>
-   creator_id: <user.email of `mb auth status --profile <name> --json`>
    collection_id: <`collection` of the app's data_app.yaml>
    type: implicit
    implicit:
@@ -60,7 +59,7 @@ Each action is one file in `collections/data_apps/data_app__<slug>/`, the folder
      - model: Action
    ```
 
-2. `mb serialization normalize --folder collections/data_apps` fills in the rest and rewrites each action file as an export writes it. Pass the whole folder: it holds the app's collection file, which an action needs until the first import puts the collection on the instance. When a file doesn't parse or doesn't match an action's schema (an unknown key, a bad `entity_id`, a malformed `table_id`), it rewrites none and exits 1 with Metabase's reason, naming the file. It doesn't report a table that doesn't exist, nor a `creator_id` that is no user's email: the next step refuses the table, naming the file. A `user.email` of `null` means the profile was last probed by an older CLI: `mb auth list` probes it again.
+2. `mb serialization normalize --folder collections/data_apps` fills in the rest and rewrites each action file as an export writes it. Pass the whole folder: it holds the app's collection file, which an action needs until the first import puts the collection on the instance. When a file doesn't parse or doesn't match an action's schema (an unknown key, a bad `entity_id`, a malformed `table_id`), it rewrites none and exits 1 with Metabase's reason, naming the file. It doesn't report a table that doesn't exist: the next step refuses it, naming the file.
 3. Generate `data_apps/<slug>/src/metabase.actions.ts`, whole, from every action file of the app's collection:
 
    ```bash

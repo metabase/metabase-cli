@@ -124,7 +124,7 @@ describe("auth status command", () => {
       tokenFeatures: null,
     };
     await writeProbeResult("default", {
-      user: { id: 42, name: "Alice", email: "alice@example.com", isAdmin: true },
+      user: { id: 42, name: "Alice", isAdmin: true },
       server,
     });
 
@@ -135,7 +135,7 @@ describe("auth status command", () => {
       present: true,
       url: "https://m.example.com",
       method: "apiKey",
-      user: { id: 42, name: "Alice", email: "alice@example.com", isAdmin: true },
+      user: { id: 42, name: "Alice", isAdmin: true },
       version: { kind: "release", tag: "v0.58.7", major: 58, patch: 7 },
       edition: "oss",
       skew: "supported",
@@ -158,7 +158,7 @@ describe("auth status command", () => {
       tokenFeatures: { library: true },
     };
     await writeProbeResult("default", {
-      user: { id: 42, name: "Alice", email: "alice@example.com", isAdmin: true },
+      user: { id: 42, name: "Alice", isAdmin: true },
       server,
     });
 
@@ -169,7 +169,7 @@ describe("auth status command", () => {
       present: true,
       url: "https://m.example.com",
       method: "apiKey",
-      user: { id: 42, name: "Alice", email: "alice@example.com", isAdmin: true },
+      user: { id: 42, name: "Alice", isAdmin: true },
       version: { kind: "release", tag: `v1.${beyond}.0`, major: beyond, patch: 0 },
       edition: "ee",
       skew: "newer-than-known",

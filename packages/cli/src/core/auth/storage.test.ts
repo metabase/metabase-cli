@@ -276,14 +276,14 @@ describe("writeProbeResult and writeProbeFailure", () => {
     date: null,
     hash: null,
     tokenFeatures: null,
-    user: { id: 42, name: "Alice", email: "alice@example.com", isAdmin: true },
+    user: { id: 42, name: "Alice", isAdmin: true },
   };
 
   it("writeProbeResult populates lastProbe and clears lastFailure", async () => {
     await writeProfile({ url: "https://m.example.com", apiKey: "k" }, "p");
     await writeProbeFailure("p", { kind: "auth", reason: "bad" });
     const probe = await writeProbeResult("p", {
-      user: { id: 42, name: "Alice", email: "alice@example.com", isAdmin: true },
+      user: { id: 42, name: "Alice", isAdmin: true },
       server: {
         edition: "oss",
         version: { kind: "release", tag: "v0.58.7", major: 58, patch: 7 },
@@ -306,7 +306,7 @@ describe("writeProbeResult and writeProbeFailure", () => {
 
   it("writeProbeResult returns null and does not create a record when none exists", async () => {
     const result = await writeProbeResult("ghost", {
-      user: { id: 1, name: "n", email: "n@example.com", isAdmin: false },
+      user: { id: 1, name: "n", isAdmin: false },
       server: {
         edition: "oss",
         version: { kind: "release", tag: "v0.58.7", major: 58, patch: 7 },
@@ -342,7 +342,7 @@ describe("writeProbeResult and writeProbeFailure", () => {
   it("writeProbeFailure updates lastFailure but leaves apiKey/url/lastProbe untouched", async () => {
     await writeProfile({ url: "https://m.example.com", apiKey: "k" }, "p");
     await writeProbeResult("p", {
-      user: { id: 42, name: "Alice", email: "alice@example.com", isAdmin: true },
+      user: { id: 42, name: "Alice", isAdmin: true },
       server: {
         edition: "oss",
         version: { kind: "release", tag: "v0.58.7", major: 58, patch: 7 },

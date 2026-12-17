@@ -273,7 +273,7 @@ describe("resolveConfig", () => {
       reason: "old failure",
     });
     await writeProbeResult("recovers", {
-      user: { id: 1, name: "Tester", email: "tester@example.com", isAdmin: true },
+      user: { id: 1, name: "Tester", isAdmin: true },
       server: {
         edition: "oss",
         version: { kind: "release", tag: "v0.58.7", major: 58, patch: 7 },
