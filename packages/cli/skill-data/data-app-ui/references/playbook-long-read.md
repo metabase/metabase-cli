@@ -8,6 +8,7 @@ A report read from top to bottom that builds one argument from the data: how the
 
 - **One argument across the chapters.** Find what the data says before you write: three to seven chapters build it in order, each a claim, the evidence for it and the figure that shows it, and the last says what it adds up to. A chapter that doesn't move the argument is cut, however true it is.
 - **Open on the argument.** The title is a claim or a name, and a sentence or two from the data under it says where the read is going.
+- **Close on what the data can't tell.** A short last section names what the reader can't learn from this data, such as a cause it can't show or what it doesn't hold, so the argument claims no more than the data does.
 - **Each chapter's chart fits its claim.** A change as a line, a spread as a histogram or a box plot, a share as bars, a before and after as two marks on one scale. The claim's shape picks the display, not the chapter before it.
 - **A recurring figure can carry the argument.** One figure built from the data that comes back in each chapter (the same scale with one more mark, each part's count on one axis, a timeline that fills in) shows the reader where each chapter sits in the whole. Draw it as your own SVG from the primitives.
 - **Color comes from one family of the instance's chart colors**, picked for the subject and named with its reason on `BRIEF.md`'s `Look:` line (_A long read's colors_ in `visual-design.md`). `storyPalette` gives the paper, the grounds, the ink and the chart shades; the brand stays out of a story.
