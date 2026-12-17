@@ -169,7 +169,7 @@ curl -s "http://localhost:5174/__data-app/diagnostics?startEventId=0"
 
 ## Release
 
-Build the bundle last, test it in the dev preview, then push it with the source and the files of its questions and actions in one commit:
+**An app is one commit.** The import runs a commit, and the bundle runs its questions and actions by `entityId`, so each commit holds the whole app. Commit nothing before step 5, and amend that commit with a fix made before the push. Build the bundle last, test it in the dev preview, then:
 
 1. On a read-write instance, `mb git-sync is-dirty --profile <name> --json`: when it reports unexported changes (a table just published to the Library, say), export them first (`git-sync`, its branch guard included), or the import refuses; then `git pull --ff-only` in `<repo>`.
 
@@ -189,8 +189,6 @@ Build the bundle last, test it in the dev preview, then push it with the source 
 4. With `npm run dev` running, run `npm run test:e2e` (`data-app-testing`), which reuses that preview, then read the diagnostics feed (_Dev preview_): the run mounted every page, and the feed keeps what they reported after its tabs close. Fix what it reports, then go through steps 2 and 3 again.
 5. Commit `data_apps/<slug>/` — the source, `package.json`, `package-lock.json`, `data_app.yaml` and `dist/index.js` — and `collections/data_apps/` together, and push.
 6. `mb git-sync import --profile <name>`, whatever a cached `has-remote-changes` says. The bundle, questions and actions are live at once.
-
-A production build runs the question or action each `entityId` names, so a bundle pushed without their files fails where they're missing.
 
 The first import creates the app on, open to admins until a group is assigned; later imports keep its on/off state. `mb data-app set-enabled <slug> false` turns it off, which only the user decides. An app turned off opens only in Data Studio → Data apps → the app → Overview; `/apps/<slug>` says "not found", for admins too. Give the user `<metabase-url>/apps/<slug>`.
 
@@ -213,7 +211,7 @@ A viewer needs one of their groups assigned to the app (otherwise "You don't hav
 
 ## Change, move, delete
 
-Every change below is a commit to `<repo>`, pushed and imported (_Release_).
+Every change below is one commit, pushed and imported (_Release_).
 
 - **Turn off:** `mb data-app set-enabled <slug> false`. **Rename:** `name` in `data_app.yaml` (also `description`, `allowed_hosts`); the app's collection keeps its name, `Data App: <slug>`.
 - **Outdated:** an app Data Studio lists as _Outdated_ targets an older data-app contract: it won't open for anyone, and only admins see it, until it's migrated. Tell the user; don't change its code ad hoc.
