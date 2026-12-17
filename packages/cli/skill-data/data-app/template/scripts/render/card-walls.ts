@@ -8,7 +8,8 @@ interface Wall {
 // Runs in the page: cards of one tag and width repeated as a wall of records, each a third of the
 // screen wide or less: how many, and the most pieces of text one holds of its own, left out its
 // controls', its tables', its lists' and any inner card's. A link or a list item around exactly one
-// card stands for it in the wall. A page's panels, stacked full width, are no wall.
+// card stands for it in the wall. A page's panels, stacked full width, are no wall. Widths are the
+// layout viewport's: a phone zooms out to fit a page wider than its screen, which grows `innerWidth`.
 export function cardWallFacts(page: PageHelpers) {
   const WALL_MIN = 3;
   const WALL_CARD_SHARE = 1 / 3;
@@ -16,7 +17,7 @@ export function cardWallFacts(page: PageHelpers) {
   const BOXED_SHARE = 2 / 3;
   const UNCOUNTED =
     "button, a, input, select, textarea, [role='button'], [role='tab'], svg, table, [role='table'], [role='grid'], ul, ol, dl";
-  const viewportWidth = window.innerWidth;
+  const viewportWidth = document.documentElement.clientWidth;
   const walls = new Map<string, Wall>();
   const shown = [...document.querySelectorAll("#root *")].filter(
     (el) =>
