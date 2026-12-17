@@ -40,6 +40,8 @@ interface DeleteBySlug {
 
 interface ConfirmAndDeleteOptions {
   yes: boolean;
+  /** What a refusal names, e.g. `delete the secret x of Linear` (default: `delete <id or slug>`). */
+  action?: string;
   promptMessage: string;
   successMessage: string;
   abortMessage: string;
@@ -87,7 +89,7 @@ export async function confirmAndDelete(args: ConfirmAndDeleteArgs): Promise<void
   const target = "slug" in args ? args.slug : String(args.id);
   const confirmed = await confirmDestructive({
     yes: args.yes,
-    action: `delete ${target}`,
+    action: args.action ?? `delete ${target}`,
     promptMessage: args.promptMessage,
   });
   if (!confirmed) {

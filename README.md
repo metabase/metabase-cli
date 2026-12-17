@@ -1309,6 +1309,8 @@ CRUD on `/api/action` plus `execute`. A data action is a table action, which ins
 
 ### `mb data-action list`
 
+For an admin, on Metabase v67 with the `data-apps` premium feature, the list includes the HTTP actions, with `type` `http_action` (see _HTTP actions_).
+
 ```sh
 mb data-action list
 mb data-action list --json
@@ -1413,7 +1415,7 @@ mb data-app generate-queries sales-overview
 
 ### `mb data-app generate-actions <slug>`
 
-The same for `src/metabase.actions.ts`, from the files of the app's implicit actions: one `defineAction` export per action, with its parameters. Against Metabase 65 or 66, it builds the app's action files from the `defineAction` exports of `src/metabase.actions.ts`.
+The same for `src/metabase.actions.ts`, from the files of the app's implicit actions and of the shared actions its `allowed_actions` lists, under `collections/data_actions/`: one `defineAction` export per implicit action, with its parameters, and one `defineHttpAction` export per HTTP action, with the types of its parameters and result (Metabase v67 with the `data-apps` premium feature). Against Metabase 65 or 66, it builds the app's action files from the `defineAction` exports of `src/metabase.actions.ts`.
 
 ```sh
 mb data-app generate-actions sales-overview
@@ -1449,6 +1451,106 @@ Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entity_
 mb nano-id
 mb nano-id --count 5 --json
 ```
+
+## HTTP actions
+
+An HTTP action calls an outside service through a service: a built-in one, such as Slack or Linear, or one whose file lives in `services/` of the synced repository (see _HTTP services_). Its YAML file lives under `collections/data_actions/<folder>/`, shared by the data apps that list it in their `data_app.yaml` `allowed_actions`; `mb data-app generate-actions` declares the listed ones in the app's `src/metabase.actions.ts` with `defineHttpAction`, with the types of their parameters and results. An action reaches Metabase through an import of the repository. An app runs an HTTP action it lists for a viewer who can open the app and read the action's collection. HTTP actions need Metabase v67 and the `data-apps` premium feature. The `http-action` skill covers writing one.
+
+### `mb http-action test [<id-or-entity-id>]`
+
+Run an HTTP action once and print the request as sent, the service's response status and headers, and what an app gets: the result, or the error with its code and the `failure_when` condition it matched. `--json` adds the request and response bodies. Over `--max-bytes`, the JSON keeps the status, every header and the error, and cuts the response body, then the result, then the request body, as many as it takes, to prefixes of one length that fit, each as `{"cut": {"reason": "max_bytes", "bytes": <whole size>, "remedy": ...}, "head": <prefix>}`; a part no longer than that stays whole, and `--max-bytes 0` prints all of it. Give a saved action's id or entity ID, or `--file` with a local action file to test it as a draft before an import: the file's `type` and its `http_action` map, which names the service the action calls, are sent, and the rest is ignored. Every run calls the service and counts against its quota, since a test skips the action's cache and Metabase's rate limits, and a write really writes. Secret values are masked. Admins only. A run whose request failed exits `1`.
+
+```sh
+mb http-action test 12 --params '{"first": 5}'
+mb http-action test --params '{"first": 5}' -- -mJAo3dF7QOuWqYl7gmXW
+mb http-action test --file collections/data_actions/linear/linearprojects.yaml --params-file params.json --json
+```
+
+| Flag                   | Description                                                        |
+| ---------------------- | ------------------------------------------------------------------ |
+| `--file <path>`        | A local action file to test as a draft, instead of a saved action. |
+| `--params <json>`      | Parameter values, a JSON object keyed by parameter slug.           |
+| `--params-file <path>` | Read the parameter values from a JSON file (`-` for stdin).        |
+
+## HTTP services
+
+A service holds what every HTTP action of one backend shares: the root of its URL, its headers, how its actions read the response, and the secrets and variables those use. Metabase ships Slack, Slack incoming webhook and Linear; a custom service lives in `services/<name>.yaml` of the synced repository, and only an import changes it. A service's secrets and variables are set on each instance and never exported. These commands need Metabase v67 and the `data-apps` premium feature. Admins only. A service is given by its id, its entity ID or its name, ignoring case.
+
+### `mb http-service list`
+
+List the services, with their entity IDs, whether Metabase ships them (`builtin`), their `status` (`needs-setup` while a secret or variable that the service or its actions use has no value and no default, or while the service sends the user's identity and JWT SSO isn't set up), why in `status_reasons`, and how many actions call them.
+
+```sh
+mb http-service list
+```
+
+### `mb http-service values <service>`
+
+List the secrets of a service, then its variables, never with a value. Each row's `kind` is `secret` or `variable`, beside its `name`, whether it is `set`, a secret's allowed origins, a variable's default, and its page in Data Studio, where a person sets it. A name that no stored secret or variable has opens the page that creates it. To read one kind, filter `--json` on `kind`, such as `mb http-service values Linear --json | jq '.data[] | select(.kind == "secret")'`.
+
+```sh
+mb http-service values Linear
+mb http-service values 912P1K0v8o8pu4tx42FtX --json
+```
+
+### `mb http-service set-value <service>`
+
+Set a secret (`--secret <name>`) or a variable (`--variable <name>`) of a service to the value piped on stdin, without one line end at its end, or, with `--from-env <NAME>`, to the value of the environment variable `NAME`, as is, such as one `node --env-file=.env.local` loads from a file. The value is read from stdin or the environment only, so that it never lands in shell history or a process list: a terminal on stdin, a value given as an argument or with `--value`, a variable that isn't set, an empty value, and a `DATA_APP_PUBLIC_` variable, which a data app's build puts in the code every viewer downloads, are refused. A secret or variable that already has a value is replaced only with `--overwrite`. A secret is sent only to its allowed origins: those given with `--allowed-host`, else its own, else those its service's file lists for it; with none, the command fails. To change a secret's origins, set it again with `--allowed-host` and `--overwrite`: Metabase takes new origins only with the value. A stored secret or variable is updated, and any other name a placeholder can refer to (a letter, then letters, digits and underscores) is created, so a value can be set before the action that uses it is imported; a name that nothing in the service uses yet is set with a warning that lists the names it has. It prints what it set, never the value.
+
+```sh
+mb http-service set-value Linear --secret linear_api_key < key.txt
+printf '%s' "$SLACK_BOT_TOKEN" | mb http-service set-value Slack --secret slack_bot_token
+echo https://crm.example.com | mb http-service set-value CRM --variable crm_base_url
+mb http-service set-value CRM --secret crm_api_token --allowed-host https://crm.example.com,https://eu.crm.example.com < token.txt
+node --env-file=.env.local "$(command -v mb)" http-service set-value GitHub --secret token --from-env GITHUB_SERVICE_TOKEN
+mb http-service set-value Linear --secret linear_api_key --overwrite < new-key.txt
+```
+
+| Flag                       | Description                                                                               |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `--secret <name>`          | The secret to set.                                                                        |
+| `--variable <name>`        | The variable to set.                                                                      |
+| `--allowed-host <origins>` | The origins the secret may be sent to, comma separated, such as `https://api.linear.app`. |
+| `--from-env <NAME>`        | The environment variable that holds the value, read in place of stdin.                    |
+| `--overwrite`              | Replace a value the secret or variable already has.                                       |
+
+### `mb http-service rename-value <service>`
+
+Rename a stored secret (`--secret <name>`) or variable (`--variable <name>`) of a service to the name given with `--to`, keeping its value, and a secret's allowed origins. What uses the old name sees it as not set, and while something does, `values` lists the old name as not set; one that isn't set under the new name gives way to it. A name that only uses have, with nothing stored, is refused: `set-value` sets it. It prints what it renamed, never the value.
+
+```sh
+mb http-service rename-value Linear --secret linear_key --to linear_api_key
+mb http-service rename-value CRM --variable crm_url --to crm_base_url --json
+```
+
+| Flag                | Description             |
+| ------------------- | ----------------------- |
+| `--secret <name>`   | The secret to rename.   |
+| `--variable <name>` | The variable to rename. |
+| `--to <name>`       | The new name.           |
+
+### `mb http-service unset-value <service>`
+
+Remove the value of a stored variable (`--variable <name>`) of a service. The variable keeps its name, and what uses it gets the default its service lists for it, or, without one, fails until it is set again. A secret has no unset: `delete-value` deletes it. It prints the variable, with its default.
+
+```sh
+mb http-service unset-value Linear --variable linear_api_url
+```
+
+### `mb http-service delete-value <service>`
+
+Delete a stored secret (`--secret <name>`) or variable (`--variable <name>`) of a service, with its value. What uses its name sees it as not set: a variable's default applies, and a call that needs a secret fails until it is set again. While something uses the name, `values` still lists it, not set. It asks for confirmation on a terminal; pass `--yes` to skip it, which a non-interactive run must.
+
+```sh
+mb http-service delete-value Linear --secret linear_key --yes
+mb http-service delete-value CRM --variable crm_base_url
+```
+
+| Flag                | Description             |
+| ------------------- | ----------------------- |
+| `--secret <name>`   | The secret to delete.   |
+| `--variable <name>` | The variable to delete. |
+| `--yes`             | Skip the confirmation.  |
 
 ## API keys
 

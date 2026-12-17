@@ -2,6 +2,13 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.19.0
+
+- `httpAction.test` serves `POST /api/ee/http-action/test`, needing `dataAppHttpActions` (Metabase 67 with the `data-apps` token): a test run of a saved action (`action_id`) or a draft (`action`), answered as an `HttpActionTestRun`. The input is `HttpActionTestInput`, with `HttpActionDraft`, `HttpActionParameterValues`, `HttpActionTestRequest`, `HttpActionTestResponse`, `HttpActionTestError` and `HttpActionFailureCondition`.
+- `httpService.list`, `httpService.listSecrets`, `httpService.createSecret`, `httpService.updateSecret`, `httpService.deleteSecret`, `httpService.listVariables`, `httpService.createVariable`, `httpService.updateVariable` and `httpService.deleteVariable` serve `/api/ee/http-service`, `/api/ee/http-service/:id/secret` and `/api/ee/http-service/:id/variable`, each needing `dataAppHttpActions`: the services HTTP actions call, as `HttpService` and `HttpServiceCompact`, and each one's secrets and variables, set per instance. A list holds the stored ones, `HttpServiceSecret` and `HttpServiceVariable`, then each other name the service or its actions use, an `HttpServiceUnsetName`; `isStoredHttpServiceEntry` tells them apart. No answer holds a value of a secret. An update sets a value, a name, a secret's allowed hosts, which need its value, or a variable's `null` value, which unsets it; a delete leaves what uses the name seeing it as not set. The inputs are `HttpServiceSecretCreateInput`, `HttpServiceSecretUpdateInput`, `HttpServiceVariableCreateInput` and `HttpServiceVariableUpdateInput`; `HttpServiceValueName` checks a name and `HttpServiceOrigin` an allowed origin.
+- `dataApp.generateActions` also takes an HTTP action, a `DataAppHttpActionDefinition` (`{name, entity_id, type: "http_action", http_action}`, the keys of its YAML file), on a server with `dataAppHttpActions`, and declares it with `defineHttpAction`.
+- `dataAction.list` asks a server with `dataAppHttpActions` for its HTTP actions too, which it lists to a superuser, with `type` `http_action`. `DataAction.creator_id` is nullable: an HTTP action imported from git has no creator.
+
 ## 0.18.1
 
 - From an app's YAML files, `dataApp.generateQueries` and `dataApp.generateActions` read the generated TypeScript file as the plain text Metabase 67 answers, and set its `path` in the app themselves. Their result is unchanged.

@@ -28,6 +28,8 @@ import { gitSyncResource } from "./resources/git-sync";
 import { glossaryResource } from "./resources/glossary";
 import { groupResource } from "./resources/group";
 import { healthResource } from "./resources/health";
+import { httpActionResource } from "./resources/http-action";
+import { httpServiceResource } from "./resources/http-service";
 import { libraryResource } from "./resources/library";
 import { lintResource } from "./resources/lint";
 import { measureResource } from "./resources/measure";
@@ -87,6 +89,8 @@ function surfaceOn(transport: Transport) {
     glossary: glossaryResource(transport),
     group: groupResource(transport),
     health: healthResource(transport),
+    httpAction: httpActionResource(transport),
+    httpService: httpServiceResource(transport),
     library: libraryResource(transport),
     lint: lintResource(transport),
     measure: measureResource(transport),
