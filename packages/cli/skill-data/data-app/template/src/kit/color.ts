@@ -10,7 +10,7 @@ export function parseHex(hex: string): number[] {
   return [match[1], match[2], match[3]].map((pair) => Number.parseInt(pair, 16));
 }
 
-export function toHex(rgb: number[]): string {
+function toHex(rgb: number[]): string {
   const pairs = rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0"));
   return `#${pairs.join("")}`.toUpperCase();
 }
