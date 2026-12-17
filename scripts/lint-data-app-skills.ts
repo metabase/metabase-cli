@@ -1,10 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-// The data-app skills say which part or token to use and when; the values live in the template's
-// parts, tokens and palette. A hex colour, a px or rem size, or a Tailwind utility with a literal
-// value in their prose is a look an agent copies by hand, so it fails here. Token classes
-// (`bg-surface`, `text-label`, `gap-region`) are names, and pass.
 const SKILL_DATA = join(import.meta.dirname, "..", "packages", "cli", "skill-data");
 const SKILL_PREFIX = "data-app";
 const LICENSE_FILE = /^(LICENSE|NOTICE)/;
@@ -56,14 +52,13 @@ interface Finding {
   match: string;
 }
 
-// The template is the app an agent scaffolds, not the skill's prose: its README and its code hold values.
-const TEMPLATE_DIR = "template";
+const UNLINTED_TEMPLATE_DIR = "template";
 
 function markdownFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) {
-      return name === TEMPLATE_DIR ? [] : markdownFiles(path);
+      return name === UNLINTED_TEMPLATE_DIR ? [] : markdownFiles(path);
     }
     return name.endsWith(".md") && !LICENSE_FILE.test(name) ? [path] : [];
   });
