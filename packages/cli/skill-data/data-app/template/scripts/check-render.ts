@@ -8,11 +8,10 @@ import type { Browser, Page } from "@playwright/test";
 
 import { look } from "../src/look";
 import { deriveTokens } from "../src/kit/tokens";
-import { checkRender, formatRenderFinding, pageRefusal } from "./render-rules";
+import { checkRender, formatRenderFinding } from "./render-rules";
 import { collectFacts, pageScript } from "./page-facts";
 import type { ViewFacts, ViewName } from "./page-facts";
 import { brandPairs } from "./render/low-contrast";
-import { loaderCount } from "./render/page";
 
 const OUT_DIR = ".render";
 // `npm run dev` writes the URL it bound to here (vite.config.ts): Vite moves past 5174 when another
@@ -22,25 +21,21 @@ const VIEWS: Record<ViewName, { width: number; height: number }> = {
   desktop: { width: 1440, height: 900 },
   mobile: { width: 390, height: 844 },
 };
-// The page counts as drawn once it keeps the same text, charts and size this long with no
-// "Loading" on it; past the cap, whatever still loads is reported as stuck.
+// Past the cap, whatever still loads is reported as stuck.
 const SETTLE_STABLE_MS = 2_000;
 const SETTLE_POLL_MS = 500;
 const SETTLE_MAX_MS = 60_000;
 const NAVIGATION_TIMEOUT_MS = 30_000;
 // A judge or a model reading the shot refuses an image taller than this.
 const MAX_SHOT_HEIGHT = 7_900;
-// The exit code for a check that couldn't run, apart from one that found something.
 const EXIT_CANNOT_RUN = 2;
 
-async function fingerprint(page: Page): Promise<string> {
-  const loaders = await page.evaluate(loaderCount);
-  return page.evaluate((spinners) => {
+function fingerprint(page: Page): Promise<string> {
+  return page.evaluate(() => {
     const text = document.body.innerText;
-    const charts = document.querySelectorAll("svg, canvas").length;
-    const busy = /\bloading\b/i.test(text) || spinners > 0;
-    return `${busy}|${text.length}|${charts}|${document.querySelectorAll("*").length}`;
-  }, loaders);
+    const busy = /\bloading\b/i.test(text) || globalThis.dataAppPage.shownLoaders().length > 0;
+    return `${busy}|${text.length}|${document.querySelectorAll("*").length}`;
+  });
 }
 
 async function settle(page: Page): Promise<void> {
@@ -69,9 +64,8 @@ async function readView(browser: Browser, url: string, view: ViewName): Promise<
   await context.addInitScript(pageScript());
   const page = await context.newPage();
   const response = await page.goto(url, { waitUntil: "load", timeout: NAVIGATION_TIMEOUT_MS });
-  const refusal = response === null ? null : pageRefusal(response.status());
-  if (refusal !== null) {
-    throw new Error(refusal);
+  if (response !== null && !response.ok()) {
+    throw new Error(`it answered HTTP ${response.status()}`);
   }
   await settle(page);
   // Read before the screenshot: a full-page shot resizes the page, and charts lay out again.
@@ -93,7 +87,7 @@ function readDevUrl(): string | null {
 }
 
 async function main(): Promise<void> {
-  const url = process.argv[2] ?? process.env.PLAYWRIGHT_BASE_URL ?? readDevUrl();
+  const url = process.argv[2] ?? readDevUrl();
   if (url === null) {
     cannotRun(
       `no preview to open: start \`npm run dev\` in this app, which writes its URL to ${DEV_URL_FILE}, or pass the preview's URL: \`npm run check:render -- <url>\`.`,
