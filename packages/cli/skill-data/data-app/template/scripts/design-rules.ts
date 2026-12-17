@@ -1,8 +1,8 @@
 import ts from "typescript";
 
-import type { LookSeeds } from "../src/kit/palette";
+import type { Look } from "../src/kit/palette";
 import { NO_PLAYBOOK, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
-import { brandOf, instanceOf, lookFromInstance } from "./instance-look";
+import { brandOf, instanceOf, lookFromInstance, lookPhrase } from "./instance-look";
 
 const FIX = {
   look: "run `npm run brief -- --playbook <name>` to write src/look.ts again from BRIEF.md's Instance line, and never edit it or src/kit/tokens.ts: the look is the instance's (`visual-design.md`, section 1)",
@@ -165,7 +165,8 @@ const PLACEHOLDER = /<(?=[a-z0-9])[^<>=\n]*\s[^<>=\n]*>/;
 const BRIEF_LABELS = ["Request", "Playbook", "Job", "Idea", "Instance", "Look", "Tell the user"];
 const PLAYBOOK_LABEL = "Playbook:";
 
-export function checkBrief(text: string | null, { name, accent }: LookSeeds): Finding[] {
+export function checkBrief(text: string | null, look: Look): Finding[] {
+  const phrase = lookPhrase(look);
   const findings: Finding[] = [];
   const add = (line: number, message: string) =>
     findings.push({ file: "BRIEF.md", line, rule: "brief", message });
@@ -191,12 +192,8 @@ export function checkBrief(text: string | null, { name, accent }: LookSeeds): Fi
       const names = [...PLAYBOOK_NAMES, NO_PLAYBOOK].join(", ");
       add(index + 1, `The Playbook line isn't exactly one of ${names}.`);
     }
-    const namesLook = line.includes(name) && line.toUpperCase().includes(accent.toUpperCase());
-    if (line.startsWith("Look:") && !namesLook) {
-      add(
-        index + 1,
-        `The Look line doesn't name ${name} and its accent ${accent}, from src/look.ts.`,
-      );
+    if (line.startsWith("Look:") && !line.toUpperCase().includes(phrase.toUpperCase())) {
+      add(index + 1, `The Look line doesn't name ${phrase}, from src/look.ts.`);
     }
   });
   return findings;
@@ -206,8 +203,8 @@ function lookFinding(message: string): Finding[] {
   return [{ file: "src/look.ts", line: 1, rule: "look", message }];
 }
 
-export function checkLook(seeds: LookSeeds, brief: string | null): Finding[] {
-  let expected: LookSeeds;
+export function checkLook(look: Look, brief: string | null): Finding[] {
+  let expected: Look;
   try {
     expected = lookFromInstance(instanceOf(brief), brandOf(brief));
   } catch (error) {
@@ -216,7 +213,7 @@ export function checkLook(seeds: LookSeeds, brief: string | null): Finding[] {
       `BRIEF.md's Instance or Brand line isn't what \`npm run brief\` wrote: ${reason}`,
     );
   }
-  return JSON.stringify(seeds) === JSON.stringify(expected)
+  return JSON.stringify(look) === JSON.stringify(expected)
     ? []
     : lookFinding("It isn't the look the instance gives.");
 }
