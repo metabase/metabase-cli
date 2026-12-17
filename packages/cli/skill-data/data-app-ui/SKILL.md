@@ -19,7 +19,7 @@ Name the kind the request is for before you write UI, without stopping to ask, a
 - **Internal tool**, acted in: a queue to decide (`references/playbook-desk.md`), a form or log (`references/playbook-form-tool.md`), or stages (`references/playbook-board.md`).
 - **Read-through**: a report (`references/playbook-long-read.md`), a recap (`references/playbook-story-cards.md`) or slides (`references/playbook-deck.md`).
 
-A request that names no job leaves the kind to you: profile the data (`data-app-data`) and pick the kind that fits it and its reader. An action writes only when its user clicks, so it needs no go-ahead. `--playbook none` is for a request no kind fits.
+A request that names no job ("make me a data app from this database") leaves the kind to you: profile the data (`data-app-data`) and pick the kind that fits it and its reader. An action writes only when its user clicks, so it needs no go-ahead. `--playbook none` is for a request no kind fits.
 
 ## Floor
 
