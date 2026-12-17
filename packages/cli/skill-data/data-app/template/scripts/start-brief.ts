@@ -89,7 +89,7 @@ export function startBrief(folder: string, args: string[]): string[] {
   const guide =
     playbook === NO_PLAYBOOK
       ? "Playbook: none, for a request no kind fits. The floor holds (data-app-ui, _Floor_); the page is yours."
-      : `Playbook: ${PLAYBOOKS[playbook]} (data-app-ui, references/playbook-${playbook}.md): the kind's good practice and its floor. The page is yours.`;
+      : `Playbook: ${PLAYBOOKS[playbook]} (data-app-ui, references/playbook-${playbook}.md): the kind's good practice, its layouts by the data's shape and its floor. The page is yours.`;
   const briefFile = join(folder, BRIEF_FILE);
   if (existsSync(briefFile)) {
     const brief = readFileSync(briefFile, "utf8");
