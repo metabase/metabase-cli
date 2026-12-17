@@ -57,7 +57,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Theme
 
-`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from Metabase's colors and font in `src/kit/tokens.ts`: never change it, or the theme.
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change either, or the theme.
 
 | Key                                                    | Rule                                                                                                                            |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
