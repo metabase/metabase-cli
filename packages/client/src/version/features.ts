@@ -23,6 +23,15 @@ export const FEATURE_RULES = {
   // An enterprise build takes `data-app` as a search model without the data-apps token.
   dataAppSearch: { since: 65 },
   dataAppPdfExport: { since: 66 },
+  // Metabase writes an app's `src/metabase.queries.ts` and `src/metabase.actions.ts` from the
+  // questions and actions the request names.
+  dataAppGeneratedTypeScript: { since: 67, tokenFeature: "data-apps" },
+  // Metabase writes an app's `src/metabase.schema.ts`, and the YAML files of its questions and
+  // actions from their `defineQuery` and `defineAction` exports.
+  dataAppSchemaGeneration: { since: 65, until: 66, tokenFeature: "data-apps" },
+  // An MBQL query converts between its instance form, with ids, and the external form serialized
+  // files hold.
+  queryFormConversion: { since: 67 },
   serialization: { since: 58, tokenFeature: "serialization" },
   // Lint, normalize, and the setting naming the entity files they read from a repository.
   serializationLint: { since: 66, tokenFeature: "serialization" },

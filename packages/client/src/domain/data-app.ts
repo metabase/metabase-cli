@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import type { FeatureName } from "../version/features";
+import { gateInput } from "../version/input-gate-registry";
+import type { InputGate } from "../version/input-gates";
+import { ImplicitActionKind } from "./data-action";
+import { DatasetQuery } from "./query";
+
 const DATA_APP_SLUG_MAX_LENGTH = 100;
 
 // Metabase routes these under `/api/ee/apps/`, so an app with one would be unreachable.
@@ -64,36 +70,128 @@ export type DataAppCompact = z.infer<typeof DataAppCompact>;
 export const DataAppUpdateInput = z.object({ enabled: z.boolean() }).strict();
 export type DataAppUpdateInput = z.infer<typeof DataAppUpdateInput>;
 
-export const DataAppGeneratedFile = z.object({ path: z.string(), contents: z.string() }).strict();
-export type DataAppGeneratedFile = z.infer<typeof DataAppGeneratedFile>;
+// A caller writes a generated file at its `path` in the app, so each generation answers its own path.
+export const DataAppGeneratedQueriesFile = z
+  .object({ path: z.literal("src/metabase.queries.ts"), contents: z.string() })
+  .strict();
+export type DataAppGeneratedQueriesFile = z.infer<typeof DataAppGeneratedQueriesFile>;
 
-export const DataAppGeneratedFiles = z.array(DataAppGeneratedFile);
+export const DataAppGeneratedActionsFile = z
+  .object({ path: z.literal("src/metabase.actions.ts"), contents: z.string() })
+  .strict();
+export type DataAppGeneratedActionsFile = z.infer<typeof DataAppGeneratedActionsFile>;
+
+export type DataAppGeneratedFile = DataAppGeneratedQueriesFile | DataAppGeneratedActionsFile;
+
+// What a server that generates from an app's TypeScript answers: its `src/metabase.schema.ts`, or
+// the YAML files of its questions or actions, by file name in its collection's directory.
+export const DataAppGeneratedFiles = z.array(
+  z.object({ path: z.string(), contents: z.string() }).strict(),
+);
 export type DataAppGeneratedFiles = z.infer<typeof DataAppGeneratedFiles>;
 
-// A `defineQuery` definition is Metabase's to read: the request carries it as the one stage of a query.
+// `name` is the TypeScript export the question or action is written as, so the server refuses one
+// that is not a JavaScript identifier, or that another definition of the request has.
 export const DataAppQueryDefinition = z
+  .object({ name: z.string(), entity_id: z.string(), query: DatasetQuery })
+  .strict();
+export type DataAppQueryDefinition = z.infer<typeof DataAppQueryDefinition>;
+
+/** The questions of an app's YAML files, which its `src/metabase.queries.ts` is generated from. */
+export const DataAppQueriesInput = z.object({ queries: z.array(DataAppQueryDefinition) }).strict();
+export type DataAppQueriesInput = z.infer<typeof DataAppQueriesInput>;
+
+// Only a server that generates from an app's TypeScript exports takes the collection they belong to.
+const DATA_APP_EXPORTS_GATE: InputGate = {
+  feature: "dataAppSchemaGeneration",
+  effect: "needs",
+  when: { kind: "present" },
+};
+
+// A `defineQuery` export is Metabase's to read: the request carries it as the one stage of a query.
+export const DataAppQueryExport = z
   .object({
     entityId: z.string(),
     query: z.object({ stages: z.tuple([z.object({}).loose()]) }).strict(),
   })
   .strict();
-export type DataAppQueryDefinition = z.infer<typeof DataAppQueryDefinition>;
+export type DataAppQueryExport = z.infer<typeof DataAppQueryExport>;
+
+/** An app's `defineQuery` exports, by name, which the YAML files of its questions are generated from. */
+export const DataAppQueryExportsInput = z
+  .object({
+    collection: gateInput(z.string(), DATA_APP_EXPORTS_GATE),
+    queries: z.record(z.string(), DataAppQueryExport),
+  })
+  .strict();
+export type DataAppQueryExportsInput = z.infer<typeof DataAppQueryExportsInput>;
+
+export const DataAppGenerateQueriesInput = z.union([DataAppQueriesInput, DataAppQueryExportsInput]);
+export type DataAppGenerateQueriesInput = z.infer<typeof DataAppGenerateQueriesInput>;
 
 export const DataAppActionDefinition = z
   .object({
-    entityId: z.string(),
-    kind: z.enum(["row/create", "row/update", "row/delete"]),
-    table: z.object({ id: z.number().int() }).loose(),
+    name: z.string(),
+    entity_id: z.string(),
+    kind: ImplicitActionKind,
+    table_id: z.number().int(),
+    /** The action's form settings, whose hidden fields and defaults shape the parameters as they shape its runs. */
+    visualization_settings: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 export type DataAppActionDefinition = z.infer<typeof DataAppActionDefinition>;
 
-export const DataAppGenerateQueriesInput = z
-  .object({ collection: z.string(), queries: z.record(z.string(), DataAppQueryDefinition) })
-  .strict();
-export type DataAppGenerateQueriesInput = z.infer<typeof DataAppGenerateQueriesInput>;
+/** The implicit actions of an app's YAML files, which its `src/metabase.actions.ts` is generated from. */
+export const DataAppActionsInput = z.object({ actions: z.array(DataAppActionDefinition) }).strict();
+export type DataAppActionsInput = z.infer<typeof DataAppActionsInput>;
 
-export const DataAppGenerateActionsInput = z
-  .object({ collection: z.string(), actions: z.record(z.string(), DataAppActionDefinition) })
+export const DataAppActionExport = z
+  .object({
+    entityId: z.string(),
+    kind: ImplicitActionKind,
+    table: z.object({ id: z.number().int() }).loose(),
+  })
   .strict();
+export type DataAppActionExport = z.infer<typeof DataAppActionExport>;
+
+/** An app's `defineAction` exports, by name, which the YAML files of its actions are generated from. */
+export const DataAppActionExportsInput = z
+  .object({
+    collection: gateInput(z.string(), DATA_APP_EXPORTS_GATE),
+    actions: z.record(z.string(), DataAppActionExport),
+  })
+  .strict();
+export type DataAppActionExportsInput = z.infer<typeof DataAppActionExportsInput>;
+
+export const DataAppGenerateActionsInput = z.union([
+  DataAppActionsInput,
+  DataAppActionExportsInput,
+]);
 export type DataAppGenerateActionsInput = z.infer<typeof DataAppGenerateActionsInput>;
+
+/** What generating from `P` answers: a list of YAML files from exports, else the one generated file. */
+export type DataAppGeneratedQueries<P extends DataAppGenerateQueriesInput> =
+  P extends DataAppQueryExportsInput ? DataAppGeneratedFiles : DataAppGeneratedQueriesFile;
+
+/** What generating from `P` answers: a list of YAML files from exports, else the one generated file. */
+export type DataAppGeneratedActions<P extends DataAppGenerateActionsInput> =
+  P extends DataAppActionExportsInput ? DataAppGeneratedFiles : DataAppGeneratedActionsFile;
+
+type DataAppExportsInput = DataAppQueryExportsInput | DataAppActionExportsInput;
+
+/** Whether `input` carries an app's TypeScript exports rather than its YAML files' content. */
+export function isDataAppExportsInput(
+  input: DataAppGenerateQueriesInput | DataAppGenerateActionsInput,
+): input is DataAppExportsInput {
+  return "collection" in input;
+}
+
+/**
+ * The feature a server needs to generate from `input`: each server generates one way, from the YAML
+ * files of an app's questions and actions, or from its TypeScript exports.
+ */
+export function dataAppGenerationFeature(
+  input: DataAppGenerateQueriesInput | DataAppGenerateActionsInput,
+): FeatureName {
+  return isDataAppExportsInput(input) ? "dataAppSchemaGeneration" : "dataAppGeneratedTypeScript";
+}

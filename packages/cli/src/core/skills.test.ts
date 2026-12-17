@@ -734,6 +734,24 @@ describe("the shipped skills", () => {
     expect(withMarkersLeft).toEqual([]);
   });
 
+  // A server generates an app's files one way: its TypeScript from its YAML files, or the YAML
+  // files from its TypeScript, so each server is shown only the flow it runs.
+  const DATA_APP_TOKENS = { "data-apps": true, serialization: true };
+  it.each([
+    ["data-app", "The app defines those in its source", "mb serialization normalize"],
+    ["data-app-data", "## Sources: the semantic layer only", "mb serialization external-query"],
+    ["data-app-actions", "table: orders,", "mb data-app generate-actions <slug>"],
+    ["data-app-testing", "a column of the action's table", "one of the action's `parameters`"],
+  ])("shows %s's flow by the way the server generates", (name, exportsFlow, filesFlow) => {
+    const skill = findSkillByName(loadAllSkills(), name);
+    const read = (major: number) =>
+      readSkillContent(skill, { includeExtras: true, profile: profileAt(major, DATA_APP_TOKENS) })
+        .body;
+
+    expect([read(66).includes(exportsFlow), read(66).includes(filesFlow)]).toEqual([true, false]);
+    expect([read(67).includes(exportsFlow), read(67).includes(filesFlow)]).toEqual([false, true]);
+  });
+
   it("list the root's commands in core by task, in the groups and order of `mb --help`", () => {
     const groups = getMetabaseAugment(main)?.subCommandGroups ?? null;
     assert(groups !== null, "expected the root to group its subcommands");

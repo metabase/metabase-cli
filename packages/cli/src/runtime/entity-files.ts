@@ -1,15 +1,31 @@
 import { constants, realpathSync, statSync, type Stats } from "node:fs";
-import { access, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { glob } from "tinyglobby";
+import { z, type ZodType } from "zod";
 
 import type { SerializationEntityFilePatterns } from "@metabase/client/domain/serialization";
-import { ConfigError, errorMessage, isFileNotFoundError } from "@metabase/client/errors";
+import {
+  ConfigError,
+  errorMessage,
+  isFileNotFoundError,
+  ValidationError,
+} from "@metabase/client/errors";
 
 import { CodedConfigError } from "./coded-config-error";
 import { runProcessBinary } from "./process";
+import { parseMetabaseYaml } from "./yaml";
 
 const TAR = "tar";
 // Installed packages hold YAML files of their own, and never serialized content.
@@ -24,6 +40,77 @@ async function statPath(path: string): Promise<Stats> {
     }
     throw error;
   }
+}
+
+const YAML_EXTENSION = ".yaml";
+// An import reads no dotfile as an entity.
+const DOTFILE_PREFIX = ".";
+
+// The last entry of `serdes/meta` names the file's own entity; the ones before it, its parents.
+const SerializedEntity = z
+  .object({ "serdes/meta": z.array(z.object({ model: z.string() }).loose()).min(1) })
+  .loose();
+
+async function yamlFilesUnder(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true });
+  return entries
+    .filter((entry) => entry.endsWith(YAML_EXTENSION))
+    .filter((entry) => !entry.split(sep).includes(DEPENDENCIES_DIR))
+    .filter((entry) => !basename(entry).startsWith(DOTFILE_PREFIX))
+    .map((entry) => join(dir, entry));
+}
+
+/**
+ * The YAML files that `paths` name or, for a directory, hold at any depth but for its dotfiles,
+ * sorted, each once.
+ */
+export async function listYamlFiles(paths: readonly string[]): Promise<string[]> {
+  const files = new Set<string>();
+  for (const path of paths) {
+    const found = (await statPath(path)).isDirectory() ? await yamlFilesUnder(path) : [path];
+    for (const file of found) {
+      files.add(file);
+    }
+  }
+  return [...files].toSorted();
+}
+
+/** `value`, an entity read from the file `source`, as `schema` reads it; refused naming the file. */
+export function parseEntity<T>(value: unknown, schema: ZodType<T>, source: string): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new ValidationError(`${source}: value did not match expected schema`, {
+      source,
+      zodIssues: parsed.error.issues,
+    });
+  }
+  return parsed.data;
+}
+
+export interface ParsedEntityFile<T> {
+  file: string;
+  entity: T;
+}
+
+/**
+ * The `model` entities of the YAML files that `paths` name or hold, each read by `schema` and
+ * kept with its file. A file of another model is left out; one that holds no serialized entity is
+ * refused.
+ */
+export async function readEntities<T>(
+  paths: readonly string[],
+  model: string,
+  schema: ZodType<T>,
+): Promise<ParsedEntityFile<T>[]> {
+  const entities: ParsedEntityFile<T>[] = [];
+  for (const file of await listYamlFiles(paths)) {
+    const value = parseMetabaseYaml(await readFile(file, "utf8"), file);
+    const meta = parseEntity(value, SerializedEntity, file)["serdes/meta"];
+    if (meta.at(-1)?.model === model) {
+      entities.push({ file, entity: parseEntity(value, schema, file) });
+    }
+  }
+  return entities;
 }
 
 /** The directory a command is run from: the root of the repository whose files it reads. */

@@ -47,8 +47,10 @@ describe("METHOD_REQUIREMENTS", () => {
   });
 
   // A requirement says the route exists on the server; a rule that ends at some major describes
-  // a shape an older server had, and refusing on it would name a floor the server is above.
-  it("requires no feature bounded by `until`", () => {
+  // a shape an older server had, and refusing on it would name a floor the server is above. The
+  // exception is a route that newer servers removed, whose rule ends where the route does, so a
+  // refusal names the last major that serves it.
+  it("requires no feature bounded by `until`, but for a route newer servers removed", () => {
     const bounded = Object.entries(METHOD_REQUIREMENTS).flatMap(([key, features]) =>
       features
         .filter((feature) => {
@@ -57,7 +59,7 @@ describe("METHOD_REQUIREMENTS", () => {
         })
         .map((feature) => `${key}: ${feature}`),
     );
-    expect(bounded).toEqual([]);
+    expect(bounded).toEqual(["dataApp.generateSchema: dataAppSchemaGeneration"]);
   });
 });
 

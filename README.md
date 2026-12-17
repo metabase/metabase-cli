@@ -1,21 +1,6 @@
 # metabase-cli
 
-Command-line client for Metabase. Logs in to an instance in your browser (OAuth, Metabase v62.3.3+) or with an API key, and stores credentials securely on your machine.
-
-## Supported Metabase versions
-
-The CLI is built against Metabase majors **58 through 66** (the client's `KNOWN_RANGE`), the latest patch of each; a newer release runs as the major after the newest known one, with one stderr notice per run; a development build (master or a local build, reporting a tag such as `vUNKNOWN`) is treated as newer than every release, with every version-gated command available and no notice; and an older one keeps its real major and gets one stderr notice per run pointing at a Metabase upgrade; a command the server refuses for a feature it lacks names that feature and the version it needs.
-
-Every command declares the client methods it calls, and each method names the server features it needs — a feature is a minimum major version, a premium token feature, or both. The server decides whether a request is allowed: every command sends its requests, and when the server refuses one (a premium feature it does not grant, or an endpoint it does not serve where the call needs a server feature and the server is a release inside `knownRange`), the CLI probes the server once and reports what is missing with an actionable message (exit code `2`):
-
-- the server is older than the command's minimum version, or
-- the command needs a premium feature (e.g. `remote_sync`, `content_translation`, `library`) that isn't enabled.
-
-A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `git-sync status`, `git-sync import`, `git-sync export` and `git-sync export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `test create` and `test update` refuse a transform test's non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. A command run in a worktree (`--worktree <id>`, or a profile's stored worktree id) is refused before every request on a server without worktrees (before Metabase 66, or without the `remote_sync` token), which would ignore the choice and answer from the main app; `--worktree main` is sent to every server, since the main app is all such a server has. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
-
-These refusals are the CLI's own judgement, read from its table of which release and which premium feature brings each feature, so a feature backported to an older release, or a rule the table gets wrong, is refused although the server would serve it. `--skip-preflight`, taken by every command that takes `--url` and `--api-key` (all but `auth list`, `auth status`, `auth logout`, `complete`, `data-app scaffold`, `nano-id`, `schema`, `skills`, `uuid` and `upgrade`, none of which makes these checks), or `MB_CLI_SKIP_PREFLIGHT=1` in the environment, skips them, sends the request anyway and lets the server answer; a refusal of a feature the server lacks names the flag. Each check it lets through prints one stderr warning naming what was skipped, because a server that truly lacks the feature may ignore or rewrite what it does not support and answer without saying so; when the server cannot be checked at all, the request goes out unchecked with one warning per run. It skips nothing else: input the CLI rejects, a refusal read from the server's own settings (pivoted exports turned off, an unset or unreadable tracked branch), and a refusal the server answers itself stand as they are.
-
-`mb auth status --json` reports the window as `knownRange` and where the server sits as `skew`. A release above the window is read as the major after the newest known one: its additions pass through, and one stderr notice per run points at `mb upgrade`. A development build is `development`, ahead of every release, and prints no notice; a server below the window is `older-than-known`, still evaluated at its own major, with a notice naming the oldest major the CLI supports. A response the CLI cannot parse under a cached profile triggers one fresh probe: if the server's version or premium features changed since the cache was written, the profile is refreshed and the error says whether a retry is safe: `auth.profile-refreshed` when the command only read, a query Metabase serves over POST included, so retry it once, and `auth.profile-refreshed-maybe-applied` when it sent a write, which may have landed, so check before retrying.
+Command-line client for Metabase. People and AI agents use it to query data, build and manage content, run transforms, and sync content with git. It logs in to an instance in your browser (OAuth, Metabase v62.3.3+) or with an API key, and stores credentials securely on your machine.
 
 ## Install
 
@@ -60,10 +45,38 @@ The script asks `mb` for the candidates on every Tab, so completion follows ever
 
 ## Quick start
 
+Log in, then show the profile stored on this machine. `mb auth login` checks the URL and the credential with the server before it saves them, and `mb auth status` reads the saved profile without sending a request ([Authentication](#authentication)). On a terminal, `mb auth login` first asks for a profile name: press Enter to use the default profile, which `mb auth status` and other commands read.
+
 ```sh
 mb auth login --url https://metabase.example.com
 mb auth status
 ```
+
+To log in from a script or CI, work with several instances, or set up an AI agent, see the [Metabase CLI docs](https://www.metabase.com/docs/latest/installation-and-operation/metabase-cli).
+
+Run a first query: list the databases, list the tables in one, then read ten rows of a table with SQL. Replace `1` and `orders` with a database id and a table name from the lists. When the table isn't in the database's default schema, put its schema in front of the name, as in `analytics.orders` ([Query](#query)):
+
+```sh
+mb db list
+mb table list --db-id 1
+mb query --body '{"lib/type":"mbql/query","database":1,"stages":[{"lib/type":"mbql.stage/native","native":"SELECT * FROM orders LIMIT 10"}]}'
+```
+
+Find questions, dashboards, tables and other content by name ([Search](#search)):
+
+```sh
+mb search orders
+```
+
+Get help: `mb --help` lists the top-level commands, `mb card --help` lists the commands under one of them, and `mb skills list` lists the skills bundled for agents ([Skills](#skills)):
+
+```sh
+mb --help
+mb card --help
+mb skills list
+```
+
+[Get common tasks done](packages/cli/guides/common-tasks.md) walks through logging in from CI or to several instances, setting up an AI agent to build content, saving query results to a file, running a transform and its tests, syncing content with git, and checking a branch before merging. Syncing content with git and checking a branch need a paid plan, and so do a transform's tests. On GitHub, the guide's links to command pages don't work: run `mb <command> --help` instead.
 
 The command sections below aren't kept up to date. For a command's arguments, flags and examples,
 run `mb <command> --help`.
@@ -1331,7 +1344,7 @@ mb data-action execute 1 --file values.json
 
 ## Data apps
 
-A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`, with its questions and actions in its collection's files under `collections/data_apps/`, and changes in Metabase only through an import of the repository. Data apps need the `data-apps` premium feature. Admins see every app, but a disabled one opens only in Data Studio and an outdated one not at all; other users see only the apps they can open, with just their `id`, `slug`, `name`, `enabled` and `outdated`. The `data-app` skill covers building one, with `data-app-ui`, `data-app-data`, `data-app-filters`, `data-app-actions` and `data-app-testing` for its parts.
+A data app is a React app built into one JavaScript bundle, which Metabase serves in a sandbox at `/apps/<slug>`. It lives in the synced git repository under `data_apps/<slug>/`, with its questions and actions as YAML files in its collection's folder under `collections/data_apps/`, and changes in Metabase only through an import of the repository. Data apps need the `data-apps` premium feature. Admins see every app, but a disabled one opens only in Data Studio and an outdated one not at all; other users see only the apps they can open, with just their `id`, `slug`, `name`, `enabled` and `outdated`. The `data-app` skill covers building one, with `data-app-ui`, `data-app-data`, `data-app-filters`, `data-app-actions` and `data-app-testing` for its parts.
 
 ### `mb data-app scaffold <slug>`
 
@@ -1356,7 +1369,7 @@ TAG=$(mb data-app sdk-version --format text) && npm install "@metabase/embedding
 
 ### `mb data-app generate-schema <slug>`
 
-Run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs.
+Against Metabase 65 or 66, run from the root of the synced repository. Write the app's `src/metabase.schema.ts`: the Library's published tables, with their fields, segments and measures, and the Library's metrics, by this instance's IDs. Later servers have no schema to write.
 
 ```sh
 mb data-app generate-schema sales-overview
@@ -1364,7 +1377,7 @@ mb data-app generate-schema sales-overview
 
 ### `mb data-app generate-queries <slug>`
 
-Run from the root of the synced repository, after `npm install` in the app. Build the question of each `defineQuery` export in `src/metabase.queries.ts`, named after the export and with its `entityId`, and replace the question files of the app's collection with them. Nothing changes in Metabase until the repository is imported.
+Run from the root of the synced repository. Write the app's `src/metabase.queries.ts` from the question files under `collections/data_apps/` whose `collection_id` is the app's collection: one `defineQuery` export per question, named after it as it is when that is a JavaScript identifier and otherwise in camel case, with the columns it returns. Nothing changes in Metabase. Against Metabase 65 or 66, which generate the other way, it builds the question files of the app's collection from the `defineQuery` exports of `src/metabase.queries.ts` instead, after `npm install` in the app.
 
 ```sh
 mb data-app generate-queries sales-overview
@@ -1372,7 +1385,7 @@ mb data-app generate-queries sales-overview
 
 ### `mb data-app generate-actions <slug>`
 
-The same for the implicit action of each `defineAction` export in `src/metabase.actions.ts`, replacing the action files of the app's collection.
+The same for `src/metabase.actions.ts`, from the files of the app's implicit actions: one `defineAction` export per action, with its parameters. Against Metabase 65 or 66, it builds the app's action files from the `defineAction` exports of `src/metabase.actions.ts`.
 
 ```sh
 mb data-app generate-actions sales-overview
@@ -1402,7 +1415,7 @@ mb data-app set-enabled sales-overview false
 
 ### `mb nano-id`
 
-Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entityId` of a data app's `defineQuery` and `defineAction` definitions. Needs no server.
+Mint random NanoIDs, the entity IDs Metabase serializes content by: the `entity_id` of a serialized file written by hand, such as a data app's question or action. Needs no server.
 
 ```sh
 mb nano-id
@@ -2956,7 +2969,7 @@ Bundled skills:
 Discovery surfaces:
 
 - **Claude Code plugin marketplace**: `.claude-plugin/marketplace.json` declares a `metabase-cli` plugin pointing at the in-repo discovery stub. Users install with `/plugin marketplace add metabase/metabase-cli` then `/plugin install metabase-cli@metabase`. The manifest lives at the repo root and is served from GitHub, not from the npm tarball: its `source: "./packages/cli"` is resolved relative to the repo checkout, so a copy inside the published package would point at nothing. `files` in `packages/cli/package.json` therefore omits `.claude-plugin` by design.
-- **`npx skills add`**: the same stub at `packages/cli/skills/metabase-cli/SKILL.md` is picked up by `npx skills add metabase/metabase-cli`. The stub is intentionally minimal — it redirects the agent at `mb skills get core` so the real workflow content always comes from the installed CLI version.
+- **`npx skills add`**: install the skill with `npx skills add metabase/agent-skills --skill metabase-cli`, as the Metabase docs do. `npx skills add metabase/metabase-cli` picks up the same discovery stub from `packages/cli/skills/metabase-cli/SKILL.md`. The stub is intentionally minimal — it redirects the agent at `mb skills get core` so the real workflow content always comes from the installed CLI version.
 
 Exit codes: `0` success (a skill the server cannot use is reported, not refused), `2` `ConfigError` (missing name, unknown name, `MB_SKILLS_DIR` not a directory, an unknown feature in `requires`, an unbalanced section marker), `1` unexpected I/O.
 
@@ -3042,6 +3055,25 @@ When output is JSON, under `--json` or `--format json`, or with neither when std
 | `internal`                             | An unexpected failure: an OS error the message names, such as a file the CLI can't read or write, or a CLI bug.                                                                                                                                                                                         | `1`                                                                                                     |
 
 `mb auth login` exits `2` when it cannot reach the server or its credential check fails, whatever the `code`, and also when Ctrl+C interrupts that check (`code` is `interrupted`).
+
+## Compatibility
+
+Supports the Metabase versions below. Commands that need a newer server or a paid feature say so when the server refuses them.
+
+### Supported Metabase versions
+
+The CLI is built against Metabase majors **58 through 66** (the client's `KNOWN_RANGE`), the latest patch of each; a newer release runs as the major after the newest known one, with one stderr notice per run; a development build (master or a local build, reporting a tag such as `vUNKNOWN`) is treated as newer than every release, with every version-gated command available and no notice; and an older one keeps its real major and gets one stderr notice per run pointing at a Metabase upgrade; a command the server refuses for a feature it lacks names that feature and the version it needs.
+
+Every command declares the client methods it calls, and each method names the server features it needs — a feature is a minimum major version, a premium token feature, or both. The server decides whether a request is allowed: every command sends its requests, and when the server refuses one (a premium feature it does not grant, or an endpoint it does not serve where the call needs a server feature and the server is a release inside `knownRange`), the CLI probes the server once and reports what is missing with an actionable message (exit code `2`):
+
+- the server is older than the command's minimum version, or
+- the command needs a premium feature (e.g. `remote_sync`, `content_translation`, `library`) that isn't enabled.
+
+A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `git-sync status`, `git-sync import`, `git-sync export` and `git-sync export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `test create` and `test update` refuse a transform test's non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. A command run in a worktree (`--worktree <id>`, or a profile's stored worktree id) is refused before every request on a server without worktrees (before Metabase 66, or without the `remote_sync` token), which would ignore the choice and answer from the main app; `--worktree main` is sent to every server, since the main app is all such a server has. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
+
+These refusals are the CLI's own judgement, read from its table of which release and which premium feature brings each feature, so a feature backported to an older release, or a rule the table gets wrong, is refused although the server would serve it. `--skip-preflight`, taken by every command that takes `--url` and `--api-key` (all but `auth list`, `auth status`, `auth logout`, `complete`, `data-app scaffold`, `nano-id`, `schema`, `skills`, `uuid` and `upgrade`, none of which makes these checks), or `MB_CLI_SKIP_PREFLIGHT=1` in the environment, skips them, sends the request anyway and lets the server answer; a refusal of a feature the server lacks names the flag. Each check it lets through prints one stderr warning naming what was skipped, because a server that truly lacks the feature may ignore or rewrite what it does not support and answer without saying so; when the server cannot be checked at all, the request goes out unchecked with one warning per run. It skips nothing else: input the CLI rejects, a refusal read from the server's own settings (pivoted exports turned off, an unset or unreadable tracked branch), and a refusal the server answers itself stand as they are.
+
+`mb auth status --json` reports the window as `knownRange` and where the server sits as `skew`. A release above the window is read as the major after the newest known one: its additions pass through, and one stderr notice per run points at `mb upgrade`. A development build is `development`, ahead of every release, and prints no notice; a server below the window is `older-than-known`, still evaluated at its own major, with a notice naming the oldest major the CLI supports. A response the CLI cannot parse under a cached profile triggers one fresh probe: if the server's version or premium features changed since the cache was written, the profile is refreshed and the error says whether a retry is safe: `auth.profile-refreshed` when the command only read, a query Metabase serves over POST included, so retry it once, and `auth.profile-refreshed-maybe-applied` when it sent a write, which may have landed, so check before retrying.
 
 ## Working in the repo
 
