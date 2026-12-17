@@ -21,20 +21,15 @@
 @custom-variant dark (&:where([data-app-root][data-mode="dark"], [data-app-root][data-mode="dark"] *));
 
 @theme inline {
-  --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -123,20 +118,15 @@
 
 @layer base {
   [data-app-root] {
-    --background: var(--app-bg);
     --foreground: var(--app-text);
     --card: var(--app-surface);
     --card-foreground: var(--app-text);
-    --popover: var(--app-surface);
-    --popover-foreground: var(--app-text);
     --primary: var(--app-primary);
     --primary-foreground: var(--app-on-primary);
     --secondary: var(--app-surface-subtle);
     --secondary-foreground: var(--app-text);
     --muted: var(--app-surface-subtle);
     --muted-foreground: var(--app-text-secondary);
-    --accent: var(--app-accent-hover);
-    --accent-foreground: var(--app-text);
     --destructive: var(--app-negative-ink);
     --border: var(--app-border);
     --input: var(--app-border-strong);
