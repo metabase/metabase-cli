@@ -16,7 +16,7 @@ describe("briefTemplate", () => {
       "Request: <the user's request, in one line>",
       "Playbook: monitor",
       "Job: <who uses this app, and the job it does for them>",
-      "Layout: <the data's shape first (dates, two sources, people, a checklist, a few items that each take reading, a target…), then the layout that shape asks for, then whether the usual layout of this kind beats it, and why>",
+      "Layout: <the data's shape first (dates, two sources, people, a checklist, a few items that each take reading, a target…), then the layout from the playbook's Lay it out from the data where it has one, otherwise the layout that shape asks for, then whether the usual layout of this kind beats it, and why>",
       "Idea: <the one idea this app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't>",
       "Instance: none",
       "Look: Metabase, accent #509EE3: <where the brand goes in this app: the primary action, the selection, the first series>",

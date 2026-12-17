@@ -10,7 +10,7 @@ A data app is a custom interface for one job: a dashboard people check, an inter
 
 ## 1. The kind and its playbook
 
-Name the kind from the request's words and the reader's job (`data-app-ui`, _Kind_), and read its playbook. A playbook gives the kind's good practice, why each holds, and its floor: what never to ship, and which check fails it. It gives no layout and no parts: two apps of the same kind should look like their own data and job, not like each other.
+Name the kind from the request's words and the reader's job (`data-app-ui`, _Kind_), and read its playbook. A playbook gives the kind's good practice, why each holds, and its floor: what never to ship, and which check fails it. It gives layouts by the data's shape, never a fixed layout, and no parts: two apps of the same kind should look like their own data and job, not like each other.
 
 ```bash
 mb skills get data-app-ui --full --max-bytes 0 --json \
@@ -45,7 +45,7 @@ Metabase's font and the instance's, one Metabase ships or its own files, load fr
 - `Request:` the user's request in one line.
 - `Playbook:` its name alone, such as `Playbook: monitor`, and `none` only when no kind fits the request. Leave it as it is: tools read this line.
 - `Job:` who uses the app and the job it does for them.
-- `Layout:` the data's shape first (dates, two sources that should match, people, a checklist per place, a few items that each take reading, a target), then the layout that shape asks for from the playbook's _Lay it out from the data_, then whether the layout most apps of this kind take (a queue beside its record, headline tiles over a trend, one column of chapters) beats it for this reader, and why.
+- `Layout:` the data's shape first (dates, two sources that should match, people, a checklist per place, a few items that each take reading, a target), then the layout from the playbook's _Lay it out from the data_ where it has one, otherwise the layout the data's shape asks for, then whether the layout most apps of this kind take (a queue beside its record, headline tiles over a trend, one column of chapters) beats it for this reader, and why.
 - `Idea:` the one idea the app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't. Write the idea you will build, not a list to pick from.
 - `Instance:` the instance read, as `npm run brief` writes it. Leave it as it is: `src/look.ts` is written from it.
 - `Look:` the look's name and accent, as `npm run brief` writes them, then where the brand goes in this app.
