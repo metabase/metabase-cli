@@ -1,6 +1,6 @@
 // `npm run check:render [url]`: opens the running preview (`npm run dev`, at the URL it wrote to
 // `.dev-url` when no URL is given) at a desktop and a phone width, reads what the page drew, and
-// holds it to scripts/render-rules.ts. Prints one `FAIL` line per finding with its fix, exits 1
+// holds it to the rules in scripts/render/. Prints one `FAIL` line per finding with its fix, exits 1
 // when there is any, and leaves both screenshots in `.render/`.
 // It reads the page only: it never clicks, so no action runs.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -12,15 +12,12 @@ import type { Browser, Page } from "@playwright/test";
 
 import { look } from "../src/look";
 import { deriveTokens } from "../src/kit/tokens";
-import {
-  LIST_PAGE_SIZE,
-  brandPairs,
-  checkRender,
-  formatRenderFinding,
-  pageRefusal,
-} from "./render-rules";
-import { collectFacts, loaderCount, pageScript } from "./page-facts";
+import { checkRender, formatRenderFinding, pageRefusal } from "./render-rules";
+import { collectFacts, pageScript } from "./page-facts";
 import type { ViewFacts, ViewName } from "./page-facts";
+import { brandPairs } from "./render/low-contrast";
+import { loaderCount } from "./render/page";
+import { LIST_PAGE_SIZE } from "./render/pager";
 
 const OUT_DIR = ".render";
 // `npm run dev` writes the URL it bound to here (vite.config.ts): Vite moves past 5174 when another
