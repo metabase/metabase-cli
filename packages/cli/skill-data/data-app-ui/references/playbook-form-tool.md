@@ -31,6 +31,5 @@ Read the entry's data before the layout: what the entry changes, what it is chos
 - A hard-coded list of choices the data holds.
 - A first screen of a picker and its help text, waiting for a pick (`check:render`: `empty-start`).
 - A card that holds only a name or one line: it is the form's title.
-- A save that changes only local state, or runs twice.
 - A save disabled until the form changes, which reads as faded on load: it stays enabled and says what is missing.
 - A form cut off or a page that overflows on a phone (`check:render`: `overflow`).
