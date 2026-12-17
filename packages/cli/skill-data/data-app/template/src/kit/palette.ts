@@ -11,13 +11,15 @@ export interface Look {
   brand: string | null;
   charts: readonly string[];
   font: string;
+  // The family `fontFiles` are declared under.
+  fontFamily: string;
   fontFiles: readonly FontFile[];
 }
 
 export const METABASE_FONT = "Lato";
-// Relative to the page: in Metabase the app's page is based at the instance's root, and the SDK's
-// dev server relays `app/` to the instance. A Metabase that serves no files there declares Lato in
-// the app's page itself, and that rule draws instead.
+// Relative to the page: in Metabase the app's page is based at the instance's root, and the preview
+// relays `app/fonts/` to the instance (vite.config.ts). A Metabase that serves no files there
+// declares Lato in the app's page itself, and that rule draws instead.
 export const METABASE_FONT_FILES: readonly FontFile[] = [
   { src: "app/fonts/Lato/lato-v16-latin-regular.woff2", fontWeight: 400, fontFormat: "woff2" },
   { src: "app/fonts/Lato/lato-v16-latin-700.woff2", fontWeight: 700, fontFormat: "woff2" },
