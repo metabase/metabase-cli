@@ -29,7 +29,6 @@ const SELECTED_TINT = 0.2;
 // until it shows.
 const SELECTED_CONTRAST = 1.2;
 const HOVER_TINT = 0.07;
-// A state's chip under its words.
 const CHIP_TINT = 0.16;
 
 interface Oklch {
@@ -51,7 +50,6 @@ function toHex(rgb: number[]): string {
   return `#${pairs.join("")}`.toUpperCase();
 }
 
-// `amount` 0 is `from`, 1 is `to`, mixed channel by channel.
 function mix(from: string, to: string, amount: number): string {
   const to255 = parseHex(to);
   return toHex(parseHex(from).map((channel, index) => channel + (to255[index] - channel) * amount));
@@ -167,8 +165,6 @@ function fromOklch(color: Oklch): string {
   );
 }
 
-// The first mix from `from` toward `to` that reaches `ratio` on every ground: the color closest to
-// its seed that still reads.
 function reach(from: string, to: string, grounds: string[], ratio: number): string {
   for (let amount = 0; amount <= 1; amount += MIX_STEP) {
     const candidate = mix(from, to, amount);
@@ -179,8 +175,6 @@ function reach(from: string, to: string, grounds: string[], ratio: number): stri
   return to;
 }
 
-// Whether text in `color` reads on `ground` by both floors: WCAG 2's ratio and APCA's lightness
-// contrast.
 function reads(color: string, ground: string): boolean {
   return contrast(color, ground) >= TEXT_TARGET && apcaContrast(color, ground) >= APCA_TEXT_MIN;
 }
@@ -213,7 +207,6 @@ const AMBER_AT_L = 0.3;
 // The lightness a shade stays within: deeper reads as black, paler vanishes on white.
 const SHADE_L = { min: 0.25, max: 0.9 } as const;
 
-// The seed's hue at lightness `l`: its own, but a yellow's turns toward amber below the seed.
 function hueAt(seed: Oklch, l: number): number {
   if (seed.h < YELLOW_HUES.from || seed.h >= YELLOW_HUES.to || l >= seed.l) {
     return seed.h;
@@ -222,7 +215,6 @@ function hueAt(seed: Oklch, l: number): number {
   return seed.h + (AMBER_HUE - seed.h) * deepened;
 }
 
-// A shade of the mark at lightness `l`, turned as the seed turns there.
 function shade(seed: Oklch, mark: Oklch, l: number): string {
   const at = Math.min(Math.max(l, SHADE_L.min), SHADE_L.max);
   return fromOklch({ ...mark, l: at, h: mark.h - hueAt(seed, mark.l) + hueAt(seed, at) });
@@ -247,7 +239,6 @@ export function breakoutShades(color: string): string[] {
   return [color, ...levels.map((l) => shade(seed, seed, l))];
 }
 
-// The selected row's tint: SELECTED_TINT of the brand on the panel, or more, until it stands off it.
 function tintFrom(surface: string, accent: string): string {
   for (let amount = SELECTED_TINT; amount < 1; amount += MIX_STEP) {
     const candidate = mix(surface, accent, amount);
@@ -269,8 +260,6 @@ export function deriveTokens(seeds: LookSeeds) {
   const grounds = [ground, surface, surfaceSubtle];
   const textSecondary = seeds.textSecondary;
 
-  // The brand fills marks, the selection and the first chart series as it is, however pale, under
-  // whichever ink reads on it; its text and thin lines take the brand ink, deepened until it reads.
   const accent = seeds.accent;
   const accentSubtle = tintFrom(surface, accent);
   const accentHover = mix(surface, accent, HOVER_TINT);
@@ -280,9 +269,6 @@ export function deriveTokens(seeds: LookSeeds) {
   const primary = seeds.primary;
   const onPrimary = readableOn(primary, labels);
 
-  // A state splits as the accent does: its fill draws dots, bars and chips' edges, moved only as
-  // far as a mark needs to show on the grounds, and its text takes the ink, on a pale chip of the
-  // fill's hue.
   function tone(seed: string) {
     const fill = reach(seed, NEAR_BLACK, grounds, NON_TEXT_TARGET);
     const subtle = mix(surface, fill, CHIP_TINT);
@@ -310,14 +296,12 @@ export function deriveTokens(seeds: LookSeeds) {
     borderStrong,
     shadowInk: NEAR_BLACK,
 
-    // The app's mark takes the primary's fill.
     mark: primary,
     onMark: onPrimary,
 
     text: ink,
     textSecondary,
 
-    // The one filled button per region; the brand marks the selection and state, nothing else.
     primary,
     onPrimary,
     accent,
@@ -357,8 +341,8 @@ function rootStyle(tokens: Tokens): TokenStyle {
   return style;
 }
 
-// The `@font-face` rules for one family's files. The instance's own files go under the family
-// Metabase gives them, so the SDK's components, which name that family, draw in them too.
+// The instance's own files go under the family Metabase gives them, so the SDK's components, which
+// name that family, draw in them too.
 export function fontFaceRules(family: string, files: readonly FontFile[]): string[] {
   const name = JSON.stringify(family);
   return files.map(
