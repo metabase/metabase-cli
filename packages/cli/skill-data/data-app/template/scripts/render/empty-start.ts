@@ -1,13 +1,10 @@
 import type { PageHelpers } from "./page";
 import type { RenderRule } from "./rule";
 
-// A first screen holding fewer texts with a figure in them, and no chart or rows, shows no data yet.
 const FIRST_SCREEN_FIGURES_MIN = 3;
 const FIRST_SCREEN_ROWS_MIN = 2;
 
-// Runs in the page: the first screen, before anything is picked: its controls, and the data it
-// shows already, as charts, a table's rows and texts holding a figure. A step's number ("1. Your
-// store") and a choice's ("7 days", "Top 10") are no figure.
+// Runs in the page. A step's number ("1. Your store") and a choice's ("7 days") are no figure.
 export function firstScreenFacts(page: PageHelpers) {
   const STEP = /^\s*\d+[.)]\s/;
   const onFirstScreen = (el: Element) =>

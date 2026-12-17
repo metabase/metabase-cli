@@ -2,12 +2,9 @@ import type { PageHelpers } from "./page";
 import { quoted } from "./rule";
 import type { RenderRule } from "./rule";
 
-// A box more than this many times as tall as the one number it holds, its comparison included,
-// leaves the number floating in it: a chart's size around a `scalar`.
 const FIGURE_BOX_MAX = 4;
 
-// Runs in the page: each number Metabase draws as a `scalar` or `smartscalar`: the height of the
-// box it sits in, its chart frame's or else its own, and of the number with its comparison.
+// Runs in the page.
 export function figureFacts(page: PageHelpers) {
   const FRAME = '[class*="chartFrame"]';
   const figures = [...document.querySelectorAll("[data-testid='scalar-content']")].flatMap(

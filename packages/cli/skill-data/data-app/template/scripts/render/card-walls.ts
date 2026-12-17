@@ -1,19 +1,19 @@
 import type { PageHelpers } from "./page";
+import { quoted } from "./rule";
+import type { RenderRule } from "./rule";
 
 interface Wall {
   holder: Element;
   cards: Element[];
 }
 
-// Runs in the page: cards of one tag and width repeated as a wall of records, each a third of the
-// screen wide or less: how many, and the most pieces of text one holds of its own, left out its
-// controls', its tables', its lists' and any inner card's. A link or a list item around exactly one
-// card stands for it in the wall. A page's panels, stacked full width, are no wall. Widths are the
-// layout viewport's: a phone zooms out to fit a page wider than its screen, which grows `innerWidth`.
+// Runs in the page: cards of one tag and width, a third of the screen or narrower, repeated as a wall.
+// Widths are the layout viewport's: a phone zooms out to fit a page wider than its screen, which
+// grows `innerWidth`.
 export function cardWallFacts(page: PageHelpers) {
   const WALL_MIN = 3;
   const WALL_CARD_SHARE = 1 / 3;
-  // A card around a wall this much of the screen wide boxes the wall; a board's lane is narrower.
+  // A board's lane, narrower than this, holds its cards on purpose.
   const BOXED_SHARE = 2 / 3;
   const UNCOUNTED =
     "button, a, input, select, textarea, [role='button'], [role='tab'], svg, table, [role='table'], [role='grid'], ul, ol, dl";
@@ -41,7 +41,7 @@ export function cardWallFacts(page: PageHelpers) {
     }
     const id = ids.get(holder) ?? ids.size;
     ids.set(holder, id);
-    // A status's class or an optional badge sets one card apart from the rest, but not its width.
+    // Never by class, which a status sets on one card of the wall.
     const key = `${id} ${card.tagName} ${Math.round(card.getBoundingClientRect().width)}`;
     walls.set(key, { holder, cards: [...(walls.get(key)?.cards ?? []), card] });
   }
@@ -60,7 +60,6 @@ export function cardWallFacts(page: PageHelpers) {
             );
           }).length,
       );
-      // Named for the card around the wall, such as its panel, else for the wall itself.
       const around = holder.parentElement === null ? null : page.cardOf(holder.parentElement);
       return {
         label: page.nameOfCard(around ?? holder),
@@ -72,3 +71,27 @@ export function cardWallFacts(page: PageHelpers) {
     });
   return { cardWalls };
 }
+
+const CARD_PIECES_MAX = 8;
+
+export const denseCards: RenderRule<"dense-cards"> = {
+  name: "dense-cards",
+  fix: "keep a card in a wall to what the reader compares across the wall (its name, the one figure, its change, a status or an action) and move the rest to the record's own view or a table",
+  check: ({ cardWalls }) =>
+    cardWalls.flatMap(({ label, cards, pieces }) =>
+      pieces > CARD_PIECES_MAX
+        ? [
+            `${cards} cards under ${quoted(label)} hold up to ${pieces} pieces of text each, over ${CARD_PIECES_MAX}.`,
+          ]
+        : [],
+    ),
+};
+
+export const boxedWall: RenderRule<"boxed-wall"> = {
+  name: "boxed-wall",
+  fix: "take the wall out of its outer card: its title and sort over it in a section of its own (`PanelHead`), each card its own card on the page ground, and the pager under the wall",
+  check: ({ cardWalls }) =>
+    cardWalls.flatMap(({ label, cards, boxed }) =>
+      boxed ? [`${cards} cards sit inside the card ${quoted(label)}.`] : [],
+    ),
+};
