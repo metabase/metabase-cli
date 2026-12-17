@@ -1,6 +1,5 @@
-// The helpers each rule's facts read the page with. They run in the page, where `pageScript`
-// (scripts/page-facts.ts) sets each on its global, so each reaches nothing outside its own body and
-// the helpers here. A rule's facts take them as their `page`.
+// Each helper runs in the page, where `pageScript` (scripts/page-facts.ts) sets it on its global, so
+// it reaches nothing outside its own body and the helpers here.
 function isShown(el: Element): boolean {
   const rect = el.getBoundingClientRect();
   return (
@@ -19,7 +18,6 @@ function inFrame(el: Element): boolean {
   return el.closest('[class*="chartFrame"]') !== null;
 }
 
-// The app's own: on screen, outside Metabase's components and the chart frames.
 function isOwn(el: Element): boolean {
   return isShown(el) && !inMetabase(el) && !inFrame(el);
 }
@@ -94,7 +92,6 @@ function labelOf(el: Element): string {
   return textOf(el).slice(0, 40);
 }
 
-// The text of the first heading inside `el`; null when it holds none.
 function headingIn(el: Element): string | null {
   const heading = el.querySelector("h1, h2, h3, h4");
   return heading === null ? null : textOf(heading);
@@ -105,14 +102,12 @@ function scrollsOrFixed(el: Element): boolean {
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
 }
 
-// Text of its own, not only its children's.
 function hasOwnText(el: Element): boolean {
   return [...el.childNodes].some(
     (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
   );
 }
 
-// The heading of the nearest box around `el` that holds one, such as its card's title.
 function cardLabel(el: Element): string {
   const panel = panelOf(el);
   if (panel !== null) {
@@ -154,7 +149,6 @@ function groundOf(el: Element): number[] | null {
   return layers.reduceRight((under, layer) => composite(layer, under, 1), [255, 255, 255, 1]);
 }
 
-// The element's opacity times every parent's.
 function opacityOf(el: Element): number {
   let opacity = 1;
   for (let at: Element | null = el; at !== null; at = at.parentElement) {
