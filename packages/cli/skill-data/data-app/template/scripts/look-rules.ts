@@ -1,6 +1,3 @@
-// The look's floor, which `npm run check:design` holds src/look.ts to: it is the look `npm run
-// brief` wrote from the instance's colors and font and the brand the request named, as BRIEF.md's
-// Instance and Brand lines keep them.
 import type { LookSeeds } from "../src/kit/palette";
 import type { Finding } from "./design-rules";
 import { brandOf, instanceOf, lookFromInstance } from "./instance-look";
@@ -20,8 +17,6 @@ function instanceLookOf(brief: string | null): LookSeeds | string {
   }
 }
 
-// A finding on src/look.ts's `export const look` line for the keys it changed from the look the
-// instance gives, or for an Instance line that isn't a read or a Brand line that isn't a color.
 export function checkLook(seeds: LookSeeds, text: string, brief: string | null): Finding[] {
   const line = text.split("\n").findIndex((row) => row.startsWith("export const look")) + 1;
   const finding = (message: string): Finding[] => [

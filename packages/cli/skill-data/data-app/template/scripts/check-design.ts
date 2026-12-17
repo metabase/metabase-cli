@@ -1,5 +1,3 @@
-// `npm run check:design`: the floor (scripts/design-rules.ts) over the app's own files in src/ and
-// BRIEF.md. Prints one `FAIL` line per finding with its fix, and exits 1 when there is any.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
