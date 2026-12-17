@@ -10,8 +10,8 @@ interface FilledBox {
   height: number;
 }
 
-// Runs in the page: each chart, the panel it sits in (null outside one) and the boxes its shapes
-// fill.
+// Runs in the page: each chart, the panel it sits in (null outside one), the boxes its shapes fill
+// and every text it draws.
 export function chartFacts(page: PageHelpers) {
   const frames = [...document.querySelectorAll('[class*="chartFrame"]')];
   const looseSvgs = [...document.querySelectorAll("svg")].filter(
@@ -28,7 +28,14 @@ export function chartFacts(page: PageHelpers) {
       return [];
     }
     const marks: FilledBox[] = [];
+    const texts: string[] = [];
     for (const svg of svgs) {
+      for (const text of svg.querySelectorAll("text")) {
+        const content = (text.textContent ?? "").trim();
+        if (content !== "") {
+          texts.push(content);
+        }
+      }
       for (const shape of svg.querySelectorAll(
         "path, rect, circle, ellipse, polygon, polyline, line",
       )) {
@@ -46,7 +53,7 @@ export function chartFacts(page: PageHelpers) {
         }
       }
     }
-    return [{ title: page.panelOf(root), marks }];
+    return [{ title: page.panelOf(root), texts, marks }];
   });
   return { charts };
 }

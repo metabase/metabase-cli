@@ -58,7 +58,7 @@ function row(y: number, width: number) {
 }
 
 function barChart(title: string, marks: ReturnType<typeof mark>[]) {
-  return { title, marks };
+  return { title, texts: [], marks };
 }
 
 describe("checkRender", () => {
