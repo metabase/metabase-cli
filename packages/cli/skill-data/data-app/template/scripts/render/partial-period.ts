@@ -3,8 +3,7 @@ import type { PageHelpers } from "./page";
 import { quoted } from "./rule";
 import type { RenderRule } from "./rule";
 
-// Runs in the page: the window each period part says it shows (`windowAttributes` in
-// src/kit/periods.ts): the last day it covers and the data's last date.
+// What each period part says it shows, through `windowAttributes` (src/kit/periods.ts).
 export function periodFacts(page: PageHelpers) {
   const windows = [...document.querySelectorAll("[data-window-end][data-last-date]")].flatMap(
     (el) => {

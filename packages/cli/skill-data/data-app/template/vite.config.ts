@@ -1,4 +1,4 @@
-import { renameSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { dataAppConfig } from "@metabase/embedding-sdk-react/data-app-dev/config";
@@ -39,33 +39,23 @@ function instanceFonts(): Plugin {
 }
 
 // The preview moves past 5174 when another app's preview holds it, so it records the URL it bound
-// to for `npm run check:render`. Vite loads this file alone, so it names the file itself.
+// to for `npm run check:render` and `npm run test:e2e`.
 const DEV_URL_FILE = ".dev-url";
 
 function devUrlFile(): Plugin {
   return {
     name: "dev-url-file",
     configureServer(server) {
-      const { httpServer } = server;
-      if (httpServer === null) {
-        return;
-      }
-      const { root } = server.config;
-      const path = join(root, DEV_URL_FILE);
-      httpServer.on("listening", () => {
+      const path = join(server.config.root, DEV_URL_FILE);
+      server.httpServer?.on("listening", () => {
         const url = server.resolvedUrls?.local[0];
-        if (url === undefined) {
-          return;
+        if (url !== undefined) {
+          writeFileSync(path, `${url}\n`);
         }
-        // Through a rename, so a reader never sees half a URL.
-        const temp = `${path}.${process.pid}.tmp`;
-        writeFileSync(temp, `${url}\n`);
-        renameSync(temp, path);
       });
-      // Ctrl-C ends the preview without closing its server: the file goes then too, so no check
-      // opens whatever takes the port next.
+      // Ctrl-C ends the preview with no `exit` event: the file goes then too, so no check opens
+      // whatever takes the port next.
       const remove = () => rmSync(path, { force: true });
-      httpServer.on("close", remove);
       process.once("exit", remove);
       process.once("SIGINT", () => {
         remove();

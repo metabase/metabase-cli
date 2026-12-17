@@ -8,8 +8,6 @@ import type { Item, RenderRule } from "./rule";
 const TEXT_CONTRAST_MIN = 4.5;
 const LARGE_TEXT_CONTRAST_MIN = 3;
 
-// Runs in the page: the app's own text on the fill it reads against, both composited, and whether
-// its size makes it large text.
 export function textPairFacts(page: PageHelpers) {
   const LARGE_PX = 24;
   const LARGE_BOLD_PX = 18.66;
@@ -55,20 +53,12 @@ export interface ColorPair {
 export function brandPairs(tokens: Tokens): ColorPair[] {
   return [
     [tokens.onPrimary, tokens.primary],
-    [tokens.onPrimary, tokens.primaryHover],
     [tokens.onAccent, tokens.accent],
     [tokens.onMark, tokens.mark],
   ].map(([color, background]) => ({
     color: color.toLowerCase(),
     background: background.toLowerCase(),
   }));
-}
-
-function isBrandPair(pair: ColorPair, brand: ColorPair[]): boolean {
-  return brand.some(
-    (own) =>
-      own.color === pair.color.toLowerCase() && own.background === pair.background.toLowerCase(),
-  );
 }
 
 function contrastShortfall(pair: TextPair, brand: ColorPair[]): string | null {
@@ -78,7 +68,10 @@ function contrastShortfall(pair: TextPair, brand: ColorPair[]): string | null {
     return `${Math.floor(ratio * 10) / 10}:1, under ${floor}:1`;
   }
   const lightness = apcaContrast(pair.color, pair.background);
-  if (lightness < APCA_TEXT_MIN && !isBrandPair(pair, brand)) {
+  const isBrand = brand.some(
+    (own) => own.color === pair.color && own.background === pair.background,
+  );
+  if (lightness < APCA_TEXT_MIN && !isBrand) {
     return `${Math.round(ratio * 10) / 10}:1, but its lightness contrast is Lc ${Math.round(lightness)}, under Lc ${APCA_TEXT_MIN}`;
   }
   return null;
@@ -88,18 +81,15 @@ export const lowContrast: RenderRule<"low-contrast"> = {
   name: "low-contrast",
   fix: "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
   check: ({ textPairs }, { brand }) => {
-    const failing = textPairs.filter((pair) => contrastShortfall(pair, brand) !== null);
-    const keyOf = (pair: TextPair) => `${pair.color} ${pair.background} ${contrastFloor(pair)}`;
-    return [...new Set(failing.map(keyOf))].flatMap((key) => {
-      const pairs = failing.filter((pair) => keyOf(pair) === key);
-      const [first] = pairs;
-      const shortfall = contrastShortfall(first, brand);
-      const count = pairs.length > 1 ? ` (×${pairs.length})` : "";
-      return shortfall === null
-        ? []
-        : [
-            `${quoted(first.label)}${count} is ${first.color} on ${first.background}: ${shortfall}.`,
-          ];
+    const failing = textPairs.flatMap((pair) => {
+      const shortfall = contrastShortfall(pair, brand);
+      const what = `${pair.color} on ${pair.background}: ${shortfall}`;
+      return shortfall === null ? [] : [{ label: pair.label, what }];
+    });
+    return [...new Set(failing.map(({ what }) => what))].map((what) => {
+      const same = failing.filter((found) => found.what === what);
+      const count = same.length > 1 ? ` (×${same.length})` : "";
+      return `${quoted(same[0].label)}${count} is ${what}.`;
     });
   },
 };

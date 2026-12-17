@@ -1,7 +1,6 @@
 import type { PageHelpers } from "./page";
 import type { RenderRule } from "./rule";
 
-// Runs in the page: the skeletons and loaders still on screen once the page stopped changing.
 export function loadingFacts(page: PageHelpers) {
   return { loading: page.shownLoaders().length };
 }

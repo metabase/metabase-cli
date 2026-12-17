@@ -14,7 +14,6 @@ const ERROR_TEXTS = [
   "To run your code",
 ];
 
-// Runs in the page: its text.
 export function bodyTextFacts() {
   return { bodyText: document.body.innerText };
 }
