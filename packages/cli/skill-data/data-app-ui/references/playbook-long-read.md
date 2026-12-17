@@ -32,7 +32,7 @@ Read the argument before the layout: what it claims, what recurs, what it compar
 
 - A topic headline ("Sales overview", "Revenue by region"): every headline is a claim with its number.
 - A number without its source and its period: a figure carries both (`Figure`'s `source`, and `period` from `formatWindow(completeWindow(…))`), and a period that isn't a complete window is written out.
-- The same chart type twice without a reason (`check:design`: `chart-repeat`): give the claim the display its shape asks for, or say on a line of `BRIEF.md` why the repeat helps, with "because".
+- The same chart type twice without a reason: give each claim the display its shape asks for.
 - A number alone as a figure, with no label and nothing that makes it news.
 - A chapter whose query comes back empty, shown blank: leave it out.
 - A chart of one series whose bars come out about the same length (`check:render`: `flat-chart`): say it in a sentence.
