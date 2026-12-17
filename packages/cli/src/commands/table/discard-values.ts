@@ -1,4 +1,4 @@
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { TableValuesDiscardResult, tableValuesDiscardResultView } from "../../output/views/table";
 import { confirmDestructive } from "../delete-runtime";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
@@ -32,7 +32,7 @@ export default defineMetabaseCommand({
       promptMessage: `Discard the cached field values of table ${id}, custom display values included?`,
     });
     if (!confirmed) {
-      renderSummary(
+      renderSaved(
         { id, discarded: false, aborted: true },
         tableValuesDiscardResultView,
         `Aborted; the field values of table ${id} were not discarded.`,
@@ -41,7 +41,7 @@ export default defineMetabaseCommand({
       return;
     }
     await client.table.discardValues(id);
-    renderSummary(
+    renderSaved(
       { id, discarded: true, aborted: false },
       tableValuesDiscardResultView,
       `Cached field values discarded for table ${id}.`,

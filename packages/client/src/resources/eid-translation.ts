@@ -14,6 +14,7 @@ export function eidTranslationResource(transport: Transport) {
     return transport.requestParsed(EidTranslateResult, "/api/eid-translation/translate", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: params,
     });
   }

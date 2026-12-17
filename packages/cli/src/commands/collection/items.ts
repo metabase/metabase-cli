@@ -10,12 +10,22 @@ import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
 import { collectionItemView } from "../../output/views/collection";
 import { collectForOutput } from "../../output/window";
-import { LIST_SEPARATOR, parseEnum, parseEnumCsv } from "../../runtime/csv";
+import { choiceArg } from "../../runtime/citty";
+import { LIST_SEPARATOR, parseEnumCsv } from "../../runtime/csv";
 import { connectionFlags, listFlag, listFlags, outputFlags, profileFlag } from "../flags";
+import { parseOptionalEnumFlag } from "../parse-enum";
 import { defineMetabaseCommand } from "../runtime";
 import { parseCollectionRef } from "./parse-ref";
 
 export const CollectionItemListEnvelope = listEnvelopeSchema(CollectionItemCompact);
+
+const pinnedStateFlag = choiceArg(
+  {
+    type: "string",
+    description: `Pinned filter: ${COLLECTION_PINNED_STATES.join("|")}`,
+  },
+  CollectionPinnedState.options,
+);
 
 export default defineMetabaseCommand({
   meta: { name: "items", description: "List items inside a collection" },
@@ -41,10 +51,7 @@ export default defineMetabaseCommand({
       description: "Return archived items instead of unarchived",
       default: false,
     },
-    "pinned-state": {
-      type: "string",
-      description: `Pinned filter: ${COLLECTION_PINNED_STATES.join("|")}`,
-    },
+    "pinned-state": pinnedStateFlag,
   },
   outputSchema: CollectionItemListEnvelope,
   examples: [
@@ -57,7 +64,11 @@ export default defineMetabaseCommand({
   async run({ args, ctx, getClient }) {
     const ref = parseCollectionRef(args.id);
     const models = parseEnumCsv(args.models, CollectionItemFilterModel, "--models");
-    const pinnedState = parseEnum(args["pinned-state"], CollectionPinnedState, "--pinned-state");
+    const pinnedState = parseOptionalEnumFlag(
+      args["pinned-state"],
+      pinnedStateFlag,
+      "--pinned-state",
+    );
     const client = await getClient();
 
     const envelope = await collectForOutput(

@@ -1,8 +1,12 @@
-import { Collection, CollectionUpdateInput } from "@metabase/client/domain/collection";
+import {
+  Collection,
+  CollectionDetail,
+  CollectionUpdateInput,
+} from "@metabase/client/domain/collection";
 import { ConfigError, MetabaseError, ResponseShapeError } from "@metabase/client/errors";
 import { chainRequestFailure } from "@metabase/client/http/errors";
 import { collectionView } from "../../output/views/collection";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -34,7 +38,7 @@ export default defineMetabaseCommand({
     id: { type: "positional", description: "Collection id", required: true },
   },
   inputSchema: CollectionUpdateInput,
-  outputSchema: Collection,
+  outputSchema: CollectionDetail,
   examples: [
     'mb collection update 4 --name "Marketing"',
     'mb collection update 4 --description "Campaign reporting" --parent-id 2',
@@ -52,7 +56,7 @@ export default defineMetabaseCommand({
       typeof input.parent_id === "number" ? await client.collection.get(TRASH_REF) : null;
     const patch = withoutTrashParent(input, trash);
     const render = (updated: Collection): void => {
-      renderSummary(
+      renderSaved(
         updated,
         collectionView,
         `Updated collection ${updated.id} "${updated.name}".`,

@@ -1,11 +1,11 @@
 import type { FieldSearchMatches } from "@metabase/client/domain/field";
-import { ConfigError } from "@metabase/client/errors";
 import type { Page } from "@metabase/client/paginate";
 
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
 import { FieldValueLabel, fieldValueLabelView, toValueLabel } from "../../output/views/field";
 import { collectForOutput, type PageRequest } from "../../output/window";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { parseText } from "../parse-text";
@@ -21,7 +21,10 @@ export function fieldSearchValue(
 ): string | undefined {
   if (value === undefined) {
     if (limit === undefined) {
-      throw new ConfigError("--limit is required when --value is absent");
+      throw new CodedConfigError(
+        "usage.missing-argument",
+        "--limit is required when --value is absent",
+      );
     }
     return undefined;
   }

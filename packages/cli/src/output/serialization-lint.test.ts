@@ -51,11 +51,39 @@ describe("serialization lint output", () => {
     ]);
   });
 
-  it("prints the notes between the faulted files and the verdict", () => {
-    expect(serializationLintLines(PASSED, ["Rewrote collections/sales.yaml"])).toEqual([
-      "Rewrote collections/sales.yaml",
-      "PASSED  1 file checked",
+  it("marks a warning apart from an error, and counts warnings in a passed verdict", () => {
+    const report: SerializationLintReport = {
+      status: "passed",
+      summary: { errors: 0, warnings: 1, files: 2 },
+      rules: {
+        "missing-table": {
+          severity: "warning",
+          description: "A table the entity refers to is missing.",
+        },
+      },
+      results: [
+        {
+          rule_id: "missing-table",
+          file: "collections/sales/big_orders.yaml",
+          message: "Table PUBLIC.ORDERS is missing",
+          detail: null,
+        },
+      ],
+    };
+
+    expect(serializationLintLines(report)).toEqual([
+      "! collections/sales/big_orders.yaml: Table PUBLIC.ORDERS is missing (missing-table)",
+      "PASSED  2 files checked, 1 warning",
     ]);
+  });
+
+  it("counts the warnings of a failed report beside its errors", () => {
+    const report: SerializationLintReport = {
+      ...FAILED,
+      summary: { errors: 2, warnings: 1, files: 3 },
+    };
+
+    expect(serializationLintLines(report).at(-1)).toBe("FAILED  2 errors, 1 warning in 3 files");
   });
 
   it("escapes a control character the server put in a message or a cause", () => {

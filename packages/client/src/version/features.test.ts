@@ -11,6 +11,8 @@ import {
   ruleGap,
 } from "./features";
 import { KNOWN_RANGE } from "./known-range";
+import { createServerProfile } from "./profile";
+import { parseTag } from "./tag";
 
 const RULES: ReadonlyArray<FeatureRule> = Object.values(FEATURE_RULES);
 
@@ -72,6 +74,23 @@ describe("evaluateFeatures", () => {
     expect(evaluateFeatures(61, { library: false }).library).toBe(false);
     expect(evaluateFeatures(61, { library: true }).library).toBe(true);
     expect(evaluateFeatures(58, { library: true }).library).toBe(false);
+  });
+});
+
+describe("the data-test database checks", () => {
+  it.each([
+    ["v1.65.8", false],
+    ["v1.66.1", true],
+    ["v1.67.0", true],
+  ] as const)("on a licensed %s server: checks %s", (tag, checks) => {
+    const { features } = createServerProfile({
+      edition: "ee",
+      version: parseTag(tag),
+      date: null,
+      hash: null,
+      tokenFeatures: { "transforms-testing": true },
+    });
+    expect(features.dataTestsNeedWritableConnection).toBe(checks);
   });
 });
 

@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
-import { NetworkError } from "../errors";
+import { ResponseShapeError } from "../errors";
 import type { ClientCredentials } from "../http/transport";
 import {
   captureFetch,
@@ -185,13 +185,13 @@ describe("dataset resource wire requests", () => {
       })
       .catch((caught: unknown) => caught);
 
-    expect(error).toBeInstanceOf(NetworkError);
-    assert(error instanceof NetworkError, "expected NetworkError");
+    expect(error).toBeInstanceOf(ResponseShapeError);
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
     expect(error.message).toBe("Response had no body to stream");
     expect(error.developerDetail).toEqual({
-      method: "POST",
-      url: "https://mb.example.com/metabase/api/dataset/csv",
-      cause: "missing body",
+      kind: "decoded",
+      source: "https://mb.example.com/metabase/api/dataset/csv",
+      value: null,
     });
   });
 

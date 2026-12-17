@@ -58,9 +58,11 @@ const CONTROL_BEYOND_C0 = new RegExp(`[${DEL_C1_AND_BIDI}]`, "g");
 
 const LINE_START_COMMAND = /^((?:[^\S\r\n\u2028\u2029]|\u0085)*)::/gm;
 
+const LINE_TEXT = /[^\n\t]+/g;
+
 // GitHub Actions runs a `##[command]` found anywhere in a log line, and a `::command` that only
 // whitespace precedes, as .NET trims it, which counts NEXT LINE (U+0085) as whitespace too. The escapes are JSON's own, so a JSON line still parses to the text it held.
-export function escapeRunnerCommands(text: string): string {
+function escapeRunnerCommands(text: string): string {
   return text.replaceAll("##[", "##\\u005b").replace(LINE_START_COMMAND, "$1\\u003a:");
 }
 
@@ -69,6 +71,12 @@ export function escapeRunnerCommands(text: string): string {
 // escape. A bare scalar keeps its own characters, so a multi-line value still composes in a shell.
 export function printable(text: string): string {
   return escapeRunnerCommands(text.replace(CONTROL, unicodeEscape));
+}
+
+// A message, a summary or a rendered table keeps the newlines and tabs that lay it out, and every
+// other control character prints as `printable` prints it.
+export function printableLines(text: string): string {
+  return text.replace(LINE_TEXT, printable);
 }
 
 // JSON.stringify escapes only the C0 characters; the other controls take JSON's own escape here, so

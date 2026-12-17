@@ -414,7 +414,7 @@ describe("table e2e", () => {
       expect(result.exitCode).toBe(2);
       expect(cliErrorCategory(result.stderr)).toBe("capability");
       expect(cliErrorMessage(result.stderr)).toBe(
-        `data-layer "gold" is a medallion name; this server names a table's layer final, internal, hidden and no table reads as it\n${PREFLIGHT_SKIP_REMEDY}`,
+        `data-layer "gold" is a medallion name; this server names a table's layer final, internal, hidden and no table reads as it`,
       );
       expect(result.stdout).toBe("");
       return;

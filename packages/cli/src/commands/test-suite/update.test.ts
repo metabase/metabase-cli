@@ -66,8 +66,10 @@ describe("test-suite update command", () => {
       ok: false,
       error: {
         category: "config",
+        code: "usage.missing-argument",
         message:
           "refusing to remove every member of test suite 5 without confirmation — pass --yes to proceed non-interactively",
+        remedies: [],
         exitCode: 2,
       },
     });

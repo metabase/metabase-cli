@@ -1,6 +1,6 @@
 import { DashcardDetail, DashcardPatchInput } from "@metabase/client/domain/dashboard";
 import { dashcardView } from "../../output/views/dashboard";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -35,7 +35,7 @@ export default defineMetabaseCommand({
     const patch = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const refreshed = await client.dashboard.updateDashcard(dashboardId, dashcardId, patch);
-    renderSummary(
+    renderSaved(
       refreshed,
       dashcardView,
       `Updated dashcard ${dashcardId} on dashboard ${dashboardId} (row ${refreshed.row}, col ${refreshed.col}, ${refreshed.size_x}x${refreshed.size_y}).`,

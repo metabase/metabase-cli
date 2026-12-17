@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
-import { ConfigError } from "../errors";
+import { ConfigError, PermissionError } from "../errors";
 import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
@@ -396,9 +396,9 @@ describe("git-sync resource wire requests", () => {
 
     const error = await thrownBy(() => mb.gitSync.import());
 
-    assert(error instanceof ConfigError, "expected ConfigError");
+    assert(error instanceof PermissionError, "expected PermissionError");
     expect(error.message).toBe(
-      "the remote-sync-branch setting is not readable: only admins see it, and a server without remote sync has none",
+      "the remote-sync-branch setting is not readable: only admins see it",
     );
     expect(capture.calls).toEqual([PROPERTIES_READ]);
   });
@@ -931,10 +931,10 @@ describe("git-sync resource wire requests", () => {
 
     const error = await thrownBy(() => mb.gitSync.branch());
 
-    expect(error).toBeInstanceOf(ConfigError);
-    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error).toBeInstanceOf(PermissionError);
+    assert(error instanceof PermissionError, "expected PermissionError");
     expect(error.message).toBe(
-      "the remote-sync-branch setting is not readable: only admins see it, and a server without remote sync has none",
+      "the remote-sync-branch setting is not readable: only admins see it",
     );
   });
 
@@ -1067,10 +1067,8 @@ describe("git-sync settings under the name the server gives them", () => {
 
     const error = await thrownBy(() => mb.gitSync.branch());
 
-    assert(error instanceof ConfigError, "expected ConfigError");
-    expect(error.message).toBe(
-      "the git-sync-branch setting is not readable: only admins see it, and a server without remote sync has none",
-    );
+    assert(error instanceof PermissionError, "expected PermissionError");
+    expect(error.message).toBe("the git-sync-branch setting is not readable: only admins see it");
   });
 
   it("reads no remote-sync-branch on a server with gitSyncSettingNames", async () => {
@@ -1086,10 +1084,8 @@ describe("git-sync settings under the name the server gives them", () => {
 
     const error = await thrownBy(() => mb.gitSync.branch());
 
-    assert(error instanceof ConfigError, "expected ConfigError");
-    expect(error.message).toBe(
-      "the git-sync-branch setting is not readable: only admins see it, and a server without remote sync has none",
-    );
+    assert(error instanceof PermissionError, "expected PermissionError");
+    expect(error.message).toBe("the git-sync-branch setting is not readable: only admins see it");
   });
 
   it("names git-sync-branch when trackedBranch finds it unset on a server with gitSyncSettingNames", async () => {

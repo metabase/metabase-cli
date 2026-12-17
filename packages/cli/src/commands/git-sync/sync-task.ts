@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import { isSyncTaskFailed, SyncTask } from "@metabase/client/domain/git-sync";
-import { FailedResultError } from "@metabase/client/errors";
 import type { PollOptions } from "@metabase/client/poll";
 
+import { type VerdictFailure, verdictFailure } from "../../output/render";
 import type { ResourceView } from "../../output/view";
 import type { WaitSchedule } from "../wait-flags";
 
@@ -37,15 +37,16 @@ const CONFLICT_REMEDY =
 // divergence itself is the conflict.
 const DIVERGED_EXPORT = "the remote branch changed since the last sync";
 
-export function throwIfFailedTask(final: SyncTask | null, verb: string): void {
+// What a task that ended failed reports, or null for one that did not fail.
+export function taskFailure(final: SyncTask | null, verb: string): VerdictFailure | null {
   if (final === null || !isSyncTaskFailed(final.status)) {
-    return;
+    return null;
   }
   const failure = withDetail(`git-sync ${verb} ${final.status}`, taskDetail(final));
   if (final.status === "conflict") {
-    throw new FailedResultError(`${sentence(failure)} ${CONFLICT_REMEDY}`);
+    return verdictFailure(`${sentence(failure)} ${CONFLICT_REMEDY}`);
   }
-  throw new FailedResultError(failure);
+  return verdictFailure(failure);
 }
 
 // A task that ends in conflict carries no error message: the labels of the entities it conflicted

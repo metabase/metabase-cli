@@ -1,6 +1,6 @@
 ---
 name: data-test-plan
-description: Plan the data tests that make sure a transform or, where the server tests them, a question, model, metric, segment, measure or action is right, from the model's declared design. The plan holds the fixture cast, the expectations, hand-derived expected rows and a coverage matrix. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written, mid-build or deployed — "write tests for my transforms", "plan tests for this question", "is my model right", "make sure this transform is right", "verify my transform", "add data quality checks". The `data-test` skill holds the `mb test` commands and body shapes; this one decides what to test.
+description: Plan the data tests that make sure a transform or, where the server tests them, a question, model, metric, segment, measure or action is right, from the model's declared design. The plan holds the fixture cast, the expectations, hand-derived expected rows and a coverage matrix. Covers input partitioning (zero-case, multiplicity, dirty rows), grain / conservation / recomputation / conformance checks, and known-quirk conventions. Load when the user wants tests planned or written — "write tests for my transforms", "plan tests for this question", "is my model right", "make sure this transform is right", "verify my transform", "add data quality checks", "write data tests for my data app". The `data-test` skill holds the `mb test` commands and body shapes; this one decides what to test.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
@@ -93,6 +93,19 @@ The vocabulary follows Kimball's dimensional modeling (grain, additivity, confor
 - "No NULL FKs / no NULL attributes" is doctrine routinely dropped. Null policy is three independent declarations — measure columns, attributes, FKs — each detected and confirmed, never presumed.
 - One-big-table is legitimate: it still has a grain, its copies still need agreement checks, its functional dependencies still hold.
 - An `ORDER BY` in the entity's query has no testable effect — the output carries no row order and the `equals` comparison is a multiset. Flag it as probable dead weight (clustering hints aside); never write an ordering expectation.
+
+<!-- requires: dataApps, dataAppDependencyGraph, dataTestRuns -->
+
+## A whole data app
+
+To write data tests for a data app, start from `mb test coverage --id data-app:<id> --profile <n> --json`, with the app's `id` from `mb data-app get <slug> --profile <n> --json`: one row in `data` for every card, transform, segment, measure and query action the app depends on, directly or through other entities, each with its tests and their newest run, and the counts in `summary`. `--id` takes any other entity the dependency graph takes too, such as `card:12`, to cover what it reads. The app's own Vitest and Playwright tests are the `data-app-testing` skill's. Plan each `uncovered` entity in turn, upstream first, since a downstream test's inputs come from the upstream test's expected rows (below). The report is in kind-then-name order, not dependency order: take the order from the `edges` of `mb dependency graph data-app <scope.id> --profile <n> --json`, each of which runs from an entity to one it reads. Fix each `failing` entity before you add to it.
+
+- Pass an entity's `ref` to `mb test create --id`, a test's `ref` to `mb test run --id`, and its `last_run_id` to `mb test get-run`.
+- A test's `status` is its newest run's, or `never-run`. An entity is `uncovered` (no test), `failing` (a test's newest run failed, errored or timed out), `unrun` (otherwise, a test never ran or its newest run has not finished) or `passing`. `summary` counts every row whatever the window: `--limit 1 --fields ref` prints it with little else. While `has_more` is true, more rows remain: pass `--offset <next_offset>`, or, where `next_offset` is `null`, raise `--max-bytes`, since one row is larger than the cap.
+- `mb test coverage` runs no test: after you run the tests, run `mb test coverage` again to see their new status.
+- `mb test coverage` reports a Python transform as `uncovered`, like any other transform, though it can't be tested. `mb transform get <id>` shows a transform's `source_type`: record a `python` one as a gap instead of planning tests for it.
+
+<!-- /requires -->
 
 ## One entity at a time
 

@@ -23,7 +23,7 @@ import {
 } from "../domain/git-sync";
 import { SessionProperties, sessionPropertiesSchema } from "../domain/session-properties";
 import { Worktree } from "../domain/worktree";
-import { ConfigError, isNonInterruptFailure } from "../errors";
+import { ConfigError, isNonInterruptFailure, PermissionError } from "../errors";
 import { errorBodyJson } from "../http/error-body";
 import {
   BAD_REQUEST_STATUS,
@@ -166,7 +166,7 @@ function settingName(setting: GitSyncSetting, features: Features): string {
 }
 
 function branchUnreadableMessage(features: Features): string {
-  return `the ${settingName("branch", features)} setting is not readable: only admins see it, and a server without remote sync has none`;
+  return `the ${settingName("branch", features)} setting is not readable: only admins see it`;
 }
 
 function branchUnsetMessage(features: Features): string {
@@ -626,6 +626,7 @@ export function gitSyncResource(transport: Transport) {
     return transport.requestParsed(SyncConnectionTested, "/api/ee/remote-sync/test-connection", {
       ...options,
       method: "POST",
+      readOnly: true,
       body: params,
     });
   }
@@ -755,7 +756,7 @@ export function gitSyncResource(transport: Transport) {
     const profile = profileFromProperties(properties);
     const tracked = await branchIn(properties, profile, options);
     if (tracked === undefined) {
-      throw new ConfigError(branchUnreadableMessage(profile.features));
+      throw new PermissionError(branchUnreadableMessage(profile.features));
     }
     return tracked;
   }
@@ -878,5 +879,5 @@ function requiredBranch(read: TrackedBranchRead): string {
   if (read.tracked === null) {
     throw new ConfigError(branchUnsetMessage(read.features));
   }
-  throw new ConfigError(branchUnreadableMessage(read.features));
+  throw new PermissionError(branchUnreadableMessage(read.features));
 }

@@ -1,6 +1,6 @@
 import { TransformTag, TransformTagUpdateInput } from "@metabase/client/domain/transform-tag";
 import { transformTagView } from "../../output/views/transform-tag";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -28,7 +28,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.transformTag.update(id, body);
-    renderSummary(
+    renderSaved(
       updated,
       transformTagView,
       `Updated transform tag ${updated.id} "${updated.name}".`,

@@ -109,6 +109,14 @@ describe("runProcess", () => {
     expect(result).toEqual({ stdout: "piped-input", stderr: "", exitCode: 0 });
   });
 
+  it("answers with the exit code of a child that exits before reading all of its stdin", async () => {
+    const result = await runProcessBinary("node", ["-e", "process.exit(3)"], {
+      stdin: new Uint8Array(8 * 1024 * 1024),
+    });
+
+    expect(result.exitCode).toBe(3);
+  });
+
   it("throws ProcessNotFoundError when the binary does not exist", async () => {
     await expect(runProcess("metabase-no-such-binary-xyz", [])).rejects.toBeInstanceOf(
       ProcessNotFoundError,

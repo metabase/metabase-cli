@@ -1,7 +1,14 @@
 import { z } from "zod";
 
-import { errorMessage, MetabaseError, NetworkError, TimeoutError } from "@metabase/client/errors";
-import { parseJson, parseJsonResult } from "@metabase/client/json";
+import {
+  errorMessage,
+  MetabaseError,
+  NetworkError,
+  ResponseShapeError,
+  TimeoutError,
+} from "@metabase/client/errors";
+import { networkErrorKind } from "@metabase/client/http/errors";
+import { parseJsonResult } from "@metabase/client/json";
 import { combineAborts, throwIfAborted } from "@metabase/client/signal";
 
 import { SemverString } from "./semver";
@@ -68,6 +75,24 @@ export async function fetchNpmDistTags(
   const url = buildDistTagsUrl(registry, packageName);
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const combined = combineAborts(timeoutSignal, opts.signal);
+  // The signal also cuts off the body, so a read that fails after the headers fails as the request.
+  const requestFailure = (error: unknown): MetabaseError => {
+    throwIfAborted(opts.signal);
+    if (timeoutSignal.aborted) {
+      return new TimeoutError(`npm registry request timed out after ${timeoutMs}ms`, {
+        kind: "http",
+        method: "GET",
+        url,
+        timeoutMs,
+      });
+    }
+    const cause = errorMessage(error);
+    return new NetworkError(`could not reach npm registry: ${cause}`, networkErrorKind(error), {
+      method: "GET",
+      url,
+      cause,
+    });
+  };
 
   let response: Response;
   try {
@@ -77,21 +102,7 @@ export async function fetchNpmDistTags(
       signal: combined,
     });
   } catch (error) {
-    throwIfAborted(opts.signal);
-    if (timeoutSignal.aborted) {
-      throw new TimeoutError(`npm registry request timed out after ${timeoutMs}ms`, {
-        kind: "http",
-        method: "GET",
-        url,
-        timeoutMs,
-      });
-    }
-    const cause = errorMessage(error);
-    throw new NetworkError(`could not reach npm registry: ${cause}`, {
-      method: "GET",
-      url,
-      cause,
-    });
+    throw requestFailure(error);
   }
 
   if (!response.ok) {
@@ -102,8 +113,23 @@ export async function fetchNpmDistTags(
     });
   }
 
-  const text = await response.text();
-  return parseJson(text, NpmDistTags, { source: url });
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    throw requestFailure(error);
+  }
+  return parseDistTags(text, url);
+}
+
+// An answer that is not the dist-tags document comes from whatever answers at the registry URL, a
+// proxy, a captive portal or a wrong `--registry`, so it is the answer's fault, not the call's.
+function parseDistTags(text: string, url: string): NpmDistTags {
+  const parsed = parseJsonResult(text, NpmDistTags, { source: url });
+  if (parsed.ok) {
+    return parsed.value;
+  }
+  throw new ResponseShapeError(parsed.error.message, { kind: "decoded", source: url, value: null });
 }
 
 function buildDistTagsUrl(registry: string, packageName: string): string {

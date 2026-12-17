@@ -14,8 +14,9 @@ import {
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
-import { CURRENT_DIR, type EntityFile, parseEntity, readEntities } from "./entity-files";
-import { runProcess } from "./process";
+import { CodedConfigError } from "./coded-config-error";
+import { CURRENT_DIR, type ParsedEntityFile, parseEntity, readEntities } from "./entity-files";
+import { ProcessNotFoundError, runProcess } from "./process";
 import { parseYaml, parseYamlResult } from "./yaml";
 
 const PackageManifest = z.object({}).loose();
@@ -194,14 +195,14 @@ export async function readDataAppEntities<T>(
   slug: string,
   model: DataAppContentModel,
   schema: ZodType<T>,
-): Promise<EntityFile<T>[]> {
+): Promise<ParsedEntityFile<T>[]> {
   const collection = await readDataAppCollection(root, slug);
   const dir = join(root, DATA_APP_COLLECTIONS_DIR);
   if ((await statOrNull(dir)) === null) {
     return [];
   }
   const folder = await collectionFolder(dir, collection);
-  const entities: EntityFile<T>[] = [];
+  const entities: ParsedEntityFile<T>[] = [];
   for (const { file, entity } of await readEntities([dir], model, CollectionContent)) {
     const collectionId = entity.collection_id;
     if (collectionId === collection) {
@@ -308,9 +309,18 @@ async function loadDefinitions<T>(slug: string, file: string, schema: z.ZodType<
   const dir = dataAppDir(slug);
   const result = await runProcess("node", ["--input-type=module", "-e", definitionsLoader(file)], {
     cwd: dir,
+  }).catch((error: unknown) => {
+    if (error instanceof ProcessNotFoundError) {
+      throw new CodedConfigError(
+        "environment.missing-tool",
+        "node is not installed or not on PATH",
+      );
+    }
+    throw error;
   });
   if (result.exitCode !== 0) {
-    throw new ConfigError(
+    throw new CodedConfigError(
+      "environment.tool-failed",
       `could not load ${join(dir, file)} (run \`npm install\` there first): ${result.stderr.trim()}`,
     );
   }

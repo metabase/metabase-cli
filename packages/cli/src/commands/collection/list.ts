@@ -8,12 +8,30 @@ import { collectionView } from "../../output/views/collection";
 import { renderList } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
 import { windowList } from "../../output/window";
+import { choiceArg } from "../../runtime/citty";
 import { connectionFlags, listFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
 import { givenValue } from "../../runtime/input";
 import { defineMetabaseCommand } from "../runtime";
 
 export const CollectionListEnvelope = listEnvelopeSchema(CollectionCompact);
+
+const filterFlag = choiceArg(
+  {
+    type: "string",
+    description: `Filter preset: ${CollectionListFilter.options.join("|")}`,
+    default: "all",
+  },
+  CollectionListFilter.options,
+);
+
+const namespaceFlag = choiceArg(
+  {
+    type: "string",
+    description: `List one namespace's collections: ${CollectionNamespace.options.join("|")} (omit for normal collections)`,
+  },
+  CollectionNamespace.options,
+);
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List collections" },
@@ -24,15 +42,8 @@ export default defineMetabaseCommand({
     ...listFlags,
     ...profileFlag,
     ...connectionFlags,
-    filter: {
-      type: "string",
-      description: `Filter preset: ${CollectionListFilter.options.join("|")}`,
-      default: "all",
-    },
-    namespace: {
-      type: "string",
-      description: `List one namespace's collections: ${CollectionNamespace.options.join("|")} (omit for normal collections)`,
-    },
+    filter: filterFlag,
+    namespace: namespaceFlag,
   },
   outputSchema: CollectionListEnvelope,
   examples: [
@@ -42,12 +53,12 @@ export default defineMetabaseCommand({
     "mb collection list --namespace transforms --json",
   ],
   async run({ args, ctx, getClient }) {
-    const filter = parseEnumFlag(args.filter, CollectionListFilter, "filter");
-    const namespaceFlag = givenValue(args.namespace);
+    const filter = parseEnumFlag(args.filter, filterFlag, "filter");
+    const namespaceValue = givenValue(args.namespace);
     const namespace =
-      namespaceFlag === null
+      namespaceValue === null
         ? undefined
-        : parseEnumFlag(namespaceFlag, CollectionNamespace, "namespace");
+        : parseEnumFlag(namespaceValue, namespaceFlag, "namespace");
     const client = await getClient();
     const collections = await client.collection.list({ filter, namespace });
     renderList(windowList(collections.data, ctx.range), collectionView, ctx);

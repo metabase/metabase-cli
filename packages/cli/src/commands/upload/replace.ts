@@ -1,8 +1,9 @@
 import { UploadUpdateResult } from "@metabase/client/domain/upload";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { uploadUpdateResultView } from "../../output/views/upload";
 import { readCsvFile, requireUploadFilePath } from "../../runtime/upload";
+import { pathArg } from "../../runtime/citty";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -19,7 +20,11 @@ export default defineMetabaseCommand({
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
-    file: { type: "string", description: "Path to the CSV/TSV file to upload", required: true },
+    file: pathArg({
+      type: "string",
+      description: "Path to the CSV/TSV file to upload",
+      required: true,
+    }),
     id: { type: "positional", description: "Target table id", required: true },
   },
   outputSchema: UploadUpdateResult,
@@ -29,7 +34,7 @@ export default defineMetabaseCommand({
     const file = await readCsvFile(requireUploadFilePath(args.file));
     const client = await getClient();
     const result = await client.table.replaceCsv(id, file);
-    renderSummary(
+    renderSaved(
       result,
       uploadUpdateResultView,
       `Replaced table ${id} with "${file.filename}".`,

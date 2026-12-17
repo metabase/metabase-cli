@@ -76,13 +76,13 @@ describe("skewNotice", () => {
 
 describe("serverChangeNote", () => {
   it("names both tags when the version changed", () => {
-    expect(serverChangeNote(serverAt(59), serverAt(63), "GET", "current")).toBe(
+    expect(serverChangeNote(serverAt(59), serverAt(63), "safe", "current")).toBe(
       "The server's version changed since the last probe (was v0.59.0, now v0.63.0); the profile was refreshed — retry the command.",
     );
   });
 
   it("names a development build that replaced a release", () => {
-    expect(serverChangeNote(serverAt(59), DEVELOPMENT, "GET", "current")).toBe(
+    expect(serverChangeNote(serverAt(59), DEVELOPMENT, "safe", "current")).toBe(
       "The server's version changed since the last probe (was v0.59.0, now development build vUNKNOWN); the profile was refreshed — retry the command.",
     );
   });
@@ -92,7 +92,7 @@ describe("serverChangeNote", () => {
       serverChangeNote(
         serverAt(59, { library: false }),
         serverAt(59, { library: true }),
-        "GET",
+        "safe",
         "current",
       ),
     ).toBe(
@@ -102,22 +102,22 @@ describe("serverChangeNote", () => {
 
   it("reports a premium feature the server stopped granting", () => {
     expect(
-      serverChangeNote(serverAt(59, { library: true }), serverAt(59, null), "GET", "current"),
+      serverChangeNote(serverAt(59, { library: true }), serverAt(59, null), "safe", "current"),
     ).toBe(
       "The server's premium features changed since the last probe; the profile was refreshed — retry the command.",
     );
   });
 
   it("treats an unreported map, an empty one, and a denied feature as the same grants", () => {
-    expect(serverChangeNote(serverAt(59, null), serverAt(59, {}), "GET", "current")).toBeNull();
+    expect(serverChangeNote(serverAt(59, null), serverAt(59, {}), "safe", "current")).toBeNull();
     expect(
-      serverChangeNote(serverAt(59, {}), serverAt(59, { library: false }), "GET", "current"),
+      serverChangeNote(serverAt(59, {}), serverAt(59, { library: false }), "safe", "current"),
     ).toBeNull();
   });
 
   it("is null when tag and grants agree even though the build moved", () => {
     const cached = serverAt(59, { library: true });
     const fresh: ServerInfo = { ...cached, date: "2026-09-16", hash: "abc1234" };
-    expect(serverChangeNote(cached, fresh, "GET", "current")).toBeNull();
+    expect(serverChangeNote(cached, fresh, "safe", "current")).toBeNull();
   });
 });

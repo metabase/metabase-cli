@@ -42,7 +42,7 @@ The app reaches Metabase only through the instance's synced git repository, so s
 
 Then:
 
-- Use an **admin** profile. `mb auth status --profile <name> --json | jq .user.isAdmin` prints `true` for one, and every command in the data-app skills that reaches Metabase takes that `--profile` (`scaffold` and `nano-id` take none); otherwise ask the user for an admin profile (`mb auth list`).
+- Use an **admin** profile. `mb auth status --profile <name> --json | jq .user.isAdmin` prints `true` for one, and every command in the data-app skills that reaches Metabase takes that `--profile` (`scaffold` and `nano-id` take none); otherwise, if `MB_PROFILE` names the profile, stop and tell the user that data apps need an admin profile; if not, ask the user for an admin profile (`mb auth list`).
 - Run `mb data-app list --profile <name>`. A failure means the instance has no data apps: stop and tell the user.
 - **Only when the request needs the app to add, change or delete rows**, settle data actions on the database it writes to now, before designing anything (`data-app-actions`, _Data actions on the database_): the user may turn them on, or choose an app without writes. An app that only reads skips this, and never asks about data actions.
 - Settle the **slug**, the `/apps/<slug>` URL: lowercase letters, digits and single dashes (`sales-overview`), at most 100 characters, and neither in `mb data-app list` nor under `<repo>/data_apps/`. If the app's purpose is unclear, ask "what's this app for?" and propose one.
@@ -74,10 +74,10 @@ The template is the bundle contract. Don't edit `package.json` by hand, and neve
 
 - `vite.config.ts` is `export default dataAppConfig()` from `@metabase/embedding-sdk-react/data-app-dev/config`, with no local `config/` directory.
 - `src/index.tsx` default-exports a `DataAppFactory` that takes no arguments and returns `{ component, providerProps? }`.
-- `npm ls react react-dom` exits 0 and reports 19.x. A 19.x it marks `invalid` fails. This check applies whatever the instance or SDK version; to skip it, ask the user first.
+- `npm ls react react-dom` exits 0 and reports 19.2.0 or a later 19.x. A version it marks `invalid` fails. This check applies whatever the instance or SDK version; to skip it, ask the user first.
 - `npm ls @metabase/embedding-sdk-react` exits 0 and reports a version on the same `0.<major>` line, with the same pre-release label (`-beta`, `-alpha` or none), as the `version` in `mb data-app sdk-version --profile <name> --registry "$(npm config get registry)" --json`: for `0.65.1`, any `0.65.x` with no label passes and `0.65.0-beta.1` fails. Skip the check when `package.json` points the SDK at a local build (`file:` or `link:`), or `sdk-version` fails on a development build; on any other `sdk-version` failure, stop and tell the user what it says.
 
-Fix a failed React or SDK check yourself, before any other change: for React, upgrade `react`, `react-dom`, `@types/react` and `@types/react-dom` to 19; for the SDK, run the install block in _Scaffold and install_. Go on until `npm run typecheck` passes and the diagnostics feed is clean (_Dev preview_); then release (_Release_). If either of the first two checks fails, stop: tell the user the project differs from the template, and ask whether to scaffold a fresh project and port the code over, or go on at their own risk.
+Fix a failed React or SDK check yourself, before any other change: for React, upgrade `react`, `react-dom`, `@types/react` and `@types/react-dom` to 19.2 or later; for the SDK, run the install block in _Scaffold and install_. Go on until `npm run typecheck` passes and the diagnostics feed is clean (_Dev preview_); then release (_Release_). If either of the first two checks fails, stop: tell the user the project differs from the template, and ask whether to scaffold a fresh project and port the code over, or go on at their own risk.
 
 <!-- requires: dataAppGeneratedTypeScript, serializationLint -->
 
@@ -181,7 +181,7 @@ Build the bundle last, test it in the dev preview, then push it with the source 
 
 <!-- requires: dataAppGeneratedTypeScript, serializationLint -->
 
-2. In `<repo>`, `mb serialization normalize collections/data_apps --profile <name>`, which rewrites the app's question and action files as an export writes them and exits 1 on one it refuses (`data-app-data`, _Questions_); `data_apps/<slug>/` needs no rewriting. Then `mb data-app generate-queries <slug> --profile <name>` (`data-app-data`) and `mb data-app generate-actions <slug> --profile <name>` (`data-app-actions`), which refuse a table or field the instance lacks. Nothing changes in Metabase.
+2. In `<repo>`, `mb serialization normalize --folder collections/data_apps --profile <name>`, which rewrites the app's question and action files as an export does, or none, exiting 1, when it refuses one (`data-app-data`, _Questions_); `data_apps/<slug>/` needs no rewriting. Then `mb data-app generate-queries <slug> --profile <name>` (`data-app-data`) and `mb data-app generate-actions <slug> --profile <name>` (`data-app-actions`), which refuse a table or field the instance lacks. Nothing changes in Metabase.
 
 <!-- /requires -->
 

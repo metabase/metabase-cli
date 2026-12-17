@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "segment",
-  description: "Manage Metabase segments",
+  description: "Manage segments",
   skills: [
     { skill: "mbql", purpose: "the definition filter clause" },
     { skill: "data-workflow", purpose: "define reusable segments" },

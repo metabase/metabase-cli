@@ -86,6 +86,26 @@ export const Collection = z
   .loose();
 export type Collection = z.infer<typeof Collection>;
 
+export const CollectionAncestor = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  type: z.string().nullable(),
+  personal_owner_id: z.number().int().positive().nullable(),
+});
+export type CollectionAncestor = z.infer<typeof CollectionAncestor>;
+
+// The server names its namespace's root collection by the id `"root"`, as no collection the
+// database holds.
+const RootCollectionAncestor = z.object({ id: z.literal("root"), name: z.string() });
+
+// A single collection read. `effective_ancestors` are the ancestors the caller can read, root-most
+// first: the root leads unless the collection is the root itself or the caller cannot read the root,
+// and an ancestor the caller cannot read is left out.
+export const CollectionDetail = Collection.extend({
+  effective_ancestors: z.array(z.union([RootCollectionAncestor, CollectionAncestor])),
+});
+export type CollectionDetail = z.infer<typeof CollectionDetail>;
+
 export const CollectionCompact = Collection.pick({
   id: true,
   name: true,

@@ -37,9 +37,9 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return delay(ms, undefined, { signal });
 }
 
-interface RetrySuccess {
+interface RetrySuccess<T> {
   kind: "success";
-  response: Response;
+  value: T;
 }
 
 interface RetryBackoff {
@@ -47,20 +47,20 @@ interface RetryBackoff {
   delayMs: number;
 }
 
-export type RetryOutcome = RetrySuccess | RetryBackoff;
+export type RetryOutcome<T> = RetrySuccess<T> | RetryBackoff;
 
 // `attempt` owns the terminal decision: return `success`, return `retry` to back off and run
 // again, or throw to fail hard. This helper only sequences the backoff sleep between retries —
 // without a throwing terminal case it would loop forever.
-export async function runWithRetries(
-  attempt: (attemptIndex: number) => Promise<RetryOutcome>,
+export async function runWithRetries<T>(
+  attempt: (attemptIndex: number) => Promise<RetryOutcome<T>>,
   signal?: AbortSignal,
-): Promise<Response> {
+): Promise<T> {
   let attemptIndex = 0;
   while (true) {
     const outcome = await attempt(attemptIndex);
     if (outcome.kind === "success") {
-      return outcome.response;
+      return outcome.value;
     }
     await sleep(outcome.delayMs, signal);
     attemptIndex += 1;

@@ -5,10 +5,11 @@ export const AUTHORITY_END = /[/?#\\]/;
 // so an `@` in the path or query stays. A userinfo holding an unencoded `/`, `?`, `#` or `\` ends the
 // authority early, and a password follows a `:`, so with a `:` before the URL's last `@` all up to
 // that `@` is masked instead: no part of a password shows, at the cost of masking past a port. The
-// rest is masked the same way, for a URL its path or query carries, or another run on after it. It
-// walks the URL once, so a long run of `//` costs no more than its length.
+// rest is masked the same way, for a URL its path or query carries, or another run on after it. An
+// `@` right after a `/` that no host follows, as a scoped npm package's (`/@metabase%2Fcli`), ends
+// no userinfo. It walks the URL once, so a long run of `//` costs no more than its length.
 export function maskUserinfo(url: string): string {
-  const lastAt = url.lastIndexOf("@");
+  const lastAt = lastUserinfoEnd(url);
   if (lastAt === -1) {
     return url;
   }
@@ -41,6 +42,23 @@ export function maskUserinfo(url: string): string {
       position = url.lastIndexOf("@", authorityEnd - 1);
     }
   }
+}
+
+function lastUserinfoEnd(url: string): number {
+  let at = url.lastIndexOf("@");
+  while (at !== -1 && url[at - 1] === "/" && !followedByHost(url, at + 1)) {
+    at = url.lastIndexOf("@", at - 1);
+  }
+  return at;
+}
+
+// A host name, or an IPv6 address in brackets, with an optional port, up to where an authority or a
+// quoted URL ends. A scope's `%2F` is no part of one.
+const HOST = /(?:\[[^\]\s"/?#\\@]*\]|[^\s"%/?#\\@:[\]]+)(?::\d*)?(?=[\s"/?#\\]|$)/y;
+
+function followedByHost(url: string, index: number): boolean {
+  HOST.lastIndex = index;
+  return HOST.test(url);
 }
 
 // A URL quoted in a message runs from `//` to the next space or quote; the quote keeps a match inside

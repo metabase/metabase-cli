@@ -1,6 +1,6 @@
 import { DatabaseSyncResult } from "@metabase/client/domain/database";
 
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { databaseSyncResultView } from "../../output/views/database";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -36,6 +36,6 @@ export default defineMetabaseCommand({
     const summary = wait.enabled
       ? `Schema sync for database ${id} complete.`
       : `Schema sync queued for database ${id}.`;
-    renderSummary(result, databaseSyncResultView, summary, ctx);
+    renderSaved(result, databaseSyncResultView, summary, ctx);
   },
 });

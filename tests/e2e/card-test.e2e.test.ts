@@ -23,6 +23,7 @@ import {
   ORDER_TOTALS_INPUTS,
 } from "./card-test-fixtures";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
+import { neverRunReadKeys } from "./data-test-cli";
 import {
   cleanupConfigHome,
   mkTempConfigHome,
@@ -219,8 +220,7 @@ describe.skipIf(skipReason !== null)("test e2e, card tests", () => {
       expectations: NO_NEGATIVE_TOTALS,
       created_at: expect.any(String),
       updated_at: expect.any(String),
-      last_run: null,
-      can_run: true,
+      ...neverRunReadKeys("card"),
     });
   });
 

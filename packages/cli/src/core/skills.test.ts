@@ -3,13 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as fc from "fast-check";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 
 import { ConfigError, ValidationError } from "@metabase/client/errors";
 import { FEATURE_NAMES } from "@metabase/client/version/features";
 import type { ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
+import { parseTag } from "@metabase/client/version/tag";
+import main from "../main";
+import { getMetabaseAugment } from "../runtime/command-augment";
+import { TASK_GROUPS } from "../runtime/task-groups";
 import { ENV_SKILLS_DIR } from "./env";
+import { codeBlocks, readMarkdownLines } from "./markdown";
 import {
   availableSkillNames,
   discoverSkills,
@@ -688,8 +693,10 @@ describe("the shipped skills", () => {
       "data-app-testing": ["dataApps"],
       "data-app-ui": ["dataApps"],
       "data-test": ["transformTests"],
+      "data-test-coverage": ["dataApps", "dataAppDependencyGraph", "dataTestRuns"],
       "data-test-plan": ["transformTests"],
       "git-sync": ["remoteSync"],
+      serialization: ["serializationLint"],
       transform: ["transforms"],
     });
     const withMarkersLeft = all
@@ -710,6 +717,7 @@ describe("the shipped skills", () => {
       "data-app-testing",
       "data-app-ui",
       "data-test",
+      "data-test-coverage",
       "data-test-plan",
       "data-workflow",
       "document",
@@ -719,6 +727,7 @@ describe("the shipped skills", () => {
       "metadata",
       "native-sql",
       "notification",
+      "serialization",
       "transform",
       "visualization",
     ]);
@@ -741,6 +750,50 @@ describe("the shipped skills", () => {
 
     expect([read(66).includes(exportsFlow), read(66).includes(filesFlow)]).toEqual([true, false]);
     expect([read(67).includes(exportsFlow), read(67).includes(filesFlow)]).toEqual([false, true]);
+  });
+
+  it("list the root's commands in core by task, in the groups and order of `mb --help`", () => {
+    const groups = getMetabaseAugment(main)?.subCommandGroups ?? null;
+    assert(groups !== null, "expected the root to group its subcommands");
+    const helpLines = TASK_GROUPS.map((group) => {
+      const commands = Object.keys(groups).filter((command) => groups[command] === group.key);
+      return `${group.title}: ${commands.join(" ")}`;
+    });
+    const core = readSkillContent(findSkillByName(loadAllSkills(), "core"), {
+      includeExtras: false,
+      profile: null,
+    });
+    const lines = readMarkdownLines(core.body);
+    const heading = lines.findIndex((line) => line.text === "Commands by task:");
+    assert(heading >= 0, 'expected core to hold a "Commands by task:" line');
+    const [block] = codeBlocks(lines.slice(heading + 1));
+
+    expect(block?.text.split("\n")).toEqual(helpLines);
+  });
+
+  it.each([
+    ["v1.65.8", false],
+    ["v1.66.1", true],
+    ["v1.67.0", true],
+  ] as const)("data-test shows its database setup to a licensed %s server: %s", (tag, shown) => {
+    const profile = createServerProfile({
+      edition: "ee",
+      version: parseTag(tag),
+      date: null,
+      hash: null,
+      tokenFeatures: { "transforms-testing": true },
+    });
+    const content = readSkillContent(findSkillByName(loadAllSkills(), "data-test"), {
+      includeExtras: true,
+      profile,
+    });
+    const setup = content.references.find((ref) => ref.path === "references/database-setup.md");
+
+    expect({
+      pointer: content.body.includes("references/database-setup.md"),
+      refusals: setup?.content.includes("`shared-write-login`"),
+      keys: setup?.content.includes("`error_code` and `database_id`"),
+    }).toEqual({ pointer: shown, refusals: shown, keys: shown });
   });
 });
 

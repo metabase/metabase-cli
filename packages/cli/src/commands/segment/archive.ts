@@ -1,6 +1,6 @@
 import { Segment } from "@metabase/client/domain/segment";
 import { segmentView } from "../../output/views/segment";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { revisionMessageFlag } from "../revision-message-flag";
@@ -22,6 +22,6 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     const updated = await client.segment.archive(id, { revision_message: args.revisionMessage });
-    renderSummary(updated, segmentView, `Archived segment ${updated.id} "${updated.name}".`, ctx);
+    renderSaved(updated, segmentView, `Archived segment ${updated.id} "${updated.name}".`, ctx);
   },
 });

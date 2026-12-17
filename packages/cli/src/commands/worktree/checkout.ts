@@ -1,5 +1,5 @@
 import { parseWorktree } from "../../core/config";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { checkedOutView, WorktreeCheckedOut } from "../../output/views/worktree";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -29,6 +29,6 @@ export default defineMetabaseCommand({
     await client.worktree.checkout({ worktree_id: target === "main" ? null : target });
     const summary =
       target === "main" ? "Checked out the main app." : `Checked out worktree ${target}.`;
-    renderSummary({ checked_out: target }, checkedOutView, summary, ctx);
+    renderSaved({ checked_out: target }, checkedOutView, summary, ctx);
   },
 });

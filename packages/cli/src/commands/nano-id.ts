@@ -27,7 +27,7 @@ export function nanoId(): string {
 export default defineMetabaseCommand({
   meta: {
     name: "nano-id",
-    description: "Mint random NanoIDs, the entity IDs Metabase serializes content by",
+    description: "Mint random NanoIDs, the entity IDs of Metabase content",
   },
   details:
     "For the values that must be an entity ID: the `entity_id` of a serialized file written by hand, such as a data app's question or action.",

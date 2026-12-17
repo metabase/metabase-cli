@@ -6,12 +6,19 @@ import {
   errorMessage,
   isNonInterruptFailure,
   type MetabaseError,
-  NetworkError,
+  ResponseShapeError,
   TimeoutError,
 } from "../errors";
 import { JSON_CONTENT_TYPE, JsonText } from "../json";
 import { isThenable } from "../predicates";
-import { combineAborts, throwIfAborted, untilAborted } from "../signal";
+import {
+  abortReason,
+  combineAborts,
+  type Deadline,
+  startDeadline,
+  throwIfAborted,
+  untilAborted,
+} from "../signal";
 import { normalizeUrl, requestBase } from "../url";
 import type { FeatureName } from "../version/features";
 import { CapabilityError } from "../version/capability-error";
@@ -34,7 +41,13 @@ import {
 } from "../auth/credential";
 
 import { HttpError, isRetryableStatus, UNAUTHORIZED_STATUS } from "./errors";
-import { buildNetworkError, isConnectionClosed } from "./network-error";
+import { guardIdle } from "./idle-stream";
+import {
+  buildNetworkError,
+  isConnectionClosed,
+  isTimeoutAbort,
+  networkErrorKind,
+} from "./network-error";
 import { parseJsonResponse, type ResponseContext } from "./response-shape";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries, type RetryOutcome } from "./retry";
 import type { RedactionContext } from "./sanitize";
@@ -45,6 +58,8 @@ export type ExpectedContentType = "json" | "text" | "binary";
 export const DEFAULT_METHOD: HttpMethod = "GET";
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
+/** Node's fetch fails a request whose headers take longer than this, whatever its own deadline. */
+export const NODE_HEADERS_TIMEOUT_MS = 300_000;
 const OCTET_STREAM_CONTENT_TYPE = "application/octet-stream";
 const TEXT_CONTENT_TYPE_PREFIX = "text/";
 // An error body is read whole up to this size, because a JSON body's structured fields (field
@@ -53,6 +68,8 @@ const TEXT_CONTENT_TYPE_PREFIX = "text/";
 // straddling the cut leaves no prefix behind.
 const ERROR_BODY_READ_BYTE_CAP = 8 * 1024 * 1024;
 
+// The statuses a `Response` refuses to be built with a body for.
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([101, 103, 204, 205, 304]);
 const IDEMPOTENT_METHODS: ReadonlySet<HttpMethod> = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export type QueryPrimitive = string | number | boolean;
@@ -73,6 +90,9 @@ export interface TransportRequestOptions extends RequestOptions {
   query?: Record<string, QueryValue>;
   body?: unknown;
   expectContentType?: ExpectedContentType;
+  // The request changes nothing on the server whatever its method, as a query Metabase serves over
+  // POST does. It reaches a guard as `readOnly`; whether a failure is resent stays `idempotent`'s.
+  readOnly?: boolean;
 }
 
 export interface Transport {
@@ -81,6 +101,8 @@ export interface Transport {
   // server: parsing would round a number that a JavaScript one cannot hold.
   requestJsonText(schema: ZodType, path: string, opts?: TransportRequestOptions): Promise<string>;
   requestRaw(path: string, opts?: TransportRequestOptions): Promise<Response>;
+  // A response read whole within the request's timeout and retries, for a body that is not JSON.
+  requestText(path: string, opts?: TransportRequestOptions): Promise<TextResponse>;
   requestStream(path: string, opts?: TransportRequestOptions): Promise<ReadableStream<Uint8Array>>;
   // The profile a read chooses its shape by: the profile in force, which is the newest probe answer
   // this client applied, else the one handed in, else one probed now. The newest probe started is
@@ -142,11 +164,13 @@ export interface Transport {
 
 export type WaitOptions = Pick<RequestOptions, "signal">;
 
-// A request a guard is shown before it is sent: its method and the path it goes to below the
-// server's URL, with dot segments resolved and without the query string.
+// A request a guard is shown before it is sent: its method, the path it goes to below the
+// server's URL, with dot segments resolved and without the query string, and whether it changes
+// nothing on the server: a GET, HEAD or OPTIONS, or a request its resource method declares a read.
 export interface GuardedRequest {
   method: HttpMethod;
   path: string;
+  readOnly: boolean;
 }
 
 // Both answer `undefined`, not `void`, so an async function, whose promise nobody awaits, fails to
@@ -227,10 +251,38 @@ interface PreparedRequest {
   cancelSignal: AbortSignal;
 }
 
-interface ExecOutcome {
-  response: Response;
+interface ExecOutcome<T> {
+  value: T;
   prepared: PreparedRequest;
 }
+
+// What an attempt makes of a response the server accepted. It runs inside the attempt, under the
+// request's deadline, so a body that drops or stalls after the headers is resent and classified as
+// a request that never answered would be. A read that hands the body on clears the deadline.
+type ResponseRead<T> = (response: Response, deadline: Deadline) => Promise<T>;
+
+export interface TextResponse {
+  status: number;
+  headers: Headers;
+  url: string;
+  text: string;
+}
+
+const keepResponse: ResponseRead<Response> = async (response) => response;
+
+// A stream may run for as long as it keeps sending, so its deadline ends at the headers and
+// `guardIdle` bounds the wait between chunks instead.
+const releaseBody: ResponseRead<Response> = async (response, deadline) => {
+  deadline.clear();
+  return response;
+};
+
+const readText: ResponseRead<TextResponse> = async (response) => ({
+  status: response.status,
+  headers: response.headers,
+  url: response.url,
+  text: await response.text(),
+});
 
 export type ServerTagResolver = () => Promise<string | null>;
 
@@ -380,10 +432,14 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     return true;
   }
 
-  async function attemptOnce(prepared: PreparedRequest, attempt: number): Promise<RetryOutcome> {
+  async function attemptOnce<T>(
+    prepared: PreparedRequest,
+    attempt: number,
+    read: ResponseRead<T>,
+  ): Promise<RetryOutcome<T>> {
     const hasRetriesLeft = attempt < prepared.retries;
-    const timeoutSignal = AbortSignal.timeout(prepared.timeoutMs);
-    const combined = combineAborts(timeoutSignal, prepared.cancelSignal);
+    const deadline = startDeadline(prepared.timeoutMs);
+    const combined = combineAborts(deadline.signal, prepared.cancelSignal);
 
     let response: Response;
     try {
@@ -402,20 +458,14 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       // has no idempotency keys to tell a replay from a first delivery, so only a method safe to
       // repeat is resent (`idempotent: true` opts a write in). A pooled connection the peer reaped
       // between requests reports the socket's age, not the server's health, so it earns one attempt
-      // on a fresh socket even when the caller opted out of retries.
+      // on a fresh socket even when the caller opted out of retries. A certificate the client will
+      // not trust fails the same way on every attempt, so it is never resent.
       const isStaleSocketFirstTry = attempt === 0 && isConnectionClosed(error);
-      if (prepared.idempotent && (hasRetriesLeft || isStaleSocketFirstTry)) {
+      const isResendable = prepared.idempotent && networkErrorKind(error) !== "tls";
+      if (isResendable && (hasRetriesLeft || isStaleSocketFirstTry)) {
         return { kind: "retry", delayMs: backoffDelay({ attempt }) };
       }
-      if (timeoutSignal.aborted) {
-        throw new TimeoutError(`Request timed out after ${prepared.timeoutMs}ms`, {
-          kind: "http",
-          method: prepared.method,
-          url: prepared.url,
-          timeoutMs: prepared.timeoutMs,
-        });
-      }
-      throw buildNetworkError(error, prepared.method, prepared.url);
+      throw attemptFailure(error, prepared, deadline.signal);
     }
 
     // Retrying a POST whose response was lost double-creates: a status code is only grounds for
@@ -447,13 +497,21 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     }
 
     assertContentType(response, prepared);
-    return { kind: "success", response };
+    try {
+      return { kind: "success", value: await read(response, deadline) };
+    } catch (error) {
+      throwIfAborted(prepared.cancelSignal);
+      if (prepared.idempotent && hasRetriesLeft) {
+        return { kind: "retry", delayMs: backoffDelay({ attempt }) };
+      }
+      throw attemptFailure(error, prepared, deadline.signal);
+    }
   }
 
-  async function executeRaw(prepared: PreparedRequest): Promise<Response> {
+  async function executeRaw<T>(prepared: PreparedRequest, read: ResponseRead<T>): Promise<T> {
     try {
       return await runWithRetries(
-        (attempt) => attemptOnce(prepared, attempt),
+        (attempt) => attemptOnce(prepared, attempt, read),
         prepared.cancelSignal,
       );
     } catch (error) {
@@ -464,15 +522,17 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     }
   }
 
-  async function executeWithAuthRefresh(
+  async function executeWithAuthRefresh<T>(
     path: string,
     opts: TransportRequestOptions,
     scope: ClientScope,
-  ): Promise<ExecOutcome> {
+    read: ResponseRead<T>,
+  ): Promise<ExecOutcome<T>> {
     const prepared = prepare(path, opts, scope);
     const guarded: GuardedRequest = {
       method: prepared.method,
       path: sentPathBelow(basePath, prepared.url),
+      readOnly: opts.readOnly ?? IDEMPOTENT_METHODS.has(prepared.method),
     };
     for (const guard of scope.guards) {
       try {
@@ -485,12 +545,12 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       }
     }
     try {
-      return { response: await executeRaw(prepared), prepared };
+      return { value: await executeRaw(prepared, read), prepared };
     } catch (error) {
       if (error instanceof HttpError && error.status === UNAUTHORIZED_STATUS) {
         if (await tryRefreshCredential()) {
           const retried = prepare(path, opts, scope);
-          return { response: await executeRaw(retried), prepared: retried };
+          return { value: await executeRaw(retried, read), prepared: retried };
         }
       }
       throw error;
@@ -553,17 +613,18 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     // A resource chooses its reader by the profile in force just before it calls here, so a shape
     // error names that profile, whatever a probe settles while the request runs.
     const chosenFor = inForce;
-    const { response, prepared } = await executeWithAuthRefresh(
+    const { value, prepared } = await executeWithAuthRefresh(
       path,
       { ...opts, expectContentType: "json" },
       scope,
+      readText,
     );
     return {
-      text: await response.text(),
+      text: value.text,
       context: {
         method: prepared.method,
         url: prepared.url,
-        status: response.status,
+        status: value.status,
         ...namingOf(chosenFor),
       },
     };
@@ -752,7 +813,19 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         if (namesWorktreeId) {
           await refuseOutsideWorktrees(opts);
         }
-        return (await executeWithAuthRefresh(path, opts ?? {}, scope)).response;
+        const { value, prepared } = await executeWithAuthRefresh(
+          path,
+          opts ?? {},
+          scope,
+          keepResponse,
+        );
+        return withClassifiedBody(value, prepared);
+      },
+      async requestText(path, opts) {
+        if (namesWorktreeId) {
+          await refuseOutsideWorktrees(opts);
+        }
+        return (await executeWithAuthRefresh(path, opts ?? {}, scope, readText)).value;
       },
       async requestParsed(schema, path, opts) {
         if (namesWorktreeId) {
@@ -773,24 +846,109 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         if (namesWorktreeId) {
           await refuseOutsideWorktrees(opts);
         }
-        const { response, prepared } = await executeWithAuthRefresh(
+        const { value: response, prepared } = await executeWithAuthRefresh(
           path,
           { ...opts, expectContentType: opts?.expectContentType ?? "binary" },
           scope,
+          releaseBody,
         );
         if (!response.body) {
-          throw new NetworkError("Response had no body to stream", {
-            method: prepared.method,
-            url: prepared.url,
-            cause: "missing body",
+          // The server answered, so nothing about the network failed.
+          throw new ResponseShapeError("Response had no body to stream", {
+            kind: "decoded",
+            source: prepared.url,
+            value: null,
           });
         }
-        return response.body;
+        return guardIdle(response.body, {
+          idleMs: prepared.timeoutMs,
+          stalled: () =>
+            new TimeoutError(`The response stopped arriving for ${prepared.timeoutMs}ms`, {
+              kind: "http",
+              method: prepared.method,
+              url: prepared.url,
+              timeoutMs: prepared.timeoutMs,
+            }),
+          failed: (error) => bodyFailure(error, prepared),
+        });
       },
     };
   }
 
   return scoped(rootScope);
+}
+
+function requestTimedOut(prepared: PreparedRequest): TimeoutError {
+  return new TimeoutError(`Request timed out after ${prepared.timeoutMs}ms`, {
+    kind: "http",
+    method: prepared.method,
+    url: prepared.url,
+    timeoutMs: prepared.timeoutMs,
+  });
+}
+
+// Why an attempt failed without an answer: its own timeout, or the network.
+function attemptFailure(
+  error: unknown,
+  prepared: PreparedRequest,
+  timeoutSignal: AbortSignal,
+): MetabaseError {
+  if (timeoutSignal.aborted) {
+    return requestTimedOut(prepared);
+  }
+  return buildNetworkError(error, prepared.method, prepared.url);
+}
+
+// A body that fails after the headers fails with the reason the request's signal aborted with, or
+// with the socket's error, and is coded as the same failure before the headers would be.
+function bodyFailure(error: unknown, prepared: PreparedRequest): MetabaseError {
+  if (prepared.cancelSignal.aborted) {
+    return abortReason(prepared.cancelSignal);
+  }
+  if (isTimeoutAbort(error)) {
+    return requestTimedOut(prepared);
+  }
+  return buildNetworkError(error, prepared.method, prepared.url);
+}
+
+// The caller reads the body after the request has answered, so its failure is classified as
+// `requestStream`'s is. A response built around another body takes no `url`, so the sent one is
+// kept, and a status that carries no body is handed back as it is.
+function withClassifiedBody(response: Response, prepared: PreparedRequest): Response {
+  if (response.body === null || NULL_BODY_STATUSES.has(response.status)) {
+    return response;
+  }
+  const classified = new Response(classifyBodyFailure(response.body, prepared), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+  Object.defineProperty(classified, "url", { value: response.url });
+  return classified;
+}
+
+function classifyBodyFailure(
+  body: ReadableStream<Uint8Array>,
+  prepared: PreparedRequest,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      let chunk: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        controller.error(bodyFailure(error, prepared));
+        return;
+      }
+      if (chunk.done) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(chunk.value);
+    },
+    cancel: async (reason) => reader.cancel(reason),
+  });
 }
 
 function derivedScope(parent: ClientScope, derived: DerivedTransportOptions): ClientScope {

@@ -1,7 +1,7 @@
 import { TransformJobRunResult } from "@metabase/client/domain/transform-job";
 
 import type { ResourceView } from "../../output/view";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
@@ -59,6 +59,6 @@ export default defineMetabaseCommand({
     const id = parseId(args.id);
     const client = await getClient();
     const result = await client.transformJob.run(id, { run_all: args["force-refresh"] === true });
-    renderSummary(result, transformJobRunResultView, runSummary(id, result), ctx);
+    renderSaved(result, transformJobRunResultView, runSummary(id, result), ctx);
   },
 });

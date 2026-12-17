@@ -1,6 +1,6 @@
 import { TransformJob, TransformJobUpdateInput } from "@metabase/client/domain/transform-job";
 import { transformJobView } from "../../output/views/transform-job";
-import { renderSummary } from "../../output/render";
+import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseId } from "../parse-id";
@@ -28,7 +28,7 @@ export default defineMetabaseCommand({
     const body = await readBody({ flag: args.body, file: args.file });
     const client = await getClient();
     const updated = await client.transformJob.update(id, body);
-    renderSummary(
+    renderSaved(
       updated,
       transformJobView,
       `Updated transform job ${updated.id} "${updated.name}".`,
