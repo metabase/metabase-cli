@@ -11,7 +11,7 @@ A report read from top to bottom that builds one argument from the data: how the
 - **Close on what the data can't tell.** A short last section names what the reader can't learn from this data, such as a cause it can't show or what it doesn't hold, so the argument claims no more than the data does.
 - **Each chapter's chart fits its claim.** A change as a line, a spread as a histogram or a box plot, a share as bars, a before and after as two marks on one scale. The claim's shape picks the display, not the chapter before it.
 - **A recurring figure can carry the argument.** One figure built from the data that comes back in each chapter (the same scale with one more mark, each part's count on one axis, a timeline that fills in) shows the reader where each chapter sits in the whole. Draw it as your own SVG from the primitives.
-- **Color comes from one family of the look's** (`BRIEF.md`'s `Families:` line), picked for the subject and named with its reason on `BRIEF.md`'s `Look:` line (_A long read's colors_ in `visual-design.md`). `storyPalette` gives the paper, the grounds, the ink and the chart shades; the brand stays out of a story.
+- **Color comes from one family of the look's, never the brand** (_A long read's colors_ in `visual-design.md`).
 - **Numbers live in the prose.** Two to four short paragraphs a chapter, every number in them from a query, set in `Num`. A number the page can't compute is left out, never written in.
 - **Keep the reader's place** on a long page: where they are, how much is left, and a way to jump to a chapter, in the form this read's layout takes (a jump strip, a pinned figure that marks the chapter, numbered margins).
 
@@ -36,4 +36,3 @@ Read the argument before the layout: what it claims, what recurs, what it compar
 - A number alone as a figure, with no label and nothing that makes it news.
 - A chapter whose query comes back empty, shown blank: leave it out.
 - A chart of one series whose bars come out about the same length (`check:render`: `flat-chart`): say it in a sentence.
-- Something that runs past a phone's edge (`check:render`: `overflow`).

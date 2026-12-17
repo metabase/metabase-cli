@@ -160,7 +160,7 @@ export function Article({ title, standfirst, chapters, children }: ArticleProps)
   }, [chapters]);
 
   return (
-    <div className="min-h-screen bg-[var(--story-paper)] font-[family-name:var(--font-story)] text-[var(--story-ink)]">
+    <div className="min-h-screen bg-[var(--story-paper)] text-[var(--story-ink)]">
       <header className="sticky top-0 z-20 border-b border-[color-mix(in_srgb,var(--story-ink)_14%,transparent)] bg-[var(--story-paper)]">
         <div
           className="h-[3px] origin-left bg-[var(--story-accent,var(--app-accent))]"
