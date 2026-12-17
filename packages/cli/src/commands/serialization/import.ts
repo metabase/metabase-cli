@@ -68,7 +68,7 @@ export default defineMetabaseCommand({
   details: [
     `${ENTITY_FILE_SELECTION} Sends the same files as \`mb serialization lint\`, in three steps. First it lints them, as \`mb serialization lint\` does, into \`serialization_lint\`, and stops on an error before anything is imported, with \`imported\` false. Then it imports them, which creates or overwrites each entity they hold. Then it reads the instance's lint report, as \`mb lint\` does, into \`lint\`. A warning in either report doesn't stop it.`,
     `A server without ${featureMention("lintReport")} skips the last step, leaves \`lint\` null and says why on stderr.`,
-    "Exits 0 when every step passes. Exits 1 when the files fail the lint, when the import fails and when the instance's lint report fails; an import that fails after a lint with findings prints them to stderr first. A passed result over --max-bytes exits 2, after the import. The instance's lint report can take minutes after a large import and gives up after 30 minutes with a timeout. Requires an admin credential.",
+    "Exits 0 when every step passes. Exits 1 when the files fail the lint, when the import fails and when the instance's lint report fails; an import that fails after a lint with findings prints them to stderr first, and a lint report that can't be read after the import says `Imported.` on stderr first. A passed result over --max-bytes exits 2, after the import. The instance's lint report can take minutes after a large import and gives up after 30 minutes with a timeout. Requires an admin credential.",
   ].join("\n\n"),
   requires: [
     "serialization.entityFilePatterns",
@@ -118,7 +118,13 @@ export default defineMetabaseCommand({
       throw error;
     }
 
-    const lint = await unlessServerLacks("lint", () => client.lint.report(options));
+    // The import has landed by now; say so before a lint error ends the run.
+    const lint = await unlessServerLacks("lint", () => client.lint.report(options)).catch(
+      (error: unknown) => {
+        warn("Imported. The instance's lint report then failed:");
+        throw error;
+      },
+    );
     const result: SerializationImportResult = { serialization_lint: check, imported: true, lint };
     const lintFailed = lint !== null && lint.status === "failed";
     renderVerdict(

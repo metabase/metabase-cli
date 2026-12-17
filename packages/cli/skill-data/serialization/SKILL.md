@@ -1,6 +1,6 @@
 ---
 name: serialization
-description: Check and tidy the YAML files of serialized Metabase content in a repository with `mb serialization lint` and `mb serialization normalize` — which entity files they send (`--folder`, `--file`), what lint reports, and normalize's all-or-nothing rewrite into the form an export writes, and `mb serialization import`, which lints, imports and lints the instance. Load when the user writes or edits serialized YAML by hand (questions, collections, actions, dashboards) and wants to "lint the YAML", "check the files before an import", "import these files", "normalize the files", "write them as an export would", or anything `mb serialization …`.
+description: Check and tidy the YAML files of serialized Metabase content in a repository with `mb serialization lint` and `mb serialization normalize` — which entity files they send (`--folder`, `--file`), what lint reports, and normalize's all-or-nothing rewrite into the form an export writes, and `mb serialization import`, which lints, imports and lints the instance. Load when the user writes or edits serialized YAML by hand (questions, collections, actions, dashboards) and wants to "lint the YAML", "check the files before an import", "lint before a git-sync import", "import these files", "normalize the files", "write them as an export would", or anything `mb serialization …`.
 allowed-tools: Read, Write, Edit, Bash
 requires: [serializationLint]
 ---
@@ -39,3 +39,13 @@ It's all or nothing. When one file doesn't read or doesn't match its model's sch
 ## import
 
 `mb serialization import` sends the same files as lint and lints them first. On an error it stops with nothing imported (`imported: false`) and exits 1. Otherwise it imports them, creating or overwriting each entity they hold, then reads the instance's lint report (`mb lint`) into `lint`; a failed report exits 1. It changes the instance: confirm with the user first.
+
+## Before `mb git-sync import`
+
+Metabase reads a git-sync branch from git, so the import checks none of its files. Lint them first: run `mb serialization lint --folder .` in a checkout of the branch, and on exit 1 fix the branch instead of importing it.
+
+<!-- requires: lintReport -->
+
+After the import, run `mb lint`.
+
+<!-- /requires -->

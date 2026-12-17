@@ -16,6 +16,9 @@ import { requireSeeded, requireServer } from "./server-gate";
 
 const LANE = "serialization › import lints the files, imports them, then lints the instance";
 
+// `mb setting get` exits 2 for a setting the server doesn't have.
+const UNKNOWN_SETTING_EXIT_CODE = 2;
+
 // A release of a major the feature table grants may predate the serialization lint, as 66.1.1
 // does. Such a server doesn't report which files are entity files, so the command refuses there.
 async function reportsEntityFiles(): Promise<boolean> {
@@ -27,7 +30,13 @@ async function reportsEntityFiles(): Promise<boolean> {
       configHome,
       env: { MB_URL: baseUrl, MB_API_KEY: adminApiKey },
     });
-    return result.exitCode === 0;
+    if (result.exitCode === 0) {
+      return true;
+    }
+    if (result.exitCode === UNKNOWN_SETTING_EXIT_CODE) {
+      return false;
+    }
+    throw new Error(`the serialization-entity-files probe failed: ${result.stderr}`);
   } finally {
     await cleanupConfigHome(configHome);
   }
