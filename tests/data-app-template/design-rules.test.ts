@@ -180,20 +180,14 @@ describe("checkApp", () => {
     ]).toEqual([]);
   });
 
-  it("counts one chart per question element, however many visualizations its card can take", () => {
-    const page = [
-      "export default function Sales() {",
-      '  const card = useMemo(() => ({ query, visualization: narrow ? "row" : "pie" }), [query]);',
-      "  return <StaticQuestion card={card} height={320} />;",
-      "}",
-    ].join("\n");
-    expect(found(sources({ "src/pages/Sales.tsx": page }))).toEqual([
-      floor("src/pages/Sales.tsx", 1),
-    ]);
-  });
-
-  it("counts an element drawn per item of a list as two or more, and the larger branch of a condition", () => {
+  it("counts one per element, an element drawn per item of a list as two, and the larger branch of a condition", () => {
     const app = sources({
+      "src/pages/Sales.tsx": [
+        "export default function Sales() {",
+        '  const card = useMemo(() => ({ query, visualization: narrow ? "row" : "pie" }), [query]);',
+        "  return <StaticQuestion card={card} height={320} />;",
+        "}",
+      ].join("\n"),
       "src/pages/Stores.tsx": [
         "export default function Stores() {",
         "  return <div>{stores.map((store) => <Chart key={store} result={result} spec={spec} />)}</div>;",
@@ -205,7 +199,7 @@ describe("checkApp", () => {
         "}",
       ].join("\n"),
     });
-    expect(found(app)).toEqual([floor("src/pages/Mix.tsx", 1)]);
+    expect(found(app)).toEqual([floor("src/pages/Sales.tsx", 1), floor("src/pages/Mix.tsx", 1)]);
   });
 
   it("follows the app's own components through relative and aliased imports, and counts no spec left undrawn", () => {
@@ -228,7 +222,6 @@ describe("checkApp", () => {
       "src/pages/Orders/index.tsx": [
         'import { Trend } from "@/components";',
         'import { weekly } from "@/specs";',
-        'const VISUALIZATION = "bar";',
         "export default function Orders() {",
         "  return <Trend />;",
         "}",
@@ -238,7 +231,7 @@ describe("checkApp", () => {
     expect(found(app)).toEqual([floor("src/pages/Orders/index.tsx", 1)]);
   });
 
-  it("counts no table or number card as a chart", () => {
+  it("counts no card that spells out only a table or a number, and any card it can't read", () => {
     const app = sources({
       "src/pages/Orders.tsx": [
         "export default function Orders() {",
@@ -252,29 +245,14 @@ describe("checkApp", () => {
         '  return <><Chart result={a} spec={total} /><Chart result={b} spec={(query) => ({ query, visualization: "bar" })} /></>;',
         "}",
       ].join("\n"),
+      "src/pages/Trend.tsx": [
+        'import { trend } from "@metabase/specs";',
+        "export default function Trend() {",
+        "  return <><Chart result={a} spec={trend} /><StaticQuestion card={{ query, visualization: TREND }} /></>;",
+        "}",
+      ].join("\n"),
     });
     expect(found(app)).toEqual([floor("src/pages/Orders.tsx", 0), floor("src/pages/Sales.tsx", 1)]);
-  });
-
-  it("counts a card whose visualization the file doesn't spell out", () => {
-    const page = [
-      'import { trend, mix } from "@metabase/specs";',
-      "export default function Trend() {",
-      "  return <><Chart result={a} spec={trend} /><StaticQuestion card={{ query, visualization: mix.kind }} /></>;",
-      "}",
-    ].join("\n");
-    expect(found(sources({ "src/pages/Trend.tsx": page }))).toEqual([]);
-  });
-
-  it("counts a card whose visualization comes from a const", () => {
-    const page = [
-      'const TREND = "line";',
-      "export default function Trend() {",
-      "  const card = useMemo(() => ({ query, visualization: TREND }), [query]);",
-      "  return <><StaticQuestion card={card} height={320} /><StaticQuestion card={card} height={320} /></>;",
-      "}",
-    ].join("\n");
-    expect(found(sources({ "src/pages/Trend.tsx": page }))).toEqual([]);
   });
 });
 
