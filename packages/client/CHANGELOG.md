@@ -5,6 +5,7 @@ Notable changes to `@metabase/client`.
 ## Unreleased
 
 - `PollOptions.onPoll` is shown every poll of a wait, the last one included, as a `PollProgress`: the polled `value` and the `elapsedMs` since the wait started. What it throws ends the wait with that error. `PollOptions` and `PollSchedule` take the polled type as a parameter, `unknown` when it is left out. `gitSync.import`, `gitSync.export`, `gitSync.stash` and `gitSync.waitForTask` show it the current `SyncTask` or `null`, `transform.run` the `TransformRun`, and not the `Transform` its `syncTarget` wait polls after the run, and `database.syncSchema` the `Database`. `checkSchedule` and `startDeadline` take the schedule of any `PollOptions`.
+- Search supports `curated` in `SearchParams`. It requires Metabase 67. The `verified` parameter retains verified-only filtering and its Content Verification requirement. Enabling both filters fails before any request. False input omits the filter.
 
 ## 0.18.0
 
