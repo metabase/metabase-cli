@@ -1,8 +1,10 @@
 import ts from "typescript";
 
+import type { LookSeeds } from "../src/kit/palette";
 import { NO_PLAYBOOK, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
+import { brandOf, instanceOf, lookFromInstance } from "./instance-look";
 
-export const FIX = {
+const FIX = {
   look: "run `npm run brief -- --playbook <name>` to write src/look.ts again from BRIEF.md's Instance line, and never edit it or src/kit/tokens.ts: the look is the instance's (`visual-design.md`, section 1)",
   "arbitrary-value":
     "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
@@ -22,17 +24,6 @@ export interface Finding {
   message: string;
 }
 
-function byLine(findings: Finding[]): Finding[] {
-  const sorted: Finding[] = [];
-  for (const finding of findings) {
-    const at = sorted.findIndex((other) => other.line > finding.line);
-    sorted.splice(at === -1 ? sorted.length : at, 0, finding);
-  }
-  return sorted;
-}
-
-// `FAIL <rule> <file>:<line> <what> Fix: <fix>.`, one line each, so a runner can hand every FAIL
-// line back to the agent.
 export function formatFinding({ file, line, rule, message }: Finding): string {
   return `FAIL ${rule} ${file}:${line} ${message} Fix: ${FIX[rule]}.`;
 }
@@ -56,70 +47,10 @@ const RENDERED_PROPS = new Set([
 
 const RAW_ID_TEXT = /\b[a-z]+_\d+\b/;
 const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
-// A Tailwind class's variant (`md`, `hover`, `data-[state=open]`, `group-hover/row`, `[&>svg]`),
-// and a utility that takes an arbitrary value (`w-[340px]`, `bg-[var(--x)]/50`) or property
-// (`[mask-type:luminance]`).
-const CLASS_VARIANT = /^(?:[a-z@*][\w-]*(?:\[[^\]\s]+\])?(?:\/[\w-]+)?|\[[^\]\s]+\])$/;
-const ARBITRARY_UTILITY =
-  /^-?(?:[a-z][a-z0-9-]*-\[[^\]\s]+\]|\[[a-z][a-z-]*:[^\]\s]+\])(?:\/\S+)?$/;
-// Tailwind's important mark, before a class or after it.
-const IMPORTANT_MARK = /^!|!$/g;
-
-const COMPONENTS_DIR = "src/components/";
-
-// The template's own parts: the primitives, the data-app components a page is composed of,
-// and the theme bridge. The floor holds the app composed from them, not them.
-const TEMPLATE_PART = /^src\/(?:components\/(?:ui|app)\/|index\.css$)/;
-
-export function isTemplatePart(file: string): boolean {
-  return TEMPLATE_PART.test(file);
-}
-
-interface ClassParts {
-  variants: string[];
-  utility: string;
-}
-
-// A class split at the colons outside its brackets: `md:grid-cols-[1fr_2fr]` is the variant `md`
-// on the utility `grid-cols-[1fr_2fr]`.
-function classParts(token: string): ClassParts {
-  const variants: string[] = [];
-  let depth = 0;
-  let part = "";
-  for (const char of token) {
-    if (char === "[") {
-      depth += 1;
-    } else if (char === "]") {
-      depth -= 1;
-    }
-    if (char === ":" && depth === 0) {
-      variants.push(part);
-      part = "";
-    } else {
-      part += char;
-    }
-  }
-  return { variants, utility: part };
-}
-
-// The classes in a string that take an arbitrary value or property. Only a whole class counts, so
-// an ordinary string with brackets (`"rows[0]"`, `"[draft]"`) holds none.
-function arbitraryTokens(text: string): string[] {
-  return text.split(/\s+/).filter((token) => {
-    const { variants, utility } = classParts(token.replace(IMPORTANT_MARK, ""));
-    return (
-      ARBITRARY_UTILITY.test(utility) && variants.every((variant) => CLASS_VARIANT.test(variant))
-    );
-  });
-}
-
-function parse(file: string, text: string): ts.SourceFile {
-  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-}
-
-function lineOf(source: ts.SourceFile, node: ts.Node): number {
-  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-}
+// Tailwind's arbitrary value or property after any variants and important mark: `md:w-[340px]`,
+// `!text-[13px]`, `hover:bg-[var(--x)]/50`, `[mask-type:luminance]`.
+const ARBITRARY_CLASS =
+  /(?:^|:)!?(?:-?[a-z][a-z0-9-]*-\[[^\]\s]+\](?:\/\S+)?|\[[a-z][a-z-]*:[^\]\s]+\])!?$/;
 
 const PASS_THROUGH_OPERATORS = new Set([
   ts.SyntaxKind.PlusToken,
@@ -127,8 +58,6 @@ const PASS_THROUGH_OPERATORS = new Set([
   ts.SyntaxKind.BarBarToken,
 ]);
 
-// Whether an expression's value lands on the page: it reaches a JSX child, or a rendered prop,
-// through nothing but parentheses, templates, a ternary's branches and `+`, `??` or `||`.
 function isRendered(node: ts.Node): boolean {
   let current = node;
   for (;;) {
@@ -170,67 +99,46 @@ function accessName(node: ts.Node): string | null {
   return null;
 }
 
-function textOf(node: ts.Node): string | null {
-  const literal =
-    ts.isJsxText(node) ||
-    ts.isStringLiteral(node) ||
-    ts.isNoSubstitutionTemplateLiteral(node) ||
-    ts.isTemplateHead(node) ||
-    ts.isTemplateMiddle(node) ||
-    ts.isTemplateTail(node);
-  return literal ? node.text : null;
+function literalValues(node: ts.Node): string[] {
+  if (ts.isStringLiteralLike(node)) {
+    return [node.text];
+  }
+  const values: string[] = [];
+  ts.forEachChild(node, (child) => {
+    values.push(...literalValues(child));
+  });
+  return values;
 }
 
-// The text a node puts on the page, or `null` when it is code: a class name, a key, an argument.
-// A template's parts belong to the template.
-function renderedText(node: ts.Node): string | null {
-  const owner = ts.isTemplateHead(node)
-    ? node.parent
-    : ts.isTemplateMiddle(node) || ts.isTemplateTail(node)
-      ? node.parent.parent
-      : node;
-  return ts.isJsxText(node) || isRendered(owner) ? textOf(node) : null;
-}
-
-function visualizationsOf(node: ts.Node): string[] | null {
-  return ts.isPropertyAssignment(node) && propertyKey(node) === "visualization"
-    ? literalValues(node.initializer)
-    : null;
-}
-
-// A card that is a pie at every width: on a phone Metabase clips its legend to bare percentages.
+// On a phone Metabase clips a pie's legend to bare percentages.
 function isPieOnPhones(node: ts.Node): boolean {
-  const values = visualizationsOf(node);
-  return values !== null && values.includes("pie") && !values.includes("row");
-}
-
-function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
-  return property.name === undefined ? null : property.name.getText().replace(/["']/g, "");
+  if (!ts.isPropertyAssignment(node) || node.name.getText() !== "visualization") {
+    return false;
+  }
+  const values = literalValues(node.initializer);
+  return values.includes("pie") && !values.includes("row");
 }
 
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
-  // An app's own part may need exact geometry the scales don't hold.
-  const isOwnPart = file.startsWith(COMPONENTS_DIR);
-  const source = parse(file, text);
-  const add = (node: ts.Node, rule: RuleName, message: string) =>
-    findings.push({ file, line: lineOf(source, node), rule, message });
+  const isOwnPart = file.startsWith("src/components/");
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const add = (node: ts.Node, rule: RuleName, message: string) => {
+    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+    findings.push({ file, line, rule, message });
+  };
 
   function visitText(node: ts.Node) {
-    const raw = textOf(node);
-    if (raw === null) {
+    const isText = ts.isJsxText(node);
+    if (!isText && !ts.isStringLiteral(node) && !ts.isTemplateLiteralToken(node)) {
       return;
     }
-    if (!isOwnPart && !ts.isJsxText(node)) {
-      for (const token of arbitraryTokens(raw)) {
+    if (!isOwnPart && !isText) {
+      for (const token of node.text.split(/\s+/).filter((part) => ARBITRARY_CLASS.test(part))) {
         add(node, "arbitrary-value", `A Tailwind arbitrary value: "${token}".`);
       }
     }
-    const rendered = renderedText(node);
-    if (rendered === null) {
-      return;
-    }
-    const rawId = RAW_ID_TEXT.exec(rendered);
+    const rawId = isText || isRendered(node) ? RAW_ID_TEXT.exec(node.text) : null;
     if (rawId) {
       add(node, "raw-id", `Shows a raw id: "${rawId[0]}".`);
     }
@@ -249,80 +157,66 @@ export function checkSource(file: string, text: string): Finding[] {
   }
 
   visit(source);
-
-  return byLine(findings);
-}
-
-function literalValues(node: ts.Node): string[] {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    return [node.text];
-  }
-  const values: string[] = [];
-  ts.forEachChild(node, (child) => {
-    values.push(...literalValues(child));
-  });
-  return values;
+  return findings;
 }
 
 // `<the user's request, in one line>`, never a component such as `<LeadPanel>`.
 const PLACEHOLDER = /<(?=[a-z0-9])[^<>=\n]*\s[^<>=\n]*>/;
-// The picks block's lines, each starting its own line. The eval reads `Playbook: <name>`.
-const BRIEF_LABELS = [
-  "Request",
-  "Playbook",
-  "Job",
-  "Idea",
-  "Instance",
-  "Look",
-  "Tell the user",
-] as const;
-type BriefLabel = (typeof BRIEF_LABELS)[number];
+const BRIEF_LABELS = ["Request", "Playbook", "Job", "Idea", "Instance", "Look", "Tell the user"];
+const PLAYBOOK_LABEL = "Playbook:";
 
-interface LookNames {
-  name: string;
-  accent: string;
-}
-
-export function checkBrief(text: string | null, { name: lookName, accent }: LookNames): Finding[] {
-  const file = "BRIEF.md";
+export function checkBrief(text: string | null, { name, accent }: LookSeeds): Finding[] {
   const findings: Finding[] = [];
+  const add = (line: number, message: string) =>
+    findings.push({ file: "BRIEF.md", line, rule: "brief", message });
   if (text === null) {
-    return [{ file, line: 1, rule: "brief", message: "BRIEF.md is missing." }];
+    add(1, "BRIEF.md is missing.");
+    return findings;
   }
   const lines = text.split("\n");
-  const brief = (line: number, message: string) =>
-    findings.push({ file, line, rule: "brief", message });
+  for (const label of BRIEF_LABELS) {
+    if (!lines.some((line) => line.startsWith(`${label}:`))) {
+      add(1, `No "${label}:" line.`);
+    }
+  }
   lines.forEach((line, index) => {
     const placeholder = PLACEHOLDER.exec(line);
     if (placeholder) {
-      brief(index + 1, `An unfilled placeholder: ${placeholder[0]}.`);
+      add(index + 1, `An unfilled placeholder: ${placeholder[0]}.`);
+    }
+    const playbook = line.startsWith(PLAYBOOK_LABEL)
+      ? line.slice(PLAYBOOK_LABEL.length).trim()
+      : null;
+    if (playbook !== null && playbook !== NO_PLAYBOOK && !isPlaybookName(playbook)) {
+      const names = [...PLAYBOOK_NAMES, NO_PLAYBOOK].join(", ");
+      add(index + 1, `The Playbook line isn't exactly one of ${names}.`);
+    }
+    const namesLook = line.includes(name) && line.toUpperCase().includes(accent.toUpperCase());
+    if (line.startsWith("Look:") && !namesLook) {
+      add(
+        index + 1,
+        `The Look line doesn't name ${name} and its accent ${accent}, from src/look.ts.`,
+      );
     }
   });
-  const labelLine = (label: BriefLabel) =>
-    lines.findIndex((line) => line.startsWith(`${label}:`)) + 1;
-  const valueOf = (label: BriefLabel) => {
-    const line = lines[labelLine(label) - 1] ?? "";
-    return line.slice(label.length + 1).trim();
-  };
-  for (const label of BRIEF_LABELS) {
-    if (labelLine(label) === 0) {
-      brief(1, `No "${label}:" line.`);
-    }
-  }
-  const playbookAt = labelLine("Playbook");
-  const named = valueOf("Playbook");
-  if (playbookAt > 0 && named !== NO_PLAYBOOK && !isPlaybookName(named)) {
-    brief(
-      playbookAt,
-      `The Playbook line isn't exactly one of ${[...PLAYBOOK_NAMES, NO_PLAYBOOK].join(", ")}.`,
+  return findings;
+}
+
+function lookFinding(message: string): Finding[] {
+  return [{ file: "src/look.ts", line: 1, rule: "look", message }];
+}
+
+export function checkLook(seeds: LookSeeds, brief: string | null): Finding[] {
+  let expected: LookSeeds;
+  try {
+    expected = lookFromInstance(instanceOf(brief), brandOf(brief));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return lookFinding(
+      `BRIEF.md's Instance or Brand line isn't what \`npm run brief\` wrote: ${reason}`,
     );
   }
-  const lookAt = labelLine("Look");
-  if (lookAt > 0 && !valueOf("Look").includes(lookName)) {
-    brief(lookAt, `The Look line doesn't name "${lookName}", the look in src/look.ts.`);
-  }
-  if (lookAt > 0 && !valueOf("Look").toUpperCase().includes(accent.toUpperCase())) {
-    brief(lookAt, `The Look line doesn't give the accent ${accent}, the one in src/look.ts.`);
-  }
-  return byLine(findings);
+  return JSON.stringify(seeds) === JSON.stringify(expected)
+    ? []
+    : lookFinding("It isn't the look the instance gives.");
 }
