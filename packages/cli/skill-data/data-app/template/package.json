@@ -5,12 +5,11 @@
   "type": "module",
   "scripts": {
     "cn:tables": "cn build --content src --css src/index.css -o src/lib/cn-tables.ts -q",
-    "predev": "npm run cn:tables",
+    "postinstall": "npm run cn:tables",
     "dev": "vite",
     "prebuild": "npm run cn:tables",
     "build": "vite build --outDir dist",
     "typecheck": "tsc --noEmit",
-    "pretest:unit": "npm run cn:tables",
     "test:unit": "vitest run",
     "test:e2e": "playwright test"
   },
