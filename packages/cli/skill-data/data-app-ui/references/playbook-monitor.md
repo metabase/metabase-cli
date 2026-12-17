@@ -19,8 +19,8 @@ A dashboard: a page people check to see how things are going, whether anything i
 Read the data before the layout: what the reader checks, what it is measured against, how it splits and when it happens. That shape picks how many figures lead, which displays answer which question, and how the page is arranged:
 
 - A few measures the reader checks first, each against the period before: headline figures over the main trend.
-- An hour or a weekday: a heatmap of hour by weekday.
-- Many subjects (stores, regions, products): small multiples, one small chart each on one scale.
+- An hour and a weekday: a heatmap of hour by weekday.
+- Many subjects (stores, regions, products): small multiples, one small chart each on one shared `scale`, from the largest subject's value.
 - A target: each subject's progress against it, the furthest behind first.
 - Events in order (incidents, changes, deliveries): a timeline.
 - Dates ahead (deliveries, renewals, shifts): a calendar or a schedule.
