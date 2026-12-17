@@ -79,7 +79,6 @@ describe("checkSource", () => {
   });
 });
 
-// A chart question on a card, as data-app-data builds one.
 function chart(name: string, visualization: string): string {
   return [
     `export function ${name}() {`,
