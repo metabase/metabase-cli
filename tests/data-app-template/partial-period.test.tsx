@@ -9,13 +9,13 @@ import {
   bucketsIn,
   completeWindow,
   resolveRange,
-  trendOfQuery,
   windowAttributes,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/periods";
 import type {
   CompleteWindow,
   PeriodUnit,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/periods";
+import { trendOfQuery } from "../../packages/cli/skill-data/data-app/template/src/kit/query-trend";
 import type { ViewFacts } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
 import {
   checkRender,
