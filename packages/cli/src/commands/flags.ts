@@ -13,7 +13,7 @@ import {
 import type { SharedFlagSet } from "../output/command-reference";
 import { FORMAT_VALUES } from "../output/format";
 import { DEFAULT_MAX_BYTES } from "../output/types";
-import { choiceArg, type ListMarker } from "../runtime/citty";
+import { choiceArg, type ListMarker, type RepeatMarker } from "../runtime/citty";
 import { STDIN_FIRST_CHUNK_TIMEOUT_MS } from "../runtime/input";
 import { bodyInputFlags } from "./body-flags";
 
@@ -26,6 +26,19 @@ interface ListFlagDef extends StringArgDef {
 // the one place the marker is written.
 export function listFlag<const T extends ListFlagDef>(def: T): T & ListMarker {
   return { ...def, list: true };
+}
+
+interface RepeatableFlagDef extends ListFlagDef {
+  description: string;
+}
+
+const REPEATABLE_NOTE = "; repeatable";
+
+// The one place the repeat marker is written, for the reason `listFlag` gives. The description says
+// so, since help, `--help --json` and the pages all print it. A command reads the values through
+// its context's `repeatedValues`.
+export function repeatableFlag<const T extends RepeatableFlagDef>(def: T): T & RepeatMarker {
+  return { ...def, description: `${def.description}${REPEATABLE_NOTE}`, repeat: true };
 }
 
 export const BOOLEAN_WORDS = ["true", "false"] as const;

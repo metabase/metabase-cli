@@ -4,7 +4,7 @@ Notable changes to `@metabase/client`.
 
 ## 0.17.0
 
-- `dataTest.listWithLastRun(type, entityId?, params?)` lists the saved tests of one type, each with its newest run as `last_run` (`null` when it never ran), in one request. It needs `dataTestRuns` and is refused before the request on a server without it: 65.0 lists no newest run, and later 65 releases list it in an older shape. `DATA_TEST_WITH_LAST_RUN_SCHEMAS` and `DataTestWithLastRun` read its answer.
+- `serialization.lint` uploads a `.tgz` archive of serialized content and answers a `SerializationLintReport`, one result per entity file with an error (`./domain/serialization`). `serialization.normalize` uploads one and answers a `SerializationNormalizeAnswer`: a `NormalizedArchive`, the `.tar.gz` of the archive's files with each entity file as an export writes it, or, when an entity file doesn't read or doesn't match its model's schema, a `NormalizeRefusal` with Metabase's reason, and nothing normalized. Both need `serializationLint`, which holds from Metabase 66 with the `serialization` token, and wait for Metabase's answer until just before Node's fetch gives up on its headers (290 seconds) unless `timeoutMs` says otherwise. `serialization.entityFilePatterns` reads the glob patterns, from the root of a repository, of the files serialization reads as entity files (`SerializationEntityFilePatterns`); it answers `null` on a server without that setting, and needs `serializationLint` too: a failed read on a server without it is reported as that missing feature, since such a server answers a 500 whose message it can hide. `isUnknownSettingError(error)` (`./resources/setting`) says whether an error is Metabase's answer for a setting it doesn't have.
 
 ## 0.16.0
 

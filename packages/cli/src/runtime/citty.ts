@@ -43,7 +43,8 @@ const WORD_SEPARATORS: ReadonlySet<string> = new Set(["-", "_", "/", "."]);
 const NEGATIVE_NUMBER = /^-\.?\d/;
 const DIGIT = /\d/;
 
-type FlagTakes = "nothing" | "value" | "list";
+// A "list" is one comma-separated value; a "repeated" flag takes a value each time it is given.
+type FlagTakes = "nothing" | "value" | "list" | "repeated";
 
 export interface ResolvedFlag {
   key: string;
@@ -81,6 +82,11 @@ export function flagSpellings(argsDef: ArgsDef): FlagSpellings {
 // carries this marker beside its type for the argv check to read.
 export interface ListMarker {
   list: true;
+}
+
+// Likewise for a string flag that takes a value each time it is given.
+export interface RepeatMarker {
+  repeat: true;
 }
 
 // Likewise a flag or positional that takes one of a closed set of values can carry the set, which
@@ -138,6 +144,9 @@ export function takesPath(def: ArgDef): boolean {
 export function flagTakes(def: ArgDef): FlagTakes {
   if (def.type === "string" && "list" in def && def.list === true) {
     return "list";
+  }
+  if (def.type === "string" && "repeat" in def && def.repeat === true) {
+    return "repeated";
   }
   return def.type === "string" || def.type === "enum" ? "value" : "nothing";
 }

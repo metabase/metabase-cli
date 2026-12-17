@@ -3,7 +3,8 @@ import { assert, describe, expect, it } from "vitest";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { assertArgv, assertRequiredArguments, splitAtSeparator } from "./argv";
+import { assertArgv, assertRequiredArguments, repeatedFlagValues, splitAtSeparator } from "./argv";
+import { repeatableFlag } from "./flags";
 
 const ARGS: ArgsDef = {
   format: { type: "string", default: "auto" },
@@ -234,6 +235,48 @@ describe("assertRequiredArguments", () => {
       expect(() => assertRequiredArguments(argv, REQUIRED_FLAG)).not.toThrow();
     },
   );
+});
+
+describe("a repeatable flag", () => {
+  const REPEATABLE_ARGS = {
+    json: { type: "boolean" },
+    file: repeatableFlag({ type: "string", description: "A file" }),
+    models: { type: "string", alias: "m" },
+  } satisfies ArgsDef;
+
+  it("is taken more than once", () => {
+    expect(() =>
+      assertArgv(["--file", "a.yaml", "--json", "--file=b.yaml"], REPEATABLE_ARGS),
+    ).not.toThrow();
+  });
+
+  it("collects every value in the order given", () => {
+    const argv = ["--file", "b.yaml", "--json", "--file=a.yaml", "--file", "c.yaml"];
+
+    expect(repeatedFlagValues(argv, REPEATABLE_ARGS, "file")).toEqual([
+      "b.yaml",
+      "a.yaml",
+      "c.yaml",
+    ]);
+  });
+
+  it("collects nothing when it isn't given", () => {
+    expect(repeatedFlagValues(["--json"], REPEATABLE_ARGS, "file")).toEqual([]);
+  });
+
+  it("still needs a value each time", () => {
+    const error = thrownBy(() => assertArgv(["--file", "a.yaml", "--file"], REPEATABLE_ARGS));
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("--file needs a value");
+  });
+
+  it("leaves a value flag that isn't repeatable refused when given twice", () => {
+    const error = thrownBy(() => assertArgv(["--models", "card", "-m", "table"], REPEATABLE_ARGS));
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("-m is given more than once (also as --models); pass it once");
+  });
 });
 
 describe("splitAtSeparator", () => {

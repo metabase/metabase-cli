@@ -89,7 +89,7 @@ describe("command discovery e2e", () => {
       },
       {
         title: "Version control and checks",
-        commands: ["git-sync", "worktree", "workspace", "ci", "lint"],
+        commands: ["git-sync", "worktree", "workspace", "ci", "lint", "serialization"],
       },
       { title: "Administration", commands: ["group", "api-key", "setting", "content-translation"] },
       { title: "Skills and utilities", commands: ["skills", "schema", "eid", "uuid", "nano-id"] },
