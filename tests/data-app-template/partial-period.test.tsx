@@ -60,6 +60,8 @@ function monitorPage(periodNamed: string, windows: Window[]): ViewFacts {
     windows,
     periodControls: 0,
     textPairs: [],
+    cardSpace: [],
+    gutters: [],
   };
 }
 
