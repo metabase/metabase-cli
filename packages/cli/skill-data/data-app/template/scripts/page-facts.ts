@@ -1,5 +1,17 @@
 // What `npm run check:render` reads in the page: `collectFacts` runs there, through Playwright,
-// with the helpers `pageScript` installs first. Every judgement is in scripts/render-rules.ts.
+// after `pageScript` installs the helpers (scripts/render/page.ts) and each rule's facts. Each rule
+// reads its facts beside its judgement, in scripts/render/.
+import { bodyTextFacts } from "./render/chart-error";
+import { legendFacts } from "./render/legend-truncated";
+import { textPairFacts } from "./render/low-contrast";
+import { metabaseTableFacts } from "./render/metabase-tables";
+import { overflowFacts } from "./render/overflow";
+import { PAGE_HELPERS } from "./render/page";
+import type { PageHelpers } from "./render/page";
+import { listFacts } from "./render/pager";
+import { periodFacts } from "./render/partial-period";
+import { loadingFacts } from "./render/stuck";
+
 export type ViewName = "desktop" | "mobile";
 
 export interface CollectArgs {
@@ -7,363 +19,56 @@ export interface CollectArgs {
   listMax: number;
 }
 
-export type ViewFacts = ReturnType<typeof collectFacts>;
+// Each rule's facts, by the name `collectFacts` reads them under in the page.
+const FACTS = {
+  overflowFacts,
+  bodyTextFacts,
+  loadingFacts,
+  listFacts,
+  metabaseTableFacts,
+  legendFacts,
+  periodFacts,
+  textPairFacts,
+};
 
-// The helpers `collectFacts` calls in the page. They run there, installed by `pageScript`, so each
-// reaches nothing outside its own body.
-function isShown(el: Element): boolean {
-  const rect = el.getBoundingClientRect();
-  return (
-    rect.width > 1 &&
-    rect.height > 1 &&
-    el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-  );
+declare global {
+  // Set on the page's global by `pageScript`.
+  var dataAppPage: PageHelpers;
+  var dataAppFacts: typeof FACTS;
 }
-
-// Inside one of Metabase's own components, which the app's rules don't hold.
-function inMetabase(el: Element): boolean {
-  return el.closest(".mb-wrapper") !== null;
-}
-
-function inFrame(el: Element): boolean {
-  return el.closest('[class*="chartFrame"]') !== null;
-}
-
-// The app's own: on screen, outside Metabase's components and the chart frames.
-function isOwn(el: Element): boolean {
-  return isShown(el) && !inMetabase(el) && !inFrame(el);
-}
-
-// An OKLab color's sRGB channels, 0 to 255, clipped to the gamut (Ottosson's matrices).
-function fromOklab(lightness: number, a: number, b: number): number[] {
-  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const linear = [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ];
-  return linear.map((channel) => {
-    const clipped = Math.min(1, Math.max(0, channel));
-    const encoded = clipped <= 0.0031308 ? clipped * 12.92 : 1.055 * clipped ** (1 / 2.4) - 0.055;
-    return Math.round(encoded * 255);
-  });
-}
-
-// A color's channels and alpha, 0 to 255 and 0 to 1, from `rgb()`, `rgba()`, the
-// `color(srgb …)` of a `color-mix()`, or `oklch()` and `oklab()`, Tailwind's own; null for a color
-// it can't read.
-export function channelsOf(color: string): number[] | null {
-  const ok =
-    /^(oklch|oklab)\(([-\d.e]+|none)(%?) ([-\d.e]+|none) ([-\d.e]+|none)(?: \/ ([\d.]+))?\)$/.exec(
-      color,
-    );
-  if (ok !== null) {
-    const [lightness, second, third] = [ok[2], ok[4], ok[5]].map((part) =>
-      part === "none" ? 0 : Number(part),
-    );
-    const l = ok[3] === "%" ? lightness / 100 : lightness;
-    const radians = (third * Math.PI) / 180;
-    const [a, b] =
-      ok[1] === "oklch"
-        ? [second * Math.cos(radians), second * Math.sin(radians)]
-        : [second, third];
-    return [...fromOklab(l, a, b), Number(ok[6] ?? "1")];
-  }
-  const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(color);
-  const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
-  const scale = rgb === null ? 255 : 1;
-  const match = rgb ?? srgb;
-  if (match === null) {
-    return null;
-  }
-  const [red, green, blue] = [match[1], match[2], match[3]].map((part) => Number(part) * scale);
-  return [red, green, blue, Number(match[4] ?? "1")];
-}
-
-function hexOf(channels: number[]): string {
-  return `#${channels
-    .slice(0, 3)
-    .map((part) => part.toString(16).padStart(2, "0"))
-    .join("")}`;
-}
-
-function panelOf(el: Element): string | null {
-  return el.closest("section[aria-label]")?.getAttribute("aria-label") ?? null;
-}
-
-function textOf(el: Element): string {
-  const text = (el instanceof HTMLElement ? el.innerText : (el.textContent ?? ""))
-    .replace(/\s+/g, " ")
-    .trim();
-  return text === "" ? `<${el.tagName.toLowerCase()}>` : text;
-}
-
-function labelOf(el: Element): string {
-  return textOf(el).slice(0, 40);
-}
-
-// The text of the first heading inside `el`; null when it holds none.
-function headingIn(el: Element): string | null {
-  const heading = el.querySelector("h1, h2, h3, h4");
-  return heading === null ? null : textOf(heading);
-}
-
-function scrollsOrFixed(el: Element): boolean {
-  const style = getComputedStyle(el);
-  return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
-}
-
-// Text of its own, not only its children's.
-function hasOwnText(el: Element): boolean {
-  return [...el.childNodes].some(
-    (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
-  );
-}
-
-// The heading of the nearest box around `el` that holds one, such as its card's title.
-function cardLabel(el: Element): string {
-  const panel = panelOf(el);
-  if (panel !== null) {
-    return panel;
-  }
-  for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-    const heading = headingIn(at);
-    if (heading !== null) {
-      return heading;
-    }
-  }
-  return labelOf(el);
-}
-
-// `top` laid over the opaque `under` at its alpha times `opacity`: an opaque color.
-function composite(top: number[], under: number[], opacity: number): number[] {
-  const alpha = top[3] * opacity;
-  const mixed = [0, 1, 2].map((at) => Math.round(top[at] * alpha + under[at] * (1 - alpha)));
-  return [...mixed, 1];
-}
-
-// The fill text reads against: the fills of `el` and its parents, translucent ones laid over the
-// first opaque one (white past the page). Null over an image or a gradient, which it can't judge.
-function groundOf(el: Element): number[] | null {
-  const layers: number[][] = [];
-  for (let at: Element | null = el; at !== null; at = at.parentElement) {
-    const style = getComputedStyle(at);
-    if (style.backgroundImage !== "none") {
-      return null;
-    }
-    const fill = channelsOf(style.backgroundColor);
-    if (fill !== null && fill[3] > 0) {
-      layers.push(fill);
-      if (fill[3] >= 1) {
-        break;
-      }
-    }
-  }
-  return layers.reduceRight((under, layer) => composite(layer, under, 1), [255, 255, 255, 1]);
-}
-
-// The element's opacity times every parent's.
-function opacityOf(el: Element): number {
-  let opacity = 1;
-  for (let at: Element | null = el; at !== null; at = at.parentElement) {
-    opacity *= Number(getComputedStyle(at).opacity);
-  }
-  return opacity;
-}
-
-// The skeletons and spinners on screen, Metabase's and the app's, each counted once.
-function shownLoaders(): Element[] {
-  const loaders = [
-    ...document.querySelectorAll(
-      '[class*="skeleton"], [data-slot="skeleton"], [aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), [data-testid="loading-indicator"], [data-testid="loading-spinner"]',
-    ),
-  ].filter(isShown);
-  return loaders.filter((el) => !loaders.some((other) => other !== el && other.contains(el)));
-}
-
-// Runs in the page, as `collectFacts` does: the loaders still on screen.
-export function loaderCount(): number {
-  return shownLoaders().length;
-}
-
-// The body rows of a Metabase table: it draws only those in view, so one that scrolls holds as many
-// as its scroll height fits.
-function metabaseRowCount(root: Element): number {
-  const drawn = [...root.querySelectorAll("[data-testid='table-body'] [role='row']")];
-  const first = drawn[0];
-  const scroller = root.querySelector("[data-testid='table-scroll-container']");
-  if (first === undefined || scroller === null) {
-    return drawn.length;
-  }
-  const rowHeight = first.getBoundingClientRect().height;
-  if (rowHeight <= 0 || scroller.scrollHeight <= scroller.clientHeight + 1) {
-    return drawn.length;
-  }
-  const header = root.querySelector("[data-testid='table-header']");
-  const headerHeight = header === null ? 0 : header.getBoundingClientRect().height;
-  return Math.max(drawn.length, Math.round((scroller.scrollHeight - headerHeight) / rowHeight));
-}
-
-export const PAGE_HELPERS = [
-  isShown,
-  inMetabase,
-  inFrame,
-  isOwn,
-  fromOklab,
-  channelsOf,
-  hexOf,
-  panelOf,
-  textOf,
-  labelOf,
-  headingIn,
-  scrollsOrFixed,
-  hasOwnText,
-  cardLabel,
-  composite,
-  groundOf,
-  opacityOf,
-  shownLoaders,
-  metabaseRowCount,
-];
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
 // `__name` helper the page lacks, and an init script's own declarations stay in its scope, so the
-// stub and each helper are set on the page's global.
+// stub, each helper and each rule's facts are set on the page's global.
 export function pageScript(): string {
-  const helpers = PAGE_HELPERS.map((helper) => `globalThis.${helper.name} = ${String(helper)};`);
-  return ["globalThis.__name = (target) => target;", ...helpers].join("\n");
+  const helpers = Object.entries(PAGE_HELPERS).map(
+    ([name, helper]) => `globalThis.${name} = ${String(helper)};`,
+  );
+  const facts = Object.entries(FACTS).map(([name, collect]) => `${name}: ${String(collect)}`);
+  return [
+    "globalThis.__name = (target) => target;",
+    ...helpers,
+    `globalThis.dataAppPage = { ${Object.keys(PAGE_HELPERS).join(", ")} };`,
+    `globalThis.dataAppFacts = { ${facts.join(", ")} };`,
+  ].join("\n");
 }
 
-// Runs in the page, so it reaches only its own body and the helpers above. Positions are from the
-// page's top; colors are `#rrggbb`.
+// Runs in the page, so it reaches only its own body and what `pageScript` set. Positions are from
+// the page's top; colors are `#rrggbb`.
 export function collectFacts({ view, listMax }: CollectArgs) {
-  const viewportWidth = window.innerWidth;
-
-  // The text of elements outside a horizontal scroll area whose right edge passes the viewport's.
-  const past = [...document.body.querySelectorAll("*")].filter((el) => {
-    if (inFrame(el) || (el.parentElement?.closest("svg") ?? null) !== null) {
-      return false;
-    }
-    if (el.getBoundingClientRect().right <= viewportWidth + 1 || !isShown(el)) {
-      return false;
-    }
-    for (let at: Element | null = el; at !== null && at !== document.body; at = at.parentElement) {
-      if (scrollsOrFixed(at)) {
-        return false;
-      }
-    }
-    return true;
-  });
-  const overflowing = past
-    .filter((el) => !past.some((other) => other !== el && el.contains(other)))
-    .map(textOf);
-
-  // Lists and tables of the app's own longer than `listMax`, and whether a pager or a "show more"
-  // sits by them.
-  const lists = [
-    ...document.querySelectorAll("table, ul, ol, [role='list'], [role='table'], [role='grid']"),
-  ].flatMap((el) => {
-    if (inFrame(el) || el.closest("nav") !== null || inMetabase(el)) {
-      return [];
-    }
-    const rows = el.matches("table")
-      ? el.querySelectorAll("tbody tr").length
-      : el.matches("[role='table'], [role='grid']")
-        ? el.querySelectorAll("[role='row']").length
-        : el.children.length;
-    if (rows <= listMax) {
-      return [];
-    }
-    const scope = el.closest("section") ?? el.parentElement ?? el;
-    const pager =
-      scope.querySelector("nav[aria-label$='pages'], [aria-label='Next page']") !== null;
-    const more = [...scope.querySelectorAll("button, a")].some((button) =>
-      /show (?:more|all)|load more|next/i.test(button.textContent ?? ""),
-    );
-    const label = panelOf(el) ?? el.getAttribute("aria-label") ?? `A ${el.tagName.toLowerCase()}`;
-    return [{ label, rows, paged: pager || more }];
-  });
-
-  // Metabase's tables and their body rows.
-  const metabaseRoots = [...document.querySelectorAll("[data-testid='table-root']")].filter(
-    isShown,
-  );
-  const metabaseTables = metabaseRoots.map((root) => {
-    const section = root.closest("section");
-    return {
-      label: (section === null ? null : headingIn(section)) ?? panelOf(root) ?? "A table",
-      rows: metabaseRowCount(root),
-    };
-  });
-
-  // A chart legend's labels that end in an ellipsis.
-  const legends = [...document.querySelectorAll("[data-testid='chart-legend']")]
-    .filter(isShown)
-    .map((legend) => ({
-      chart: cardLabel(legend),
-      truncated: [...legend.querySelectorAll("*")]
-        .filter(
-          (el) =>
-            getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1,
-        )
-        .map(textOf),
-    }));
-
-  // A period part says the window it shows (`windowAttributes` in src/kit/periods.ts): the last day
-  // it covers and the data's last date.
-  const windows = [...document.querySelectorAll("[data-window-end][data-last-date]")].flatMap(
-    (el) => {
-      const end = el.getAttribute("data-window-end");
-      const lastDate = el.getAttribute("data-last-date");
-      if (end === null || lastDate === null || !isShown(el)) {
-        return [];
-      }
-      const label = el.getAttribute("aria-label") ?? cardLabel(el);
-      return [{ label, end, lastDate, unit: el.getAttribute("data-window-unit") }];
-    },
-  );
-  // The app's own text on the fill it reads against, both composited, and whether its size makes
-  // it large text.
-  const LARGE_PX = 24;
-  const LARGE_BOLD_PX = 18.66;
-  const BOLD = 600;
-  const SKIPPED = "svg, option, textarea, input, [disabled], [aria-disabled='true']";
-  const textPairs = [...document.querySelectorAll("#root *")].flatMap((el) => {
-    if (!hasOwnText(el) || el.closest(SKIPPED) !== null || !isOwn(el)) {
-      return [];
-    }
-    const style = getComputedStyle(el);
-    const ink = channelsOf(style.color);
-    const under = groundOf(el);
-    if (ink === null || under === null) {
-      return [];
-    }
-    const size = Number.parseFloat(style.fontSize);
-    const large = size >= LARGE_PX || (size >= LARGE_BOLD_PX && Number(style.fontWeight) >= BOLD);
-    return [
-      {
-        label: labelOf(el),
-        color: hexOf(composite(ink, under, opacityOf(el))),
-        background: hexOf(under),
-        large,
-      },
-    ];
-  });
-
+  const page = globalThis.dataAppPage;
+  const facts = globalThis.dataAppFacts;
   return {
     view,
-    viewportWidth,
-    pageWidth: document.documentElement.scrollWidth,
-    overflowing,
-    bodyText: document.body.innerText,
-    // Skeletons and loaders still on screen once the page stopped changing.
-    loading: shownLoaders().length,
-    lists,
-    metabaseTables,
-    legends,
-    windows,
-    textPairs,
+    ...facts.overflowFacts(page),
+    ...facts.bodyTextFacts(),
+    ...facts.loadingFacts(page),
+    ...facts.listFacts(page, listMax),
+    ...facts.metabaseTableFacts(page),
+    ...facts.legendFacts(page),
+    ...facts.periodFacts(page),
+    ...facts.textPairFacts(page),
   };
 }
+
+export type ViewFacts = ReturnType<typeof collectFacts>;

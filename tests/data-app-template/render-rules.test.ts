@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { ViewFacts } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
 import {
-  brandPairs,
   checkRender,
   formatRenderFinding,
   pageRefusal,
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
+import { brandPairs } from "../../packages/cli/skill-data/data-app/template/scripts/render/low-contrast";
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import { deriveTokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 import {
