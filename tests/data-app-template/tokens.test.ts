@@ -40,7 +40,6 @@ type ColorName = {
   [K in keyof Tokens]: Tokens[K] extends string ? K : never;
 }[keyof Tokens];
 
-// Every text color the parts draw, on every ground it sits on.
 const TEXT_PAIRS: [ColorName, ColorName][] = [
   ["text", "bg"],
   ["text", "surface"],
@@ -86,7 +85,6 @@ const NON_TEXT_PAIRS: [ColorName, ColorName][] = [
   ["negative", "surfaceSubtle"],
 ];
 
-// Every way the look's tokens can fail to read, empty when they all do.
 function tokenProblems(tokens: Tokens): string[] {
   const weakText = TEXT_PAIRS.filter(
     ([foreground, background]) => contrast(tokens[foreground], tokens[background]) < TEXT_CONTRAST,
@@ -236,7 +234,6 @@ describe("tokens.ts, for Metabase's look", () => {
 
 // The contrast a selected row's tint keeps against its panel, as Metabase's own does.
 const SELECTED_CONTRAST = 1.2;
-// Brands an instance may set: a deep green, a pale yellow, a mid blue, white and black.
 const BRANDS = ["#1A6B54", "#FFCC00", "#509EE3", "#FFFFFF", "#000000"];
 
 function brandTokens(brand: string): Tokens {

@@ -59,7 +59,6 @@ function parsed<T>(read: () => T, source: string): T {
   }
 }
 
-// The brand a request names, if it names one.
 function requestedBrand(value: string | undefined): string | null {
   return value === undefined ? null : parsed(() => readBrand(value), "--brand");
 }
