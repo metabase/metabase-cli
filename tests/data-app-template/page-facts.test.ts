@@ -33,6 +33,11 @@ function layOut(): void {
     configurable: true,
     value: () => true,
   });
+  // jsdom's layout viewport is 0 wide: it takes the window's width.
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    value: window.innerWidth,
+  });
   Object.defineProperty(HTMLElement.prototype, "innerText", {
     configurable: true,
     get(this: HTMLElement) {
@@ -50,6 +55,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, "checkVisibility");
   Reflect.deleteProperty(HTMLElement.prototype, "innerText");
+  Reflect.deleteProperty(document.documentElement, "clientWidth");
   for (const name of HELPER_NAMES) {
     Reflect.deleteProperty(globalThis, name);
   }
@@ -152,6 +158,24 @@ describe("collectFacts", () => {
         { label: "Stores by list item", cards: 3, pieces: 2, boxed: false },
         { label: "Stores by status", cards: 3, pieces: 3, boxed: false },
       ],
+    });
+  });
+
+  it("measures a wall's cards against the layout viewport, which a phone zoomed out to fit a wide page keeps", () => {
+    layOut();
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1200);
+    Object.defineProperty(document.documentElement, "clientWidth", {
+      configurable: true,
+      value: 390,
+    });
+    const wall = (name: string, width: number) =>
+      `<div>${["Leeds", "York", "Hull"].map((store) => `<div data-slot="card" data-box="${width} 120"><h3 data-box="100 20">${store}</h3></div>`).join("")}</div>`.replace(
+        "<div>",
+        `<div><h2>${name}</h2>`,
+      );
+    document.body.innerHTML = `<div id="root">${wall("Narrow", 120)}${wall("Wide", 300)}</div>`;
+    expect(runInPage({ view: "mobile" })).toMatchObject({
+      cardWalls: [{ label: "Narrow", cards: 3 }],
     });
   });
 
