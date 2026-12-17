@@ -26,6 +26,12 @@ cli=mb   # the mb you run; its path (./bin/mb) when it is not the first mb on PA
 
 `--kind transform` gates one kind of entity; `--kind question,segment`, or `--kind` twice, several. `--timeout <ms>` goes to each `mb test run`, for a test that runs longer than mb's default. The gate passes every other flag it does not take itself to every `mb` call.
 
+<!-- requires: dataTestAdhoc -->
+
+`--folder <dir>`, from the root of a checkout of the app's repository and repeatable, runs the tests in that folder's entity files in one `mb test run --folder` request that saves nothing, instead of each saved test. A saved test runs as its file in the folder states it, against the entities the folder holds, and a test that only the folder holds gets a line of its own. Depth and lint still read the saved tests.
+
+<!-- /requires -->
+
 It looks up the app's id with `mb data-app get <app-slug> --json`, reads `mb test coverage --id data-app:<id> --full --json` for the entities behind the app and their tests' bodies, reads `mb transform list` for the target tables of the transforms among them, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time.
 
 | Exit | Meaning                                                                                                                                                                                                       |

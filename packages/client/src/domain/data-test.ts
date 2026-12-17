@@ -400,3 +400,80 @@ export type DataTestRunDetailCompact = z.infer<typeof DataTestRunDetailCompact>;
 export function isDataTestCode(value: string): boolean {
   return DATA_TEST_TYPES.some((type) => value.startsWith(`${type}-test.`));
 }
+
+// Each test of an ad hoc run is named by its file in the archive and the entity id it has there. A
+// test file can be of a type this client does not know, so `test_type` is open.
+const adhocTestRef = {
+  test_type: z.string(),
+  entity_id: z.string(),
+  name: z.string(),
+  file: z.string(),
+};
+
+// Where the entity under test came from: the archive, or the instance by its entity id.
+const DataTestAdhocSubject = z
+  .object({
+    entity_id: z.string(),
+    from: z.enum(["archive", "instance"]),
+  })
+  .loose();
+
+const DataTestAdhocMissingSubject = z
+  .object({
+    entity_id: z.string(),
+    from: z.null(),
+  })
+  .loose();
+
+// `error_code` is set only on a refusal, as the test type's own run endpoint gives it.
+const DataTestAdhocError = z
+  .object({
+    error_code: z.string().optional(),
+    message: z.string(),
+  })
+  .loose();
+
+const DataTestAdhocRan = z
+  .object({
+    ...adhocTestRef,
+    subject: DataTestAdhocSubject,
+    status: z.enum(["passed", "failed"]),
+    result: DataTestRunResult,
+  })
+  .loose();
+
+const DataTestAdhocNotRun = z
+  .object({
+    ...adhocTestRef,
+    subject: DataTestAdhocSubject,
+    status: z.enum(["refused", "error"]),
+    error: DataTestAdhocError,
+  })
+  .loose();
+
+// A test whose entity neither the archive nor the instance holds.
+const DataTestAdhocMissing = z
+  .object({
+    ...adhocTestRef,
+    subject: DataTestAdhocMissingSubject,
+    status: z.literal("missing"),
+    error: DataTestAdhocError,
+  })
+  .loose();
+
+export const DataTestAdhocResult = z.discriminatedUnion("status", [
+  DataTestAdhocRan,
+  DataTestAdhocNotRun,
+  DataTestAdhocMissing,
+]);
+export type DataTestAdhocResult = z.infer<typeof DataTestAdhocResult>;
+
+// The answer of an ad hoc run, which the server records nowhere: one result per test file, sorted by
+// file, and `passed` only when every test passed, so also when the archive holds no test.
+export const DataTestAdhocRun = z
+  .object({
+    status: z.enum(["passed", "failed"]),
+    results: z.array(DataTestAdhocResult),
+  })
+  .loose();
+export type DataTestAdhocRun = z.infer<typeof DataTestAdhocRun>;

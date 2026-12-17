@@ -783,7 +783,10 @@ describe("command tree contract", () => {
       "test create": requiresOf("dataTest.create"),
       "test update": requiresOf("dataTest.update"),
       "test delete": requiresOf("dataTest.delete"),
-      "test run": requiresOf("dataTest.run"),
+      "test run": {
+        methods: ["dataTest.run", "serialization.entityFilePatterns", "dataTest.runAdhoc"],
+        features: ["transformTests", "serializationLint", "dataTestAdhoc"],
+      },
       "test runs": requiresOf("dataTestRun.list"),
       "test get-run": requiresOf("dataTestRun.get"),
       "test coverage": {

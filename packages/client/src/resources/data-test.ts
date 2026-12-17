@@ -6,6 +6,7 @@ import {
   type DataTest,
   type DataTestDefinition,
   type DataTestPatch,
+  DataTestAdhocRun,
   DataTestRunResult,
   DataTestType,
   type DataTestWithLastRun,
@@ -15,6 +16,8 @@ import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import type { FeatureName } from "../version/features";
 import { explainer, type ParameterRequirement } from "../version/refusal";
+
+import { ARCHIVE_DEADLINE_MS, buildArchiveFormData } from "./serialization";
 
 const SCHEMAS: { [T in DataTestType]: z.ZodType<DataTest<T>> } = DATA_TEST_SCHEMAS;
 const WITH_LAST_RUN_SCHEMAS: { [T in DataTestType]: z.ZodType<DataTestWithLastRun<T>> } =
@@ -210,6 +213,26 @@ export function dataTestResource(transport: Transport) {
     });
   }
 
+  /**
+   * Run every transform test in a `.tgz` archive of serialized content, the archive
+   * `serialization.lint` takes, in one synchronous request, and save nothing: no test, no transform
+   * and no run. Each test runs against its transform from the archive, else the instance's with the
+   * same entity id, and reads fixtures the same way. An entity that does not read or does not match
+   * its model's schema fails the whole request, so lint the archive first. Superusers only.
+   */
+  async function runAdhoc(
+    archive: Uint8Array,
+    options: RequestOptions = {},
+  ): Promise<DataTestAdhocRun> {
+    return transport.requestParsed(DataTestAdhocRun, "/api/ee/data-test-run/adhoc", {
+      ...options,
+      timeoutMs: options.timeoutMs ?? ARCHIVE_DEADLINE_MS,
+      method: "POST",
+      readOnly: true,
+      body: buildArchiveFormData(archive),
+    });
+  }
+
   // Each callback is an arrow, so it is read after the method and the method's type parameter
   // survives the wrapping.
   return {
@@ -227,5 +250,6 @@ export function dataTestResource(transport: Transport) {
     update: explain("update", update, (type, _id, patch) => writeRequirements(type, patch)),
     delete: explain("delete", remove, (type) => typeRequirements(type)),
     run: explain("run", run, (type) => typeRequirements(type)),
+    runAdhoc: explain("runAdhoc", runAdhoc),
   };
 }

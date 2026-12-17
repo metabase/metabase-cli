@@ -36,6 +36,7 @@ const UNCHECKED_BODIES: readonly UncheckedBody[] = [
   { key: "dataAction.archive", bodyType: null, reason: "a fixed body sent through update" },
   { key: "dataTest.create", bodyType: null, reason: "the path and the entity's key vary by type" },
   { key: "dataTest.update", bodyType: "DataTestPatch<T>", reason: "the path varies by type" },
+  { key: "dataTest.runAdhoc", bodyType: "Uint8Array", reason: "a multipart upload" },
   { key: "document.archive", bodyType: null, reason: "a fixed body sent through update" },
   { key: "dataset.query", bodyType: "unknown", reason: "a query, checked against the MBQL schema" },
   { key: "dataset.native", bodyType: null, reason: "a query, checked against the MBQL schema" },

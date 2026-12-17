@@ -246,6 +246,7 @@ export const METHOD_REQUIREMENTS = {
   "dataTest.update": ["transformTests"],
   "dataTest.delete": ["transformTests"],
   "dataTest.run": ["transformTests"],
+  "dataTest.runAdhoc": ["dataTestAdhoc"],
   "dataTestRun.list": ["dataTestRuns"],
   "dataTestRun.get": ["dataTestRuns"],
   "testSuite.list": ["testSuites"],

@@ -11,12 +11,12 @@ const SERIALIZATION_PATH = "/api/ee/serialization";
 const ENTITY_FILES_SETTING_PATH = "/api/setting/serialization-entity-files";
 const ARCHIVE_CONTENT_TYPE = "application/gzip";
 const ARCHIVE_FILENAME = "archive.tgz";
-// Metabase answers once it has read the whole archive, which on a large repository outlasts a
+// Metabase answers once it is done with the whole archive, which on a large repository outlasts a
 // request's default deadline, and sends nothing until then. Node fails a request whose headers take
 // longer than its limit, and a resent request would start over, so the deadline ends just before
 // that limit, as a timeout rather than a network failure.
 const ARCHIVE_HEADERS_BUFFER_MS = 10_000;
-const ARCHIVE_DEADLINE_MS = NODE_HEADERS_TIMEOUT_MS - ARCHIVE_HEADERS_BUFFER_MS;
+export const ARCHIVE_DEADLINE_MS = NODE_HEADERS_TIMEOUT_MS - ARCHIVE_HEADERS_BUFFER_MS;
 
 /** The `.tar.gz` Metabase answers a normalize with. */
 export interface NormalizedArchive {
@@ -32,7 +32,8 @@ export interface NormalizeRefusal {
 
 export type SerializationNormalizeAnswer = NormalizedArchive | NormalizeRefusal;
 
-function buildArchiveFormData(archive: Uint8Array): FormData {
+/** The multipart body that uploads a `.tgz` archive of serialized content as its `file`. */
+export function buildArchiveFormData(archive: Uint8Array): FormData {
   const form = new FormData();
   form.append("file", new Blob([archive], { type: ARCHIVE_CONTENT_TYPE }), ARCHIVE_FILENAME);
   return form;

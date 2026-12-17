@@ -1,4 +1,6 @@
 import {
+  type DataTestAdhocResult,
+  type DataTestAdhocRun,
   type DataTestExpectationResult,
   type DataTestRunDetail,
   DataTestRunRefusal,
@@ -76,4 +78,42 @@ export function storedResultSummary(run: DataTestRunDetail): string {
   }
   const read = DataTestRunResult.safeParse(result);
   return read.success ? readResultSummary(read.data) : UNREAD_RESULT_SUMMARY;
+}
+
+// A test is named by its file, where a reader finds it. A test that ran against the instance's
+// entity, because the files sent don't hold it, says so.
+function adhocTestLabel(entry: DataTestAdhocResult): string {
+  const where = entry.subject.from === "instance" ? ", against the instance's entity" : "";
+  return `${printable(entry.test_type)} test "${printable(entry.name)}" (${printable(entry.file)}${where})`;
+}
+
+function adhocTestLine(entry: DataTestAdhocResult): string {
+  const label = adhocTestLabel(entry);
+  switch (entry.status) {
+    case "passed":
+    case "failed": {
+      return `  ${testRunSummary(label, entry.result)}`;
+    }
+    case "refused":
+    case "error":
+    case "missing": {
+      return `  ${label} ${entry.status}: ${printable(entry.error.message)}`;
+    }
+  }
+}
+
+export function adhocRunHeadline(run: DataTestAdhocRun): string {
+  const tests = pluralize(run.results.length, "test", "tests");
+  if (run.results.length === 0) {
+    return "No test ran: the entity files sent hold no test.";
+  }
+  if (run.status === "passed") {
+    return `${tests} in the entity files sent passed.`;
+  }
+  const notPassed = run.results.filter((entry) => entry.status !== "passed").length;
+  return `${notPassed} of ${tests} in the entity files sent did not pass.`;
+}
+
+export function adhocRunSummary(run: DataTestAdhocRun): string {
+  return [adhocRunHeadline(run), ...run.results.map(adhocTestLine)].join("\n");
 }
