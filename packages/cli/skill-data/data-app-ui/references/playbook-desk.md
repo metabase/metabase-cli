@@ -28,7 +28,6 @@ Read the queue's data before the layout: what each item is, what it is decided f
 
 ## Floor
 
-- A decision that changes only local state: every decision runs an action.
 - A rule or threshold typed in rather than taken from the request or the data's meaning.
 - Decisions painted in a state's colours: Approve is not green and Reject is not red.
 - A queue past a page with no pager, or a table the app draws with no button on its rows.

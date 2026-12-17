@@ -23,7 +23,6 @@ Read the items' data before the layout: how many items and stages, and whether t
 
 ## Floor
 
-- A move that changes only local state: every move runs an action.
 - A board whose only action sits behind a closed panel.
 - A page that scrolls sideways on a phone: a wide board scrolls inside itself (`check:render`: `overflow`).
 - A stage left out because it is empty, or an empty stage drawn as a blank column: it says so in words ("Nothing shipped yet").
