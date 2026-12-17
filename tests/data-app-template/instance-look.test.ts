@@ -52,6 +52,7 @@ describe("lookFromInstance", () => {
         brand: "#1A6B54",
         charts: ["#1A6B54", ...METABASE_CHARTS.slice(0, 7)],
         breakout: ["#1A6B54", ...METABASE_CHARTS.slice(0, 7)],
+        families: look.families,
         font: LATO,
         fontFamily: "Lato",
         fontFiles: [],
@@ -69,13 +70,23 @@ describe("lookFromInstance", () => {
     ]);
   });
 
-  it("lays the brand a request names over the instance's, the chart colors as they were", () => {
+  it("lays the brand a request names over the instance's, and adds its family first, the chart colors as they were", () => {
     const teal = { brand: "#0D5C63", accent0: "#44A1A0" };
     const read = readInstanceLook(JSON.stringify({ "application-colors": teal }));
     expect(lookFromInstance(read, "#7C3AED")).toEqual({
       brand: "#7C3AED",
       charts: ["#44A1A0", ...METABASE_CHARTS.slice(0, 7)],
       breakout: ["#44A1A0", ...METABASE_CHARTS.slice(0, 7)],
+      families: {
+        violet: "#7C3AED",
+        teal: "#44A1A0",
+        blue: "#509EE3",
+        green: "#88BF4D",
+        purple: "#A989C5",
+        red: "#EF8C8C",
+        yellow: "#F9D45C",
+        orange: "#F2A86F",
+      },
       font: LATO,
       fontFamily: "Lato",
       fontFiles: [],

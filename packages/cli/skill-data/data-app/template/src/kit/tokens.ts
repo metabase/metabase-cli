@@ -76,12 +76,12 @@ export function parseHex(hex: string): number[] {
   return [match[1], match[2], match[3]].map((pair) => Number.parseInt(pair, 16));
 }
 
-export function toHex(rgb: number[]): string {
+function toHex(rgb: number[]): string {
   const pairs = rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0"));
   return `#${pairs.join("")}`.toUpperCase();
 }
 
-export function mix(from: string, to: string, amount: number): string {
+function mix(from: string, to: string, amount: number): string {
   const to255 = parseHex(to);
   return toHex(parseHex(from).map((channel, index) => channel + (to255[index] - channel) * amount));
 }
@@ -127,7 +127,7 @@ export function reads(color: string, ground: string): boolean {
   return contrast(color, ground) >= TEXT_TARGET && apcaContrast(color, ground) >= APCA_TEXT_MIN;
 }
 
-function toward(from: string, to: string, holds: (color: string) => boolean): string {
+export function toward(from: string, to: string, holds: (color: string) => boolean): string {
   for (let amount = 0; amount <= 1; amount += MIX_STEP) {
     const color = mix(from, to, amount);
     if (holds(color)) {
@@ -147,7 +147,7 @@ function deepen(brand: string, text: string, grounds: string[], target: number):
 
 // The color with its grey taken out: its deepest shade before black, in the same hue. Through it a
 // yellow deepens to gold rather than olive.
-function vivid(color: string): string {
+export function vivid(color: string): string {
   const channels = parseHex(color);
   const grey = Math.min(...channels);
   return toHex(channels.map((channel) => channel - grey));
@@ -155,7 +155,11 @@ function vivid(color: string): string {
 
 // The first color that holds on the way from `start` through the stops, each a step further in
 // lightness.
-function along(start: string, stops: readonly string[], holds: (color: string) => boolean): string {
+export function along(
+  start: string,
+  stops: readonly string[],
+  holds: (color: string) => boolean,
+): string {
   let from = start;
   for (const stop of stops) {
     if (holds(stop)) {
@@ -167,7 +171,7 @@ function along(start: string, stops: readonly string[], holds: (color: string) =
 }
 
 // The color's tint or shade that stands `ratio` off white, deepening toward `end`.
-function shade(color: string, ratio: number, end = BLACK): string {
+export function shade(color: string, ratio: number, end = BLACK): string {
   return along(WHITE, [color, vivid(color), end], (tone) => contrast(tone, WHITE) >= ratio);
 }
 

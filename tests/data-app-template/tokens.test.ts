@@ -92,6 +92,9 @@ describe("deriveTokens", () => {
         tan: "#A98C6B",
         grey: "#8A8F98",
       },
+      storyPaper: "#F9F9FA",
+      storyInk: "#2F3C45",
+      storyInkMuted: "#656F76",
     });
   });
 

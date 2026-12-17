@@ -276,6 +276,8 @@ export function lookFromInstance(
   requested: string | null,
 ): Look {
   const brand = requested ?? instanceBrand;
+  // Where the instance sets chart colors, they are the series. Where it sets none, Metabase's own
+  // dashboards keep Metabase's series whatever the brand; the app leads with the brand instead.
   const series = charts.length > 0 ? charts : [brand ?? METABASE_BRAND];
   const mixed = [...new Set([...series, ...METABASE_CHARTS])].slice(0, METABASE_CHARTS.length);
   const hues = [
