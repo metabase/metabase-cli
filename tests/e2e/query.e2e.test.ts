@@ -1,14 +1,19 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { CardQueryResult, CardQueryResultCompact } from "@metabase/client/domain/card";
 import { CompiledQuery, QueryMetadataCompact } from "@metabase/client/domain/dataset";
 import { parseJson } from "@metabase/client/json";
 
 import { ValidationOutcome } from "../../packages/cli/src/core/schema/validate";
+import { BYTE_ORDER_MARK } from "../../packages/cli/src/core/sql-query";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { assertCompactColumns, assertCompletedQuery } from "./card-query";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
-import { cliErrorMessage } from "./cli-error";
+import { cliErrorMessage, configErrorEnvelope } from "./cli-error";
 import { QUERY_NORMALIZATION_MESSAGE } from "./server-gate";
 import { SEEDED } from "./seed/seeded";
 
@@ -42,6 +47,19 @@ const EMPTY_STAGES_QUERY = {
 
 const ORDERS_BY_STATUS_SQL = "SELECT status, COUNT(*) AS n FROM orders GROUP BY status";
 const ORDERS_STATUS_COUNT = 5;
+
+const ONE_ROW_SQL = "SELECT 1 AS one, 2 AS two";
+const WAREHOUSE_DB_ID = String(SEEDED.warehouseDbId);
+
+// The body `--db-id` builds from SQL, written out rather than imported from the CLI; the `--compile`
+// and `--dry-run` tests compare the server's answer to it with its answer to `--sql`.
+function nativeStageQuery(sql: string) {
+  return {
+    "lib/type": "mbql/query",
+    database: SEEDED.warehouseDbId,
+    stages: [{ "lib/type": "mbql.stage/native", native: sql }],
+  };
+}
 
 function ordersQuery(): Record<string, unknown> {
   return {
@@ -583,6 +601,297 @@ describe("query e2e", () => {
 
     expect(result.exitCode).toBe(2);
     expect(cliErrorMessage(result.stderr)).toBe("--format-rows requires --export-format");
+    expect(result.stdout).toBe("");
+  });
+
+  it("runs inline --sql with --db-id and returns its rows", async () => {
+    const result = await runCli({
+      args: ["query", "--sql", ONE_ROW_SQL, "--db-id", WAREHOUSE_DB_ID, "--json"],
+      configHome: await makeIsolatedConfigHome(),
+      env: authEnv(),
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const printed = parseJson(result.stdout, CardQueryResultCompact);
+    expect({
+      status: printed.status,
+      row_count: printed.row_count,
+      rows: printed.data?.rows,
+    }).toEqual({ status: "completed", row_count: 1, rows: [[1, 2]] });
+  });
+
+  it("runs the SQL in the --file under --db-id against the warehouse", async () => {
+    const configHome = await makeIsolatedConfigHome();
+    const sqlPath = join(configHome, "report.sql");
+    await writeFile(sqlPath, ORDERS_BY_STATUS_SQL);
+
+    const result = await runCli({
+      args: ["query", "--file", sqlPath, "--db-id", WAREHOUSE_DB_ID, "--json"],
+      configHome,
+      env: authEnv(),
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const printed = parseJson(result.stdout, CardQueryResultCompact);
+    expect({
+      status: printed.status,
+      row_count: printed.row_count,
+      columns: printed.data?.cols.map((column) => column.name),
+    }).toEqual({ status: "completed", row_count: ORDERS_STATUS_COUNT, columns: ["status", "n"] });
+  });
+
+  it("streams the rows of SQL piped on stdin under --db-id as CSV", async () => {
+    const result = await runCli({
+      args: ["query", "--db-id", WAREHOUSE_DB_ID, "--export-format", "csv"],
+      stdin: ORDERS_BY_STATUS_SQL,
+      configHome: await makeIsolatedConfigHome(),
+      env: authEnv(),
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const lines = result.stdout.trim().split("\n");
+    expect({ header: lines[0], lineCount: lines.length }).toEqual({
+      header: "status,n",
+      lineCount: ORDERS_STATUS_COUNT + 1,
+    });
+  });
+
+  it("runs a SQL file that opens with a UTF-8 byte order mark", async () => {
+    const configHome = await makeIsolatedConfigHome();
+    const sqlPath = join(configHome, "report.sql");
+    await writeFile(sqlPath, `${BYTE_ORDER_MARK}${ONE_ROW_SQL}`);
+
+    const result = await runCli({
+      args: ["query", "--file", sqlPath, "--db-id", WAREHOUSE_DB_ID, "--json"],
+      configHome,
+      env: authEnv(),
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const printed = parseJson(result.stdout, CardQueryResultCompact);
+    expect({
+      status: printed.status,
+      row_count: printed.row_count,
+      rows: printed.data?.rows,
+    }).toEqual({ status: "completed", row_count: 1, rows: [[1, 2]] });
+  });
+
+  it("--compile answers --sql exactly as it answers the native-stage JSON body", async () => {
+    const configHome = await makeIsolatedConfigHome();
+    const fromSql = await runCli({
+      args: [
+        "query",
+        "--sql",
+        ORDERS_BY_STATUS_SQL,
+        "--db-id",
+        WAREHOUSE_DB_ID,
+        "--compile",
+        "--no-pretty",
+        "--json",
+      ],
+      configHome,
+      env: authEnv(),
+    });
+    const fromBody = await runCli({
+      args: ["query", "--compile", "--no-pretty", "--json"],
+      stdin: JSON.stringify(nativeStageQuery(ORDERS_BY_STATUS_SQL)),
+      configHome,
+      env: authEnv(),
+    });
+
+    expect(fromSql.exitCode, fromSql.stderr).toBe(0);
+    expect(fromBody.exitCode, fromBody.stderr).toBe(0);
+    expect(fromSql.stdout).toBe(fromBody.stdout);
+  });
+
+  it("--dry-run answers --sql exactly as it answers the native-stage JSON body", async () => {
+    const configHome = await makeIsolatedConfigHome();
+    const fromSql = await runCli({
+      args: ["query", "--sql", ORDERS_BY_STATUS_SQL, "--db-id", WAREHOUSE_DB_ID, "--dry-run"],
+      configHome,
+      env: authEnv(),
+    });
+    const fromBody = await runCli({
+      args: ["query", "--dry-run"],
+      stdin: JSON.stringify(nativeStageQuery(ORDERS_BY_STATUS_SQL)),
+      configHome,
+      env: authEnv(),
+    });
+
+    expect(fromSql.exitCode, fromSql.stderr).toBe(0);
+    expect(fromBody.exitCode, fromBody.stderr).toBe(0);
+    expect(fromSql.stdout).toBe(fromBody.stdout);
+  });
+
+  it("--metadata with --sql names the --db-id database", async () => {
+    const result = await runCli({
+      args: [
+        "query",
+        "--sql",
+        ORDERS_BY_STATUS_SQL,
+        "--db-id",
+        WAREHOUSE_DB_ID,
+        "--metadata",
+        "--json",
+      ],
+      configHome: await makeIsolatedConfigHome(),
+      env: authEnv(),
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const metadata = parseJson(result.stdout, QueryMetadataCompact);
+    expect({
+      databases: metadata.databases.map((database) => database.name),
+      fields: metadata.fields,
+      snippets: metadata.snippets,
+    }).toEqual({
+      databases: ["Warehouse"],
+      fields: [],
+      snippets: [],
+    });
+  });
+
+  it("refuses --sql without --db-id", async () => {
+    const result = await runCli({
+      args: ["query", "--sql", ONE_ROW_SQL],
+      configHome: await makeIsolatedConfigHome(),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(parseJson(result.stderr, z.unknown())).toEqual(
+      configErrorEnvelope("usage.missing-argument", "--db-id is required when using --sql"),
+    );
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses --db-id with no SQL on --sql, --file or stdin", async () => {
+    const result = await runCli({
+      args: ["query", "--db-id", WAREHOUSE_DB_ID],
+      configHome: await makeIsolatedConfigHome(),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(parseJson(result.stderr, z.unknown())).toEqual(
+      configErrorEnvelope(
+        "usage.missing-argument",
+        "--db-id needs SQL: pass --sql, --file, or pipe it on stdin; to wait for stdin that takes over 500 ms to start, pass --file -",
+      ),
+    );
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses --db-id with --body", async () => {
+    const result = await runCli({
+      args: ["query", "--db-id", WAREHOUSE_DB_ID, "--body", JSON.stringify(VALID_QUERY)],
+      configHome: await makeIsolatedConfigHome(),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(parseJson(result.stderr, z.unknown())).toEqual(
+      configErrorEnvelope(
+        "usage.conflicting-flags",
+        "--db-id cannot be combined with --body: a JSON body names its own database",
+      ),
+    );
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses SQL from both --sql and --file", async () => {
+    const result = await runCli({
+      args: ["query", "--sql", ONE_ROW_SQL, "--file", "report.sql", "--db-id", WAREHOUSE_DB_ID],
+      configHome: await makeIsolatedConfigHome(),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(parseJson(result.stderr, z.unknown())).toEqual(
+      configErrorEnvelope(
+        "usage.conflicting-flags",
+        "multiple SQL sources given (--sql, --file); pass exactly one",
+      ),
+    );
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses --sql given no value and shows the form that runs a SQL file", async () => {
+    const result = await runCli({
+      args: ["query", "--sql", "--file", "report.sql"],
+      configHome: await makeIsolatedConfigHome(),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(cliErrorMessage(result.stderr)).toBe(
+      '--sql needs a value, but the flag --file follows it; write --sql=<value> for a value that starts with "-"; --sql takes the SQL itself; to run a SQL file, pass --file with --db-id, for example: mb query --file report.sql --db-id 1',
+    );
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses a --file holding a JSON object under --db-id", async () => {
+    const configHome = await makeIsolatedConfigHome();
+    const bodyPath = join(configHome, "query.json");
+    await writeFile(bodyPath, JSON.stringify(VALID_QUERY));
+
+    const result = await runCli({
+      args: ["query", "--file", bodyPath, "--db-id", WAREHOUSE_DB_ID],
+      configHome,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(cliErrorMessage(result.stderr)).toBe(
+      `--db-id reads SQL, but --file ${bodyPath} holds a JSON object; pass a JSON query with --body or --file, without --db-id`,
+    );
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses stdin holding a JSON object under --db-id", async () => {
+    const result = await runCli({
+      args: ["query", "--db-id", WAREHOUSE_DB_ID],
+      stdin: JSON.stringify(VALID_QUERY),
+      configHome: await makeIsolatedConfigHome(),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(cliErrorMessage(result.stderr)).toBe(
+      "--db-id reads SQL, but stdin holds a JSON object; pass a JSON query with --body or --file, without --db-id",
+    );
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses whitespace-only --sql", async () => {
+    const result = await runCli({
+      args: ["query", "--sql", "  ", "--db-id", WAREHOUSE_DB_ID],
+      configHome: await makeIsolatedConfigHome(),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(cliErrorMessage(result.stderr)).toBe("--sql is empty");
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses a whitespace-only --file under --db-id", async () => {
+    const configHome = await makeIsolatedConfigHome();
+    const sqlPath = join(configHome, "report.sql");
+    await writeFile(sqlPath, "  \n");
+
+    const result = await runCli({
+      args: ["query", "--file", sqlPath, "--db-id", WAREHOUSE_DB_ID],
+      configHome,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(cliErrorMessage(result.stderr)).toBe(`--file ${sqlPath} holds no SQL`);
+    expect(result.stdout).toBe("");
+  });
+
+  it("refuses a --file that does not exist under --db-id", async () => {
+    const configHome = await makeIsolatedConfigHome();
+    const missing = join(configHome, "missing.sql");
+    const result = await runCli({
+      args: ["query", "--file", missing, "--db-id", WAREHOUSE_DB_ID],
+      configHome,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(cliErrorMessage(result.stderr)).toBe(`--file not found: ${missing}`);
     expect(result.stdout).toBe("");
   });
 });
