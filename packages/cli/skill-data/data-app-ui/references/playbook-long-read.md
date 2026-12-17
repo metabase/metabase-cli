@@ -12,8 +12,20 @@ A report read from top to bottom that builds one argument from the data: how the
 - **A recurring figure can carry the argument.** One figure built from the data that comes back in each chapter (the same scale with one more mark, each part's count on one axis, a timeline that fills in) shows the reader where each chapter sits in the whole. Draw it as your own SVG from the primitives.
 - **Color comes from one family of the instance's chart colors**, picked for the subject and named with its reason on `BRIEF.md`'s `Look:` line (_A long read's colors_ in `visual-design.md`). `storyPalette` gives the paper, the grounds, the ink and the chart shades; the brand stays out of a story.
 - **Numbers live in the prose.** Two to four short paragraphs a chapter, every number in them from a query, set in `Num`. A number the page can't compute is left out, never written in.
-- **Keep the reader's place** on a long page: where they are, how much is left, and a way to jump to a chapter.
-- **The form is yours.** The opening, how a chapter is laid out, where its figure sits and what recurs come from this argument. `Article` and `Chapter` are one example of a frame, never the layout a long read must take.
+- **Keep the reader's place** on a long page: where they are, how much is left, and a way to jump to a chapter, in the form this read's layout takes (a jump strip, a pinned figure that marks the chapter, numbered margins).
+
+## Lay it out from the data
+
+Read the argument before the layout: what it claims, what recurs, what it compares. That shape picks the opening, how a chapter is laid out, where its figure sits and what recurs; `Article` and `Chapter` are one frame among these, never the layout a long read must take:
+
+- Claims that each stand on their own chart, read in order: one column of chapters, each claim over its figure.
+- A figure the chapters keep coming back to: pinned beside the text while it scrolls, a mark added as each chapter arrives.
+- Definitions, asides and sources: margin notes beside the paragraph they serve.
+- Many chapters: a jump strip of chapters that stays in reach.
+- A change at a known moment: a before and an after on one scale.
+- Many subjects: small multiples on one scale.
+- Events in order: a timeline that fills in chapter by chapter.
+- A claim about size: the figure drawn to scale beside the sentence that makes it.
 
 ## Floor
 
