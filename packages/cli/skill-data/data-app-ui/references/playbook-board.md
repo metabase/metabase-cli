@@ -10,7 +10,16 @@ An internal tool for items moving through stages, shown by where they stand: acc
 - **Stages in the order work moves,** then the statuses the request didn't name. Every stage shows, an empty one too ("Nothing shipped yet"), and a stage's count is its total even when it shows fewer items.
 - **Each item carries its age and its move.** The move is named for the item ("Mark next step: Leeds"), apart from whatever opens it. A card names the item and the one or two facts that place it; the rest opens with the item, so a lane reads at a glance.
 - **Show what the next stage needs.** The picked item's record and the checks its move rests on, each worked out from its data.
-- **The form is yours.** Lanes, a stage strip over a list, a calendar by day, swimlanes by owner: whatever shows this flow best. A queue on one side and a record on the other is a desk's habit, not a board.
+
+## Lay it out from the data
+
+Read the items' data before the layout: how many items and stages, and whether they carry dates, owners or targets. That shape picks the layout; a queue on one side and a record on the other is a desk's, not a board's:
+
+- A few stages and a handful of items in each: lanes, in the order work moves.
+- Many items, or more stages than fit across: a strip of stage counts over a list of the stage picked.
+- Items with a date (due, booked, shipped): a calendar or a week strip, each item on its day in its stage's mark.
+- An owner per item: swimlanes by owner, or a roster with each owner's items by stage.
+- A target per stage or per owner: each one's progress against it, the furthest behind first.
 
 ## Floor
 
