@@ -32,6 +32,10 @@ const CHART_COLOR_KEYS = [
 ] as const;
 // Metabase's color picker saves `#RRGGBB`, or `#RRGGBBAA` with an opaque alpha.
 const HEX_COLOR = /^#([0-9a-f]{6})(?:ff)?$/i;
+const SHIPPED_STYLES = [
+  ["Regular", 400],
+  ["Bold", 700],
+] as const;
 
 export interface InstanceLook {
   brand: string | null;
@@ -39,8 +43,8 @@ export interface InstanceLook {
   font: InstanceFont | null;
 }
 
-// A font Metabase ships, by name, with no files; or the instance's own files, which Metabase
-// declares under "Custom".
+// A font Metabase ships, with the files it serves for it; or the instance's own files, which
+// Metabase declares under "Custom".
 interface InstanceFont {
   family: string;
   files: FontFile[];
@@ -129,7 +133,18 @@ function readFont(name: unknown, files: unknown): InstanceFont | null {
   if (typeof name !== "string" || name.trim() === "") {
     throw new Error(`${FONT_SETTING} is ${JSON.stringify(name)}, not a font's name.`);
   }
-  return { family: name, files: [] };
+  return { family: name, files: shippedFontFiles(name) };
+}
+
+// Metabase serves each font it ships but Lato as `app/fonts/<Font_Name>/<FontName>-<Style>.woff2`,
+// and ships every one but Slabo 27px in bold.
+function shippedFontFiles(name: string): FontFile[] {
+  const styles = name === "Slabo 27px" ? SHIPPED_STYLES.slice(0, 1) : SHIPPED_STYLES;
+  return styles.map(([style, fontWeight]) => ({
+    src: `app/fonts/${name.replace(/ /g, "_")}/${name.replace(/ /g, "")}-${style}.woff2`,
+    fontWeight,
+    fontFormat: "woff2",
+  }));
 }
 
 function readFontFiles(value: unknown): FontFile[] {
@@ -172,6 +187,7 @@ export function lookFromInstance(
     brand,
     charts: [...new Set([...series, ...METABASE_CHARTS])].slice(0, METABASE_CHARTS.length),
     font: font === null ? FONT_STACK : `${JSON.stringify(font.family)}, ${FONT_STACK}`,
+    fontFamily: font === null ? METABASE_FONT : font.family,
     fontFiles: font === null ? [] : font.files,
   };
 }

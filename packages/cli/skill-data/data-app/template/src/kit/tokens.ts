@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { look } from "../look";
-import { CUSTOM_FONT_FAMILY, METABASE_BRAND, METABASE_FONT, METABASE_FONT_FILES } from "./palette";
+import { METABASE_BRAND, METABASE_FONT, METABASE_FONT_FILES } from "./palette";
 import type { FontFile, Look } from "./palette";
 
 export const TEXT_CONTRAST = 4.5;
@@ -196,5 +196,5 @@ export const tokens = deriveTokens(look);
 export const rootTokenStyle = rootStyle(tokens);
 export const fontFaces = [
   ...fontFaceRules(METABASE_FONT, METABASE_FONT_FILES),
-  ...fontFaceRules(CUSTOM_FONT_FAMILY, look.fontFiles),
+  ...fontFaceRules(look.fontFamily, look.fontFiles),
 ].join("\n");

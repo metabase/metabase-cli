@@ -51,6 +51,7 @@ describe("lookFromInstance", () => {
         brand: "#1A6B54",
         charts: ["#1A6B54", ...METABASE_CHARTS.slice(0, 7)],
         font: LATO,
+        fontFamily: "Lato",
         fontFiles: [],
       },
       ["#FFCC00", ...METABASE_CHARTS.slice(0, 7)],
@@ -73,6 +74,7 @@ describe("lookFromInstance", () => {
       brand: "#7C3AED",
       charts: ["#44A1A0", ...METABASE_CHARTS.slice(0, 7)],
       font: LATO,
+      fontFamily: "Lato",
       fontFiles: [],
     });
   });
@@ -83,11 +85,37 @@ describe("lookFromInstance", () => {
     ];
     const named = lookOf({ "application-font": "Inter" });
     const custom = lookOf({ "application-font": "Inter", "application-font-files": files });
-    expect([named.font, named.fontFiles, custom.font, custom.fontFiles]).toEqual([
+    expect([named.font, custom.font, custom.fontFamily, custom.fontFiles]).toEqual([
       `"Inter", ${LATO}`,
-      [],
       `"Custom", ${LATO}`,
+      "Custom",
       files,
+    ]);
+  });
+
+  it("declares a font Metabase ships from the files the instance serves for it, Slabo 27px with no bold", () => {
+    const fontOf = (name: string) => {
+      const { fontFamily, fontFiles } = lookOf({ "application-font": name });
+      return { fontFamily, fontFiles };
+    };
+    expect([fontOf("PT Serif"), fontOf("Slabo 27px")]).toEqual([
+      {
+        fontFamily: "PT Serif",
+        fontFiles: [
+          { src: "app/fonts/PT_Serif/PTSerif-Regular.woff2", fontWeight: 400, fontFormat: "woff2" },
+          { src: "app/fonts/PT_Serif/PTSerif-Bold.woff2", fontWeight: 700, fontFormat: "woff2" },
+        ],
+      },
+      {
+        fontFamily: "Slabo 27px",
+        fontFiles: [
+          {
+            src: "app/fonts/Slabo_27px/Slabo27px-Regular.woff2",
+            fontWeight: 400,
+            fontFormat: "woff2",
+          },
+        ],
+      },
     ]);
   });
 });
@@ -114,11 +142,9 @@ describe("readInstanceLook", () => {
     expect(() => readInstanceLook(hidden)).toThrow(
       `The instance sets its look with MB_APPLICATION_COLORS, an environment variable whose value Metabase never shows. Ask the user for the brand's colors and pass them in place of the read, as --instance '{"application-colors":{"brand":"#RRGGBB"}}', or pass --instance none for Metabase's look and say so in your final message.`,
     );
-    expect(readInstanceLook(JSON.stringify({ "application-font": "Inter", env: [] }))).toEqual({
-      brand: null,
-      charts: [],
-      font: { family: "Inter", files: [] },
-    });
+    expect(readInstanceLook(JSON.stringify({ "application-font": "Inter", env: [] }))).toEqual(
+      readInstanceLook(JSON.stringify({ "application-font": "Inter" })),
+    );
   });
 
   it("is the read data-app-ui's skill hands the agent", () => {

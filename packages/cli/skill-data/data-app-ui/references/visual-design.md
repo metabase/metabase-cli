@@ -25,7 +25,7 @@ The app's colors and font are the Metabase instance's, so it reads as part of th
 
 <!-- requires: whitelabelLook -->
 
-Metabase's font and the instance's own font files load from the instance, and the app's root element declares them for the whole page, the SDK's components included. Any other font Metabase ships draws where the SDK has loaded it, and Metabase's font where it hasn't.
+Metabase's font and the instance's, one Metabase ships or its own files, load from the instance, and the app's root element declares them for the whole page, the SDK's components included.
 
 <!-- /requires -->
 
