@@ -14,7 +14,6 @@ import {
   readInstanceLook,
 } from "../../packages/cli/skill-data/data-app/template/scripts/instance-look";
 
-// The labels on the brand of Metabase's look, the one the template ships.
 const METABASE_BRAND = brandPairs(deriveTokens(look));
 
 function view(facts: Partial<ViewFacts>): ViewFacts {

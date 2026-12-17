@@ -10,7 +10,6 @@ import {
   channelsOf,
 } from "../../packages/cli/skill-data/data-app/template/scripts/render/page";
 
-// The names `pageScript` sets on the global, removed after each test.
 const HELPER_NAMES = ["__name", "dataAppPage", "dataAppFacts", ...Object.keys(PAGE_HELPERS)];
 
 // Runs the collector as Playwright does: from its source, with only what `pageScript` installed,

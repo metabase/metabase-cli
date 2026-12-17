@@ -10,8 +10,7 @@ import { stuck } from "./render/stuck";
 const HTTP_OK_MIN = 200;
 const HTTP_OK_END = 300;
 
-// The rules `npm run check:render` holds the rendered page to, each in scripts/render/ beside the
-// facts it reads, in the order their findings print.
+// In the order their findings print.
 const RULES = [overflow, chartError, stuck, partialPeriod, lowContrast] as const;
 
 type RuleName = (typeof RULES)[number]["name"];
