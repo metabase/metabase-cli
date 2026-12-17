@@ -21,7 +21,6 @@ const FACTS = {
 };
 
 declare global {
-  // Set on the page's global by `pageScript`.
   var dataAppPage: PageHelpers;
   var dataAppFacts: typeof FACTS;
 }
@@ -42,8 +41,7 @@ export function pageScript(): string {
   ].join("\n");
 }
 
-// Runs in the page, so it reaches only its own body and what `pageScript` set. Positions are from
-// the page's top; colors are `#rrggbb`.
+// Runs in the page, so it reaches only its own body and what `pageScript` set.
 export function collectFacts({ view }: CollectArgs) {
   const page = globalThis.dataAppPage;
   const facts = globalThis.dataAppFacts;
