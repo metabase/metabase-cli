@@ -181,9 +181,13 @@ function literalValues(node: ts.Node): string[] {
   return values;
 }
 
+function parse(file: string, text: string): ts.SourceFile {
+  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+}
+
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const source = parse(file, text);
 
   function visit(node: ts.Node) {
     const name = accessName(node);
@@ -198,17 +202,6 @@ export function checkSource(file: string, text: string): Finding[] {
 
   visit(source);
   return findings;
-}
-
-function literalValues(node: ts.Node): string[] {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    return [node.text];
-  }
-  const values: string[] = [];
-  ts.forEachChild(node, (child) => {
-    values.push(...literalValues(child));
-  });
-  return values;
 }
 
 function resolveImport(from: string, specifier: string, files: Set<string>): string | null {
@@ -255,6 +248,10 @@ function declarationOf(name: ts.Identifier): ts.Node | null {
   };
   visit(name.getSourceFile());
   return found.length === 1 ? (found[0] ?? null) : null;
+}
+
+function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
+  return property.name === undefined ? null : property.name.getText().replace(/["']/g, "");
 }
 
 function visualizationsUnder(node: ts.Node): string[] {
@@ -305,7 +302,7 @@ function chartCounter(sources: Map<string, ts.SourceFile>) {
   function find(file: string, name: string, seen: Set<string> = new Set()): ts.Node | null {
     const source = sources.get(file);
     const key = `${file}#${name}`;
-    if (source === undefined || isTemplatePart(file) || seen.has(key)) {
+    if (source === undefined || seen.has(key)) {
       return null;
     }
     seen.add(key);
