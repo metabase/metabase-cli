@@ -261,6 +261,7 @@ export type DataTestCompact = z.infer<typeof DataTestCompact>;
 // the read schemas leave open.
 const DataTestTableWrite = DataTestTable.strict();
 export const DataTestColumnWrite = DataTestColumn.strict();
+export type DataTestColumnWrite = z.infer<typeof DataTestColumnWrite>;
 
 const DataTestInputWrite = z.discriminatedUnion("format", [
   DataTestSqlInput.extend({ table: DataTestTableWrite }).strict(),

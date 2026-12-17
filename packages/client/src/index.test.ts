@@ -199,7 +199,7 @@ const INPUT_SUFFIX = "Input";
 const testFixtureSurface = {
   TestFixture: pin<TestFixture>(TestFixture),
   TestFixtureCompact: pin<TestFixtureCompact>(TestFixtureCompact),
-  DataTestColumnWrite: pin(DataTestColumnWrite),
+  DataTestColumnWrite: pin<DataTestColumnWrite>(DataTestColumnWrite),
 };
 
 // `developerDetail` is `unknown` on the abstract base, so a consumer that narrows to a concrete

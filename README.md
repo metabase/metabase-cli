@@ -558,6 +558,18 @@ mb test get-run 31
 mb test get-run 31 --json
 ```
 
+### `mb test-fixture`
+
+A test fixture saves rows that data tests read as an input (Metabase v66 or newer). Every command but `list` and `create` takes the fixture's numeric `--id`; a body carries a `name`, its `columns`, each a `name` and a `cast_type`, and its `rows`. A fixture names no table: a test's input reads it as `{ "table": { "name": "orders" }, "format": "fixture", "fixture_id": "<entity_id>" }`, with the fixture's `entity_id`. `update` patches only the fields its body carries, and `columns` and `rows` each replace the stored list. The server refuses to delete a fixture while a saved test's input names it.
+
+```sh
+mb test-fixture list
+mb test-fixture get --id 3 --json
+mb test-fixture create --file fixture.json
+mb test-fixture update --id 3 --body '{"name":"two paid orders"}'
+mb test-fixture delete --id 3 --yes
+```
+
 ### `mb test-suite`
 
 A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `update` patches only the fields its body carries, and `members` replaces every member, in the order given. To add a test, send every current member and the new one: a member you can read as `{ "test_type", "test_id" }`, and an unreadable or missing member as `{ "test_type", "test_entity_id" }`. The second `update` example below sends two members this way. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs. Deleting a suite keeps its tests.
