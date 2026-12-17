@@ -106,6 +106,15 @@ describe("deriveTokens", () => {
     ]);
   });
 
+  it("labels a mid-tone brand that neither white nor near-black reads on to WCAG 2's ratio", () => {
+    const pink = brandTokens("#D14E89");
+    expect({
+      primary: pink.primary,
+      onPrimary: pink.onPrimary,
+      wcag: contrast(pink.onPrimary, pink.primary) >= TEXT_CONTRAST,
+    }).toEqual({ primary: "#D14E89", onPrimary: "#000000", wcag: true });
+  });
+
   it("lightens the brand's text instead, where the app's own grounds are dark", () => {
     const dark = {
       ...METABASE_TOKENS,
