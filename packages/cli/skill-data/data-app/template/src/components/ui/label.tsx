@@ -3,7 +3,6 @@ import type { ComponentPropsWithoutRef } from "react";
 
 import { cn } from "@/lib/utils";
 
-// A field's name, above it or beside it: `<Label htmlFor="qty">Quantity</Label>`.
 const Label = forwardRef<HTMLLabelElement, ComponentPropsWithoutRef<"label">>(function Label(
   { className, ...props },
   ref,
