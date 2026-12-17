@@ -1,8 +1,9 @@
 import { Database, DatabaseGetInclude } from "@metabase/client/domain/database";
 import { databaseView } from "../../output/views/database";
 import { renderItem } from "../../output/render";
-import { parseEnum } from "../../runtime/csv";
+import { choiceArg } from "../../runtime/citty";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
+import { parseOptionalEnumFlag } from "../parse-enum";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -21,6 +22,14 @@ function includeOversizeHint(
   return undefined;
 }
 
+const includeFlag = choiceArg(
+  {
+    type: "string",
+    description: `Hydrate related entities: ${DatabaseGetInclude.options.join("|")}`,
+  },
+  DatabaseGetInclude.options,
+);
+
 export default defineMetabaseCommand({
   meta: { name: "get", description: "Get a database by id" },
   details:
@@ -30,10 +39,7 @@ export default defineMetabaseCommand({
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
-    include: {
-      type: "string",
-      description: `Hydrate related entities: ${DatabaseGetInclude.options.join("|")}`,
-    },
+    include: includeFlag,
     id: { type: "positional", description: "Database id", required: true },
   },
   outputSchema: Database,
@@ -45,7 +51,7 @@ export default defineMetabaseCommand({
   ],
   async run({ args, ctx, getClient }) {
     const id = parseId(args.id);
-    const include = parseEnum(args.include, DatabaseGetInclude, "--include");
+    const include = parseOptionalEnumFlag(args.include, includeFlag, "--include");
     const client = await getClient();
     const database = await client.database.get(id, { include });
     renderItem(database, databaseView, { ...ctx, oversizeHint: includeOversizeHint(include, id) });

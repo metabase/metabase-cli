@@ -4,9 +4,9 @@ import { z } from "zod";
 import { parseJson } from "@metabase/client/json";
 
 import { schemaJson } from "../../packages/cli/src/commands/schema";
-import type { ErrorCode } from "../../packages/cli/src/runtime/coded-config-error";
 import { getQuerySchemaBundle } from "../../packages/cli/src/core/schema/validate";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
+import { configErrorEnvelope } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { serverHas } from "./server-gate";
 
@@ -15,10 +15,6 @@ const SENSITIVITY_NOTE = "needs fieldDataSensitivity (v64+)";
 const GatedProperty = z.object({
   properties: z.object({ data_sensitivity: z.object({ description: z.string() }) }),
 });
-
-function configErrorEnvelope(code: ErrorCode, message: string): unknown {
-  return { ok: false, error: { category: "config", code, message, remedies: [], exitCode: 2 } };
-}
 
 describe("schema e2e", () => {
   let bootstrap: E2EBootstrap;

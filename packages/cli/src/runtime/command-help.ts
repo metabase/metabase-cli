@@ -84,9 +84,11 @@ const EMPTY_AUGMENT: MetabaseAugment = {
   details: null,
   docs: null,
   skills: [],
+  subCommandGroups: null,
   input: null,
   outputSchema: null,
   requires: null,
+  readsWordsAfterSeparator: false,
 };
 
 export async function buildHelpEntry<T extends ArgsDef = ArgsDef>(

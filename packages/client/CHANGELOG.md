@@ -2,9 +2,16 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.16.0
+## 0.17.0
 
 - `serialization.lint` uploads a `.tgz` archive of serialized content and answers a `SerializationLintReport`, one result per entity file with an error (`./domain/serialization`). `serialization.normalize` uploads one and answers a `SerializationNormalizeAnswer`: a `NormalizedArchive`, the `.tar.gz` of the archive's files with each entity file as an export writes it, or, when an entity file doesn't read or doesn't match its model's schema, a `NormalizeRefusal` with Metabase's reason, and nothing normalized. `serialization.lint` needs `serializationLint`, which holds from Metabase 66 with the `serialization` token, and `serialization.normalize` needs `serializationEntityFiles`, from 67 with that token. Both wait for Metabase's answer until just before Node's fetch gives up on its headers (290 seconds) unless `timeoutMs` says otherwise. `serialization.entityFilePatterns` reads the glob patterns, from the root of a repository, of the files serialization reads as entity files (`SerializationEntityFilePatterns`); it answers `null` on a server without that setting, and needs `serializationEntityFiles`: a failed read on a server without it is reported as that missing feature, since such a server answers a 500 whose message it can hide. `isUnknownSettingError(error)` (`./resources/setting`) says whether an error is Metabase's answer for a setting it doesn't have.
+
+## 0.16.0
+
+- The dependency readers accept the saved data tests and test fixtures that a server with `dataTestDependencyGraph` puts in the graph. `DependencyType` takes `transform-test`, `card-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`. `DependencyUsageType`, the keys of `dependents_count`, takes `transform-test`, `question-test`, `model-test`, `metric-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`: the server counts a card test under its card's type, so there is no `card-test` key.
+- `DependencyEntityData` reads a saved test's subject, the entity it checks, as `{ id, name }` under `transform`, `card`, `segment`, `measure` or `action`. Its compact form leaves the subject out.
+- A data test or test fixture as the entity of `dependency.graph`, `dependency.dependents` or `dependency.broken`, or in a `dependent-types` or `types` filter, needs `dataTestDependencyGraph`, and an older server's 400 is explained as a `CapabilityError`.
+- `DependencyFindingErrorType` takes `test-refusal`, and `DependencyErrorSourceType` takes `segment`, `measure` and `action`, which a server with `dependencySegmentMeasureActionErrorSources` names as error sources.
 
 ## 0.15.0
 

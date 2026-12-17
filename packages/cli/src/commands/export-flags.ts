@@ -11,6 +11,7 @@ import type { CardExportParams } from "@metabase/client/resources/card";
 import { featureMention } from "../runtime/command-help";
 
 import { CodedConfigError } from "../runtime/coded-config-error";
+import { choiceArg } from "../runtime/citty";
 import { parseEnumFlag } from "./parse-enum";
 
 const PIVOT_FORMATS = PivotExportFormat.options.join(" or ");
@@ -37,11 +38,16 @@ const exportOnlyFlags = {
   },
 } as const;
 
-export const exportFlags = {
-  "export-format": {
+const exportFormatFlag = choiceArg(
+  {
     type: "string",
     description: `Bypass the JSON envelope and stream the raw export: ${ExportFormat.options.join(" | ")}`,
   },
+  ExportFormat.options,
+);
+
+export const exportFlags = {
+  "export-format": exportFormatFlag,
   ...exportOnlyFlags,
 } as const;
 
@@ -71,7 +77,7 @@ export function readExportRequest(args: FlagValues<typeof exportFlags>): ExportR
     }
     return null;
   }
-  const format = parseEnumFlag(raw, ExportFormat, "--export-format");
+  const format = parseEnumFlag(raw, exportFormatFlag, "--export-format");
   if (args["csv-include-bom"] && format !== "csv") {
     throw new CodedConfigError(
       "usage.conflicting-flags",

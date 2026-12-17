@@ -166,10 +166,16 @@ export const FEATURE_RULES = {
   // Query analysis traces an error back to a transform. A 60 server does so from 60.10.1 on, a 61
   // one from 61.5, a 62 one from 62.2, and a 63 one always does.
   dependencyTransformErrorSources: { since: 63, tokenFeature: "dependencies" },
+  // Query analysis traces an error back to a segment, measure or action, and `breaking` lists every
+  // kind that can be a source unless `types` narrows it; a 66 patch release may carry it too.
+  dependencySegmentMeasureActionErrorSources: { since: 67, tokenFeature: "dependencies" },
   lintReport: { since: 66, tokenFeature: "dependencies" },
   measureDependencyGraph: { since: 59 },
   actionDependencyGraph: { since: 65 },
   dataAppDependencyGraph: { since: 65, tokenFeature: "dependencies" },
+  // Saved data tests and test fixtures are graph nodes, and `dependents_count` counts them; a 66
+  // patch release may carry it too.
+  dataTestDependencyGraph: { since: 67 },
   // From v66 no database stands in for the saved questions.
   savedQuestionsDatabase: { since: 58, until: 65 },
   // A database can be made a stub, which keeps its tables and the content on them and loses its

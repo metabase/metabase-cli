@@ -6,6 +6,7 @@ import { CiEvent } from "../../core/ci-events";
 import { DEFAULT_MAX_ROWS, ciEventLines } from "../../output/ci-run";
 import { jsonLineWriter, lineWriter } from "../../output/render";
 import { interruptSignal } from "../../runtime/interrupt";
+import { pathArg } from "../../runtime/citty";
 import { connectionFlags, formatFlags, profileFlag } from "../flags";
 import { parseInteger } from "../parse-integer";
 import { defineMetabaseCommand } from "../runtime";
@@ -46,12 +47,16 @@ export default defineMetabaseCommand({
     ...connectionFlags,
     base: { type: "string", description: "Ref the branch is compared against", required: true },
     head: { type: "string", description: "Ref to check", default: "HEAD" },
-    repo: { type: "string", description: "Path inside the git work tree to check", default: "." },
-    results: {
+    repo: pathArg({
+      type: "string",
+      description: "Path inside the git work tree to check",
+      default: ".",
+    }),
+    results: pathArg({
       type: "string",
       description:
         "Also write every event to this file, as one JSON array, with every row the server sent",
-    },
+    }),
     "run-log": {
       type: "boolean",
       description: "Append every event to a log under `.scratch/ci-runs`, so a UI can show the run",

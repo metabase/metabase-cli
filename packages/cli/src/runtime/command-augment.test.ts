@@ -16,9 +16,11 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       details: "see mb skills get mbql",
       docs: null,
       skills: [],
+      subCommandGroups: null,
       input: null,
       outputSchema: z.object({ id: z.number() }),
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     setMetabaseAugment(cmd, augment);
     expect(getMetabaseAugment(cmd)).toBe(augment);
@@ -32,18 +34,22 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       details: null,
       docs: null,
       skills: [],
+      subCommandGroups: null,
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     const secondAugment: MetabaseAugment = {
       examples: ["b"],
       details: null,
       docs: null,
       skills: [],
+      subCommandGroups: null,
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     setMetabaseAugment(first, firstAugment);
     setMetabaseAugment(second, secondAugment);
@@ -58,18 +64,22 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       details: null,
       docs: null,
       skills: [],
+      subCommandGroups: null,
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     const replacement: MetabaseAugment = {
       examples: ["after"],
       details: null,
       docs: null,
       skills: [],
+      subCommandGroups: null,
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     setMetabaseAugment(cmd, initial);
     setMetabaseAugment(cmd, replacement);
@@ -83,9 +93,11 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       details: null,
       docs: null,
       skills: [],
+      subCommandGroups: null,
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     };
     setMetabaseAugment(cmd, augment);
     const recalled = getMetabaseAugment(cmd);
@@ -94,9 +106,11 @@ describe("getMetabaseAugment / setMetabaseAugment", () => {
       details: null,
       docs: null,
       skills: [],
+      subCommandGroups: null,
       input: null,
       outputSchema: null,
       requires: null,
+      readsWordsAfterSeparator: false,
     });
   });
 });

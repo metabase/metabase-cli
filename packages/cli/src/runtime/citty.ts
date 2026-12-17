@@ -1,4 +1,13 @@
-import type { ArgDef, ArgsDef, CommandDef, CommandMeta, Resolvable, SubCommandsDef } from "citty";
+import type {
+  ArgDef,
+  ArgsDef,
+  CommandDef,
+  CommandMeta,
+  PositionalArgDef,
+  Resolvable,
+  StringArgDef,
+  SubCommandsDef,
+} from "citty";
 
 type CittyValue = CommandMeta | ArgsDef | SubCommandsDef | CommandDef | string;
 
@@ -22,9 +31,10 @@ export function toAliasArray(alias: string | string[] | undefined): string[] {
 }
 
 export const ARGUMENT_SEPARATOR = "--";
-export const NEGATION_PREFIX = "--no-";
-const INLINE_VALUE = "=";
 export const LONG_PREFIX = "--";
+const NEGATION_WORD = "no-";
+export const NEGATION_PREFIX = `${LONG_PREFIX}${NEGATION_WORD}`;
+const INLINE_VALUE = "=";
 export const SHORT_PREFIX = "-";
 const SHORT_ALIAS_LENGTH = 1;
 const SHORT_FLAG_LENGTH = 2;
@@ -79,7 +89,59 @@ export interface RepeatMarker {
   repeat: true;
 }
 
-function flagTakes(def: ArgDef): FlagTakes {
+// Likewise a flag or positional that takes one of a closed set of values can carry the set, which
+// completion offers; a flag checked against a set it does not carry offers no values.
+export interface ChoicesMarker<T extends string = string> {
+  choices: readonly T[];
+}
+
+interface StringFlagDef extends StringArgDef {
+  type: "string";
+}
+
+interface PositionalDef extends PositionalArgDef {
+  type: "positional";
+}
+
+// citty's arg type does not declare the marker, and a generic args object skips excess-property
+// checks, so a mistyped key would compile and silently offer no values. This is the one place the
+// marker is written. citty checks no value against the choices, so the command must check its
+// value itself.
+export function choiceArg<const D extends StringFlagDef | PositionalDef, const T extends string>(
+  def: D,
+  choices: readonly T[],
+): D & ChoicesMarker<T> {
+  return { ...def, choices };
+}
+
+export function readChoices(def: ArgDef): readonly string[] | null {
+  if (!("choices" in def) || !isStringList(def.choices)) {
+    return null;
+  }
+  return def.choices;
+}
+
+function isStringList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((item: unknown) => typeof item === "string");
+}
+
+// Likewise a flag or positional whose value is a path on the user's machine can carry this marker,
+// and Tab on that value asks the shell for its own file-name completion.
+interface PathMarker {
+  path: true;
+}
+
+// The one place the path marker is written, for the same reason. It marks a path on the user's
+// machine, never one on the server, such as a collection's.
+export function pathArg<const D extends StringFlagDef | PositionalDef>(def: D): D & PathMarker {
+  return { ...def, path: true };
+}
+
+export function takesPath(def: ArgDef): boolean {
+  return "path" in def && def.path === true;
+}
+
+export function flagTakes(def: ArgDef): FlagTakes {
   if (def.type === "string" && "list" in def && def.list === true) {
     return "list";
   }
@@ -183,6 +245,33 @@ export function* readArgv(
   }
 }
 
+// Where citty looks for a group's subcommand: the first positional from `start`, past each flag and
+// the value it takes. Past `--` there is none.
+export function skipFlags(rawArgs: readonly string[], start: number, argsDef: ArgsDef): number {
+  for (const item of readArgv(rawArgs, flagSpellings(argsDef), start)) {
+    if (item.kind === "positional") {
+      return item.index;
+    }
+    if (item.kind === "separator") {
+      return rawArgs.length;
+    }
+  }
+  return rawArgs.length;
+}
+
+// Where a leading run of declared flags, with the values they take, ends: at the first positional,
+// `--` or flag not declared.
+export function leadingFlagsEnd(rawArgs: readonly string[], spellings: FlagSpellings): number {
+  let end = 0;
+  for (const item of readArgv(rawArgs, spellings)) {
+    if (item.kind !== "flag" || item.flag === null) {
+      return end;
+    }
+    end = item.end;
+  }
+  return end;
+}
+
 function readFlag(rawArgs: readonly string[], index: number, parsed: ParsedFlag): FlagItem {
   const { flag } = parsed;
   const consumesNext =
@@ -234,6 +323,11 @@ function kebabCase(words: readonly string[]): string {
 // The spelling a reader is shown for a flag key: `maxBytes` → `max-bytes`, one of those citty binds.
 export function kebabFlagName(key: string): string {
   return kebabCase(splitWords(key));
+}
+
+// The name that sets a boolean flag false, without its dashes.
+export function negatedFlagName(key: string): string {
+  return `${NEGATION_WORD}${kebabFlagName(key)}`;
 }
 
 // A one-letter alias also binds as `-x`.

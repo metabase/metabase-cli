@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "serialization",
-  description: "Check and convert the YAML files of serialized Metabase content",
+  description: "Check and tidy the YAML files of serialized content",
   skills: [{ skill: "serialization", purpose: "which files to send, lint vs normalize" }],
   subCommands: {
     lint: () => import("./lint").then((mod) => mod.default),

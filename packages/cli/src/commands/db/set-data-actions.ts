@@ -1,15 +1,21 @@
-import { z } from "zod";
-
 import { DatabaseWithSettings } from "@metabase/client/domain/database";
 
 import { renderSaved } from "../../output/render";
 import { databaseDataActionsView } from "../../output/views/database";
-import { connectionFlags, outputFlags, profileFlag } from "../flags";
+import { choiceArg } from "../../runtime/citty";
+import { BOOLEAN_WORDS, connectionFlags, outputFlags, profileFlag } from "../flags";
 import { parseEnumFlag } from "../parse-enum";
 import { parseId } from "../parse-id";
 import { defineMetabaseCommand } from "../runtime";
 
-const EnabledWord = z.enum(["true", "false"]);
+const enabledArg = choiceArg(
+  {
+    type: "positional",
+    description: "`true` turns on data actions, `false` turns them off",
+    required: true,
+  },
+  BOOLEAN_WORDS,
+);
 
 export default defineMetabaseCommand({
   meta: {
@@ -25,17 +31,13 @@ export default defineMetabaseCommand({
     ...profileFlag,
     ...connectionFlags,
     id: { type: "positional", description: "Database id", required: true },
-    enabled: {
-      type: "positional",
-      description: "`true` turns on data actions, `false` turns them off",
-      required: true,
-    },
+    enabled: enabledArg,
   },
   outputSchema: DatabaseWithSettings,
   examples: ["mb db set-data-actions 2 true", "mb db set-data-actions 2 false --json"],
   async run({ args, ctx, getClient }) {
     const id = parseId(args.id);
-    const enabled = parseEnumFlag(args.enabled, EnabledWord, "enabled") === "true";
+    const enabled = parseEnumFlag(args.enabled, enabledArg, "enabled") === "true";
     const client = await getClient();
     const database = await client.database.update(id, {
       settings: { "database-enable-actions": enabled },

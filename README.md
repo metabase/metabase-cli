@@ -13,7 +13,7 @@ Every command declares the client methods it calls, and each method names the se
 
 A license activated or a server upgraded after `mb auth login` takes effect on the next command; nothing has to be refreshed first. A request is refused before it is sent only where a server without the feature would answer wrongly without a word: a parameter it would drop or rewrite (`table list --unused-only` without the `dependencies` feature lists every table), or a call whose answer it would misread (git-sync's synced collections). The tracked branch is read from the same probe that judges it, and refused there before it is answered. The notes on `db list`, `table list`, `table update`, `table bulk-edit`, `field update`, `field set-sensitivity`, `card query`, `query`, `subscription create`, `search`, `git-sync status`, `git-sync import`, `git-sync export` and `git-sync export-preflight` name the parameters and calls refused this way. `subscription update` refuses non-empty `parameters` as `create` does, `data-action update` refuses a `collection_id` or `table_id` before Metabase v65, which drops it, and `test create` and `test update` refuse a transform test's non-null `now` before v66, which drops it. A field filter or temporal-unit tag that names its column only by `field-id`, with no `dimension`, is refused before v66 by `card create`, `card update`, `data-action create`, `data-action update`, `document create` and `document update` (over the inline `cards`), `transform create` and `transform update` (over a query source) and `query --metadata`, since such a server drops the key and would save or read the filter bound to no column; `query` runs, compiles and exports such a query on every server, and an older one fails it with its own error. A command run in a worktree (`--worktree <id>`, or a profile's stored worktree id) is refused before every request on a server without worktrees (before Metabase 66, or without the `remote_sync` token), which would ignore the choice and answer from the main app; `--worktree main` is sent to every server, since the main app is all such a server has. Such a refusal is judged against a probe taken in the same run, never the cached one, so the command costs at most one request more than it would otherwise, even when the cache grants the feature: a cache can be wrong in that direction too, after a license lapses.
 
-These refusals are the CLI's own judgement, read from its table of which release and which premium feature brings each feature, so a feature backported to an older release, or a rule the table gets wrong, is refused although the server would serve it. `--skip-preflight`, taken by every command that takes `--url` and `--api-key` (all but `auth list`, `auth status`, `auth logout`, `data-app scaffold`, `nano-id`, `schema`, `skills`, `uuid` and `upgrade`, none of which makes these checks), or `MB_CLI_SKIP_PREFLIGHT=1` in the environment, skips them, sends the request anyway and lets the server answer; a refusal of a feature the server lacks names the flag. Each check it lets through prints one stderr warning naming what was skipped, because a server that truly lacks the feature may ignore or rewrite what it does not support and answer without saying so; when the server cannot be checked at all, the request goes out unchecked with one warning per run. It skips nothing else: input the CLI rejects, a refusal read from the server's own settings (pivoted exports turned off, an unset or unreadable tracked branch), and a refusal the server answers itself stand as they are.
+These refusals are the CLI's own judgement, read from its table of which release and which premium feature brings each feature, so a feature backported to an older release, or a rule the table gets wrong, is refused although the server would serve it. `--skip-preflight`, taken by every command that takes `--url` and `--api-key` (all but `auth list`, `auth status`, `auth logout`, `complete`, `data-app scaffold`, `nano-id`, `schema`, `skills`, `uuid` and `upgrade`, none of which makes these checks), or `MB_CLI_SKIP_PREFLIGHT=1` in the environment, skips them, sends the request anyway and lets the server answer; a refusal of a feature the server lacks names the flag. Each check it lets through prints one stderr warning naming what was skipped, because a server that truly lacks the feature may ignore or rewrite what it does not support and answer without saying so; when the server cannot be checked at all, the request goes out unchecked with one warning per run. It skips nothing else: input the CLI rejects, a refusal read from the server's own settings (pivoted exports turned off, an unset or unreadable tracked branch), and a refusal the server answers itself stand as they are.
 
 `mb auth status --json` reports the window as `knownRange` and where the server sits as `skew`. A release above the window is read as the major after the newest known one: its additions pass through, and one stderr notice per run points at `mb upgrade`. A development build is `development`, ahead of every release, and prints no notice; a server below the window is `older-than-known`, still evaluated at its own major, with a notice naming the oldest major the CLI supports. A response the CLI cannot parse under a cached profile triggers one fresh probe: if the server's version or premium features changed since the cache was written, the profile is refreshed and the error says whether a retry is safe: `auth.profile-refreshed` when the command only read, a query Metabase serves over POST included, so retry it once, and `auth.profile-refreshed-maybe-applied` when it sent a write, which may have landed, so check before retrying.
 
@@ -36,6 +36,28 @@ The binary is `mb`. Examples below use that name.
 
 File paths in this document are relative to the repository root, so they resolve in a checkout of <https://github.com/metabase/metabase-cli> rather than in the installed package — the npm tarball carries only `dist`, `skills` and `skill-data`.
 
+### Shell completion
+
+Tab completes command names, flag names in kebab case, the allowed values of some flags and arguments (`mb card list --format <Tab>` offers `auto`, `json` and `text`), and saved profile names after `--profile` or `-p`. zsh shows a description beside each command name, and bash shows the names alone. The fish script passes the descriptions to fish; the PowerShell script shows them when Tab is bound to `MenuComplete` or `Complete`, and not under `TabCompleteNext`, which cycles through the candidates. `eid --model`, and the flags that take a comma-separated list of allowed values, such as `collection items --models`, offer no values on Tab; their `--help` lists the values. Ids and names that live on a Metabase server are not completed. At the value of `--file`, and of `ci run --repo` and `--results`, the flags that take a path on your machine, `mb` offers nothing and leaves the word to the shell: zsh completes file names there, after the flag and after `--file=`; the fish script asks fish for its own file completion; the PowerShell script returns no candidate, which leaves the word to PowerShell; and bash completes file names. Everywhere else, `mb` tells the shell not to complete file names. When a request fails, zsh offers nothing, and bash and fish complete file names. Add the line for your shell to its startup file; `mb` never edits it.
+
+```sh
+# zsh, in ~/.zshrc after compinit
+source <(mb complete zsh)
+
+# bash, in ~/.bashrc
+source <(mb complete bash)
+
+# fish, in ~/.config/fish/config.fish
+mb complete fish | source
+```
+
+```powershell
+# PowerShell, in $PROFILE
+mb complete powershell | Out-String | Invoke-Expression
+```
+
+The script asks `mb` for the candidates on every Tab, so completion follows every upgrade. bash needs version 4 or later, with the bash-completion package loaded, because the script calls the package's functions. In the bash 3.2 that macOS ships, the line loads nothing and prints no error; install a newer bash, from Homebrew for example. Loading the script a second time in one shell, or after the script of another CLI that uses the same library (`@bomb.sh/tab`), prints `readonly variable` messages, which are harmless: completion works as before. A macOS terminal starts bash as a login shell, which reads `~/.bash_profile` and not `~/.bashrc`, so on macOS put the line in `~/.bash_profile`.
+
 ## Quick start
 
 ```sh
@@ -45,6 +67,8 @@ mb auth status
 
 The command sections below aren't kept up to date. For a command's arguments, flags and examples,
 run `mb <command> --help`.
+
+[Find a command and fix a mistyped one](packages/cli/guides/find-commands.md) explains how to look up a command, and how to read the error and the suggestion that the CLI prints for a command or a flag it doesn't know.
 
 ## A throwaway Metabase: `mb-env`
 
@@ -2342,6 +2366,56 @@ mb search revenue --search-native-query --include-metadata --full --json
 | `--search-native-query`         | Also match native query text. Narrows the result to the models that carry a query — cards, models, metrics, actions, transforms — so dashboards, collections and tables drop out.                                                                                                                                                                                       |
 | `--include-metadata`            | Attach the `result_metadata` of each card, model and metric row. Only `--json` with `--full`, or `--fields` naming `result_metadata`, prints it, so the flag needs one of them.                                                                                                                                                                                         |
 | `--include-dashboard-questions` | Also match questions saved into a dashboard, which search leaves out by default.                                                                                                                                                                                                                                                                                        |
+
+## Open in the browser
+
+### `mb open [type] [id]`
+
+Open a piece of Metabase content in the browser, or print its URL. With no type it opens the instance's home page.
+
+```sh
+mb open                              # the home page
+mb open dashboard 12                 # a dashboard
+mb open card 3 --no-browser          # print the URL, launch nothing
+URL=$(mb open table 7 --format text) # capture the bare URL in a shell variable
+```
+
+| Type            | Page                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `card`          | `/question/<id>`, `/model/<id>` or `/metric/<id>`, by the card's type, which `open` reads from the server. |
+| `dashboard`     | `/dashboard/<id>`                                                                                          |
+| `collection`    | `/collection/<id>`                                                                                         |
+| `document`      | `/document/<id>`                                                                                           |
+| `database`      | `/browse/databases/<id>`                                                                                   |
+| `table`         | `/question#?db=<db-id>&table=<id>`, with the table's database id, which `open` reads from the server.      |
+| `transform`     | `/data-studio/transforms/<id>`                                                                             |
+| `transform-job` | `/data-studio/transforms/jobs/<id>`                                                                        |
+
+The path is joined to the instance URL as configured, without any query or fragment it carries, so an instance hosted under a subpath keeps it (`https://my.org/metabase/dashboard/12`). The URL comes from `--url`, `MB_URL` or the profile's stored URL, by the same precedence as every other command. Every type but `card` and `table` needs no API key and sends no request. A card is read from the server (`GET /api/card/:id`) for its type, and a table (`GET /api/table/:id`) for its database id. When the profile holds no probe of the URL, `open` probes the server (`GET /api/session/properties`) before that read. A request takes the credential any other command needs.
+
+When stdout is a terminal, `open` launches a browser on the URL and also prints it. Under `--no-browser`, or when stdout is not a terminal, it only prints the URL. Who runs `open` makes no difference: run by a script or an agent whose stdout is a terminal, it launches a browser unless given `--no-browser`. When the platform's opener (`open` on macOS, `cmd /c start` on Windows, `xdg-open` elsewhere) cannot be started, `open` warns on stderr, prints the URL and exits `0`. An opener that starts and then fails gives no warning.
+
+Output: the URL on stdout. Text mode prints it bare on one line; JSON mode prints `{"url": "…"}`.
+
+| Arg / Flag     | Description                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| `[type]`       | `card`, `dashboard`, `collection`, `document`, `database`, `table`, `transform` or `transform-job`. |
+| `[id]`         | The item's id, a positive integer, required with a type.                                            |
+| `--no-browser` | Only print the URL, even on a terminal.                                                             |
+| `--profile`    | The profile whose stored URL and credential `open` uses.                                            |
+| `--url`        | The Metabase URL to link to.                                                                        |
+
+Exit codes:
+
+- `0` — the URL was printed, whether or not a browser opened.
+- `1` — a request to the server failed: reading a card, probing the server, or reading a table.
+- `2` — the command refused, for one of these reasons:
+  - an unknown type, or a type without an id;
+  - an id that is not a positive integer, or one above 9007199254740991;
+  - no URL to link to, or a URL that is not `http://` or `https://`;
+  - for a card or a table, no credential, or a credential or connection setting that every request command refuses (`--api-key -` or an invalid `--worktree`, for example);
+  - as for every command, an unknown or invalid flag, or an extra argument.
+- `130` — interrupted (Ctrl+C) during a request.
 
 ## Git Sync
 

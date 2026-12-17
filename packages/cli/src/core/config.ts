@@ -7,7 +7,7 @@ import {
 import { refreshOAuthCredential } from "@metabase/client/auth/oauth-session";
 import { ConfigError } from "@metabase/client/errors";
 import type { WorktreeChoice } from "@metabase/client/http/transport";
-import { normalizeUrl } from "@metabase/client/url";
+import { normalizeUrl, requestBase } from "@metabase/client/url";
 import { z } from "zod";
 
 import { CodedConfigError } from "../runtime/coded-config-error";
@@ -54,6 +54,9 @@ interface CredentialResolution {
   credential: Credential;
   source: "flag" | "env" | "stored";
 }
+
+// Not `Pick`, which keeps the keys optional and so refuses parsed flags that hold a key unset.
+type UrlFlags = { [Key in "profile" | "url"]: ConfigFlags[Key] };
 
 export function resolveProfileName(profileFlag: string | undefined): string {
   return explicitProfileName(profileFlag) ?? DEFAULT_PROFILE;
@@ -160,6 +163,23 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
     source: url.source === credential.source ? url.source : "mixed",
     worktree,
   };
+}
+
+// The URL alone, by the same precedence as `resolveConfig`, for a command that only names the
+// server, as a link does: it reads no credential, so it never refreshes one over the network. It
+// is the base every request goes below, so a path appended to it never lands inside a query or a
+// fragment.
+export async function resolveServerUrl(flags: UrlFlags): Promise<string> {
+  const profile = resolveProfileName(flags.profile);
+  const env = readEnvCredentials();
+  const record = flags.url || env.url ? null : await readProfileRecord(profile);
+  const url = resolveUrl(flags.url, env.url, record?.url);
+  if (url === null) {
+    throw new NotAuthenticatedError(
+      `No Metabase URL for profile "${profile}". Run \`mb auth login --profile ${profile}\`, set ${ENV_URL}, or pass --url.`,
+    );
+  }
+  return requestBase(normalizeUrl(url.value));
 }
 
 // A stored OAuth credential's bearer/refresh tokens are bound to the issuer that minted them.
