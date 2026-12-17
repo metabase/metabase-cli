@@ -20,7 +20,7 @@ export const LIST_PAGE_SIZE = 10;
 // A phone shows the identity and one more column.
 const PHONE_COLUMNS = 2;
 
-export type ChevronDirection = "previous" | "next";
+type ChevronDirection = "previous" | "next";
 
 interface ChevronProps {
   direction: ChevronDirection;
