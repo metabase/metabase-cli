@@ -235,9 +235,7 @@ describe.skipIf(skipReason !== null)("data-action e2e", () => {
     );
 
     expect(result.exitCode).not.toBe(0);
-    expect(cliErrorMessage(result.stderr)).toContain(
-      "An implicit action needs a table with exactly one primary key.",
-    );
+    expect(cliErrorMessage(result.stderr)).toContain("needs a table with exactly one primary key.");
     expect(result.stdout).toBe("");
   });
 

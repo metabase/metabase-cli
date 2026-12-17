@@ -1,6 +1,6 @@
 {
   "name": "@metabase/env",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A throwaway local Metabase that lasts as long as one command",
   "license": "AGPL-3.0",
   "repository": {
