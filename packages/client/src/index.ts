@@ -211,6 +211,7 @@ export {
   DataApp,
   DataAppActionDefinition,
   DataAppActionExport,
+  DataAppHttpActionDefinition,
   DataAppCompact,
   DataAppEntry,
   DataAppGenerateActionsInput,
@@ -335,6 +336,32 @@ export {
   GlossaryUpdateInput,
 } from "./domain/glossary";
 export { Health, HealthCompact } from "./domain/health";
+export {
+  HttpActionDraft,
+  HttpActionFailureCondition,
+  HttpActionParameterValues,
+  HttpActionTestError,
+  HttpActionTestInput,
+  HttpActionTestRequest,
+  HttpActionTestResponse,
+  HttpActionTestRun,
+} from "./domain/http-action";
+export {
+  HttpService,
+  HttpServiceCompact,
+  HttpServiceOrigin,
+  HttpServiceSecret,
+  HttpServiceSecretCreateInput,
+  HttpServiceSecretEntry,
+  HttpServiceSecretUpdateInput,
+  HttpServiceUnsetName,
+  HttpServiceValueName,
+  HttpServiceVariable,
+  HttpServiceVariableCreateInput,
+  HttpServiceVariableEntry,
+  HttpServiceVariableUpdateInput,
+  isStoredHttpServiceEntry,
+} from "./domain/http-service";
 export { Library, LibraryChild, LibraryCompact, LibraryPublishTablesInput } from "./domain/library";
 export { Measure, MeasureCompact, MeasureCreateInput, MeasureUpdateInput } from "./domain/measure";
 export {

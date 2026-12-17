@@ -117,8 +117,10 @@ export function dataAppResource(transport: Transport) {
   }
 
   /**
-   * From the implicit actions of an app's YAML files, its `src/metabase.actions.ts`: a
-   * `defineAction` export per action, under its `name`, typed by the parameters it takes. From its
+   * From the actions of an app's YAML files, its own implicit ones and those it lists, its
+   * `src/metabase.actions.ts`: a `defineAction` export per implicit action, typed by the parameters
+   * it takes, and a `defineHttpAction` export per HTTP action, which needs `dataAppHttpActions`,
+   * typed by its parameters and result, each under its `name`. From its
    * `defineAction` exports, on a server that generates from them, the YAML files of the actions
    * they define, by file name in its collection's directory. Superusers only.
    */
@@ -130,6 +132,12 @@ export function dataAppResource(transport: Transport) {
     params: DataAppGenerateActionsInput,
     options: RequestOptions = {},
   ): Promise<DataAppGeneratedActionsFile | DataAppGeneratedFiles> {
+    if (
+      !isDataAppExportsInput(params) &&
+      params.actions.some((action) => "type" in action && action.type === "http_action")
+    ) {
+      await transport.requireFeatures(["dataAppHttpActions"], options);
+    }
     const generated = await generate("actions", params, options);
     return typeof generated === "string"
       ? { path: DataAppGeneratedActionsFile.shape.path.value, contents: generated }

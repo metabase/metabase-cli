@@ -106,6 +106,7 @@ export async function scaffoldDataAppProject({ dir, templateDir }: ScaffoldInput
 
 const DATA_APPS_DIR = "data_apps";
 const DATA_APP_COLLECTIONS_DIR = "collections/data_apps";
+const DATA_ACTIONS_DIR = "collections/data_actions";
 const DATA_APP_CONTRACT_VERSION = 1;
 const DATA_APP_BUNDLE_PATH = "dist/index.js";
 const DATA_APP_MANIFEST_FILE = "data_app.yaml";
@@ -143,15 +144,61 @@ const SerializedCollection = z.object({ entity_id: z.string() }).loose();
 // is never held to the schema this app's is read by.
 const CollectionContent = z.object({ collection_id: z.string().nullable().optional() }).loose();
 
-async function readDataAppCollection(root: string, slug: string): Promise<string> {
-  const path = join(root, dataAppDir(slug), DATA_APP_MANIFEST_FILE);
-  const text = await readFile(path, "utf8").catch((error: unknown) => {
+async function readDataAppManifestText(path: string): Promise<string> {
+  return readFile(path, "utf8").catch((error: unknown) => {
     if (isFileNotFoundError(error)) {
       throw new ConfigError(`path not found: ${path}`);
     }
     throw error;
   });
-  return parseYaml(text, DataAppCollection, { source: path }).collection;
+}
+
+async function readDataAppCollection(root: string, slug: string): Promise<string> {
+  const path = join(root, dataAppDir(slug), DATA_APP_MANIFEST_FILE);
+  return parseYaml(await readDataAppManifestText(path), DataAppCollection, { source: path })
+    .collection;
+}
+
+const DataAppAllowedActions = z
+  .object({
+    allowed_actions: z
+      .array(z.object({ action_id: z.string() }).loose())
+      .nullish()
+      .transform((entries) => entries ?? []),
+  })
+  .loose();
+
+const SerializedAction = z.object({ entity_id: z.string() }).loose();
+
+/**
+ * The files of the shared actions the app's `data_app.yaml` lists in `allowed_actions`, in its
+ * order, from `root`'s `collections/data_actions/`. Refuses a listed entity ID that no file there
+ * holds, which an import would refuse too.
+ */
+export async function readDataAppListedActions(
+  root: string,
+  slug: string,
+): Promise<ParsedEntityFile<Record<string, unknown>>[]> {
+  const path = join(root, dataAppDir(slug), DATA_APP_MANIFEST_FILE);
+  const listed = parseYaml(await readDataAppManifestText(path), DataAppAllowedActions, {
+    source: path,
+  }).allowed_actions;
+  if (listed.length === 0) {
+    return [];
+  }
+  const dir = join(root, DATA_ACTIONS_DIR);
+  const files =
+    (await statOrNull(dir)) === null ? [] : await readEntities([dir], "Action", SerializedAction);
+  const byEntityId = new Map(files.map((found) => [found.entity.entity_id, found]));
+  return listed.map(({ action_id }) => {
+    const found = byEntityId.get(action_id);
+    if (found === undefined) {
+      throw new ConfigError(
+        `${join(dataAppDir(slug), DATA_APP_MANIFEST_FILE)} lists the action ${action_id}, which no file under ${DATA_ACTIONS_DIR}/ holds`,
+      );
+    }
+    return found;
+  });
 }
 
 // The folder that holds what a collection holds sits beside the collection's own file, as

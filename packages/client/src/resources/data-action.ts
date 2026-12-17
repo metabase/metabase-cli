@@ -25,14 +25,24 @@ export function dataActionResource(transport: Transport) {
     return dataActionSchema(features);
   }
 
-  /** List the unarchived data actions the caller can see. `GET /api/action` answers a bare array. */
+  /**
+   * List the unarchived data actions the caller can see, HTTP actions included for a superuser.
+   * `GET /api/action` answers a bare array and leaves HTTP actions out unless `include-http` asks
+   * for them, a key a server without them refuses.
+   */
   async function list(options: RequestOptions = {}): Promise<ListResult<DataAction>> {
-    const schema = await readSchema(options);
-    const data = await transport.requestParsed(z.array(schema), "/api/action", { ...options });
+    const { features } = await transport.server(options);
+    const data = await transport.requestParsed(z.array(dataActionSchema(features)), "/api/action", {
+      ...options,
+      ...(features.dataAppHttpActions && { query: { "include-http": true } }),
+    });
     return { data, total: null };
   }
 
-  /** Get one unarchived data action by id. */
+  /**
+   * Get one data action by id, not found when archived unless it is an HTTP action. Only superusers read an HTTP
+   * action, which comes with its `status`.
+   */
   async function get(id: number, options: RequestOptions = {}): Promise<DataAction> {
     const schema = await readSchema(options);
     return transport.requestParsed(schema, `/api/action/${id}`, { ...options });

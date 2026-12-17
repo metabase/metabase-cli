@@ -95,6 +95,33 @@ The response is what the action's kind answers (`data-app-actions`): `created-ro
 
 <!-- /requires -->
 
+<!-- requires: dataAppHttpActions -->
+
+### HTTP actions
+
+Mock each shared HTTP action the code runs: a non-admin's dev preview runs none, and a test never calls the service.
+
+```tsx
+import { mockDataAppAction, mockDataAppActionError } from "@metabase/embedding-sdk-react/testing";
+import { getDeal, listProjects, requestDiscount } from "../metabase.actions";
+
+const discountMock = mockDataAppAction(requestDiscount, { status: "pending_approval" });
+const dealMock = mockDataAppAction(getDeal, { name: "Acme", amount: 1200 });
+const pagesMock = mockDataAppAction(listProjects, ({ after }) =>
+  after === undefined ? { end_cursor: "c-1", has_next_page: true } : { has_next_page: false },
+);
+const refusedMock = mockDataAppActionError(requestDiscount, {
+  status: 400,
+  errorCode: "upstream-rejected",
+  message: "Discount too large",
+});
+```
+
+- A mock checks the parameters against the action's declared types and answers the result, or what the function returns for the call's parameters, one page per cursor for `useActionInfiniteQuery`.
+- Assert the parameters a control sends and the state after the answer, and one error state per `errorCode` the UI shows.
+
+<!-- /requires -->
+
 ## End-to-end tests
 
 The specs in `e2e/` are Playwright tests against the dev preview (`data-app`, _Dev preview_) and the instance's real data: they check that the pieces fit — every page opens, its questions return rows, its actions exist — not that the numbers are right. `npm run test:e2e` starts the preview, or reuses one already running, so it needs `<repo>/.env.local` like `npm run dev`; the first run on a machine needs `npx playwright install chromium`.

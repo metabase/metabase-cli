@@ -15,7 +15,7 @@ Connect and set up: auth setup upgrade doctor complete
 Explore and query: search open query dependency
 Data model: db table field upload library segment measure glossary
 Content: card dashboard document collection snippet timeline timeline-event
-Delivery and apps: alert subscription data-app data-action
+Delivery and apps: alert subscription data-app data-action http-action http-service
 Transforms: transform transform-job transform-tag transform-index test test-fixture test-suite
 Version control and checks: git-sync worktree workspace ci lint serialization
 Administration: group api-key setting content-translation
@@ -175,6 +175,9 @@ This file and the command's `--help` are enough for any single-command task. For
   <!-- /requires -->
   <!-- requires: dataApps -->
 - **`data-app`** — data apps: create, preview, publish (start here).
+  <!-- /requires -->
+  <!-- requires: dataAppHttpActions -->
+- **`http-action`** — HTTP actions to outside services.
   <!-- /requires -->
   <!-- requires: dataApps, transforms, library, remoteSync -->
 - **`data-app-migration`** — move an app's own analytics (any stack) into a Metabase data app: probe the code, ask what it can't answer, build the data side, have the data-app skills build the app, prove parity.

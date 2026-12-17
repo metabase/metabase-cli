@@ -141,8 +141,27 @@ export const DataAppActionDefinition = z
   .strict();
 export type DataAppActionDefinition = z.infer<typeof DataAppActionDefinition>;
 
-/** The implicit actions of an app's YAML files, which its `src/metabase.actions.ts` is generated from. */
-export const DataAppActionsInput = z.object({ actions: z.array(DataAppActionDefinition) }).strict();
+/**
+ * An HTTP action an app lists, as its YAML file holds it: Metabase declares it with
+ * `defineHttpAction`, with the types of its parameters and result.
+ */
+export const DataAppHttpActionDefinition = z
+  .object({
+    name: z.string(),
+    entity_id: z.string(),
+    type: z.literal("http_action"),
+    http_action: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+export type DataAppHttpActionDefinition = z.infer<typeof DataAppHttpActionDefinition>;
+
+/**
+ * The actions of an app's YAML files, its own and those it lists, which its
+ * `src/metabase.actions.ts` is generated from.
+ */
+export const DataAppActionsInput = z
+  .object({ actions: z.array(z.union([DataAppActionDefinition, DataAppHttpActionDefinition])) })
+  .strict();
 export type DataAppActionsInput = z.infer<typeof DataAppActionsInput>;
 
 export const DataAppActionExport = z

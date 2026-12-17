@@ -70,6 +70,44 @@ const TABLE_ACTION = {
   ],
 };
 
+// An HTTP action imported from git has no creator or query; it is in a Data actions folder.
+const HTTP_ACTION = {
+  id: 9,
+  name: "postToSlack",
+  description: "Post a message to the support channel",
+  type: "http_action",
+  model_id: null,
+  collection_id: 31,
+  database_id: null,
+  parameters: [
+    {
+      id: "text",
+      slug: "text",
+      name: "Text",
+      type: "string/=",
+      target: ["variable", ["template-tag", "text"]],
+      required: true,
+    },
+  ],
+  visualization_settings: null,
+  archived: false,
+  public_uuid: null,
+  entity_id: "sLaCkPoStMeSsAgE0ExA1",
+  creator_id: null,
+  created_at: "2026-12-03T03:04:05.678Z",
+  updated_at: "2026-12-03T03:04:05.678Z",
+  http_action: {
+    service: "IV7OKnQHmFV6Q2_ugBPA_",
+    parameters: [{ slug: "text", type: "string", required: true }],
+    request: {
+      method: "POST",
+      path: "/chat.postMessage",
+      body: { type: "json", content: { channel: "C0123456789", text: "{{params.text}}" } },
+    },
+  },
+  status: { status: "needs-setup", reasons: ["These secrets aren't set: slack_bot_token."] },
+};
+
 const TABLE_ACTION_CREATE_BODY: DataActionCreateInput = {
   name: "Rename customer",
   type: "implicit",
@@ -91,6 +129,14 @@ const V64_SERVER = createServerProfile({
   date: null,
   hash: null,
   tokenFeatures: null,
+});
+
+const HTTP_ACTIONS_SERVER = createServerProfile({
+  edition: "ee",
+  version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
+  date: null,
+  hash: null,
+  tokenFeatures: { "data-apps": true },
 });
 
 const JSON_REQUEST_HEADERS = {
@@ -149,6 +195,22 @@ describe("data action resource wire requests", () => {
     expect(capture.calls).toEqual([
       {
         url: "https://mb.example.com/metabase/api/action/7",
+        method: "GET",
+        headers: JSON_READ_HEADERS,
+        body: null,
+      },
+    ]);
+  });
+
+  it("asks a server with HTTP actions to list them, and reads one imported from git, which has no creator", async () => {
+    const { mb, capture } = clientOver([jsonResponse([ACTION, HTTP_ACTION])], HTTP_ACTIONS_SERVER);
+
+    const result = await mb.dataAction.list();
+
+    expect(result).toEqual({ data: [ACTION, HTTP_ACTION], total: null });
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/action?include-http=true",
         method: "GET",
         headers: JSON_READ_HEADERS,
         body: null,
