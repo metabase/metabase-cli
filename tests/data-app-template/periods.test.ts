@@ -8,17 +8,21 @@ import {
   lastCompleteDay,
   lastDayOfBucket,
   resolveRange,
-  trendOfQuery,
   trendUnitFor,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/periods";
 
 describe("completeWindow", () => {
-  it("drops the month the data stops partway through", () => {
-    expect(completeWindow({ lastDate: "2026-05-01T10:15:00Z", unit: "month", count: 12 })).toEqual({
-      firstBucket: "2025-05-01",
-      lastBucket: "2026-04-01",
-      lastDay: "2026-04-30",
-    });
+  it("drops the bucket the data stops partway through, by month, day or quarter", () => {
+    const lastDate = "2026-05-01T10:15:00Z";
+    expect([
+      completeWindow({ lastDate, unit: "month", count: 12 }),
+      completeWindow({ lastDate, unit: "day", count: 30 }),
+      completeWindow({ lastDate, unit: "quarter", count: 4 }),
+    ]).toEqual([
+      { firstBucket: "2025-05-01", lastBucket: "2026-04-01", lastDay: "2026-04-30" },
+      { firstBucket: "2026-04-01", lastBucket: "2026-04-30", lastDay: "2026-04-30" },
+      { firstBucket: "2025-04-01", lastBucket: "2026-01-01", lastDay: "2026-03-31" },
+    ]);
   });
 
   it("keeps a month whose last day is the data's last date", () => {
@@ -26,14 +30,6 @@ describe("completeWindow", () => {
       firstBucket: "2026-01-01",
       lastBucket: "2026-03-01",
       lastDay: "2026-03-31",
-    });
-  });
-
-  it("counts the last day as partial when the data stops partway through it", () => {
-    expect(completeWindow({ lastDate: "2026-05-01T10:15:00Z", unit: "day", count: 30 })).toEqual({
-      firstBucket: "2026-04-01",
-      lastBucket: "2026-04-30",
-      lastDay: "2026-04-30",
     });
   });
 
@@ -51,21 +47,13 @@ describe("completeWindow", () => {
     });
   });
 
-  it("drops the quarter the data stops partway through", () => {
-    expect(completeWindow({ lastDate: "2026-05-01T10:15:00Z", unit: "quarter", count: 4 })).toEqual(
-      { firstBucket: "2025-04-01", lastBucket: "2026-01-01", lastDay: "2026-03-31" },
-    );
-  });
-
-  it("drops a partial first month when the window reaches the data's first date", () => {
-    expect(
-      completeWindow({
-        lastDate: "2026-05-01T10:15:00Z",
-        firstDate: "2024-11-06T08:00:00Z",
-        unit: "month",
-        count: 36,
-      }),
-    ).toEqual({ firstBucket: "2024-12-01", lastBucket: "2026-04-01", lastDay: "2026-04-30" });
+  it("starts at the first whole bucket, for a count that reaches past the data's first date and for every bucket", () => {
+    const dates = { lastDate: "2026-05-01T10:15:00Z", firstDate: "2024-11-06T08:00:00Z" };
+    const window = { firstBucket: "2024-12-01", lastBucket: "2026-04-01", lastDay: "2026-04-30" };
+    expect([
+      completeWindow({ ...dates, unit: "month", count: 36 }),
+      completeWindow({ ...dates, unit: "month", count: "all" }),
+    ]).toEqual([window, window]);
   });
 
   it("answers null while the dates load, and when no complete bucket fits between them", () => {
@@ -81,35 +69,15 @@ describe("completeWindow", () => {
     ]).toEqual([null, null, null]);
   });
 
-  it("refuses a count below one", () => {
-    expect(() => completeWindow({ lastDate: "2026-05-01", unit: "month", count: 0 })).toThrow(
-      new RangeError("count must be a whole number of buckets, 1 or more: 0"),
-    );
-  });
-
-  it("refuses a last date that isn't a date", () => {
-    expect(() => completeWindow({ lastDate: "May 2026", unit: "month", count: 1 })).toThrow(
-      new RangeError("Not a date: May 2026"),
-    );
-  });
-});
-
-describe("completeWindow with every bucket", () => {
-  it("reaches back to the first whole bucket the data covers", () => {
-    expect(
-      completeWindow({
-        firstDate: "2024-11-06T09:00:00Z",
-        lastDate: "2026-05-01T10:15:00Z",
-        unit: "month",
-        count: "all",
-      }),
-    ).toEqual({ firstBucket: "2024-12-01", lastBucket: "2026-04-01", lastDay: "2026-04-30" });
-  });
-
-  it("refuses every bucket without the data's first date", () => {
-    expect(() => completeWindow({ lastDate: "2026-05-01", unit: "month", count: "all" })).toThrow(
-      new RangeError('count "all" needs firstDate, the data\'s first date'),
-    );
+  it.each([
+    [{ lastDate: "2026-05-01", count: 0 }, "count must be a whole number of buckets, 1 or more: 0"],
+    [{ lastDate: "May 2026", count: 1 }, "Not a date: May 2026"],
+    [
+      { lastDate: "2026-05-01", count: "all" as const },
+      'count "all" needs firstDate, the data\'s first date',
+    ],
+  ])("refuses %j", (options, message) => {
+    expect(() => completeWindow({ ...options, unit: "month" })).toThrow(new RangeError(message));
   });
 });
 
@@ -135,92 +103,25 @@ describe("bucketEnd", () => {
   });
 });
 
-// Orders from early December 2024 to six hours into May 2026.
-const DATA = {
-  presets: RANGE_PRESETS,
-  firstDate: "2024-12-01T08:12:00+07:00",
-  lastDate: "2026-05-01T05:59:51+07:00",
-};
-
 describe("lastDayOfBucket", () => {
   it("gives the last day of the bucket a day falls in", () => {
     expect([
       lastDayOfBucket("2026-04-30", "week"),
       lastDayOfBucket("2026-04-25", "week"),
       lastDayOfBucket("2026-02-10T08:00:00+07:00", "month"),
+      lastDayOfBucket("2026-05-15", "quarter"),
       lastDayOfBucket("2026-04-30", "day"),
       lastDayOfBucket("not a date", "week"),
-    ]).toEqual(["2026-05-02", "2026-04-25", "2026-02-28", "2026-04-30", null]);
+    ]).toEqual(["2026-05-02", "2026-04-25", "2026-02-28", "2026-06-30", "2026-04-30", null]);
   });
 });
 
-// A query of one stage, its breakouts and filters as given.
-function stage(breakout: unknown[], filters: unknown[]): unknown {
-  return { "lib/type": "mbql/query", stages: [{ breakout, filters }] };
-}
-
-describe("trendOfQuery", () => {
-  const orderedAt = ["field", { "base-type": "type/DateTimeWithLocalTZ" }, 75];
-  const byWeek = ["field", { "lib/uuid": "b1", "temporal-unit": "week" }, 75];
-  const status = ["field", { "base-type": "type/Text" }, 76];
-
-  it("reads a trend's unit and the end of the between filter on its column", () => {
-    expect(
-      trendOfQuery(
-        stage(
-          [byWeek],
-          [
-            ["=", {}, status, "completed"],
-            ["between", {}, orderedAt, "2026-02-01", "2026-04-30"],
-          ],
-        ),
-      ),
-    ).toEqual({ unit: "week", end: "2026-04-30" });
-  });
-
-  it("reads a saved question's path references alike", () => {
-    const path = ["Boba", "public", "orders", "ordered_at"];
-    const query = stage(
-      [["field", { "temporal-unit": "month" }, path]],
-      [["between", {}, ["field", {}, path], "2026-01-01", "2026-03-31"]],
-    );
-    expect(trendOfQuery(query)).toEqual({ unit: "month", end: "2026-03-31" });
-  });
-
-  it("reads the between filter the SDK adds in a later stage, on the column's result name", () => {
-    const query = {
-      "lib/type": "mbql/query",
-      stages: [
-        { breakout: [byWeek], filters: [] },
-        {
-          filters: [
-            [
-              "between",
-              {},
-              ["field", { "base-type": "type/DateTime" }, "ORDERED_AT"],
-              "2026-02-01",
-              "2026-04-30",
-            ],
-          ],
-        },
-      ],
-    };
-    expect(trendOfQuery(query)).toEqual({ unit: "week", end: "2026-04-30" });
-  });
-
-  it("has no end when no between filter bounds the trend's column", () => {
-    const query = stage([byWeek], [["between", {}, ["field", {}, 80], "2026-02-01", "2026-04-30"]]);
-    expect(trendOfQuery(query)).toEqual({ unit: "week", end: null });
-  });
-
-  it("is null for a question with no temporal breakout, and for another shape", () => {
-    expect([
-      trendOfQuery(stage([status], [])),
-      trendOfQuery({ type: "native", native: { query: "select 1" } }),
-      trendOfQuery(null),
-    ]).toEqual([null, null, null]);
-  });
-});
+// Orders from early December 2024 to six hours into May 2026.
+const DATA = {
+  presets: RANGE_PRESETS,
+  firstDate: "2024-12-01T08:12:00+07:00",
+  lastDate: "2026-05-01T05:59:51+07:00",
+};
 
 describe("lastCompleteDay", () => {
   it("ends the day before a last date that stops partway through its day", () => {
