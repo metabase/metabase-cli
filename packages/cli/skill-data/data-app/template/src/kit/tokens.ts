@@ -29,6 +29,10 @@ const MODE = "light";
 // pointer: near Metabase's own #F2F2F3, #DAEBF9 and #F3F8FD.
 const SUBTLE_FILL = 0.04;
 const SELECTED_TINT = 0.2;
+// The least the selected row's tint stands off the panel, as Metabase's own selected row does
+// (#DAEBF9) and a teal or a violet brand's does at SELECTED_TINT: a pale brand mixes in further
+// until it shows.
+const SELECTED_CONTRAST = 1.2;
 const HOVER_TINT = 0.07;
 // How far a primary button's hover moves from it.
 const PRIMARY_HOVER = 0.15;
@@ -139,6 +143,38 @@ export function toOklch(hex: string): Oklch {
   };
 }
 
+const fromLinear = (value: number) =>
+  value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
+
+function oklchToRgb({ l, c, h }: Oklch): number[] {
+  const radians = (h * Math.PI) / 180;
+  const [a, b] = [c * Math.cos(radians), c * Math.sin(radians)];
+  const long = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const medium = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const short = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short,
+    -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short,
+    -0.0041960863 * long - 0.7034186147 * medium + 1.707614701 * short,
+  ].map(fromLinear);
+}
+
+const GAMUT_EPSILON = 0.0005;
+const CHROMA_STEP = 0.002;
+
+// The color at that OKLCH lightness and hue, its chroma lowered until the screen can show it.
+function fromOklch(color: Oklch): string {
+  for (let c = color.c; c > 0; c -= CHROMA_STEP) {
+    const rgb = oklchToRgb({ ...color, c });
+    if (rgb.every((channel) => channel >= -GAMUT_EPSILON && channel <= 1 + GAMUT_EPSILON)) {
+      return toHex(rgb.map((channel) => Math.min(Math.max(channel, 0), 1) * 255));
+    }
+  }
+  return toHex(
+    oklchToRgb({ ...color, c: 0 }).map((channel) => Math.min(Math.max(channel, 0), 1) * 255),
+  );
+}
+
 // The first mix from `from` toward `to` that reaches `ratio` on every ground: the color closest to
 // its seed that still reads.
 function reach(from: string, to: string, grounds: string[], ratio: number): string {
@@ -176,6 +212,74 @@ function readableOn(ground: string, candidates: string[]): string {
   );
 }
 
+const LIGHTNESS_STEP = 0.005;
+// Yellow darkened at its own hue turns olive. Between these OKLCH hues a color turns toward amber
+// as it deepens, reaching AMBER_HUE at AMBER_AT_L, so its deep shades are amber and brown-orange,
+// apart from each other in hue as well as lightness.
+const YELLOW_HUES = { from: 75, to: 115 } as const;
+const AMBER_HUE = 60;
+const AMBER_AT_L = 0.3;
+// The lightness a shade stays within: deeper reads as black, paler vanishes on white.
+const SHADE_L = { min: 0.25, max: 0.9 } as const;
+
+// The seed's hue at lightness `l`: its own, but a yellow's turns toward amber below the seed.
+function hueAt(seed: Oklch, l: number): number {
+  if (seed.h < YELLOW_HUES.from || seed.h >= YELLOW_HUES.to || l >= seed.l) {
+    return seed.h;
+  }
+  const deepened = Math.min((seed.l - l) / (seed.l - AMBER_AT_L), 1);
+  return seed.h + (AMBER_HUE - seed.h) * deepened;
+}
+
+// The seed moved in OKLCH lightness only, away from `ground`, until `holds` on it: its hue and as
+// much of its chroma as the screen shows stay, where mixing toward black would grey it.
+function reachLightness(seed: Oklch, ground: string, holds: (color: string) => boolean): string {
+  const direction = contrast(WHITE, ground) > contrast(NEAR_BLACK, ground) ? 1 : -1;
+  for (let l = seed.l; l >= 0 && l <= 1; l += direction * LIGHTNESS_STEP) {
+    const candidate = fromOklch({ ...seed, l, h: hueAt(seed, l) });
+    if (holds(candidate)) {
+      return candidate;
+    }
+  }
+  return direction > 0 ? WHITE : NEAR_BLACK;
+}
+
+// A shade of the mark at lightness `l`, turned as the seed turns there.
+function shade(seed: Oklch, mark: Oklch, l: number): string {
+  const at = Math.min(Math.max(l, SHADE_L.min), SHADE_L.max);
+  return fromOklch({ ...mark, l: at, h: mark.h - hueAt(seed, mark.l) + hueAt(seed, at) });
+}
+
+// A breakout's colors from the one color a request names: the color itself, then its shades a step
+// of OKLCH lightness apart, nearest first, deeper before paler. Past BREAKOUT_SHADES values one
+// hue's shades stop parting, so a longer breakout takes the mixed chart series.
+const BREAKOUT_SHADES = 4;
+const BREAKOUT_STEP = 0.12;
+
+export function breakoutShades(color: string): string[] {
+  const seed = toOklch(color);
+  const offsets = Array.from({ length: BREAKOUT_SHADES - 1 }, (_, at) => [
+    -(at + 1),
+    at + 1,
+  ]).flat();
+  const levels = offsets
+    .map((offset) => seed.l + offset * BREAKOUT_STEP)
+    .filter((l) => l >= SHADE_L.min && l <= SHADE_L.max)
+    .slice(0, BREAKOUT_SHADES - 1);
+  return [color, ...levels.map((l) => shade(seed, seed, l))];
+}
+
+// The selected row's tint: SELECTED_TINT of the brand on the panel, or more, until it stands off it.
+function tintFrom(surface: string, accent: string): string {
+  for (let amount = SELECTED_TINT; amount < 1; amount += MIX_STEP) {
+    const candidate = mix(surface, accent, amount);
+    if (contrast(candidate, surface) >= SELECTED_CONTRAST) {
+      return candidate;
+    }
+  }
+  return accent;
+}
+
 export function deriveTokens(seeds: LookSeeds) {
   const ink = seeds.text;
   const ground = seeds.page;
@@ -190,9 +294,20 @@ export function deriveTokens(seeds: LookSeeds) {
   // The brand fills marks, the selection and the first chart series as it is, however pale, under
   // whichever ink reads on it; its text and thin lines take the brand ink, deepened until it reads.
   const accent = seeds.accent;
-  const accentSubtle = mix(surface, accent, SELECTED_TINT);
+  const accentSubtle = tintFrom(surface, accent);
   const accentHover = mix(surface, accent, HOVER_TINT);
   const accentInk = reach(seeds.accentInk, NEAR_BLACK, [...grounds, accentSubtle], TEXT_TARGET);
+  // A line, a point or a dot is too thin to show in a brand under 3:1 on the panel, so it takes the
+  // brand deepened, in its own hue, just until it shows; a bar, a button and every other fill keep
+  // the brand as it is.
+  const accentLine =
+    contrast(accent, surface) >= NON_TEXT_CONTRAST
+      ? accent
+      : reachLightness(
+          toOklch(accent),
+          surface,
+          (color) => contrast(color, surface) >= NON_TEXT_TARGET,
+        );
   const labels = [WHITE, ink, NEAR_BLACK, BLACK];
   const onAccent = readableOn(accent, labels);
   const primary = seeds.primary;
@@ -216,6 +331,7 @@ export function deriveTokens(seeds: LookSeeds) {
   const negative = tone(TONE_SEEDS.negative);
 
   const charts = [...seeds.charts];
+  const breakout = [...seeds.breakout];
   const hues = Object.fromEntries(
     Object.entries(CATEGORY_SEEDS).map(([name, seed]) => [
       name,
@@ -261,6 +377,7 @@ export function deriveTokens(seeds: LookSeeds) {
     accentSubtle,
     accentHover,
     accentInk,
+    accentLine,
     onAccent,
 
     positive: positive.fill,
@@ -274,6 +391,7 @@ export function deriveTokens(seeds: LookSeeds) {
     negativeInk: negative.ink,
 
     charts,
+    breakout,
     hues,
   };
 }
