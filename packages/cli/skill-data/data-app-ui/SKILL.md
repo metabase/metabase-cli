@@ -50,13 +50,13 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 ## Layout
 
 - The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot`, which `src/index.tsx` mounts around `App`, does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
-- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. `ChartFrame` (`src/kit/ui.tsx`) measures its column and holds the height while the question loads: `<ChartFrame height={320}>{(width) => <StaticQuestion card={card} width={width} height={320} />}</ChartFrame>`. Never a fixed pixel width. A KPI needs little: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
+- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Never a fixed pixel width. A KPI needs little: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`.
 - `src/index.tsx` mounts the root, `AppRoot` (`src/kit/ui.tsx`), around `App`: the look's tokens, the page ground, a scoped reset. Every grid or flex child of your own gets `min-w-0`.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
 ## Theme
 
-`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change either, or the theme.
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from Metabase's colors and font in `src/kit/tokens.ts`: never change it, or the theme.
 
 | Key                                                    | Rule                                                                                                                            |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |

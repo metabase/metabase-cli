@@ -2,7 +2,7 @@ import { dataAppConfig } from "@metabase/embedding-sdk-react/data-app-dev/config
 import { loadEnv, mergeConfig } from "vite";
 import type { Plugin } from "vite";
 
-// src/kit/palette.ts declares Lato from Metabase's own files under `app/fonts/`, relative to the
+// src/kit/tokens.ts declares Lato from Metabase's own files under `app/fonts/`, relative to the
 // page. In Metabase that is the instance; here it is the preview, which relays it to the instance
 // `.env.local` names.
 const INSTANCE_FONTS_PATH = "/app/fonts";
