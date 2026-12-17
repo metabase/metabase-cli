@@ -1,19 +1,23 @@
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import type { Stats } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 
-import { z } from "zod";
+import { z, type ZodType } from "zod";
 
 import {
-  DataAppActionDefinition,
-  type DataAppGeneratedFile,
+  DataAppActionExport,
+  type DataAppActionExportsInput,
+  type DataAppGeneratedFiles,
+  type DataAppQueryExport,
+  type DataAppQueryExportsInput,
 } from "@metabase/client/domain/data-app";
 import { ConfigError, isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
 import { CodedConfigError } from "./coded-config-error";
+import { CURRENT_DIR, type ParsedEntityFile, parseEntity, readEntities } from "./entity-files";
 import { ProcessNotFoundError, runProcess } from "./process";
-import { parseYamlResult } from "./yaml";
+import { parseYaml, parseYamlResult } from "./yaml";
 
 const PackageManifest = z.object({}).loose();
 
@@ -104,6 +108,7 @@ const DATA_APPS_DIR = "data_apps";
 const DATA_APP_COLLECTIONS_DIR = "collections/data_apps";
 const DATA_APP_CONTRACT_VERSION = 1;
 const DATA_APP_BUNDLE_PATH = "dist/index.js";
+const DATA_APP_MANIFEST_FILE = "data_app.yaml";
 
 // As Metabase slugs a collection's name for its stored slug and its serialized file name.
 function slugifyName(name: string): string {
@@ -118,8 +123,95 @@ export function dataAppDir(slug: string): string {
   return join(DATA_APPS_DIR, slug);
 }
 
-export function dataAppCollectionDir(slug: string): string {
+function dataAppCollectionDir(slug: string): string {
   return join(DATA_APP_COLLECTIONS_DIR, slugifyName(collectionName(slug)));
+}
+
+/** What an app runs of each model, as a message names it. */
+export const DATA_APP_CONTENT = { Card: "questions", Action: "actions" } as const;
+
+/** The model of the content an app runs from its collection. */
+export type DataAppContentModel = keyof typeof DATA_APP_CONTENT;
+
+const COLLECTION_MODEL = "Collection";
+
+const DataAppCollection = z.object({ collection: z.string() }).loose();
+
+const SerializedCollection = z.object({ entity_id: z.string() }).loose();
+
+// The collection is all that is read of a file before it is selected, so the content of another app
+// is never held to the schema this app's is read by.
+const CollectionContent = z.object({ collection_id: z.string().nullable().optional() }).loose();
+
+async function readDataAppCollection(root: string, slug: string): Promise<string> {
+  const path = join(root, dataAppDir(slug), DATA_APP_MANIFEST_FILE);
+  const text = await readFile(path, "utf8").catch((error: unknown) => {
+    if (isFileNotFoundError(error)) {
+      throw new ConfigError(`path not found: ${path}`);
+    }
+    throw error;
+  });
+  return parseYaml(text, DataAppCollection, { source: path }).collection;
+}
+
+// The folder that holds what a collection holds sits beside the collection's own file, as
+// serialization writes them, and is named after it.
+async function collectionFolder(dir: string, collection: string): Promise<string | null> {
+  const collections = await readEntities([dir], COLLECTION_MODEL, SerializedCollection);
+  const found = collections.find(({ entity }) => entity.entity_id === collection);
+  return found === undefined ? null : found.file.slice(0, -extname(found.file).length);
+}
+
+interface OutsideCollection {
+  file: string;
+  model: DataAppContentModel;
+  collectionId: string | null | undefined;
+  collection: string;
+}
+
+function outsideCollectionError({
+  file,
+  model,
+  collectionId,
+  collection,
+}: OutsideCollection): ConfigError {
+  const reason =
+    collectionId === null || collectionId === undefined
+      ? `it has no collection_id, where ${DATA_APP_MANIFEST_FILE} names the collection ${collection}`
+      : `its collection_id is ${collectionId}, not ${collection}, the collection ${DATA_APP_MANIFEST_FILE} names`;
+  return new ConfigError(
+    `${file}: ${reason}: an app runs only the ${DATA_APP_CONTENT[model]} of its own collection`,
+  );
+}
+
+/**
+ * The `model` content under `collections/data_apps/`, from `root`, whose `collection_id` is the
+ * collection the app's `data_app.yaml` names, as Metabase and the dev preview select what an app
+ * runs: each read by `schema` and kept with its file. Refuses, naming its file, one in the folder of
+ * the app's collection that belongs to no collection or to another, which the app can't run.
+ */
+export async function readDataAppEntities<T>(
+  root: string,
+  slug: string,
+  model: DataAppContentModel,
+  schema: ZodType<T>,
+): Promise<ParsedEntityFile<T>[]> {
+  const collection = await readDataAppCollection(root, slug);
+  const dir = join(root, DATA_APP_COLLECTIONS_DIR);
+  if ((await statOrNull(dir)) === null) {
+    return [];
+  }
+  const folder = await collectionFolder(dir, collection);
+  const entities: ParsedEntityFile<T>[] = [];
+  for (const { file, entity } of await readEntities([dir], model, CollectionContent)) {
+    const collectionId = entity.collection_id;
+    if (collectionId === collection) {
+      entities.push({ file, entity: parseEntity(entity, schema, file) });
+    } else if (folder !== null && file.startsWith(`${folder}${sep}`)) {
+      throw outsideCollectionError({ file, model, collectionId, collection });
+    }
+  }
+  return entities;
 }
 
 interface DataAppManifestInput {
@@ -136,7 +228,7 @@ export async function writeDataAppManifest({
 }: DataAppManifestInput): Promise<void> {
   const name = collectionName(slug);
   await writeProjectFile(
-    join(dataAppDir(slug), "data_app.yaml"),
+    join(dataAppDir(slug), DATA_APP_MANIFEST_FILE),
     [
       "allowed_hosts: []",
       `collection: ${collectionEntityId}`,
@@ -164,24 +256,8 @@ export async function writeDataAppManifest({
   );
 }
 
-const NANO_ID_PATTERN = /^[A-Za-z0-9_-]{21}$/;
-
-/** The entity ID of the collection the app's `data_app.yaml` names. */
-export async function readDataAppCollectionEntityId(slug: string): Promise<string> {
-  const path = join(dataAppDir(slug), "data_app.yaml");
-  const collection = (await readFile(path, "utf8"))
-    .split("\n")
-    .find((line) => line.startsWith("collection:"))
-    ?.slice("collection:".length)
-    .trim();
-  if (collection === undefined || !NANO_ID_PATTERN.test(collection)) {
-    throw new ConfigError(`${path} names no collection by its entity ID`);
-  }
-  return collection;
-}
-
-/** The model of the content a generated collection file holds. */
-export type DataAppContentModel = "Card" | "Action";
+// A server that generates from an app's TypeScript writes the files of its questions and actions
+// from the app's `defineQuery` and `defineAction` exports, which the app's own Vite loads.
 
 const SerdesFile = z
   .object({ "serdes/meta": z.array(z.object({ model: z.string() }).loose()) })
@@ -193,13 +269,13 @@ async function fileModel(path: string): Promise<string | null> {
 }
 
 /**
- * Replaces the files of the app's collection that hold `model` content with `files`, each at its path in the
- * collection's directory, leaving the files of other content as they are.
+ * Replaces the files of the app's collection that hold `model` content with `files`, each at its
+ * path in the collection's directory, leaving the files of other content as they are.
  */
 export async function writeDataAppCollectionFiles(
   slug: string,
   model: DataAppContentModel,
-  files: readonly DataAppGeneratedFile[],
+  files: DataAppGeneratedFiles,
 ): Promise<string> {
   const dir = dataAppCollectionDir(slug);
   const existing = await readdir(dir).catch((error: unknown) => {
@@ -226,8 +302,8 @@ const definitionsLoader = (path: string): string =>
     "console.log(JSON.stringify({ ...module }));",
   ].join("\n");
 
-const DataAppQueryDefinitions = z.record(z.string(), z.object({ entityId: z.string() }).loose());
-const DataAppActionDefinitions = z.record(z.string(), DataAppActionDefinition);
+const DataAppQueryExports = z.record(z.string(), z.object({ entityId: z.string() }).loose());
+const DataAppActionExports = z.record(z.string(), DataAppActionExport);
 
 async function loadDefinitions<T>(slug: string, file: string, schema: z.ZodType<T>): Promise<T> {
   const dir = dataAppDir(slug);
@@ -251,14 +327,28 @@ async function loadDefinitions<T>(slug: string, file: string, schema: z.ZodType<
   return parseJson(result.stdout, schema, { source: join(dir, file) });
 }
 
-/** The `defineQuery` exports of the app's `src/metabase.queries.ts`, loaded with the app's own Vite. */
-export function loadDataAppQueries(slug: string): Promise<z.infer<typeof DataAppQueryDefinitions>> {
-  return loadDefinitions(slug, "./src/metabase.queries.ts", DataAppQueryDefinitions);
+/**
+ * The `defineQuery` exports of the app's `src/metabase.queries.ts`, loaded with the app's own Vite,
+ * each as the one stage of a query, with the collection its `data_app.yaml` names.
+ */
+export async function loadDataAppQueryExports(slug: string): Promise<DataAppQueryExportsInput> {
+  const collection = await readDataAppCollection(CURRENT_DIR, slug);
+  const definitions = await loadDefinitions(slug, "./src/metabase.queries.ts", DataAppQueryExports);
+  const queries = Object.fromEntries(
+    Object.entries(definitions).map(([name, definition]): [string, DataAppQueryExport] => [
+      name,
+      { entityId: definition.entityId, query: { stages: [definition] } },
+    ]),
+  );
+  return { collection, queries };
 }
 
-/** The `defineAction` exports of the app's `src/metabase.actions.ts`, loaded with the app's own Vite. */
-export function loadDataAppActions(
-  slug: string,
-): Promise<z.infer<typeof DataAppActionDefinitions>> {
-  return loadDefinitions(slug, "./src/metabase.actions.ts", DataAppActionDefinitions);
+/**
+ * The `defineAction` exports of the app's `src/metabase.actions.ts`, loaded with the app's own Vite,
+ * with the collection its `data_app.yaml` names.
+ */
+export async function loadDataAppActionExports(slug: string): Promise<DataAppActionExportsInput> {
+  const collection = await readDataAppCollection(CURRENT_DIR, slug);
+  const actions = await loadDefinitions(slug, "./src/metabase.actions.ts", DataAppActionExports);
+  return { collection, actions };
 }

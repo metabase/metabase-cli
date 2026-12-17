@@ -40,6 +40,8 @@ const UNCHECKED_BODIES: readonly UncheckedBody[] = [
   { key: "dataset.query", bodyType: "unknown", reason: "a query, checked against the MBQL schema" },
   { key: "dataset.native", bodyType: null, reason: "a query, checked against the MBQL schema" },
   { key: "dataset.exportQuery", bodyType: null, reason: "built from the export params" },
+  { key: "dataset.externalQuery", bodyType: null, reason: "a query, under a single key" },
+  { key: "dataset.instanceQuery", bodyType: null, reason: "an external query, under a single key" },
   {
     key: "dataset.queryMetadata",
     bodyType: "DatasetQuery",

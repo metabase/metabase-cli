@@ -18,6 +18,14 @@ export const DatasetQuery = z
   .describe("MBQL 5, legacy MBQL, or native query");
 export type DatasetQuery = z.infer<typeof DatasetQuery>;
 
+// What a serialized file holds: a database, table or field is named by its path, and a card,
+// segment or other entity by its entity id, where a `DatasetQuery` has the instance's numeric ids.
+export const ExternalQuery = z
+  .object({})
+  .loose()
+  .describe("MBQL query as serialization writes it, with references in place of ids");
+export type ExternalQuery = z.infer<typeof ExternalQuery>;
+
 // The download formats `POST /api/dataset/{format}` and `POST /api/card/{id}/query/{format}`
 // stream, and the last path segment of both.
 export const ExportFormat = z.enum(["csv", "json", "xlsx"]);
