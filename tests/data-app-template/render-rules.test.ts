@@ -110,7 +110,7 @@ describe("checkRender", () => {
 
   it("holds the look's label on its exact brand to WCAG 2's ratio alone", () => {
     const pink = deriveTokens(
-      lookFromInstance(readInstanceLook('{"application-colors":{"brand":"#D14E89"}}')),
+      lookFromInstance(readInstanceLook('{"application-colors":{"brand":"#D14E89"}}'), null),
     );
     const save = { label: "Save", color: "#000000", background: "#d14e89", large: false };
     expect([
