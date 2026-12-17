@@ -7,7 +7,7 @@ export interface SegmentOption<V extends string> {
   label: string;
 }
 
-export type SegmentedSize = "compact" | "default";
+type SegmentedSize = "compact" | "default";
 
 interface SegmentedControlProps<V extends string> {
   label: string;
