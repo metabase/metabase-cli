@@ -13,7 +13,7 @@ Everything here runs in the sandbox, in the dev preview as in Metabase; check ea
 
 ## Kind
 
-Name the kind of app the request is for before you write UI, without stopping to ask, and read its playbook: the kind's good practice, layouts and floor. The page and its own parts are yours.
+Name the kind the request is for before you write UI, without stopping to ask, and read its playbook: the kind's good practice, layouts and floor. The page and its own parts are yours.
 
 - **Dashboard**, read at a glance: the request names a dashboard, monitor, overview, status or health, how something trends, or whether it's wrong. `references/playbook-monitor.md`.
 - **Internal tool**, acted in: a queue to decide (`references/playbook-desk.md`), a form or log (`references/playbook-form-tool.md`), or stages (`references/playbook-board.md`).
@@ -35,7 +35,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
 8. A dashboard's page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object; never gauges or sparklines in place of a chart Metabase can draw. Any other kind owes none.
 9. A list the app draws pages with `DataTable` or `Pager` at the template's page size (`LIST_PAGE_SIZE`); a Metabase table takes `limit: LIST_PAGE_SIZE`.
-10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons. An internal tool runs its action through `useAction`, never local state alone; where actions are off or unwanted, a tool without them is fine.
+10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons. An internal tool runs its action through `useAction`, never local state alone; it goes without them only where they're unwanted, or off once you've read the database's toggle (`data-app-actions`).
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 12. The look `npm run brief` writes, and a filled `BRIEF.md`, before any UI code.
 13. Run `npm run check:design` after your last edit, and fix every FAIL.
@@ -96,8 +96,8 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Layout
 
-- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot` does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root of your own with `min-height: 100vh`, the region with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
-- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. A `Chart` (`src/components/app`) measures its column, sets the height by its `size` and holds it while loading or failed: `<Chart result={useMetabaseQueryObject(revenueByStore)} spec={revenueByStoreCard} size="pair" />`; elsewhere `ChartFrame` (`src/kit/ui.tsx`) measures it. Never a fixed pixel width. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
+- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot` does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root of your own with `min-height: 100vh`, the region with `flex: 1`. Check the emptiest screens (loading, empty, a lone KPI): they render shortest.
+- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height left in its panel, or `height="100%"` in a fixed-height box. A `Chart` (`src/components/app`) measures its column, sets the height by its `size` and holds it while loading or failed: `<Chart result={useMetabaseQueryObject(revenueByStore)} spec={revenueByStoreCard} size="pair" />`; elsewhere `ChartFrame` (`src/kit/ui.tsx`) measures it. Never a fixed pixel width. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
 - `AppRoot` holds the look's tokens, the page ground and a scoped reset. Every grid or flex child of your own gets `min-w-0`. On a phone (`useNarrow()`), stack the page to one column.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
@@ -129,7 +129,7 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
   - A column of money takes `column_settings: moneyColumns(["amount"], "USD")` beside `"table.columns"`.
   - Metabase's table draws a plain bar per row (`column_settings: { '["name","waiting"]': { show_mini_bar: true } }`) and tints a cell by a rule (`table.column_formatting`). Its names come from a join in the query, never an id the app maps in React.
 - A table the user picks a row from, to drive another panel, is drawn from `useMetabaseQuery` rows with a button per row: an SDK question reports no row click.
-- A KPI is `scalar`, `smartscalar`, `gauge` or `progress` — on a question filtered at runtime to one bucket, `scalar` (a `smartscalar` loses its comparison); put what Metabase doesn't draw (a caption, stars) beside it. A `scalar` or `smartscalar` takes `Chart`'s `figure` size, a `gauge` `pair`.
+- A KPI is `scalar`, `smartscalar`, `gauge` or `progress` — on a question filtered at runtime to one bucket, `scalar` (a `smartscalar` loses its comparison). A `scalar` or `smartscalar` takes `Chart`'s `figure` size, a `gauge` `pair`.
 - `InteractiveQuestion`: pass `isSaveEnabled={false}`, and `title={false}` in a panel with its own heading. Children replace its layout: `<InteractiveQuestion card={card}><InteractiveQuestion.QuestionVisualization height={360} /></InteractiveQuestion>` is the chart alone.
 
 **Chart settings.** Every `bar`, `line`, `area`, `combo` and `row` card takes `visualizationSettings: chartSettings({ measure, dimensions, xTitle, yTitle, … })` from `src/kit/charts.ts`:
