@@ -163,6 +163,7 @@ export const METHOD_REQUIREMENTS = {
   "serialization.lint": ["serializationLint"],
   "serialization.normalize": ["serializationLint"],
   "serialization.entityFilePatterns": ["serializationLint"],
+  "serialization.import": ["serialization"],
   "session.properties": [],
   "session.settings": [],
   "session.create": [],

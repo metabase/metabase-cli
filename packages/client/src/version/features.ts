@@ -32,6 +32,7 @@ export const FEATURE_RULES = {
   // An MBQL query converts between its instance form, with ids, and the external form serialized
   // files hold.
   queryFormConversion: { since: 67 },
+  serialization: { since: 58, tokenFeature: "serialization" },
   // Lint, normalize, and the setting naming the entity files they read from a repository.
   serializationLint: { since: 66, tokenFeature: "serialization" },
   metadataSync: { since: 67 },

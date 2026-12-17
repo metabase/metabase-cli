@@ -120,9 +120,26 @@ export function serializationResource(transport: Transport) {
     }
   }
 
+  /**
+   * Deserialize a Metabase instance from a `.tgz` archive of serialized content, with an export's
+   * top-level directories at its root: each entity it holds is created or overwritten. Answers the
+   * log of the import. Superusers only.
+   */
+  async function importArchive(archive: Uint8Array, options: RequestOptions = {}): Promise<string> {
+    const response = await transport.requestText(`${SERIALIZATION_PATH}/import`, {
+      ...options,
+      timeoutMs: options.timeoutMs ?? ARCHIVE_DEADLINE_MS,
+      method: "POST",
+      body: buildArchiveFormData(archive),
+      expectContentType: "text",
+    });
+    return response.text;
+  }
+
   return {
     lint: explain("lint", lint),
     normalize: explain("normalize", normalize),
     entityFilePatterns: explain("entityFilePatterns", entityFilePatterns),
+    import: explain("import", importArchive),
   };
 }
