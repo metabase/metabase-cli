@@ -1,20 +1,26 @@
-/* Tailwind and the primitives in src/components/ui, themed by the look once, here: a page uses
-   the names and never restyles a primitive. Tailwind's own reset (preflight) is left out: the
-   SDK's components share the page, so the reset below is scoped to the app's root, stops at a
-   Metabase chart and weighs nothing, and every color is the look's, through the variables the root
-   sets (src/kit/tokens.ts). */
+/*
+ * Tailwind and the shadcn/ui primitives in src/components/ui, colored from the instance's
+ * appearance settings: src/kit/tokens.ts sets those colors as variables on the app's root,
+ * and @theme below maps shadcn's color names onto them.
+ *
+ * Tailwind's own reset (preflight) is left out, because the SDK's components share the page.
+ * The reset below is scoped to the app's root and stops at a Metabase chart.
+ */
 @layer theme, base, components, utilities;
+
 @import "tailwindcss/theme.css" layer(theme);
-/* source("./"): classes come from src alone, never from a build, notes or a folder around the
-   app, which would add utilities no file uses. */
+
+/* Read classes from src only, so a build, notes or a parent folder adds no unused utilities. */
 @import "tailwindcss/utilities.css" layer(utilities) source("./");
-/* A separator or a toggle group says its direction in `data-orientation`. */
+
+/* A separator or a toggle group states its direction in `data-orientation`. */
 @custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
 @custom-variant data-vertical (&:where([data-orientation="vertical"]));
-/* `dark:` follows the look's mode, which the root writes in `data-mode`, never the OS's: a light
-   look stays light on a phone set to dark. */
+
+/* `dark:` follows the look's mode, which the root writes in `data-mode`, not the OS setting. */
 @custom-variant dark (&:where([data-app-root][data-mode="dark"], [data-app-root][data-mode="dark"] *));
-/* The merge tables `npm run cn:tables` writes are data, not markup: their strings read as classes. */
+
+/* The cn tables hold class names as data, so Tailwind doesn't scan them for classes. */
 @source not "./lib/cn-tables.ts";
 
 @theme inline {
