@@ -54,6 +54,7 @@ The file runs to thousands of lines. Every table, field, segment, measure and me
 
 - Before planning, profile the tables with one read-only `mb query` of native SQL (`"stages":[{"lib/type":"mbql.stage/native","native":"SELECT …"}]`; the app itself uses only `defineQuery`): each date column's `min` and `max`, and each name column's `count(distinct …)` against `count(*)`.
 - Anchor every window to the data's last date with `completeWindow` from `src/kit/periods.ts`, never to today: the data may end months ago, and `time-interval` or "last 30 days" then returns nothing.
+- When the data stops before today, its last date is today: count an age, a lateness or a status such as "not started" from it, never from the clock.
 - Trends start and end at complete periods: a partial first or last month plots as a cliff.
 - When names repeat (`count(distinct name) < count(*)`), break out and list by id, and show a second identifier beside the name (city, region).
 - A headline number and the breakdown under it come from the same question or the same filters, so they reconcile.
