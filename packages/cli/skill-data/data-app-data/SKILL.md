@@ -114,10 +114,10 @@ Every command here runs from the repository root, with `--profile <name>`.
 ## Sources
 
 - A question reads **one table**, in **one stage of MBQL**: no native SQL, no explicit joins (a column reached through a foreign key, `source-field` in `mbql`, is not one), no custom columns, no parameters. Compute in the app, though Metabase can't draw a value computed there (`data-app-ui`).
-- Any table of the instance may be the source. A metric, measure or segment the question uses must already exist on the instance: prefer one that matches the concept over rebuilding it with filters of your own.
+- Any table of the instance may be the source. A metric, measure or segment the question uses must exist on the instance and be synced, its file in the repository: an import accepts one that isn't, but the instance then never exports again, and `mb serialization lint --folder .` reports it as `missing-entity`. Prefer one that matches the concept over rebuilding it with filters of your own.
 - **No other question as a source**, the app's own included.
 
-When the app needs a table, metric, measure or segment the instance lacks, stop and name what's missing. Never work around the gap with a copy of the data or SQL.
+When the app needs a table, metric, measure or segment the instance lacks or the repository doesn't sync, stop and name what's missing. Never work around the gap with a copy of the data or SQL.
 
 ## Questions
 
