@@ -24,7 +24,7 @@ A request that names no job ("make me a data app from this database") leaves the
 
 ## Floor
 
-The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. Item 2, the brief and _Visual design_ apply only where `package.json` has `brief`, and item 13 where it has `check:design` (`data-app`, _An existing project_).
+The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. Items 2 and 12 and _Visual design_ apply only where `package.json` has `brief`, and item 13 where it has `check:design` (`data-app`, _An existing project_).
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
 2. Every color and font is the instance's look: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
@@ -103,7 +103,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Theme
 
-`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change the theme, nor either of those beyond the mode and grounds a dark app sets (`references/visual-design.md`, section 2). It hands the SDK the tokens' mode as its `preset`, their text, grounds, hover tint, focus ring, up and down and chart colors, the font and the look's brand where it has one; every other color stays Metabase's own. A requested brand color goes through `npm run brief` (`--brand`), never the theme.
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change the theme, nor either beyond a dark app's `MODE` and grounds. It hands the SDK the tokens' mode as its `preset`, their text, grounds, hover tint, focus ring, up and down and chart colors, the font and the look's brand where it has one; every other color stays Metabase's own. A requested brand color goes through `npm run brief` (`--brand`), never the theme.
 
 **Error state.** A question the SDK can't load, "Question not found" among them, shows `AppError` (`src/kit/ui.tsx`, `providerProps.errorComponent` in `src/index.tsx`): keep its words generic, never its `message`, and use no data hooks. A query that runs and fails shows Metabase's own error instead, with the database's message. The dev preview's diagnostics feed records a failed request's server text.
 
