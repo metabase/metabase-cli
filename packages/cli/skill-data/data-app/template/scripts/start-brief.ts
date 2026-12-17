@@ -18,9 +18,9 @@ import {
   readBrand,
   readInstanceLook,
 } from "./instance-look";
-import { LOOK_FILE } from "./look-rules";
 
 const BRIEF_FILE = "BRIEF.md";
+const LOOK_FILE = "src/look.ts";
 const USAGE = `npm run brief -- --playbook <name, or ${NO_PLAYBOOK}> --instance <the instance's settings by key, as JSON, or ${NO_INSTANCE}> [--brand <the #RRGGBB the request names>]`;
 
 // A refusal, which the command prints above its usage.
