@@ -20,5 +20,4 @@ Full-height cards tapped, swiped or arrowed through one at a time, each one clai
 - A period that isn't a complete window, written out.
 - An hour-of-day figure in a time zone it doesn't name, or one that drops the hours with no rows: an empty hour still draws, empty.
 - A card that doesn't fit a phone's screen.
-- Cards out of view that a keyboard or screen reader still reaches: they carry `aria-hidden` and `inert`.
-- A card out of view kept with `invisible`: a Metabase chart in it still draws over the card in view. Unmount it or give it `hidden`.
+- A card out of view that a keyboard or screen reader still reaches, or kept with `invisible`, where a Metabase chart in it still draws over the card in view: unmount it or give it `hidden`.
