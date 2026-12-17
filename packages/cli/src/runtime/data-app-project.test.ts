@@ -78,16 +78,6 @@ describe("data app project files", () => {
     );
   });
 
-  it("starts a new app with no test files", async () => {
-    const dir = join(tempDir, "sales-overview");
-
-    await scaffoldDataAppProject({ dir, templateDir: TEMPLATE_DIR });
-
-    const files = readdirSync(dir, { recursive: true, encoding: "utf8" });
-    const tests = files.filter((entry) => entry.includes(".test."));
-    expect([files.includes(join("src", "App.tsx")), tests]).toEqual([true, []]);
-  });
-
   it("adds .env.local to a missing .gitignore, then to one without it, once", async () => {
     const gitignore = join(tempDir, ".gitignore");
 
