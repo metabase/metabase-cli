@@ -6,4 +6,4 @@
 - **Hallmark**, https://github.com/Nutlope/hallmark, Copyright (c) 2026 Hallmark contributors. Adapted from `skills/hallmark/SKILL.md`, `references/flow.md`, `references/data-viz.md`, `references/gates.md`, `references/themes/index.json` and `scripts/theme.mjs`.
 - **frontend-design**, https://github.com/anthropics/claude-plugins-official/tree/main/plugins/frontend-design, Copyright Anthropic, PBC. Adapted from `skills/frontend-design/SKILL.md`.
 
-It also restates design values from Metabase's own frontend (`metabase/metabase`) and Metabase's RDE harness `data-app-design` skill.
+It also restates design values from Metabase's own frontend (`metabase/metabase`).
