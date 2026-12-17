@@ -1,5 +1,5 @@
-// What every look shares: the seeds src/look.ts holds, Metabase's own look, and the state and
-// category hues no look changes. src/kit/tokens.ts derives the tints, hovers and inks from them.
+// What every look shares: the seeds src/look.ts holds, Metabase's own look, and the state hues
+// no look changes. src/kit/tokens.ts derives the tints, hovers and inks from them.
 
 // A font file, as the instance's `application-font-files` setting lists its own.
 export interface FontFile {
@@ -90,26 +90,6 @@ export const TONE_SEEDS: Record<"positive" | "warning" | "negative", string> = {
   warning: "#B47800",
   negative: "#B82A24",
 };
-
-// Hues a category's own name implies (a lime green, a cherry red), muted under the
-// accent so a category chart never outshouts the measure. Most categories have none and keep the
-// look's chart colors.
-export const CATEGORY_SEEDS = {
-  red: "#C2504A",
-  orange: "#D07A3A",
-  amber: "#C99A2E",
-  yellow: "#C7B23A",
-  green: "#5E9A55",
-  teal: "#3E9A93",
-  blue: "#4A7FBF",
-  purple: "#8466B5",
-  pink: "#C2608F",
-  brown: "#8A5A3B",
-  tan: "#C4A27A",
-  grey: "#8A8F98",
-} as const;
-
-export type HueName = keyof typeof CATEGORY_SEEDS;
 
 export const WHITE = "#FFFFFF";
 export const BLACK = "#000000";

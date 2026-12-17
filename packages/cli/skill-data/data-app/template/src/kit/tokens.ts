@@ -3,7 +3,6 @@ import type { CSSProperties } from "react";
 import { look } from "../look";
 import {
   BLACK,
-  CATEGORY_SEEDS,
   CUSTOM_FONT_FAMILY,
   METABASE_FONT,
   METABASE_FONT_FILES,
@@ -30,11 +29,8 @@ const SELECTED_TINT = 0.2;
 // until it shows.
 const SELECTED_CONTRAST = 1.2;
 const HOVER_TINT = 0.07;
-// How far a primary button's hover moves from it.
-const PRIMARY_HOVER = 0.15;
 // A state's chip under its words.
 const CHIP_TINT = 0.16;
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
 interface Oklch {
   l: number;
@@ -208,7 +204,6 @@ function readableOn(ground: string, candidates: string[]): string {
   );
 }
 
-const LIGHTNESS_STEP = 0.005;
 // Yellow darkened at its own hue turns olive. Between these OKLCH hues a color turns toward amber
 // as it deepens, reaching AMBER_HUE at AMBER_AT_L, so its deep shades are amber and brown-orange,
 // apart from each other in hue as well as lightness.
@@ -225,19 +220,6 @@ function hueAt(seed: Oklch, l: number): number {
   }
   const deepened = Math.min((seed.l - l) / (seed.l - AMBER_AT_L), 1);
   return seed.h + (AMBER_HUE - seed.h) * deepened;
-}
-
-// The seed moved in OKLCH lightness only, away from `ground`, until `holds` on it: its hue and as
-// much of its chroma as the screen shows stay, where mixing toward black would grey it.
-function reachLightness(seed: Oklch, ground: string, holds: (color: string) => boolean): string {
-  const direction = contrast(WHITE, ground) > contrast(NEAR_BLACK, ground) ? 1 : -1;
-  for (let l = seed.l; l >= 0 && l <= 1; l += direction * LIGHTNESS_STEP) {
-    const candidate = fromOklch({ ...seed, l, h: hueAt(seed, l) });
-    if (holds(candidate)) {
-      return candidate;
-    }
-  }
-  return direction > 0 ? WHITE : NEAR_BLACK;
 }
 
 // A shade of the mark at lightness `l`, turned as the seed turns there.
@@ -293,26 +275,10 @@ export function deriveTokens(seeds: LookSeeds) {
   const accentSubtle = tintFrom(surface, accent);
   const accentHover = mix(surface, accent, HOVER_TINT);
   const accentInk = reach(seeds.accentInk, NEAR_BLACK, [...grounds, accentSubtle], TEXT_TARGET);
-  // A line, a point or a dot is too thin to show in a brand under 3:1 on the panel, so it takes the
-  // brand deepened, in its own hue, just until it shows; a bar, a button and every other fill keep
-  // the brand as it is.
-  const accentLine =
-    contrast(accent, surface) >= NON_TEXT_CONTRAST
-      ? accent
-      : reachLightness(
-          toOklch(accent),
-          surface,
-          (color) => contrast(color, surface) >= NON_TEXT_TARGET,
-        );
   const labels = [WHITE, ink, NEAR_BLACK, BLACK];
   const onAccent = readableOn(accent, labels);
   const primary = seeds.primary;
   const onPrimary = readableOn(primary, labels);
-  // A primary button's hover lifts toward its card while its label still reads, and otherwise
-  // deepens.
-  const lifted = mix(primary, surface, PRIMARY_HOVER);
-  const primaryHover =
-    contrast(onPrimary, lifted) >= TEXT_TARGET ? lifted : mix(primary, NEAR_BLACK, PRIMARY_HOVER);
 
   // A state splits as the accent does: its fill draws dots, bars and chips' edges, moved only as
   // far as a mark needs to show on the grounds, and its text takes the ink, on a pale chip of the
@@ -327,13 +293,6 @@ export function deriveTokens(seeds: LookSeeds) {
   const negative = tone(TONE_SEEDS.negative);
 
   const charts = [...seeds.charts];
-  const breakout = [...seeds.breakout];
-  const hues = Object.fromEntries(
-    Object.entries(CATEGORY_SEEDS).map(([name, seed]) => [
-      name,
-      reach(seed, NEAR_BLACK, [surface], NON_TEXT_TARGET),
-    ]),
-  );
 
   return {
     look: seeds.name,
@@ -341,11 +300,7 @@ export function deriveTokens(seeds: LookSeeds) {
 
     fontSans: seeds.font,
     fontDisplay: seeds.font,
-    fontMono: MONO,
-    displayWeight: "700",
-    displayTracking: "0",
     radiusControl: "8px",
-    radiusPanel: "16px",
 
     bg: ground,
     surface,
@@ -355,10 +310,7 @@ export function deriveTokens(seeds: LookSeeds) {
     borderStrong,
     shadowInk: NEAR_BLACK,
 
-    // The top bar is the panels' white, its mark the primary's fill.
-    shell: surface,
-    onShell: ink,
-    onShellMuted: textSecondary,
+    // The app's mark takes the primary's fill.
     mark: primary,
     onMark: onPrimary,
 
@@ -367,13 +319,11 @@ export function deriveTokens(seeds: LookSeeds) {
 
     // The one filled button per region; the brand marks the selection and state, nothing else.
     primary,
-    primaryHover,
     onPrimary,
     accent,
     accentSubtle,
     accentHover,
     accentInk,
-    accentLine,
     onAccent,
 
     positive: positive.fill,
@@ -387,8 +337,6 @@ export function deriveTokens(seeds: LookSeeds) {
     negativeInk: negative.ink,
 
     charts,
-    breakout,
-    hues,
   };
 }
 
@@ -396,7 +344,7 @@ export type Tokens = ReturnType<typeof deriveTokens>;
 
 type TokenStyle = CSSProperties & Record<`--${string}`, string>;
 
-const OWN_PREFIX = /^(?:font|display|radius)[A-Z]/;
+const OWN_PREFIX = /^(?:font|radius)[A-Z]/;
 
 function rootStyle(tokens: Tokens): TokenStyle {
   const style: TokenStyle = { colorScheme: tokens.mode };
