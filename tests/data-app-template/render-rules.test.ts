@@ -6,6 +6,7 @@ import {
   formatRenderFinding,
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 import { brandPairs } from "../../packages/cli/skill-data/data-app/template/scripts/render/low-contrast";
+import type { Item } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import { deriveTokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 import {
@@ -36,6 +37,8 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     windows: [],
     periodControls: 0,
     textPairs: [],
+    cardSpace: [],
+    gutters: [],
     ...facts,
   };
 }
@@ -371,6 +374,79 @@ describe("checkRender", () => {
     ]).toEqual([
       [],
       ['"Save" is #000000 on #d14e89: 5.2:1, but its lightness contrast is Lc 37, under Lc 45.'],
+    ]);
+  });
+});
+
+function card(label: string, space: Partial<Item<"cardSpace">>): Item<"cardSpace"> {
+  return {
+    label,
+    width: 600,
+    height: 300,
+    charted: false,
+    table: false,
+    emptyBottom: 16,
+    innerGap: 12,
+    edge: 20,
+    innerWidth: 560,
+    emptiest: 40,
+    ...space,
+  };
+}
+
+describe("checkRender's card space", () => {
+  it("fails a card ending far below its content or holding an empty band, past a chart's card and a short gap", () => {
+    expect(
+      messages({
+        cardSpace: [
+          card("Last flagged", { height: 600, emptyBottom: 510 }),
+          card("This visit", { innerGap: 58 }),
+          card("Revenue by month", { height: 385, emptyBottom: 348, charted: true }),
+          card("Notes", { height: 400, emptyBottom: 60 }),
+          card("Quality", { innerGap: 44 }),
+        ],
+      }),
+    ).toEqual([
+      '"Last flagged" ends 510px below its content, in a 600px card.',
+      '"This visit" holds a 58px band with nothing in it, over 48px.',
+    ]);
+  });
+
+  it("fails text on a card's edge, not text inside its padding", () => {
+    expect(
+      messages({
+        cardSpace: [card("Waiting for a decision", { edge: 0 }), card("Queue", { edge: 8 })],
+      }),
+    ).toEqual(['Text in "Waiting for a decision" sits 0px from the card\'s edge, under 8px.']);
+  });
+
+  it("fails desktop cards set apart by two gaps, and passes one gap however wide and a phone's stacked rows", () => {
+    const across = { between: "Queue and Brown Sugar", across: true, gap: 16 };
+    const down = { between: "Brown Sugar over The request", across: false, gap: 48 };
+    expect([
+      ...messages({ gutters: [across, down] }),
+      ...messages({ gutters: [{ ...across, gap: 48 }, down] }),
+      ...messages({ gutters: [across, { ...down, gap: 20 }] }),
+      ...messages({ ...PHONE, gutters: [{ ...across, across: false }, down] }),
+    ]).toEqual([
+      'Cards sit 16px apart ("Queue and Brown Sugar") and 48px apart ("Brown Sugar over The request").',
+    ]);
+  });
+
+  it("fails a wide card with an empty strip over 30% of its width, past a narrow one, a chart's and a table's", () => {
+    const sparse = { width: 1216, innerWidth: 1176, emptiest: 664 };
+    expect(
+      messages({
+        cardSpace: [
+          card("Store", sparse),
+          card("Urgent tickets", { width: 480, innerWidth: 440, emptiest: 320 }),
+          card("Orders by week", { ...sparse, charted: true }),
+          card("Open tickets", { ...sparse, table: true }),
+          card("Felix Wong", { width: 852, innerWidth: 812, emptiest: 227 }),
+        ],
+      }),
+    ).toEqual([
+      '"Store" leaves a 664px strip of its 1176px width empty from top to bottom, over 30% of it.',
     ]);
   });
 });

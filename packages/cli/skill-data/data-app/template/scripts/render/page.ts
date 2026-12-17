@@ -140,6 +140,32 @@ function chartRoots(): Element[] {
   return [...frames, ...looseSvgs];
 }
 
+// Which pixels of a run of this length any span covers, each span a start and an end.
+function coverage(length: number, spans: number[][]): boolean[] {
+  const hit = Array.from({ length: Math.max(0, Math.ceil(length)) }, () => false);
+  for (const [start, end] of spans) {
+    for (let at = Math.max(0, Math.floor(start)); at < Math.min(hit.length, end); at += 1) {
+      hit[at] = true;
+    }
+  }
+  return hit;
+}
+
+// The most pixels in a row that nothing covers.
+function longestRun(covered: boolean[]): number {
+  let run = 0;
+  let longest = 0;
+  for (const hit of covered) {
+    run = hit ? 0 : run + 1;
+    longest = Math.max(longest, run);
+  }
+  return longest;
+}
+
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
 function scrollsOrFixed(el: Element): boolean {
   const style = getComputedStyle(el);
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
@@ -243,6 +269,9 @@ export const PAGE_HELPERS = {
   isBigSvg,
   isTurned,
   chartRoots,
+  overlaps,
+  coverage,
+  longestRun,
   scrollsOrFixed,
   hasOwnText,
   ownText,

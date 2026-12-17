@@ -1,5 +1,6 @@
 import { appFacts } from "./render/blank";
 import { cardListFacts } from "./render/card-lists";
+import { cardSpaceFacts } from "./render/card-space";
 import { cardWallFacts } from "./render/card-walls";
 import { errorTextFacts } from "./render/chart-error";
 import { firstScreenFacts } from "./render/empty-start";
@@ -34,6 +35,7 @@ const FACTS = {
   periodFacts,
   rangeFacts,
   textPairFacts,
+  cardSpaceFacts,
 };
 
 declare global {
@@ -76,6 +78,7 @@ export function collectFacts({ view }: CollectArgs) {
     ...facts.periodFacts(page),
     ...facts.rangeFacts(page),
     ...facts.textPairFacts(page),
+    ...facts.cardSpaceFacts(page),
   };
 }
 
