@@ -29,7 +29,7 @@ const QUESTION_TAGS: ReadonlySet<string> = new Set([
   "Chart",
 ]);
 const CARD_PROPS: ReadonlySet<string> = new Set(["card", "spec"]);
-// The SDK's card visualizations that are no chart: its table group and its single-number group.
+// The SDK's table and single-number visualizations.
 const NOT_A_CHART: ReadonlySet<string> = new Set([
   "table",
   "pivot",
@@ -41,11 +41,9 @@ const NOT_A_CHART: ReadonlySet<string> = new Set([
   "progress",
 ]);
 const MIN_CHARTS = 2;
-// An element drawn once per item of a list (`items.map((item) => <Chart … />)`) draws this many at
-// the least.
 const MAPPED_AT_LEAST = 2;
 const LIST_METHODS: ReadonlySet<string> = new Set(["map", "flatMap"]);
-// The import prefix tsconfig maps to src/.
+// tsconfig maps it to src/.
 const SOURCE_ALIAS = "@/";
 const PAGE_FILE = /^src\/pages\/(?:[^/]+\.tsx|[^/]+\/index\.tsx)$/;
 const APP_FILE = "src/App.tsx";
@@ -194,8 +192,6 @@ function literalValues(node: ts.Node): string[] {
   return values;
 }
 
-// `./Orders` from `src/pages/Sales.tsx`, or `@/components/Orders` from anywhere, as the source
-// file it names; null for a package.
 function resolveImport(from: string, specifier: string, files: Set<string>): string | null {
   const aliased = specifier.startsWith(SOURCE_ALIAS);
   if (!aliased && !specifier.startsWith(".")) {
@@ -215,152 +211,11 @@ function resolveImport(from: string, specifier: string, files: Set<string>): str
   return candidates.find((candidate) => files.has(candidate)) ?? null;
 }
 
-// A name a module declares: what it draws is its declaration's.
-interface DeclaredBinding {
-  kind: "declared";
-  node: ts.Node;
+function isDefaultFunction(node: ts.FunctionDeclaration): boolean {
+  return (node.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
 }
 
-// A name a module imports from another app file, under the name that file exports it as.
-interface ImportedBinding {
-  kind: "imported";
-  file: string;
-  name: string;
-}
-
-type Binding = DeclaredBinding | ImportedBinding;
-
-// A module's own declarations and imports by local name, and its exports by exported name.
-interface ModuleScope {
-  file: string;
-  locals: Map<string, Binding>;
-  exports: Map<string, Binding>;
-  reexports: string[];
-}
-
-function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
-  return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === kind);
-}
-
-function declared(node: ts.Node): DeclaredBinding {
-  return { kind: "declared", node };
-}
-
-function moduleScope(file: string, source: ts.SourceFile, files: Set<string>): ModuleScope {
-  const scope: ModuleScope = { file, locals: new Map(), exports: new Map(), reexports: [] };
-  const exportAs = (name: string, local: string) => {
-    const binding = scope.locals.get(local);
-    if (binding !== undefined) {
-      scope.exports.set(name, binding);
-    }
-  };
-  const pending: [string, string][] = [];
-  for (const statement of source.statements) {
-    const exported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
-    const byDefault = hasModifier(statement, ts.SyntaxKind.DefaultKeyword);
-    if (ts.isFunctionDeclaration(statement)) {
-      const binding = declared(statement);
-      if (statement.name !== undefined) {
-        scope.locals.set(statement.name.text, binding);
-      }
-      const exportName = byDefault ? DEFAULT_EXPORT : statement.name?.text;
-      if (exported && exportName !== undefined) {
-        scope.exports.set(exportName, binding);
-      }
-    } else if (ts.isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name) && declaration.initializer !== undefined) {
-          scope.locals.set(declaration.name.text, declared(declaration.initializer));
-          if (exported) {
-            scope.exports.set(declaration.name.text, declared(declaration.initializer));
-          }
-        }
-      }
-    } else if (ts.isExportAssignment(statement)) {
-      const expression = statement.expression;
-      if (ts.isIdentifier(expression)) {
-        pending.push([DEFAULT_EXPORT, expression.text]);
-      } else {
-        scope.exports.set(DEFAULT_EXPORT, declared(expression));
-      }
-    } else if (ts.isImportDeclaration(statement)) {
-      readImport(statement, file, files, scope);
-    } else if (ts.isExportDeclaration(statement)) {
-      readExport(statement, file, files, scope, pending);
-    }
-  }
-  for (const [name, local] of pending) {
-    exportAs(name, local);
-  }
-  return scope;
-}
-
-function moduleFile(
-  node: ts.ImportDeclaration | ts.ExportDeclaration,
-  from: string,
-  files: Set<string>,
-): string | null {
-  const specifier = node.moduleSpecifier;
-  return specifier !== undefined && ts.isStringLiteral(specifier)
-    ? resolveImport(from, specifier.text, files)
-    : null;
-}
-
-function readImport(
-  node: ts.ImportDeclaration,
-  from: string,
-  files: Set<string>,
-  scope: ModuleScope,
-) {
-  const target = moduleFile(node, from, files);
-  const clause = node.importClause;
-  if (target === null || clause === undefined || clause.isTypeOnly) {
-    return;
-  }
-  if (clause.name !== undefined) {
-    scope.locals.set(clause.name.text, { kind: "imported", file: target, name: DEFAULT_EXPORT });
-  }
-  const bindings = clause.namedBindings;
-  if (bindings !== undefined && ts.isNamedImports(bindings)) {
-    for (const element of bindings.elements) {
-      const name = (element.propertyName ?? element.name).text;
-      scope.locals.set(element.name.text, { kind: "imported", file: target, name });
-    }
-  }
-}
-
-function readExport(
-  node: ts.ExportDeclaration,
-  from: string,
-  files: Set<string>,
-  scope: ModuleScope,
-  pending: [string, string][],
-) {
-  if (node.isTypeOnly) {
-    return;
-  }
-  const target = node.moduleSpecifier === undefined ? null : moduleFile(node, from, files);
-  const clause = node.exportClause;
-  if (clause === undefined) {
-    if (target !== null) {
-      scope.reexports.push(target);
-    }
-    return;
-  }
-  if (!ts.isNamedExports(clause)) {
-    return;
-  }
-  for (const element of clause.elements) {
-    const local = (element.propertyName ?? element.name).text;
-    if (target !== null) {
-      scope.exports.set(element.name.text, { kind: "imported", file: target, name: local });
-    } else if (node.moduleSpecifier === undefined) {
-      pending.push([element.name.text, local]);
-    }
-  }
-}
-
-function isListCall(node: ts.Node): node is ts.CallExpression {
+function isListCall(node: ts.Node): boolean {
   return (
     ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
@@ -368,196 +223,11 @@ function isListCall(node: ts.Node): node is ts.CallExpression {
   );
 }
 
-// What a module's export draws, following re-exports.
-type ExportedCount = (file: string, name: string) => number;
-
-// The Metabase questions an app's files draw, read element by element through its own components.
-interface ChartCounter {
-  moduleOf: (file: string) => ModuleScope | null;
-  exported: ExportedCount;
-  drawn: (scope: ModuleScope, node: ts.Node) => number;
-}
-
-function chartCounter(sources: Map<string, ts.SourceFile>): ChartCounter {
-  const files = new Set(sources.keys());
-  const scopes = new Map<string, ModuleScope>();
-  const drawing = new Set<ts.Node>();
-
-  function moduleOf(file: string): ModuleScope | null {
-    const known = scopes.get(file);
-    const source = sources.get(file);
-    if (known !== undefined || source === undefined) {
-      return known ?? null;
-    }
-    const scope = moduleScope(file, source, files);
-    scopes.set(file, scope);
-    return scope;
-  }
-
-  // 0 for the template's own parts, whose `Chart` a page names by its tag.
-  function exported(file: string, name: string, seen: Set<string> = new Set()): number {
-    const key = `${file}#${name}`;
-    const scope = moduleOf(file);
-    if (scope === null || seen.has(key) || isTemplatePart(file)) {
-      return 0;
-    }
-    seen.add(key);
-    const binding = scope.exports.get(name);
-    if (binding !== undefined) {
-      return bound(scope, binding, seen);
-    }
-    return Math.max(0, ...scope.reexports.map((target) => exported(target, name, seen)));
-  }
-
-  function bound(scope: ModuleScope, binding: Binding, seen: Set<string>): number {
-    return binding.kind === "declared"
-      ? drawn(scope, binding.node)
-      : exported(binding.file, binding.name, seen);
-  }
-
-  // One per question element, a component's own for each element of it, the larger branch of a
-  // condition, and at least two for an element drawn per item of a list.
-  function drawn(scope: ModuleScope, node: ts.Node): number {
-    if (drawing.has(node)) {
-      return 0;
-    }
-    drawing.add(node);
-    try {
-      return count(scope, node);
-    } finally {
-      drawing.delete(node);
-    }
-  }
-
-  function count(scope: ModuleScope, node: ts.Node): number {
-    if (ts.isConditionalExpression(node)) {
-      const branch = Math.max(drawn(scope, node.whenTrue), drawn(scope, node.whenFalse));
-      return drawn(scope, node.condition) + branch;
-    }
-    if (isListCall(node)) {
-      const each = node.arguments.reduce((sum, argument) => sum + drawn(scope, argument), 0);
-      return drawn(scope, node.expression) + each * MAPPED_AT_LEAST;
-    }
-    let children = 0;
-    ts.forEachChild(node, (child) => {
-      children += drawn(scope, child);
-    });
-    return isJsxNode(node) ? element(scope, node, tagNameOf(node)) + children : children;
-  }
-
-  // What one element draws by its tag: a question, unless its card is never a chart, or the app's
-  // own component it names.
-  function element(scope: ModuleScope, node: ts.Node, tag: string): number {
-    if (QUESTION_TAGS.has(tag)) {
-      return isNeverAChart(node) ? 0 : 1;
-    }
-    const binding = scope.locals.get(tag);
-    return binding === undefined ? 0 : bound(scope, binding, new Set());
-  }
-
-  return { moduleOf, exported, drawn };
-}
-
-// Whether a question element's card is a table or a number at every value its `visualization`
-// can take, read from the element's `card` or `spec` through the file's own declarations. A card
-// whose visualization the file doesn't spell out counts as a chart.
-function isNeverAChart(element: ts.Node): boolean {
-  const values = cardProps(element).flatMap(
-    (prop) => visualizationValues(prop, new Set()) ?? [null],
-  );
-  return values.length > 0 && values.every((value) => value !== null && NOT_A_CHART.has(value));
-}
-
-function attributesOf(element: ts.Node): ts.JsxAttributes | null {
-  if (ts.isJsxElement(element)) {
-    return element.openingElement.attributes;
-  }
-  return ts.isJsxSelfClosingElement(element) ? element.attributes : null;
-}
-
-function cardProps(element: ts.Node): ts.Expression[] {
-  const attributes = attributesOf(element);
-  if (attributes === null) {
-    return [];
-  }
-  return attributes.properties.flatMap((attribute) =>
-    ts.isJsxAttribute(attribute) &&
-    CARD_PROPS.has(attribute.name.getText()) &&
-    attribute.initializer !== undefined &&
-    ts.isJsxExpression(attribute.initializer) &&
-    attribute.initializer.expression !== undefined
-      ? [attribute.initializer.expression]
-      : [],
-  );
-}
-
-// Every value the `visualization` keys under an expression can take; null where one isn't a
-// literal the file spells out, or where no such key is found.
-function visualizationValues(node: ts.Node, seen: Set<ts.Node>): string[] | null {
-  if (ts.isIdentifier(node)) {
-    const declaration = declarationOf(node, seen);
-    return declaration === null
-      ? null
-      : visualizationValues(declaration, new Set(seen).add(declaration));
-  }
-  const keys: ts.Expression[] = [];
-  const collect = (child: ts.Node) => {
-    if (ts.isPropertyAssignment(child) && propertyKey(child) === "visualization") {
-      keys.push(child.initializer);
-    } else {
-      ts.forEachChild(child, collect);
-    }
-  };
-  ts.forEachChild(node, collect);
-  if (keys.length === 0) {
-    return null;
-  }
-  const values: string[] = [];
-  for (const key of keys) {
-    const resolved = literalsOf(key, seen);
-    if (resolved === null) {
-      return null;
-    }
-    values.push(...resolved);
-  }
-  return values;
-}
-
-// The strings an expression can take: a literal, either branch of a condition, or a `const` the
-// file declares; null for anything else.
-function literalsOf(node: ts.Expression, seen: Set<ts.Node>): string[] | null {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    return [node.text];
-  }
-  if (ts.isParenthesizedExpression(node)) {
-    return literalsOf(node.expression, seen);
-  }
-  if (ts.isConditionalExpression(node)) {
-    const whenTrue = literalsOf(node.whenTrue, seen);
-    const whenFalse = literalsOf(node.whenFalse, seen);
-    return whenTrue === null || whenFalse === null ? null : [...whenTrue, ...whenFalse];
-  }
-  if (ts.isIdentifier(node)) {
-    const declaration = declarationOf(node, seen);
-    return declaration !== null && ts.isExpression(declaration)
-      ? literalsOf(declaration, new Set(seen).add(declaration))
-      : null;
-  }
-  return null;
-}
-
-// What the one declaration of a name in the same file holds: a variable's initializer or a
-// function; null when the file declares the name never or more than once, or when resolving it
-// already passed through it.
-function declarationOf(name: ts.Identifier, seen: Set<ts.Node>): ts.Node | null {
+// The one declaration of a name in its file; null when there are none or several.
+function declarationOf(name: ts.Identifier): ts.Node | null {
   const found: ts.Node[] = [];
   const visit = (node: ts.Node) => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === name.text &&
-      node.initializer !== undefined
-    ) {
+    if (ts.isVariableDeclaration(node) && node.name.getText() === name.text && node.initializer) {
       found.push(node.initializer);
     } else if (ts.isFunctionDeclaration(node) && node.name?.text === name.text) {
       found.push(node);
@@ -565,39 +235,146 @@ function declarationOf(name: ts.Identifier, seen: Set<ts.Node>): ts.Node | null 
     ts.forEachChild(node, visit);
   };
   visit(name.getSourceFile());
-  const [only] = found;
-  return found.length === 1 && only !== undefined && !seen.has(only) ? only : null;
+  return found.length === 1 ? (found[0] ?? null) : null;
 }
 
-// What a page draws: its default-exported component, or the whole file where it exports none.
-function pageDraws(
-  counter: ChartCounter,
-  entry: string,
-  source: ts.SourceFile | undefined,
-): number {
-  const scope = counter.moduleOf(entry);
-  if (scope === null || source === undefined) {
-    return 0;
-  }
-  return scope.exports.has(DEFAULT_EXPORT)
-    ? counter.exported(entry, DEFAULT_EXPORT)
-    : counter.drawn(scope, source);
+function visualizationsUnder(node: ts.Node): string[] {
+  const values: string[] = [];
+  const visit = (child: ts.Node) => {
+    if (ts.isPropertyAssignment(child) && propertyKey(child) === "visualization") {
+      values.push(...literalValues(child.initializer));
+    } else {
+      ts.forEachChild(child, visit);
+    }
+  };
+  visit(node);
+  return values;
 }
 
-function hasDefaultExport(scope: ModuleScope | null): boolean {
-  return scope !== null && scope.exports.has(DEFAULT_EXPORT);
-}
-
-// The pages a reader opens: each page in src/pages/, else src/App.tsx.
-function pageEntries(counter: ChartCounter, files: string[]): string[] {
-  const pages = files.filter(
-    (file) => PAGE_FILE.test(file) && hasDefaultExport(counter.moduleOf(file)),
+// A card that spells out only tables and numbers; a card it can't read counts as a chart.
+function isNeverAChart(element: JsxNode): boolean {
+  const attributes = ts.isJsxElement(element)
+    ? element.openingElement.attributes
+    : element.attributes;
+  const cards = attributes.properties.flatMap((attribute) => {
+    const expression =
+      ts.isJsxAttribute(attribute) &&
+      CARD_PROPS.has(attribute.name.getText()) &&
+      attribute.initializer !== undefined &&
+      ts.isJsxExpression(attribute.initializer)
+        ? attribute.initializer.expression
+        : undefined;
+    if (expression === undefined) {
+      return [];
+    }
+    const card = ts.isIdentifier(expression) ? declarationOf(expression) : expression;
+    return [card === null ? [] : visualizationsUnder(card)];
+  });
+  return (
+    cards.length > 0 &&
+    cards.every((values) => values.length > 0 && values.every((value) => NOT_A_CHART.has(value)))
   );
-  return pages.length > 0 ? pages : [APP_FILE];
 }
 
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+// Counts each question element, the larger branch of a condition, an element drawn per item of a
+// list as two, and an element of the app's own component as what that component draws.
+function chartCounter(sources: Map<string, ts.SourceFile>) {
+  const files = new Set(sources.keys());
+  const active = new Set<ts.Node>();
+
+  // What `name` is at the top of `file`: its declaration, or what an import or re-export names.
+  function find(file: string, name: string, seen: Set<string> = new Set()): ts.Node | null {
+    const source = sources.get(file);
+    const key = `${file}#${name}`;
+    if (source === undefined || isTemplatePart(file) || seen.has(key)) {
+      return null;
+    }
+    seen.add(key);
+    const follow = (node: ts.ImportDeclaration | ts.ExportDeclaration, imported: string) => {
+      const specifier = node.moduleSpecifier;
+      const target =
+        specifier !== undefined && ts.isStringLiteral(specifier)
+          ? resolveImport(file, specifier.text, files)
+          : null;
+      return target === null ? null : find(target, imported, seen);
+    };
+    for (const statement of source.statements) {
+      let found: ts.Node | null = null;
+      if (ts.isFunctionDeclaration(statement)) {
+        const isNamed = statement.name?.text === name;
+        found =
+          isNamed || (name === DEFAULT_EXPORT && isDefaultFunction(statement)) ? statement : null;
+      } else if (ts.isVariableStatement(statement)) {
+        const declaration = statement.declarationList.declarations.find(
+          (d) => d.name.getText() === name,
+        );
+        found = declaration?.initializer ?? null;
+      } else if (ts.isExportAssignment(statement) && name === DEFAULT_EXPORT) {
+        const expression = statement.expression;
+        found = ts.isIdentifier(expression) ? find(file, expression.text, seen) : expression;
+      } else if (ts.isImportDeclaration(statement)) {
+        const clause = statement.importClause;
+        const bindings = clause?.namedBindings;
+        const element =
+          bindings !== undefined && ts.isNamedImports(bindings)
+            ? bindings.elements.find((e) => e.name.text === name)
+            : undefined;
+        if (clause?.name?.text === name) {
+          found = follow(statement, DEFAULT_EXPORT);
+        } else if (element !== undefined) {
+          found = follow(statement, (element.propertyName ?? element.name).text);
+        }
+      } else if (ts.isExportDeclaration(statement)) {
+        const clause = statement.exportClause;
+        const element =
+          clause !== undefined && ts.isNamedExports(clause)
+            ? clause.elements.find((e) => e.name.text === name)
+            : undefined;
+        if (clause === undefined) {
+          found = follow(statement, name);
+        } else if (element?.propertyName !== undefined && statement.moduleSpecifier === undefined) {
+          found = find(file, element.propertyName.text, seen);
+        } else if (element !== undefined) {
+          found = follow(statement, (element.propertyName ?? element.name).text);
+        }
+      }
+      if (found !== null) {
+        return found;
+      }
+    }
+    return null;
+  }
+
+  function count(node: ts.Node): number {
+    if (active.has(node)) {
+      return 0;
+    }
+    active.add(node);
+    try {
+      if (ts.isConditionalExpression(node)) {
+        return count(node.condition) + Math.max(count(node.whenTrue), count(node.whenFalse));
+      }
+      let children = 0;
+      ts.forEachChild(node, (child) => {
+        children += count(child);
+      });
+      const own = isJsxNode(node) ? drawnBy(node) : 0;
+      return own + children * (isListCall(node) ? MAPPED_AT_LEAST : 1);
+    } finally {
+      active.delete(node);
+    }
+  }
+
+  function drawnBy(node: JsxNode): number {
+    const tag = tagNameOf(node);
+    if (QUESTION_TAGS.has(tag)) {
+      return isNeverAChart(node) ? 0 : 1;
+    }
+    const declared = find(node.getSourceFile().fileName, tag);
+    return declared === null ? 0 : count(declared);
+  }
+
+  return { find, count };
 }
 
 export function checkApp(sources: Map<string, string>, playbook: PlaybookName | null): Finding[] {
@@ -607,19 +384,19 @@ export function checkApp(sources: Map<string, string>, playbook: PlaybookName | 
   const parsed = new Map(
     [...sources].map(([file, text]): [string, ts.SourceFile] => [file, parse(file, text)]),
   );
-  const counter = chartCounter(parsed);
-  return pageEntries(counter, [...parsed.keys()]).flatMap((entry): Finding[] => {
-    const charts = pageDraws(counter, entry, parsed.get(entry));
-    return charts >= MIN_CHARTS
-      ? []
-      : [
-          {
-            file: entry,
-            line: 1,
-            rule: "chart-floor",
-            message: `This page draws ${plural(charts, "Metabase chart")}, under ${MIN_CHARTS}.`,
-          },
-        ];
+  const { find, count } = chartCounter(parsed);
+  const pages = [...parsed.keys()].filter(
+    (file) => PAGE_FILE.test(file) && find(file, DEFAULT_EXPORT) !== null,
+  );
+  return (pages.length > 0 ? pages : [APP_FILE]).flatMap((file): Finding[] => {
+    const page = find(file, DEFAULT_EXPORT) ?? parsed.get(file);
+    const charts = page === undefined ? 0 : count(page);
+    if (charts >= MIN_CHARTS) {
+      return [];
+    }
+    const drawn = `${charts} Metabase chart${charts === 1 ? "" : "s"}`;
+    const message = `This page draws ${drawn}, under ${MIN_CHARTS}.`;
+    return [{ file, line: 1, rule: "chart-floor", message }];
   });
 }
 
