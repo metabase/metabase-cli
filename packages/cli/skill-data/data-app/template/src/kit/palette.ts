@@ -5,21 +5,11 @@ export interface FontFile {
   fontFormat: string;
 }
 
-export interface LookSeeds {
-  name: string;
-  accent: string;
-  // The color accent text and thin lines start from: tokens.ts deepens it until it reads.
-  accentInk: string;
-  primary: string;
-  text: string;
-  textSecondary: string;
-  page: string;
-  border: string;
+// What a Metabase instance's own appearance settings change. Everything else the app draws with is
+// Metabase's own, in src/kit/tokens.ts.
+export interface Look {
+  brand: string | null;
   charts: readonly string[];
-  // A breakout's colors while its values fit them: shades of the color the request names where the
-  // instance sets no chart colors of its own, else the chart series. A longer breakout takes the
-  // chart series.
-  breakout: readonly string[];
   font: string;
   fontFiles: readonly FontFile[];
 }
@@ -37,8 +27,9 @@ export const FONT_STACK = `${METABASE_FONT}, ${SYSTEM_FONTS}`;
 // The family Metabase declares the instance's own font files under.
 export const CUSTOM_FONT_FAMILY = "Custom";
 
+export const METABASE_BRAND = "#509EE3";
 export const METABASE_CHARTS: readonly string[] = [
-  "#509EE3",
+  METABASE_BRAND,
   "#88BF4D",
   "#A989C5",
   "#EF8C8C",
@@ -47,33 +38,3 @@ export const METABASE_CHARTS: readonly string[] = [
   "#98D9D9",
   "#7172AD",
 ];
-
-// Metabase's brand is 2.9:1 on white, so its text and the filled button take its deeper shade.
-export const METABASE_LOOK: LookSeeds = {
-  name: "Metabase",
-  accent: "#509EE3",
-  accentInk: "#3B75A7",
-  primary: "#3B75A7",
-  text: "#2F3C45",
-  textSecondary: "#656F76",
-  page: "#F9F9FA",
-  border: "#DCDFE0",
-  charts: METABASE_CHARTS,
-  breakout: METABASE_CHARTS,
-  font: FONT_STACK,
-  fontFiles: [],
-};
-
-// State fills, for small marks only (a dot, a chip's edge, an inline bar), never a chart's series:
-// an amber warning, then the negative, then the positive, each a tenth of OKLCH lightness from the
-// next, so the three part without hue. tokens.ts moves each only as far as a mark needs to show on
-// the grounds, and derives the ink its text takes.
-export const TONE_SEEDS: Record<"positive" | "warning" | "negative", string> = {
-  positive: "#0C5823",
-  warning: "#B47800",
-  negative: "#B82A24",
-};
-
-export const WHITE = "#FFFFFF";
-export const BLACK = "#000000";
-export const NEAR_BLACK = "#1C1B1A";

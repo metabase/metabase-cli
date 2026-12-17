@@ -1,5 +1,5 @@
-import type { LookSeeds } from "../src/kit/palette";
-import { brandLine } from "./instance-look";
+import type { Look } from "../src/kit/palette";
+import { brandLine, lookPhrase } from "./instance-look";
 
 export const PLAYBOOKS = {} as const;
 
@@ -18,7 +18,7 @@ export type BriefPlaybook = PlaybookName | typeof NO_PLAYBOOK;
 interface BriefLook {
   instance: string;
   brand: string | null;
-  look: LookSeeds;
+  look: Look;
 }
 
 export function briefTemplate(
@@ -35,7 +35,7 @@ export function briefTemplate(
     "Idea: <the one idea this app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't>",
     instance,
     ...(brand === null ? [] : [brandLine(brand)]),
-    `Look: ${look.name}, accent ${look.accent}: <where the brand goes in this app: the primary action, the selection, the first series>`,
+    `Look: ${lookPhrase(look)}: <where the brand goes in this app: the primary action, the selection, the first series>`,
     "Tell the user: <one line: what you built, and why it fits the request>",
     "",
   ].join("\n");

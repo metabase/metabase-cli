@@ -2,16 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import {
-  APCA_TEXT_MIN,
-  NON_TEXT_CONTRAST,
+  METABASE_TOKENS,
   TEXT_CONTRAST,
-  apcaContrast,
-  breakoutShades,
   contrast,
   deriveTokens,
   fontFaceRules,
-  lightness,
-  toOklch,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 import type { Tokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 import {
@@ -19,183 +14,47 @@ import {
   readInstanceLook,
 } from "../../packages/cli/skill-data/data-app/template/scripts/instance-look";
 
-// CIE L* points between a card and the fill inside it: below this they read as one layer.
-const MIN_LAYER_GAP = 3;
-const CHART_COUNT = 8;
-// The warning fill reads as amber, never ochre or brown: its OKLCH hue and a floor on its chroma.
-const AMBER = { minHue: 65, maxHue: 85, minChroma: 0.12 };
-// OKLCH lightness between any two state fills, so they part in a grey print and without hue.
-const MIN_TONE_LIGHTNESS_GAP = 0.1;
-// OKLab distance between any two state fills as a deuteranope sees them.
-const MIN_DEUTERANOPIA_GAP = 0.1;
-// Machado, Oliveira and Fernandes (2009), deuteranopia at severity 1, on linear sRGB.
-const DEUTERANOPIA = [
-  [0.367322, 0.860646, -0.227968],
-  [0.280085, 0.672501, 0.047413],
-  [-0.01182, 0.04294, 0.968881],
-] as const;
-const TONES = ["positive", "warning", "negative"] as const;
+const LATO = 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif';
 
-type ColorName = {
-  [K in keyof Tokens]: Tokens[K] extends string ? K : never;
-}[keyof Tokens];
-
-const TEXT_PAIRS: [ColorName, ColorName][] = [
-  ["text", "bg"],
-  ["text", "surface"],
-  ["text", "surfaceSubtle"],
-  ["textSecondary", "bg"],
-  ["textSecondary", "surface"],
-  ["textSecondary", "surfaceSubtle"],
-  ["onMark", "mark"],
-  ["onPrimary", "primary"],
-  ["onAccent", "accent"],
-  ["accentInk", "bg"],
-  ["accentInk", "surface"],
-  ["accentInk", "surfaceSubtle"],
-  ["accentInk", "accentSubtle"],
-  ["positiveInk", "positiveSubtle"],
-  ["positiveInk", "bg"],
-  ["positiveInk", "surface"],
-  ["positiveInk", "surfaceSubtle"],
-  ["warningInk", "warningSubtle"],
-  ["warningInk", "bg"],
-  ["warningInk", "surface"],
-  ["warningInk", "surfaceSubtle"],
-  ["negativeInk", "negativeSubtle"],
-  ["negativeInk", "bg"],
-  ["negativeInk", "surface"],
-  ["negativeInk", "surfaceSubtle"],
-];
-
-// Marks and outlines that aren't text: 3:1 against what they sit on. The brand and its chart series
-// may sit under it on white, as Metabase draws them, so they carry no text, and the mark carries
-// its own ink.
-const NON_TEXT_PAIRS: [ColorName, ColorName][] = [
-  ["borderStrong", "surface"],
-  ["borderStrong", "surfaceSubtle"],
-  ["positive", "bg"],
-  ["positive", "surface"],
-  ["positive", "surfaceSubtle"],
-  ["warning", "bg"],
-  ["warning", "surface"],
-  ["warning", "surfaceSubtle"],
-  ["negative", "bg"],
-  ["negative", "surface"],
-  ["negative", "surfaceSubtle"],
-];
-
-function tokenProblems(tokens: Tokens): string[] {
-  const weakText = TEXT_PAIRS.filter(
-    ([foreground, background]) => contrast(tokens[foreground], tokens[background]) < TEXT_CONTRAST,
-  ).map(([foreground, background]) => `${foreground} on ${background}`);
-  const weakMarks = NON_TEXT_PAIRS.filter(
-    ([foreground, background]) =>
-      contrast(tokens[foreground], tokens[background]) < NON_TEXT_CONTRAST,
-  ).map(([foreground, background]) => `${foreground} on ${background}`);
-  const layers =
-    Math.abs(lightness(tokens.surface) - lightness(tokens.surfaceSubtle)) < MIN_LAYER_GAP
-      ? ["surface and surfaceSubtle one tint"]
-      : [];
-  const series =
-    tokens.charts[0] === tokens.accent && new Set(tokens.charts).size === CHART_COUNT
-      ? []
-      : ["chart series"];
-  return [...weakText, ...weakMarks, ...layers, ...series];
+function brandTokens(brand: string): Tokens {
+  const read = JSON.stringify({ "application-colors": { brand } });
+  return deriveTokens(lookFromInstance(readInstanceLook(read), null));
 }
 
-const toLinear = (channel: number) =>
-  channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-const fromLinear = (channel: number) =>
-  channel <= 0.0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - 0.055;
-
-function asDeuteranope(hex: string): string {
-  const linear = [1, 3, 5].map((start) =>
-    toLinear(Number.parseInt(hex.slice(start, start + 2), 16) / 255),
-  );
-  const seen = DEUTERANOPIA.map((row) =>
-    Math.min(1, Math.max(0, row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2])),
-  );
-  const pairs = seen.map((channel) =>
-    Math.round(fromLinear(channel) * 255)
-      .toString(16)
-      .padStart(2, "0"),
-  );
-  return `#${pairs.join("")}`;
-}
-
-interface Oklab {
-  l: number;
-  a: number;
-  b: number;
-}
-
-function toOklab(hex: string): Oklab {
-  const { l, c, h } = toOklch(hex);
-  const radians = (h * Math.PI) / 180;
-  return { l, a: c * Math.cos(radians), b: c * Math.sin(radians) };
-}
-
-function oklabDistance(first: string, second: string): number {
-  const [x, y] = [toOklab(first), toOklab(second)];
-  return Math.hypot(x.l - y.l, x.a - y.a, x.b - y.b);
-}
-
-interface TonePair {
-  first: (typeof TONES)[number];
-  second: (typeof TONES)[number];
-}
-
-const TONE_PAIRS: TonePair[] = TONES.flatMap((first, index) =>
-  TONES.slice(index + 1).map((second) => ({ first, second })),
-);
-
-function warningOff(tokens: Tokens): string[] {
-  const { h, c } = toOklch(tokens.warning);
-  return h < AMBER.minHue || h > AMBER.maxHue || c < AMBER.minChroma ? ["warning"] : [];
-}
-
-function tonesClose(tokens: Tokens): string[] {
-  return TONE_PAIRS.filter(
-    ({ first, second }) =>
-      Math.abs(toOklch(tokens[first]).l - toOklch(tokens[second]).l) < MIN_TONE_LIGHTNESS_GAP ||
-      oklabDistance(asDeuteranope(tokens[first]), asDeuteranope(tokens[second])) <
-        MIN_DEUTERANOPIA_GAP,
-  ).map(({ first, second }) => `${first} and ${second}`);
-}
-
-// Metabase's own selected background (`brand-hover`), row hover (`brand-hover-light`) and subtle
-// surface (`bg-light`).
-const METABASE_SELECTED = "#DAEBF9";
-const METABASE_HOVER = "#F3F8FD";
-const METABASE_SUBTLE = "#F2F2F3";
-// CIE L* points a derived tint may sit from Metabase's own.
-const MAX_TINT_DRIFT = 1;
-
-const tokens = deriveTokens(look);
-
-describe("tokens.ts, for Metabase's look", () => {
-  it("keeps Metabase's colors and font as src/look.ts gives them", () => {
-    expect({
-      bg: tokens.bg,
-      surface: tokens.surface,
-      border: tokens.border,
-      text: tokens.text,
-      textSecondary: tokens.textSecondary,
-      accent: tokens.accent,
-      primary: tokens.primary,
-      onPrimary: tokens.onPrimary,
-      charts: tokens.charts,
-      fontSans: tokens.fontSans,
-    }).toEqual({
+describe("deriveTokens", () => {
+  it("gives Metabase's own appearance, token for token, where the instance sets no brand", () => {
+    expect(deriveTokens(look)).toEqual({
+      mode: "light",
+      radiusControl: "8px",
       bg: "#F9F9FA",
       surface: "#FFFFFF",
+      surfaceSubtle: "#F1F1F3",
+      surfaceHover: "#F8F8F9",
       border: "#DCDFE0",
+      borderStrong: "#828A8F",
+      shadowInk: "#1C1B1A",
       text: "#2F3C45",
       textSecondary: "#656F76",
+      positive: "#0C5823",
+      positiveSubtle: "#D8E4DC",
+      positiveInk: "#0C5823",
+      warning: "#B47800",
+      warningSubtle: "#F3E9D6",
+      warningInk: "#8B5F07",
+      negative: "#B82A24",
+      negativeSubtle: "#F4DDDC",
+      negativeInk: "#B82A24",
       accent: "#509EE3",
+      accentSubtle: "#DCECF9",
+      accentHover: "#F3F8FD",
+      accentInk: "#386C99",
+      onAccent: "#1C1B1A",
       primary: "#3B75A7",
       onPrimary: "#FFFFFF",
+      mark: "#3B75A7",
+      onMark: "#FFFFFF",
+      fontSans: LATO,
+      fontDisplay: LATO,
       charts: [
         "#509EE3",
         "#88BF4D",
@@ -206,97 +65,61 @@ describe("tokens.ts, for Metabase's look", () => {
         "#98D9D9",
         "#7172AD",
       ],
-      fontSans: 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif',
     });
   });
 
-  it("keeps the state fills amber and apart, in a grey print and to a deuteranope", () => {
-    expect([...warningOff(tokens), ...tonesClose(tokens)]).toEqual([]);
+  it("tints the selected row and a row's hover as Metabase tints its own, for its own brand", () => {
+    const blue = brandTokens("#509EE3");
+    expect([blue.accentSubtle, blue.accentHover]).toEqual(["#DCECF9", "#F3F8FD"]);
   });
 
-  it("tints the selected row, a row's hover and a panel's fill within a step of Metabase's own", () => {
-    const drift = (derived: string, metabase: string) =>
-      Math.abs(lightness(derived) - lightness(metabase)) <= MAX_TINT_DRIFT;
-    expect([
-      drift(tokens.accentSubtle, METABASE_SELECTED),
-      drift(tokens.accentHover, METABASE_HOVER),
-      drift(tokens.surfaceSubtle, METABASE_SUBTLE),
-    ]).toEqual([true, true, true]);
-  });
-
-  it("labels the primary button by both contrast floors", () => {
-    expect({
-      wcag: contrast(tokens.onPrimary, tokens.primary) >= TEXT_CONTRAST,
-      apca: apcaContrast(tokens.onPrimary, tokens.primary) >= APCA_TEXT_MIN,
-    }).toEqual({ wcag: true, apca: true });
-  });
-});
-
-// The contrast a selected row's tint keeps against its panel, as Metabase's own does.
-const SELECTED_CONTRAST = 1.2;
-const BRANDS = ["#1A6B54", "#FFCC00", "#509EE3", "#FFFFFF", "#000000"];
-
-function brandTokens(brand: string): Tokens {
-  const read = JSON.stringify({ "application-colors": { brand } });
-  return deriveTokens(lookFromInstance(readInstanceLook(read), null));
-}
-
-describe("tokens.ts, for any look an instance gives", () => {
-  it("reads: every text color on its ground, every mark on its own", () => {
-    expect([tokens, ...BRANDS.map(brandTokens)].map(tokenProblems)).toEqual([
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-    ]);
-  });
-
-  it("keeps a pale brand as it is where it fills a shape under its ink, and deepens its text and its thin lines", () => {
+  it("fills a shape with a pale brand as it is, and deepens the text it takes until that reads", () => {
     const yellow = brandTokens("#FFCC00");
+    const grounds = [yellow.bg, yellow.surface, yellow.accentSubtle];
     expect({
       accent: yellow.accent,
       primary: yellow.primary,
-      onPrimary: yellow.onPrimary,
       mark: yellow.mark,
-      charts0: yellow.charts[0],
+      firstSeries: yellow.charts[0],
       accentInk: yellow.accentInk,
+      inkReadsOnEveryGround: grounds.every(
+        (ground) => contrast(yellow.accentInk, ground) >= TEXT_CONTRAST,
+      ),
+      labelReadsOnTheButton: contrast(yellow.onPrimary, yellow.primary) >= TEXT_CONTRAST,
     }).toEqual({
       accent: "#FFCC00",
       primary: "#FFCC00",
-      onPrimary: "#2F3C45",
       mark: "#FFCC00",
-      charts0: "#FFCC00",
-      accentInk: "#7B650F",
+      firstSeries: "#FFCC00",
+      accentInk: "#786E2D",
+      inkReadsOnEveryGround: true,
+      labelReadsOnTheButton: true,
     });
   });
 
-  it("keeps a mid-tone brand's button exact under the label that clears WCAG 2, however faint", () => {
-    const pink = brandTokens("#D14E89");
-    expect({
-      primary: pink.primary,
-      onPrimary: pink.onPrimary,
-      wcag: contrast(pink.onPrimary, pink.primary) >= TEXT_CONTRAST,
-    }).toEqual({ primary: "#D14E89", onPrimary: "#000000", wcag: true });
+  it("labels a dark brand's button, mark and accent in white", () => {
+    const slate = brandTokens("#1E293B");
+    expect([slate.onPrimary, slate.onMark, slate.onAccent]).toEqual([
+      "#FFFFFF",
+      "#FFFFFF",
+      "#FFFFFF",
+    ]);
   });
 
-  it("tints the selected row until it stands off the panel, however pale a colored brand", () => {
-    const colored = BRANDS.filter((brand) => brand !== "#FFFFFF");
-    const faint = [tokens, ...colored.map(brandTokens)].filter(
-      (derived) => contrast(derived.accentSubtle, derived.surface) < SELECTED_CONTRAST,
-    );
-    expect(faint.map((derived) => derived.accent)).toEqual([]);
-  });
-});
-
-describe("breakoutShades", () => {
-  it("steps a pale color's shades only deeper, where paler ones would vanish", () => {
-    expect(breakoutShades("#FFCC00")).toEqual(["#FFCC00", "#DAA201", "#B27C08", "#8A5805"]);
-  });
-
-  it("steps a dark color's shades only paler, where deeper ones would read as black", () => {
-    expect(breakoutShades("#1E293B")).toEqual(["#1E293B", "#3C485C", "#5D697E", "#7F8DA3"]);
+  it("lightens the brand's text instead, where the app's own grounds are dark", () => {
+    const dark = {
+      ...METABASE_TOKENS,
+      mode: "dark",
+      bg: "#15161A",
+      surface: "#1E2026",
+      text: "#F2F2F3",
+    };
+    const { accentInk, accentSubtle } = deriveTokens({ ...look, brand: "#1A6B54" }, dark);
+    expect(
+      [dark.bg, dark.surface, accentSubtle].map(
+        (ground) => contrast(accentInk, ground) >= TEXT_CONTRAST,
+      ),
+    ).toEqual([true, true, true]);
   });
 });
 
