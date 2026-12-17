@@ -3,10 +3,11 @@ import { bareMoney } from "./render/bare-money";
 import { blank } from "./render/blank";
 import { chartError } from "./render/chart-error";
 import { flatChart } from "./render/flat-chart";
-import type { ColorPair } from "./render/low-contrast";
 import { lowContrast } from "./render/low-contrast";
 import { overflow } from "./render/overflow";
 import { partialPeriod } from "./render/partial-period";
+import type { RenderSettings } from "./render/rule";
+import { stackedFigures } from "./render/stacked-figures";
 import { stuck } from "./render/stuck";
 
 const RULES = [
@@ -18,6 +19,7 @@ const RULES = [
   bareMoney,
   partialPeriod,
   lowContrast,
+  stackedFigures,
 ] as const;
 
 type RuleName = (typeof RULES)[number]["name"];
@@ -31,10 +33,10 @@ interface RenderFinding {
 
 // A finding both views give with the same message is said once, by the desktop, unless it is
 // about width.
-export function checkRender(views: ViewFacts[], brand: ColorPair[]): RenderFinding[] {
+export function checkRender(views: ViewFacts[], settings: RenderSettings): RenderFinding[] {
   const findings = views.flatMap((facts) =>
     RULES.flatMap((rule) =>
-      rule.check(facts, { brand }).map(
+      rule.check(facts, settings).map(
         (message): RenderFinding => ({
           view: facts.view,
           rule: rule.name,
