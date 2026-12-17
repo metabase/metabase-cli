@@ -58,6 +58,28 @@ interface CredentialResolution {
 // Not `Pick`, which keeps the keys optional and so refuses parsed flags that hold a key unset.
 type UrlFlags = { [Key in "profile" | "url"]: ConfigFlags[Key] };
 
+interface IssuedOAuth {
+  issuerUrl: string;
+  credential: OAuthCredential;
+}
+
+interface UnsavedRefresh extends IssuedOAuth {
+  reason: string;
+}
+
+// Rotated tokens the keychain refused. The server has consumed the stored refresh token, so a later
+// refresh in the same command must start from these.
+const unsavedRefreshByProfile = new Map<string, UnsavedRefresh>();
+
+export function consumeUnsavedRefreshWarnings(): string[] {
+  const messages = [...unsavedRefreshByProfile].map(
+    ([profile, { reason }]) =>
+      `warning: OS keychain unavailable (${reason}); the refreshed login for profile "${profile}" could not be saved, so the next command will need \`mb auth login --profile ${profile}\``,
+  );
+  unsavedRefreshByProfile.clear();
+  return messages;
+}
+
 export function resolveProfileName(profileFlag: string | undefined): string {
   return explicitProfileName(profileFlag) ?? DEFAULT_PROFILE;
 }
@@ -229,8 +251,8 @@ async function ensureFreshCredential(
     return credential;
   }
   // The rotated refresh token now in hand is the only valid copy — the server has consumed the old
-  // one. A persist failure must surface, not be swallowed: silently returning the old credential
-  // would leave the consumed token stored and brick the grant on the next refresh.
+  // one. A persist failure must surface, and a keychain that refuses the rotated tokens is reported
+  // as a warning, so a grant stranded by the consumed token is never hidden.
   await persistRefreshed(profile, issuerUrl, refreshed);
   return refreshed;
 }
@@ -245,29 +267,49 @@ async function refreshAndPersist(
   return refreshed;
 }
 
-// Persist rotated tokens. writeOAuthProfile flags a pending warning when the keychain was
-// unavailable and the tokens had to land in the plaintext file — the command shell surfaces it so
-// a background refresh can't silently downgrade keyring-backed credentials to disk.
 async function persistRefreshed(
   profile: string,
   issuerUrl: string,
   refreshed: OAuthCredential,
 ): Promise<void> {
-  await writeOAuthProfile(issuerUrl, refreshed, profile);
+  // A refresh has nobody to ask, so only a profile already in the plaintext file keeps its rotated
+  // tokens there.
+  const location = await writeOAuthProfile(issuerUrl, refreshed, profile);
+  if (location.backend === "unsaved") {
+    unsavedRefreshByProfile.set(profile, {
+      issuerUrl,
+      credential: refreshed,
+      reason: location.reason,
+    });
+    return;
+  }
+  unsavedRefreshByProfile.delete(profile);
 }
 
-// Reactive refresher handed to the HTTP client: on a 401 it reloads the stored OAuth credential
-// (picking up any rotated refresh token), refreshes against the credential's own issuer URL,
-// persists, and returns the new credential. A refresh the server rejects (revoked/expired grant)
-// is terminal for this credential, so the error tells the user how to recover.
+async function currentOAuthCredential(profile: string): Promise<IssuedOAuth | null> {
+  const unsaved = unsavedRefreshByProfile.get(profile);
+  if (unsaved !== undefined) {
+    return unsaved;
+  }
+  const stored = await readProfileCredential(profile);
+  if (stored === null || stored.credential.kind !== "oauth") {
+    return null;
+  }
+  return { issuerUrl: stored.url, credential: stored.credential };
+}
+
+// Reactive refresher handed to the HTTP client: on a 401 it reloads the OAuth credential (picking up
+// any rotated refresh token, stored or refused by the keychain), refreshes against the credential's
+// own issuer URL, persists, and returns the new credential. A refresh the server rejects
+// (revoked/expired grant) is terminal for this credential, so the error tells the user how to recover.
 export function createCredentialRefresher(profile: string): CredentialRefresher {
   return async () => {
-    const stored = await readProfileCredential(profile);
-    if (stored === null || stored.credential.kind !== "oauth") {
+    const current = await currentOAuthCredential(profile);
+    if (current === null) {
       return null;
     }
     try {
-      return await refreshAndPersist(profile, stored.url, stored.credential);
+      return await refreshAndPersist(profile, current.issuerUrl, current.credential);
     } catch (error) {
       if (error instanceof ConfigError) {
         throw new CodedConfigError(

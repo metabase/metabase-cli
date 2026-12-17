@@ -20,12 +20,9 @@ import {
   skewNotice,
 } from "../core/auth/server-summary";
 import { readCachedProbe } from "../core/auth/cached-server";
+import { consumeLegacyStorageWarning, writeProbeResult } from "../core/auth/storage";
 import {
-  consumeKeyringDowngradeWarning,
-  consumeLegacyStorageWarning,
-  writeProbeResult,
-} from "../core/auth/storage";
-import {
+  consumeUnsavedRefreshWarnings,
   createCredentialRefresher,
   resolveConfig,
   type ConfigFlags,
@@ -296,9 +293,8 @@ function emitPendingWarnings(): void {
   if (legacy !== null) {
     warn(legacy);
   }
-  const downgrade = consumeKeyringDowngradeWarning();
-  if (downgrade !== null) {
-    warn(downgrade);
+  for (const message of consumeUnsavedRefreshWarnings()) {
+    warn(message);
   }
 }
 
