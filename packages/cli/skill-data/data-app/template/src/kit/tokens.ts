@@ -5,7 +5,6 @@
 import type { CSSProperties } from "react";
 
 const FONT = 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif';
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 // Metabase's chart colors, `accent0` to `accent7`, in its order.
 const CHARTS = [
   "#509EE3",
@@ -23,77 +22,34 @@ export const tokens = {
   mode: "light",
 
   fontSans: FONT,
-  fontDisplay: FONT,
-  fontMono: MONO,
-  displayWeight: "700",
-  displayTracking: "0",
   radiusControl: "8px",
-  radiusPanel: "16px",
 
   bg: "#F9F9FA",
   surface: "#FFFFFF",
   surfaceSubtle: "#F1F1F3",
-  surfaceHover: "#F8F8F9",
   border: "#DCDFE0",
-  borderStrong: "#828A8F",
-  shadowInk: "#1C1B1A",
-
-  // The top bar is the panels' white, its mark the primary's fill.
-  shell: "#FFFFFF",
-  onShell: "#2F3C45",
-  onShellMuted: "#656F76",
-  mark: "#3B75A7",
-  onMark: "#FFFFFF",
 
   text: "#2F3C45",
   textSecondary: "#656F76",
 
-  // The one filled button per region; the brand marks the selection and state, nothing else.
-  primary: "#3B75A7",
-  primaryHover: "#366892",
-  onPrimary: "#FFFFFF",
+  // The brand marks the selection and state, nothing else.
   accent: "#509EE3",
   accentSubtle: "#DCECF9",
   accentHover: "#F3F8FD",
   accentInk: "#386C99",
-  accentLine: "#4896DB",
-  onAccent: "#1C1B1A",
 
-  positive: "#0C5823",
-  positiveSubtle: "#D8E4DC",
   positiveInk: "#0C5823",
-  warning: "#B47800",
-  warningSubtle: "#F3E9D6",
-  warningInk: "#8B5F07",
-  negative: "#B82A24",
-  negativeSubtle: "#F4DDDC",
   negativeInk: "#B82A24",
 
   charts: CHARTS,
-  breakout: CHARTS,
-  // Hues a category's own name implies (a lime green, a cherry red), muted under the accent.
-  hues: {
-    red: "#C2504A",
-    orange: "#D07A3A",
-    amber: "#B48B2C",
-    yellow: "#A39233",
-    green: "#5E9A55",
-    teal: "#3E9A93",
-    blue: "#4A7FBF",
-    purple: "#8466B5",
-    pink: "#C2608F",
-    brown: "#8A5A3B",
-    tan: "#A98C6B",
-    grey: "#8A8F98",
-  },
 };
 
 type TokenStyle = CSSProperties & Record<`--${string}`, string>;
 
-// Each string token as a CSS variable, its key in kebab case: `--font-*`, `--display-*`,
-// and `--radius-*` under their own names, the rest as `--app-*` (`onPrimary` is
-// `--app-on-primary`). The mode sets the color scheme, and the look's name stays out.
-const OWN_PREFIX = /^(?:font|display|radius)[A-Z]/;
+// Each string token as a CSS variable, its key in kebab case: `--font-*` and `--radius-*` under
+// their own names, the rest as `--app-*` (`accentInk` is `--app-accent-ink`). The mode sets the
+// color scheme, and the look's name stays out.
+const OWN_PREFIX = /^(?:font|radius)[A-Z]/;
 
 function rootStyle(): TokenStyle {
   const style: TokenStyle = { colorScheme: tokens.mode };
