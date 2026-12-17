@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import { checkLook } from "../../packages/cli/skill-data/data-app/template/scripts/look-rules";
+import {
+  lookFromInstance,
+  readInstanceLook,
+} from "../../packages/cli/skill-data/data-app/template/scripts/instance-look";
 
 const LOOK_TEXT =
   'import type { LookSeeds } from "./kit/palette";\n\nexport const look: LookSeeds = {};\n';
@@ -13,6 +17,11 @@ describe("checkLook", () => {
       checkLook(look, LOOK_TEXT, "Instance: none\n"),
       checkLook(look, LOOK_TEXT, null),
     ]).toEqual([[], []]);
+  });
+
+  it("passes the look a requested brand gives, read back from the Brand line", () => {
+    const violet = lookFromInstance(readInstanceLook("none"), "#7C3AED");
+    expect(checkLook(violet, LOOK_TEXT, "Instance: none\nBrand: #7C3AED\n")).toEqual([]);
   });
 
   it("fails a look that differs from the one the instance gives, on the look's line", () => {
@@ -34,7 +43,7 @@ describe("checkLook", () => {
           line: 3,
           rule: "look",
           message:
-            "It isn't the look the instance gives: name, accent, accentInk, primary, charts changed.",
+            "It isn't the look the instance gives: name, accent, accentInk, primary, charts, breakout changed.",
         },
       ],
     ]);
@@ -47,7 +56,7 @@ describe("checkLook", () => {
         line: 3,
         rule: "look",
         message:
-          "BRIEF.md's Instance line isn't the read `npm run brief` wrote: application-colors is \"green\", not an object of colors.",
+          "BRIEF.md's Instance or Brand line isn't what `npm run brief` wrote: application-colors is \"green\", not an object of colors.",
       },
     ]);
   });
