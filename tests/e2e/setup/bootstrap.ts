@@ -1,14 +1,26 @@
 import { promises as fs } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execa } from "execa";
 import { z } from "zod";
 
 import { CardQueryResult } from "@metabase/client/domain/card";
+import { DataApp } from "@metabase/client/domain/data-app";
 import { DatabaseWithSettings } from "@metabase/client/domain/database";
 import { CurrentUser } from "@metabase/client/domain/user";
-import { errorMessage, isFileNotFoundError, MetabaseError } from "@metabase/client/errors";
+import {
+  errorMessage,
+  isFileNotFoundError,
+  MetabaseError,
+  TimeoutError,
+} from "@metabase/client/errors";
 import { createTransport, type Transport } from "@metabase/client/http/transport";
-import { BAD_REQUEST_STATUS, HttpError } from "@metabase/client/http/errors";
+import {
+  BAD_REQUEST_STATUS,
+  HttpError,
+  INTERNAL_SERVER_ERROR_STATUS,
+} from "@metabase/client/http/errors";
 import { tryDiscoverMetadata } from "@metabase/client/http/oauth";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries } from "@metabase/client/http/retry";
 import { parseJsonResult } from "@metabase/client/json";
@@ -57,6 +69,10 @@ const SYNC_POLL_INTERVAL_MS = 1000;
 const SYNC_MIN_TABLES = 5;
 const BACKFILL_TIMEOUT_MS = 120_000;
 const BACKFILL_POLL_INTERVAL_MS = 1000;
+const SEARCH_INDEX_TIMEOUT_MS = 15_000;
+const SEARCH_REINDEX_TIMEOUT_MS = 90_000;
+const SEARCH_POLL_INTERVAL_MS = 500;
+const SEARCH_INDEX_NOT_FOUND = "Search Index not found.";
 
 const WAREHOUSE_DB_NAME = "Warehouse";
 const WAREHOUSE_CONNECTION = {
@@ -73,6 +89,9 @@ const WAREHOUSE_ADMIN_DETAILS = { "admin-connection": true, ...WAREHOUSE_WRITER 
 const WORKSPACES_SETTING = "database-enable-workspaces";
 const DEFAULT_COLLECTION_NAME = "E2E Default";
 const ORDERS_BY_STATUS_CARD_NAME = "Orders by status";
+const DATA_APP_SLUG = "coverage-fixture";
+const DATA_APP_NAME = "Coverage fixture";
+const DATA_APP_ENTITY_ID = "CoverageFixtureApp000";
 const ORDERS_BY_STATUS_SQL = "SELECT status, COUNT(*) AS n FROM orders GROUP BY status";
 const ORDERS_OVERVIEW_DASHBOARD_NAME = "Orders Overview";
 const ORDERS_OVERVIEW_DASHBOARD_DESCRIPTION = "E2E seeded dashboard with one orders dashcard.";
@@ -94,9 +113,17 @@ const BackfillStatusResponse = z.object({ complete: z.boolean() }).loose();
 const DatabaseLoginResponse = z.object({ details: z.object({ user: z.string() }).loose() }).loose();
 const FieldMeta = z.object({ id: z.number().int(), name: z.string() }).loose();
 const TableMeta = z
-  .object({ id: z.number().int(), name: z.string(), fields: z.array(FieldMeta).optional() })
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    entity_type: z.string().nullable(),
+    fields: z.array(FieldMeta).optional(),
+  })
   .loose();
 const DatabaseMetadataResponse = z.object({ tables: z.array(TableMeta) }).loose();
+const SearchHit = z.object({ id: z.union([z.number(), z.string()]), model: z.string() }).loose();
+const SearchHitsResponse = z.object({ data: z.array(SearchHit) }).loose();
+type SearchHitsResponse = z.infer<typeof SearchHitsResponse>;
 const PermissionsGroupResponse = z.object({ id: z.number().int().positive() }).loose();
 const NamedEntityResponse = z.object({ name: z.string() }).loose();
 const PermissionsGroupListResponse = z.array(NamedEntityResponse);
@@ -167,7 +194,10 @@ async function main(): Promise<void> {
     await enableTransforms(client);
     await reportTransformsUsable(client);
   }
-  const seeded = await seedContent(client, libraryReady(server), adminPersonalCollectionId);
+  const seeded = await seedContent(client, adminPersonalCollectionId, {
+    libraryEnabled: libraryReady(server),
+    dataAppImportable: canImportDataApp(server),
+  });
   if (dataTestsNeedWritableConnection(server)) {
     await separateWarehouseLogins(client, seeded.warehouseDbId);
   }
@@ -185,6 +215,7 @@ async function main(): Promise<void> {
   if (createServerProfile(server).features.dependencyAsyncBackfill) {
     await waitForDependencyBackfill(client);
   }
+  await waitForSearchIndex(client, adminPersonalCollectionId);
   await captureSnapshot(client);
 
   await writeStoredBootstrap({
@@ -622,10 +653,15 @@ async function enableTransforms(client: Transport): Promise<void> {
   }
 }
 
+interface SeedOptions {
+  libraryEnabled: boolean;
+  dataAppImportable: boolean;
+}
+
 async function seedContent(
   client: Transport,
-  libraryEnabled: boolean,
   adminPersonalCollectionId: number,
+  { libraryEnabled, dataAppImportable }: SeedOptions,
 ): Promise<SeededIds> {
   const warehouseDbId = await createEntityId(client, "/api/database", {
     name: WAREHOUSE_DB_NAME,
@@ -688,6 +724,7 @@ async function seedContent(
   const { tables, fields } = await discoverWarehouseSchema(client, warehouseDbId);
 
   const libraryDataCollectionId = libraryEnabled ? await ensureLibraryDataCollection(client) : null;
+  const dataAppSlug = dataAppImportable ? await importDataApp(client) : null;
 
   return {
     warehouseDbId,
@@ -699,7 +736,66 @@ async function seedContent(
     fields,
     libraryDataCollectionId,
     adminPersonalCollectionId,
+    dataAppSlug,
   };
+}
+
+// A data app comes into being only by an import, which needs the `serialization` license as well as
+// the data-apps one.
+function canImportDataApp(server: ServerInfo): boolean {
+  if (!createServerProfile(server).features.dataApps) {
+    return false;
+  }
+  if (server.tokenFeatures?.["serialization"] === true) {
+    return true;
+  }
+  process.stderr.write(
+    "bootstrap: seeding no data app: the license grants data apps but not the serialization import\n",
+  );
+  return false;
+}
+
+const DATA_APP_ARCHIVE_ROOT = "e2e-data-app";
+
+// The app's manifest names no collection, so the server makes the app a resource collection of its
+// own. The suites put their cards in it, since a card in it must be a question reading one table.
+const DATA_APP_MANIFEST = [
+  `entity_id: ${DATA_APP_ENTITY_ID}`,
+  `name: ${DATA_APP_NAME}`,
+  "description: The app the coverage suite fills with cards",
+  `slug: ${DATA_APP_SLUG}`,
+  "version: 1",
+  "allowed_hosts: []",
+  "path: dist/index.js",
+  "serdes/meta:",
+  "- model: DataApp",
+  "",
+].join("\n");
+
+const DATA_APP_BUNDLE = "export default function App() {\n  return null;\n}\n";
+
+async function importDataApp(client: Transport): Promise<string> {
+  const dir = await fs.mkdtemp(join(tmpdir(), "mb-e2e-data-app-"));
+  try {
+    const appDir = join(dir, DATA_APP_ARCHIVE_ROOT, "data_apps", DATA_APP_SLUG);
+    await fs.mkdir(join(appDir, "dist"), { recursive: true });
+    await fs.writeFile(join(appDir, "data_app.yaml"), DATA_APP_MANIFEST);
+    await fs.writeFile(join(appDir, "dist", "index.js"), DATA_APP_BUNDLE);
+    const archive = join(dir, `${DATA_APP_ARCHIVE_ROOT}.tgz`);
+    await execa("tar", ["-czf", archive, "-C", dir, DATA_APP_ARCHIVE_ROOT]);
+    const form = new FormData();
+    form.append("file", new Blob([await fs.readFile(archive)]), basename(archive));
+    await client.requestRaw("/api/ee/serialization/import", {
+      method: "POST",
+      query: { continue_on_error: false },
+      body: form,
+      expectContentType: "binary",
+    });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+  const app = await client.requestParsed(DataApp, `/api/ee/apps/${DATA_APP_SLUG}`);
+  return app.slug;
 }
 
 const LIBRARY_DATA_COLLECTION_TYPE = "library-data";
@@ -749,13 +845,71 @@ async function createEntityId(client: Transport, path: string, body: unknown): P
   return created.id;
 }
 
+// A table is listed before its analysis classifies it, so a snapshot taken between the two restores
+// every table with a null `entity_type` before every test.
 async function waitForDatabaseSync(client: Transport, databaseId: number): Promise<void> {
   await pollUntil(
     async () =>
       client.requestParsed(DatabaseMetadataResponse, `/api/database/${databaseId}/metadata`),
-    (metadata) => metadata.tables.length >= SYNC_MIN_TABLES,
+    (metadata) =>
+      metadata.tables.length >= SYNC_MIN_TABLES &&
+      metadata.tables.every((table) => table.entity_type !== null),
     { intervalMs: SYNC_POLL_INTERVAL_MS, timeoutMs: SYNC_TIMEOUT_MS },
   );
+}
+
+// On Metabase 64 before 64.11.1, `/api/setup` creates the admin's personal collection inside its
+// transaction, and the search worker can read the row before that transaction commits
+// (https://github.com/metabase/metabase/pull/83946). The worker finds no row and the index never gets
+// the collection. Every test restores that index, so the bootstrap rebuilds it when search does not
+// find the collection.
+async function waitForSearchIndex(client: Transport, personalCollectionId: number): Promise<void> {
+  // A server answers 500 until its first index is built, and the late build it starts then, or the
+  // reindex below, brings the collection.
+  const searchCollection = async (): Promise<SearchHitsResponse> => {
+    try {
+      return await client.requestParsed(SearchHitsResponse, "/api/search", {
+        query: { collection: personalCollectionId },
+      });
+    } catch (error) {
+      if (
+        error instanceof HttpError &&
+        error.status === INTERNAL_SERVER_ERROR_STATUS &&
+        error.serverMessage === SEARCH_INDEX_NOT_FOUND
+      ) {
+        return { data: [] };
+      }
+      throw error;
+    }
+  };
+  const holdsCollection = (hits: SearchHitsResponse): boolean =>
+    hits.data.some((hit) => hit.model === "collection" && hit.id === personalCollectionId);
+  const searchFinds = async (timeoutMs: number): Promise<boolean> => {
+    try {
+      await pollUntil(searchCollection, holdsCollection, {
+        intervalMs: SEARCH_POLL_INTERVAL_MS,
+        timeoutMs,
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof TimeoutError) {
+        return false;
+      }
+      throw error;
+    }
+  };
+  if (await searchFinds(SEARCH_INDEX_TIMEOUT_MS)) {
+    return;
+  }
+  process.stderr.write(
+    `bootstrap: search does not find the admin's personal collection ${personalCollectionId}, reindexing\n`,
+  );
+  await client.requestRaw("/api/search/force-reindex", { method: "POST" });
+  if (!(await searchFinds(SEARCH_REINDEX_TIMEOUT_MS))) {
+    process.stderr.write(
+      `bootstrap: the search suite's --collection test will fail: search does not find the admin's personal collection ${personalCollectionId} after a reindex\n`,
+    );
+  }
 }
 
 // The dependency graph is filled by a Quartz job whose state lives in the app DB. A snapshot taken

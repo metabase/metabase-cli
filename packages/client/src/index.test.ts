@@ -1,6 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { DATA_TEST_SCHEMAS, DATA_TEST_WITH_LAST_RUN_SCHEMAS } from "./domain/data-test";
 import { captureFetch, jsonResponse, TEST_USER_AGENT } from "./testing/fetch-capture";
 import * as barrel from "./index";
 import {
@@ -323,6 +324,11 @@ describe("@metabase/client barrel as a consumer surface", () => {
   it("names the test-fixture schemas and the closed column write shape the barrel exports", () => {
     const onBarrel = Object.keys(barrel).filter((name) => Object.hasOwn(testFixtureSurface, name));
     expect(onBarrel.toSorted()).toEqual(Object.keys(testFixtureSurface).toSorted());
+  });
+
+  it("re-exports the data-test schemas with a last run beside the saved data-test schemas", () => {
+    expect(barrel.DATA_TEST_SCHEMAS).toBe(DATA_TEST_SCHEMAS);
+    expect(barrel.DATA_TEST_WITH_LAST_RUN_SCHEMAS).toBe(DATA_TEST_WITH_LAST_RUN_SCHEMAS);
   });
 
   it("classifies a 404 through a switch that covers HttpErrorKind exhaustively", () => {

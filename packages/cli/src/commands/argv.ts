@@ -1,5 +1,6 @@
 import type { ArgsDef } from "citty";
 
+import { closestName, didYouMean } from "../core/did-you-mean";
 import {
   ARGUMENT_SEPARATOR,
   type FlagItem,
@@ -17,7 +18,8 @@ import {
 import { CodedConfigError } from "../runtime/coded-config-error";
 import { LIST_SEPARATOR } from "../runtime/csv";
 
-export const BUILTIN_FLAGS: ReadonlyArray<string> = ["--help", "-h", "--version", "-v"];
+const VERSION_FLAG = "--version";
+export const BUILTIN_FLAGS: ReadonlyArray<string> = ["--help", "-h", VERSION_FLAG, "-v"];
 const SHELL_SAFE_WORD = /^[\w.,:/@%+=-]+$/;
 
 function commandSpellings(argsDef: ArgsDef): FlagSpellings {
@@ -47,6 +49,22 @@ export function separatePositionals(rawArgs: readonly string[], argsDef: ArgsDef
   return [...flagTokens, ARGUMENT_SEPARATOR, ...positionals];
 }
 
+interface SeparatedArgv {
+  before: string[];
+  // `null` when no `--` was typed.
+  after: string[] | null;
+}
+
+// Split at the `--` citty reads as one, never at a `--` a flag takes as its value.
+export function splitAtSeparator(rawArgs: readonly string[], argsDef: ArgsDef): SeparatedArgv {
+  for (const item of readArgv(rawArgs, commandSpellings(argsDef))) {
+    if (item.kind === "separator") {
+      return { before: rawArgs.slice(0, item.index), after: rawArgs.slice(item.index + 1) };
+    }
+  }
+  return { before: [...rawArgs], after: null };
+}
+
 // The declared flags the user typed, by key: citty fills a flag's default in whether or not it
 // was typed.
 export function givenFlagKeys(rawArgs: readonly string[], argsDef: ArgsDef): ReadonlySet<string> {
@@ -59,12 +77,28 @@ export function givenFlagKeys(rawArgs: readonly string[], argsDef: ArgsDef): Rea
   return keys;
 }
 
+// citty keeps only the last value of a flag given more than once, so a repeatable flag's values,
+// in the order given, are read from argv.
+export function repeatedFlagValues(
+  rawArgs: readonly string[],
+  argsDef: ArgsDef,
+  key: string,
+): string[] {
+  const values: string[] = [];
+  for (const item of readArgv(rawArgs, flagSpellings(argsDef))) {
+    if (item.kind === "flag" && item.flag?.key === key && item.value !== null) {
+      values.push(item.value);
+    }
+  }
+  return values;
+}
+
 // Refuses what citty would otherwise parse into something the user did not type: an undeclared
 // flag or a spelling citty does not bind; `--no-` on a flag that takes a value, which citty turns
 // into `false`; a value-taking flag whose value is missing, which citty fills with the next flag
 // (`--text --remove` stores the note "--remove" and never removes) or with ""; a value-taking flag
-// given twice, of which citty keeps only the last; and a positional beyond the declared ones,
-// which citty drops.
+// other than a repeatable one given twice, of which citty keeps only the last; and a positional
+// beyond the declared ones, which citty drops.
 export function assertArgv(rawArgs: readonly string[], argsDef: ArgsDef): void {
   const spellings = commandSpellings(argsDef);
   const valueFlags: ValueFlag[] = [];
@@ -108,7 +142,7 @@ function readValueFlag(
         `unknown flag: ${name} (this command takes ${usage})`,
       );
     }
-    throw new CodedConfigError("usage.unknown-flag", `unknown flag: ${name}`);
+    throw new CodedConfigError("usage.unknown-flag", unknownFlagMessage(name, spellings));
   }
   if (flag.takes === "nothing") {
     return null;
@@ -121,6 +155,51 @@ function readValueFlag(
     );
   }
   return { name, flag, value: readFlagValue(item, spellings) };
+}
+
+function unknownFlagMessage(name: string, spellings: FlagSpellings): string {
+  const unknown = `unknown flag: ${name}`;
+  const closest = closestFlag(name, spellings);
+  return closest === null ? unknown : `${unknown}\n${didYouMean(closest)}`;
+}
+
+// A single-dash token is a run of one-letter aliases, so a name is offered only for a long flag.
+// Names are compared without the leading `--`, which every long flag has and which would otherwise
+// count as two letters that any two names share.
+function closestFlag(name: string, spellings: FlagSpellings): string | null {
+  if (!name.startsWith(LONG_PREFIX)) {
+    return null;
+  }
+  const namesByKey = new Map<string, string[]>();
+  for (const [spelling, flag] of spellings) {
+    if (!isOfferedSpelling(spelling, flag)) {
+      continue;
+    }
+    const bare = spelling.slice(LONG_PREFIX.length);
+    const names = namesByKey.get(flag.key);
+    if (names === undefined) {
+      namesByKey.set(flag.key, [bare]);
+    } else {
+      names.push(bare);
+    }
+  }
+  const typed = name.slice(LONG_PREFIX.length);
+  const closest = closestName(typed, [...namesByKey.values()]);
+  return closest === null ? null : `${LONG_PREFIX}${closest}`;
+}
+
+// Only a spelling a user would write: not a one-letter alias's `--p` (it is written `-p`), not a
+// capitalised form (help prints `--max-bytes`, never `--maxBytes`), not `--no-` on a flag that
+// takes a value, which is refused, and not the builtin `--version`, which prints the version only
+// as `mb --version`: a command accepts it and runs.
+function isOfferedSpelling(spelling: string, flag: ResolvedFlag): boolean {
+  const bare = spelling.slice(LONG_PREFIX.length);
+  const isLong = spelling.startsWith(LONG_PREFIX);
+  const isOneLetter = bare.length === 1;
+  const isCapitalised = bare !== bare.toLowerCase();
+  const negatesAValue = flag.negated && flag.takes !== "nothing";
+  const isVersion = flag.key === VERSION_FLAG;
+  return isLong && !isOneLetter && !isCapitalised && !negatesAValue && !isVersion;
 }
 
 // citty refuses a missing required argument before a command runs, by printing the command's
@@ -181,7 +260,7 @@ function assertPositionalCount(positionals: readonly string[], argsDef: ArgsDef)
 // that each passed the checks above.
 function assertEachGivenOnce(valueFlags: readonly ValueFlag[]): void {
   const first = new Map<string, ValueFlag>();
-  for (const repeat of valueFlags) {
+  for (const repeat of valueFlags.filter((valueFlag) => valueFlag.flag.takes !== "repeated")) {
     const earlier = first.get(repeat.flag.key);
     if (earlier === undefined) {
       first.set(repeat.flag.key, repeat);

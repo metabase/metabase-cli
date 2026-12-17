@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "measure",
-  description: "Manage Metabase measures",
+  description: "Manage measures",
   skills: [
     { skill: "mbql", purpose: "the definition aggregation" },
     { skill: "data-workflow", purpose: "define reusable measures" },

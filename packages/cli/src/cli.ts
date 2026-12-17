@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { parseArgs, runMain } from "citty";
+import { parseArgs, runCommand, runMain } from "citty";
 import type { ArgsDef, CommandDef } from "citty";
 
 import { assertRequiredArguments } from "./commands/argv";
@@ -11,14 +11,20 @@ import { trustSystemCa } from "./core/system-ca";
 import main from "./main";
 import { reportError } from "./output/error";
 import { resolveBreadcrumb, resolveLeafArgv, showUsage, showUsageJson } from "./output/help";
+import { ARGUMENT_SEPARATOR } from "./runtime/citty";
 import { installInterruptHandler } from "./runtime/interrupt";
 
 const OUTPUT_FORMAT_FLAGS = ["json", "format"] as const;
+const COMPLETE_COMMAND = "complete";
 
 async function run(): Promise<void> {
   installInterruptHandler((code) => process.exit(code));
-  trustSystemCa();
   const argv = process.argv.slice(2);
+  if (isCompletionRequest(argv)) {
+    await runCommand(main, { rawArgs: argv });
+    return;
+  }
+  trustSystemCa();
   const rawArgs = await normalizeArgv(main, argv);
   const wantsJson = asksForJson(rawArgs);
 
@@ -68,6 +74,14 @@ async function run(): Promise<void> {
   await runMain(main, { showUsage: showUsageWithBreadcrumb, rawArgs });
 }
 
+// A completion script asks for candidates on every Tab as `complete -- <words>`. The request goes
+// to the completer past runMain, which would answer a typed `-h` anywhere in the words with help. A
+// completion opens no connection, so it skips reading the system CA store, which every Tab would
+// otherwise wait on.
+function isCompletionRequest(argv: readonly string[]): boolean {
+  return argv[0] === COMPLETE_COMMAND && argv[1] === ARGUMENT_SEPARATOR;
+}
+
 async function refusedLeafArgv(rawArgs: readonly string[]): Promise<boolean> {
   const leaf = await resolveLeafArgv(main, rawArgs);
   if (leaf === null) {
@@ -85,7 +99,8 @@ async function refusedLeafArgv(rawArgs: readonly string[]): Promise<boolean> {
 
 // Parsed against the output flags alone: citty's parse of the whole definition throws on the very
 // positional that is missing. A `--format` value the command would itself refuse leaves the argv
-// error in plain text.
+// error in plain text, as does a flag named `_`, on whose key citty keeps the positionals and so
+// throws.
 function reportFormat(leafArgs: readonly string[], argsDef: ArgsDef): Format | undefined {
   const outputFlags = Object.fromEntries(
     OUTPUT_FORMAT_FLAGS.flatMap((key) => {
@@ -93,10 +108,10 @@ function reportFormat(leafArgs: readonly string[], argsDef: ArgsDef): Format | u
       return def === undefined ? [] : [[key, def]];
     }),
   );
-  const parsed = parseArgs([...leafArgs], outputFlags);
-  const format = parsed["format"];
-  const json = parsed["json"] === true;
   try {
+    const parsed = parseArgs([...leafArgs], outputFlags);
+    const format = parsed["format"];
+    const json = parsed["json"] === true;
     return resolveOutputFormat(typeof format === "string" ? { json, format } : { json });
   } catch {
     return undefined;

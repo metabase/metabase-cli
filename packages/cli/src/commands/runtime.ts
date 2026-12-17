@@ -44,6 +44,7 @@ import {
   type SkillPointer,
 } from "../runtime/command-augment";
 import { readJsonBody, type BodySources } from "../runtime/body";
+import type { RepeatMarker } from "../runtime/citty";
 import { interruptSignal } from "../runtime/interrupt";
 import {
   resolveCommonFlags,
@@ -51,12 +52,22 @@ import {
   type CommonArgs,
   type CommonContext,
 } from "./context";
-import { assertArgv, givenFlagKeys } from "./argv";
+import { assertArgv, givenFlagKeys, repeatedFlagValues, splitAtSeparator } from "./argv";
+
+export type ClientGetter = () => Promise<MetabaseClient>;
+
+type RepeatableKey<A extends ArgsDef> = {
+  [K in keyof A & string]: A[K] extends RepeatMarker ? K : never;
+}[keyof A & string];
 
 interface MetabaseCommandContext<A extends ArgsDef> {
   args: ParsedArgs<A>;
+  // Every value of a repeatable flag, in the order given, where `args` holds only the last.
+  repeatedValues: (key: RepeatableKey<A>) => string[];
+  // The words after `--`, or `null` when no `--` was typed.
+  wordsAfterSeparator: readonly string[] | null;
   ctx: CommonContext;
-  getClient: () => Promise<MetabaseClient>;
+  getClient: ClientGetter;
   getResolvedConfig: () => Promise<ResolvedConfig>;
 }
 
@@ -78,6 +89,10 @@ interface MetabaseCommandFields<A extends ArgsDef> {
   outputSchema?: ZodType;
   // `null` for a command that never reaches a server.
   requires: readonly MethodKey[] | null;
+  // The command reads the words after `--` itself, from `wordsAfterSeparator`, so the argv check
+  // stops at the `--`. citty still binds those words to the positionals left unbound, and refuses
+  // the command when a required positional is left without one.
+  readsWordsAfterSeparator?: true;
 }
 
 interface NoBodyDef<A extends ArgsDef> extends MetabaseCommandFields<A> {
@@ -123,10 +138,12 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
     args: def.args,
     async run({ args, rawArgs }) {
       const commonArgs = pickCommonArgs(args, givenFlagKeys(rawArgs, def.args));
+      const separated = splitAtSeparator(rawArgs, def.args);
+      const checkedArgv = def.readsWordsAfterSeparator === true ? separated.before : rawArgs;
       let reportFormat: CommonContext["format"] | undefined;
       try {
-        reportFormat = resolveReportFormat(commonArgs, rawArgs, def.args);
-        assertArgv(rawArgs, def.args);
+        reportFormat = resolveReportFormat(commonArgs, checkedArgv, def.args);
+        assertArgv(checkedArgv, def.args);
         const ctx = resolveCommonFlags(commonArgs);
         let cachedConfig: ResolvedConfig | null = null;
         const getResolvedConfig = async (): Promise<ResolvedConfig> => {
@@ -146,7 +163,7 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
         // `createClient` composes — and the whole `domain/` layer behind them — stay off the chunk
         // every command loads, including `--help`, a flag error, and the commands that open no
         // socket at all.
-        const getClient = async (): Promise<MetabaseClient> => {
+        const getClient: ClientGetter = async () => {
           if (run.server !== null) {
             return run.server.client;
           }
@@ -185,9 +202,18 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
           return client;
         };
         try {
+          const repeatedValues = (key: string): string[] =>
+            repeatedFlagValues(separated.before, def.args, key);
           await runCommandBody(
             def,
-            { args, ctx, getClient, getResolvedConfig },
+            {
+              args,
+              repeatedValues,
+              wordsAfterSeparator: separated.after,
+              ctx,
+              getClient,
+              getResolvedConfig,
+            },
             args["skip-validate"] === true,
           );
         } catch (error) {
@@ -206,9 +232,11 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
     details: def.details ? def.details : null,
     docs: def.docs ?? null,
     skills: def.skills ?? [],
+    subCommandGroups: null,
     input: inputContract(def),
     outputSchema: def.outputSchema ?? null,
     requires: requirements,
+    readsWordsAfterSeparator: def.readsWordsAfterSeparator === true,
   });
   return cmd;
 }

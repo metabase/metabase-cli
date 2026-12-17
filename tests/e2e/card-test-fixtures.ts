@@ -1,3 +1,5 @@
+import type { DataTestDefinition } from "@metabase/client/domain/data-test";
+
 import { SEEDED } from "./seed/seeded";
 
 export const ORDER_TOTALS_CARD = {
@@ -38,3 +40,37 @@ export const NO_NEGATIVE_TOTALS_TEST = {
   inputs: ORDER_TOTALS_INPUTS,
   expectations: NO_NEGATIVE_TOTALS,
 };
+
+export const PAID_ORDERS = 2;
+
+export const PAID_ORDER_ROWS = {
+  columns: [{ name: "status", cast_type: "TEXT" }],
+  rows: Array.from({ length: PAID_ORDERS }, () => ({ status: "paid" })),
+};
+
+// A test of the seeded orders-by-status card over two paid orders, expecting `paidCount` of them:
+// it passes only when `paidCount` is the two the stand-in orders table holds.
+export function paidOrdersTest(name: string, paidCount: number): DataTestDefinition<"card"> {
+  return {
+    name,
+    inputs: [
+      {
+        table: { schema: "public", name: "orders" },
+        format: "rows",
+        ...PAID_ORDER_ROWS,
+      },
+    ],
+    expectations: [
+      {
+        type: "equals",
+        name: "paid orders",
+        format: "rows",
+        columns: [
+          { name: "status", cast_type: "TEXT" },
+          { name: "n", cast_type: "BIGINT" },
+        ],
+        rows: [{ status: "paid", n: paidCount }],
+      },
+    ],
+  };
+}

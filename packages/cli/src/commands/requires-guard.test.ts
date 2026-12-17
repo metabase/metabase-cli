@@ -14,6 +14,7 @@ const COMMAND_DEFINER = "defineMetabaseCommand";
 const REQUIRES_FIELD = "requires";
 const CLIENT_GETTER = "getClient";
 const CLIENT_TYPE = "MetabaseClient";
+const SERVER_READ = "verifiedServer";
 
 // Helpers a command hands its client to. The methods they call count as the command's, so a
 // command declares what reaches the wire on its behalf rather than what its own body spells out.
@@ -263,6 +264,17 @@ function isNamespaceMethodReceiver(value: ts.Node): boolean {
   return ts.isCallExpression(call) && call.expression === method;
 }
 
+// A command whose inputs differ by server reads the server afresh to choose them. The read is the
+// client's probe, which reaches no method, so it adds nothing to what the command declares.
+function isServerReadReceiver(value: ts.Node): boolean {
+  const read = value.parent;
+  if (!ts.isPropertyAccessExpression(read) || read.expression !== value) {
+    return false;
+  }
+  const call = read.parent;
+  return read.name.text === SERVER_READ && ts.isCallExpression(call) && call.expression === read;
+}
+
 function isClientHelperArgument(value: ts.Node): boolean {
   const call = value.parent;
   return (
@@ -296,7 +308,10 @@ function clientMisusesIn(parsed: ParsedFile): string[] {
       return allowed ? [] : [describeMisuse(parsed, value.parent)];
     }
     if (isClientReference(node, names)) {
-      const allowed = isNamespaceMethodReceiver(node) || isClientHelperArgument(node);
+      const allowed =
+        isNamespaceMethodReceiver(node) ||
+        isServerReadReceiver(node) ||
+        isClientHelperArgument(node);
       return allowed ? [] : [describeMisuse(parsed, node.parent)];
     }
     return [];
@@ -350,7 +365,7 @@ describe("every command declares exactly the client methods it reaches", () => {
     });
   });
 
-  it("uses a client value only as the receiver of a `ns.method(` call or as an argument to a client helper", () => {
+  it("uses a client value only as the receiver of a `ns.method(` call or a `verifiedServer(` read, or as an argument to a client helper", () => {
     const helpers = Object.values(CLIENT_HELPERS).map(parsedFile);
     expect([...commands, ...helpers].flatMap(clientMisusesIn)).toEqual([]);
   });

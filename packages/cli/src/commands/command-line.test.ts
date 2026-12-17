@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { ConfigError, errorMessage } from "@metabase/client/errors";
 
-import { assertCommandLine } from "./command-line";
-import { profileFlag } from "./flags";
+import { assertCommandLine, normalizeArgv } from "./command-line";
+import { outputFlags, profileFlag } from "./flags";
 import { defineCommandGroup } from "./group";
 import { defineMetabaseCommand } from "./runtime";
 
@@ -66,8 +66,14 @@ describe("assertCommandLine", () => {
   });
 
   it.each([
-    [["thang", "get", "1"], "unknown command: thang"],
-    [["thing", "gte", "1"], "unknown command: gte"],
+    [
+      ["thang", "get", "1"],
+      "unknown command: thang\nDid you mean: mb thing?\nRun mb --help to see the commands",
+    ],
+    [
+      ["thing", "gte", "1"],
+      "unknown command: thing gte\nDid you mean: mb thing get?\nAvailable: get",
+    ],
     [["thing", "get", "1", "--loud"], "unknown flag: --loud"],
     [["thing", "get", "--loud", "--help"], "unknown flag: --loud"],
     [["thing", "get"], "missing argument: <id> (this command takes <id>)"],
@@ -84,5 +90,74 @@ describe("assertCommandLine", () => {
 
     expect(error).toBeInstanceOf(ConfigError);
     expect(errorMessage(error)).toBe(message);
+  });
+});
+
+const WORD_ARGS = {
+  ...outputFlags,
+  first: { type: "positional", description: "first", required: true },
+  second: { type: "positional", description: "second", required: false },
+} as const;
+
+const tool = defineCommand({
+  meta: { name: "tool" },
+  subCommands: {
+    offset: defineMetabaseCommand({
+      meta: { name: "offset", description: "takes numbers" },
+      requires: null,
+      args: WORD_ARGS,
+      run() {
+        throw new Error("a checked command must not run");
+      },
+    }),
+    words: defineMetabaseCommand({
+      meta: { name: "words", description: "reads its own words" },
+      requires: null,
+      args: WORD_ARGS,
+      readsWordsAfterSeparator: true,
+      run() {
+        throw new Error("a checked command must not run");
+      },
+    }),
+  },
+});
+
+describe("assertCommandLine, on the words after `--`", () => {
+  it("leaves them unchecked for a command that reads them itself", async () => {
+    await expect(
+      assertCommandLine(tool, ["words", "--json", "--", "card", "list", "--bogus"]),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses one beyond the positionals of any other command", async () => {
+    const error = await assertCommandLine(tool, ["offset", "--", "1", "2", "3"]).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(errorMessage(error)).toBe(
+      'unexpected argument: "3" (this command takes <first> <second>; quote an argument that contains spaces)',
+    );
+  });
+});
+
+describe("normalizeArgv", () => {
+  it("moves a command's positionals behind a `--` when one reads as a negative number", async () => {
+    expect(await normalizeArgv(tool, ["offset", "1", "--json", "-5"])).toEqual([
+      "offset",
+      "--json",
+      "--",
+      "1",
+      "-5",
+    ]);
+  });
+
+  it("inserts no `--` for a command that reads the words after `--` itself", async () => {
+    expect(await normalizeArgv(tool, ["words", "1", "--json", "-5"])).toEqual([
+      "words",
+      "1",
+      "--json",
+      "-5",
+    ]);
   });
 });

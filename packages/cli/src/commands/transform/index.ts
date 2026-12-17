@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "transform",
-  description: "Manage Metabase transforms",
+  description: "Manage transforms",
   skills: [
     { skill: "transform", purpose: "body shape, run-with-wait, iterate" },
     {

@@ -44,7 +44,8 @@ vi.mock("../runtime/interrupt", async (importOriginal) => {
 
 const { defineMetabaseCommand } = await import("./runtime");
 const { INTERRUPT_EXIT_CODE } = await import("../runtime/interrupt");
-const { connectionFlags, listFlags, outputFlags, profileFlag } = await import("./flags");
+const { connectionFlags, listFlags, outputFlags, profileFlag, repeatableFlag } =
+  await import("./flags");
 const { bodyInputFlags } = await import("./body-flags");
 const { CARD_DATASET_QUERY, skipValidateFlag } = await import("./validate-query");
 const { profilesFilePath, readProfileRecord, writeProbeResult, writeProfile } =
@@ -164,6 +165,21 @@ describe("defineMetabaseCommand", () => {
 
     await runCommand(cmd, { rawArgs: ["--json", "--custom", "x"] });
     expect(observed).toHaveBeenCalledWith("json", "x");
+  });
+
+  it("hands the command every value of a repeatable flag, in the order given", async () => {
+    const observed = vi.fn<(files: string[]) => void>();
+    const cmd = defineMetabaseCommand({
+      meta: { name: "demo", description: "demo" },
+      requires: [],
+      args: { ...outputFlags, file: repeatableFlag({ type: "string", description: "A file" }) },
+      run({ repeatedValues }) {
+        observed(repeatedValues("file"));
+      },
+    });
+
+    await runCommand(cmd, { rawArgs: ["--file", "b.yaml", "--json", "--file", "a.yaml"] });
+    expect(observed).toHaveBeenCalledWith(["b.yaml", "a.yaml"]);
   });
 
   it("leaves profile/url/apiKey undefined when the command opts into no flag groups", async () => {
@@ -365,6 +381,55 @@ describe("defineMetabaseCommand", () => {
 
     expect(stderr.join("")).toBe('invalid --format value: "bogus" (expected: auto, json, text)\n');
     expect(process.exitCode).toBe(2);
+  });
+
+  it("hands a command that reads the words after `--` those words, unchecked", async () => {
+    const observed = vi.fn<(words: readonly string[] | null) => void>();
+    const cmd = defineMetabaseCommand({
+      meta: { name: "echo-words", description: "reads its own words" },
+      requires: null,
+      args: { ...outputFlags, name: { type: "positional", description: "name", required: false } },
+      readsWordsAfterSeparator: true,
+      run({ wordsAfterSeparator }) {
+        observed(wordsAfterSeparator);
+      },
+    });
+
+    await runCommand(cmd, { rawArgs: ["--json", "--", "card", "--bogus", ""] });
+
+    expect({ calls: observed.mock.calls, exitCode: process.exitCode }).toEqual({
+      calls: [[["card", "--bogus", ""]]],
+      exitCode: 0,
+    });
+  });
+
+  it("still refuses the words after `--` beyond its positionals for any other command", async () => {
+    const cmd = defineMetabaseCommand({
+      meta: { name: "one-name", description: "takes one name" },
+      requires: null,
+      args: { ...outputFlags, name: { type: "positional", description: "name", required: false } },
+      run() {
+        return;
+      },
+    });
+    const stderr = captureStderr();
+
+    await runCommand(cmd, { rawArgs: ["--", "card", "list"] });
+
+    expect({ error: errorEnvelopeOf(stderr), exitCode: process.exitCode }).toEqual({
+      error: {
+        ok: false,
+        error: {
+          category: "config",
+          code: "usage.invalid-value",
+          message:
+            'unexpected argument: "list" (this command takes <name>; quote an argument that contains spaces)',
+          remedies: [],
+          exitCode: 2,
+        },
+      },
+      exitCode: 2,
+    });
   });
 
   it("never asks the client for a profile when every declared method is baseline", async () => {

@@ -8,7 +8,11 @@ import { errorCodeFor } from "../core/error-code";
 import { ProfileRefreshedError } from "../core/profile-refreshed-error";
 import { consumeLegacyEnvWarnings, ENV_VERBOSE, readEnv } from "../core/env";
 import { maskUrlUserinfo } from "../core/userinfo";
-import { CodedConfigError, type ErrorCode } from "../runtime/coded-config-error";
+import {
+  CodedConfigError,
+  type ErrorCode,
+  UnremediedCapabilityError,
+} from "../runtime/coded-config-error";
 import { PREFLIGHT_SKIP_REMEDY, warn } from "./notice";
 import { isPromptCancel } from "./prompt";
 import { terminalJson } from "./render";
@@ -138,7 +142,7 @@ function remediesFor(handled: MetabaseError, code: ErrorCode): readonly string[]
   }
   // A coded config error is a command's own account of the failure it hit, such as a login whose
   // probe failed, so a remedy for that failure met mid-command would point the wrong way.
-  if (handled instanceof CodedConfigError) {
+  if (handled instanceof CodedConfigError || handled instanceof UnremediedCapabilityError) {
     return [];
   }
   const downgrade = code === "server.version-too-old" ? [DOWNGRADE_REMEDY] : [];

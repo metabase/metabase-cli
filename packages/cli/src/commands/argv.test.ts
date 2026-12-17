@@ -3,7 +3,8 @@ import { assert, describe, expect, it } from "vitest";
 
 import { ConfigError } from "@metabase/client/errors";
 
-import { assertArgv, assertRequiredArguments } from "./argv";
+import { assertArgv, assertRequiredArguments, repeatedFlagValues, splitAtSeparator } from "./argv";
+import { repeatableFlag } from "./flags";
 
 const ARGS: ArgsDef = {
   format: { type: "string", default: "auto" },
@@ -24,11 +25,10 @@ function thrownBy(run: () => void): unknown {
   throw new Error("expected assertArgv to throw");
 }
 
-function expectUnknownFlag(rawArgs: readonly string[], display: string): void {
-  const error = thrownBy(() => assertArgv(rawArgs, ARGS));
-  expect(error).toBeInstanceOf(ConfigError);
-  assert(error instanceof ConfigError, "expected ConfigError");
-  expect(error.message).toBe(`unknown flag: ${display}`);
+function flagErrorMessage(rawArgs: readonly string[], argsDef: ArgsDef): string {
+  const error = thrownBy(() => assertArgv(rawArgs, argsDef));
+  assert(error instanceof ConfigError, "expected a ConfigError");
+  return error.message;
 }
 
 describe("assertArgv", () => {
@@ -48,7 +48,69 @@ describe("assertArgv", () => {
   });
 
   it("rejects an unknown flag and names it", () => {
-    expectUnknownFlag(["--totally-bogus", "x"], "--totally-bogus");
+    expect(flagErrorMessage(["--totally-bogus", "x"], ARGS)).toBe("unknown flag: --totally-bogus");
+  });
+
+  it("rejects a typo of a known flag and names the flag it is near", () => {
+    expect(flagErrorMessage(["--jsonn"], ARGS)).toBe(
+      "unknown flag: --jsonn\nDid you mean: --json?",
+    );
+  });
+
+  it("names the one flag a typo begins", () => {
+    expect(flagErrorMessage(["--verif"], ARGS)).toBe(
+      "unknown flag: --verif\nDid you mean: --verified?",
+    );
+  });
+
+  it("names the one flag a typo begins over a flag it is nearer", () => {
+    const argsDef: ArgsDef = { url: { type: "string" }, profile: { type: "string" } };
+    expect(flagErrorMessage(["--pro", "prod"], argsDef)).toBe(
+      "unknown flag: --pro\nDid you mean: --profile?",
+    );
+  });
+
+  it("names no flag for a typo equally near several", () => {
+    const argsDef: ArgsDef = { fill: { type: "boolean" }, file: { type: "string" } };
+    expect(flagErrorMessage(["--fild"], argsDef)).toBe("unknown flag: --fild");
+  });
+
+  it("names a builtin flag", () => {
+    expect(flagErrorMessage(["--hlep"], ARGS)).toBe("unknown flag: --hlep\nDid you mean: --help?");
+  });
+
+  it("never names --version, which a command accepts but ignores", () => {
+    expect(flagErrorMessage(["--versoin"], ARGS)).toBe("unknown flag: --versoin");
+  });
+
+  it("names the kebab-case spelling help prints, never a capitalised one", () => {
+    expect(flagErrorMessage(["--maxbytes", "0"], ARGS)).toBe(
+      "unknown flag: --maxbytes\nDid you mean: --max-bytes?",
+    );
+  });
+
+  it("names the --no- form of a boolean flag", () => {
+    expect(flagErrorMessage(["--nojson"], ARGS)).toBe(
+      "unknown flag: --nojson\nDid you mean: --no-json?",
+    );
+  });
+
+  it("never names the --no- form of a flag that takes a value", () => {
+    expect(flagErrorMessage(["--no-model"], ARGS)).toBe("unknown flag: --no-model");
+  });
+
+  it("never names a flag by its one-letter alias", () => {
+    expect(flagErrorMessage(["--M", "card"], ARGS)).toBe("unknown flag: --M");
+  });
+
+  it("names no flag for a single-dash token", () => {
+    expect(flagErrorMessage(["-jsonn"], ARGS)).toBe("unknown flag: -jsonn");
+  });
+
+  it("names one spelling of a flag whose spellings are equally near", () => {
+    expect(flagErrorMessage(["--dry.run"], { dry_run: { type: "boolean" } })).toBe(
+      "unknown flag: --dry.run\nDid you mean: --dry_run?",
+    );
   });
 
   it.each([{ argv: ["--id", "42"] }, { argv: ["--id=42"] }, { argv: ["42", "--id", "1"] }])(
@@ -89,20 +151,16 @@ describe("assertArgv", () => {
     expect(error.message).toBe("unknown flag: --id");
   });
 
-  it("rejects a typo of a known flag (silent no-op footgun)", () => {
-    expectUnknownFlag(["--jsonn"], "--jsonn");
-  });
-
   it.each(["--ids", "--no-id", "-id", "--ID"])("keeps the generic error for %s", (flag) => {
-    expectUnknownFlag([flag], flag);
+    expect(flagErrorMessage([flag], ARGS)).toBe(`unknown flag: ${flag}`);
   });
 
   it("rejects a flag the command does not declare even though a sibling command does", () => {
-    expectUnknownFlag(["--limit", "10"], "--limit");
+    expect(flagErrorMessage(["--limit", "10"], ARGS)).toBe("unknown flag: --limit");
   });
 
   it("strips the inline value when naming the unknown flag", () => {
-    expectUnknownFlag(["--bogus=1"], "--bogus");
+    expect(flagErrorMessage(["--bogus=1"], ARGS)).toBe("unknown flag: --bogus");
   });
 
   it("accepts the negated form of a declared boolean flag", () => {
@@ -110,7 +168,7 @@ describe("assertArgv", () => {
   });
 
   it("rejects a negated unknown flag", () => {
-    expectUnknownFlag(["--no-bogus"], "--no-bogus");
+    expect(flagErrorMessage(["--no-bogus"], ARGS)).toBe("unknown flag: --no-bogus");
   });
 
   it("stops checking after the -- separator", () => {
@@ -177,4 +235,62 @@ describe("assertRequiredArguments", () => {
       expect(() => assertRequiredArguments(argv, REQUIRED_FLAG)).not.toThrow();
     },
   );
+});
+
+describe("a repeatable flag", () => {
+  const REPEATABLE_ARGS = {
+    json: { type: "boolean" },
+    file: repeatableFlag({ type: "string", description: "A file" }),
+    models: { type: "string", alias: "m" },
+  } satisfies ArgsDef;
+
+  it("is taken more than once", () => {
+    expect(() =>
+      assertArgv(["--file", "a.yaml", "--json", "--file=b.yaml"], REPEATABLE_ARGS),
+    ).not.toThrow();
+  });
+
+  it("collects every value in the order given", () => {
+    const argv = ["--file", "b.yaml", "--json", "--file=a.yaml", "--file", "c.yaml"];
+
+    expect(repeatedFlagValues(argv, REPEATABLE_ARGS, "file")).toEqual([
+      "b.yaml",
+      "a.yaml",
+      "c.yaml",
+    ]);
+  });
+
+  it("collects nothing when it isn't given", () => {
+    expect(repeatedFlagValues(["--json"], REPEATABLE_ARGS, "file")).toEqual([]);
+  });
+
+  it("still needs a value each time", () => {
+    const error = thrownBy(() => assertArgv(["--file", "a.yaml", "--file"], REPEATABLE_ARGS));
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("--file needs a value");
+  });
+
+  it("leaves a value flag that isn't repeatable refused when given twice", () => {
+    const error = thrownBy(() => assertArgv(["--models", "card", "-m", "table"], REPEATABLE_ARGS));
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("-m is given more than once (also as --models); pass it once");
+  });
+});
+
+describe("splitAtSeparator", () => {
+  it("splits at the first `--`, keeping every later word as typed", () => {
+    expect(splitAtSeparator(["--json", "--", "card", "--", ""], ARGS)).toEqual({
+      before: ["--json"],
+      after: ["card", "--", ""],
+    });
+  });
+
+  it("does not split at a `--` a flag takes as its value", () => {
+    expect(splitAtSeparator(["--format", "--", "42"], ARGS)).toEqual({
+      before: ["--format", "--", "42"],
+      after: null,
+    });
+  });
 });

@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { parseJson } from "@metabase/client/json";
 
+import type { ErrorCode } from "../../packages/cli/src/runtime/coded-config-error";
+
 const CliErrorEnvelope = z
   .object({
     ok: z.literal(false),
@@ -36,4 +38,8 @@ export function cliErrorMessage(stderr: string): string {
 
 export function cliErrorCategory(stderr: string): string | null {
   return parseEnvelope(stderr)?.error.category ?? null;
+}
+
+export function configErrorEnvelope(code: ErrorCode, message: string): unknown {
+  return { ok: false, error: { category: "config", code, message, remedies: [], exitCode: 2 } };
 }

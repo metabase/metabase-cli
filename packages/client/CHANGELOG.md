@@ -2,9 +2,30 @@
 
 Notable changes to `@metabase/client`.
 
-## 0.15.0
+## 0.19.0
 
 - `testFixture.list`, `get`, `create`, `update` and `delete` manage saved test fixtures. A fixture holds rows and declares their columns, each with the type its cells are cast to; it names no table. A data test's input reads a fixture as `{ table, format: "fixture", fixture_id }`, with the fixture's `entity_id` as `fixture_id`. They need the `dataTestFixtures` feature. `TestFixture`, `TestFixtureCompact`, `TestFixtureCreateInput` and `TestFixtureUpdateInput` are on the barrel, with `DataTestColumnWrite`, the closed column a body writes.
+
+## 0.18.0
+
+- `dataApp.generateQueries` and `dataApp.generateActions` also generate an app's TypeScript from its YAML files. `DataAppGenerateQueriesInput` and `DataAppGenerateActionsInput` are each a union of two inputs, and the answer's type follows the input's (`DataAppGeneratedQueries<P>`, `DataAppGeneratedActions<P>`). Given the questions of the app's YAML files, `DataAppQueriesInput` (`{ queries }`, each a `DataAppQueryDefinition` of the export's `name`, the question's `entity_id` and its instance `query`), `generateQueries` answers one `DataAppGeneratedQueriesFile`, the app's `src/metabase.queries.ts`; given its implicit actions, `DataAppActionsInput` (`{ actions }`, each a `DataAppActionDefinition` of `name`, `entity_id`, `kind` and `table_id`), `generateActions` answers one `DataAppGeneratedActionsFile`, its `src/metabase.actions.ts`. Each schema takes only its own `path`, so an answer with another path is a `ResponseShapeError`; `DataAppGeneratedFile` is the type of either. These need `dataAppGeneratedTypeScript`, which holds from Metabase 67 with the `data-apps` token. Given the app's `defineQuery` or `defineAction` exports, `DataAppQueryExportsInput` or `DataAppActionExportsInput` (each `DataAppQueryExport` or `DataAppActionExport` is the shape `DataAppQueryDefinition` or `DataAppActionDefinition` named before), they answer `DataAppGeneratedFiles`, the YAML files, as before; that needs `dataAppSchemaGeneration`, which holds on Metabase 65 and 66 with the `data-apps` token, and so does `dataApp.generateSchema`, which a newer server refuses as too new. An input the server doesn't generate from is refused before it is sent.
+- `dataset.externalQuery` converts an MBQL query with the instance's ids to the external form serialized files hold, an `ExternalQuery` (`./domain/query`, and on the barrel), and `dataset.instanceQuery` converts one back to a `DatasetQuery`. Both need `queryFormConversion`, which holds from Metabase 67.
+- `serialization.import` uploads the same archive and imports it, answering the import's log. It needs `serialization`, which holds on every supported Metabase with the `serialization` token.
+
+## 0.17.0
+
+- `serialization.lint` uploads a `.tgz` archive of serialized content and answers a `SerializationLintReport`, one result per entity file with an error (`./domain/serialization`). `serialization.normalize` uploads one and answers a `SerializationNormalizeAnswer`: a `NormalizedArchive`, the `.tar.gz` of the archive's files with each entity file as an export writes it, or, when an entity file doesn't read or doesn't match its model's schema, a `NormalizeRefusal` with Metabase's reason, and nothing normalized. Both need `serializationLint`, which holds from Metabase 66 with the `serialization` token, and wait for Metabase's answer until just before Node's fetch gives up on its headers (290 seconds) unless `timeoutMs` says otherwise. `serialization.entityFilePatterns` reads the glob patterns, from the root of a repository, of the files serialization reads as entity files (`SerializationEntityFilePatterns`); it answers `null` on a server without that setting, and needs `serializationLint` too: a failed read on a server without it is reported as that missing feature, since such a server answers a 500 whose message it can hide. `isUnknownSettingError(error)` (`./resources/setting`) says whether an error is Metabase's answer for a setting it doesn't have.
+
+## 0.16.0
+
+- The dependency readers accept the saved data tests and test fixtures that a server with `dataTestDependencyGraph` puts in the graph. `DependencyType` takes `transform-test`, `card-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`. `DependencyUsageType`, the keys of `dependents_count`, takes `transform-test`, `question-test`, `model-test`, `metric-test`, `segment-test`, `measure-test`, `action-test` and `test-fixture`: the server counts a card test under its card's type, so there is no `card-test` key.
+- `DependencyEntityData` reads a saved test's subject, the entity it checks, as `{ id, name }` under `transform`, `card`, `segment`, `measure` or `action`. Its compact form leaves the subject out.
+- A data test or test fixture as the entity of `dependency.graph`, `dependency.dependents` or `dependency.broken`, or in a `dependent-types` or `types` filter, needs `dataTestDependencyGraph`, and an older server's 400 is explained as a `CapabilityError`.
+- `DependencyFindingErrorType` takes `test-refusal`, and `DependencyErrorSourceType` takes `segment`, `measure` and `action`, which a server with `dependencySegmentMeasureActionErrorSources` names as error sources.
+
+## 0.15.0
+
+- `mcpServer` on `@metabase/client/version/features` holds on a server with an MCP server at `/api/metabase-mcp`, from Metabase 60, and `mcpServerOAuthOnly` on one whose MCP server takes only OAuth tokens, from Metabase 65.
 
 ## 0.14.0
 

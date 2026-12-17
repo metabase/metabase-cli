@@ -1,0 +1,51 @@
+---
+name: serialization
+description: Check and tidy the YAML files of serialized Metabase content in a repository with `mb serialization lint` and `mb serialization normalize` — which entity files they send (`--folder`, `--file`), what lint reports, and normalize's all-or-nothing rewrite into the form an export writes, and `mb serialization import`, which lints, imports and lints the instance. Load when the user writes or edits serialized YAML by hand (questions, collections, actions, dashboards) and wants to "lint the YAML", "check the files before an import", "lint before a git-sync import", "import these files", "normalize the files", "write them as an export would", or anything `mb serialization …`.
+allowed-tools: Read, Write, Edit, Bash
+requires: [serializationLint]
+---
+
+# Serialized YAML files
+
+A repository synced with Metabase holds its content as YAML files under an export's top-level folders, such as `collections/` and `databases/`. Two commands check those files against an instance before anything is imported. Both need an admin credential, and neither changes anything in Metabase.
+
+- **`mb serialization normalize`** rewrites the files as an export writes them. Run it after writing or editing a file by hand.
+- **`mb serialization lint`** reports what's wrong with the files and changes none. Run it before an import.
+
+## Name the files
+
+Run from the root of the repository, and name what to send; there's no default:
+
+```bash
+mb serialization lint --folder .                       # every entity file of the repository
+mb serialization normalize --folder collections/sales  # the entity files under one folder
+mb serialization normalize --file collections/sales/big_orders.yaml --file collections/sales.yaml
+```
+
+`--folder` and `--file` each repeat, and combine. Only entity files are sent: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile or a file under `node_modules`. A `--folder` that holds no entity file, or a `--file` that isn't one, is refused with its name; most often the command didn't run from the repository root.
+
+## lint
+
+`results` lists each problem with its file, the rule it breaks (described in `rules`) and the cause in `detail`. The errors are a file that doesn't read as an entity, an entity that doesn't match its model's schema (an unknown key, a bad `entity_id`, an invalid query), a reference to an entity that no file sent holds, and a dependency cycle. A reference to a database, table or field that no file sent holds is a warning. Only errors fail the run: `status` is `failed` and it exits 1.
+
+References are checked only against the files sent, so lint the whole repository (`--folder .`) unless the files you name refer to nothing outside them.
+
+## normalize
+
+Metabase reads each entity file by its model's schema and answers it as an export writes it: keys the schema doesn't declare and values an export leaves out are dropped, and queries are normalized. The command rewrites the files whose content changed and lists them in `rewritten`; every other file stays as it is.
+
+It's all or nothing. When one file doesn't read or doesn't match its model's schema, Metabase refuses them all: the command prints the reason in `reason`, naming the file, exits 1 and rewrites no file. Fix that file and run it again. Normalize doesn't check what a file refers to; lint does.
+
+## import
+
+`mb serialization import` sends the same files as lint and lints them first. On an error it stops with nothing imported (`imported: false`) and exits 1. Otherwise it imports them, creating or overwriting each entity they hold, then reads the instance's lint report (`mb lint`) into `lint`; a failed report exits 1. It changes the instance: confirm with the user first.
+
+## Before `mb git-sync import`
+
+Metabase reads a git-sync branch from git, so the import checks none of its files. Lint them first: run `mb serialization lint --folder .` in a checkout of the branch, and on exit 1 fix the branch instead of importing it.
+
+<!-- requires: lintReport -->
+
+After the import, run `mb lint`.
+
+<!-- /requires -->

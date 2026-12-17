@@ -83,6 +83,16 @@ export function requireServer(lane: string, required: readonly FeatureName[]): s
   return failure.detail;
 }
 
+// Gate for a lane that needs what the bootstrap seeds only where the server lets it, such as a
+// data app, which only an import creates.
+export function requireSeeded(lane: string, seeded: boolean, reason: string): string | null {
+  if (seeded) {
+    return null;
+  }
+  recordGateSkip(lane, reason);
+  return reason;
+}
+
 // The inverse gate, for a lane pinning how a server without `features` answers: a stack holding
 // every one of them cannot show that, so the lane skips there and is reported like any other.
 export function requireServerWithout(

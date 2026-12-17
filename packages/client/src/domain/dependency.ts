@@ -16,6 +16,12 @@ export const DependencyType = z.enum([
   "measure",
   "action",
   "data-app",
+  "transform-test",
+  "card-test",
+  "segment-test",
+  "measure-test",
+  "action-test",
+  "test-fixture",
 ]);
 export type DependencyType = z.infer<typeof DependencyType>;
 
@@ -33,6 +39,15 @@ export const DependencyUsageType = z.enum([
   "measure",
   "action",
   "data-app",
+  "transform-test",
+  // A card test counts by its card's type, as the card itself does.
+  "question-test",
+  "model-test",
+  "metric-test",
+  "segment-test",
+  "measure-test",
+  "action-test",
+  "test-fixture",
 ]);
 export type DependencyUsageType = z.infer<typeof DependencyUsageType>;
 
@@ -44,10 +59,18 @@ export const DependencyFindingErrorType = z.enum([
   "duplicate-column",
   "syntax-error",
   "validation-exception-error",
+  "test-refusal",
 ]);
 export type DependencyFindingErrorType = z.infer<typeof DependencyFindingErrorType>;
 
-export const DependencyErrorSourceType = z.enum(["table", "card", "transform"]);
+export const DependencyErrorSourceType = z.enum([
+  "table",
+  "card",
+  "transform",
+  "segment",
+  "measure",
+  "action",
+]);
 export type DependencyErrorSourceType = z.infer<typeof DependencyErrorSourceType>;
 
 export const DependentsSortColumn = z.enum(["name", "location", "view-count"]);
@@ -108,12 +131,21 @@ function withoutHiddenState(table: unknown): unknown {
 
 const DependencyTableRef = z.preprocess(withoutHiddenState, DependencyTableRefFields);
 
+// The entity a saved data test checks, under its own kind's key. A table's `transform` is the
+// transform that writes it, a whole hydrated transform.
+const DependencySubjectRef = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+  })
+  .loose();
+
 // An action's own type: a saved query, or a row operation implied by a model's table.
 const DependencyActionType = z.enum(["implicit", "query"]);
 
 // The wire carries a per-type subset of these keys on every server: a table names a schema and a
 // database, a card a collection and a card type, an action a collection and an action type, a data
-// app the slug its own reads take, and no type sends every key.
+// app the slug its own reads take, a saved data test its subject, and no type sends every key.
 export const DependencyEntityData = z
   .object({
     slug: z.string().nullable().optional(),
@@ -135,6 +167,11 @@ export const DependencyEntityData = z
     table_id: z.number().int().nullable().optional(),
     table: DependencyTableRef.nullable().optional(),
     view_count: z.number().int().nullable().optional(),
+    transform: DependencySubjectRef.nullable().optional(),
+    card: DependencySubjectRef.nullable().optional(),
+    segment: DependencySubjectRef.nullable().optional(),
+    measure: DependencySubjectRef.nullable().optional(),
+    action: DependencySubjectRef.nullable().optional(),
   })
   .loose();
 export type DependencyEntityData = z.infer<typeof DependencyEntityData>;

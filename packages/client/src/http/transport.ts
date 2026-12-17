@@ -58,6 +58,8 @@ export type ExpectedContentType = "json" | "text" | "binary";
 export const DEFAULT_METHOD: HttpMethod = "GET";
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
+/** Node's fetch fails a request whose headers take longer than this, whatever its own deadline. */
+export const NODE_HEADERS_TIMEOUT_MS = 300_000;
 const OCTET_STREAM_CONTENT_TYPE = "application/octet-stream";
 const TEXT_CONTENT_TYPE_PREFIX = "text/";
 // An error body is read whole up to this size, because a JSON body's structured fields (field

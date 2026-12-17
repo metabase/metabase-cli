@@ -10,7 +10,7 @@ A dashboard starts as cards on a grid; it becomes an **app** when filters drive 
 
 **`core` owns the transport mechanics** — the whole-array replace semantics (editing `dashcards` or `parameters` replaces the entire set; omitted entries are deleted; every dashcard carries `card_id`, with `null` for virtual cards; new cards use negative ids), `update-dashcard` for a single safe patch vs. `update --body` for a full replace, and the `parameter-values` verb. Read it first (`mb skills get core`). **`visualization`** owns each card's chart and the full `click_behavior` key catalog.
 
-Inspect before you wire: `mb dashboard get <id> --json` hydrates `parameters`, `dashcards`, and `tabs`; `mb dashboard cards <id>` lists just the dashcards. To start from an existing dashboard, `mb dashboard copy <id> --collection-id <id> --json` copies it with its tabs and dashcards (the cards stay referenced; `--deep` duplicates the questions and metrics into the target collection, and a dashboard holding dashboard questions needs it). Cards left out of the copy come back by id as `uncopied`.
+Inspect before you wire: `mb dashboard get <id> --json` shows the tabs and each dashcard's id, card, tab, position, size and `parameter_mappings`. `mb dashboard get <id> --json --fields parameters` shows the filters. `mb dashboard cards <id>` lists just the dashcards. To start from an existing dashboard, `mb dashboard copy <id> --collection-id <id> --json` copies it with its tabs and dashcards (the cards stay referenced; `--deep` duplicates the questions and metrics into the target collection, and a dashboard holding dashboard questions needs it). Cards left out of the copy come back by id as `uncopied`.
 
 <!-- requires: remoteSync -->
 
@@ -65,7 +65,16 @@ The `target` grammar depends on what the card is:
 | Native **field filter** tag | `["dimension", ["template-tag", "<tag>"]]`   |
 | Native **raw variable** tag | `["variable", ["template-tag", "<tag>"]]`    |
 
-(Field ids from `table get <id> --include fields`; native tags from `native-sql`.) Because editing replaces the whole set, adding a filter is read-modify-write: `dashboard get <id> --json`, append to `parameters` and to each dashcard's `parameter_mappings`, send the full arrays back. To wire one card without touching the rest, `update-dashcard <dash-id> <dashcard-id> --body '{"parameter_mappings":[…]}'`.
+(Field ids from `table get <id> --include fields`; native tags from `native-sql`.) Because editing replaces the whole set, adding a filter is read-modify-write. Read the arrays whole, without each dashcard's `card` and `visualization_settings`:
+
+```sh
+mb dashboard get <id> --json --fields parameters,dashcards,tabs --max-bytes 0 \
+  | jq 'del(.dashcards[].card, .dashcards[].visualization_settings)
+      | .dashcards[].series |= map({id})' \
+  > ./.scratch/dashboard.json
+```
+
+Append to `parameters` and to each dashcard's `parameter_mappings`, and send the file back with `mb dashboard update <id> --file ./.scratch/dashboard.json`. The server keeps the stored settings of a dashcard sent without them, while a link card whose target the caller cannot read comes back as `{"restricted": true}`, which `update` would save over the real target for everyone. Never send back the compact `get --json`: it drops each dashcard's `series`, and a dashcard sent without `series` loses every question overlaid on it. `--max-bytes 0` lifts the cap, which the output soon outgrows because each dashcard carries its whole card; over the cap the command writes nothing. To wire one card without touching the rest, `update-dashcard <dash-id> <dashcard-id> --body '{"parameter_mappings":[…]}'`.
 
 ## Choose the interaction
 
@@ -118,7 +127,7 @@ Set the **driver** chart's whole-card click behavior to `crossfilter`, mapping t
 
 ## Series, tabs, value sources
 
-**Multi-series overlay** — put several cards on one chart (**line / area / bar only**): the dashcard's `series` is an array of card ids in draw order (`"series": [43, 51]`). Sending it replaces the set; an empty array clears it. Patch with `update-dashcard`.
+**Multi-series overlay** — put several cards on one chart (**line / area / bar only**): the dashcard's `series` is an array of the overlaid cards in draw order, each an object carrying the card's `id` (`"series": [{"id": 43}, {"id": 51}]`); a bare id is refused. Sending it replaces the set; an empty array, or a dashcard sent through `update` without `series`, clears it. Patch with `update-dashcard`.
 
 **Tabs** — `tabs` is `[{ "name": "Overview", "position": 0 }, …]`; a dashcard joins a tab via `dashboard_tab_id`. Creating tabs and cards together uses **negative ids** (per `core`): give a new tab `id: -1`, point new dashcards at `dashboard_tab_id: -1`, and the create/update response returns the real ids. A filter widget only appears on a tab if it's mapped to at least one card on **that** tab.
 

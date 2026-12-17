@@ -2,7 +2,7 @@ import { defineCommandGroup } from "../group";
 
 export default defineCommandGroup({
   name: "db",
-  description: "Inspect and sync Metabase databases, and turn their data actions on or off",
+  description: "Inspect and sync databases; turn data actions on or off",
   alias: "database",
   docs: [
     "## Walk a database from tables to fields",

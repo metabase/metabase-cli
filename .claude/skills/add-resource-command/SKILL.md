@@ -38,7 +38,7 @@ For a typical list/get pair on a new resource:
 10. `packages/cli/src/commands/<r>/get.ts` — uses `parseId` for the positional id, uses `renderItem`.
 11. (optional) `packages/cli/src/commands/<r>/<verb>.test.ts` — unit test **only where there is non-orchestration logic to test**.
 12. `tests/e2e/<r>.e2e.test.ts` — comprehensive e2e suite.
-13. Updated `packages/cli/src/main.ts` — register the new top-level subcommand.
+13. Updated `packages/cli/src/main.ts` — register the new top-level subcommand and give it a task group in `COMMAND_TASK_GROUPS`; name it in the core skill's "Commands by task:" list and in `tests/e2e/command-discovery.e2e.test.ts` (Step 3).
 14. Updated `packages/cli/src/runtime/command-help.test.ts` — add the new leaf paths to the literal `ALL_COMMANDS` list.
 15. Help text for the group and each command (`description`, `details`, `docs`, flag descriptions, `examples`), written with the `write-docs` skill — the reference pages are generated from it.
 
@@ -382,7 +382,7 @@ export default defineMetabaseCommand({
 });
 ```
 
-**`packages/cli/src/main.ts`** — register the new top-level subcommand alongside the existing entries.
+**`packages/cli/src/main.ts`** — register the new top-level subcommand alongside the existing entries, and give it a task group in `COMMAND_TASK_GROUPS`, the map that puts each top-level command under a heading of `mb --help`, in the map's key order. Add the command's name in the same place to its group's line under "Commands by task:" in `packages/cli/skill-data/core/SKILL.md` and to its group's `commands` in the expected sections of `tests/e2e/command-discovery.e2e.test.ts`. `bun run check` fails on a command missing from the map or from the core skill's list; one missing from the e2e test's expected sections fails only in e2e.
 
 When smoke-testing commands by hand, **never pass an API key on argv** — Metabase keys must come through env (`MB_URL`, `MB_API_KEY`) or stdin. The runtime hook will block argv-embedded keys.
 
@@ -520,7 +520,7 @@ If either skill surfaces a structural issue (missing `.strip()`, a request built
 - [ ] **List command** spreads `...listFlags` and builds its envelope with the window helper that matches who applied the window (`windowList` / `windowServerPage` / `collectForOutput`) — never a hand-rolled object.
 - [ ] **Get command** uses `parseId` for the positional integer id.
 - [ ] Every leaf command declares `requires` (the method keys its body reaches, or `null`) and names no version.
-- [ ] `packages/cli/src/main.ts` registers the new subcommand.
+- [ ] `packages/cli/src/main.ts` registers the new subcommand and gives it a task group in `COMMAND_TASK_GROUPS`; the core skill's "Commands by task:" list and `tests/e2e/command-discovery.e2e.test.ts` name it.
 - [ ] Command unit test added only where non-orchestration logic exists (or none added, with explicit rationale — "command body is pure orchestration" is acceptable).
 - [ ] **E2E test** at `tests/e2e/<r>.e2e.test.ts` covering at minimum: list default, list filtered (if applicable), get success, get invalid id, get missing id; gated with `requireServer` where a stack may lack the route, branched with `serverHas` where generations differ.
 - [ ] E2E test imports schemas from `@metabase/client/domain/<r>` and `../../packages/cli/src/commands/<r>/list`; no `z.object({...})` redeclaration of any output shape.
