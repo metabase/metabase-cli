@@ -13,6 +13,7 @@ import {
   classifyContentFile,
   checkedEntities,
   headEntities,
+  missingEntityWarning,
   parseNameStatus,
   isContentPath,
   noContentChangesWarning,
@@ -325,7 +326,7 @@ describe("classifyContentFile", () => {
         inputs: [
           { table: { name: "orders" }, format: "fixture", fixture_id: FIXTURE_ID },
           { table: { name: "people" }, format: "rows", columns: [], rows: [] },
-          { table: { name: "products" }, format: "some-new-format" },
+          { table: { name: "products" }, format: "some-new-format", fixture_id: OTHER_FIXTURE_ID },
         ],
         expectations: [{ name: "e", type: "empty" }],
         "serdes/meta": [{ model: "CardTest" }],
@@ -782,6 +783,28 @@ describe("checkedEntities", () => {
     expect(checkedEntities([change(null, FIXTURE), change(null, other)], both)).toEqual([
       { type: "card", entityId: CARD_ID, fixtureId: FIXTURE_ID },
     ]);
+  });
+
+  it("names nothing for a card the change deletes while its test still reads a changed fixture", () => {
+    expect(checkedEntities([change(CARD, null), change(FIXTURE, FIXTURE)], covered)).toEqual([]);
+  });
+});
+
+describe("missingEntityWarning", () => {
+  it("blames a changed test for an entity the change names", () => {
+    expect(missingEntityWarning({ type: "card", entityId: CARD_ID }, "abc123")).toEqual({
+      code: "missing-card",
+      message: `a changed card test covers card ${CARD_ID}, which is not in the repo at abc123`,
+    });
+  });
+
+  it("names the changed fixture for an entity only a fixture reaches", () => {
+    const reached = { type: "card" as const, entityId: CARD_ID, fixtureId: FIXTURE_ID };
+
+    expect(missingEntityWarning(reached, "abc123")).toEqual({
+      code: "missing-card",
+      message: `a card test reading changed fixture ${FIXTURE_ID} covers card ${CARD_ID}, which is not in the repo at abc123`,
+    });
   });
 });
 

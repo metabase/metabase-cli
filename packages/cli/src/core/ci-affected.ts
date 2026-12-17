@@ -305,7 +305,13 @@ function testedOf(file: ContentFile | null): AffectedEntity | null {
   return file?.kind === "test" ? { type: file.type, entityId: file.entityId } : null;
 }
 
-export function affectedEntities(changes: readonly ClassifiedChange[]): AffectedEntity[] {
+interface TouchedEntities {
+  touched: Map<string, AffectedEntity>;
+  // The entities the diff removes: in a changed file at base, in none at head.
+  removed: Set<string>;
+}
+
+function touchedEntities(changes: readonly ClassifiedChange[]): TouchedEntities {
   const touched = new Map<string, AffectedEntity>();
   const atHead = new Set<string>();
   const atBase = new Set<string>();
@@ -335,10 +341,17 @@ export function affectedEntities(changes: readonly ClassifiedChange[]): Affected
     }
   }
 
-  // A test-only change names an entity the diff does not show; keep it unless the diff removed it.
-  return [...touched]
-    .filter(([key]) => atHead.has(key) || !atBase.has(key))
-    .map(([, entity]) => entity);
+  const removed = new Set([...atBase].filter((key) => !atHead.has(key)));
+  return { touched, removed };
+}
+
+// A test-only change names an entity the diff does not show; keep it unless the diff removed it.
+function keptEntities({ touched, removed }: TouchedEntities): AffectedEntity[] {
+  return [...touched].filter(([key]) => !removed.has(key)).map(([, entity]) => entity);
+}
+
+export function affectedEntities(changes: readonly ClassifiedChange[]): AffectedEntity[] {
+  return keptEntities(touchedEntities(changes));
 }
 
 // Every file of an entity a serialized test can cover, and every such test, names its model in
@@ -384,23 +397,29 @@ interface FixtureAffectedEntity extends AffectedEntity {
 
 // A changed fixture changes what every test at head that reads it sees, so the entities those tests
 // cover are checked too, after the entities the change names. Each is named once, with the first
-// changed fixture that reaches it in the order of `changes`, base side first.
+// changed fixture that reaches it in the order of `changes`, base side first. A test left behind by
+// an entity the diff removed reaches nothing, as when the test itself changed.
 export function checkedEntities(
   changes: readonly ClassifiedChange[],
   coveredByFixture: ReadonlyMap<string, readonly AffectedEntity[]>,
 ): (AffectedEntity | FixtureAffectedEntity)[] {
+  const entities = touchedEntities(changes);
   const checked = new Map<string, AffectedEntity | FixtureAffectedEntity>(
-    affectedEntities(changes).map((entity) => [entityKey(entity), entity]),
+    keptEntities(entities).map((entity) => [entityKey(entity), entity]),
   );
   for (const { base, head } of changes) {
     for (const file of [base, head]) {
-      const covered = file?.kind === "fixture" ? coveredByFixture.get(file.entityId) : undefined;
-      if (file?.kind !== "fixture" || covered === undefined) {
+      if (file?.kind !== "fixture") {
+        continue;
+      }
+      const covered = coveredByFixture.get(file.entityId);
+      if (covered === undefined) {
         continue;
       }
       for (const entity of covered) {
-        if (!checked.has(entityKey(entity))) {
-          checked.set(entityKey(entity), { ...entity, fixtureId: file.entityId });
+        const key = entityKey(entity);
+        if (!checked.has(key) && !entities.removed.has(key)) {
+          checked.set(key, { ...entity, fixtureId: file.entityId });
         }
       }
     }
