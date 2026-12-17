@@ -1,7 +1,3 @@
-/* Colors and fonts come only from the var(--app-*) and var(--font-*) tokens the root element sets
-   (src/kit/tokens.ts). Every rule under the root sits in
-   :where(), so it weighs nothing against the SDK's own styles or the app's components. */
-
 .root {
   min-height: 100vh;
   background: var(--app-bg);
@@ -25,7 +21,6 @@
   font-weight: 500;
 }
 
-/* The reset sits in the base layer, under Tailwind's utilities, so a component's classes win. */
 @layer base {
   :where(.root) :where(*, *::before, *::after) {
     box-sizing: border-box;
@@ -40,8 +35,6 @@
     color: inherit;
   }
 
-  /* A figure or a date never wraps, and compared numbers line up: a table's cells, and any value
-     set in <data> or <time>. */
   :where(.root) :where(td, th, data, time, output) {
     font-variant-numeric: tabular-nums;
   }
@@ -64,8 +57,6 @@
     }
   }
 }
-
-/* A data region's states: loading keeps its height, empty and error say which kind. */
 
 .skeleton {
   display: block;
