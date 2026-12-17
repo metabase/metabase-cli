@@ -75,7 +75,6 @@ interface ContentsRailProps {
   current: string | null;
 }
 
-// The chapters as jumps, the one being read marked.
 export function ContentsRail({ chapters, current }: ContentsRailProps) {
   return (
     <nav aria-label="Contents" className="sticky top-22 self-start max-md:hidden">
@@ -223,24 +222,17 @@ export function Chapter({ id, label, headline, children }: ChapterProps) {
 }
 
 interface FigureProps {
-  // One number, formatted; `null` while it loads. Leave it out for a chart-only figure.
   value?: string | null;
-  // What it counts: "Cups sold".
   label: string;
-  // What makes it news: "the most in any month this year".
   note?: string;
-  // Where it comes from: "Orders".
   source: string;
-  // The period, `formatWindow(completeWindow(…))`.
   period: string;
-  // A chart, given its width: `(width) => <StaticQuestion … width={width} height={chartHeight} />`.
   chart?: (width: number) => ReactNode;
   chartHeight?: number;
 }
 
 const DEFAULT_CHART_HEIGHT = 280;
 
-// One number or one chart, with what it means, where it comes from and when: never a number alone.
 export function Figure({
   value,
   label,
