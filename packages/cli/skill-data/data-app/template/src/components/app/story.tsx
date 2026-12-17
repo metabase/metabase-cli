@@ -22,7 +22,6 @@ export interface ChapterEntry {
 
 export interface ReadingPosition {
   current: string | null;
-  // 0 to 1.
   progress: number;
 }
 
@@ -117,7 +116,6 @@ interface ArticleProps {
   standfirst: ReactNode | null;
   // Every chapter, in order, for the rail.
   chapters: readonly ChapterEntry[];
-  // The `Chapter`s.
   children: ReactNode;
 }
 
