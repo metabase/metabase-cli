@@ -44,7 +44,6 @@ const SPRING = [{ id: "c1", label: "Spring" }];
 
 describe("Article", () => {
   afterEach(() => {
-    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   });
@@ -95,16 +94,8 @@ describe("Article", () => {
   });
 
   it("jumps to a chapter at once when the reader asks for reduced motion", () => {
-    const reduce = "(prefers-reduced-motion: reduce)";
-    vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
-      matches: query === reduce,
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
     }));
     const scrollIntoView = vi.fn();
     Object.defineProperty(Element.prototype, "scrollIntoView", {
