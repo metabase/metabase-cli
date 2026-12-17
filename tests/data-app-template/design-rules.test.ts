@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  checkActions,
   checkBrief,
-  checkCss,
-  checkManifest,
   checkSource,
   formatFinding,
   isTemplatePart,
@@ -12,38 +9,12 @@ import {
 import type { Finding } from "../../packages/cli/skill-data/data-app/template/scripts/design-rules";
 
 const APP = "src/App.tsx";
-const CSS = "src/app.module.css";
 
 function at({ line, rule, message }: Finding): string {
   return `${line} ${rule} ${message}`;
 }
 
-const sources = (entries: Record<string, string>) => new Map(Object.entries(entries));
-
 describe("checkSource", () => {
-  it("flags a color literal outside the look's files, and allows it inside them", () => {
-    const code = 'const style = { color: "#B0263E", background: "rgb(0, 0, 0)" };';
-    expect([checkSource(APP, code).map(at), checkSource("src/look.ts", code)]).toEqual([
-      [
-        '1 color-literal A color literal outside the look: "#B0263E".',
-        '1 color-literal A color literal outside the look: "rgb(0, 0, 0)".',
-      ],
-      [],
-    ]);
-  });
-
-  it("passes page text, a link's fragment and an SVG reference that look like colors", () => {
-    const code = [
-      "export const A = () => (",
-      '  <a href="#add" title="Ticket #1234">',
-      "    Ticket #1234",
-      '    <svg><rect fill="url(#fade)" /></svg>',
-      "  </a>",
-      ");",
-    ].join("\n");
-    expect(checkSource(APP, code)).toEqual([]);
-  });
-
   it("passes an id a control holds as its value or name rather than shows", () => {
     const code = [
       "export const A = () => (",
@@ -138,92 +109,6 @@ describe("isTemplatePart", () => {
   });
 });
 
-describe("checkCss", () => {
-  it("flags a color literal, not one in a comment", () => {
-    const css = ["/* #123456 in a comment is fine */", ".page {", "  color: #fff;", "}"].join("\n");
-    expect(checkCss(CSS, css).map(at)).toEqual([
-      "3 color-literal A color literal outside the look.",
-    ]);
-  });
-});
-
-describe("checkActions", () => {
-  const ACTIONS = [
-    'import { defineAction } from "@metabase/embedding-sdk-react/data-app";',
-    'export const approveRequest = defineAction({ entityId: "a", kind: "row/update", table: requests });',
-    'export const flagStore = defineAction({ entityId: "b", kind: "row/create", table: flags });',
-  ].join("\n");
-
-  it("passes actions run from the page by whatever name their execute takes, and an app with no actions", () => {
-    const page = [
-      "const { execute, isExecuting } = useAction(approveRequest);",
-      "const flag = useAction(flagStore);",
-      'async function onApprove() { await execute({ id, status: "approved" }); }',
-      "const onFlag = () => flag.execute({ store_id });",
-    ].join("\n");
-    const empty = 'import { defineAction } from "@metabase/embedding-sdk-react/data-app";\n';
-    expect([
-      ...checkActions(ACTIONS, sources({ [APP]: page })),
-      ...checkActions(null, new Map()),
-      ...checkActions(empty, new Map()),
-    ]).toEqual([]);
-  });
-
-  it("passes a hook whose execute is handed on as a handler, by its own name or the hook's", () => {
-    const page = [
-      "export function Approve() {",
-      "  const { execute: approve } = useAction(approveRequest);",
-      "  return <NoteForm onSave={approve} />;",
-      "}",
-      "export function Flag() {",
-      "  const flag = useAction(flagStore);",
-      "  return <form onSubmit={flag.execute} />;",
-      "}",
-    ].join("\n");
-    expect(checkActions(ACTIONS, sources({ [APP]: page }))).toEqual([]);
-  });
-
-  it("fails a hook whose execute only another function runs, and counts no commented-out hook", () => {
-    const page = [
-      "export function Approve() {",
-      "  const { execute } = useAction(approveRequest);",
-      "  return <p>Approve</p>;",
-      "}",
-      "export function Other() {",
-      "  const { execute } = useOther();",
-      "  // const flag = useAction(flagStore);",
-      "  return <button onClick={() => execute()}>Go</button>;",
-      "}",
-    ].join("\n");
-    expect(checkActions(ACTIONS, sources({ [APP]: page })).map(at)).toEqual([
-      "2 action-wiring `approveRequest` is taken with useAction but never run.",
-      "3 action-wiring `flagStore` is defined but no page runs it.",
-    ]);
-  });
-
-  it("fails an action no page reaches and a hook whose execute is never called", () => {
-    const page = [
-      "",
-      "const { execute: approve, error } = useAction(approveRequest);",
-      "return <p>{String(error)}</p>;",
-    ].join("\n");
-    expect(checkActions(ACTIONS, sources({ [APP]: page }))).toEqual([
-      {
-        file: APP,
-        line: 2,
-        rule: "action-wiring",
-        message: "`approveRequest` is taken with useAction but never run.",
-      },
-      {
-        file: "src/metabase.actions.ts",
-        line: 3,
-        rule: "action-wiring",
-        message: "`flagStore` is defined but no page runs it.",
-      },
-    ]);
-  });
-});
-
 describe("checkBrief", () => {
   const LOOK = { name: "Metabase", accent: "#509EE3" };
   const FILLED = [
@@ -262,35 +147,6 @@ describe("checkBrief", () => {
       "3 brief The Playbook line isn't exactly one of none.",
       '4 brief The Look line doesn\'t name "Metabase", the look in src/look.ts.',
       "4 brief The Look line doesn't give the accent #509EE3, the one in src/look.ts.",
-    ]);
-  });
-});
-
-describe("checkManifest", () => {
-  it("places the parser's error at its line and column, an unplaced one on line 1, and passes a manifest that parses", () => {
-    const placed = [
-      "Could not parse /repo/data_apps/boba-ops/data_app.yaml: bad indentation of a mapping entry (5:64)",
-      "",
-      " 5 |  ... t a glance for an area ops lead: revenue, orders, margin and",
-    ].join("\n");
-    expect([
-      ...checkManifest(placed),
-      ...checkManifest('data_app.yaml: "slug" must be a string'),
-      ...checkManifest(null),
-    ]).toEqual([
-      {
-        file: "data_app.yaml",
-        line: 5,
-        rule: "manifest",
-        message:
-          "The manifest doesn't parse, so `npm run dev` serves nothing: bad indentation of a mapping entry at column 64.",
-      },
-      {
-        file: "data_app.yaml",
-        line: 1,
-        rule: "manifest",
-        message: 'data_app.yaml: "slug" must be a string.',
-      },
     ]);
   });
 });

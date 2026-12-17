@@ -43,4 +43,4 @@ Metabase's font and the instance's, one Metabase ships or its own files, load fr
 
 ## 3. Before handoff
 
-Run `npm run check:design` in the app and fix every FAIL until it passes. It reads the source, `BRIEF.md` and `data_app.yaml`, and prints `FAIL <rule> <file>:<line>` and the fix for a manifest that doesn't parse, a look in `src/look.ts` other than the one the Instance line gives, a brief with a line missing or unfilled, an action no page runs, a color outside the look's files, a Tailwind arbitrary value outside the components, a raw id on the page, and a pie drawn at a phone's width.
+Run `npm run check:design` in the app and fix every FAIL until it passes. It reads the source and `BRIEF.md`, and prints `FAIL <rule> <file>:<line>` and the fix for a look in `src/look.ts` other than the one the Instance line gives, a brief with a line missing or unfilled, a Tailwind arbitrary value outside the components, a raw id on the page, and a pie drawn at a phone's width.
