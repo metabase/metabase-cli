@@ -1,6 +1,6 @@
 import type { Writable } from "node:stream";
 
-import { ConfigError, FailedResultError } from "@metabase/client/errors";
+import { ConfigError, FailedResultError, hasErrorCode } from "@metabase/client/errors";
 import type { ColumnDef, ResourceView } from "./view";
 
 import { type CapFit, capListEnvelope, fitWithinCap } from "./cap";
@@ -53,16 +53,12 @@ export function writeJson(value: unknown): void {
   process.stdout.write(jsonLine(value));
 }
 
-function isBrokenPipe(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "EPIPE";
-}
-
 // A reader that stops early (`| head -1`) closes the pipe: the lines after that have no reader and
 // are dropped, so the caller still finishes its work instead of crashing on EPIPE.
 export function lineWriter(stream: Writable): (line: string) => void {
   let readerGone = false;
   stream.on("error", (error) => {
-    if (!isBrokenPipe(error)) {
+    if (!hasErrorCode(error, "EPIPE")) {
       throw error;
     }
     readerGone = true;

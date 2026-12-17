@@ -370,8 +370,12 @@ export function formatZodIssue(issue: ZodError["issues"][number]): string {
 
 // Answers a question rather than narrowing a type: `NodeJS.ErrnoException` on the public surface would
 // oblige every consumer to install `@types/node`, and no caller reads `.code` off the value anyway.
+export function hasErrorCode(value: unknown, code: string): boolean {
+  return value instanceof Error && "code" in value && value.code === code;
+}
+
 export function isFileNotFoundError(value: unknown): boolean {
-  return value instanceof Error && "code" in value && value.code === "ENOENT";
+  return hasErrorCode(value, "ENOENT");
 }
 
 export function errorMessage(value: unknown): string {

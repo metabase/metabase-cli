@@ -49,13 +49,23 @@ const EventEnvelope = z.object({
   at: z.iso.datetime(),
 });
 
-const JobStart = EventEnvelope.extend({
+const BranchJobStart = EventEnvelope.extend({
   type: z.literal("job.start"),
   v: z.literal(CI_EVENT_VERSION),
+  mode: z.literal("branch"),
   snapshot: Snapshot,
   checked: z.array(CheckedEntity),
   warnings: z.array(CiWarning),
 });
+
+const AllJobStart = EventEnvelope.extend({
+  type: z.literal("job.start"),
+  v: z.literal(CI_EVENT_VERSION),
+  mode: z.literal("all"),
+  warnings: z.array(CiWarning),
+});
+
+const JobStart = z.discriminatedUnion("mode", [BranchJobStart, AllJobStart]);
 
 const StageStart = EventEnvelope.extend({ type: z.literal("stage.start"), stage: StageName });
 
@@ -97,6 +107,7 @@ export type CiEvent = z.infer<typeof CiEvent>;
 type EnvelopeKey = keyof z.infer<typeof EventEnvelope>;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type CiEventBody = DistributiveOmit<CiEvent, EnvelopeKey>;
+export type JobStartBody = DistributiveOmit<z.infer<typeof JobStart>, EnvelopeKey | "type" | "v">;
 export type CheckOutcome = Omit<Extract<CiEventBody, { type: "check.result" }>, "type" | "stage">;
 
 export interface StageSkip {

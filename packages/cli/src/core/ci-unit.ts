@@ -113,8 +113,10 @@ const ENTITY_UNREADABLE: CiRefusal = {
     "the CI identity cannot read this entity, so Metabase hides its tests; give it read access to the entity (for a transform, query access to every table it reads)",
 };
 
+const TEST_LIST_FORBIDDEN_CODE = "ci.test-list-forbidden";
+
 const TEST_LIST_FORBIDDEN: CiRefusal = {
-  error_code: "ci.test-list-forbidden",
+  error_code: TEST_LIST_FORBIDDEN_CODE,
   message:
     "Metabase did not let the CI identity list this entity's tests: listing tests needs Data Studio access",
 };
@@ -183,6 +185,19 @@ export function lookupStop(error: unknown): StageStop | null {
   }
   const failure = requestFailure(error);
   return failure === null ? null : { code: failure.error_code, message: failure.message };
+}
+
+// Listing tests needs Data Studio access for every type, so under --all a 403 on one list would
+// repeat on the next, and stops the stage.
+export function instanceListStop(error: unknown): StageStop | null {
+  if (error instanceof HttpError && error.kind === "forbidden") {
+    return {
+      code: TEST_LIST_FORBIDDEN_CODE,
+      message:
+        "Metabase did not let the CI identity list the instance's tests: listing tests needs Data Studio access",
+    };
+  }
+  return lookupStop(error);
 }
 
 // With no credential, the stage stops before its first request, so the job still ends with
