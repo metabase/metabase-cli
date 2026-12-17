@@ -19,14 +19,14 @@ function runInPage(args: CollectArgs): ViewFacts {
   return new Function("args", `return (${String(collectFacts)})(args);`)(args);
 }
 
-// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, and one
+// jsdom lays nothing out: an element's box comes from its `data-box="width height x y"`, and one
 // without it has an empty box, so it doesn't show; every element passes `checkVisibility`, and its
 // rendered text is its text content.
 function layOut(): void {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
     function box(this: Element) {
-      const [width, height] = (this.getAttribute("data-box") ?? "0 0").split(" ").map(Number);
-      return DOMRect.fromRect({ width, height });
+      const [width, height, x, y] = (this.getAttribute("data-box") ?? "0 0").split(" ").map(Number);
+      return DOMRect.fromRect({ x, y, width, height });
     },
   );
   Object.defineProperty(Element.prototype, "checkVisibility", {
@@ -121,5 +121,56 @@ describe("collectFacts", () => {
         ],
       },
     ]);
+  });
+});
+
+// A card of headline figures, each a label over its number over its note, every block at the
+// box `place` gives it, as `headline-figures.tsx` draws them inside a shadcn `Card`.
+function figureCard(count: number, place: (index: number) => string): string {
+  const blocks = Array.from(
+    { length: count },
+    (_, index) =>
+      `<div data-box="${place(index)}"><span>Orders</span><data style="font-size: 28px" data-box="120 30">1,${index}40</data><span>+12 vs the range before</span></div>`,
+  ).join("");
+  return `<div id="root"><section aria-label="What promotions drove and cost"><div data-slot="card" data-box="1200 420">${blocks}</div></section></div>`;
+}
+
+describe("collectFacts' figure rows", () => {
+  it("reads five figures a card stacks in one narrow column, and the same five laid across", () => {
+    layOut();
+    document.body.innerHTML = figureCard(5, (index) => `150 80 525 ${index * 84}`);
+    const stacked = runInPage({ view: "desktop" });
+    document.body.innerHTML = figureCard(5, (index) => `220 80 ${index * 236} 0`);
+    const across = runInPage({ view: "desktop" });
+    expect([stacked, across]).toMatchObject([
+      {
+        figureRows: [
+          {
+            label: "What promotions drove and cost",
+            figures: 5,
+            stacked: true,
+            widest: 150,
+            width: 1200,
+          },
+        ],
+      },
+      {
+        figureRows: [
+          {
+            label: "What promotions drove and cost",
+            figures: 5,
+            stacked: false,
+            widest: 220,
+            width: 1200,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("finds no row in a card of one figure", () => {
+    layOut();
+    document.body.innerHTML = figureCard(1, () => "150 80 0 0");
+    expect(runInPage({ view: "desktop" })).toMatchObject({ figureRows: [] });
   });
 });
