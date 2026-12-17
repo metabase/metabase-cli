@@ -7,5 +7,6 @@ export const look: Look = {
   brand: null,
   charts: ["#509EE3", "#88BF4D", "#A989C5", "#EF8C8C", "#F9D45C", "#F2A86F", "#98D9D9", "#7172AD"],
   font: 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif',
+  fontFamily: "Lato",
   fontFiles: [],
 };
