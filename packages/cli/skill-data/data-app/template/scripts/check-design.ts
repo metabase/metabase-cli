@@ -1,23 +1,10 @@
-// `npm run check:design`: the floor (scripts/design-rules.ts) over the app's own files in src/,
-// BRIEF.md and data_app.yaml. Prints one `FAIL` line per finding with its fix, and exits 1 when
-// there is any.
+// `npm run check:design`: the floor (scripts/design-rules.ts) over the app's own files in src/ and
+// BRIEF.md. Prints one `FAIL` line per finding with its fix, and exits 1 when there is any.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { dataAppConfig } from "@metabase/embedding-sdk-react/data-app-dev/config";
-
 import { look } from "../src/look";
-import {
-  ACTIONS_FILE,
-  checkActions,
-  checkManifest,
-  checkBrief,
-  checkCss,
-  checkSource,
-  formatFinding,
-  isTemplatePart,
-} from "./design-rules";
-import type { Finding } from "./design-rules";
+import { checkBrief, checkSource, formatFinding, isTemplatePart } from "./design-rules";
 import { LOOK_FILE, checkLook } from "./look-rules";
 
 const SOURCE_DIR = "src";
@@ -28,7 +15,7 @@ const SKIPPED = /(?:\.test\.tsx?$|^src\/test\/|^src\/metabase\.[a-z]+\.ts$)/;
 function sourceFiles(): string[] {
   return readdirSync(SOURCE_DIR, { recursive: true, encoding: "utf8" })
     .map((entry) => join(SOURCE_DIR, entry).split("\\").join("/"))
-    .filter((file) => /\.(?:tsx?|css)$/.test(file) && !SKIPPED.test(file));
+    .filter((file) => /\.tsx?$/.test(file) && !SKIPPED.test(file));
 }
 
 const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
@@ -36,31 +23,12 @@ const brief = existsSync(BRIEF_FILE) ? readFileSync(BRIEF_FILE, "utf8") : null;
 const files = sourceFiles();
 const texts = new Map(files.map((file): [string, string] => [file, readFileSync(file, "utf8")]));
 
-function check([file, text]: [string, string]): Finding[] {
-  if (isTemplatePart(file)) {
-    return [];
-  }
-  return file.endsWith(".css") ? checkCss(file, text) : checkSource(file, text);
-}
-
-const code = new Map([...texts].filter(([file]) => !file.endsWith(".css")));
-const actions = existsSync(ACTIONS_FILE) ? readFileSync(ACTIONS_FILE, "utf8") : null;
-// The SDK's dev config reads data_app.yaml with the parser `npm run dev` uses, and throws on it.
-function manifestError(): string | null {
-  try {
-    dataAppConfig();
-    return null;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-}
-
 const findings = [
-  ...checkManifest(manifestError()),
   ...checkLook(look, readFileSync(LOOK_FILE, "utf8"), brief),
   ...checkBrief(brief, look),
-  ...checkActions(actions, code),
-  ...[...texts].flatMap(check),
+  ...[...texts]
+    .filter(([file]) => !isTemplatePart(file))
+    .flatMap(([file, text]) => checkSource(file, text)),
 ];
 
 if (findings.length === 0) {

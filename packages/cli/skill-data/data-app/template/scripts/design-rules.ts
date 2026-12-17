@@ -6,17 +6,11 @@ import { NO_PLAYBOOK, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
 
 export const FIX = {
   look: "run `npm run brief -- --playbook <name>` to write src/look.ts again from BRIEF.md's Instance line, and never edit it or src/kit/tokens.ts: the look is the instance's (`visual-design.md`, section 1)",
-  manifest:
-    "quote the value or use a `>-` block; a colon followed by a space inside a plain value ends it",
-  "color-literal":
-    "use a var(--app-*) token in CSS or `tokens` in code; the look's colors are the instance's, in src/look.ts",
   "arbitrary-value":
     "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
   "raw-id": "join the entity's name in the query and show that",
   "pie-phone":
     'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
-  "action-wiring":
-    "run the action from the button or form that does it: `const { execute } = useAction(<action>)` and `await execute({ ... })` in its handler (`data-app-actions`), or delete the action",
   brief:
     "run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 1), then fill in every line of BRIEF.md",
 } as const;
@@ -40,42 +34,11 @@ function byLine(findings: Finding[]): Finding[] {
   return sorted;
 }
 
-const MANIFEST_FILE = "data_app.yaml";
-
-// The error the SDK's dev config throws reading data_app.yaml, as the one finding it makes: its
-// parser names the line and column, and until it parses, `npm run dev` serves nothing.
-export function checkManifest(error: string | null): Finding[] {
-  if (error === null) {
-    return [];
-  }
-  const [first = error] = error.split("\n");
-  const placed = /: ([^:]+?) \((\d+):(\d+)\)$/.exec(first);
-  if (placed === null) {
-    return [{ file: MANIFEST_FILE, line: 1, rule: "manifest", message: `${first}.` }];
-  }
-  const [, reason, line, column] = placed;
-  return [
-    {
-      file: MANIFEST_FILE,
-      line: Number(line),
-      rule: "manifest",
-      message: `The manifest doesn't parse, so \`npm run dev\` serves nothing: ${reason} at column ${column}.`,
-    },
-  ];
-}
-
 // `FAIL <rule> <file>:<line> <what> Fix: <fix>.`, one line each, so a runner can hand every FAIL
 // line back to the agent.
 export function formatFinding({ file, line, rule, message }: Finding): string {
   return `FAIL ${rule} ${file}:${line} ${message} Fix: ${FIX[rule]}.`;
 }
-
-// Files whose job is to hold the look's colors.
-const TOKEN_FILES: ReadonlySet<string> = new Set([
-  "src/kit/palette.ts",
-  "src/look.ts",
-  "src/kit/tokens.ts",
-]);
 
 const RENDERED_PROPS = new Set([
   "title",
@@ -94,12 +57,6 @@ const RENDERED_PROPS = new Set([
   "okTitle",
 ]);
 
-const COLOR_LITERAL =
-  /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b|\b(?:rgba?|hsla?|oklch|oklab|lch|lab)\(/;
-// A reference to an SVG element by id (`url(#fade)`), never a color.
-const ELEMENT_REFERENCE = /url\(\s*["']?#[^)]*\)/g;
-// Props whose `#…` is a fragment of a link (`href="#add"`), never a color.
-const LINK_PROPS: ReadonlySet<string> = new Set(["href"]);
 const RAW_ID_TEXT = /\b[a-z]+_\d+\b/;
 const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
 // A Tailwind class's variant (`md`, `hover`, `data-[state=open]`, `group-hover/row`, `[&>svg]`),
@@ -238,18 +195,6 @@ function renderedText(node: ts.Node): string | null {
   return ts.isJsxText(node) || isRendered(owner) ? textOf(node) : null;
 }
 
-// The JSX attribute a literal is the value of, by name; null for any other literal.
-function attributeOf(node: ts.Node): string | null {
-  const holder = ts.isJsxExpression(node.parent) ? node.parent.parent : node.parent;
-  return ts.isJsxAttribute(holder) ? holder.name.getText() : null;
-}
-
-// Whether a literal can hold a color: not page text (`Ticket #1234`), not a link's fragment.
-function mayHoldColor(node: ts.Node): boolean {
-  const attribute = attributeOf(node);
-  return renderedText(node) === null && (attribute === null || !LINK_PROPS.has(attribute));
-}
-
 // The values a card's `visualization: …` can take; null for any other node.
 function visualizationsOf(node: ts.Node): string[] | null {
   return ts.isPropertyAssignment(node) && propertyKey(node) === "visualization"
@@ -269,7 +214,6 @@ function propertyKey(property: ts.ObjectLiteralElementLike): string | null {
 
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
-  const isTokenFile = TOKEN_FILES.has(file);
   // An app's own part may need exact geometry the scales don't hold.
   const isOwnPart = file.startsWith(COMPONENTS_DIR);
   const source = parse(file, text);
@@ -280,13 +224,6 @@ export function checkSource(file: string, text: string): Finding[] {
     const raw = textOf(node);
     if (raw === null) {
       return;
-    }
-    if (
-      !isTokenFile &&
-      mayHoldColor(node) &&
-      COLOR_LITERAL.test(raw.replace(ELEMENT_REFERENCE, ""))
-    ) {
-      add(node, "color-literal", `A color literal outside the look: "${raw.trim()}".`);
     }
     if (!isOwnPart && !ts.isJsxText(node)) {
       for (const token of arbitraryTokens(raw)) {
@@ -330,26 +267,6 @@ function literalValues(node: ts.Node): string[] {
     values.push(...literalValues(child));
   });
   return values;
-}
-
-function stripCssComments(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
-}
-
-export function checkCss(file: string, text: string): Finding[] {
-  const findings: Finding[] = [];
-  const stripped = stripCssComments(text).replace(ELEMENT_REFERENCE, "");
-  stripped.split("\n").forEach((line, index) => {
-    if (COLOR_LITERAL.test(line)) {
-      findings.push({
-        file,
-        line: index + 1,
-        rule: "color-literal",
-        message: "A color literal outside the look.",
-      });
-    }
-  });
-  return byLine(findings);
 }
 
 // `<the user's request, in one line>`, never a component such as `<LeadPanel>`.
@@ -416,139 +333,4 @@ export function checkBrief(text: string | null, { name: lookName, accent }: Look
     brief(lookAt, `The Look line doesn't give the accent ${accent}, the one in src/look.ts.`);
   }
   return byLine(findings);
-}
-
-const ACTION_DEFINITION = /export const (\w+) = defineAction\(/g;
-const ACTION_HOOK = "useAction";
-const EXECUTE = "execute";
-
-export const ACTIONS_FILE = "src/metabase.actions.ts";
-
-function lineAt(text: string, index: number): number {
-  return text.slice(0, index).split("\n").length;
-}
-
-// The action a `useAction(<action>)` call takes, by its name.
-function actionOf(call: ts.CallExpression): string | null {
-  const [argument] = call.arguments;
-  if (argument !== undefined && ts.isIdentifier(argument)) {
-    return argument.text;
-  }
-  if (argument !== undefined && ts.isPropertyAccessExpression(argument)) {
-    return argument.name.text;
-  }
-  return null;
-}
-
-function isActionHook(node: ts.Node): node is ts.CallExpression {
-  return (
-    ts.isCallExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    node.expression.text === ACTION_HOOK
-  );
-}
-
-// The function a hook is taken in, whose body alone can run it; the file for one taken outside any.
-function scopeOf(node: ts.Node): ts.Node {
-  let current = node.parent;
-  while (!ts.isSourceFile(current) && !ts.isFunctionLike(current)) {
-    current = current.parent;
-  }
-  return current;
-}
-
-// Whether an identifier reads a binding, rather than naming a property or a JSX attribute.
-function isReference(node: ts.Identifier): boolean {
-  const parent = node.parent;
-  return !(
-    (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-    (ts.isPropertyAssignment(parent) && parent.name === node) ||
-    (ts.isBindingElement(parent) && parent.propertyName === node) ||
-    ts.isJsxAttribute(parent)
-  );
-}
-
-// Every read of `binding` inside `scope`.
-function referencesTo(scope: ts.Node, binding: ts.Identifier): ts.Identifier[] {
-  const found: ts.Identifier[] = [];
-  const visit = (node: ts.Node) => {
-    if (
-      ts.isIdentifier(node) &&
-      node !== binding &&
-      node.text === binding.text &&
-      isReference(node)
-    ) {
-      found.push(node);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(scope);
-  return found;
-}
-
-// Whether a hook's `execute` is reached in its function, called or handed on as a handler
-// (`onSubmit={save.execute}`, `onSave={saveNote}`): the hook itself handed on counts, a read of
-// only its other fields (`save.isExecuting`) doesn't.
-function runs(declaration: ts.VariableDeclaration): boolean {
-  const scope = scopeOf(declaration);
-  const { name } = declaration;
-  if (ts.isIdentifier(name)) {
-    return referencesTo(scope, name).some((reference) => {
-      const parent = reference.parent;
-      const field = ts.isPropertyAccessExpression(parent) && parent.expression === reference;
-      return !field || parent.name.text === EXECUTE;
-    });
-  }
-  if (!ts.isObjectBindingPattern(name)) {
-    return false;
-  }
-  const execute = name.elements.find(
-    (element) => (element.propertyName ?? element.name).getText() === EXECUTE,
-  );
-  return (
-    execute !== undefined &&
-    ts.isIdentifier(execute.name) &&
-    referencesTo(scope, execute.name).length > 0
-  );
-}
-
-// An action the app defines must run from the page: one no `useAction` reaches, or whose `execute`
-// is never called, is a button that does nothing or a form that saves nothing.
-export function checkActions(actions: string | null, sources: Map<string, string>): Finding[] {
-  if (actions === null) {
-    return [];
-  }
-  const findings: Finding[] = [];
-  const used = new Set<string>();
-  for (const [file, text] of sources) {
-    const source = parse(file, text);
-    const visit = (node: ts.Node) => {
-      const action = isActionHook(node) ? actionOf(node) : null;
-      if (action !== null) {
-        used.add(action);
-      }
-      if (action !== null && ts.isVariableDeclaration(node.parent) && !runs(node.parent)) {
-        findings.push({
-          file,
-          line: lineOf(source, node.parent),
-          rule: "action-wiring",
-          message: `\`${action}\` is taken with useAction but never run.`,
-        });
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
-  for (const definition of actions.matchAll(ACTION_DEFINITION)) {
-    const name = definition[1];
-    if (name !== undefined && !used.has(name)) {
-      findings.push({
-        file: ACTIONS_FILE,
-        line: lineAt(actions, definition.index),
-        rule: "action-wiring",
-        message: `\`${name}\` is defined but no page runs it.`,
-      });
-    }
-  }
-  return findings;
 }
