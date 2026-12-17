@@ -174,6 +174,22 @@ describe("checkRender", () => {
     ]);
   });
 
+  it("passes an axis that turns days of the week or weeks of the year, values in order", () => {
+    const weekdays = {
+      ...barChart("Orders by day of week", []),
+      turned: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    };
+    const shortWeekdays = {
+      ...barChart("Orders by weekday", []),
+      turned: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    };
+    const weeks = {
+      ...barChart("Orders by week of year", []),
+      turned: ["1st", "2nd", "3rd", "4th", "21st", "52nd"],
+    };
+    expect(messages({ charts: [weekdays, shortWeekdays, weeks] })).toEqual([]);
+  });
+
   it("gives a box plot whose groups turn to fit a move that keeps it a box plot", () => {
     const franchises = {
       ...barChart("Store revenue by franchise", []),
