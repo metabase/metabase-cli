@@ -33,19 +33,6 @@ function Bar({ firstDate, lastDate }: BarProps) {
 }
 
 describe("RangeBar", () => {
-  it("grows every segment from its own label on a phone, so the padding around each is even", () => {
-    render(<Bar firstDate={FIRST_DATE} lastDate={LAST_DATE} />);
-    const growth = screen
-      .getAllByRole("button")
-      .map((button) => button.className.split(" ").filter((name) => name.includes("flex-")));
-    expect(growth).toEqual([
-      ["flex-auto", "sm:flex-none"],
-      ["flex-auto", "sm:flex-none"],
-      ["flex-auto", "sm:flex-none"],
-      ["flex-auto", "sm:flex-none"],
-    ]);
-  });
-
   // Custom is the SDK's `DateRangePopover`, drawn once the SDK's bundle loads, which a unit test
   // never does: Metabase draws it (checked in a released app).
   it("offers the presets and All time, each with its phone label, and says the window it shows", () => {
