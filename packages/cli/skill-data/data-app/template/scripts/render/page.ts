@@ -72,10 +72,13 @@ function headingIn(el: Element): string | null {
 }
 
 // Smaller than 120 by 80, an svg is an icon, not a chart.
-// A box drawn as a card: the kit's `Card`, or a rounded element with a border on every side or a
-// ground of its own over its parent's. Controls, a choice's chips and options, tables and charts
-// hold none. A badge or a pill is none: the kit's `Badge`, a box set in a line of text, or one
-// shorter than a line and its padding. A link around a card is no card itself.
+function isBigSvg(svg: Element): boolean {
+  const rect = svg.getBoundingClientRect();
+  return rect.width >= 120 && rect.height >= 80;
+}
+
+// A card an app draws itself is a rounded box bordered all round or on a ground of its own; a badge,
+// a pill or a choice's chip is not.
 function isCard(el: Element): boolean {
   if (el.matches("[data-slot='card']")) {
     return isShown(el);
@@ -120,18 +123,12 @@ function nameOfCard(card: Element): string {
   return panelOf(card) ?? headingIn(card) ?? labelOf(card);
 }
 
-function isBigSvg(svg: Element): boolean {
-  const rect = svg.getBoundingClientRect();
-  return rect.width >= 120 && rect.height >= 80;
-}
-
-// Whether a chart's text is drawn turned, as Metabase turns category labels that don't fit flat.
+// Metabase turns category labels that don't fit flat.
 function isTurned(text: Element): boolean {
   const matrix = text instanceof SVGGraphicsElement ? text.getCTM() : null;
   return matrix !== null && Math.abs(matrix.b) > 0.01;
 }
 
-// Each chart on the page: Metabase's chart frames, and the big svgs outside them the app draws.
 function chartRoots(): Element[] {
   const frames = [...document.querySelectorAll('[class*="chartFrame"]')];
   const looseSvgs = [...document.querySelectorAll("svg")].filter(
@@ -140,7 +137,6 @@ function chartRoots(): Element[] {
   return [...frames, ...looseSvgs];
 }
 
-// Which pixels of a run of this length any span covers, each span a start and an end.
 function coverage(length: number, spans: number[][]): boolean[] {
   const hit = Array.from({ length: Math.max(0, Math.ceil(length)) }, () => false);
   for (const [start, end] of spans) {
@@ -151,7 +147,6 @@ function coverage(length: number, spans: number[][]): boolean[] {
   return hit;
 }
 
-// The most pixels in a row that nothing covers.
 function longestRun(covered: boolean[]): number {
   let run = 0;
   let longest = 0;
@@ -172,9 +167,7 @@ function scrollsOrFixed(el: Element): boolean {
 }
 
 function hasOwnText(el: Element): boolean {
-  return [...el.childNodes].some(
-    (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
-  );
+  return ownText(el).trim() !== "";
 }
 
 function ownText(el: Element): string {
