@@ -87,7 +87,7 @@ export function searchResource(transport: Transport) {
    * The curated filter includes qualifying Library content and the official content in effect.
    * Older servers silently ignore this parameter, so the client checks support before sending it.
    * The `verified` filter requires Content Verification and matches no items while Git sync marks
-   * synced content as official. Supplying both filter names throws `ConfigError` before any request.
+   * synced content as official. Enabling both filters throws `ConfigError` before any request.
    * The models `measure`, `transform`, `exploration` and `data-app` need their corresponding features.
    * An enterprise Metabase 58 build also accepts `transform` without the transforms feature.
    */
