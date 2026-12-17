@@ -1,6 +1,16 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -9,14 +19,18 @@ import { parseJson } from "@metabase/client/json";
 import { z } from "zod";
 
 import { type CiEvent, type CiStage, CiEvent as CiEventSchema } from "../../core/ci-events";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { type TempGitRepo, createTempGitRepo } from "../../runtime/temp-git-repo";
 
-import { RUN_LOG_DIR, prepareBranchJob, runJob } from "./job";
+import { RUN_LOG_DIR, prepareBranchJob, prepareInstanceJob, runJob } from "./job";
 
 const NOW = new Date("2026-10-30T12:00:00.000Z");
 const AT = "2026-10-30T12:00:00.000Z";
 const TRANSFORM_ID = "7JwIkkAG-06-nsl4jzsaq";
 const NOT_INTERRUPTED = new AbortController().signal;
+const LOG_NAME = "2026-10-30T12-00-00.000Z-job-1.jsonl";
+const PERMISSION_BITS = 0o777;
+const NO_RUN_LOG_REMEDY = "Pass --no-run-log to run without the log.";
 
 let repo: TempGitRepo;
 
@@ -41,6 +55,25 @@ function failingStage(): CiStage {
       });
       return null;
     },
+  };
+}
+
+function emptyBranchJob(): Parameters<typeof runJob>[0] {
+  return {
+    prepare: () =>
+      prepareBranchJob({
+        repo: repo.path,
+        base: "main",
+        head: "HEAD",
+        stages: () => [],
+        runLog: true,
+        signal: NOT_INTERRUPTED,
+      }),
+    job: "job-1",
+    now: () => NOW,
+    write: () => {},
+    resultsPath: null,
+    signal: NOT_INTERRUPTED,
   };
 }
 
@@ -70,6 +103,7 @@ describe("runJob", () => {
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath: null,
+      signal: NOT_INTERRUPTED,
     });
 
     const envelope = { job: "job-1", at: AT };
@@ -134,6 +168,7 @@ describe("runJob", () => {
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath,
+      signal: NOT_INTERRUPTED,
     });
 
     expect(events.map((event) => event.type)).toEqual([
@@ -163,6 +198,7 @@ describe("runJob", () => {
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath: null,
+      signal: NOT_INTERRUPTED,
     });
 
     const log = await readFile(
@@ -176,6 +212,86 @@ describe("runJob", () => {
         .map((line) => parseJson(line, CiEventSchema)),
     ).toEqual(events);
     expect(await repo.git("status", "--porcelain")).toBe("");
+  });
+
+  it("lets only its owner read the run log and its folder", async () => {
+    await runJob(emptyBranchJob());
+
+    const dir = join(repo.path, RUN_LOG_DIR);
+    expect((await stat(dir)).mode & PERMISSION_BITS).toBe(0o700);
+    expect((await stat(join(dir, LOG_NAME))).mode & PERMISSION_BITS).toBe(0o600);
+  });
+
+  it("refuses a run log git would not ignore, creating no log, and leaves the .gitignore as it is", async () => {
+    const dir = join(await realpath(repo.path), RUN_LOG_DIR);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, ".gitignore"), "", "utf8");
+    const events: CiEvent[] = [];
+    const job = runJob({ ...emptyBranchJob(), write: (event) => events.push(event) });
+
+    await expect(job).rejects.toThrow(CodedConfigError);
+    await expect(job).rejects.toMatchObject({
+      code: "environment.not-ignored",
+      message: `git does not ignore the run log under ${dir}, and a log holds the rows the server sends; make ${join(dir, ".gitignore")} ignore the folder`,
+      remedies: [NO_RUN_LOG_REMEDY],
+    });
+    expect(events).toEqual([]);
+    expect(await readdir(dir)).toEqual([".gitignore"]);
+    expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe("");
+  });
+
+  it("writes the run log through a .scratch link that leads out of the work tree", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "mb-ci-outside-"));
+    try {
+      await symlink(outside, join(repo.path, ".scratch"));
+
+      expect(await runJob(emptyBranchJob())).toBe("passed");
+      expect((await readdir(join(outside, "ci-runs"))).toSorted()).toEqual([
+        ".gitignore",
+        LOG_NAME,
+      ]);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a run log that a .scratch link leads into another repository which would not ignore it", async () => {
+    const other = await createTempGitRepo();
+    try {
+      await mkdir(join(other.path, "ci-runs"));
+      await writeFile(join(other.path, "ci-runs", ".gitignore"), "", "utf8");
+      await symlink(other.path, join(repo.path, ".scratch"));
+      const dir = join(await realpath(repo.path), RUN_LOG_DIR);
+      const job = runJob(emptyBranchJob());
+
+      await expect(job).rejects.toThrow(CodedConfigError);
+      await expect(job).rejects.toMatchObject({
+        code: "environment.not-ignored",
+        message: `git does not ignore the run log under ${dir}, and a log holds the rows the server sends; make ${join(dir, ".gitignore")} ignore the folder`,
+        remedies: [NO_RUN_LOG_REMEDY],
+      });
+      expect(await readdir(join(other.path, "ci-runs"))).toEqual([".gitignore"]);
+    } finally {
+      await other.remove();
+    }
+  });
+
+  it.each([
+    [".scratch", "ENOTDIR"],
+    [RUN_LOG_DIR, "EEXIST"],
+  ])("names --no-run-log when a file at %s leaves no room for the log", async (file, code) => {
+    await mkdir(dirname(join(repo.path, file)), { recursive: true });
+    await writeFile(join(repo.path, file), "", "utf8");
+    const job = runJob(emptyBranchJob());
+
+    await expect(job).rejects.toThrow(CodedConfigError);
+    await expect(job).rejects.toMatchObject({
+      code: "environment.unwritable",
+      message: expect.stringContaining(
+        `can't write the run log under ${join(await realpath(repo.path), RUN_LOG_DIR)}: ${code}`,
+      ),
+      remedies: [NO_RUN_LOG_REMEDY],
+    });
   });
 
   it("writes no run log under runLog false", async () => {
@@ -193,6 +309,7 @@ describe("runJob", () => {
       now: () => NOW,
       write: () => {},
       resultsPath: null,
+      signal: NOT_INTERRUPTED,
     });
 
     const missing = await readFile(join(repo.path, RUN_LOG_DIR, ".gitignore"), "utf8").then(
@@ -223,6 +340,7 @@ describe("runJob", () => {
       now: () => NOW,
       write: () => {},
       resultsPath: null,
+      signal: NOT_INTERRUPTED,
     });
 
     await expect(job).rejects.toThrow("boom");
@@ -254,6 +372,7 @@ describe("runJob", () => {
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath: join(repo.path, "no-such-dir", "results.json"),
+      signal: NOT_INTERRUPTED,
     });
 
     await expect(job).rejects.toThrow("ENOENT");
@@ -293,6 +412,7 @@ describe("runJob", () => {
         now: () => NOW,
         write: (event) => events.push(event),
         resultsPath,
+        signal: NOT_INTERRUPTED,
       });
 
       expect(await readFile(target, "utf8")).toBe("untouched\n");
@@ -321,6 +441,7 @@ describe("runJob", () => {
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath,
+      signal: NOT_INTERRUPTED,
     });
 
     await expect(job).rejects.toThrow(ConfigError);
@@ -350,6 +471,7 @@ describe("runJob", () => {
       now: () => NOW,
       write: () => {},
       resultsPath,
+      signal: NOT_INTERRUPTED,
     });
 
     await expect(job).rejects.toThrow(ConfigError);
@@ -359,5 +481,38 @@ describe("runJob", () => {
       (error: unknown) => error,
     );
     expect(isFileNotFoundError(missing)).toBe(true);
+  });
+});
+
+describe("prepareInstanceJob", () => {
+  it("starts an --all job with no snapshot or checked list, logging under the work tree's root", async () => {
+    const stages: CiStage[] = [failingStage()];
+    await mkdir(join(repo.path, "nested"));
+
+    expect(
+      await prepareInstanceJob({
+        repo: join(repo.path, "nested"),
+        stages,
+        runLog: true,
+        signal: NOT_INTERRUPTED,
+      }),
+    ).toEqual({
+      start: { mode: "all", warnings: [] },
+      stages,
+      logRoot: await realpath(repo.path),
+    });
+  });
+
+  it("keeps no log under runLog false", async () => {
+    expect(
+      (
+        await prepareInstanceJob({
+          repo: repo.path,
+          stages: [],
+          runLog: false,
+          signal: NOT_INTERRUPTED,
+        })
+      ).logRoot,
+    ).toBeNull();
   });
 });

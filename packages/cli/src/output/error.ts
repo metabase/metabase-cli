@@ -141,8 +141,11 @@ function remediesFor(handled: MetabaseError, code: ErrorCode): readonly string[]
     return [handled.note];
   }
   // A coded config error is a command's own account of the failure it hit, such as a login whose
-  // probe failed, so a remedy for that failure met mid-command would point the wrong way.
-  if (handled instanceof CodedConfigError || handled instanceof UnremediedCapabilityError) {
+  // probe failed, so a generic remedy met mid-command would point the wrong way; it names its own.
+  if (handled instanceof CodedConfigError) {
+    return handled.remedies;
+  }
+  if (handled instanceof UnremediedCapabilityError) {
     return [];
   }
   const downgrade = code === "server.version-too-old" ? [DOWNGRADE_REMEDY] : [];
