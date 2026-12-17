@@ -275,7 +275,7 @@ async function collectCommand(
   const meta = await resolveCitty(command.meta);
   const argsDef = await resolveCitty(command.args);
   const sharedSets = argsDef === undefined ? [] : takenSharedSets(argsDef, sets);
-  const sharedKeys = new Set(sharedSets.flatMap((set) => Object.keys(set.flags)));
+  const sharedKeys = new Set(sharedSets.flatMap((set) => spreadKeys(argsDef, set)));
   return {
     entry,
     docs,
@@ -302,15 +302,18 @@ function handWrittenMajor(texts: readonly (string | null | undefined)[]): string
 }
 
 // Commands spread a shared set into their args, which keeps each flag's definition the very
-// object the set holds; a command that redefines one of the set's flags holds its own object, and
-// documents that flag itself.
+// object the set holds. A command may redefine some of the set's flags, with the set's types, to
+// say what they do there: it still takes the set, and documents those flags itself. One that
+// redefines every flag, or gives one another type, takes nothing from the set.
 function takenSharedSets(argsDef: ArgsDef, sets: readonly SharedFlagSet[]): SharedFlagSet[] {
   const claimed = new Set<string>();
   const taken: SharedFlagSet[] = [];
   for (const set of sets) {
     const keys = Object.keys(set.flags);
-    const takesSet = keys.every((key) => !claimed.has(key) && argsDef[key] === set.flags[key]);
-    if (takesSet) {
+    const holdsSet = keys.every(
+      (key) => !claimed.has(key) && argsDef[key]?.type === set.flags[key]?.type,
+    );
+    if (holdsSet && spreadKeys(argsDef, set).length > 0) {
       taken.push(set);
       for (const key of keys) {
         claimed.add(key);
@@ -318,6 +321,10 @@ function takenSharedSets(argsDef: ArgsDef, sets: readonly SharedFlagSet[]): Shar
     }
   }
   return taken;
+}
+
+function spreadKeys(argsDef: ArgsDef | undefined, set: SharedFlagSet): string[] {
+  return Object.keys(set.flags).filter((key) => argsDef?.[key] === set.flags[key]);
 }
 
 // A feature that another one in the list implies says nothing the other doesn't. Two that imply
