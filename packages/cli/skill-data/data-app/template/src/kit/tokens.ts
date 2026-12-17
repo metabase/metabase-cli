@@ -27,7 +27,6 @@ export const tokens = {
   borderStrong: "#828A8F",
   shadowInk: "#1C1B1A",
 
-  // The app's mark takes the primary's fill.
   mark: "#1871BF",
   onMark: "#FFFFFF",
 

@@ -5,7 +5,6 @@ import { fieldClass } from "@/components/ui/input";
 
 // The platform's own select, with `<option>` children: a phone opens its full-screen picker, and
 // there is no popup to place or to listen for keys on.
-// It fills its column, as `Input` does, so a row of fields lines up at every width.
 const NativeSelect = forwardRef<HTMLSelectElement, ComponentPropsWithoutRef<"select">>(
   function NativeSelect({ className, ...props }, ref) {
     return (
