@@ -3,6 +3,7 @@ import { bareMoney } from "./render/bare-money";
 import { blank } from "./render/blank";
 import { boxedWall } from "./render/boxed-wall";
 import { cardLists } from "./render/card-lists";
+import { cardEdge, emptyCard, mixedGutters, sparseCard } from "./render/card-space";
 import { chartError } from "./render/chart-error";
 import { crowdedAxis } from "./render/crowded-axis";
 import { denseCards } from "./render/dense-cards";
@@ -32,6 +33,10 @@ const RULES = [
   partialPeriod,
   noRange,
   lowContrast,
+  emptyCard,
+  cardEdge,
+  mixedGutters,
+  sparseCard,
 ] as const;
 
 type RuleName = (typeof RULES)[number]["name"];

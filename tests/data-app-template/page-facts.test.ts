@@ -38,6 +38,14 @@ function layOut(): void {
     configurable: true,
     value: window.innerWidth,
   });
+  // A text lays out as one line, its element's box.
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value(this: Range) {
+      const el = this.startContainer.parentElement;
+      return el === null ? [] : [el.getBoundingClientRect()];
+    },
+  });
   Object.defineProperty(HTMLElement.prototype, "innerText", {
     configurable: true,
     get(this: HTMLElement) {
@@ -55,6 +63,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, "checkVisibility");
   Reflect.deleteProperty(HTMLElement.prototype, "innerText");
+  Reflect.deleteProperty(Range.prototype, "getClientRects");
   Reflect.deleteProperty(document.documentElement, "clientWidth");
   for (const name of HELPER_NAMES) {
     Reflect.deleteProperty(globalThis, name);
@@ -79,6 +88,14 @@ function pillRow(attributes: string, display: string): string {
         `<span ${attributes} style="display: ${display}; border-top-left-radius: 9999px; background-color: #e0f0ff">${name}</span>`,
     )
     .join("")}</div>`;
+}
+
+// Three stores' cards of one width under a heading.
+function wall(name: string, width: number): string {
+  return `<div>${["Leeds", "York", "Hull"].map((store) => `<div data-slot="card" data-box="${width} 120"><h3 data-box="100 20">${store}</h3></div>`).join("")}</div>`.replace(
+    "<div>",
+    `<div><h2>${name}</h2>`,
+  );
 }
 
 describe("collectFacts", () => {
@@ -168,11 +185,6 @@ describe("collectFacts", () => {
       configurable: true,
       value: 390,
     });
-    const wall = (name: string, width: number) =>
-      `<div>${["Leeds", "York", "Hull"].map((store) => `<div data-slot="card" data-box="${width} 120"><h3 data-box="100 20">${store}</h3></div>`).join("")}</div>`.replace(
-        "<div>",
-        `<div><h2>${name}</h2>`,
-      );
     document.body.innerHTML = `<div id="root">${wall("Narrow", 120)}${wall("Wide", 300)}</div>`;
     expect(runInPage({ view: "mobile" })).toMatchObject({
       cardWalls: [{ label: "Narrow", cards: 3 }],
@@ -277,5 +289,53 @@ describe("collectFacts", () => {
         ],
       },
     ]);
+  });
+});
+
+describe("collectFacts' card space", () => {
+  it("reads each card's empty bottom, emptiest band, text nearest its edge and reach, and the gap beside it", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="600 400 0 0"><h3 data-box="100 20 20 20">Last flagged</h3><p data-box="200 20 20 112">Slow prep</p></div>
+      <div data-slot="card" data-box="600 100 616 0"><h3 data-box="160 20 617 10">Waiting for a decision</h3></div>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      cardSpace: [
+        {
+          label: "Last flagged",
+          width: 600,
+          height: 400,
+          charted: false,
+          table: false,
+          emptyBottom: 268,
+          innerGap: 72,
+          edge: 20,
+          innerWidth: 600,
+          emptiest: 380,
+        },
+        {
+          label: "Waiting for a decision",
+          emptyBottom: 70,
+          innerGap: 0,
+          edge: 1,
+          emptiest: 439,
+        },
+      ],
+      gutters: [{ between: "Last flagged and Waiting for a decision", across: true, gap: 16 }],
+    });
+  });
+
+  it("reads the gap down one column, and none past a title or below a shorter column", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="600 100 0 0"><h3 data-box="100 20 20 20">Queue</h3></div>
+      <div data-slot="card" data-box="600 100 0 148"><h3 data-box="100 20 20 168">Past flags</h3></div>
+      <h2 data-box="200 24 0 260">History</h2>
+      <div data-slot="card" data-box="600 100 0 296"><h3 data-box="100 20 20 316">Visits</h3></div>
+      <div data-slot="card" data-box="1216 100 0 700"><h3 data-box="100 20 20 720">Orders</h3></div>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      gutters: [{ between: "Queue over Past flags", across: false, gap: 48 }],
+    });
   });
 });
