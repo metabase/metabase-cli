@@ -5,7 +5,8 @@ import type { RenderRule } from "./rule";
 // Runs in the page: its width, and the text of elements outside a horizontal scroll area whose
 // right edge passes the viewport's.
 export function overflowFacts(page: PageHelpers) {
-  const viewportWidth = window.innerWidth;
+  // A phone zooms out to fit a page wider than its screen, so `innerWidth` grows with the page.
+  const viewportWidth = document.documentElement.clientWidth;
   const past = [...document.body.querySelectorAll("*")].filter((el) => {
     if (page.inFrame(el) || (el.parentElement?.closest("svg") ?? null) !== null) {
       return false;
