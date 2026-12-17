@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 
 import { DATA_TEST_TYPES } from "@metabase/client/domain/data-test";
-import { ConfigError, FailedResultError } from "@metabase/client/errors";
+import { FailedResultError } from "@metabase/client/errors";
 
 import { CiEvent } from "../../core/ci-events";
 import { DEFAULT_MAX_ROWS, ciEventLines } from "../../output/ci-run";
 import { jsonLineWriter, lineWriter } from "../../output/render";
 import { interruptSignal } from "../../runtime/interrupt";
 import { pathArg } from "../../runtime/citty";
+import { CodedConfigError } from "../../runtime/coded-config-error";
 import { connectionFlags, formatFlags, profileFlag } from "../flags";
 import { parseInteger } from "../parse-integer";
 import { defineMetabaseCommand } from "../runtime";
@@ -32,12 +33,16 @@ type JobScope = BranchScope | InstanceScope;
 function jobScope(all: boolean, base: string | undefined, head: string | undefined): JobScope {
   if (all) {
     if (base !== undefined || head !== undefined) {
-      throw new ConfigError("--all cannot be combined with --base or --head");
+      throw new CodedConfigError(
+        "usage.conflicting-flags",
+        "--all cannot be combined with --base or --head",
+      );
     }
     return { mode: "all" };
   }
   if (base === undefined) {
-    throw new ConfigError(
+    throw new CodedConfigError(
+      "usage.missing-argument",
       "pass --base to check the entities a branch changed, or --all to check the whole instance",
     );
   }
