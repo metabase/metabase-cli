@@ -8,6 +8,7 @@ import {
   INSTANCE_READ,
   brandLine,
   brandOf,
+  familiesOf,
   instanceLine,
   instanceOf,
   lookFromInstance,
@@ -120,6 +121,17 @@ describe("lookFromInstance", () => {
         ],
       },
     ]);
+  });
+});
+
+describe("familiesOf", () => {
+  it("names each color by its hue, numbers a second of a taken hue, and names a color with no hue grey and a deep orange brown", () => {
+    expect(familiesOf(["#509EE3", "#1A4F8B", "#7F7F7F", "#6B3E01"])).toEqual({
+      blue: "#509EE3",
+      "blue-2": "#1A4F8B",
+      grey: "#7F7F7F",
+      brown: "#6B3E01",
+    });
   });
 });
 
