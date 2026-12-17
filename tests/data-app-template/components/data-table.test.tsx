@@ -52,7 +52,7 @@ describe("DataTable", () => {
     expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
   });
 
-  it("puts the row's buttons last, framed for the main verb and a ghost for the second", async () => {
+  it("puts the row's buttons in its last cell, each calling its own handler", async () => {
     const onApprove = vi.fn();
     render(
       <DataTable
