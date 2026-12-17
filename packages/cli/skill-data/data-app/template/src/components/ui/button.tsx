@@ -38,7 +38,6 @@ interface ButtonVariantProps {
   className?: string;
 }
 
-// A link styled as a button: `<a className={buttonVariants({ variant: "outline" })}>`.
 function buttonVariants({ variant = "default", size = "default", className }: ButtonVariantProps = {}) {
   return cn(BUTTON_BASE, BUTTON_VARIANT[variant], BUTTON_SIZE[size], className);
 }

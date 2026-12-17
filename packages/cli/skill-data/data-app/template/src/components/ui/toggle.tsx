@@ -35,7 +35,6 @@ type ToggleProps = ComponentPropsWithoutRef<"button"> &
     onPressedChange?: (pressed: boolean, event: MouseEvent<HTMLButtonElement>) => void;
   };
 
-// A two-state button: `aria-pressed` says which state it is in.
 const Toggle = forwardRef<HTMLButtonElement, ToggleProps>(function Toggle(
   { className, variant, size, pressed, defaultPressed = false, onPressedChange, onClick, ...props },
   ref,

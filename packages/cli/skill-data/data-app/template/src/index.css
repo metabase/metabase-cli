@@ -43,7 +43,6 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* The look's own colors, beyond the primitives' names. */
   --color-page: var(--app-bg);
   --color-surface: var(--app-surface);
   --color-surface-subtle: var(--app-surface-subtle);
@@ -84,8 +83,6 @@
     0 10px 28px -10px color-mix(in srgb, var(--app-shadow-ink) 14%, transparent);
 }
 
-/* The type and space scales. Compose with these names (`text-title`, `gap-section`), never a
-   size in brackets. */
 @theme {
   --breakpoint-sm: 45rem;
   --breakpoint-md: 56.25rem;

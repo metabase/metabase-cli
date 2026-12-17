@@ -23,7 +23,6 @@ interface ToggleGroupState {
   disabled: boolean;
   isPressed: (value: string) => boolean;
   press: (value: string, event: MouseEvent<HTMLButtonElement>) => void;
-  // The one item Tab reaches; the others are reached with the arrow keys.
   tabStop: string | null;
   focus: (value: string) => void;
   register: (value: string) => () => void;
@@ -40,7 +39,6 @@ type ToggleGroupProps = Omit<ComponentPropsWithoutRef<"div">, "defaultValue"> &
     value?: readonly string[];
     defaultValue?: readonly string[];
     onValueChange?: (value: string[], event: MouseEvent<HTMLButtonElement>) => void;
-    // More than one item pressed at once; otherwise pressing one releases the others.
     multiple?: boolean;
     disabled?: boolean;
     loopFocus?: boolean;
@@ -55,7 +53,6 @@ function nextValue(current: readonly string[], value: string, multiple: boolean)
   return multiple ? [...current, value] : [value];
 }
 
-// A row of toggles with one tab stop: the arrow keys move between them, read on the group itself.
 function ToggleGroup({
   className,
   variant,
