@@ -59,7 +59,7 @@ The file runs to thousands of lines. Every table, field, segment, measure and me
 - When names repeat (`distinct` below `count`), break out and list by id, and show a second identifier beside the name (city, region).
 - A headline number and the breakdown under it come from the same question or the same filters, so they reconcile.
 - A KPI that comes back `null` is a query to fix, not a "–" to ship.
-- Show values with `src/kit/format.ts` (`formatMoney`, `formatNumber`, `formatPercent`, `formatSigned`, `formatDay`, `formatWindow`), so an empty value reads `–` everywhere.
+- Show values with `src/kit/format.ts` (`formatMoney`, `formatNumber`, `formatPercent`, `formatSigned`, `formatDay`, `formatWindow`), so an empty value reads `–` everywhere. They write US English, and money in US dollars.
 
 ## Questions
 
