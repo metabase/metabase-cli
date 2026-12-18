@@ -1,16 +1,7 @@
 import ts from "typescript";
 
-import type { Look } from "../src/kit/palette";
-import { NO_PLAYBOOK, PLAYBOOK_NAMES, isPlaybookName } from "./brief";
-import { brandOf, instanceOf, lookFromInstance, lookPhrase } from "./instance-look";
-
 const FIX = {
-  look: "run `npm run brief -- --playbook <name>` to write src/look.ts again from BRIEF.md's Instance line, and never edit it or src/kit/tokens.ts: the look is the instance's (`visual-design.md`, section 1)",
-  "arbitrary-value":
-    "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
   "raw-id": "join the entity's name in the query and show that",
-  brief:
-    "run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 1), then fill in every line of BRIEF.md",
 } as const;
 
 type RuleName = keyof typeof FIX;
@@ -45,11 +36,6 @@ const RENDERED_PROPS = new Set([
 
 const RAW_ID_TEXT = /\b[a-z]+_\d+\b/;
 const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
-// Tailwind's arbitrary value or property after any variants and important mark: `md:w-[340px]`,
-// `!text-[13px]`, `hover:bg-[var(--x)]/50`, `[mask-type:luminance]`.
-const ARBITRARY_CLASS =
-  /(?:^|:)!?(?:-?[a-z][a-z0-9-]*-\[[^\]\s]+\](?:\/\S+)?|\[[a-z][a-z-]*:[^\]\s]+\])!?$/;
-
 const PASS_THROUGH_OPERATORS = new Set([
   ts.SyntaxKind.PlusToken,
   ts.SyntaxKind.QuestionQuestionToken,
@@ -99,7 +85,6 @@ function accessName(node: ts.Node): string | null {
 
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
-  const isOwnPart = file.startsWith("src/components/");
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const add = (node: ts.Node, rule: RuleName, message: string) => {
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
@@ -110,11 +95,6 @@ export function checkSource(file: string, text: string): Finding[] {
     const isText = ts.isJsxText(node);
     if (!isText && !ts.isStringLiteral(node) && !ts.isTemplateLiteralToken(node)) {
       return;
-    }
-    if (!isOwnPart && !isText) {
-      for (const token of node.text.split(/\s+/).filter((part) => ARBITRARY_CLASS.test(part))) {
-        add(node, "arbitrary-value", `A Tailwind arbitrary value: "${token}".`);
-      }
     }
     const rawId = isText || isRendered(node) ? RAW_ID_TEXT.exec(node.text) : null;
     if (rawId) {
@@ -133,62 +113,4 @@ export function checkSource(file: string, text: string): Finding[] {
 
   visit(source);
   return findings;
-}
-
-// `<the user's request, in one line>`, never a component such as `<LeadPanel>`.
-const PLACEHOLDER = /<(?=[a-z0-9])[^<>=\n]*\s[^<>=\n]*>/;
-const BRIEF_LABELS = ["Request", "Playbook", "Job", "Idea", "Instance", "Look", "Tell the user"];
-const PLAYBOOK_LABEL = "Playbook:";
-
-export function checkBrief(text: string | null, look: Look): Finding[] {
-  const phrase = lookPhrase(look);
-  const findings: Finding[] = [];
-  const add = (line: number, message: string) =>
-    findings.push({ file: "BRIEF.md", line, rule: "brief", message });
-  if (text === null) {
-    add(1, "BRIEF.md is missing.");
-    return findings;
-  }
-  const lines = text.split("\n");
-  for (const label of BRIEF_LABELS) {
-    if (!lines.some((line) => line.startsWith(`${label}:`))) {
-      add(1, `No "${label}:" line.`);
-    }
-  }
-  lines.forEach((line, index) => {
-    const placeholder = PLACEHOLDER.exec(line);
-    if (placeholder) {
-      add(index + 1, `An unfilled placeholder: ${placeholder[0]}.`);
-    }
-    const playbook = line.startsWith(PLAYBOOK_LABEL)
-      ? line.slice(PLAYBOOK_LABEL.length).trim()
-      : null;
-    if (playbook !== null && playbook !== NO_PLAYBOOK && !isPlaybookName(playbook)) {
-      const names = [...PLAYBOOK_NAMES, NO_PLAYBOOK].join(", ");
-      add(index + 1, `The Playbook line isn't exactly one of ${names}.`);
-    }
-    if (line.startsWith("Look:") && !line.toUpperCase().includes(phrase.toUpperCase())) {
-      add(index + 1, `The Look line doesn't name ${phrase}, from src/look.ts.`);
-    }
-  });
-  return findings;
-}
-
-function lookFinding(message: string): Finding[] {
-  return [{ file: "src/look.ts", line: 1, rule: "look", message }];
-}
-
-export function checkLook(look: Look, brief: string | null): Finding[] {
-  let expected: Look;
-  try {
-    expected = lookFromInstance(instanceOf(brief), brandOf(brief));
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    return lookFinding(
-      `BRIEF.md's Instance or Brand line isn't what \`npm run brief\` wrote: ${reason}`,
-    );
-  }
-  return JSON.stringify(look) === JSON.stringify(expected)
-    ? []
-    : lookFinding("It isn't the look the instance gives.");
 }
