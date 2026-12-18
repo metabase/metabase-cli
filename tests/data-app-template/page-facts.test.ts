@@ -169,7 +169,7 @@ describe("collectFacts", () => {
 });
 
 describe("collectFacts' card space", () => {
-  it("reads each card's empty bottom, emptiest band, text nearest its edge and reach, and the gap beside it", () => {
+  it("reads each card's text nearest its edge and reach, and the gap beside it", () => {
     layOut();
     document.body.innerHTML = `<div id="root">
       <div data-slot="card" data-box="600 400 0 0"><h3 data-box="100 20 20 20">Last flagged</h3><p data-box="200 20 20 112">Slow prep</p></div>
@@ -180,19 +180,14 @@ describe("collectFacts' card space", () => {
         {
           label: "Last flagged",
           width: 600,
-          height: 400,
           charted: false,
           table: false,
-          emptyBottom: 268,
-          innerGap: 72,
           edge: 20,
           innerWidth: 600,
           emptiest: 380,
         },
         {
           label: "Waiting for a decision",
-          emptyBottom: 70,
-          innerGap: 0,
           edge: 1,
           emptiest: 439,
         },
@@ -201,17 +196,84 @@ describe("collectFacts' card space", () => {
     });
   });
 
-  it("reads the gap down one column, and none past a title or below a shorter column", () => {
+  it("reads the gap to each card's nearest neighbour, none past a title and none under a shorter column", () => {
     layOut();
     document.body.innerHTML = `<div id="root">
       <div data-slot="card" data-box="600 100 0 0"><h3 data-box="100 20 20 20">Queue</h3></div>
       <div data-slot="card" data-box="600 100 0 148"><h3 data-box="100 20 20 168">Past flags</h3></div>
       <h2 data-box="200 24 0 260">History</h2>
       <div data-slot="card" data-box="600 100 0 296"><h3 data-box="100 20 20 316">Visits</h3></div>
+      <div data-slot="card" data-box="600 650 616 0"><h3 data-box="100 20 636 20">Waiting</h3></div>
       <div data-slot="card" data-box="1216 100 0 700"><h3 data-box="100 20 20 720">Orders</h3></div>
     </div>`;
     expect(runInPage({ view: "desktop" })).toMatchObject({
-      gutters: [{ between: "Queue over Past flags", across: false, gap: 48 }],
+      gutters: [
+        { between: "Queue over Past flags", across: false, charted: false, gap: 48 },
+        { between: "Queue and Waiting", across: true, charted: false, gap: 16 },
+        { between: "Past flags and Waiting", across: true, charted: false, gap: 16 },
+        { between: "Visits and Waiting", across: true, charted: false, gap: 16 },
+        { between: "Waiting over Orders", across: false, charted: false, gap: 50 },
+      ],
+    });
+  });
+
+  it("reads a card's emptiest strip under its head, so a caption at the head's far end fills none of it", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="1200 160 0 0">
+        <h3 data-box="160 20 20 20">Act on promotions</h3><p data-box="400 20 780 20">Tick promotions above first</p>
+        <button data-box="130 36 20 60">Review retiring</button><button data-box="150 36 300 60">Review extending</button>
+      </div>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      cardSpace: [{ label: "Act on promotions", innerWidth: 1200, emptiest: 750 }],
+    });
+  });
+
+  it("reads the page column's emptiest strip when it holds cards", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root"><main data-box="1216 600 112 0">
+      <h1 data-box="300 40 112 0">Fix a stock count</h1>
+      <div data-slot="card" data-box="768 400 112 100"><h3 data-box="200 20 132 120">Ingredients</h3></div>
+    </main></div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      pageSpace: [{ width: 1216, emptiest: 448 }],
+    });
+  });
+});
+
+describe("collectFacts' spread rows", () => {
+  it("reads neighbours far apart in a card's row, its head marked, and a row drawn as a button read by its name, bar and figure", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="1216 200 0 0">
+        <h3 data-box="120 20 20 20">Staff per store</h3>
+        <button data-box="160 30 1036 15">Fewest staff</button>
+        <button data-box="1176 48 20 56"><span data-box="160 16 20 62">Taipei Garden Boba</span><span data-box="113 15 20 82">Taipei · BBS-0112</span><span data-box="128 8 1000 75" style="background-color: rgb(241, 241, 243)"></span><span data-box="60 16 1136 71">4 active</span></button>
+        <p data-box="120 20 20 120">Avery Chen</p><p data-box="60 20 220 120">Barista</p>
+      </div>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      spreads: [
+        {
+          label: "Staff per store",
+          gap: 896,
+          left: "Staff per store",
+          right: "Fewest staff",
+          head: true,
+          figure: false,
+          cardWidth: 1216,
+        },
+        {
+          label: "Staff per store",
+          gap: 820,
+          left: "Taipei Garden Boba",
+          right: "a bar",
+          head: false,
+          figure: false,
+          cardWidth: 1216,
+        },
+      ],
     });
   });
 });
