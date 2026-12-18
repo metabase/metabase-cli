@@ -498,13 +498,100 @@ export function isAdhocFileResult(entry: DataTestAdhocEntry): entry is DataTestA
   return "file" in entry && typeof entry.file === "string";
 }
 
+// A test that caught a mutant, and the expectations of it that failed.
+const DataTestMutantCatch = z
+  .object({
+    test_entity_id: z.string(),
+    name: z.string(),
+    expectations: z.array(z.string()),
+  })
+  .loose();
+
+// One bug planted in an entity's query, never saved: its id, the same on every run, `<operator>@<n>`
+// where n is the edited node's pre-order index, or `<operator>@<n>.<k>` when the operator edits that
+// node more than one way; and the unified diff of the original against the mutant.
+const mutantOf = { id: z.string(), operator: z.string(), diff: z.string() };
+
+// A test failed against the mutant: `caught_by` names each such test.
+const DataTestMutantKilled = z
+  .object({ ...mutantOf, verdict: z.literal("killed"), caught_by: z.array(DataTestMutantCatch) })
+  .loose();
+
+// Every test passed against the mutant: a case no test checks.
+const DataTestMutantSurvived = z.object({ ...mutantOf, verdict: z.literal("survived") }).loose();
+
+// No test failed, and a run was refused or failed, as `error` says. It counts for neither side.
+const DataTestMutantInvalid = z
+  .object({
+    ...mutantOf,
+    verdict: z.literal("invalid"),
+    error: z.object({ message: z.string().nullable() }).loose(),
+  })
+  .loose();
+
+const DataTestMutant = z.discriminatedUnion("verdict", [
+  DataTestMutantKilled,
+  DataTestMutantSurvived,
+  DataTestMutantInvalid,
+]);
+
+const healthOf = {
+  subject: z.object({ entity_id: z.string(), from: z.enum(["archive", "instance"]) }).loose(),
+  // The entity ids of the selected tests that test the subject.
+  tests: z.array(z.string()),
+};
+
+// How many of the bugs planted in one entity its tests kill. `mutants` counts the mutants run, at
+// most a cap, of `enumerated`. `catch_rate` is killed over killed plus survived, null when both are 0.
+const DataTestHealthMeasured = z
+  .object({
+    ...healthOf,
+    status: z.literal("measured"),
+    enumerated: z.number().int(),
+    mutants: z.number().int(),
+    killed: z.number().int(),
+    survived: z.number().int(),
+    invalid: z.number().int(),
+    catch_rate: z.number().nullable(),
+    results: z.array(DataTestMutant),
+  })
+  .loose();
+
+// An entity no bug was planted in, such as one whose tests don't all pass or one whose query isn't
+// native SQL, with the reason.
+const DataTestHealthNotMeasured = z
+  .object({
+    ...healthOf,
+    status: z.literal("not_measured"),
+    reason: z
+      .object({
+        code: z.enum(["baseline-not-green", "not-native-sql", "unparseable", "control-not-green"]),
+        message: z.string(),
+      })
+      .loose(),
+  })
+  .loose();
+
+export const DataTestHealth = z.discriminatedUnion("status", [
+  DataTestHealthMeasured,
+  DataTestHealthNotMeasured,
+]);
+export type DataTestHealth = z.infer<typeof DataTestHealth>;
+
 // The answer of an ad hoc run, which the server records nowhere: one result per test file, sorted by
 // file, then one per picked entity id that no test file has, in the order picked. `passed` when no
-// result is anything else, which holds too when the archive holds no test.
+// result is anything else, which holds too when the archive holds no test. `health` is there only
+// when the run asked for it.
 export const DataTestAdhocRun = z
   .object({
     status: z.enum(["passed", "failed"]),
     results: z.array(DataTestAdhocEntry),
+    health: z.array(DataTestHealth).optional(),
   })
   .loose();
 export type DataTestAdhocRun = z.infer<typeof DataTestAdhocRun>;
+
+// A server that ignores `health` answers without it, which must not read as a run with no health.
+export const DataTestAdhocRunWithHealth = DataTestAdhocRun.extend({
+  health: z.array(DataTestHealth),
+});

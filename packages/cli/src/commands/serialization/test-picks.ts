@@ -7,6 +7,7 @@ import { type DiffEntry, parseNameStatus, parseStatusPorcelain } from "../../cor
 import {
   type ChangedFile,
   isTestFileRef,
+  type ParsedFile,
   type SerializedTest,
   serializedTest,
 } from "../../core/test-selection";
@@ -31,14 +32,19 @@ export function testRefsFromRoot(refs: readonly string[]): string[] {
   return refs.map((ref) => (isTestFileRef(ref) ? pathFromRoot(CURRENT_DIR, ref) : ref));
 }
 
+/** Each of `files`, the entity files sent, read as YAML. */
+export function parsedFiles(files: readonly EntityFile[]): ParsedFile[] {
+  return files.map(({ path, content }) => ({ path, document: parseMetabaseYaml(content, path) }));
+}
+
 /**
  * The tests among `files`, the entity files sent, each file read strictly. Metabase refuses an archive
  * with a file that doesn't read, or with two tests of one entity id, and so does this, before the
  * upload, to name the file.
  */
 export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
-  const tests = files.flatMap(({ path, content }) => {
-    const test = serializedTest(path, parseMetabaseYaml(content, path));
+  const tests = parsedFiles(files).flatMap(({ path, document }) => {
+    const test = serializedTest(path, document);
     return test === null ? [] : [test];
   });
   const fileOf = new Map<string, string>();

@@ -1,6 +1,7 @@
 import {
   type DataTestAdhocResult,
   type DataTestAdhocRun,
+  type DataTestHealth,
   isAdhocFileResult,
   type DataTestExpectationResult,
   type DataTestRunDetail,
@@ -128,6 +129,43 @@ export function adhocRunHeadline(run: DataTestAdhocRun): string {
   return `${notPassed} of ${tests} in the entity files sent did not pass.`;
 }
 
+const PERCENT = 100;
+const DIFF_INDENT = "      ";
+
+function catchRateText(rate: number | null): string {
+  return rate === null ? "none ran" : `${Math.round(rate * PERCENT)}%`;
+}
+
+// One entity's health: how many planted bugs its tests killed, then each one they missed, with the
+// diff that planted it; or why none was planted.
+function healthLines(health: DataTestHealth): string[] {
+  const subject = printable(health.subject.entity_id);
+  if (health.status === "not_measured") {
+    return [
+      `  ${subject}: not measured: ${printable(health.reason.message)} (${printable(health.reason.code)})`,
+    ];
+  }
+  const counted = pluralize(health.killed + health.survived, "mutant", "mutants");
+  const capped =
+    health.enumerated > health.mutants ? `, ${health.mutants} of ${health.enumerated} planted` : "";
+  const headline = `  ${subject}: caught ${health.killed} of ${counted} (${catchRateText(health.catch_rate)}), ${health.invalid} invalid${capped}`;
+  const missed = health.results
+    .filter((mutant) => mutant.verdict === "survived")
+    .flatMap((mutant) => {
+      const diff = mutant.diff
+        .trimEnd()
+        .split("\n")
+        .map((line) => `${DIFF_INDENT}${printable(line)}`);
+      return [`    missed ${printable(mutant.id)}:`].concat(diff);
+    });
+  return [headline, ...missed];
+}
+
 export function adhocRunSummary(run: DataTestAdhocRun): string {
-  return [adhocRunHeadline(run), ...run.results.map(adhocEntryLine)].join("\n");
+  const tests = [adhocRunHeadline(run), ...run.results.map(adhocEntryLine)];
+  if (run.health === undefined) {
+    return tests.join("\n");
+  }
+  const health = ["Health, planted bugs the tests catch (report only):"];
+  return [...tests, ...health, ...run.health.flatMap(healthLines)].join("\n");
 }

@@ -614,6 +614,7 @@ export {
   DataTestExpectationResult,
   DataTestAdhocResult,
   DataTestAdhocRun,
+  DataTestHealth,
   DataTestInput,
   isAdhocFileResult,
   DataTestParameters,

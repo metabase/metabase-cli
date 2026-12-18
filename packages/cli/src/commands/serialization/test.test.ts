@@ -32,6 +32,7 @@ import {
   setupTempConfigHome,
   type TempConfigHome,
 } from "../../core/auth/temp-config-home";
+import { EntityFileListing } from "../../core/test-selection";
 import { runProcess } from "../../runtime/process";
 import serializationTestCommand from "./test";
 
@@ -137,6 +138,7 @@ interface Upload {
   paths: string[];
   // The `tests` part as sent, or null when the request had none.
   tests: string | null;
+  health: string | null;
 }
 
 interface Served {
@@ -176,9 +178,11 @@ describe("serialization test command", () => {
       const file = body instanceof FormData ? body.get("file") : null;
       if (body instanceof FormData && file instanceof Blob) {
         const tests = body.get("tests");
+        const health = body.get("health");
         uploads.push({
           paths: await archivedPaths(new Uint8Array(await file.arrayBuffer())),
           tests: typeof tests === "string" ? tests : null,
+          health: typeof health === "string" ? health : null,
         });
       }
       return capture.fetch(input, init);
@@ -247,7 +251,11 @@ describe("serialization test command", () => {
         { url: ADHOC_URL, method: "POST" },
       ]);
       expect(uploads).toEqual([
-        { paths: [TRANSFORM_FILE, KEPT_FILE, NO_NEGATIVES_FILE, FIXTURE_FILE], tests: null },
+        {
+          paths: [TRANSFORM_FILE, KEPT_FILE, NO_NEGATIVES_FILE, FIXTURE_FILE],
+          tests: null,
+          health: null,
+        },
       ]);
       expect(parseJson(stdout, DataTestAdhocRun)).toEqual(PASSED_RUN);
     });
@@ -390,6 +398,7 @@ describe("serialization test command", () => {
         {
           paths: [TRANSFORM_FILE, KEPT_FILE, NO_NEGATIVES_FILE, APP_FILE, FIXTURE_FILE].toSorted(),
           tests: JSON.stringify([NO_NEGATIVES_ID, KEPT_ID]),
+          health: null,
         },
       ]);
     });
@@ -426,6 +435,152 @@ describe("serialization test command", () => {
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe("pass --test, or --dirty or --base, not both");
       expect(capture.calls).toEqual([]);
+    });
+  });
+
+  describe("--list", () => {
+    it("prints the tests and transforms the files hold, and runs nothing", async () => {
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", "collections", "--list", "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+      const sqlInput = {
+        table: { schema: "raw", name: "orders" },
+        format: "sql",
+        sql: "SELECT 1",
+      };
+      const fixtureInput = {
+        table: { schema: "raw", name: "orders" },
+        format: "fixture",
+        fixture_id: "fixtureRawOrders00001",
+      };
+      const expectations = [{ type: "empty", name: "none" }];
+      expect(parseJson(stdout, EntityFileListing)).toEqual({
+        tests: [
+          {
+            file: KEPT_FILE,
+            entity_id: KEPT_ID,
+            test_type: "transform",
+            subject_entity_id: "transformOrders000001",
+            name: KEPT_ID,
+            inputs: [sqlInput],
+            expectations,
+            now: null,
+          },
+          {
+            file: NO_NEGATIVES_FILE,
+            entity_id: NO_NEGATIVES_ID,
+            test_type: "transform",
+            subject_entity_id: "transformOrders000001",
+            name: NO_NEGATIVES_ID,
+            inputs: [fixtureInput],
+            expectations,
+            now: null,
+          },
+        ],
+        transforms: [
+          {
+            file: TRANSFORM_FILE,
+            entity_id: "transformOrders000001",
+            name: "orders",
+            target: { name: "orders", schema: null },
+          },
+        ],
+      });
+    });
+
+    it("refuses --list beside a pick, before it reaches Metabase", async () => {
+      const { capture } = serve([]);
+
+      await run("--folder", ".", "--list", "--dirty", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        "--list runs nothing, so it takes no --test, --dirty, --base or --health",
+      );
+      expect(capture.calls).toEqual([]);
+    });
+  });
+
+  describe("--health", () => {
+    const HEALTHY_RUN = {
+      ...PASSED_RUN,
+      health: [
+        {
+          subject: { entity_id: "transformOrders000001", from: "archive" },
+          tests: [KEPT_ID],
+          status: "measured",
+          enumerated: 41,
+          mutants: 30,
+          killed: 21,
+          survived: 6,
+          invalid: 3,
+          catch_rate: 0.778,
+          results: [
+            {
+              id: "drop-conjunct@12",
+              operator: "drop-conjunct",
+              verdict: "survived",
+              diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-WHERE total > 0\n+WHERE TRUE\n",
+            },
+            {
+              id: "flip-comparison@17",
+              operator: "flip-comparison",
+              verdict: "killed",
+              caught_by: [{ test_entity_id: KEPT_ID, name: KEPT_ID, expectations: ["none"] }],
+              diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-WHERE total > 0\n+WHERE total >= 0\n",
+            },
+            {
+              id: "negate-comparison@17.1",
+              operator: "negate-comparison",
+              verdict: "invalid",
+              error: { message: "The query under test failed." },
+              diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-WHERE total > 0\n+WHERE NOT total > 0\n",
+            },
+          ],
+        },
+        {
+          subject: { entity_id: "transformOther0000001", from: "archive" },
+          tests: [NO_NEGATIVES_ID],
+          status: "not_measured",
+          reason: { code: "not-native-sql", message: "The transform's query is MBQL." },
+        },
+      ],
+    };
+
+    it("asks for health and prints each entity's catch rate and missed mutants, exiting by the tests alone", async () => {
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(HEALTHY_RUN)]);
+
+      await run("--folder", "collections", "--health", "--format", "text");
+
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.health)).toEqual(["true"]);
+      expect(stdout).toBe(
+        [
+          "1 test in the entity files sent passed.",
+          `  transform test "${KEPT_ID}" (${KEPT_FILE}) passed 1 expectation.`,
+          "Health, planted bugs the tests catch (report only):",
+          "  transformOrders000001: caught 21 of 27 mutants (78%), 3 invalid, 30 of 41 planted",
+          "    missed drop-conjunct@12:",
+          "      --- original",
+          "      +++ mutant",
+          "      @@ -3 +3 @@",
+          "      -WHERE total > 0",
+          "      +WHERE TRUE",
+          "  transformOther0000001: not measured: The transform's query is MBQL. (not-native-sql)",
+          "",
+        ].join("\n"),
+      );
+    });
+
+    it("prints the health report as Metabase answers it with --json", async () => {
+      serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(HEALTHY_RUN)]);
+
+      await run("--folder", "collections", "--health", "--json");
+
+      expect(parseJson(stdout, DataTestAdhocRun)).toEqual(HEALTHY_RUN);
     });
   });
 
