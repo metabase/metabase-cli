@@ -11,8 +11,8 @@ function fieldClass(...classes: (string | undefined)[]) {
   return cn(FIELD, ...classes);
 }
 
-// Through `forwardRef`, since React 18, which a Metabase 65 host runs, hands a function component no
-// `ref` otherwise: a form focuses its first invalid field through it.
+// Through `forwardRef`: a form focuses its first invalid field through the field's ref, which
+// React 18, the host's React on Metabase 65, drops from a function component otherwise.
 const Input = forwardRef<HTMLInputElement, ComponentPropsWithoutRef<"input">>(function Input(
   { className, ...props },
   ref,
