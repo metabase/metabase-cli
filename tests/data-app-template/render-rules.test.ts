@@ -31,7 +31,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     periodNamed: null,
     windows: [],
     textPairs: [],
-    figureRows: [],
     ...facts,
   };
 }
@@ -222,26 +221,6 @@ describe("checkRender", () => {
     ]).toEqual([
       [],
       ['"Save" is #000000 on #d14e89: 5.2:1, but its lightness contrast is Lc 37, under Lc 45.'],
-    ]);
-  });
-  it("flags headline figures stacked in a narrow column on a desktop screen, not across a row, filling their box or on a phone", () => {
-    const strip = {
-      label: "What promotions drove and cost",
-      figures: 5,
-      stacked: true,
-      widest: 150,
-      width: 1200,
-    };
-    const across = { ...strip, label: "Sales", stacked: false };
-    const sidebar = { ...strip, label: "Today", widest: 280, width: 300 };
-    expect([
-      messages({ figureRows: [strip, across, sidebar] }),
-      messages({ ...PHONE, figureRows: [strip] }),
-    ]).toEqual([
-      [
-        '"What promotions drove and cost" stacks 5 headline figures in one 150px column of a 1200px box.',
-      ],
-      [],
     ]);
   });
 });

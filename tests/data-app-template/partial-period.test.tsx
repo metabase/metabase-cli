@@ -56,7 +56,6 @@ function monitorPage(periodNamed: string, windows: Window[]): ViewFacts {
     periodNamed,
     windows,
     textPairs: [],
-    figureRows: [],
   };
 }
 
