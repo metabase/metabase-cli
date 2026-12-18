@@ -53,6 +53,7 @@ describe("deriveTokens", () => {
       onPrimary: "#FFFFFF",
       mark: "#3B75A7",
       onMark: "#FFFFFF",
+      textSecondarySelected: "#5F6971",
       fontSans: LATO,
       fontDisplay: LATO,
       charts: [
@@ -71,6 +72,14 @@ describe("deriveTokens", () => {
   it("tints the selected row and a row's hover as Metabase tints its own, for its own brand", () => {
     const blue = brandTokens("#509EE3");
     expect([blue.accentSubtle, blue.accentHover]).toEqual(["#DCECF9", "#F3F8FD"]);
+  });
+
+  it("deepens secondary text on a brand's selected tint until it reads there", () => {
+    const green = brandTokens("#1A6B54");
+    expect({
+      textSecondarySelected: green.textSecondarySelected,
+      reads: contrast(green.textSecondarySelected, green.accentSubtle) >= TEXT_CONTRAST,
+    }).toEqual({ textSecondarySelected: "#58626A", reads: true });
   });
 
   it("fills a shape with a pale brand as it is, and deepens the text it takes until that reads", () => {
