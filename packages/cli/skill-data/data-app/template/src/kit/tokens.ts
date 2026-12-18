@@ -13,7 +13,7 @@ const WHITE = "#FFFFFF";
 const NEAR_BLACK = "#1C1B1A";
 const BLACK = "#000000";
 // How much of the brand tints the selected row and a checked state, and a row under the pointer:
-// Metabase's own are #DAEBF9 and #F3F8FD, which these amounts give for its own brand.
+// for Metabase's brand they give #DCECF9, beside Metabase's own #DAEBF9, and its own #F3F8FD.
 const SELECTED_TINT = 0.2;
 const HOVER_TINT = 0.07;
 
@@ -47,8 +47,9 @@ export const METABASE_TOKENS = {
   negativeInk: "#B82A24",
 };
 
-// The tokens a brand replaces, Metabase's own among them: its brand is 2.9:1 on white, so its text
-// and its filled button take the deeper shade it uses for them.
+// The tokens a brand replaces, Metabase's own among them. Its brand is 2.9:1 on white, so the
+// template gives its text and its filled button the deeper #386C99 and #3B75A7, which are the
+// template's own: Metabase fills its button with the brand as it is.
 const METABASE_BRAND_TOKENS = {
   accent: METABASE_BRAND,
   accentSubtle: "#DCECF9",
@@ -97,9 +98,9 @@ export function contrast(foreground: string, background: string): number {
 }
 
 // The template's lightness-contrast floor for all text, Lc 45: APCA's minimum for large, heavy
-// text, under its Lc 60 for content text. WCAG 2's ratio passes dark text on a mid-tone fill
-// (black on a mid purple at 4.6:1) that reads as mud; APCA's lightness contrast, Lc 33 there, does
-// not.
+// text, under its Lc 60 for content text. A label clears it and WCAG 2's ratio both, so on a fill
+// where near-black passes the ratio but not Lc 45 it takes black. A mid-tone fill that no label
+// clears both on takes the one with the higher ratio, under Lc 45.
 const APCA_TEXT_MIN = 45;
 
 // SAPC-APCA 0.0.98G: the screen luminance, its soft clamp near black, then the exponents for each
@@ -140,9 +141,9 @@ function brandTokens(brand: string, grounds: Grounds): BrandTokens {
   const accentSubtle = mix(grounds.surface, brand, SELECTED_TINT);
   // The brand fills a shape as it is, however pale, under the first label that reads on it; a
   // mid-tone brand that none reads on takes whichever of white and black has the higher ratio.
-  const onBrand =
-    [WHITE, NEAR_BLACK, BLACK].find((label) => reads(label, brand)) ??
-    (contrast(WHITE, brand) > contrast(BLACK, brand) ? WHITE : BLACK);
+  const readable = [WHITE, NEAR_BLACK, BLACK].find((label) => reads(label, brand));
+  const higherRatio = contrast(WHITE, brand) > contrast(BLACK, brand) ? WHITE : BLACK;
+  const onBrand = readable ?? higherRatio;
   return {
     accent: brand,
     accentSubtle,

@@ -43,8 +43,8 @@ export interface InstanceLook {
   font: InstanceFont | null;
 }
 
-// A font Metabase ships, with the files it serves for it; or the instance's own files, which
-// Metabase declares under "Custom".
+// A font Metabase ships, with the files Metabase 65 serves for it; or the instance's own files,
+// which Metabase declares under "Custom".
 interface InstanceFont {
   family: string;
   files: FontFile[];
@@ -165,8 +165,10 @@ function readFont(name: unknown, files: unknown): InstanceFont | null {
   return { family: name, files: shippedFontFiles(name) };
 }
 
-// Metabase serves each font it ships but Lato as `app/fonts/<Font_Name>/<FontName>-<Style>.woff2`,
-// and ships every one but Slabo 27px in bold.
+// Metabase 65 serves each font it ships but Lato as
+// `app/fonts/<Font_Name>/<FontName>-<Style>.woff2`, and every one but Slabo 27px in bold. Metabase
+// 66 and later serve them elsewhere, under hashed names, and the SDK declares them in the app's
+// page, so there that declaration draws instead.
 function shippedFontFiles(name: string): FontFile[] {
   const styles = name === "Slabo 27px" ? SHIPPED_STYLES.slice(0, 1) : SHIPPED_STYLES;
   return styles.map(([style, fontWeight]) => ({
@@ -214,8 +216,8 @@ export function lookFromInstance(
   requested: string | null,
 ): Look {
   const brand = requested ?? instanceBrand;
-  // Metabase draws a dashboard's series from its own chart colors wherever the instance sets none,
-  // whatever its brand, so a brand leads the series only where the instance sets no colors either.
+  // Where the instance sets chart colors, they are the series. Where it sets none, Metabase's own
+  // dashboards keep Metabase's series whatever the brand; the app leads with the brand instead.
   const series = charts.length > 0 ? charts : [brand ?? METABASE_BRAND];
   return {
     brand,
