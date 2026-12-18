@@ -55,6 +55,12 @@ describe("the template's entry", () => {
   });
 });
 
+describe("sdkTheme", () => {
+  it("draws the SDK's focus ring in Metabase's input-focus blue", () => {
+    expect(sdkTheme.colors?.focus).toBe("#1871BF");
+  });
+});
+
 describe("ui.module.css", () => {
   it("reads only custom properties that rootTokenStyle sets", () => {
     const read = new Set(
