@@ -119,6 +119,31 @@ function cardOf(el: Element): Element | null {
   return null;
 }
 
+// A card's title: its first heading shown, not one of a card inside it.
+function titleOf(card: Element): Element | null {
+  const heading = [
+    ...card.querySelectorAll(
+      "h1, h2, h3, h4, h5, h6, [role='heading'], [data-slot='card-title'], [data-slot='card-header']",
+    ),
+  ].find((el) => isShown(el) && cardOf(el) === card);
+  return heading ?? null;
+}
+
+// Where a row that ends at `start` ends with what starts beside it, such as a caption under a title
+// and a control set against both.
+function rowEnd(start: number, boxes: DOMRect[]): number {
+  let end = start;
+  for (let grown = true; grown; ) {
+    const reach = Math.max(
+      end,
+      ...boxes.filter((box) => box.top < end - 1).map((box) => box.bottom),
+    );
+    grown = reach > end;
+    end = reach;
+  }
+  return end;
+}
+
 function nameOfCard(card: Element): string {
   return panelOf(card) ?? headingIn(card) ?? labelOf(card);
 }
@@ -155,6 +180,19 @@ function longestRun(covered: boolean[]): number {
     longest = Math.max(longest, run);
   }
   return longest;
+}
+
+// Two boxes that share some height sit side by side; some width, one over the other.
+function sideBySide(a: DOMRect, b: DOMRect): boolean {
+  return Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+}
+
+function overUnder(a: DOMRect, b: DOMRect): boolean {
+  return Math.min(a.right, b.right) > Math.max(a.left, b.left);
+}
+
+function middleOf(box: DOMRect): number {
+  return (box.top + box.bottom) / 2;
 }
 
 function overlaps(a: DOMRect, b: DOMRect): boolean {
@@ -258,11 +296,16 @@ export const PAGE_HELPERS = {
   headingIn,
   isCard,
   cardOf,
+  titleOf,
+  rowEnd,
   nameOfCard,
   isBigSvg,
   isTurned,
   chartRoots,
   overlaps,
+  sideBySide,
+  overUnder,
+  middleOf,
   coverage,
   longestRun,
   scrollsOrFixed,
