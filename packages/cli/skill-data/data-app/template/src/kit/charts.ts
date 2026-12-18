@@ -45,7 +45,7 @@ interface SeriesColor {
 }
 
 // Metabase reads the theme's palette name over `color`.
-const MEASURE_COLOR: SeriesColor = { color: tokens.accent, color_name: "accent0" };
+export const MEASURE_COLOR: SeriesColor = { color: tokens.accent, color_name: "accent0" };
 
 const LINE_COLOR: SeriesColor =
   tokens.accentLine === tokens.accent ? MEASURE_COLOR : { color: tokens.accentLine };
