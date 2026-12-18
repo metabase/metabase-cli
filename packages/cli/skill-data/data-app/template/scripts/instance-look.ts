@@ -287,9 +287,7 @@ export function lookFromInstance(
   // dashboards keep Metabase's series whatever the brand; the app leads with the brand instead.
   const led = [...new Set([brand ?? METABASE_BRAND, ...METABASE_CHARTS])];
   const mixed = charts.length > 0 ? charts : led.slice(0, METABASE_CHARTS.length);
-  const hues = [
-    ...new Set([...(requested === null ? [] : [requested]), ...charts, ...METABASE_CHARTS]),
-  ];
+  const hues = [...new Set([...(brand === null ? [] : [brand]), ...charts, ...METABASE_CHARTS])];
   return {
     brand,
     charts: mixed,

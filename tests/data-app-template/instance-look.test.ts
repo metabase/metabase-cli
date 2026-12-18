@@ -43,7 +43,7 @@ describe("lookFromInstance", () => {
     expect([lookFromInstance(readInstanceLook("none"), null), lookOf(unset)]).toEqual([look, look]);
   });
 
-  it("leads the series with a brand that has no chart colors beside it, and never twice", () => {
+  it("leads the series and the families with a brand that has no chart colors beside it, and never twice", () => {
     expect([
       lookOf({ "application-colors": { brand: "#1a6b54" } }),
       lookOf({ "application-colors": { brand: "#FFCC00", accent0: "#ffcc00" } }).charts,
@@ -52,7 +52,16 @@ describe("lookFromInstance", () => {
         brand: "#1A6B54",
         charts: ["#1A6B54", ...METABASE_CHARTS.slice(0, 7)],
         breakout: ["#1A6B54", ...METABASE_CHARTS.slice(0, 7)],
-        families: look.families,
+        families: {
+          teal: "#1A6B54",
+          blue: "#509EE3",
+          green: "#88BF4D",
+          purple: "#A989C5",
+          red: "#EF8C8C",
+          yellow: "#F9D45C",
+          orange: "#F2A86F",
+          "teal-2": "#98D9D9",
+        },
         font: LATO,
         fontFamily: "Lato",
         fontFiles: [],
@@ -68,6 +77,15 @@ describe("lookFromInstance", () => {
       "#E8A33D",
       "#5B8DEF",
       ...METABASE_CHARTS.slice(3),
+    ]);
+  });
+
+  it("puts the instance's brand's family first, ahead of its chart colors", () => {
+    const green = { brand: "#1a6b54", accent1: "#E8A33D", accent2: "#5B8DEF" };
+    expect(Object.entries(lookOf({ "application-colors": green }).families).slice(0, 3)).toEqual([
+      ["teal", "#1A6B54"],
+      ["blue", "#509EE3"],
+      ["amber", "#E8A33D"],
     ]);
   });
 
