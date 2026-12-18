@@ -97,4 +97,24 @@ describe("checkRender on a collected page", () => {
     showApp("desktop", SALES + card(alert));
     expect(rulesFailing("desktop")).toEqual(["chart-error"]);
   });
+
+  it("passes a phone's label that its truncating parent clips, and fails the same label unclipped", () => {
+    const label =
+      '<span data-box="520 20">Northwind Traders, Seattle flagship store, second floor annex</span>';
+    // jsdom computes neither `overflow` from its longhands nor the longhands from `overflow`.
+    const clip = "overflow: hidden; overflow-x: hidden; overflow-y: hidden; white-space: nowrap";
+    showApp("mobile", `<div data-box="358 24" style="${clip}">${label}</div>`);
+    const clipped = rulesFailing("mobile");
+    showApp("mobile", `<div data-box="358 24">${label}</div>`);
+    expect([clipped, rulesFailing("mobile")]).toEqual([[], ["overflow"]]);
+  });
+
+  it("fails a clipping card that itself runs past a phone's edge", () => {
+    const clip = "overflow: hidden; overflow-x: hidden; overflow-y: hidden";
+    showApp(
+      "mobile",
+      `<div data-box="600 24" style="${clip}"><span data-box="580 20">Wide</span></div>`,
+    );
+    expect(rulesFailing("mobile")).toEqual(["overflow"]);
+  });
 });
