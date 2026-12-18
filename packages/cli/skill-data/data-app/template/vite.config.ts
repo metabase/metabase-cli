@@ -2,11 +2,8 @@ import { dataAppConfig } from "@metabase/embedding-sdk-react/data-app-dev/config
 import { loadEnv, mergeConfig } from "vite";
 import type { Plugin } from "vite";
 
-// src/kit/tokens.ts declares Metabase's fonts from the files under `app/fonts/`, relative to the
-// page. In Metabase that is the instance; here it is the preview, which relays it to the instance
-// `.env.local` names.
-// TODO: delete this relay once a 0.65.x SDK's dev server relays `/app/` itself (0.65.3 doesn't).
-const INSTANCE_FONTS_PATH = "/app/fonts";
+import { INSTANCE_FONTS_PATH, dropCredentials } from "./scripts/font-relay";
+
 const INSTANCE_URL_KEY = "DATA_APP_MB_URL";
 
 function instanceFonts(): Plugin {
@@ -22,7 +19,17 @@ function instanceFonts(): Plugin {
         return null;
       }
       return {
-        server: { proxy: { [INSTANCE_FONTS_PATH]: { target: instance, changeOrigin: true } } },
+        server: {
+          proxy: {
+            [INSTANCE_FONTS_PATH]: {
+              target: instance,
+              changeOrigin: true,
+              configure: (proxy) => {
+                proxy.on("proxyReq", dropCredentials);
+              },
+            },
+          },
+        },
       };
     },
   };
