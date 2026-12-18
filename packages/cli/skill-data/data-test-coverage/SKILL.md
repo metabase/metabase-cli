@@ -28,13 +28,16 @@ cli=mb   # the mb you run; its path (./bin/mb) when it is not the first mb on PA
 
 <!-- requires: dataTestAdhoc -->
 
-`--folder <dir>`, from the root of a checkout of the app's repository and repeatable, reads the tests and transforms in that folder's entity files and runs the tests with `mb serialization test`, in one request that saves nothing, instead of each saved test.
+`--folder <dir>`, from the root of a checkout of the app's repository and repeatable, reads the tests and transforms in that folder's entity files and runs the transform tests with `mb serialization test`, in one request that saves nothing. Each runs against its transform from the folder, else the instance's. Some tests don't run from the folder:
 
-- Depth and the can't-fail lint judge each transform's tests as the files state them, so a test that only a file holds counts. A file wins over the saved test with its entity id.
-- A transform the instance lacks, new in the change, is gated from its file. A transform the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new transform is for, so name in `--folder` only the folders of this app's content, or a new transform of another app fails this gate until it has tests.
-- A test of a transform outside the app gets a line of its own.
+- A saved test of another type, a card, segment, measure or action test, runs by id, as Metabase runs no such test from files. One that only a file holds can't run, and the gate leaves it out with a `note` line.
+- With `--all`, a saved test the folder lacks runs by id. Without it, a test no change affects doesn't run.
+- A server that can't run tests from files prints a `note` line, and the gate runs each saved test by id; a test only a file holds then fails as not run.
+- A test the gate can't tie to an entity behind the app, or to one `--kind` keeps, is left out, and a `note` line counts them.
 
-Run it in two ways:
+Depth and the can't-fail lint judge each transform's tests as the files state them, so a test that only a file holds counts, and a file wins over the saved test with its entity id. A transform the instance lacks, new in the change, is gated from its file; one the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new transform is for, so name in `--folder` only the folders of this app's content, or a new transform of another app fails this gate until it has tests.
+
+Run it in two ways, with `.` standing for a checkout that holds only this app's content:
 
 - While you work, run `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed.
 - Before you commit, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health` and read each missed mutant: a planted bug no test caught is a case to add. Health is a report and fails nothing.
@@ -43,7 +46,7 @@ Write each test where the entity-file patterns pack it, as an export writes it: 
 
 <!-- /requires -->
 
-It looks up the app's id with `mb data-app get <app-slug> --json`, reads `mb test coverage --id data-app:<id> --full --json` for the entities behind the app and their tests' bodies, reads `mb transform list` for the target tables of the transforms among them, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time.
+It looks up the app's id with `mb data-app get <app-slug> --json`, reads `mb test coverage --id data-app:<id> --full --json` for the entities behind the app and their tests' bodies, reads `mb transform list` for the target tables of the transforms among them, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time; with `--folder`, it runs the folder's transform tests in one `mb serialization test` request and the rest by id.
 
 | Exit | Meaning                                                                                                                                                                                                       |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // The data-test-coverage gate: exits 0 only when every entity behind a data app has tests that
 // clear the depth floor in depth.mjs, no test has an error in lint.mjs, and every test passes when
-// run now. With --folder, the depth floor and the lint also read the tests and transforms in those
-// folders' entity files, and `mb serialization test` runs the tests in one request that saves
-// nothing, against the entities the files hold: only the tests the uncommitted changes affect, or
-// every one with --all. USAGE below states its arguments. It calls the mb
+// run now. With --folder, the depth floor and the lint also read the tests and transforms in the
+// entity files of each --folder, and `mb serialization test` runs their transform tests in one
+// request that saves nothing: only the tests the uncommitted changes affect, or every one with
+// --all. A saved test of another type, and with --all one the folders lack, runs by id. USAGE below
+// states its arguments. It calls the mb
 // that `--mb` names, else `mb` on PATH, and passes it every flag it does not take itself.
 
 import { spawnSync } from "node:child_process";
@@ -18,6 +19,8 @@ const EXIT_CANNOT_CHECK = 2;
 // mb exits 0 on a passed run and 1 on any other result it prints.
 const RUN_EXIT = { passed: 0, other: 1 };
 
+// Every mb call prints its whole answer, which the gate reads in full.
+const UNCAPPED = ["--max-bytes", "0"];
 const KINDS = ["transform", "model", "metric", "question", "segment", "measure", "action"];
 const MB_OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
 // mb error categories that say nothing about a test: the gate could not reach a verdict.
@@ -48,8 +51,8 @@ const LINE_START_COMMAND = new RegExp("^((?:[^\\S\\r\\n\\u2028\\u2029]|\\u0085)*
 
 const USAGE = `usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]
 kinds: ${KINDS.join(", ")}
---folder: run the tests in the entity files there, as the repository holds them, that the uncommitted changes affect, instead of each saved test
---all: with --folder, run every test there, as before a commit
+--folder: run the transform tests in the entity files there that the uncommitted changes affect, in one request; a saved test of another type runs by id
+--all: with --folder, run every test there, and by id each saved test the folder lacks, as before a commit
 exit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check
 `;
 
@@ -217,7 +220,7 @@ function hasBody(test) {
 function coverageOf(slug, cli) {
   const id = `data-app:${appIdOf(slug, cli)}`;
   return wholeList(
-    ["test", "coverage", "--id", id, "--full", "--json", "--max-bytes", "0"],
+    ["test", "coverage", "--id", id, "--full", "--json", ...UNCAPPED],
     cli,
     (entity) => Array.isArray(entity?.tests) && entity.tests.every(hasBody),
     "an entity or test without its body",
@@ -229,7 +232,7 @@ function coverageOf(slug, cli) {
 // names only the transform's id; a transform file names its entity id.
 function transformIndex(cli) {
   return wholeList(
-    ["transform", "list", "--json", "--fields", "id,entity_id,target", "--max-bytes", "0"],
+    ["transform", "list", "--json", "--fields", "id,entity_id,target", ...UNCAPPED],
     cli,
     (transform) => typeof transform?.target?.name === "string",
     "a transform without its target table",
@@ -239,7 +242,7 @@ function transformIndex(cli) {
 // The tests and transforms the folders' entity files hold, as the files state them.
 function folderListing(folders, cli) {
   const folderFlags = folders.flatMap((folder) => ["--folder", folder]);
-  const args = ["serialization", "test", ...folderFlags, "--list", "--json", "--max-bytes", "0"];
+  const args = ["serialization", "test", ...folderFlags, "--list", "--json", ...UNCAPPED];
   const listing = mbJson(args, cli);
   if (!Array.isArray(listing?.tests) || !Array.isArray(listing?.transforms)) {
     throw new CannotCheck(`mb ${args.join(" ")} printed no tests or transforms`);
@@ -290,7 +293,7 @@ function withFolderFiles(entities, listing, transforms) {
 }
 
 function runProblem(ref, cli) {
-  const args = ["test", "run", "--id", ref, "--json", "--max-bytes", "0", ...cli.runFlags];
+  const args = ["test", "run", "--id", ref, "--json", ...UNCAPPED, ...cli.runFlags];
   const source = `mb ${args.join(" ")}`;
   const result = mb(args, cli);
   if (result.signal !== null) {
@@ -329,19 +332,51 @@ function resultProblem(ref, run) {
 // What is wrong with one test of a folder run, or null when it passed. A test that did not run says
 // why in `error`.
 function folderTestProblem(label, entry) {
-  if (entry.status === "passed" || entry.status === "failed") {
-    return resultProblem(label, entry.result ?? {});
+  if (ran(entry)) {
+    return resultProblem(label, entry.result);
   }
-  return `${label} ${entry.status}: ${entry.error?.message ?? "no reason given"}`;
+  return `${label} ${entry.status}: ${entry.error.message ?? "no message"}`;
+}
+
+function ran(entry) {
+  return entry.status === "passed" || entry.status === "failed";
+}
+
+// What a folder result lacks that its status needs, or null when it has it all. mb checks the
+// server's answer, so a result that lacks something is a fault in mb, never a verdict on a test.
+function malformed(entry) {
+  if (typeof entry?.entity_id !== "string" || typeof entry?.status !== "string") {
+    return "a result without an entity id or a status";
+  }
+  if (ran(entry) && typeof entry.result?.status !== "string") {
+    return `a ${entry.status} result for ${entry.entity_id} without its result`;
+  }
+  if (!ran(entry) && (typeof entry.error !== "object" || entry.error === null)) {
+    return `a ${entry.status} result for ${entry.entity_id} without its error`;
+  }
+  return null;
+}
+
+const UNSUPPORTED_TYPE = "-test.unsupported-test-type";
+
+// Metabase runs no ad hoc test of a type other than transform, and refuses each with this code. The
+// test hasn't run, so a saved one runs by id.
+function isUnsupportedType(entry) {
+  if (entry.status !== "refused") {
+    return false;
+  }
+  const code = entry.error.error_code;
+  return typeof code === "string" && code.endsWith(UNSUPPORTED_TYPE);
 }
 
 // The tests in `folders` run in one request that saves nothing, all of them or only those the
-// uncommitted changes affect: `results` maps each test's entity id to its result. A server that cannot
+// uncommitted changes affect: `results` maps each test's entity id to its result, and `picked` holds
+// the entity id of each test the run took, run or not. A server that cannot
 // run test files gives `results` null and its reason as `note`, and each saved test then runs by id.
 function folderRun(folders, all, cli) {
   const folderFlags = folders.flatMap((folder) => ["--folder", folder]);
   const scope = all ? [] : ["--dirty"];
-  const args = ["serialization", "test", ...folderFlags, ...scope, "--json", "--max-bytes", "0"];
+  const args = ["serialization", "test", ...folderFlags, ...scope, "--json", ...UNCAPPED];
   const source = `mb ${args.join(" ")}`;
   const result = mb(args, cli);
   if (result.signal !== null) {
@@ -350,14 +385,20 @@ function folderRun(folders, all, cli) {
   const stdout = result.stdout.trim();
   if (stdout === "") {
     const error = mbError(result);
-    if (error.category === "capability") {
-      return { results: null, note: error.message };
+    // A server without the route answers a capability error, or, where the client can't tell why,
+    // a missing route.
+    if (error.category === "capability" || error.code === "server.route-missing") {
+      return { results: null, picked: null, note: error.message };
     }
     throw new CannotCheck(`${source} failed: ${error.message}`);
   }
   const run = parseJson(stdout, source);
   if (!Array.isArray(run?.results)) {
     throw new CannotCheck(`${source} printed no results`);
+  }
+  const problem = run.results.map(malformed).find((p) => p !== null);
+  if (problem !== undefined) {
+    throw new CannotCheck(`${source} printed ${problem}`);
   }
   // mb exits 1 for a folder that holds no test, which its server passes, but 0 when a change affects
   // no test.
@@ -366,7 +407,12 @@ function folderRun(folders, all, cli) {
   if (result.status !== expectedExit) {
     throw new CannotCheck(`${source} printed a ${run.status} run and exited ${result.status}`);
   }
-  return { results: new Map(run.results.map((entry) => [entry.entity_id, entry])), note: null };
+  const judged = run.results.filter((entry) => !isUnsupportedType(entry));
+  return {
+    results: new Map(judged.map((entry) => [entry.entity_id, entry])),
+    picked: new Set(run.results.map((entry) => entry.entity_id)),
+    note: null,
+  };
 }
 
 // The entities to gate, each with its tests; the entity ids of the tests of every entity behind the
@@ -394,21 +440,57 @@ function gatedEntities(slug, kinds, folders, cli) {
   return { entities, appTests, transforms: hasTransform ? transformIndex(cli) : [] };
 }
 
+// The lines that say how the folder run went: a fallback to each saved test, a run of only the tests a
+// change affects, and the tests the gate leaves out.
+function folderNotes(folder, dirty, appTests) {
+  const notes =
+    folder.note === null ? [] : [`note: ran each saved test instead of --folder: ${folder.note}`];
+  if (dirty) {
+    notes.push(
+      "note: ran only the tests the uncommitted changes affect; pass --all before you commit",
+    );
+  }
+  // A test of an entity outside the app, or of one that --kind leaves out, isn't the gate's to judge.
+  const leftOut = [...(folder.picked ?? [])].filter((id) => !appTests.has(id)).length;
+  if (leftOut > 0) {
+    const tests = leftOut === 1 ? "1 test" : `${leftOut} tests`;
+    notes.push(
+      `note: the gate leaves out ${tests} in the folder that it can't tie to an entity it checks`,
+    );
+  }
+  return notes;
+}
+
+// How many of `entity`'s tests ran, and what is wrong with each that didn't pass. After a change, a
+// saved test the folder run left out isn't affected, so it doesn't run.
+function entityRuns(entity, folder, dirty, cli) {
+  const toRun = entity.tests.filter((test) => !dirty || folder.picked.has(test.entity_id));
+  const runs = toRun
+    .map((test) => {
+      const fromFolder = folder.results?.get(test.entity_id);
+      if (fromFolder !== undefined) {
+        return folderTestProblem(test.ref, fromFolder);
+      }
+      // A test only a file holds has no id to run by.
+      return test.id === undefined
+        ? `${test.ref} did not run: only a run of the folder's files can run it`
+        : runProblem(test.ref, cli);
+    })
+    .filter((p) => p !== null);
+  return { count: toRun.length, runs };
+}
+
 function gate(argv) {
   const { slug, kinds, folders, all, cli } = parseArgs(argv);
   const { entities, appTests, transforms } = gatedEntities(slug, kinds, folders, cli);
   const targets = new Map(transforms.map((transform) => [transform.id, transform.target]));
 
   const folder =
-    folders.length === 0 ? { results: null, note: null } : folderRun(folders, all, cli);
+    folders.length === 0
+      ? { results: null, picked: null, note: null }
+      : folderRun(folders, all, cli);
   const dirty = folder.results !== null && !all;
-  const lines =
-    folder.note === null ? [] : [`note: ran each saved test instead of --folder: ${folder.note}`];
-  if (dirty) {
-    lines.push(
-      "note: ran only the tests the uncommitted changes affect; pass --all before you commit",
-    );
-  }
+  const lines = folderNotes(folder, dirty, appTests);
   let shallow = 0;
   let lintErrors = 0;
   let lintWarnings = 0;
@@ -426,21 +508,8 @@ function gate(argv) {
       errors: lints.flatMap((l) => l.errors),
       warnings: lints.flatMap((l) => l.warnings),
     };
-    // After a change, a saved test the folder run left out isn't affected, so it doesn't run.
-    const ran = entity.tests.filter((test) => !dirty || folder.results.has(test.entity_id));
-    const runs = ran
-      .map((test) => {
-        const fromFolder = folder.results?.get(test.entity_id);
-        if (fromFolder !== undefined) {
-          return folderTestProblem(test.ref, fromFolder);
-        }
-        // A test only a file holds has no id to run by.
-        return test.id === undefined
-          ? `${test.ref} did not run: only a run of the folder's files can run it`
-          : runProblem(test.ref, cli);
-      })
-      .filter((p) => p !== null);
-    testCount += ran.length;
+    const { count, runs } = entityRuns(entity, folder, dirty, cli);
+    testCount += count;
     shallow += depth.length > 0 ? 1 : 0;
     lintErrors += lint.errors.length;
     lintWarnings += lint.warnings.length;
@@ -449,21 +518,6 @@ function gate(argv) {
     const label = `${entity.ref} ${entity.name} (${entity.kind})`;
     lines.push(problems.length === 0 ? `ok   ${label}` : `FAIL ${label}: ${problems.join("; ")}`);
     lines.push(...lint.warnings.map((warning) => `warn ${label}: ${warning}`));
-  }
-
-  // A test that only the folder holds, such as one not yet on the instance, is gated on its own.
-  // A test of an entity behind the app that `--kind` leaves out is not gated.
-  const unsaved = [...(folder.results?.values() ?? [])].filter((e) => !appTests.has(e.entity_id));
-  for (const entry of unsaved) {
-    // A picked entity id that no file holds has no file or name.
-    const label =
-      typeof entry.file === "string"
-        ? `${entry.test_type} test "${entry.name}" in ${entry.file}`
-        : `test ${entry.entity_id}`;
-    const problem = folderTestProblem(label, entry);
-    testCount += 1;
-    red += problem === null ? 0 : 1;
-    lines.push(problem === null ? `ok   ${label}` : `FAIL ${problem}`);
   }
 
   const scope = kinds === null ? "" : ` (${kinds.join(", ")})`;

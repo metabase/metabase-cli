@@ -548,7 +548,7 @@ describe("gate exit 2", () => {
     expect(runGate(BASE, [])).toEqual({
       status: 2,
       stdout: "",
-      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the tests in the entity files there, as the repository holds them, that the uncommitted changes affect, instead of each saved test\n--all: with --folder, run every test there, as before a commit\nexit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check\n`,
+      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the transform tests in the entity files there that the uncommitted changes affect, in one request; a saved test of another type runs by id\n--all: with --folder, run every test there, and by id each saved test the folder lacks, as before a commit\nexit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check\n`,
       calls: [],
     });
   });
@@ -681,6 +681,10 @@ function summaryLine(status, tests) {
   return `${status} shop: 0 of 1 entities short of the depth floor, 0 lint errors, ${tests} tests not passing, 0 lint warnings\n`;
 }
 
+function twoEntitySummary(status, tests) {
+  return `${status} shop: 0 of 2 entities short of the depth floor, 0 lint errors, ${tests} tests not passing, 0 lint warnings\n`;
+}
+
 describe("gate --folder", () => {
   const FOLDER_CALL = [
     "serialization",
@@ -771,17 +775,21 @@ describe("gate --folder", () => {
     });
   });
 
-  it("gates a test that only the folder holds on its own line", () => {
+  it("judges a test that only the folder holds under its transform", () => {
+    const readsOrders = testFile("n1", "collections/transforms/orders/reads orders.yaml", "t7", [
+      KEPT,
+      NO_NEGATIVE,
+    ]);
     const result = runGate(
-      folderScenario({
-        stdout: { status: "failed", results: [SAVED_PASSED, UNSAVED_REFUSED] },
-        exit: 1,
-      }),
+      folderScenario(
+        { stdout: { status: "failed", results: [SAVED_PASSED, UNSAVED_REFUSED] }, exit: 1 },
+        { stdout: { tests: [readsOrders], transforms: [] } },
+      ),
       ["shop", "--folder", "collections"],
     );
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 1,
-      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nFAIL transform test "reads orders" in collections/transforms/orders/reads orders.yaml refused: no input for raw.orders\n${summaryLine("FAIL", "1 of 2")}`,
+      stdout: `${DIRTY_NOTE}FAIL transform:7 orders (transform): collections/transforms/orders/reads orders.yaml refused: no input for raw.orders\n${summaryLine("FAIL", "1 of 2")}`,
     });
   });
 
@@ -1005,6 +1013,92 @@ describe("gate --folder", () => {
       status: 0,
       stdout: `${DIRTY_NOTE}ok   card:11 findings (question)\nPASS shop (question): 0 of 1 entities short of the depth floor, 0 lint errors, 0 of 0 tests not passing, 0 lint warnings\n`,
     });
+  });
+
+  const CARD_REFUSED = {
+    test_type: "card",
+    entity_id: "e2",
+    name: "test 2",
+    file: "collections/cards/findings/test_2.yaml",
+    subject: { entity_id: "c11", from: null },
+    status: "refused",
+    error: {
+      error_code: "card-test.unsupported-test-type",
+      message: "Ad hoc runs do not run card tests yet, only transform tests.",
+    },
+  };
+  it("runs a saved card test by id when the folder run refuses its type", () => {
+    const result = runGate(
+      {
+        ...folderScenario({ stdout: { status: "failed", results: [CARD_REFUSED] }, exit: 1 }),
+        "test coverage": coverage([ORDERS, FINDINGS]),
+        "run:card-test:2": PASSED,
+      },
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stdout: result.stdout, run: result.calls.at(-1) }).toEqual({
+      status: 0,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nok   card:11 findings (question)\n${twoEntitySummary("PASS", "0 of 1")}`,
+      run: ["test", "run", "--id", "card-test:2", "--json", "--max-bytes", "0"],
+    });
+  });
+
+  it("leaves out a folder test of a transform the app doesn't depend on, with a note", () => {
+    const outside = {
+      ...folderEntry("x9", "elsewhere", "failed", {
+        result: runResult("failed", [{ name: "kept", type: "equals", status: "failed" }]),
+      }),
+      subject: { entity_id: "tOther", from: "instance" },
+    };
+    const result = runGate(
+      folderScenario({ stdout: { status: "failed", results: [SAVED_PASSED, outside] }, exit: 1 }),
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: `${DIRTY_NOTE}note: the gate leaves out 1 test in the folder that it can't tie to an entity it checks\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+    });
+  });
+
+  it("runs each saved test, with a note, when the server has no route for the folder run", () => {
+    const routeMissing = errorEnvelope(
+      "http",
+      "server.route-missing",
+      "This endpoint is not available on the connected Metabase: POST /api/ee/data-test-run/adhoc.",
+    );
+    const result = runGate(
+      {
+        ...BASE,
+        "serialization test": { stderr: routeMissing, exit: 1 },
+        "serialization test --list": NO_FILES,
+      },
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: `note: ran each saved test instead of --folder: This endpoint is not available on the connected Metabase: POST /api/ee/data-test-run/adhoc.\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+    });
+  });
+
+  it("reaches no verdict when a folder result lacks what its status needs", () => {
+    const { result: _result, ...withoutResult } = SAVED_FAILED;
+    const result = runGate(
+      folderScenario({ stdout: { status: "failed", results: [withoutResult] }, exit: 1 }),
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stderr: result.stderr }).toEqual({
+      status: 2,
+      stderr: `gate: mb ${FOLDER_CALL.join(" ")} printed a failed result for e1 without its result\n`,
+    });
+  });
+
+  it("names an error that came with no message", () => {
+    const noMessage = folderEntry("e1", "test 1", "error", { error: { message: null } });
+    const result = runGate(
+      folderScenario({ stdout: { status: "failed", results: [noMessage] }, exit: 1 }),
+      ["shop", "--folder", "collections"],
+    );
+    expect(result.stdout).toContain("transform-test:1 error: no message");
   });
 
   it("refuses --folder without a folder and calls no mb", () => {

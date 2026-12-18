@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // A stand-in for `mb` that gate.test.mjs runs. It appends its argv to the file STUB_LOG names and
-// answers from the scenario file STUB_SCENARIO names, keyed `data-app get`, `test coverage`, `transform list`,
-// `serialization test`, `serialization test --list` or `run:<test-ref>`. An answer writes `stdout`, then `stderr`, each a string or a value printed as one
-// JSON line, then exits with `exit` (default 0) or kills itself with `signal`. Like the real `mb`, it
-// refuses a flag its command does not take: exit 2, a `usage.unknown-flag` envelope on stderr.
+// answers from the scenario file STUB_SCENARIO names, keyed `data-app get`, `test coverage`,
+// `transform list`, `serialization test`, `serialization test --list` or `run:<test-ref>`. An
+// answer writes `stdout`, then `stderr`, each a string or a value printed as one JSON line, then
+// exits with `exit` (default 0) or kills itself with `signal`. Like the real `mb`, it refuses a
+// flag its command does not take: exit 2, a `usage.unknown-flag` envelope on stderr.
 import { appendFileSync, readFileSync, writeSync } from "node:fs";
 
 const TAKES_VALUE = true;
