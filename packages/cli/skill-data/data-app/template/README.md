@@ -29,10 +29,11 @@ npm run brief -- --playbook none --instance <json> [--brand <#RRGGBB>]
                     # application-colors, application-font and application-font-files, by key,
                     # and under env the variables that set any of them; or none. --brand, a color
                     # the request names, sets the brand over them
-npm run dev         # preview at http://localhost:5174, in the sandbox Metabase runs apps in
+npm run dev         # preview at http://localhost:5174 or the next free port (written to .dev-url), in the sandbox Metabase runs apps in
 npm run typecheck   # type-checks src/ and the configs
 npm run test:unit   # runs the unit tests next to the components
 npm run check:design # checks src/ for the floor breaks it can read in the source, not the whole floor; prints a FAIL line per finding
+npm run check:render # opens the running preview at 1440px and 390px; prints a FAIL line per finding, shots in .render/
 npm run test:e2e    # runs the Playwright specs in e2e/ against the preview
 npm run build       # builds dist/index.js, the app's bundle
 ```
@@ -53,7 +54,7 @@ included, with the files `generate-queries` and `generate-actions` write under
 `npm run dev` reads `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` from
 `.env.local` at the repository root; `.env.local.example` lists them.
 
-`npm run test:e2e` starts the preview, or reuses one already running; the first
+`npm run test:e2e` starts the preview, or reuses the one `.dev-url` names; the first
 run on a machine needs `npx playwright install chromium`. In CI, set
 `DATA_APP_MB_URL` and `DATA_APP_MB_API_KEY` in the job's environment, against the
 instance `src/metabase.schema.ts` was generated from.

@@ -101,7 +101,7 @@ export function contrast(foreground: string, background: string): number {
 // text, under its Lc 60 for content text. A label clears it and WCAG 2's ratio both, so on a fill
 // where near-black passes the ratio but not Lc 45 it takes black. A mid-tone fill that no label
 // clears both on takes the one with the higher ratio, under Lc 45.
-const APCA_TEXT_MIN = 45;
+export const APCA_TEXT_MIN = 45;
 
 // SAPC-APCA 0.0.98G: the screen luminance, its soft clamp near black, then the exponents for each
 // polarity, the scale, the offset and the clip below which it reports no contrast at all.
@@ -112,7 +112,7 @@ function apcaLuminance(hex: string): number {
 }
 
 // APCA's lightness contrast of text on a background, as an unsigned Lc from 0 to about 106.
-function apcaContrast(text: string, background: string): number {
+export function apcaContrast(text: string, background: string): number {
   const [textY, backgroundY] = [apcaLuminance(text), apcaLuminance(background)];
   const raw =
     backgroundY > textY

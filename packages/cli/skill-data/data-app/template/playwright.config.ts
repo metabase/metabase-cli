@@ -1,6 +1,13 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { defineConfig, devices } from "@playwright/test";
 
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:5174/";
+// `npm run dev` moves past 5174 when another app's preview holds it, and records the URL it bound
+// to here (vite.config.ts).
+const DEV_URL_FILE = join(import.meta.dirname, ".dev-url");
+const DEV_URL = existsSync(DEV_URL_FILE) ? readFileSync(DEV_URL_FILE, "utf8").trim() : null;
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? DEV_URL ?? "http://localhost:5174/";
 const PORT = Number(new URL(BASE_URL).port);
 
 export default defineConfig({

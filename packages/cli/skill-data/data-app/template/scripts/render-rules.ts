@@ -1,0 +1,47 @@
+import type { ViewFacts, ViewName } from "./page-facts";
+import { blank } from "./render/blank";
+import { chartError } from "./render/chart-error";
+import type { ColorPair } from "./render/low-contrast";
+import { lowContrast } from "./render/low-contrast";
+import { overflow } from "./render/overflow";
+import { partialPeriod } from "./render/partial-period";
+import { stuck } from "./render/stuck";
+
+const RULES = [blank, overflow, chartError, stuck, partialPeriod, lowContrast] as const;
+
+type RuleName = (typeof RULES)[number]["name"];
+
+interface RenderFinding {
+  view: ViewName;
+  rule: RuleName;
+  message: string;
+  fix: string;
+}
+
+// A finding both views give with the same message is said once, by the desktop, unless it is
+// about width.
+export function checkRender(views: ViewFacts[], brand: ColorPair[]): RenderFinding[] {
+  const findings = views.flatMap((facts) =>
+    RULES.flatMap((rule) =>
+      rule.check(facts, { brand }).map(
+        (message): RenderFinding => ({
+          view: facts.view,
+          rule: rule.name,
+          message,
+          fix: rule.fix,
+        }),
+      ),
+    ),
+  );
+  return findings.filter(
+    (finding, index) =>
+      finding.rule === "overflow" ||
+      findings.findIndex(
+        (other) => other.rule === finding.rule && other.message === finding.message,
+      ) === index,
+  );
+}
+
+export function formatRenderFinding({ view, rule, message, fix }: RenderFinding): string {
+  return `FAIL ${rule} ${view} ${message} Fix: ${fix}.`;
+}

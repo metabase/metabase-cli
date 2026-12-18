@@ -52,7 +52,8 @@ Where `package.json` has `brief` (_Floor_), read `references/visual-design.md` b
    <!-- /requires -->
 2. Fill in every line of `BRIEF.md`: the job, and your own idea for this app (`references/visual-design.md`, section 2).
 3. Build it, Metabase charts first, from the primitives in `src/components/ui`, the template's behavior (`references/components.md`) and parts of your own in `src/components/`, on the theme's scales.
-4. End your final message with the brief's "Tell the user" line: what you built and why.
+4. Polish the page the preview drew (`references/visual-design.md`, _Before handoff_).
+5. End your final message with the brief's "Tell the user" line: what you built and why.
 
 ```bash
 mb skills get data-app-ui --full --max-bytes 0 --json \
