@@ -148,8 +148,13 @@ function rowEnd(start: number, boxes: DOMRect[]): number {
   return end;
 }
 
+// A card's name: its own first heading or `CardTitle` shown, not a nested card's, nor the whole
+// `CardHeader` `titleOf` can give, which runs a title and its description together.
 function nameOfCard(card: Element): string {
-  return panelOf(card) ?? headingIn(card) ?? textOf(card);
+  const heading = [
+    ...card.querySelectorAll("h1, h2, h3, h4, h5, h6, [role='heading'], [data-slot='card-title']"),
+  ].find((el) => isShown(el) && cardOf(el) === card);
+  return panelOf(card) ?? (heading === undefined ? textOf(card) : textOf(heading));
 }
 
 // Metabase turns category labels that don't fit flat.
