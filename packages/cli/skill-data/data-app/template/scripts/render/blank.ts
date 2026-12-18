@@ -9,7 +9,7 @@ export function appFacts(page: PageHelpers) {
 
 export const blank: RenderRule<"blank"> = {
   name: "blank",
-  fix: "read the dev server's output and the browser console for the build error or the exception that stopped the app, and fix it",
+  fix: "read the dev server's output for the build error or the exception that stopped the app, and fix it",
   check: ({ appShown }) =>
     appShown ? [] : ["The app didn't render: the page shows nothing inside its app root."],
 };
