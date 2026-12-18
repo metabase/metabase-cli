@@ -48,6 +48,19 @@ describe("trendOfQuery", () => {
     ]);
   });
 
+  it("reads a temporal breakout the SDK adds in a later stage, with the between filter beside it", () => {
+    const createdAt = ["field", { "base-type": "type/DateTime" }, "CREATED_AT"];
+    const byMonthNamed = ["field", { "temporal-unit": "month" }, "CREATED_AT"];
+    const filters = [between(createdAt, "2026-04-15")];
+    expect([
+      trendOfQuery(query({ breakout: [byMonthNamed], filters })),
+      trendOfQuery(query({ filters: [] }, { breakout: [byMonthNamed], filters })),
+    ]).toEqual([
+      { unit: "month", end: "2026-04-15" },
+      { unit: "month", end: "2026-04-15" },
+    ]);
+  });
+
   it("is null for a question with no temporal breakout, and for another shape", () => {
     expect([
       trendOfQuery(query({ breakout: [status], filters: [] })),

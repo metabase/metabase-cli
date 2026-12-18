@@ -1,7 +1,7 @@
 import { isPeriodUnit, lastDayOfBucket } from "./periods";
 import type { PeriodUnit } from "./periods";
 
-// `end` is the last day a `between` filter on the first temporal breakout lets through.
+// `end` is the last day a `between` filter on the trend's temporal breakout lets through.
 export interface QueryTrend {
   unit: PeriodUnit;
   end: string | null;
@@ -28,17 +28,38 @@ function listOf(stage: unknown, key: string): unknown[] {
   return Array.isArray(list) ? list : [];
 }
 
+interface TemporalBreakout {
+  stage: number;
+  clause: unknown;
+}
+
+// The SDK adds a runtime breakout in a stage of its own, so the last stage that breaks out by time
+// holds the trend.
+function temporalBreakout(stages: unknown[]): TemporalBreakout | null {
+  for (let stage = stages.length - 1; stage >= 0; stage -= 1) {
+    const clause = listOf(stages[stage], "breakout").find((each) => unitOf(each) !== null);
+    if (clause !== undefined) {
+      return { stage, clause };
+    }
+  }
+  return null;
+}
+
 export function trendOfQuery(query: unknown): QueryTrend | null {
   const stages = listOf(query, "stages");
-  const breakout = listOf(stages[0], "breakout").find((clause) => unitOf(clause) !== null);
+  const found = temporalBreakout(stages);
+  if (found === null) {
+    return null;
+  }
+  const breakout = found.clause;
   const unit = unitOf(breakout);
   if (!isField(breakout) || unit === null) {
     return null;
   }
   const column = JSON.stringify(breakout[2]);
   // The SDK adds runtime clauses in a later stage, naming the breakout's column by its result name.
-  // There the column holds each bucket's first day, so a filter ending on a bucket lets the whole
-  // bucket through.
+  // A stage after the breakout's holds each bucket's first day, so a filter ending on a bucket lets
+  // the whole bucket through.
   const ends = stages.flatMap((stage, at) =>
     listOf(stage, "filters").flatMap((filter) => {
       if (!Array.isArray(filter) || filter[0] !== "between" || !isField(filter[2])) {
@@ -50,7 +71,7 @@ export function trendOfQuery(query: unknown): QueryTrend | null {
       if (!bounds || typeof end !== "string") {
         return [];
       }
-      const last = at === 0 ? end : lastDayOfBucket(end, unit);
+      const last = at <= found.stage ? end : lastDayOfBucket(end, unit);
       return last === null ? [] : [last];
     }),
   );
