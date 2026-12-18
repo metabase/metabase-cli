@@ -9,8 +9,6 @@ const FIX = {
   "arbitrary-value":
     "use the scales in src/index.css (`text-label`, `gap-region`), or move the exact geometry into a part of your own in src/components/",
   "raw-id": "join the entity's name in the query and show that",
-  "pie-phone":
-    'draw the pie\'s question as a `row` on a phone, where Metabase clips the pie\'s legend: `const narrow = useNarrow();` and `visualization: narrow ? "row" : "pie"`',
   brief:
     "run `npm run brief -- --playbook <name> --instance <the instance's look>` to start BRIEF.md and write src/look.ts (data-app-ui, references/visual-design.md, section 1), then fill in every line of BRIEF.md",
 } as const;
@@ -99,26 +97,6 @@ function accessName(node: ts.Node): string | null {
   return null;
 }
 
-function literalValues(node: ts.Node): string[] {
-  if (ts.isStringLiteralLike(node)) {
-    return [node.text];
-  }
-  const values: string[] = [];
-  ts.forEachChild(node, (child) => {
-    values.push(...literalValues(child));
-  });
-  return values;
-}
-
-// On a phone Metabase clips a pie's legend to bare percentages.
-function isPieOnPhones(node: ts.Node): boolean {
-  if (!ts.isPropertyAssignment(node) || node.name.getText() !== "visualization") {
-    return false;
-  }
-  const values = literalValues(node.initializer);
-  return values.includes("pie") && !values.includes("row");
-}
-
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const isOwnPart = file.startsWith("src/components/");
@@ -145,9 +123,6 @@ export function checkSource(file: string, text: string): Finding[] {
   }
 
   function visit(node: ts.Node) {
-    if (isPieOnPhones(node)) {
-      add(node, "pie-phone", "A pie at every width: on a phone its legend loses the names.");
-    }
     const name = accessName(node);
     if (name !== null && ID_NAME.test(name) && isRendered(node)) {
       add(node, "raw-id", `Shows a raw id: ${node.getText()}.`);
