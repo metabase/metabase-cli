@@ -1,4 +1,4 @@
-import { isPeriodUnit } from "./periods";
+import { isPeriodUnit, lastDayOfBucket } from "./periods";
 import type { PeriodUnit } from "./periods";
 
 // `end` is the last day a `between` filter on the first temporal breakout lets through.
@@ -37,7 +37,9 @@ export function trendOfQuery(query: unknown): QueryTrend | null {
   }
   const column = JSON.stringify(breakout[2]);
   // The SDK adds runtime clauses in a later stage, naming the breakout's column by its result name.
-  const ends = stages.flatMap((stage) =>
+  // There the column holds each bucket's first day, so a filter ending on a bucket lets the whole
+  // bucket through.
+  const ends = stages.flatMap((stage, at) =>
     listOf(stage, "filters").flatMap((filter) => {
       if (!Array.isArray(filter) || filter[0] !== "between" || !isField(filter[2])) {
         return [];
@@ -45,7 +47,11 @@ export function trendOfQuery(query: unknown): QueryTrend | null {
       const ref = filter[2][2];
       const end: unknown = filter[4];
       const bounds = typeof ref === "string" || JSON.stringify(ref) === column;
-      return bounds && typeof end === "string" ? [end] : [];
+      if (!bounds || typeof end !== "string") {
+        return [];
+      }
+      const last = at === 0 ? end : lastDayOfBucket(end, unit);
+      return last === null ? [] : [last];
     }),
   );
   return { unit, end: ends[0] ?? null };
