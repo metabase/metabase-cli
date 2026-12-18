@@ -156,9 +156,12 @@ function brandTokens(brand: string, grounds: Grounds): BrandTokens {
 }
 
 export function deriveTokens({ brand, charts, font }: Look, grounds: Grounds = METABASE_TOKENS) {
+  const brandSet = brand === null ? METABASE_BRAND_TOKENS : brandTokens(brand, grounds);
   return {
     ...grounds,
-    ...(brand === null ? METABASE_BRAND_TOKENS : brandTokens(brand, grounds)),
+    ...brandSet,
+    // Secondary text on a selected row's tint: Metabase's own reads 4.2:1 there, under the floor.
+    textSecondarySelected: deepen(grounds.textSecondary, grounds.text, [brandSet.accentSubtle]),
     fontSans: font,
     fontDisplay: font,
     charts,
