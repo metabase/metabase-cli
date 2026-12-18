@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
   boxplotSettings,
@@ -23,6 +23,8 @@ const MONEY = { number_style: "currency", currency: "USD", currency_style: "symb
 
 function plain(measure: string) {
   return {
+    "graph.dimensions": ["x"],
+    "graph.metrics": [measure],
     "graph.x_axis.title_text": "",
     "graph.y_axis.title_text": "",
     "graph.x_axis.axis_enabled": true,
@@ -33,16 +35,26 @@ function plain(measure: string) {
 describe("chartSettings", () => {
   it("titles the axes in words, gives the measure the look's accent, and compacts only a date axis", () => {
     expect([
-      chartSettings({ measure: "sum", xTitle: "", yTitle: "Net revenue", dates: true }),
-      chartSettings({ measure: "count", xTitle: "Store", yTitle: "Orders" }),
+      chartSettings({
+        measure: "sum",
+        dimensions: ["month"],
+        xTitle: "",
+        yTitle: "Net revenue",
+        dates: true,
+      }),
+      chartSettings({ measure: "count", dimensions: ["store"], xTitle: "Store", yTitle: "Orders" }),
     ]).toEqual([
       {
+        "graph.dimensions": ["month"],
+        "graph.metrics": ["sum"],
         "graph.x_axis.title_text": "",
         "graph.y_axis.title_text": "Net revenue",
         "graph.x_axis.axis_enabled": "compact",
         series_settings: { sum: ACCENT },
       },
       {
+        "graph.dimensions": ["store"],
+        "graph.metrics": ["count"],
         "graph.x_axis.title_text": "Store",
         "graph.y_axis.title_text": "Orders",
         "graph.x_axis.axis_enabled": true,
@@ -54,6 +66,7 @@ describe("chartSettings", () => {
   it("gives each listed value of a breakout its own color, and a named hue over it", () => {
     const settings = chartSettings({
       measure: "claims",
+      dimensions: ["month", "status"],
       xTitle: "",
       yTitle: "Claims",
       values: ["approved", "pending", "lime"],
@@ -68,7 +81,7 @@ describe("chartSettings", () => {
   });
 
   it("undoes Metabase's axis defaults: fits a trend, draws a fixed scale whole, labels each bar", () => {
-    const none = { xTitle: "", yTitle: "" };
+    const none = { dimensions: ["x"], xTitle: "", yTitle: "" };
     expect([
       chartSettings({ measure: "m", ...none, fitted: true }),
       chartSettings({ measure: "m", ...none, scale: [1, 5] }),
@@ -91,7 +104,7 @@ describe("chartSettings", () => {
   });
 
   it("formats money with Metabase's decimals unless asked for whole units, names hours, and pins its columns", () => {
-    const none = { xTitle: "", yTitle: "" };
+    const none = { dimensions: ["x"], xTitle: "", yTitle: "" };
     expect([
       chartSettings({ measure: "avg", ...none, currency: "USD" }),
       chartSettings({
@@ -114,6 +127,19 @@ describe("chartSettings", () => {
         },
       },
     ]);
+  });
+});
+
+// The keys a value of `T` can't leave out.
+type RequiredKeys<T> = {
+  [K in keyof T]-?: Record<never, never> extends Pick<T, K> ? never : K;
+}[keyof T];
+
+describe("chartSettings' look", () => {
+  it("can't be called without the columns the chart is drawn by", () => {
+    expectTypeOf<RequiredKeys<Parameters<typeof chartSettings>[0]>>().toEqualTypeOf<
+      "measure" | "xTitle" | "yTitle" | "dimensions"
+    >();
   });
 });
 

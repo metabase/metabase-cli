@@ -143,6 +143,7 @@ function revenueCard(query: MetabaseQueryObject): MetabaseCard {
     visualization: "line",
     visualizationSettings: chartSettings({
       measure: "revenue",
+      dimensions: ["CREATED_AT"],
       xTitle: "",
       yTitle: "Net revenue",
       dates: true,
