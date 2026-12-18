@@ -1,15 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
   RANGE_PRESETS,
   bucketEnd,
   bucketsIn,
+  type DateValue,
   completeWindow,
   lastCompleteDay,
   lastDayOfBucket,
   resolveRange,
   trendUnitFor,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/periods";
+
+describe("DateValue", () => {
+  it("takes a date only as the string the data writes, never as a Date", () => {
+    expectTypeOf<Date>().not.toMatchTypeOf<DateValue>();
+  });
+});
 
 describe("completeWindow", () => {
   it("drops the bucket the data stops partway through, by month, day or quarter", () => {

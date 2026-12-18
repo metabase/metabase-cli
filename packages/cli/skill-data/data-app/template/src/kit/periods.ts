@@ -6,7 +6,9 @@ export function isPeriodUnit(value: string): value is PeriodUnit {
   return PERIOD_UNITS.some((unit) => unit === value);
 }
 
-export type DateValue = string | Date;
+// A date as the data writes it. A `Date` is refused: read in the viewer's time zone, it can name
+// another day than the string it was made from.
+export type DateValue = string;
 
 interface CompleteWindowOptions {
   // The data's last date: the `max` of the date column.
@@ -42,15 +44,9 @@ function utcDay(year: number, month: number, day: number): Date {
   return date;
 }
 
-// The calendar day a value names, at UTC midnight. A string keeps the day it is written with,
-// whatever its offset, so "2026-05-01T23:00:00-07:00" is May 1 in every viewer's time zone.
+// The calendar day a value names, at UTC midnight: the day it is written with, whatever its
+// offset, so "2026-05-01T23:00:00-07:00" is May 1 in every viewer's time zone.
 export function calendarDay(value: DateValue): Date | null {
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
-      return null;
-    }
-    return utcDay(value.getFullYear(), value.getMonth(), value.getDate());
-  }
   const match = ISO_DAY.exec(value);
   if (!match) {
     return null;
@@ -61,9 +57,6 @@ export function calendarDay(value: DateValue): Date | null {
 
 // A value past midnight means the data stops, or starts, partway through that day.
 function hasTimeOfDay(value: DateValue): boolean {
-  if (value instanceof Date) {
-    return value.getHours() + value.getMinutes() + value.getSeconds() + value.getMilliseconds() > 0;
-  }
   const match = ISO_TIME.exec(value);
   return match !== null && match.slice(1).some((part) => part !== undefined && Number(part) > 0);
 }
@@ -71,7 +64,7 @@ function hasTimeOfDay(value: DateValue): boolean {
 function requireDay(value: DateValue): Date {
   const day = calendarDay(value);
   if (!day) {
-    throw new RangeError(`Not a date: ${String(value)}`);
+    throw new RangeError(`Not a date: ${value}`);
   }
   return day;
 }
