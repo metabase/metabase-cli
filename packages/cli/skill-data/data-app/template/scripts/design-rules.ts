@@ -2,6 +2,7 @@ import ts from "typescript";
 
 const FIX = {
   "raw-id": "join the entity's name in the query and show that",
+  "raw-id-text": "show the name the data gives, never an id written into the source",
 } as const;
 
 type RuleName = keyof typeof FIX;
@@ -34,7 +35,7 @@ const RENDERED_PROPS = new Set([
   "okTitle",
 ]);
 
-const RAW_ID_TEXT = /\b[a-z]+_\d+\b/;
+const RAW_ID_TEXT = /\b[a-z]+_\d+\b/g;
 const ID_NAME = /^(?:id|.+_id|.+[a-z]Id)$/;
 const PASS_THROUGH_OPERATORS = new Set([
   ts.SyntaxKind.PlusToken,
@@ -59,13 +60,17 @@ function isRendered(node: ts.Node): boolean {
     if (ts.isJsxAttribute(parent)) {
       return RENDERED_PROPS.has(parent.name.getText());
     }
+    const isBranchOfConditional =
+      ts.isConditionalExpression(parent) && parent.condition !== current;
+    const isPassThroughOperation =
+      ts.isBinaryExpression(parent) && PASS_THROUGH_OPERATORS.has(parent.operatorToken.kind);
     const passes =
       ts.isParenthesizedExpression(parent) ||
       ts.isTemplateSpan(parent) ||
       ts.isTemplateExpression(parent) ||
       ts.isAsExpression(parent) ||
-      (ts.isConditionalExpression(parent) && parent.condition !== current) ||
-      (ts.isBinaryExpression(parent) && PASS_THROUGH_OPERATORS.has(parent.operatorToken.kind));
+      isBranchOfConditional ||
+      isPassThroughOperation;
     if (!passes) {
       return false;
     }
@@ -86,26 +91,34 @@ function accessName(node: ts.Node): string | null {
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const add = (node: ts.Node, rule: RuleName, message: string) => {
-    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+  const addAt = (position: number, rule: RuleName, message: string) => {
+    const line = source.getLineAndCharacterOfPosition(position).line + 1;
     findings.push({ file, line, rule, message });
   };
+  const add = (node: ts.Node, rule: RuleName, message: string) =>
+    addAt(node.getStart(source), rule, message);
 
   function visitText(node: ts.Node) {
     const isText = ts.isJsxText(node);
     if (!isText && !ts.isStringLiteral(node) && !ts.isTemplateLiteralToken(node)) {
       return;
     }
-    const rawId = isText || isRendered(node) ? RAW_ID_TEXT.exec(node.text) : null;
-    if (rawId) {
-      add(node, "raw-id", `Shows a raw id: "${rawId[0]}".`);
+    if (!isText && !isRendered(node)) {
+      return;
+    }
+    // A string or a template part opens with one character, its quote, backtick or brace, before
+    // its text.
+    const textStart = node.getStart(source) + (isText ? 0 : 1);
+    for (const rawId of node.text.matchAll(RAW_ID_TEXT)) {
+      addAt(textStart + rawId.index, "raw-id-text", `Shows a raw id: "${rawId[0]}".`);
     }
   }
 
   function visit(node: ts.Node) {
     const name = accessName(node);
     if (name !== null && ID_NAME.test(name) && isRendered(node)) {
-      add(node, "raw-id", `Shows a raw id: ${node.getText()}.`);
+      // An access a formatter broke over lines is quoted on one, so its FAIL line stays one line.
+      add(node, "raw-id", `Shows a raw id: ${node.getText().replace(/\s+/g, "")}.`);
     }
     visitText(node);
     ts.forEachChild(node, visit);
