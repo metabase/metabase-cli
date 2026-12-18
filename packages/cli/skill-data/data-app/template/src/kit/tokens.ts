@@ -13,7 +13,6 @@ const CHARTS = [
 ];
 
 export const tokens = {
-  look: "Metabase",
   mode: "light",
 
   fontSans: FONT,
@@ -45,7 +44,7 @@ const OWN_PREFIX = /^(?:font|radius)[A-Z]/;
 function rootStyle(): TokenStyle {
   const style: TokenStyle = { colorScheme: tokens.mode };
   for (const [key, value] of Object.entries(tokens)) {
-    if (typeof value === "string" && key !== "look" && key !== "mode") {
+    if (typeof value === "string" && key !== "mode") {
       const name = key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
       style[`--${OWN_PREFIX.test(key) ? "" : "app-"}${name}`] = value;
     }
@@ -55,8 +54,8 @@ function rootStyle(): TokenStyle {
 
 export const rootTokenStyle = rootStyle();
 
-// Relative to the page: in Metabase the app's page is based at the instance's root, and the SDK's
-// dev server relays `app/` to the instance.
+// Relative to the page: in Metabase the app's page is based at the instance's root. The dev preview
+// loads them only where the SDK's dev server relays `app/` to the instance.
 const LATO_FILES = [
   { weight: 400, src: "app/fonts/Lato/lato-v16-latin-regular.woff2" },
   { weight: 700, src: "app/fonts/Lato/lato-v16-latin-700.woff2" },
@@ -64,5 +63,5 @@ const LATO_FILES = [
 
 export const fontFaces = LATO_FILES.map(
   ({ weight, src }) =>
-    `@font-face { font-family: "Lato"; src: url("${src}") format("woff2"); font-weight: ${weight}; font-style: normal; font-display: swap; }`,
+    `@font-face { font-family: "Lato"; src: url(${JSON.stringify(src)}) format("woff2"); font-weight: ${weight}; font-style: normal; font-display: swap; }`,
 ).join("\n");
