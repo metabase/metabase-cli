@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { PageNotice } from "../../packages/cli/skill-data/data-app/template/src/components/app";
 import {
   AppError,
   AppRoot,
   ChartFrame,
-  PageNotice,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/ui";
 
 describe("PageNotice", () => {
