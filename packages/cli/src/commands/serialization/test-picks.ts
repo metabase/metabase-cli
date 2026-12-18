@@ -31,12 +31,27 @@ export function testRefsFromRoot(refs: readonly string[]): string[] {
   return refs.map((ref) => (isTestFileRef(ref) ? pathFromRoot(CURRENT_DIR, ref) : ref));
 }
 
-/** The tests among `files`, the entity files sent. */
-export function testsAmong(files: readonly EntityFile[]): SerializedTest[] {
-  return files.flatMap(({ path, content }) => {
+/**
+ * The tests among `files`, the entity files sent, each file read strictly. Metabase leaves out a file
+ * that doesn't read, and runs only one of two tests with one entity id, so both are refused here,
+ * before anything is sent, rather than missing from the report.
+ */
+export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
+  const tests = files.flatMap(({ path, content }) => {
     const test = serializedTest(path, parseMetabaseYaml(content, path));
     return test === null ? [] : [test];
   });
+  const fileOf = new Map<string, string>();
+  for (const test of tests) {
+    const other = fileOf.get(test.entityId);
+    if (other !== undefined) {
+      throw new ConfigError(
+        `${other} and ${test.path} hold tests with one entity id, ${test.entityId}: Metabase would run only one of them; give each test its own entity id`,
+      );
+    }
+    fileOf.set(test.entityId, test.path);
+  }
+  return tests;
 }
 
 // Whether a YAML file that isn't an entity file holds a serialized test, which Metabase would skip.

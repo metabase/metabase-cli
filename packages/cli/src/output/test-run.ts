@@ -90,11 +90,15 @@ function adhocTestLabel(entry: DataTestAdhocResult): string {
 
 type AdhocEntry = DataTestAdhocRun["results"][number];
 
+function messageText(message: string | null): string {
+  return message === null ? "no message" : printable(message);
+}
+
 function adhocEntryLine(entry: AdhocEntry): string {
   if (isAdhocFileResult(entry)) {
     return adhocTestLine(entry);
   }
-  return `  test ${printable(entry.entity_id)} ${entry.status}: ${printable(entry.error.message)}`;
+  return `  test ${printable(entry.entity_id)} ${entry.status}: ${messageText(entry.error.message)}`;
 }
 
 function adhocTestLine(entry: DataTestAdhocResult): string {
@@ -107,7 +111,7 @@ function adhocTestLine(entry: DataTestAdhocResult): string {
     case "refused":
     case "error":
     case "missing": {
-      return `  ${label} ${entry.status}: ${printable(entry.error.message)}`;
+      return `  ${label} ${entry.status}: ${messageText(entry.error.message)}`;
     }
   }
 }

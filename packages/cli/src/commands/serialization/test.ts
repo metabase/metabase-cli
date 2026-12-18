@@ -1,11 +1,10 @@
 import { DataTestAdhocRun } from "@metabase/client/domain/data-test";
 
-import { affectedTests, pickedTests } from "../../core/test-selection";
+import { affectedTests, pickedTests, type SerializedTest } from "../../core/test-selection";
 import { renderVerdict, type VerdictFailure } from "../../output/render";
 import { adhocRunHeadline, adhocRunSummary } from "../../output/test-run";
 import { adhocRunView } from "../../output/views/data-test";
 import { CodedConfigError } from "../../runtime/coded-config-error";
-import type { EntityFile } from "../../runtime/entity-files";
 import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, outputFlags, profileFlag, repeatableFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -15,7 +14,7 @@ import {
   entityFileFlags,
   entityFileSelection,
 } from "./entity-file-flags";
-import { changedFiles, refuseSkippedTests, testRefsFromRoot, testsAmong } from "./test-picks";
+import { changedFiles, checkedTests, refuseSkippedTests, testRefsFromRoot } from "./test-picks";
 
 const DIRTY_REF = "HEAD";
 
@@ -28,18 +27,15 @@ interface ChangeScope {
 async function testsToRun(
   named: readonly string[],
   since: ChangeScope | null,
-  files: readonly EntityFile[],
+  tests: readonly SerializedTest[],
 ): Promise<string[] | null> {
   if (named.length > 0) {
-    return pickedTests(testRefsFromRoot(named), testsAmong(files));
+    return pickedTests(testRefsFromRoot(named), tests);
   }
   if (since === null) {
     return null;
   }
-  return affectedTests(
-    testsAmong(files),
-    await changedFiles(since.ref, since.flag, interruptSignal),
-  );
+  return affectedTests(tests, await changedFiles(since.ref, since.flag, interruptSignal));
 }
 
 export default defineMetabaseCommand({
@@ -48,9 +44,9 @@ export default defineMetabaseCommand({
     description: "Run the data tests in serialized YAML files, saving nothing",
   },
   details: [
-    `${ENTITY_FILE_SELECTION} Metabase runs each transform test in the files against its transform from the files, else against the instance's transform with the same entity id. It reads fixtures the same way. It saves nothing: no test, no entity and no run. A test of another type is \`refused\`. A test file in a \`--folder\` that isn't an entity file, such as one beside a data app's source, is refused, since Metabase would skip it: write each test where an export writes it, in the folder of its entity's file.`,
+    `${ENTITY_FILE_SELECTION} Metabase runs each transform test in the files against its transform from the files, else against the instance's transform with the same entity id. It reads fixtures the same way. It saves nothing: no test, no entity and no run. A test of another type is \`refused\`, so it fails the run. A test file in a \`--folder\` that isn't an entity file, such as one beside a data app's source, is refused, since Metabase would skip it: write each test where an export writes it, in the folder of its entity's file.`,
     "By default every test in the files runs. `--test` runs only the tests it names, by entity id or by file from the root of the repository. `--dirty` runs only the tests the uncommitted changes affect, and `--base <ref>` those the changes since that commit affect, uncommitted ones included. A change affects a test whose own file changed, a test whose entity under test changed, and a test that reads a fixture that changed. The same files are sent however many tests run, so each test reads its entities and fixtures from them. `--dirty` and `--base` read git and need mb to run from the root of the repository.",
-    "The report lists each test with its `file`, its `status` (`passed`, `failed`, `refused`, `error`, or `missing` when neither the files nor the instance hold its transform), `subject.from` (`archive` or `instance`), and its `result` or `error`. Exits 1 unless every test passed, and when the files hold no test. When a change affects no test, nothing is sent, so the server isn't asked whether it runs tests: the report lists no test and the command exits 0 on any server. An entity file that doesn't read or doesn't match its model's schema fails the whole run, so run `mb serialization lint` on the same files first. Requires an admin credential.",
+    "The report lists each test with its `file`, its `status` (`passed`, `failed`, `refused`, `error`, or `missing` when neither the files nor the instance hold its transform), `subject.from` (`archive`, `instance`, or null when the test never reached its transform), and its `result` or `error`. Exits 1 unless every test passed, and when the files hold no test. When a change affects no test, nothing is sent, so the server isn't asked whether it runs tests: the report lists no test and the command exits 0 on any server. A file that doesn't read as YAML, and two test files with one entity id, are refused before anything is sent: Metabase would leave out the one and run only one of the other. An entity file that doesn't match its model's schema fails the whole run, so run `mb serialization lint` on the same files first. Requires an admin credential.",
   ].join("\n\n"),
   requires: ["serialization.entityFilePatterns", "dataTest.runAdhoc"],
   args: {
@@ -94,7 +90,7 @@ export default defineMetabaseCommand({
     const patterns = await client.serialization.entityFilePatterns({ signal: interruptSignal });
     const { files, archive } = await archiveEntityFiles(selection, patterns);
     await refuseSkippedTests(selection.folders, files);
-    const tests = await testsToRun(named, since, files);
+    const tests = await testsToRun(named, since, checkedTests(files));
     // Only a change can affect no test; a request with no pick would run them all.
     if (since !== null && tests?.length === 0) {
       const none: DataTestAdhocRun = { status: "passed", results: [] };

@@ -434,11 +434,12 @@ const DataTestAdhocMissingSubject = z
   })
   .loose();
 
-// `error_code` is set only on a refusal, as the test type's own run endpoint gives it.
+// `error_code` is set only on a refusal, with the code that the test type's own run endpoint gives the
+// same refusal. `message` is null when the error that ended the test had none.
 const DataTestAdhocError = z
   .object({
     error_code: z.string().optional(),
-    message: z.string(),
+    message: z.string().nullable(),
   })
   .loose();
 
@@ -498,8 +499,8 @@ export function isAdhocFileResult(entry: DataTestAdhocEntry): entry is DataTestA
 }
 
 // The answer of an ad hoc run, which the server records nowhere: one result per test file, sorted by
-// file, then one per picked entity id that no test file has, in the order picked. `passed` only when
-// every test passed, so also when the archive holds no test.
+// file, then one per picked entity id that no test file has, in the order picked. `passed` when no
+// result is anything else, which holds too when the archive holds no test.
 export const DataTestAdhocRun = z
   .object({
     status: z.enum(["passed", "failed"]),

@@ -191,7 +191,7 @@ describe("serialization normalize command", () => {
 
     expect(process.exitCode).toBe(2);
     expect(errorMessageOf(stderr)).toBe(
-      "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for mb serialization lint and normalize, or not an enterprise build",
+      "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for the mb serialization commands that send entity files, or not an enterprise build",
     );
     expect(errorOf(stderr).code).toBe("server.feature-missing");
     expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
