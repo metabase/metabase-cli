@@ -28,24 +28,32 @@ function isNumber(value: NumberValue): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-// Counts as integers; pass `fractionDigits` for an average or a rate.
-export function formatNumber(value: NumberValue, fractionDigits = 0): string {
+// A negative value that rounds to zero is shown as zero, with no minus sign.
+function formatSize(value: NumberValue, format: (size: number) => string): string {
   if (!isNumber(value)) {
     return MISSING;
   }
-  return value.toLocaleString(LOCALE, {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  });
+  const zero = format(0);
+  return format(Math.abs(value)) === zero ? zero : format(value);
+}
+
+// Counts as integers; pass `fractionDigits` for an average or a rate.
+export function formatNumber(value: NumberValue, fractionDigits = 0): string {
+  return formatSize(value, (size) =>
+    size.toLocaleString(LOCALE, {
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    }),
+  );
 }
 
 export function formatMoney(value: NumberValue): string {
-  return isNumber(value) ? moneyFormat.format(value) : MISSING;
+  return formatSize(value, (size) => moneyFormat.format(size));
 }
 
 // Takes a fraction (0.125 is "12.5%"), and only for a column the schema or the user calls a percentage.
 export function formatPercent(value: NumberValue): string {
-  return isNumber(value) ? percentFormat.format(value) : MISSING;
+  return formatSize(value, (size) => percentFormat.format(size));
 }
 
 const MINUS = "\u2212";

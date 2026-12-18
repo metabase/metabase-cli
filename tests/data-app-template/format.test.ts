@@ -20,6 +20,10 @@ describe("number formatters", () => {
     ]).toEqual(["14,012", "4.3", "$1,234.50", "12.5%"]);
   });
 
+  it("pad a value to the fraction digits asked for", () => {
+    expect(formatNumber(4, 1)).toBe("4.0");
+  });
+
   it("show a missing or non-finite value as a dash, and 0 as a value", () => {
     expect([
       formatNumber(null),
@@ -28,6 +32,20 @@ describe("number formatters", () => {
       formatNumber(Number.POSITIVE_INFINITY),
       formatNumber(0),
     ]).toEqual(["–", "–", "–", "–", "0"]);
+  });
+
+  it("write no minus sign on a negative value shown as zero", () => {
+    expect([formatNumber(-0.6), formatMoney(-0.4), formatPercent(-0.004)]).toEqual([
+      "-1",
+      "-$0.40",
+      "-0.4%",
+    ]);
+    expect([
+      formatNumber(-0.4),
+      formatMoney(-0.001),
+      formatPercent(-0.00001),
+      formatNumber(-0),
+    ]).toEqual(["0", "$0.00", "0%", "0"]);
   });
 });
 
