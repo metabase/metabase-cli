@@ -98,6 +98,7 @@ export function spreadRowFacts(page: PageHelpers) {
     head: boolean;
     figure: boolean;
     cardWidth: number;
+    holderWidth: number;
   }[] = [];
   for (const card of new Set(boxes.map((entry) => entry.card))) {
     const inCard = boxes.filter((entry) => entry.card === card);
@@ -130,6 +131,10 @@ export function spreadRowFacts(page: PageHelpers) {
           continue;
         }
         seen.add(key);
+        let holder: Element = left.el;
+        while (!holder.contains(right.el) && holder.parentElement !== null) {
+          holder = holder.parentElement;
+        }
         spreads.push({
           label: page.nameOfCard(card),
           gap: round(gap),
@@ -138,6 +143,7 @@ export function spreadRowFacts(page: PageHelpers) {
           head: left.box.top < head - 1 || right.box.top < head - 1,
           figure: FIGURE.test((right.el.textContent ?? "").trim()),
           cardWidth: round(card.getBoundingClientRect().width),
+          holderWidth: round(holder.getBoundingClientRect().width),
         });
       }
     }
@@ -148,16 +154,20 @@ export function spreadRowFacts(page: PageHelpers) {
 // Two neighbours in one row of a card further apart than this, with nothing between them, read as
 // two things, not a label and its value.
 const SPREAD_GAP_MAX = 320;
-// In a card this narrow, figures set at its edge line up down a ledger, as `FigureList`'s do.
+// In a card this narrow, or in a part of a card at most half its width, figures set at the edge
+// line up down a ledger, as `FigureList`'s and `Legend`'s do in a chart's aside.
 const LEDGER_WIDTH_MAX = 600;
+const LEDGER_SHARE_MAX = 0.5;
 
 export const spreadRow: RenderRule<"spread-row"> = {
   name: "spread-row",
   fix: "group what belongs together: a table when the rows have columns, as rows that each carry the same inputs and buttons do (`DataTable`, the inputs in its columns, the buttons in `actions`), its columns sharing the card's width; or a label beside its value (`Facts`) with content across the card under them, such as the record's history. Never `justify-between` across a wide card, nor a fixed width on a row's name, which leaves the row's end empty",
   check: ({ spreads }) => {
     const found = spreads.filter(
-      ({ head, gap, figure, cardWidth }) =>
-        !head && gap > SPREAD_GAP_MAX && !(figure && cardWidth <= LEDGER_WIDTH_MAX),
+      ({ head, gap, figure, cardWidth, holderWidth }) =>
+        !head &&
+        gap > SPREAD_GAP_MAX &&
+        !(figure && (cardWidth <= LEDGER_WIDTH_MAX || holderWidth <= cardWidth * LEDGER_SHARE_MAX)),
     );
     const labels = [...new Set(found.map(({ label }) => label))];
     return labels.map((label) => {
