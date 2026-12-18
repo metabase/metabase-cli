@@ -147,6 +147,7 @@ function revenueCard(query: MetabaseQueryObject): MetabaseCard {
       xTitle: "",
       yTitle: "Net revenue",
       dates: true,
+      line: true,
       currency: "USD",
     }),
   };
