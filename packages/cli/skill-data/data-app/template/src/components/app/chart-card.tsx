@@ -128,6 +128,31 @@ export function cardForWidth(card: MetabaseCard, narrow: boolean): MetabaseCard 
   };
 }
 
+// Metabase's own words for a chart it can't place.
+const AXES_PROMPT = "Which fields do you want to use for the X and Y axes?";
+
+// The preview runs the query itself, where Metabase reads a breakout by a number or a year as one;
+// a released app runs it as a saved question, where that column reads as a measure and Metabase
+// can't place the axes. A card that doesn't name them shows the released app's prompt here too.
+function namesItsAxes(card: MetabaseCard): boolean {
+  if (card.visualization === "pie") {
+    const settings = card.visualizationSettings;
+    return settings?.["pie.dimension"] !== undefined && settings["pie.metric"] !== undefined;
+  }
+  if (
+    card.visualization === "bar" ||
+    card.visualization === "line" ||
+    card.visualization === "area" ||
+    card.visualization === "combo" ||
+    card.visualization === "row" ||
+    card.visualization === "waterfall"
+  ) {
+    const settings = card.visualizationSettings;
+    return settings?.["graph.dimensions"] !== undefined && settings["graph.metrics"] !== undefined;
+  }
+  return true;
+}
+
 export function Chart({ result, spec, size, shows, window = null }: ChartProps) {
   const narrow = useNarrow();
   const height = chartHeight(size, narrow);
@@ -146,6 +171,17 @@ export function Chart({ result, spec, size, shows, window = null }: ChartProps) 
   }
   if (card === null) {
     return <Skeleton className="w-full rounded-lg" style={{ height }} />;
+  }
+  if (!namesItsAxes(card)) {
+    return (
+      <p
+        role="alert"
+        className="grid place-items-center text-body text-ink-secondary"
+        style={{ height }}
+      >
+        {AXES_PROMPT}
+      </p>
+    );
   }
   return (
     <ChartFrame height={height} shows={shows} window={frameWindow(window, trend)}>

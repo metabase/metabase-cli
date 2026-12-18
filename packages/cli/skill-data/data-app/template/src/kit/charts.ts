@@ -85,7 +85,9 @@ interface ChartLook {
   currency?: string;
   wholeUnits?: boolean;
   hourOfDay?: string;
-  dimensions?: readonly string[];
+  // A released app runs the question saved, where Metabase can't tell a breakout by a number or a
+  // year from a measure: the chart names the columns it is drawn by.
+  dimensions: readonly string[];
 }
 
 function columnKey(name: string): string {
@@ -134,10 +136,8 @@ export function chartSettings({
       "graph.y_axis.max": scale[1],
     }),
     ...(labelled && { "graph.show_values": true }),
-    ...(dimensions !== undefined && {
-      "graph.dimensions": [...dimensions],
-      "graph.metrics": [measure],
-    }),
+    "graph.dimensions": [...dimensions],
+    "graph.metrics": [measure],
     ...(Object.keys(columns).length > 0 && { column_settings: columns }),
     "graph.x_axis.title_text": xTitle,
     "graph.y_axis.title_text": yTitle,
