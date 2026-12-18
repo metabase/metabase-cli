@@ -6,6 +6,7 @@ import {
   formatRenderFinding,
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 import { brandPairs } from "../../packages/cli/skill-data/data-app/template/scripts/render/low-contrast";
+import type { RenderSettings } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
 import type { Item } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import { deriveTokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
@@ -29,7 +30,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     errorText: "",
     loading: 0,
     metabaseTables: [],
-    firstScreen: { controls: 0, charts: 0, rows: 0, figures: 0 },
+    firstScreen: { controls: 0, charts: 0, rows: 0, figures: 0, pickers: 0, blankPickers: 0 },
     periodNamed: null,
     windows: [],
     periodControls: 0,
@@ -173,13 +174,29 @@ describe("checkRender", () => {
   });
 
   it("flags a desktop first screen that holds a picker and no data, past a phone's and one that opens on data", () => {
-    const picker = { controls: 1, charts: 0, rows: 0, figures: 1 };
+    const picker = { controls: 1, charts: 0, rows: 0, figures: 1, pickers: 0, blankPickers: 0 };
     expect([
       ...messages({ firstScreen: picker }),
       ...messages({ ...PHONE, firstScreen: picker }),
       ...messages({ firstScreen: { ...picker, rows: 8 } }),
       ...messages({ firstScreen: { ...picker, figures: 6 } }),
     ]).toEqual(["The first screen holds a control and no data until something is picked."]);
+  });
+
+  it("flags a form whose pickers all open blank, past one with a choice made and a page of another playbook", () => {
+    const pickers = { controls: 3, charts: 0, rows: 4, figures: 6, pickers: 2, blankPickers: 2 };
+    const form = { ...SETTINGS, playbook: "form-tool" } as const;
+    const said = (firstScreen: typeof pickers, settings: RenderSettings) =>
+      checkRender([view({ firstScreen })], settings).map((finding) => finding.message);
+    expect([
+      said(pickers, form),
+      said({ ...pickers, blankPickers: 1 }, form),
+      said(pickers, SETTINGS),
+    ]).toEqual([
+      ["The form's 2 pickers all open blank, with nothing chosen until the user picks."],
+      [],
+      [],
+    ]);
   });
 
   it("flags an error on screen and a stuck loader", () => {
