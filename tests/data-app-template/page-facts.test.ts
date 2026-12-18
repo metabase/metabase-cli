@@ -269,6 +269,51 @@ describe("collectFacts' card space", () => {
       pageSpace: [{ width: 1216, emptiest: 448 }],
     });
   });
+
+  it("names a template Card by its CardTitle, not by a heading in it, its text run together or a nested card's heading", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="395 142 112 176">
+        <div data-slot="card-header" data-box="395 44 112 192">
+          <div data-slot="card-title" data-box="96 18 128 193">Escalations</div>
+          <div data-slot="card-description" data-box="70 16 128 218">This week</div>
+        </div>
+        <div data-slot="card-content" data-box="395 50 112 252">
+          <h4 data-box="48 15 128 253">Oldest</h4>
+          <p data-box="305 16 130 281">Three requests waited more than two days.</p>
+        </div>
+      </div>
+      <div data-slot="card" data-box="395 113 523 176">
+        <div data-box="355 20 543 194"><h3 data-box="62 18 543 195">Store 1</h3><p data-box="41 15 856 197">Austin</p></div>
+        <p data-box="104 33 543 222">$12.4k</p>
+      </div>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      cardSpace: [{ label: "Escalations" }, { label: "Store 1" }],
+    });
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="600 121 728 176">
+        <div data-slot="card-header" data-box="600 44 728 192">
+          <div data-slot="card-title" data-box="96 18 744 193">Escalations</div>
+          <div data-slot="card-description" data-box="70 16 744 218">This week</div>
+          <div data-slot="card-action" data-box="92 36 1220 192"><button data-box="62 16 1235 202">View all</button></div>
+        </div>
+        <div data-slot="card-content" data-box="600 20 728 252">
+          <p data-box="485 16 744 254">Three requests waited more than two days for a first reply this week.</p>
+        </div>
+      </div>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({ cardSpace: [{ label: "Escalations" }] });
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="1408 169 16 8">
+        <div data-slot="card" data-box="1358 101 41 33"><h2 data-box="144 26 58 70">Inner heading</h2></div>
+        <div data-slot="card-title" data-box="107 17 33 142">Outer after inner</div>
+      </div>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      cardSpace: [{ label: "Outer after inner" }, { label: "Inner heading" }],
+    });
+  });
 });
 
 describe("collectFacts' spread rows", () => {
