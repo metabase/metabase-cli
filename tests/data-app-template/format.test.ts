@@ -62,8 +62,9 @@ describe("formatWindow", () => {
     expect([
       formatWindow({ firstBucket: "2025-01-01", lastBucket: "2025-12-01", lastDay: "2025-12-31" }),
       formatWindow({ firstBucket: "2024-10-01", lastBucket: "2025-09-01", lastDay: "2025-09-30" }),
+      formatWindow({ firstBucket: "2026-04-05", lastBucket: "2026-04-05", lastDay: "2026-04-05" }),
       formatWindow(null),
-    ]).toEqual(["Jan 1 – Dec 31, 2025", "Oct 1, 2024 – Sep 30, 2025", "–"]);
+    ]).toEqual(["Jan 1 – Dec 31, 2025", "Oct 1, 2024 – Sep 30, 2025", "Apr 5, 2026", "–"]);
   });
 });
 

@@ -84,7 +84,7 @@ export function formatDay(value: DateValue | null | undefined): string {
   return formatDate(value, dayFormat);
 }
 
-// "Jan 1 – Dec 31, 2025": the days a `completeWindow` covers.
+// "Jan 1 – Dec 31, 2025": the days a `completeWindow` covers; "Apr 5, 2026" for one day.
 export function formatWindow(window: CompleteWindow | null | undefined): string {
   if (window === null || window === undefined) {
     return MISSING;
@@ -93,6 +93,9 @@ export function formatWindow(window: CompleteWindow | null | undefined): string 
   const last = calendarDay(window.lastDay);
   if (!first || !last) {
     return MISSING;
+  }
+  if (first.getTime() === last.getTime()) {
+    return dayFormat.format(last);
   }
   const sameYear = first.getUTCFullYear() === last.getUTCFullYear();
   const start = sameYear ? monthDayFormat.format(first) : dayFormat.format(first);
