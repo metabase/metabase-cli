@@ -36,7 +36,7 @@ export function firstScreenFacts(page: PageHelpers) {
 // On a phone a form may lead with its fields; a desktop's first screen has room for data too.
 export const emptyStart: RenderRule<"empty-start"> = {
   name: "empty-start",
-  fix: "open on something already useful before any pick: the likeliest choice made, what needs attention across everything (the lowest, the oldest, the most at risk), recent activity, or a preview of the result",
+  fix: "open on what the task works from before any pick: the likeliest choice made, what needs attention across everything (the lowest, the oldest, the most at risk), the tool's own recent entries, or a preview of the result. Never rows or a chart the task doesn't use, such as the newest sign-ups or a count of every member by tier, put there to fill the screen",
   check: ({ view, firstScreen: { controls, charts, rows, figures } }) =>
     view === "desktop" &&
     controls > 0 &&

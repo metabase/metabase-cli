@@ -10,6 +10,7 @@ import { overflowFacts } from "./render/overflow";
 import { PAGE_HELPERS } from "./render/page";
 import type { PageHelpers } from "./render/page";
 import { periodFacts } from "./render/partial-period";
+import { spreadRowFacts } from "./render/spread-row";
 import { loadingFacts } from "./render/stuck";
 
 export type ViewName = "desktop" | "mobile";
@@ -30,6 +31,7 @@ const FACTS = {
   rangeFacts,
   textPairFacts,
   cardSpaceFacts,
+  spreadRowFacts,
 };
 
 declare global {
@@ -70,6 +72,7 @@ export function collectFacts({ view }: CollectArgs) {
     ...facts.rangeFacts(page),
     ...facts.textPairFacts(page),
     ...facts.cardSpaceFacts(page),
+    ...facts.spreadRowFacts(page),
   };
 }
 

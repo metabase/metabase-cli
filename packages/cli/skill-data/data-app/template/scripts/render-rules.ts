@@ -1,7 +1,7 @@
 import type { ViewFacts, ViewName } from "./page-facts";
 import { bareMoney } from "./render/bare-money";
 import { blank } from "./render/blank";
-import { cardEdge, emptyCard, mixedGutters, sparseCard } from "./render/card-space";
+import { cardEdge, mixedGutters, sparseCard } from "./render/card-space";
 import { chartError } from "./render/chart-error";
 import { crowdedAxis } from "./render/crowded-axis";
 import { emptyStart } from "./render/empty-start";
@@ -11,6 +11,7 @@ import { noRange } from "./render/no-range";
 import { overflow } from "./render/overflow";
 import { partialPeriod } from "./render/partial-period";
 import type { RenderSettings } from "./render/rule";
+import { spreadRow } from "./render/spread-row";
 import { stuck } from "./render/stuck";
 
 const RULES = [
@@ -25,10 +26,10 @@ const RULES = [
   partialPeriod,
   noRange,
   lowContrast,
-  emptyCard,
   cardEdge,
   mixedGutters,
   sparseCard,
+  spreadRow,
 ] as const;
 
 type RuleName = (typeof RULES)[number]["name"];

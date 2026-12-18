@@ -38,6 +38,8 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     textPairs: [],
     cardSpace: [],
     gutters: [],
+    pageSpace: [],
+    spreads: [],
     ...facts,
   };
 }
@@ -352,11 +354,8 @@ function card(label: string, space: Partial<Item<"cardSpace">>): Item<"cardSpace
   return {
     label,
     width: 600,
-    height: 300,
     charted: false,
     table: false,
-    emptyBottom: 16,
-    innerGap: 12,
     edge: 20,
     innerWidth: 560,
     emptiest: 40,
@@ -365,23 +364,6 @@ function card(label: string, space: Partial<Item<"cardSpace">>): Item<"cardSpace
 }
 
 describe("checkRender's card space", () => {
-  it("fails a card ending far below its content or holding an empty band, past a chart's card and a short gap", () => {
-    expect(
-      messages({
-        cardSpace: [
-          card("Last flagged", { height: 600, emptyBottom: 510 }),
-          card("This visit", { innerGap: 58 }),
-          card("Revenue by month", { height: 385, emptyBottom: 348, charted: true }),
-          card("Notes", { height: 400, emptyBottom: 60 }),
-          card("Quality", { innerGap: 44 }),
-        ],
-      }),
-    ).toEqual([
-      '"Last flagged" ends 510px below its content, in a 600px card.',
-      '"This visit" holds a 58px band with nothing in it, over 48px.',
-    ]);
-  });
-
   it("fails text on a card's edge, not text inside its padding", () => {
     expect(
       messages({
@@ -390,16 +372,52 @@ describe("checkRender's card space", () => {
     ).toEqual(['Text in "Waiting for a decision" sits 0px from the card\'s edge, under 8px.']);
   });
 
-  it("fails desktop cards set apart by two gaps, and passes one gap however wide and a phone's stacked rows", () => {
-    const across = { between: "Queue and Brown Sugar", across: true, gap: 16 };
-    const down = { between: "Brown Sugar over The request", across: false, gap: 48 };
+  it("fails desktop cards set apart by two gaps, and passes one region's gap and a phone's stacked rows", () => {
+    const across = { between: "Queue and Brown Sugar", across: true, charted: false, gap: 16 };
+    const down = {
+      between: "Brown Sugar over The request",
+      across: false,
+      charted: false,
+      gap: 48,
+    };
     expect([
       ...messages({ gutters: [across, down] }),
-      ...messages({ gutters: [{ ...across, gap: 48 }, down] }),
       ...messages({ gutters: [across, { ...down, gap: 20 }] }),
       ...messages({ ...PHONE, gutters: [{ ...across, across: false }, down] }),
     ]).toEqual([
       'Cards sit 16px apart ("Queue and Brown Sugar") and 48px apart ("Brown Sugar over The request").',
+    ]);
+  });
+
+  it("fails one record's cards set a section's gap apart with no title between, past a dashboard's charts", () => {
+    const across = {
+      between: "The request and The customer",
+      across: true,
+      charted: false,
+      gap: 48,
+    };
+    const down = {
+      between: "The request over Recent tickets",
+      across: false,
+      charted: false,
+      gap: 48,
+    };
+    expect([
+      ...messages({ gutters: [across, down] }),
+      ...messages({
+        gutters: [
+          { ...across, gap: 16 },
+          { ...down, gap: 16 },
+        ],
+      }),
+      ...messages({
+        gutters: [
+          { ...across, gap: 16 },
+          { ...down, between: "The request over Orders by week", charted: true },
+        ],
+      }),
+    ]).toEqual([
+      'Cards sit 48px apart ("The request and The customer") with no title between them, a section\'s gap inside one group.',
     ]);
   });
 
@@ -417,6 +435,53 @@ describe("checkRender's card space", () => {
       }),
     ).toEqual([
       '"Store" leaves a 664px strip of its 1176px width empty from top to bottom, over 30% of it.',
+    ]);
+  });
+
+  it("fails a desktop page whose content leaves an empty strip over 30% of its column, as a card narrowed alone does", () => {
+    expect([
+      ...messages({ pageSpace: [{ width: 1216, emptiest: 448 }] }),
+      ...messages({ pageSpace: [{ width: 1216, emptiest: 120 }] }),
+      ...messages({ ...PHONE, pageSpace: [{ width: 358, emptiest: 200 }] }),
+    ]).toEqual([
+      "The page's content leaves a 448px strip of its 1216px column empty from top to bottom, over 30% of it.",
+    ]);
+  });
+});
+
+function spread(left: string, right: string, gap: number): Item<"spreads"> {
+  return {
+    label: "Staff per store",
+    gap,
+    left,
+    right,
+    head: false,
+    figure: false,
+    cardWidth: 1216,
+  };
+}
+
+describe("checkRender's spread rows", () => {
+  it("fails neighbours in a card's row over 320px apart once per card, past its head, closer pairs and a narrow ledger", () => {
+    expect(
+      messages({
+        spreads: [
+          spread("Taipei Garden Boba", "4 active", 760),
+          spread("Tokyo Central Boba", "4 active", 742),
+          { ...spread("Staff per store", "Fewest staff", 875), head: true },
+          { ...spread("Opened", "Status", 300), label: "Quality ticket" },
+          {
+            ...spread("Margin", "$1,414,209.70", 390),
+            label: "Margin",
+            figure: true,
+            cardWidth: 544,
+          },
+          { ...spread("Store", "42", 760), label: "Headcount", figure: true },
+        ],
+      }),
+    ).toEqual([
+      'In "Staff per store", "Taipei Garden Boba" and "4 active" sit 760px apart in one row with nothing between, over 320px, and 1 more row like it.',
+      'In "Headcount", "Store" and "42" sit 760px apart in one row with nothing between, over 320px.',
     ]);
   });
 });

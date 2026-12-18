@@ -50,6 +50,9 @@ export function cardSpaceFacts(page: PageHelpers) {
   const cards = [...document.querySelectorAll("#root *")].filter(
     (el) => !page.inMetabase(el) && !page.inFrame(el) && page.isCard(el),
   );
+  const holdsChart = (card: Element) =>
+    card.querySelector("[data-metabase]") !== null ||
+    page.chartRoots().some((chart) => card.contains(chart));
   const cardSpace = cards.map((card) => {
     const box = card.getBoundingClientRect();
     const style = getComputedStyle(card);
@@ -68,20 +71,19 @@ export function cardSpaceFacts(page: PageHelpers) {
         .map((el) => el.getBoundingClientRect())
         .filter(inCard),
     ];
-    const charted =
-      card.querySelector("[data-metabase]") !== null ||
-      page.chartRoots().some((chart) => card.contains(chart));
-    const covered = page.coverage(
-      box.height,
-      blocks.map((block) => [block.top - box.top, block.bottom - box.top]),
-    );
+    // A card's width is spent by its body: the head's caption or control, at the far end of its
+    // title, says nothing of how the content under it fills the card.
+    const title = page.titleOf(card);
+    const headEnd =
+      title === null ? null : page.rowEnd(title.getBoundingClientRect().bottom, blocks);
+    const body = headEnd === null ? [] : blocks.filter((block) => block.top >= headEnd - 1);
     const across = page.coverage(
       innerWidth,
-      blocks.map((block) => [block.left - innerLeft, block.right - innerLeft]),
+      (body.length === 0 ? blocks : body).map((block) => [
+        block.left - innerLeft,
+        block.right - innerLeft,
+      ]),
     );
-    const first = covered.indexOf(true);
-    const last = covered.lastIndexOf(true);
-    const innerGap = first < 0 ? 0 : page.longestRun(covered.slice(first, last + 1));
     const edges = text
       .filter(({ el }) => !clipped(el, card))
       .map(({ box: line }) =>
@@ -95,11 +97,8 @@ export function cardSpaceFacts(page: PageHelpers) {
     return {
       label: page.nameOfCard(card),
       width: Math.round(box.width),
-      height: Math.round(box.height),
-      charted,
+      charted: holdsChart(card),
       table: card.querySelector(TABLE) !== null,
-      emptyBottom: last < 0 ? 0 : covered.length - 1 - last,
-      innerGap,
       edge: edges.length === 0 ? null : Math.round(Math.min(...edges)),
       innerWidth: Math.round(innerWidth),
       emptiest: page.longestRun(across),
@@ -117,11 +116,22 @@ export function cardSpaceFacts(page: PageHelpers) {
       .filter(page.isOwn)
       .map((el) => el.getBoundingClientRect()),
   ];
+  // The gutter beside a card is to its nearest neighbour, and the one under a row to the row's
+  // tallest card: a shorter card above or beside is not where the gap is set.
+  const nearestLeft = (b: DOMRect) =>
+    Math.max(
+      ...boxes.filter((c) => c.right <= b.left + 1 && page.sideBySide(c, b)).map((c) => c.right),
+    );
+  const nearestAbove = (b: DOMRect) =>
+    Math.max(
+      ...boxes.filter((c) => c.bottom <= b.top + 1 && page.overUnder(c, b)).map((c) => c.bottom),
+    );
   const gutters = boxes.flatMap((a, i) =>
     boxes.flatMap((b, j) => {
-      const across = b.left >= a.right - 1 && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+      const across =
+        b.left >= a.right - 1 && page.sideBySide(a, b) && Math.abs(a.right - nearestLeft(b)) <= 1;
       const down =
-        b.top >= a.bottom - 1 && Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1;
+        b.top >= a.bottom - 1 && page.overUnder(a, b) && Math.abs(a.bottom - nearestAbove(b)) <= 1;
       if (i === j || (!across && !down)) {
         return [];
       }
@@ -147,38 +157,44 @@ export function cardSpaceFacts(page: PageHelpers) {
             {
               between: `${page.nameOfCard(outer[i])} ${across ? "and" : "over"} ${page.nameOfCard(outer[j])}`,
               across,
+              charted: holdsChart(outer[i]) || holdsChart(outer[j]),
               gap: Math.round(across ? b.left - a.right : b.top - a.bottom),
             },
           ];
     }),
   );
-  return { cardSpace, gutters };
+  // The page's content column, when it holds cards: the widest strip down its whole height that no
+  // text, control or card crosses, as a card narrowed while the page stays wide leaves.
+  const columnSpace = (main: Element) => {
+    const column = main.getBoundingClientRect();
+    const style = getComputedStyle(main);
+    const left = column.left + Number.parseFloat(style.paddingLeft);
+    const width = column.right - Number.parseFloat(style.paddingRight) - left;
+    const inMain = [
+      ...lines.filter(({ el }) => main.contains(el)).map(({ box }) => box),
+      ...[...main.querySelectorAll(CONTROL)]
+        .filter(page.isOwn)
+        .map((el) => el.getBoundingClientRect()),
+      ...boxes.filter((_, at) => main.contains(outer[at])),
+    ];
+    const reach = page.coverage(
+      width,
+      inMain.map((box) => [box.left - left, box.right - left]),
+    );
+    return { width: Math.round(width), emptiest: page.longestRun(reach) };
+  };
+  const main = document.querySelector("main");
+  const pageSpace =
+    main !== null && outer.some((card) => main.contains(card)) ? [columnSpace(main)] : [];
+  return { cardSpace, gutters, pageSpace };
 }
 
-const SECTION_GAP = 48;
-const EMPTY_BOTTOM_SHARE = 0.25;
 const EDGE_MIN = 8;
 const GUTTER_SPREAD_MAX = 8;
+// Cards this far apart with no title between them are spaced as sections, not as one group.
+const UNTITLED_GAP_MAX = 40;
 const SPARSE_WIDTH_MIN = 560;
 const SPARSE_SHARE = 0.3;
-
-export const emptyCard: RenderRule<"empty-card"> = {
-  name: "empty-card",
-  fix: "end the card where its content does: a card beside a taller one aligns to the start of its row (`items-start` on the grid or flex row, which `Panel` does by itself), and its parts stand apart by the card's own gap, never the page's `gap-section`",
-  check: ({ cardSpace }) =>
-    cardSpace.flatMap(({ label, height, charted, emptyBottom, innerGap }) => {
-      // A chart's card sizes to its row on purpose.
-      if (charted) {
-        return [];
-      }
-      if (emptyBottom > SECTION_GAP && emptyBottom > height * EMPTY_BOTTOM_SHARE) {
-        return [`${quoted(label)} ends ${emptyBottom}px below its content, in a ${height}px card.`];
-      }
-      return innerGap > SECTION_GAP
-        ? [`${quoted(label)} holds a ${innerGap}px band with nothing in it, over ${SECTION_GAP}px.`]
-        : [];
-    }),
-};
 
 export const cardEdge: RenderRule<"card-edge"> = {
   name: "card-edge",
@@ -194,16 +210,23 @@ export const cardEdge: RenderRule<"card-edge"> = {
 export const mixedGutters: RenderRule<"mixed-gutters"> = {
   name: "mixed-gutters",
   fix: "set one gap between every pair of cards, across and down: `gap-region` on every grid and column of cards, with `gap-section` only between sections that carry a title",
-  check: ({ view, gutters }) => {
+  check: ({ view, gutters: all }) => {
+    // A dashboard's rows of charts may stand a section apart.
+    const gutters = all.filter(({ charted }) => !charted);
     // A phone stacks a desktop row into the column, its gap with it, so it keeps both gaps.
     if (view !== "desktop" || gutters.length === 0) {
       return [];
     }
     const narrowest = gutters.reduce((a, b) => (b.gap < a.gap ? b : a));
     const widest = gutters.reduce((a, b) => (b.gap > a.gap ? b : a));
-    return widest.gap - narrowest.gap > GUTTER_SPREAD_MAX
+    if (widest.gap - narrowest.gap > GUTTER_SPREAD_MAX) {
+      return [
+        `Cards sit ${narrowest.gap}px apart (${quoted(narrowest.between)}) and ${widest.gap}px apart (${quoted(widest.between)}).`,
+      ];
+    }
+    return narrowest.gap >= UNTITLED_GAP_MAX
       ? [
-          `Cards sit ${narrowest.gap}px apart (${quoted(narrowest.between)}) and ${widest.gap}px apart (${quoted(widest.between)}).`,
+          `Cards sit ${narrowest.gap}px apart (${quoted(narrowest.between)}) with no title between them, a section's gap inside one group.`,
         ]
       : [];
   },
@@ -211,13 +234,21 @@ export const mixedGutters: RenderRule<"mixed-gutters"> = {
 
 export const sparseCard: RenderRule<"sparse-card"> = {
   name: "sparse-card",
-  fix: 'give the card what the decision needs (the figures behind a status, the record\'s recent history), fold a lone picker or title into the page header, or narrow the column or the page (`AppShell width="page"`) to its content',
-  check: ({ cardSpace }) =>
-    cardSpace.flatMap(({ label, width, charted, table, innerWidth, emptiest }) =>
+  fix: 'first give it what the decision needs (the figures behind a status, the record\'s recent history, what each choice changes); else group what it holds (a label beside its value with `Facts`, a lone picker or title folded into the page header); else narrow the whole page to its content (`AppShell width="narrow"`), its bar with it. Never narrow a card alone: the page beside it stays empty',
+  check: ({ view, cardSpace, pageSpace }) => [
+    ...cardSpace.flatMap(({ label, width, charted, table, innerWidth, emptiest }) =>
       width >= SPARSE_WIDTH_MIN && !charted && !table && emptiest > innerWidth * SPARSE_SHARE
         ? [
             `${quoted(label)} leaves a ${emptiest}px strip of its ${innerWidth}px width empty from top to bottom, over 30% of it.`,
           ]
         : [],
     ),
+    ...pageSpace.flatMap(({ width, emptiest }) =>
+      view === "desktop" && emptiest > width * SPARSE_SHARE
+        ? [
+            `The page's content leaves a ${emptiest}px strip of its ${width}px column empty from top to bottom, over 30% of it.`,
+          ]
+        : [],
+    ),
+  ],
 };
