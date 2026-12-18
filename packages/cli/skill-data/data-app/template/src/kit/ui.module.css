@@ -9,8 +9,8 @@
 }
 
 /* The theme has no key for a Metabase table's column header, which the SDK draws as a pill in the
-   brand color, so this one rule outweighs the SDK's: the header reads as plain secondary ink,
-   lined up with its column's values. */
+   brand color. This rule, more specific than the SDK's, draws the header as plain secondary text,
+   lined up with its column's values. Its selectors are the SDK's internal test ids. */
 .root [data-testid="header-cell"] [data-grid-header-cell-content],
 .root [data-testid="header-cell"] [data-grid-header-cell-content]:hover {
   padding-inline: 0;
@@ -72,7 +72,6 @@
 }
 
 .stateTitle {
-  margin: 0;
   font-size: 15px;
   font-weight: 600;
 }
@@ -81,7 +80,6 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
   height: 100%;
   padding: 24px;
   text-align: center;

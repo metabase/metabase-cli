@@ -20,7 +20,4 @@ export const sdkTheme: MetabaseTheme = {
     negative: tokens.negativeInk,
     charts: [...tokens.charts],
   },
-  components: {
-    question: { backgroundColor: "transparent" },
-  },
 };
