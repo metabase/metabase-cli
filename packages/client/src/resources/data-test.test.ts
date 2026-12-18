@@ -720,3 +720,181 @@ describe("data-test resource fixed clock of an action test, which no server fixe
     expect(capture.calls.map((call) => call.body)).toEqual(['{"now":null}']);
   });
 });
+
+describe("data-test resource ad hoc run of an archive's transform tests", () => {
+  const LICENSED_67 = createServerProfile({
+    edition: "ee",
+    version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
+    date: null,
+    hash: null,
+    tokenFeatures: { "transforms-testing": true },
+  });
+  // The capture reads a part as text, so the archive is text here; the client sends its bytes as they are.
+  const ARCHIVE_TEXT = "archive bytes";
+  const ADHOC_URL = "https://mb.example.com/metabase/api/ee/data-test-run/adhoc";
+  const ADHOC_RUN = {
+    status: "failed",
+    results: [
+      {
+        test_type: "transform",
+        entity_id: "Hh0bP0rS6Vm2aKZr3wqmQ",
+        name: "no null ids",
+        file: "collections/main/transforms/people_summary/no_null_ids.yaml",
+        subject: { entity_id: "aB3dE5fG7hI9jK1lM3nO5", from: "archive" },
+        status: "passed",
+        result: RUN_RESULT,
+      },
+      {
+        test_type: "transform",
+        entity_id: "Zz9yX8wV7uT6sR5qP4oN3",
+        name: "reads an undeclared table",
+        file: "collections/main/transforms/people_summary/reads_an_undeclared_table.yaml",
+        subject: { entity_id: "aB3dE5fG7hI9jK1lM3nO5", from: "archive" },
+        status: "refused",
+        error: {
+          error_code: "transform-test.missing-inputs",
+          message: "The query under test reads tables with no test input: public.orders",
+        },
+      },
+      {
+        test_type: "transform",
+        entity_id: "Yy8xW7vU6tS5rQ4pO3nM2",
+        name: "of a gone transform",
+        file: "collections/main/transforms/gone/of_a_gone_transform.yaml",
+        subject: { entity_id: "Gg1hI2jK3lM4nO5pQ6rS7", from: null },
+        status: "missing",
+        error: { message: "No transform with entity id Gg1hI2jK3lM4nO5pQ6rS7" },
+      },
+    ],
+  };
+
+  it("uploads the archive as multipart form data, as a read, and reads one result per test", async () => {
+    const { mb, capture } = clientOver([jsonResponse(ADHOC_RUN)], LICENSED_67);
+
+    const run = await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT));
+
+    expect(run).toEqual(ADHOC_RUN);
+    expect(capture.calls).toEqual([
+      {
+        url: ADHOC_URL,
+        method: "POST",
+        headers: JSON_READ_HEADERS,
+        body: {
+          parts: [
+            {
+              name: "file",
+              value: ARCHIVE_TEXT,
+              filename: "archive.tgz",
+              contentType: "application/gzip",
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("sends the picked tests as one part holding a JSON array, and reads results without a file", async () => {
+    const picked = {
+      status: "failed",
+      results: [
+        {
+          test_type: "card",
+          entity_id: "Cc1dD2eE3fF4gG5hH6iI7",
+          name: "a card test",
+          file: "collections/main/cards/revenue/a_card_test.yaml",
+          subject: { entity_id: "Rr1sS2tT3uU4vV5wW6xX7", from: null },
+          status: "refused",
+          error: {
+            error_code: "card-test.unsupported-test-type",
+            message: "An ad hoc run runs transform tests only.",
+          },
+        },
+        {
+          entity_id: "adhocNoSuchTest000001",
+          status: "missing",
+          error: { message: "The archive has no test with entity id adhocNoSuchTest000001." },
+        },
+      ],
+    };
+    const { mb, capture } = clientOver([jsonResponse(picked)], LICENSED_67);
+    const tests = ["Cc1dD2eE3fF4gG5hH6iI7", "adhocNoSuchTest000001"];
+
+    const run = await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), { tests });
+
+    expect(run).toEqual(picked);
+    expect(capture.calls.map((call) => call.body)).toEqual([
+      {
+        parts: [
+          {
+            name: "file",
+            value: ARCHIVE_TEXT,
+            filename: "archive.tgz",
+            contentType: "application/gzip",
+          },
+          {
+            name: "tests",
+            value: JSON.stringify(tests),
+            filename: null,
+            contentType: null,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("reads a test that ended in error with no message", async () => {
+    const noMessage = {
+      status: "failed",
+      results: [
+        {
+          test_type: "transform",
+          entity_id: "Hh0bP0rS6Vm2aKZr3wqmQ",
+          name: "no null ids",
+          file: "collections/main/transforms/people_summary/no_null_ids.yaml",
+          subject: { entity_id: "aB3dE5fG7hI9jK1lM3nO5", from: "archive" },
+          status: "error",
+          error: { message: null },
+        },
+      ],
+    };
+    const { mb } = clientOver([jsonResponse(noMessage)], LICENSED_67);
+
+    expect(await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT))).toEqual(noMessage);
+  });
+
+  it("refuses an empty pick before the request, since a request without one runs every test", async () => {
+    const { mb, capture } = clientOver([], LICENSED_67);
+
+    const error = await thrownBy(() =>
+      mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), { tests: [] }),
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("tests names no test to run");
+    expect(capture.calls).toEqual([]);
+  });
+
+  it("explains Metabase 66's missing route as the feature it lacks", async () => {
+    const { mb, capture } = clientOver(
+      [routeMissingResponse(), probeResponse(LICENSED_66)],
+      LICENSED_66,
+    );
+
+    const error = await thrownBy(() => mb.dataTest.runAdhoc(new TextEncoder().encode("x")));
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "version-too-old",
+      detail:
+        "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.",
+      feature: "dataTestAdhoc",
+      since: 67,
+      tokenFeature: "transforms-testing",
+      serverVersion: "v1.66.0",
+    });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      ADHOC_URL,
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+});

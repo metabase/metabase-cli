@@ -6,6 +6,7 @@ import {
   type DataTest,
   type DataTestDefinition,
   type DataTestPatch,
+  DataTestAdhocRun,
   DataTestRunResult,
   DataTestType,
   type DataTestWithLastRun,
@@ -15,6 +16,8 @@ import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import type { FeatureName } from "../version/features";
 import { explainer, type ParameterRequirement } from "../version/refusal";
+
+import { ARCHIVE_DEADLINE_MS, buildArchiveFormData } from "./serialization";
 
 const SCHEMAS: { [T in DataTestType]: z.ZodType<DataTest<T>> } = DATA_TEST_SCHEMAS;
 const WITH_LAST_RUN_SCHEMAS: { [T in DataTestType]: z.ZodType<DataTestWithLastRun<T>> } =
@@ -63,6 +66,11 @@ function fixesClock(body: object): boolean {
 // A caller outside TypeScript can pass any string as the type, and it lands in the path.
 function testsPath(type: DataTestType): string {
   return `/api/ee/${DataTestType.parse(type)}-test`;
+}
+
+export interface DataTestAdhocParams {
+  // The entity ids of the archive's tests to run; every test in the archive runs without it.
+  tests?: readonly string[];
 }
 
 export interface DataTestListParams {
@@ -210,6 +218,38 @@ export function dataTestResource(transport: Transport) {
     });
   }
 
+  /**
+   * Run the transform tests in a `.tgz` archive of serialized content, the archive
+   * `serialization.lint` takes, in one synchronous request, and save nothing: no test, no transform
+   * and no run. A test of another type in the archive is `refused`. `tests` picks the tests to run by
+   * entity id; without it every test in the archive runs. Each test runs against its transform from
+   * the archive, else the instance's with the same entity id, and reads fixtures the same way. A file
+   * that does not read, an entity that does not match its model's schema, and two entities of one
+   * entity id each fail the whole request, so lint the archive first. Superusers only.
+   */
+  async function runAdhoc(
+    archive: Uint8Array,
+    params: DataTestAdhocParams = {},
+    options: RequestOptions = {},
+  ): Promise<DataTestAdhocRun> {
+    // A request without `tests` runs every test, so an empty pick is refused rather than sent.
+    if (params.tests?.length === 0) {
+      throw new ConfigError("tests names no test to run");
+    }
+    const body = buildArchiveFormData(archive);
+    // One part holding a JSON array: Metabase reads each multipart value as one string or file.
+    if (params.tests !== undefined) {
+      body.append("tests", JSON.stringify(params.tests));
+    }
+    return transport.requestParsed(DataTestAdhocRun, "/api/ee/data-test-run/adhoc", {
+      ...options,
+      timeoutMs: options.timeoutMs ?? ARCHIVE_DEADLINE_MS,
+      method: "POST",
+      readOnly: true,
+      body,
+    });
+  }
+
   // Each callback is an arrow, so it is read after the method and the method's type parameter
   // survives the wrapping.
   return {
@@ -227,5 +267,6 @@ export function dataTestResource(transport: Transport) {
     update: explain("update", update, (type, _id, patch) => writeRequirements(type, patch)),
     delete: explain("delete", remove, (type) => typeRequirements(type)),
     run: explain("run", run, (type) => typeRequirements(type)),
+    runAdhoc: explain("runAdhoc", runAdhoc),
   };
 }

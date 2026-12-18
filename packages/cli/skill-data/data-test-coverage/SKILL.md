@@ -26,6 +26,17 @@ cli=mb   # the mb you run; its path (./bin/mb) when it is not the first mb on PA
 
 `--kind transform` gates one kind of entity; `--kind question,segment`, or `--kind` twice, several. `--timeout <ms>` goes to each `mb test run`, for a test that runs longer than mb's default. The gate passes every other flag it does not take itself to every `mb` call.
 
+<!-- requires: dataTestAdhoc -->
+
+`--folder <dir>`, from the root of a checkout of the app's repository and repeatable, runs the tests in that folder's entity files with `mb serialization test`, in one request that saves nothing, instead of each saved test. A saved test runs as its file in the folder states it, against the entities the folder holds, and a test that only the folder holds gets a line of its own. Depth and lint still read the saved tests.
+
+- While you work, run the gate with `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed.
+- Before you commit, run it with `--folder . --all`, which runs every test in the folder.
+
+Write each test where an export writes it: in the folder of its entity's file, named for the test, such as `collections/main/transforms/orders/kept.yaml` for a test of `collections/main/transforms/orders.yaml`. Never write one beside the app's source: Metabase reads no test there, and `mb serialization test` refuses the folder.
+
+<!-- /requires -->
+
 It looks up the app's id with `mb data-app get <app-slug> --json`, reads `mb test coverage --id data-app:<id> --full --json` for the entities behind the app and their tests' bodies, reads `mb transform list` for the target tables of the transforms among them, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time.
 
 | Exit | Meaning                                                                                                                                                                                                       |
@@ -72,6 +83,12 @@ A test can clear both and still prove little. A teeth check (below) is the last 
 4. For a lint error: fix the test as the lint table says, with `mb test update`.
 5. For a test that does not pass: read its run with `mb test get-run <last_run_id>`, where `mb test coverage --id data-app:<id> --json` gives the test's `last_run_id`. Its `missing-rows`, `extra-rows` and `cell-mismatches` show the difference. Decide whether the entity or the test is wrong. Never change an expected value to match the entity's output (`data-test-plan`, _When a check exposes a live bug_).
 6. Run the gate again. Stop only when it exits 0.
+
+<!-- requires: dataTestAdhoc -->
+
+When the app's repository holds its tests as files, write each test as a file and run it with `mb serialization test --folder . --test <file>`, which saves nothing on the instance, in place of `mb test create` and `mb test run`; to prove its teeth, edit the file, run it, and restore it with `git checkout`.
+
+<!-- /requires -->
 
 An entity the server cannot test (a Python transform; `mb test create` refuses it with `unsupported-transform`) keeps the gate at exit 1. Cover every other entity, then report that entity and the gate's last output to the user. Do not report the app as covered.
 

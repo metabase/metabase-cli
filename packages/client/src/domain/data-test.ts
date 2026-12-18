@@ -400,3 +400,111 @@ export type DataTestRunDetailCompact = z.infer<typeof DataTestRunDetailCompact>;
 export function isDataTestCode(value: string): boolean {
   return DATA_TEST_TYPES.some((type) => value.startsWith(`${type}-test.`));
 }
+
+// Each test of an ad hoc run is named by its file in the archive and the entity id it has there. A
+// test file can be of a type this client does not know, so `test_type` is open.
+const adhocTestRef = {
+  test_type: z.string(),
+  entity_id: z.string(),
+  name: z.string(),
+  file: z.string(),
+};
+
+// Where the entity under test came from: the archive, or the instance by its entity id.
+const DataTestAdhocSubject = z
+  .object({
+    entity_id: z.string(),
+    from: z.enum(["archive", "instance"]),
+  })
+  .loose();
+
+// A test that never reached its entity, because no one holds it or the server runs no test of its
+// type, names the entity without a source.
+const DataTestAdhocUnreadSubject = z
+  .object({
+    entity_id: z.string(),
+    from: z.enum(["archive", "instance"]).nullable(),
+  })
+  .loose();
+
+const DataTestAdhocMissingSubject = z
+  .object({
+    entity_id: z.string(),
+    from: z.null(),
+  })
+  .loose();
+
+// `error_code` is set only on a refusal, with the code that the test type's own run endpoint gives the
+// same refusal. `message` is null when the error that ended the test had none.
+const DataTestAdhocError = z
+  .object({
+    error_code: z.string().optional(),
+    message: z.string().nullable(),
+  })
+  .loose();
+
+const DataTestAdhocRan = z
+  .object({
+    ...adhocTestRef,
+    subject: DataTestAdhocSubject,
+    status: z.enum(["passed", "failed"]),
+    result: DataTestRunResult,
+  })
+  .loose();
+
+// A test of a type the server runs no ad hoc test of is `refused` with
+// `<type>-test.unsupported-test-type`.
+const DataTestAdhocNotRun = z
+  .object({
+    ...adhocTestRef,
+    subject: DataTestAdhocUnreadSubject,
+    status: z.enum(["refused", "error"]),
+    error: DataTestAdhocError,
+  })
+  .loose();
+
+// A test whose entity neither the archive nor the instance holds.
+const DataTestAdhocMissing = z
+  .object({
+    ...adhocTestRef,
+    subject: DataTestAdhocMissingSubject,
+    status: z.literal("missing"),
+    error: DataTestAdhocError,
+  })
+  .loose();
+
+export const DataTestAdhocResult = z.discriminatedUnion("status", [
+  DataTestAdhocRan,
+  DataTestAdhocNotRun,
+  DataTestAdhocMissing,
+]);
+export type DataTestAdhocResult = z.infer<typeof DataTestAdhocResult>;
+
+// An entity id the request picked that no test file in the archive has: it has no file, name or
+// entity under test.
+const DataTestAdhocUnknownTest = z
+  .object({
+    entity_id: z.string(),
+    status: z.literal("missing"),
+    error: DataTestAdhocError,
+  })
+  .loose();
+
+const DataTestAdhocEntry = z.union([DataTestAdhocResult, DataTestAdhocUnknownTest]);
+type DataTestAdhocEntry = z.infer<typeof DataTestAdhocEntry>;
+
+// Only the result of a test file names its file.
+export function isAdhocFileResult(entry: DataTestAdhocEntry): entry is DataTestAdhocResult {
+  return "file" in entry && typeof entry.file === "string";
+}
+
+// The answer of an ad hoc run, which the server records nowhere: one result per test file, sorted by
+// file, then one per picked entity id that no test file has, in the order picked. `passed` when no
+// result is anything else, which holds too when the archive holds no test.
+export const DataTestAdhocRun = z
+  .object({
+    status: z.enum(["passed", "failed"]),
+    results: z.array(DataTestAdhocEntry),
+  })
+  .loose();
+export type DataTestAdhocRun = z.infer<typeof DataTestAdhocRun>;

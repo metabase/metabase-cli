@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  DataTestAdhocRun,
   DataTestCompact,
   DataTestRunResult,
   DataTestType,
@@ -46,5 +47,10 @@ export const testListItemView: ResourceView<ListedTest> = {
 
 export const testRunResultView: ResourceView<DataTestRunResult> = {
   compactPick: DataTestRunResult,
+  tableColumns: [{ key: "status", label: "Status" }],
+};
+
+export const adhocRunView: ResourceView<DataTestAdhocRun> = {
+  compactPick: DataTestAdhocRun,
   tableColumns: [{ key: "status", label: "Status" }],
 };
