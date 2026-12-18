@@ -34,7 +34,7 @@ This file is rules only. Architecture and rationale live in `docs/architecture.m
 | `packages/client`         | Publishable Metabase API client: Zod `domain/` schemas, `resources/` methods, `http/` boundary, OAuth, `version/` (server profile, feature rules, method requirements) |
 | `packages/cli`            | Publishable CLI: `commands/` (shell only), `core/` (pure logic), `output/` (presentation), `runtime/` (platform glue)                                                  |
 | `tests/e2e`               | Built-binary tier against a live Metabase                                                                                                                              |
-| `tests/data-app-template` | Tests of the data-app template's code, kept out of the template so neither the npm package nor a scaffolded app carries them                                           |
+| `tests/data-app-template` | Tests of the data-app template's code and check scripts, kept out of the template so neither the npm package nor a scaffolded app carries them                         |
 
 - Nothing in `packages/client` may import from `packages/cli`, touch `process`, or mutate process-global state. Its dependency budget is `zod` (peer) + `node:` builtins.
 - Within `packages/client`, only `client.ts` and `resources/` may import from `resources/`. The CLI may `import type` from the resource subpaths the `exports` map publishes.
@@ -88,11 +88,11 @@ Every resource lives in `packages/client/src/domain/<resource-singular>.ts` and 
 - `vi.mock` is a last resort. Acceptable only to isolate a side-effecting dep that pollutes the host (e.g. the OS keyring) or to inject a fixture into a fully-exercised pipeline. Never to make a one-line wrapper "testable in isolation".
 - Layering rules apply to production source only; `*.test.ts` may import across layers.
 
-| Tier                | Glob                                                                   | Network       | When                                  |
-| ------------------- | ---------------------------------------------------------------------- | ------------- | ------------------------------------- |
-| `unit`              | `packages/*/src/**/*.test.ts`, `packages/cli/skill-data/**/*.test.mjs` | none          | every source change                   |
-| `data-app-template` | `tests/data-app-template/**/*.test.{ts,tsx}`                           | none          | every change to the template's `src/` |
-| `e2e`               | `tests/e2e/**/*.e2e.test.ts`                                           | live Metabase | every new command                     |
+| Tier                | Glob                                                                   | Network       | When                                                |
+| ------------------- | ---------------------------------------------------------------------- | ------------- | --------------------------------------------------- |
+| `unit`              | `packages/*/src/**/*.test.ts`, `packages/cli/skill-data/**/*.test.mjs` | none          | every source change                                 |
+| `data-app-template` | `tests/data-app-template/**/*.test.{ts,tsx}`                           | none          | every change to the template's `src/` or `scripts/` |
+| `e2e`               | `tests/e2e/**/*.e2e.test.ts`                                           | live Metabase | every new command                                   |
 
 E2E invariants — the full contract is in `.claude/skills/add-e2e-test`:
 
