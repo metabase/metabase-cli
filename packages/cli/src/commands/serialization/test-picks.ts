@@ -4,8 +4,18 @@ import { join } from "node:path";
 import { ConfigError, isFileNotFoundError, ValidationError } from "@metabase/client/errors";
 
 import { type DiffEntry, parseNameStatus, parseStatusPorcelain } from "../../core/ci-affected";
-import { type ChangedFile, type SerializedTest, serializedTest } from "../../core/test-selection";
-import { CURRENT_DIR, type EntityFile, listYamlFiles } from "../../runtime/entity-files";
+import {
+  type ChangedFile,
+  isTestFileRef,
+  type SerializedTest,
+  serializedTest,
+} from "../../core/test-selection";
+import {
+  CURRENT_DIR,
+  type EntityFile,
+  listYamlFiles,
+  pathFromRoot,
+} from "../../runtime/entity-files";
 import {
   diffNameStatusToWorkTree,
   fileModesAt,
@@ -15,6 +25,11 @@ import {
   statusPorcelain,
 } from "../../runtime/git";
 import { parseMetabaseYaml } from "../../runtime/yaml";
+
+/** Each `--test` value, its file named from the root of the repository as the files sent are. */
+export function testRefsFromRoot(refs: readonly string[]): string[] {
+  return refs.map((ref) => (isTestFileRef(ref) ? pathFromRoot(CURRENT_DIR, ref) : ref));
+}
 
 /** The tests among `files`, the entity files sent. */
 export function testsAmong(files: readonly EntityFile[]): SerializedTest[] {
@@ -47,8 +62,10 @@ export async function refuseSkippedTests(
   const sent = new Set(files.map((file) => file.path));
   const skipped: string[] = [];
   for (const path of await listYamlFiles(folders)) {
-    if (!sent.has(path) && isSkippedTest(path, await readFile(path, "utf8"))) {
-      skipped.push(path);
+    // A folder can be named absolute or through `..`, and the files sent are named from the root.
+    const fromRoot = pathFromRoot(CURRENT_DIR, path);
+    if (!sent.has(fromRoot) && isSkippedTest(fromRoot, await readFile(path, "utf8"))) {
+      skipped.push(fromRoot);
     }
   }
   if (skipped.length > 0) {

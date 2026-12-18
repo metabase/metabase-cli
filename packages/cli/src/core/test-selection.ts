@@ -30,7 +30,12 @@ const FixtureInput = z
 const FixtureIdentity = z.object({ entity_id: z.string().min(1) }).loose();
 const SerdesMeta = z.array(z.object({ model: z.string() }).loose()).min(1);
 const FIXTURE_MODEL = "TestFixture";
-const TEST_REF_PATH = /\/|\.ya?ml$/;
+const TEST_FILE_REF = /\/|\.ya?ml$/;
+
+/** Whether a `--test` value names a test by its file rather than by its entity id. */
+export function isTestFileRef(ref: string): boolean {
+  return TEST_FILE_REF.test(ref);
+}
 
 /** The test a parsed file holds, or null for any other file. */
 export function serializedTest(path: string, document: unknown): SerializedTest | null {
@@ -115,7 +120,7 @@ export function affectedTests(
  */
 export function pickedTests(refs: readonly string[], tests: readonly SerializedTest[]): string[] {
   const picked = refs.map((ref) => {
-    const byPath = TEST_REF_PATH.test(ref);
+    const byPath = isTestFileRef(ref);
     const test = tests.find((t) => (byPath ? t.path === ref : t.entityId === ref));
     if (test === undefined) {
       const what = byPath ? "no test file" : "no test's entity id";

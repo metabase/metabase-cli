@@ -138,7 +138,7 @@ function resolvedPath(path: string): string {
 // `path`, inside `root` or the root itself, from the root: `/`-separated, and "" for the root. An
 // absolute path can reach the root through a symbolic link (on macOS, /tmp is /private/tmp), so
 // one that seems outside it is compared again by real paths.
-function pathFromRoot(root: string, path: string): string {
+export function pathFromRoot(root: string, path: string): string {
   let fromRoot = relative(root, resolve(root, path));
   if (isOutside(fromRoot) && isAbsolute(path)) {
     fromRoot = relative(realpathSync(root), resolvedPath(path));
