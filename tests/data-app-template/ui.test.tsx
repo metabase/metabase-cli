@@ -3,12 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  AppError,
-  AppRoot,
-  ChartFrame,
-  PageNotice,
-} from "@cli/skill-data/data-app/template/src/kit/ui";
+import { PageNotice } from "@cli/skill-data/data-app/template/src/components/app";
+import { AppError, AppRoot, ChartFrame } from "@cli/skill-data/data-app/template/src/kit/ui";
 
 describe("PageNotice", () => {
   it("says a shared failure once, with Try again", async () => {
