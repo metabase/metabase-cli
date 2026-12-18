@@ -6,7 +6,7 @@ export function isPeriodUnit(value: string): value is PeriodUnit {
   return PERIOD_UNITS.some((unit) => unit === value);
 }
 
-type DateValue = string | Date;
+export type DateValue = string | Date;
 
 interface CompleteWindowOptions {
   // The data's last date: the `max` of the date column.
@@ -31,7 +31,7 @@ export interface CompleteWindow {
 
 const DAY_MS = 86_400_000;
 const DAYS_PER_WEEK = 7;
-const MONTHS_PER_QUARTER = 3;
+export const MONTHS_PER_QUARTER = 3;
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})/;
 const ISO_TIME = /[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?/;
 
@@ -124,7 +124,9 @@ function isoDay(day: Date): string {
 }
 
 // The last `count` complete buckets up to the data's last date, or `null` while that date is
-// missing or when no complete bucket fits. A partial first or last bucket is never included.
+// missing or when no complete bucket fits. A partial last bucket is never included, and a partial
+// first bucket only when `firstDate` is given. Throws `RangeError` for an unreadable date, a
+// `count` below 1, or "all" with no `firstDate`.
 export function completeWindow({
   lastDate,
   unit,
@@ -186,7 +188,7 @@ export function bucketsIn(window: CompleteWindow | null, unit: PeriodUnit): stri
 }
 
 // A bucket's last day: `filter(column, "between", [bucket, bucketEnd(bucket, unit)])` picks one
-// period on a rows question.
+// period on a rows question. Throws `RangeError` for an unreadable bucket.
 export function bucketEnd(bucket: string, unit: PeriodUnit): string {
   return isoDay(addDays(addBuckets(requireDay(bucket), unit, 1), -1));
 }
@@ -208,8 +210,9 @@ export function lastDayOfBucket(day: DateValue, unit: PeriodUnit): string | null
   return calendar === null ? null : bucketEnd(isoDay(bucketStart(calendar, unit)), unit);
 }
 
-// What a period part says of the window it shows: the last day the window covers, the data's last date as the page's min and max question read it, and the unit
-// the window is counted in, a trend's bucket ("day" for a range of days).
+// What the element that shows a window says about it: the last day the window covers, the data's
+// last date as the page's min and max question read it, and the unit the window is counted in, a
+// trend's bucket ("day" for a range of days).
 export interface WindowEnd {
   end: string;
   lastDate: string;
@@ -249,11 +252,23 @@ export const RANGE_PRESETS: readonly RangePreset[] = [
   { key: "12m", label: "12 months", short: "12M", unit: "month", count: 12 },
 ];
 
+export interface PresetPick {
+  kind: "preset";
+  key: string;
+}
+
+export interface AllPick {
+  kind: "all";
+}
+
+export interface CustomPick {
+  kind: "custom";
+  start: string;
+  end: string;
+}
+
 // A preset by its key, every whole day of the data, or a range the reader picked, both ends set.
-export type RangePick =
-  | { kind: "preset"; key: string }
-  | { kind: "all" }
-  | { kind: "custom"; start: string; end: string };
+export type RangePick = PresetPick | AllPick | CustomPick;
 
 // Inclusive `YYYY-MM-DD` days: `filter(column, "between", [start, end])` on a rows question.
 export interface DayRange {
@@ -262,8 +277,8 @@ export interface DayRange {
 }
 
 export interface ShownRange extends DayRange {
-  // The range before it, as long as it (for a preset, the same number of whole buckets), for
-  // each figure's change; `null` for All time, and when the data doesn't reach back that far.
+  // The range just before it, of the same length (for a preset, the same number of whole
+  // buckets), for each figure's change; `null` for All time, and when the data doesn't reach back that far.
   previous: DayRange | null;
   // The trend's bucket, following the range's length (a month by day, three months by week), and
   // the trend's window: the whole buckets inside the range, so its last point is never partial.
@@ -278,7 +293,7 @@ interface RangeData {
   lastDate: string | null;
 }
 
-// Longest range, in days, each trend bucket reads well over; past the last, a quarter.
+// The longest range, in days, that each trend bucket suits; longer ranges use quarters.
 const TREND_UNITS: readonly [number, PeriodUnit][] = [
   [31, "day"],
   [183, "week"],
@@ -294,7 +309,8 @@ function daysBetween(start: Date, end: Date): number {
 }
 
 // The days a pick shows, the range before it and the trend inside it; `null` while the data's
-// dates load, for an unknown preset, or when no whole day fits.
+// dates load, for an unknown preset, for a preset with no whole bucket in the data, and for a
+// custom range that starts after the data's last whole day.
 export function resolveRange(
   pick: RangePick,
   { presets, firstDate, lastDate }: RangeData,
@@ -318,7 +334,7 @@ export function resolveRange(
     // A range before the data's first whole day has nothing to compare with.
     previous: previous !== null && previous.start >= allDays.firstBucket ? previous : null,
     trendUnit,
-    // A custom range may start before the data: the trend starts at the data's first whole day.
+    // A custom range may start before the data: the trend starts at the data's first whole bucket.
     trend: completeWindow({
       lastDate: end,
       firstDate: start < allDays.firstBucket ? allDays.firstBucket : start,
