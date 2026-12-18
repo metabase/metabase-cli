@@ -124,11 +124,22 @@ function opacityOf(el: Element): number {
   return opacity;
 }
 
+// A loader is a marked placeholder, a spinning icon, or a line that says only that it loads
+// ("Loading…", "Loading orders..."), never copy that names a loading dock.
 function shownLoaders(): Element[] {
+  const LOADING_TEXT = /^loading(?:(?:\s[^.…]{1,40})?(?:…|\.{3}))?$/i;
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const saying: Element[] = [];
+  for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+    if (LOADING_TEXT.test((node.textContent ?? "").trim()) && node.parentElement !== null) {
+      saying.push(node.parentElement);
+    }
+  }
   const loaders = [
     ...document.querySelectorAll(
-      '[class*="skeleton"], [data-slot="skeleton"], [aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), [data-testid="loading-indicator"], [data-testid="loading-spinner"]',
+      '[class*="skeleton"], [data-slot="skeleton"], [aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), [data-testid="loading-indicator"], [data-testid="loading-spinner"], .animate-spin',
     ),
+    ...saying,
   ].filter(isShown);
   return loaders.filter((el) => !loaders.some((other) => other !== el && other.contains(el)));
 }
