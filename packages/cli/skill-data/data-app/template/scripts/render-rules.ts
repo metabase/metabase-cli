@@ -4,6 +4,7 @@ import { blank } from "./render/blank";
 import { chartError } from "./render/chart-error";
 import { flatChart } from "./render/flat-chart";
 import { lowContrast } from "./render/low-contrast";
+import { noRange } from "./render/no-range";
 import { overflow } from "./render/overflow";
 import { partialPeriod } from "./render/partial-period";
 import type { RenderSettings } from "./render/rule";
@@ -17,6 +18,7 @@ const RULES = [
   stuck,
   bareMoney,
   partialPeriod,
+  noRange,
   lowContrast,
 ] as const;
 
