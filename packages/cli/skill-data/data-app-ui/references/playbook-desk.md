@@ -10,7 +10,8 @@ An internal tool for a queue of things that each need a decision: refunds to app
 - **Order by what matters.** Most urgent first, each item saying why it is here and how long it has waited, so the user trusts the order.
 - **Show the item as what it is.** An order as its lines and their total, a request as the slip it came on, an invoice beside what was ordered: the user checks the thing itself, not a grid of its fields.
 - **Show the rules the decision rests on,** each worked out from the item's data ("$14 above the review threshold"), so every decision can be checked. When a rule stops the item, the safer decision is the prominent one.
-- **Lay the record out by subject.** The record opens on its header: the item's name as the largest text in the record, with where it is, its code, its status and its age under it. Beneath, each subject that holds more than a name (the request, the customer's history, their orders) is a small card with its own title, so the eye finds each without reading the whole pane. Each shows the data behind the item's status, not only its label: for a flag like "Orders down a third on last week", the store's recent weekly orders and its past flags.
+- **Lay the record out by subject.** The record opens on its header: the item's name as the largest text in the record, with where it is, its code, its status and its age under it. Beneath, each subject that holds more than a name (the request, the customer's history, their orders) is a small card with its own title, so the eye finds each without reading the whole pane. Each shows the data behind the item's status, not only its label: for a flag like "Orders down a third on last week", the store's recent weekly orders and its past flags. A subject's facts are a `Facts`, each value beside its label.
+- **Act on many from the table.** A table's bulk actions sit in its head, beside the count picked ("3 picked", Retire, Extend: `DataTable`'s `picking`), never in a card of their own under it.
 - **Say what happened.** After a decision, the outcome in words, the item leaves the queue or changes status, and Undo where the action allows it.
 
 ## Lay it out from the data
@@ -33,5 +34,6 @@ Read the queue's data before the layout: what each item is, what it is decided f
 - A queue past a page with no pager, or a table the app draws with no button on its rows.
 - A record pane that is one card of everything, cut by rules, or a card holding two tables or lists.
 - A card that holds only a name or one line, such as the store's name alone: it belongs in the record's header.
+- A label and its value, or a name and its figure, at a wide card's two edges (`check:render`: `spread-row`).
 - A first screen that waits for a pick, a picker and its help text with no item open (`check:render`: `empty-start`).
 - An empty queue drawn as an empty table: it is good news, said in words ("Nothing waits for approval").
