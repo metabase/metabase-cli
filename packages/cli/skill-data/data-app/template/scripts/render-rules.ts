@@ -1,9 +1,7 @@
 import type { ViewFacts, ViewName } from "./page-facts";
 import { bareMoney } from "./render/bare-money";
 import { blank } from "./render/blank";
-import { cardLists } from "./render/card-lists";
 import { cardEdge, emptyCard, mixedGutters, sparseCard } from "./render/card-space";
-import { boxedWall, denseCards } from "./render/card-walls";
 import { chartError } from "./render/chart-error";
 import { crowdedAxis } from "./render/crowded-axis";
 import { emptyStart } from "./render/empty-start";
@@ -14,17 +12,12 @@ import { overflow } from "./render/overflow";
 import { partialPeriod } from "./render/partial-period";
 import type { RenderSettings } from "./render/rule";
 import { stuck } from "./render/stuck";
-import { tallFigure } from "./render/tall-figure";
 
 const RULES = [
   blank,
   overflow,
   crowdedAxis,
   flatChart,
-  cardLists,
-  tallFigure,
-  denseCards,
-  boxedWall,
   emptyStart,
   chartError,
   stuck,

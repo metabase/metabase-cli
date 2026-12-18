@@ -31,9 +31,6 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     errorText: "",
     loading: [],
     metabaseTables: [],
-    cardLists: [],
-    cardWalls: [],
-    figures: [],
     firstScreen: { controls: 0, charts: 0, rows: 0, figures: 0 },
     periodNamed: null,
     windows: [],
@@ -182,22 +179,6 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags a card holding two lists, a wall of cards past their text, and one inside an outer card", () => {
-    expect(
-      messages({
-        cardLists: [{ label: "How orders arrive", lists: 2 }],
-        cardWalls: [
-          { label: "Franchises side by side", cards: 10, pieces: 11, boxed: true },
-          { label: "Purchase orders", cards: 4, pieces: 8, boxed: false },
-        ],
-      }),
-    ).toEqual([
-      '"How orders arrive" holds 2 tables or lists in one card.',
-      '10 cards under "Franchises side by side" hold up to 11 pieces of text each, over 8.',
-      '10 cards sit inside the card "Franchises side by side".',
-    ]);
-  });
-
   it("flags a desktop first screen that holds a picker and no data, past a phone's and one that opens on data", () => {
     const picker = { controls: 1, charts: 0, rows: 0, figures: 1 };
     expect([
@@ -206,19 +187,6 @@ describe("checkRender", () => {
       ...messages({ firstScreen: { ...picker, rows: 8 } }),
       ...messages({ firstScreen: { ...picker, figures: 6 } }),
     ]).toEqual(["The first screen holds a control and no data until something is picked."]);
-  });
-
-  it("fails a number floating in a chart's box, and passes one at the figure size", () => {
-    expect(
-      messages({
-        figures: [
-          { label: "Net revenue", box: 240, content: 48 },
-          { label: "Orders", box: 120, content: 38 },
-        ],
-      }),
-    ).toEqual([
-      '"Net revenue" draws one number 48px tall in a 240px box, over 4 times its height.',
-    ]);
   });
 
   it("flags an error on screen, and stuck loaders by the regions they sit in", () => {
