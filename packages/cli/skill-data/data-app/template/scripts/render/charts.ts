@@ -13,14 +13,7 @@ interface FilledBox {
 // Runs in the page: each chart, the panel it sits in (null outside one), the boxes its shapes fill
 // and every text it draws.
 export function chartFacts(page: PageHelpers) {
-  const frames = [...document.querySelectorAll('[class*="chartFrame"]')];
-  const looseSvgs = [...document.querySelectorAll("svg")].filter(
-    (svg) =>
-      !page.inFrame(svg) &&
-      (svg.parentElement?.closest("svg") ?? null) === null &&
-      page.isBigSvg(svg),
-  );
-  const charts = [...frames, ...looseSvgs].flatMap((root) => {
+  const charts = page.chartRoots().flatMap((root) => {
     const svgs = (root.matches("svg") ? [root] : [...root.querySelectorAll("svg")]).filter(
       page.isBigSvg,
     );
@@ -29,11 +22,15 @@ export function chartFacts(page: PageHelpers) {
     }
     const marks: FilledBox[] = [];
     const texts: string[] = [];
+    const turned: string[] = [];
     for (const svg of svgs) {
       for (const text of svg.querySelectorAll("text")) {
         const content = (text.textContent ?? "").trim();
         if (content !== "") {
           texts.push(content);
+          if (page.isTurned(text)) {
+            turned.push(content);
+          }
         }
       }
       for (const shape of svg.querySelectorAll(
@@ -53,7 +50,7 @@ export function chartFacts(page: PageHelpers) {
         }
       }
     }
-    return [{ title: page.panelOf(root), texts, marks }];
+    return [{ title: page.panelOf(root), texts, turned, marks }];
   });
   return { charts };
 }

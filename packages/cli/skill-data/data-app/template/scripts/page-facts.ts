@@ -1,5 +1,7 @@
 import { appFacts } from "./render/blank";
+import { cardSpaceFacts } from "./render/card-space";
 import { errorTextFacts } from "./render/chart-error";
+import { firstScreenFacts } from "./render/empty-start";
 import { chartFacts } from "./render/charts";
 import { textPairFacts } from "./render/low-contrast";
 import { metabaseTableFacts } from "./render/metabase-tables";
@@ -8,6 +10,7 @@ import { overflowFacts } from "./render/overflow";
 import { PAGE_HELPERS } from "./render/page";
 import type { PageHelpers } from "./render/page";
 import { periodFacts } from "./render/partial-period";
+import { spreadRowFacts } from "./render/spread-row";
 import { loadingFacts } from "./render/stuck";
 
 export type ViewName = "desktop" | "mobile";
@@ -23,9 +26,12 @@ const FACTS = {
   errorTextFacts,
   loadingFacts,
   metabaseTableFacts,
+  firstScreenFacts,
   periodFacts,
   rangeFacts,
   textPairFacts,
+  cardSpaceFacts,
+  spreadRowFacts,
 };
 
 declare global {
@@ -61,9 +67,12 @@ export function collectFacts({ view }: CollectArgs) {
     ...facts.errorTextFacts(page),
     ...facts.loadingFacts(page),
     ...facts.metabaseTableFacts(page),
+    ...facts.firstScreenFacts(page),
     ...facts.periodFacts(page),
     ...facts.rangeFacts(page),
     ...facts.textPairFacts(page),
+    ...facts.cardSpaceFacts(page),
+    ...facts.spreadRowFacts(page),
   };
 }
 

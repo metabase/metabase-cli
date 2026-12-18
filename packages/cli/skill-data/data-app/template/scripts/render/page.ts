@@ -77,15 +77,152 @@ function isBigSvg(svg: Element): boolean {
   return rect.width >= 120 && rect.height >= 80;
 }
 
+// A card an app draws itself is a rounded box bordered all round or on a ground of its own; a badge,
+// a pill or a choice's chip is not.
+function isCard(el: Element): boolean {
+  if (el.matches("[data-slot='card']")) {
+    return isShown(el);
+  }
+  const CARD_HEIGHT_MIN = 40;
+  const inside =
+    "svg, table, [role='table'], [role='grid'], button, input, select, textarea, label, [role='radio'], [role='option'], [role='checkbox'], [role='switch'], [role='tab']";
+  if (el.closest(inside) !== null || el.matches("a, [data-slot='badge']") || !isShown(el)) {
+    return false;
+  }
+  const style = getComputedStyle(el);
+  if (
+    Number.parseFloat(style.borderTopLeftRadius) <= 0 ||
+    style.display.startsWith("inline") ||
+    el.getBoundingClientRect().height < CARD_HEIGHT_MIN
+  ) {
+    return false;
+  }
+  const bordered = ["top", "right", "bottom", "left"].every(
+    (side) =>
+      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+      toHex(style.getPropertyValue(`border-${side}-color`)) !== null,
+  );
+  if (bordered) {
+    return true;
+  }
+  const fill = channelsOf(style.backgroundColor);
+  const under = el.parentElement === null ? null : groundOf(el.parentElement);
+  return fill !== null && fill[3] >= 1 && under !== null && hexOf(fill) !== hexOf(under);
+}
+
+function cardOf(el: Element): Element | null {
+  for (let at: Element | null = el; at !== null && at !== document.body; at = at.parentElement) {
+    if (isCard(at)) {
+      return at;
+    }
+  }
+  return null;
+}
+
+// A card's title: its first heading shown, not one of a card inside it.
+function titleOf(card: Element): Element | null {
+  const heading = [
+    ...card.querySelectorAll(
+      "h1, h2, h3, h4, h5, h6, [role='heading'], [data-slot='card-title'], [data-slot='card-header']",
+    ),
+  ].find((el) => isShown(el) && cardOf(el) === card);
+  return heading ?? null;
+}
+
+// Where a row that ends at `start` ends with what starts beside it, such as a caption under a title
+// and a control set against both.
+function rowEnd(start: number, boxes: DOMRect[]): number {
+  let end = start;
+  for (let grown = true; grown; ) {
+    const reach = Math.max(
+      end,
+      ...boxes.filter((box) => box.top < end - 1).map((box) => box.bottom),
+    );
+    grown = reach > end;
+    end = reach;
+  }
+  return end;
+}
+
+// A card's name: its own first heading or `CardTitle` shown, not a nested card's, nor the whole
+// `CardHeader` `titleOf` can give, which runs a title and its description together.
+function nameOfCard(card: Element): string {
+  const heading = [
+    ...card.querySelectorAll("h1, h2, h3, h4, h5, h6, [role='heading'], [data-slot='card-title']"),
+  ].find((el) => isShown(el) && cardOf(el) === card);
+  return panelOf(card) ?? (heading === undefined ? labelOf(card) : textOf(heading));
+}
+
+// Metabase turns category labels that don't fit flat, each anchored at its tick. ECharts turns a
+// y axis's title too, a quarter, centred on the axis.
+function isTurned(text: Element): boolean {
+  const NONE = 0.01;
+  const matrix = text instanceof SVGGraphicsElement ? text.getCTM() : null;
+  if (matrix === null || Math.abs(matrix.b) <= NONE) {
+    return false;
+  }
+  return Math.abs(matrix.a) > NONE || text.getAttribute("text-anchor") !== "middle";
+}
+
+function chartRoots(): Element[] {
+  const frames = [...document.querySelectorAll('[class*="chartFrame"]')];
+  const looseSvgs = [...document.querySelectorAll("svg")].filter(
+    (svg) => !inFrame(svg) && (svg.parentElement?.closest("svg") ?? null) === null && isBigSvg(svg),
+  );
+  return [...frames, ...looseSvgs];
+}
+
+function coverage(length: number, spans: number[][]): boolean[] {
+  const hit = Array.from({ length: Math.max(0, Math.ceil(length)) }, () => false);
+  for (const [start, end] of spans) {
+    for (let at = Math.max(0, Math.floor(start)); at < Math.min(hit.length, end); at += 1) {
+      hit[at] = true;
+    }
+  }
+  return hit;
+}
+
+function longestRun(covered: boolean[]): number {
+  let run = 0;
+  let longest = 0;
+  for (const hit of covered) {
+    run = hit ? 0 : run + 1;
+    longest = Math.max(longest, run);
+  }
+  return longest;
+}
+
+// Two boxes that share some height sit side by side; some width, one over the other.
+function sideBySide(a: DOMRect, b: DOMRect): boolean {
+  return Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+}
+
+function overUnder(a: DOMRect, b: DOMRect): boolean {
+  return Math.min(a.right, b.right) > Math.max(a.left, b.left);
+}
+
+function middleOf(box: DOMRect): number {
+  return (box.top + box.bottom) / 2;
+}
+
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
 function scrollsOrFixed(el: Element): boolean {
   const style = getComputedStyle(el);
   return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
 }
 
 function hasOwnText(el: Element): boolean {
-  return [...el.childNodes].some(
-    (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
-  );
+  return ownText(el).trim() !== "";
+}
+
+function ownText(el: Element): string {
+  return [...el.childNodes]
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => node.textContent ?? "")
+    .join("");
 }
 
 function cardLabel(el: Element): string {
@@ -167,9 +304,23 @@ export const PAGE_HELPERS = {
   textOf,
   labelOf,
   headingIn,
+  isCard,
+  cardOf,
+  titleOf,
+  rowEnd,
+  nameOfCard,
   isBigSvg,
+  isTurned,
+  chartRoots,
+  overlaps,
+  sideBySide,
+  overUnder,
+  middleOf,
+  coverage,
+  longestRun,
   scrollsOrFixed,
   hasOwnText,
+  ownText,
   cardLabel,
   composite,
   groundOf,
