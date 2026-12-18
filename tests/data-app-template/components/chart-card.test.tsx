@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Chart, ChartCard } from "@cli/skill-data/data-app/template/src/components/app";
 import { cardForWidth } from "@cli/skill-data/data-app/template/src/components/app/chart-card";
+import { moneyColumns } from "@cli/skill-data/data-app/template/src/kit/charts";
+import { tokens } from "@cli/skill-data/data-app/template/src/kit/tokens";
 
 describe("ChartCard", () => {
   it("names its region for a screen reader and describes it with its description", () => {
@@ -106,12 +108,45 @@ describe("cardForWidth", () => {
     },
   } as const;
 
-  it("draws a pie's question as a row chart of the same columns on a phone, and leaves it a pie on a desktop", () => {
+  it("draws a pie's question as a row chart of the same columns in the measure's color on a phone, and leaves it a pie on a desktop", () => {
     expect(cardForWidth(pie, true)).toEqual({
       query: null,
       visualization: "row",
-      visualizationSettings: { "graph.dimensions": ["category"], "graph.metrics": ["count"] },
+      visualizationSettings: {
+        "graph.dimensions": ["category"],
+        "graph.metrics": ["count"],
+        series_settings: { count: { color: tokens.accent, color_name: "accent0" } },
+      },
     });
     expect(cardForWidth(pie, false)).toBe(pie);
+  });
+
+  it("keeps a pie's money format on the row chart it draws on a phone", () => {
+    const moneyPie = {
+      query: null,
+      visualization: "pie",
+      visualizationSettings: {
+        "pie.dimension": "category",
+        "pie.metric": "revenue",
+        column_settings: moneyColumns(["revenue"], "USD"),
+      },
+    } as const;
+    expect(cardForWidth(moneyPie, true)).toEqual({
+      query: null,
+      visualization: "row",
+      visualizationSettings: {
+        "graph.dimensions": ["category"],
+        "graph.metrics": ["revenue"],
+        column_settings: {
+          '["name","revenue"]': {
+            number_style: "currency",
+            currency: "USD",
+            currency_style: "symbol",
+            currency_in_header: false,
+          },
+        },
+        series_settings: { revenue: { color: tokens.accent, color_name: "accent0" } },
+      },
+    });
   });
 });
