@@ -32,9 +32,9 @@ export function testRefsFromRoot(refs: readonly string[]): string[] {
 }
 
 /**
- * The tests among `files`, the entity files sent, each file read strictly. Metabase leaves out a file
- * that doesn't read, and runs only one of two tests with one entity id, so both are refused here,
- * before anything is sent, rather than missing from the report.
+ * The tests among `files`, the entity files sent, each file read strictly. Metabase refuses an archive
+ * with a file that doesn't read, or with two tests of one entity id, and so does this, before the
+ * upload, to name the file.
  */
 export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
   const tests = files.flatMap(({ path, content }) => {
@@ -45,8 +45,9 @@ export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
   for (const test of tests) {
     const other = fileOf.get(test.entityId);
     if (other !== undefined) {
-      throw new ConfigError(
-        `${other} and ${test.path} hold tests with one entity id, ${test.entityId}: Metabase would run only one of them; give each test its own entity id`,
+      throw new ValidationError(
+        `${other} and ${test.path} hold tests with one entity id, ${test.entityId}: give each test its own entity id`,
+        { source: test.path, zodIssues: [] },
       );
     }
     fileOf.set(test.entityId, test.path);
