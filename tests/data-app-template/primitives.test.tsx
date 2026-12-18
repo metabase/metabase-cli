@@ -141,3 +141,27 @@ describe("buttons in a form with type passed as undefined", () => {
     ).toEqual({ submits: 0, type: "button" });
   });
 });
+
+describe("toggle focus", () => {
+  it("leaves Toggle and ToggleGroupItem the root's focus outline", () => {
+    render(
+      <>
+        <Toggle>Bold</Toggle>
+        <ToggleGroup aria-label="Period">
+          <ToggleGroupItem value="a">A</ToggleGroupItem>
+        </ToggleGroup>
+      </>,
+    );
+    const toggles = [
+      screen.getByRole("button", { name: "Bold" }),
+      screen.getByRole("button", { name: "A" }),
+    ];
+    expect(
+      toggles.map((toggle) =>
+        toggle.className
+          .split(" ")
+          .filter((name) => /^(?:outline-none|focus-visible:ring)/.test(name)),
+      ),
+    ).toEqual([[], []]);
+  });
+});
