@@ -116,6 +116,11 @@ export function cardSpaceFacts(page: PageHelpers) {
       .filter(page.isOwn)
       .map((el) => el.getBoundingClientRect()),
   ];
+  // A section's title or control, outside every card, may sit in one column only and still part
+  // the rows across the whole page.
+  const loose = content.filter((rect) => !boxes.some((box) => page.overlaps(box, rect)));
+  const gridLeft = Math.min(...boxes.map((box) => box.left));
+  const gridRight = Math.max(...boxes.map((box) => box.right));
   // The gutter beside a card is to its nearest neighbour, and the one under a row to the row's
   // tallest card: a shorter card above or beside is not where the gap is set.
   const nearestLeft = (b: DOMRect) =>
@@ -148,9 +153,11 @@ export function cardSpaceFacts(page: PageHelpers) {
             Math.min(a.right, b.right) - Math.max(a.left, b.left),
             b.top - a.bottom,
           );
+      const rows = new DOMRect(gridLeft, a.bottom, gridRight - gridLeft, b.top - a.bottom);
       const between =
         boxes.some((other, k) => k !== i && k !== j && page.overlaps(band, other)) ||
-        content.some((rect) => page.overlaps(band, rect));
+        content.some((rect) => page.overlaps(band, rect)) ||
+        (!across && loose.some((rect) => page.overlaps(rows, rect)));
       return between
         ? []
         : [

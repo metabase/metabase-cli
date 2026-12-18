@@ -8,6 +8,7 @@ import type {
   CollectArgs,
   ViewFacts,
 } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
+import { checkRender } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 import { PAGE_HELPERS } from "../../packages/cli/skill-data/data-app/template/scripts/render/page";
 
 const HELPER_NAMES = ["__name", "dataAppPage", "dataAppFacts", ...Object.keys(PAGE_HELPERS)];
@@ -82,6 +83,32 @@ afterEach(() => {
   }
   document.body.innerHTML = "";
 });
+
+type RuleName = ReturnType<typeof checkRender>[number]["rule"];
+
+// What one rule says of the page's desktop facts.
+function messagesOf(rule: RuleName): string[] {
+  return checkRender([runInPage({ view: "desktop" })], { brand: [], playbook: null })
+    .filter((finding) => finding.rule === rule)
+    .map((finding) => finding.message);
+}
+
+// The columns of a three-column grid of cards 16px apart in a 1216px column, as Chromium sets them.
+const THIRDS = [
+  { x: 112, width: 394.66 },
+  { x: 522.66, width: 394.67 },
+  { x: 933.33, width: 394.66 },
+];
+
+// A card of such a grid holding a title, a figure and a comparison.
+function figureCard(title: string, titleWidth: number, column: number, y: number): string {
+  const { x, width } = THIRDS[column];
+  return `<div data-slot="card" data-box="${width} 116.84 ${x} ${y}">
+    <h3 data-box="${titleWidth} 18 ${x + 20} ${y + 19}">${title}</h3>
+    <p data-box="107 33 ${x + 20} ${y + 47}">$12.4k</p>
+    <p data-box="101 16 ${x + 20} ${y + 82}">+4% vs March</p>
+  </div>`;
+}
 
 describe("collectFacts", () => {
   it("reads the template's skeleton and a progress bar with no value as loading, by their regions, not one with a value", () => {
@@ -344,6 +371,28 @@ describe("collectFacts' card space", () => {
     expect(runInPage({ view: "desktop" })).toMatchObject({
       cardSpace: [{ label: "Outer after inner" }, { label: "Inner heading" }],
     });
+  });
+
+  it("keeps no gutter past a section title in any column, so only an untitled section's gap mixes gutters", () => {
+    layOut();
+    const totals = [
+      figureCard("Revenue", 73, 0, 92.59),
+      figureCard("Orders", 57, 1, 92.59),
+      figureCard("Average order", 121, 2, 92.59),
+    ].join("");
+    const stores = (y: number) =>
+      [
+        figureCard("Store 1", 62, 0, y),
+        figureCard("Store 2", 62, 1, y),
+        figureCard("Store 3", 62, 2, y),
+      ].join("");
+    document.body.innerHTML = `<div id="root">${totals}<h2 data-box="66 21 112 275">Stores</h2>${stores(315.53)}</div>`;
+    const titled = messagesOf("mixed-gutters");
+    document.body.innerHTML = `<div id="root">${totals}${stores(273.44)}</div>`;
+    expect([titled, messagesOf("mixed-gutters")]).toEqual([
+      [],
+      ['Cards sit 16px apart ("Revenue and Orders") and 64px apart ("Revenue over Store 1").'],
+    ]);
   });
 });
 
