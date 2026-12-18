@@ -139,6 +139,28 @@ describe("breakoutColors", () => {
   });
 });
 
+describe("a pale brand's series", () => {
+  it("takes one color in every mark: the line and dots, the bars, and a breakout's fill and lines", () => {
+    const yellow = deriveTokens(
+      lookFromInstance(
+        readInstanceLook(JSON.stringify({ "application-colors": { brand: "#FFCC00" } })),
+        null,
+      ),
+    );
+    expect({
+      line: yellow.accentLine,
+      bars: yellow.charts[0],
+      breakoutFill: breakoutColors(3, "fill", yellow)[0],
+      breakoutLine: breakoutColors(3, "line", yellow)[0],
+    }).toEqual({
+      line: "#BC8A00",
+      bars: "#BC8A00",
+      breakoutFill: "#BC8A00",
+      breakoutLine: "#BC8A00",
+    });
+  });
+});
+
 describe("scatterSettings", () => {
   it("puts one measure on each axis, titles both, sizes the dots and formats each money axis", () => {
     expect(

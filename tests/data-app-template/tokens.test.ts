@@ -108,7 +108,7 @@ describe("deriveTokens", () => {
     }).toEqual({ textSecondarySelected: "#58626A", reads: true });
   });
 
-  it("fills a shape with a pale brand as it is, and deepens the text it takes until that reads", () => {
+  it("fills a shape with a pale brand as it is, and deepens its text and its series until they read", () => {
     const yellow = brandTokens("#FFCC00");
     const grounds = [yellow.bg, yellow.surface, yellow.accentSubtle];
     expect({
@@ -126,7 +126,7 @@ describe("deriveTokens", () => {
       accent: "#FFCC00",
       primary: "#FFCC00",
       mark: "#FFCC00",
-      firstSeries: "#FFCC00",
+      firstSeries: "#BC8A00",
       accentInk: "#786E2D",
       accentLine: "#BC8A00",
       inkReadsOnEveryGround: true,
