@@ -119,10 +119,23 @@ describe("deriveTokens", () => {
       primary: "#FFCC00",
       mark: "#FFCC00",
       firstSeries: "#FFCC00",
-      accentInk: "#786E2D",
+      accentInk: "#6F6930",
       inkReadsOnEveryGround: true,
       labelReadsOnTheButton: true,
     });
+  });
+
+  it("keeps the selected tint at least 1.2:1 off the surface, however pale the brand", () => {
+    const tints = ["#FFF59D", "#FFFFFF"].map((brand) => brandTokens(brand));
+    expect(
+      tints.map(({ accent, accentSubtle, surface }) => ({
+        accent,
+        shows: contrast(accentSubtle, surface) >= 1.2,
+      })),
+    ).toEqual([
+      { accent: "#FFF59D", shows: true },
+      { accent: "#FFFFFF", shows: true },
+    ]);
   });
 
   it("labels a dark brand's button, mark and accent in white", () => {

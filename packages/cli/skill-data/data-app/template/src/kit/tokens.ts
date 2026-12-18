@@ -15,6 +15,8 @@ const BLACK = "#000000";
 // How much of the brand tints the selected row and a checked state, and a row under the pointer:
 // for Metabase's brand they give #DCECF9, beside Metabase's own #DAEBF9, and its own #F3F8FD.
 const SELECTED_TINT = 0.2;
+// The least the selected tint stands off the surface, as Metabase's own does.
+const SELECTED_CONTRAST = 1.2;
 const HOVER_TINT = 0.07;
 
 // Metabase's own appearance, as an instance that whitelabels nothing shows it. A dark app changes
@@ -139,8 +141,25 @@ function deepen(brand: string, text: string, grounds: string[]): string {
   return text;
 }
 
+// A pale brand mixes into the surface further, then toward the text, until the tint shows.
+function selectedTint(brand: string, { surface, text }: Grounds): string {
+  for (let amount = SELECTED_TINT; amount <= 1; amount += MIX_STEP) {
+    const tint = mix(surface, brand, amount);
+    if (contrast(tint, surface) >= SELECTED_CONTRAST) {
+      return tint;
+    }
+  }
+  for (let amount = 0; amount <= 1; amount += MIX_STEP) {
+    const tint = mix(brand, text, amount);
+    if (contrast(tint, surface) >= SELECTED_CONTRAST) {
+      return tint;
+    }
+  }
+  return text;
+}
+
 function brandTokens(brand: string, grounds: Grounds): BrandTokens {
-  const accentSubtle = mix(grounds.surface, brand, SELECTED_TINT);
+  const accentSubtle = selectedTint(brand, grounds);
   // The brand fills a shape as it is, however pale, under the first label that reads on it; a
   // mid-tone brand that none reads on takes whichever of white and black has the higher ratio.
   const readable = [WHITE, NEAR_BLACK, BLACK].find((label) => reads(label, brand));
