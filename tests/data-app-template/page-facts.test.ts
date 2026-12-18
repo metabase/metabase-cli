@@ -55,6 +55,18 @@ function appRoot(content: string): string {
   return `<div data-app-root="" data-box="1440 900"><style></style>${content}</div>`;
 }
 
+// jsdom draws an svg's text as a plain `SVGElement` with no transform: each text takes
+// `SVGGraphicsElement`'s prototype and the matrix Chromium's `getCTM` gives its `data-turn` degrees.
+function turnTexts(): void {
+  for (const text of document.querySelectorAll("text")) {
+    const radians = (Number(text.getAttribute("data-turn") ?? "0") * Math.PI) / 180;
+    Object.setPrototypeOf(text, SVGGraphicsElement.prototype);
+    Object.defineProperty(text, "getCTM", {
+      value: () => ({ a: Math.cos(radians), b: Math.sin(radians) }),
+    });
+  }
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, "checkVisibility");
@@ -144,6 +156,25 @@ describe("collectFacts", () => {
       '<div class="mb-wrapper"><button data-box="80 32">Previous 30 days</button></div>',
     ].join("");
     expect(runInPage({ view: "desktop" })).toMatchObject({ periodControls: 4 });
+  });
+
+  it("reads a chart's turned labels, not its y axis's title, which ECharts turns a quarter and centres", () => {
+    layOut();
+    document.body.innerHTML = `<div class="x_chartFrame"><svg data-box="358 244">
+      <text data-turn="-90" text-anchor="middle">Revenue</text>
+      <text data-turn="-45" text-anchor="end">Taipei Garden Boba Flagship</text>
+      <text data-turn="-45" text-anchor="end">Chiang Mai Old City Boba Bar</text>
+      <text data-turn="-90" text-anchor="end">Austin</text>
+      <text text-anchor="middle">Orders</text>
+    </svg></div>`;
+    turnTexts();
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      charts: [
+        {
+          turned: ["Taipei Garden Boba Flagship", "Chiang Mai Old City Boba Bar", "Austin"],
+        },
+      ],
+    });
   });
 
   it("reads a chart's bars from the shapes that fill", () => {

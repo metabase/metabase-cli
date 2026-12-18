@@ -144,14 +144,14 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags an axis that turns its category labels, past a turned title and values in order", () => {
+  it("flags an axis that turns three category labels, past two and values in order", () => {
     const stores = {
       ...barChart("Revenue by store", []),
-      turned: ["Revenue", "Austin", "Bangkok", "Chiang Mai"],
+      turned: ["Austin", "Bangkok", "Chiang Mai"],
     };
     const months = {
       ...barChart("Orders by month", []),
-      turned: ["Orders", "Jan 2026", "Feb 2026", "Mar 2026"],
+      turned: ["Jan 2026", "Feb 2026", "Mar 2026"],
     };
     const hours = {
       ...barChart("Orders by hour", []),
@@ -166,8 +166,9 @@ describe("checkRender", () => {
       turned: ["Monday", "Tue", "Wed", "Thursday"],
     };
     const weeks = { ...barChart("Orders by week", []), turned: ["1st", "2nd", "21st", "52nd"] };
-    expect(messages({ charts: [stores, months, hours, counts, days, weeks] })).toEqual([
-      '"Revenue by store" turns 4 labels to fit them on its axis.',
+    const regions = { ...barChart("Revenue by region", []), turned: ["North", "South"] };
+    expect(messages({ charts: [stores, months, hours, counts, days, weeks, regions] })).toEqual([
+      '"Revenue by store" turns 3 labels to fit them on its axis.',
     ]);
   });
 

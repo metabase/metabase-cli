@@ -153,10 +153,15 @@ function nameOfCard(card: Element): string {
   return panelOf(card) ?? (heading === undefined ? labelOf(card) : textOf(heading));
 }
 
-// Metabase turns category labels that don't fit flat.
+// Metabase turns category labels that don't fit flat, each anchored at its tick. ECharts turns a
+// y axis's title too, a quarter, centred on the axis.
 function isTurned(text: Element): boolean {
+  const NONE = 0.01;
   const matrix = text instanceof SVGGraphicsElement ? text.getCTM() : null;
-  return matrix !== null && Math.abs(matrix.b) > 0.01;
+  if (matrix === null || Math.abs(matrix.b) <= NONE) {
+    return false;
+  }
+  return Math.abs(matrix.a) > NONE || text.getAttribute("text-anchor") !== "middle";
 }
 
 function chartRoots(): Element[] {
