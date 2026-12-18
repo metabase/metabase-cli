@@ -455,4 +455,39 @@ describe("collectFacts' spread rows", () => {
       ],
     });
   });
+
+  it("passes a full-width chart's Split aside of a Legend and a FigureList, and fails figures held at the ends of the card", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="1216 284 112 176">
+        <h3 data-box="151 18 132 195">Sales by category</h3><p data-box="67 15 1241 197">April 2026</p>
+        <svg data-box="550 220 132 224"><rect data-box="183 180 142 244"></rect><rect data-box="183 140 407 284"></rect></svg>
+        <div data-box="606 134 702 267">
+          <ul data-box="606 74 702 267">
+            <li data-box="606 37 702 267"><span data-box="10 10 702 280" style="background-color: rgb(80, 158, 227)"></span><span data-box="55 16 722 277">Milk tea</span><span data-box="64 16 1244 277">$61,200</span></li>
+            <li data-box="606 36 702 304"><span data-box="10 10 702 318" style="background-color: rgb(136, 191, 77)"></span><span data-box="58 16 722 314">Fruit tea</span><span data-box="64 16 1244 314">$40,118</span></li>
+          </ul>
+          <div data-slot="separator" data-box="606 1 702 351" style="background-color: rgb(220, 223, 224)"></div>
+          <dl data-box="606 49 702 352">
+            <dt data-box="37 15 702 363">Gross</dt><dd data-box="62 15 1246 363">$101,318</dd>
+            <dt data-box="23 15 702 384">Net</dt><dd data-box="54 15 1254 384">$96,204</dd>
+          </dl>
+        </div>
+      </div>
+    </div>`;
+    const split = messagesOf("spread-row");
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="1216 105 112 176">
+        <h3 data-box="50 18 132 195">Totals</h3>
+        <div data-box="1176 20 132 224"><span data-box="61 16 132 226">Revenue</span><span data-box="67 16 1241 226">$167,393</span></div>
+        <div data-box="1176 20 132 244"><span data-box="47 16 132 246">Orders</span><span data-box="40 16 1268 246">8,214</span></div>
+      </div>
+    </div>`;
+    expect([split, messagesOf("spread-row")]).toEqual([
+      [],
+      [
+        'In "Totals", "Orders" and "8,214" sit 1089px apart in one row with nothing between, over 320px, and 1 more row like it.',
+      ],
+    ]);
+  });
 });

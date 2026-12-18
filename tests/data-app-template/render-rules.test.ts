@@ -418,6 +418,7 @@ function spread(left: string, right: string, gap: number): Item<"spreads"> {
     head: false,
     figure: false,
     cardWidth: 1216,
+    holderWidth: 1216,
   };
 }
 
