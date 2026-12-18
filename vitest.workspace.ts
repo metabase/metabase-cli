@@ -27,6 +27,14 @@ export default defineWorkspace([
     },
   },
   {
+    test: {
+      name: "data-app-template",
+      include: ["tests/data-app-template/**/*.test.{ts,tsx}"],
+      environment: "jsdom",
+      setupFiles: ["packages/cli/skill-data/data-app/template/src/test/setup.ts"],
+    },
+  },
+  {
     resolve: clientSource,
     test: {
       name: "e2e",
