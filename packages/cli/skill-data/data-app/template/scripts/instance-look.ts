@@ -85,21 +85,35 @@ function readSettings(argument: string): InstanceSettings {
   };
 }
 
+function hiddenBy(env: unknown): string[] {
+  if (env === undefined) {
+    return [];
+  }
+  if (!Array.isArray(env) || !env.every((name): name is string => typeof name === "string")) {
+    throw new Error(`${ENV_KEY} is ${JSON.stringify(env)}, not a list of variable names.`);
+  }
+  return env;
+}
+
 // `--instance`: `none`, or JSON mapping each setting to its value as `mb setting list --json` gives
-// it. A setting left out, or `null`, is one the instance doesn't set. One an environment variable
-// sets is refused: its value is hidden, and Metabase's look in its place would pass for the
-// instance's.
+// it, `null` for one the instance doesn't set. A read with none of them is refused: `mb` was refused
+// or failed, and Metabase's look in the instance's place would pass for it. So is one an
+// environment variable sets: its value is hidden.
 export function readInstanceLook(argument: string): InstanceLook {
   if (argument === NO_INSTANCE) {
     return NO_INSTANCE_LOOK;
   }
   const settings = readSettings(argument);
-  const env = settings[ENV_KEY];
-  const names: unknown[] = Array.isArray(env) ? env : [];
-  const hidden = names.filter((name): name is string => typeof name === "string");
+  const hidden = hiddenBy(settings[ENV_KEY]);
   if (hidden.length > 0) {
     throw new Error(
       `The instance sets its look with ${hidden.join(", ")}, an environment variable whose value Metabase never shows. Ask the user for what it holds (the brand's colors, the font or its files) and pass the read again with that setting in place of its "${ENV_KEY}" entry, as "${COLORS_SETTING}":{"brand":"#1A6B54"} for the colors, so the settings the read shows stay; or pass --instance ${NO_INSTANCE} for Metabase's look and say so in your final message.`,
+    );
+  }
+  const read = [settings[COLORS_SETTING], settings[FONT_SETTING], settings[FONT_FILES_SETTING]];
+  if (read.every((value) => value === undefined)) {
+    throw new Error(
+      `The read holds none of ${COLORS_SETTING}, ${FONT_SETTING} and ${FONT_FILES_SETTING}, so mb setting list was refused or failed: it needs an admin profile. Read again with one, or pass --instance ${NO_INSTANCE} for Metabase's look and say in your final message that the app has Metabase's look.`,
     );
   }
   return {
@@ -255,17 +269,21 @@ export function brandLine(brand: string): string {
   return `${BRAND_LABEL} ${brand}`;
 }
 
-function briefValue(brief: string | null, label: string): string | null {
-  const line = brief?.split("\n").find((candidate) => candidate.startsWith(label));
+function briefValue(brief: string, label: string): string | null {
+  const line = brief.split("\n").find((candidate) => candidate.startsWith(label));
   return line === undefined ? null : line.slice(label.length).trim();
 }
 
-export function instanceOf(brief: string | null): InstanceLook {
+// A brief with no Instance line has lost its record of the read, where `Instance: none` is a choice.
+export function instanceOf(brief: string): InstanceLook {
   const read = briefValue(brief, INSTANCE_LABEL);
-  return read === null ? NO_INSTANCE_LOOK : readInstanceLook(read);
+  if (read === null) {
+    throw new Error(`The brief has no ${INSTANCE_LABEL} line.`);
+  }
+  return readInstanceLook(read);
 }
 
-export function brandOf(brief: string | null): string | null {
+export function brandOf(brief: string): string | null {
   const brand = briefValue(brief, BRAND_LABEL);
   return brand === null ? null : readBrand(brand);
 }

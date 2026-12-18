@@ -165,6 +165,26 @@ describe("readInstanceLook", () => {
     );
   });
 
+  it("refuses a read that holds none of the settings, as a refused or failed mb setting list gives", () => {
+    const read = () => readInstanceLook(JSON.stringify({ env: [] }));
+    expect(read).toThrow(Error);
+    expect(read).toThrow(
+      "The read holds none of application-colors, application-font and application-font-files, so mb setting list was refused or failed: it needs an admin profile. Read again with one, or pass --instance none for Metabase's look and say in your final message that the app has Metabase's look.",
+    );
+  });
+
+  it("refuses an env that is not a list of variable names", () => {
+    const reads = ["MB_APPLICATION_COLORS", {}, [null]].map(
+      (env) => () => readInstanceLook(JSON.stringify({ "application-font": "Inter", env })),
+    );
+    for (const read of reads) {
+      expect(read).toThrow(Error);
+    }
+    expect(reads[0]).toThrow('env is "MB_APPLICATION_COLORS", not a list of variable names.');
+    expect(reads[1]).toThrow("env is {}, not a list of variable names.");
+    expect(reads[2]).toThrow("env is [null], not a list of variable names.");
+  });
+
   it("is the read data-app-ui's skill hands the agent", () => {
     expect(readFileSync(UI_SKILL, "utf8")).toContain(`\`${INSTANCE_READ}\``);
   });
@@ -200,13 +220,17 @@ describe("the brief's own lines", () => {
       brandOf("# Brief\n"),
       instanceLine(read),
       instanceOf(`# Brief\n${instanceLine(read)}\n`),
-      instanceOf("# Brief\n"),
     ]).toEqual([
       "#7C3AED",
       null,
       'Instance: {"application-colors":{"brand":"#FFCC00"}}',
       { brand: "#FFCC00", charts: [], font: null },
-      { brand: null, charts: [], font: null },
     ]);
+  });
+
+  it("refuses a brief that has lost its Instance line", () => {
+    const lost = () => instanceOf("# Brief\n- Instance: none\n");
+    expect(lost).toThrow(Error);
+    expect(lost).toThrow("The brief has no Instance: line.");
   });
 });
