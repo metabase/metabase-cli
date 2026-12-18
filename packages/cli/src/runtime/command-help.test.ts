@@ -543,6 +543,7 @@ const ALL_COMMANDS = [
   "uuid",
   "nano-id",
   "upgrade",
+  "doctor",
   "skills list",
   "skills get",
   "skills path",

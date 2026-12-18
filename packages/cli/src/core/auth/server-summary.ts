@@ -131,7 +131,7 @@ function sameTokenFeatures(
   return grantedA.length === grantedB.length && grantedA.every((key, i) => key === grantedB[i]);
 }
 
-function grantedFeatures(features: Readonly<TokenFeatures> | null): string[] {
+export function grantedFeatures(features: Readonly<TokenFeatures> | null): string[] {
   if (features === null) {
     return [];
   }

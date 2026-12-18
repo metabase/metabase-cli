@@ -3,10 +3,16 @@ import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { Credential, OAuthCredential } from "@metabase/client/auth/credential";
-import { errorMessage, isFileNotFoundError, ValidationError } from "@metabase/client/errors";
+import {
+  ConfigError,
+  errorMessage,
+  isFileNotFoundError,
+  ValidationError,
+} from "@metabase/client/errors";
 import { parseJsonResult } from "@metabase/client/json";
 import type { ServerInfo } from "@metabase/client/version/probe";
 
+import { isSystemError } from "../../runtime/input";
 import { ENV_DISABLE_KEYRING, readEnv } from "../env";
 import { configDir } from "../paths";
 import { maskUrlUserinfo } from "../userinfo";
@@ -27,6 +33,9 @@ const LEGACY_CREDENTIALS_FILE = "credentials.json";
 const LEGACY_REJECTIONS_FILE = "rejections.json";
 const PROFILES_FILE_MODE = 0o600;
 const PROFILES_DIR_MODE = 0o700;
+// Every profile's account starts `profile:`, so the keychain check never touches a profile's secret.
+const KEYCHAIN_CHECK_ACCOUNT = "doctor:keychain-check";
+const KEYCHAIN_CHECK_VALUE = "metabase-cli keychain check";
 
 export const LEGACY_STORAGE_NOTICE =
   "Old profile storage detected and ignored; re-run `mb auth login` for each profile.";
@@ -96,7 +105,9 @@ interface KeyringFailed {
   reason: string;
 }
 
-type KeyringCall = KeyringReached | KeyringDisabled | KeyringFailed;
+export type KeyringCall = KeyringReached | KeyringDisabled | KeyringFailed;
+
+type KeyringAccount = CredentialAccount | typeof KEYCHAIN_CHECK_ACCOUNT;
 
 export interface Profile {
   url: string;
@@ -147,7 +158,7 @@ function keyringEnabled(): boolean {
 // permission denied, ambiguous entry, programming-side `Invalid`) as a plain
 // Error with a human message and no machine-readable discriminator, so every
 // throw counts as an unavailable keychain.
-function callKeyring(key: CredentialAccount, call: (entry: Entry) => unknown): KeyringCall {
+function callKeyring(key: KeyringAccount, call: (entry: Entry) => unknown): KeyringCall {
   if (!keyringEnabled()) {
     return { kind: "disabled" };
   }
@@ -165,6 +176,19 @@ function callKeyring(key: CredentialAccount, call: (entry: Entry) => unknown): K
 export function probeKeyring(name: string): string | null {
   const probe = callKeyring(account.profileApiKey(name), (entry) => entry.getPassword());
   return probe.kind === "failed" ? probe.reason : null;
+}
+
+// Writes a test entry, reads it back and deletes it. The delete runs whatever the write and the read
+// did, and a failure of either is reported before the delete's.
+export function checkKeyring(): KeyringCall {
+  const roundTrip = callKeyring(KEYCHAIN_CHECK_ACCOUNT, (entry) => {
+    entry.setPassword(KEYCHAIN_CHECK_VALUE);
+    if (entry.getPassword() !== KEYCHAIN_CHECK_VALUE) {
+      throw new Error("the test entry read back a different value");
+    }
+  });
+  const removal = callKeyring(KEYCHAIN_CHECK_ACCOUNT, (entry) => entry.deletePassword());
+  return roundTrip.kind === "reached" ? removal : roundTrip;
 }
 
 function tryReadKeyring(key: CredentialAccount): string | null | undefined {
@@ -216,7 +240,8 @@ async function readProfilesFile(): Promise<ProfilesFile> {
       await detectLegacyArtifacts();
       return { profiles: [] };
     }
-    throw error;
+    const cause = isSystemError(error) ? ` (${error.code})` : "";
+    throw new ConfigError(`${path} could not be read${cause}`);
   }
   const parsed = parseJsonResult(raw, ProfilesFile, { source: path });
   if (parsed.ok) {
@@ -226,7 +251,8 @@ async function readProfilesFile(): Promise<ProfilesFile> {
     legacyWarningPending = true;
     return { profiles: [] };
   }
-  throw parsed.error;
+  // The parser's message quotes the text around the fault, which can be a plaintext secret.
+  throw new ConfigError(`${path} is not valid JSON`);
 }
 
 async function detectLegacyArtifacts(): Promise<void> {
@@ -311,7 +337,7 @@ function sideIsKeyringBacked(record: ProfileRecord, side: "apiKey" | "oauth"): b
 }
 
 // Either kind of secret in the file was put there with the user's agreement.
-function isFileBacked(record: ProfileRecord | null): boolean {
+export function isFileBacked(record: ProfileRecord | null): boolean {
   if (record === null) {
     return false;
   }

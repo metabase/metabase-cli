@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { chmodSync, writeFileSync } from "node:fs";
 
 import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,9 @@ import main from "../main";
 import { normalizeArgv } from "./command-line";
 
 // Every keychain entry the run opens is counted, so a test can show a Tab opened none.
+const NO_ACCESS_FILE_MODE = 0o000;
+const OWNER_FILE_MODE = 0o600;
+
 const hoisted = vi.hoisted(() => ({
   store: new Map<string, string>(),
   controls: { broken: false },
@@ -198,8 +201,23 @@ describe("complete -- <words>", () => {
       exitCode: 2,
     });
     expect(run.stderr).toContain(
-      `{"ok":false,"error":{"category":"config","code":"usage.invalid-value","message":"${profilesFilePath()}: invalid JSON: `,
+      `{"ok":false,"error":{"category":"config","code":"usage.invalid-value","message":"${profilesFilePath()} is not valid JSON","remedies":[],"exitCode":2}}`,
     );
+  });
+
+  it("answers the error directive alone, and exits 2, when the profiles file can't be read", async () => {
+    await writeProfile(UNREACHABLE_TARGET, "prod");
+    chmodSync(profilesFilePath(), NO_ACCESS_FILE_MODE);
+
+    const run = await runComplete(["--", "card", "list", "--profile", ""]);
+    chmodSync(profilesFilePath(), OWNER_FILE_MODE);
+
+    expect({ lines: run.lines, stdout: run.stdout, exitCode: process.exitCode }).toEqual({
+      lines: [],
+      stdout: ":1\n",
+      exitCode: 2,
+    });
+    expect(run.stderr).toContain(`"message":"${profilesFilePath()} could not be read (EACCES)"`);
   });
 
   it("descends through a command alias as through its name", async () => {
