@@ -42,6 +42,25 @@ describe("checkSource", () => {
     expect(checkSource(APP, code)).toEqual([]);
   });
 
+  it("passes a number people read, which the text marks with # right before it", () => {
+    const code = panel([
+      "    <span>Order #{row.order_id}</span>",
+      "    <li>#{ticket.id} {ticket.subject}</li>",
+    ]);
+    expect(checkSource(APP, code)).toEqual([]);
+  });
+
+  it("flags an id whose # stands apart from it or after it", () => {
+    const code = panel([
+      "    <span>Order # {row.order_id}</span>",
+      "    <span>{row.store_id}#</span>",
+    ]);
+    expect(checkSource(APP, code).map(at)).toEqual([
+      "3 raw-id Shows a raw id: row.order_id.",
+      "4 raw-id Shows a raw id: row.store_id.",
+    ]);
+  });
+
   it("writes a finding as one FAIL line with its fix", () => {
     const [finding] = checkSource(APP, panel(["    <span>{row.store_id}</span>"]));
     expect(finding === undefined ? null : formatFinding(finding)).toBe(

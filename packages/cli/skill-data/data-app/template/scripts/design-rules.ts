@@ -78,6 +78,20 @@ function isRendered(node: ts.Node): boolean {
   }
 }
 
+// "Order #{row.order_id}": a number people read, such as an order's, which the text marks with `#`.
+function isReferenceNumber(node: ts.Node): boolean {
+  const expression = node.parent;
+  if (!ts.isJsxExpression(expression)) {
+    return false;
+  }
+  const holder = expression.parent;
+  if (!ts.isJsxElement(holder) && !ts.isJsxFragment(holder)) {
+    return false;
+  }
+  const before = holder.children[holder.children.indexOf(expression) - 1];
+  return before !== undefined && ts.isJsxText(before) && before.text.endsWith("#");
+}
+
 function accessName(node: ts.Node): string | null {
   if (ts.isPropertyAccessExpression(node)) {
     return node.name.getText();
@@ -116,7 +130,7 @@ export function checkSource(file: string, text: string): Finding[] {
 
   function visit(node: ts.Node) {
     const name = accessName(node);
-    if (name !== null && ID_NAME.test(name) && isRendered(node)) {
+    if (name !== null && ID_NAME.test(name) && isRendered(node) && !isReferenceNumber(node)) {
       // An access a formatter broke over lines is quoted on one, so its FAIL line stays one line.
       add(node, "raw-id", `Shows a raw id: ${node.getText().replace(/\s+/g, "")}.`);
     }
