@@ -1,7 +1,6 @@
 import { chartName, isDate } from "./charts";
 import type { RenderRule } from "./rule";
 
-// Past a turned axis title.
 const TURNED_LABELS_MIN = 3;
 // Hours, weekdays, ordinals, numbers and ranges are values in order, which an axis may turn.
 const ORDERED_LABEL =
