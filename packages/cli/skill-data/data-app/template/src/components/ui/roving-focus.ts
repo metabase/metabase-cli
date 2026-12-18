@@ -34,6 +34,10 @@ function targetIndex(key: string, current: number, count: number, options: Rovin
 // The key is read on the owner element, never on the document, which the data-app sandbox refuses
 // to listen on.
 export function moveFocus(event: KeyboardEvent<HTMLElement>, options: RovingFocusOptions): void {
+  // With a modifier held the key is a shortcut, such as Alt+ArrowLeft for the browser's Back.
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return;
+  }
   const owner = event.currentTarget;
   const items = Array.from(
     owner.querySelectorAll<HTMLElement>(`[data-slot="${options.itemSlot}"]`),

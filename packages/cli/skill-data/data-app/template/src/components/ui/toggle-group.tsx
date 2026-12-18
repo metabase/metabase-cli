@@ -135,7 +135,18 @@ type ToggleGroupItemProps = Omit<ComponentPropsWithoutRef<"button">, "value"> &
 // Through `forwardRef`: the SDK's `DateRangePopover` takes an item as its trigger and attaches its
 // ref, which React 18, the host's React on Metabase 65, drops from a function component otherwise.
 const ToggleGroupItem = forwardRef<HTMLButtonElement, ToggleGroupItemProps>(function ToggleGroupItem(
-  { className, children, variant, size, value, disabled = false, onClick, onFocus, ...props },
+  {
+    className,
+    children,
+    variant,
+    size,
+    type = "button",
+    value,
+    disabled = false,
+    onClick,
+    onFocus,
+    ...props
+  },
   ref,
 ) {
   const group = useContext(ToggleGroupContext);
@@ -156,7 +167,7 @@ const ToggleGroupItem = forwardRef<HTMLButtonElement, ToggleGroupItemProps>(func
   return (
     <button
       ref={ref}
-      type="button"
+      type={type}
       data-slot="toggle-group-item"
       data-variant={itemVariant}
       data-size={itemSize}
