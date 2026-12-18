@@ -47,7 +47,7 @@ describe("checkRender", () => {
   it("fails a page whose app never rendered, with its fix", () => {
     const blankPage = view({ appShown: false });
     expect(checkRender([blankPage], METABASE_BRAND).map(formatRenderFinding)).toEqual([
-      "FAIL blank desktop The app didn't render: the page shows nothing inside its app root. Fix: read the dev server's output and the browser console for the build error or the exception that stopped the app, and fix it.",
+      "FAIL blank desktop The app didn't render: the page shows nothing inside its app root. Fix: read the dev server's output for the build error or the exception that stopped the app, and fix it.",
     ]);
   });
 
