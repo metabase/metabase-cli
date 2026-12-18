@@ -1,4 +1,5 @@
-// It reads the page only: it never clicks, so no action runs.
+// check:render never clicks, types or hovers: only what the page runs on its own runs, an action
+// the app runs at mount included, once in each view.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";

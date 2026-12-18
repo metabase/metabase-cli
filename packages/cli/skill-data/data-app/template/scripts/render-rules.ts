@@ -18,7 +18,8 @@ interface RenderFinding {
   fix: string;
 }
 
-// A rule both views break is said once, by the desktop, unless it is about width.
+// A finding both views give with the same message is said once, by the desktop, unless it is
+// about width.
 export function checkRender(views: ViewFacts[], brand: ColorPair[]): RenderFinding[] {
   const findings = views.flatMap((facts) =>
     RULES.flatMap((rule) =>
