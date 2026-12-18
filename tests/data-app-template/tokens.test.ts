@@ -124,6 +124,14 @@ describe("deriveTokens", () => {
     }).toEqual({ primary: "#D14E89", onPrimary: "#000000", wcag: true });
   });
 
+  it("labels a fill in black where near-black clears WCAG 2's ratio but not APCA's Lc 45", () => {
+    const blue = brandTokens("#0088FF");
+    expect({
+      onPrimary: blue.onPrimary,
+      nearBlackClearsRatio: contrast("#1C1B1A", blue.primary) >= TEXT_CONTRAST,
+    }).toEqual({ onPrimary: "#000000", nearBlackClearsRatio: true });
+  });
+
   it("lightens the brand's text instead, where the app's own grounds are dark", () => {
     const dark = {
       ...METABASE_TOKENS,
