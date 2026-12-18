@@ -18,6 +18,7 @@ const METABASE_BRAND = brandPairs(deriveTokens(look));
 function view(facts: Partial<ViewFacts>): ViewFacts {
   return {
     view: "desktop",
+    appShown: true,
     viewportWidth: 1440,
     pageWidth: 1440,
     overflowing: [],
@@ -40,6 +41,13 @@ describe("checkRender", () => {
     const phone = view({ ...PHONE, pageWidth: 452, overflowing: ["−5.6% vs previous month"] });
     expect(checkRender([phone], METABASE_BRAND).map(formatRenderFinding)).toEqual([
       'FAIL overflow mobile The page is 452px wide in a 390px viewport, at "−5.6% vs previous month". Fix: give the element\'s grid or flex parent `min-width: 0`, size it with fr, %, `minmax(0, …)` or max-width rather than a fixed width, let its prose wrap, or scroll a wide table inside its own region with `overflow-x: auto`.',
+    ]);
+  });
+
+  it("fails a page whose app never rendered, with its fix", () => {
+    const blankPage = view({ appShown: false, bodyText: "Diagnostics" });
+    expect(checkRender([blankPage], METABASE_BRAND).map(formatRenderFinding)).toEqual([
+      "FAIL blank desktop The app didn't render: the page shows nothing inside its app root. Fix: read the dev server's output and the browser console for the build error or the exception that stopped the app, and fix it.",
     ]);
   });
 

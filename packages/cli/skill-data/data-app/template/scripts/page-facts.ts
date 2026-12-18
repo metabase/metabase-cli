@@ -1,3 +1,4 @@
+import { appFacts } from "./render/blank";
 import { bodyTextFacts } from "./render/chart-error";
 import { textPairFacts } from "./render/low-contrast";
 import { overflowFacts } from "./render/overflow";
@@ -13,6 +14,7 @@ export interface CollectArgs {
 }
 
 const FACTS = {
+  appFacts,
   overflowFacts,
   bodyTextFacts,
   loadingFacts,
@@ -47,6 +49,7 @@ export function collectFacts({ view }: CollectArgs) {
   const facts = globalThis.dataAppFacts;
   return {
     view,
+    ...facts.appFacts(page),
     ...facts.overflowFacts(page),
     ...facts.bodyTextFacts(),
     ...facts.loadingFacts(page),
