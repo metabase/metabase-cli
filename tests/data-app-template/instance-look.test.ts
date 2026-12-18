@@ -28,7 +28,7 @@ const METABASE_CHARTS = [
 const UI_SKILL = resolve(import.meta.dirname, "../../packages/cli/skill-data/data-app-ui/SKILL.md");
 const LATO = 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif';
 
-function lookOf(settings: Record<string, unknown>) {
+function lookOf(settings: object) {
   return lookFromInstance(readInstanceLook(JSON.stringify(settings)), null);
 }
 
@@ -171,6 +171,20 @@ describe("readInstanceLook", () => {
 });
 
 describe("the brief's own lines", () => {
+  it("keep on the Instance line only the settings the brief reads, and read the look back from it", () => {
+    const read = JSON.stringify({
+      "application-colors": { brand: "#FFCC00" },
+      "application-font": "Inter",
+      "site-name": "Acme",
+      env: [],
+    });
+    const line = instanceLine(read);
+    expect({ line, look: instanceOf(`# Brief\n${line}\n`) }).toEqual({
+      line: 'Instance: {"application-colors":{"brand":"#FFCC00"},"application-font":"Inter","env":[]}',
+      look: readInstanceLook(read),
+    });
+  });
+
   it("reads a #RRGGBB brand and refuses a name", () => {
     expect(readBrand(" #7c3aed ")).toBe("#7C3AED");
     expect(() => readBrand("violet")).toThrow(Error);
