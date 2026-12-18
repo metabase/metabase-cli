@@ -31,7 +31,7 @@ cli=mb   # the mb you run; its path (./bin/mb) when it is not the first mb on PA
 `--folder <dir>`, from the root of a checkout of the app's repository and repeatable, reads the tests and transforms in that folder's entity files and runs the tests with `mb serialization test`, in one request that saves nothing, instead of each saved test.
 
 - Depth and the can't-fail lint judge each transform's tests as the files state them, so a test that only a file holds counts. A file wins over the saved test with its entity id.
-- A transform the instance lacks, new in the change, is gated from its file. A transform the instance holds but the app doesn't depend on stays out.
+- A transform the instance lacks, new in the change, is gated from its file. A transform the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new transform is for, so name in `--folder` only the folders of this app's content, or a new transform of another app fails this gate until it has tests.
 - A test of a transform outside the app gets a line of its own.
 
 Run it in two ways:

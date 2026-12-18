@@ -228,8 +228,9 @@ export function dataTestResource(transport: Transport) {
    * runs. Each test runs against its transform from the archive, else the instance's with the same
    * entity id, and reads fixtures the same way. With `health`, the server also plants one bug at a
    * time in each tested entity's query, runs that entity's tests against it, and reports in `health`
-   * which bugs they catch; a server that doesn't answers without `health`, which fails to parse. An entity that does not read or does not match its
-   * model's schema fails the whole request, so lint the archive first. Superusers only.
+   * which bugs they catch; a server that doesn't answers without `health`, which fails to parse. An
+   * entity that does not read or does not match its model's schema fails the whole request, so lint
+   * the archive first. Superusers only.
    */
   async function runAdhoc(
     archive: Uint8Array,

@@ -506,21 +506,36 @@ const DataTestMutantCatch = z
   })
   .loose();
 
-// One bug planted in an entity's query, never saved: its id, `<operator>@<n>` where n is the edited
-// node's pre-order index, the same on every run; the unified diff of the original against the
-// mutant; and the verdict. `invalid` is a mutant that doesn't run, which counts for neither side.
-const DataTestMutant = z
+// One bug planted in an entity's query, never saved: its id, the same on every run, `<operator>@<n>`
+// where n is the edited node's pre-order index, or `<operator>@<n>.<k>` when the operator edits that
+// node more than one way; and the unified diff of the original against the mutant.
+const mutantOf = { id: z.string(), operator: z.string(), diff: z.string() };
+
+// A test failed against the mutant: `caught_by` names each such test.
+const DataTestMutantKilled = z
+  .object({ ...mutantOf, verdict: z.literal("killed"), caught_by: z.array(DataTestMutantCatch) })
+  .loose();
+
+// Every test passed against the mutant: a case no test checks.
+const DataTestMutantSurvived = z.object({ ...mutantOf, verdict: z.literal("survived") }).loose();
+
+// No test failed, and a run was refused or failed, as `error` says. It counts for neither side.
+const DataTestMutantInvalid = z
   .object({
-    id: z.string(),
-    operator: z.string(),
-    verdict: z.enum(["killed", "survived", "invalid"]),
-    caught_by: z.array(DataTestMutantCatch),
-    diff: z.string(),
+    ...mutantOf,
+    verdict: z.literal("invalid"),
+    error: z.object({ message: z.string().nullable() }).loose(),
   })
   .loose();
 
+const DataTestMutant = z.discriminatedUnion("verdict", [
+  DataTestMutantKilled,
+  DataTestMutantSurvived,
+  DataTestMutantInvalid,
+]);
+
 const healthOf = {
-  subject: z.object({ entity_id: z.string() }).loose(),
+  subject: z.object({ entity_id: z.string(), from: z.enum(["archive", "instance"]) }).loose(),
   // The entity ids of the selected tests that test the subject.
   tests: z.array(z.string()),
 };
@@ -547,7 +562,12 @@ const DataTestHealthNotMeasured = z
   .object({
     ...healthOf,
     status: z.literal("not_measured"),
-    reason: z.object({ code: z.string(), message: z.string() }).loose(),
+    reason: z
+      .object({
+        code: z.enum(["baseline-not-green", "not-native-sql", "unparseable", "control-not-green"]),
+        message: z.string(),
+      })
+      .loose(),
   })
   .loose();
 

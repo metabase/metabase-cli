@@ -480,7 +480,6 @@ describe("serialization test command", () => {
               id: "drop-conjunct@12",
               operator: "drop-conjunct",
               verdict: "survived",
-              caught_by: [],
               diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-WHERE total > 0\n+WHERE TRUE\n",
             },
             {
@@ -489,6 +488,13 @@ describe("serialization test command", () => {
               verdict: "killed",
               caught_by: [{ test_entity_id: KEPT_ID, name: KEPT_ID, expectations: ["none"] }],
               diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-WHERE total > 0\n+WHERE total >= 0\n",
+            },
+            {
+              id: "negate-comparison@17.1",
+              operator: "negate-comparison",
+              verdict: "invalid",
+              error: { message: "The query under test failed." },
+              diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-WHERE total > 0\n+WHERE NOT total > 0\n",
             },
           ],
         },
