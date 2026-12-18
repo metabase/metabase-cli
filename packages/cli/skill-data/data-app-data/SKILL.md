@@ -108,7 +108,7 @@ A result column's `name` keys the rows and names the column in runtime clauses: 
 
 - A column reached through a foreign key keeps its own name (`CATEGORY`, not `PRODUCTS__via__PRODUCT_ID__CATEGORY`). Where the result already has a column of that name, it comes back with `_2` added: the product's `NAME` and its category's are `NAME` and `NAME_2`. Only the rows' keys change: a question labels the column itself ("Category → Name").
 - A foreign key that Metabase displays as a name returns that name as an extra column: `USER_ID` comes with a `NAME` column whose `displayName` is "User ID". Show `NAME`; filter by `USER_ID`.
-- A `Date` column's values arrive as ISO strings, though the row type is `string | Date`: format them through `new Date(value)`.
+- A `Date` column's values arrive as ISO strings: format them with `formatDay(value)`.
 
 <!-- /requires -->
 
