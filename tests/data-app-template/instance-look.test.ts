@@ -93,7 +93,7 @@ describe("lookFromInstance", () => {
     ]);
   });
 
-  it("declares a font Metabase ships from the files the instance serves for it, Slabo 27px with no bold", () => {
+  it("declares a font Metabase ships from the files Metabase 65 serves for it, Slabo 27px with no bold", () => {
     const fontOf = (name: string) => {
       const { fontFamily, fontFiles } = lookOf({ "application-font": name });
       return { fontFamily, fontFiles };
@@ -121,27 +121,45 @@ describe("lookFromInstance", () => {
 });
 
 describe("readInstanceLook", () => {
-  it("refuses a setting that isn't the shape Metabase gives it", () => {
-    const read = (settings: unknown) => () => readInstanceLook(JSON.stringify(settings));
-    expect(read({ "application-colors": { brand: "green" } })).toThrow(
-      `application-colors' brand is "green", not a #RRGGBB color.`,
+  it("refuses a color that isn't in hex", () => {
+    const read = () =>
+      readInstanceLook(JSON.stringify({ "application-colors": { brand: "green" } }));
+    expect(read).toThrow(Error);
+    expect(read).toThrow(
+      `application-colors's brand is "green", not a color in hex such as #1A6B54.`,
     );
-    expect(read({ "application-font-files": [{ src: "a.woff2" }] })).toThrow(
+  });
+
+  it("refuses a font file without a src, a weight and a format", () => {
+    const read = () =>
+      readInstanceLook(JSON.stringify({ "application-font-files": [{ src: "a.woff2" }] }));
+    expect(read).toThrow(Error);
+    expect(read).toThrow(
       `application-font-files lists {"src":"a.woff2"}, not a file with a src, a fontWeight and a fontFormat.`,
     );
-    expect(read([])).toThrow("The instance's settings are [], not an object of settings by key.");
+  });
+
+  it("refuses settings that aren't an object by key", () => {
+    const read = () => readInstanceLook("[]");
+    expect(read).toThrow(Error);
+    expect(read).toThrow("The instance's settings are [], not an object of settings by key.");
   });
 
   it("takes the opaque #RRGGBBAA Metabase's color picker saves", () => {
     const read = JSON.stringify({ "application-colors": { brand: "#509ee3ff" } });
-    expect(readInstanceLook(read).brand).toBe("#509EE3");
+    expect(readInstanceLook(read)).toEqual({ brand: "#509EE3", charts: [], font: null });
   });
 
-  it("refuses a read whose settings an environment variable hides, and asks for the colors instead", () => {
+  it("refuses a read whose settings an environment variable hides, and asks for what it holds", () => {
     const hidden = JSON.stringify({ "application-font": "Inter", env: ["MB_APPLICATION_COLORS"] });
-    expect(() => readInstanceLook(hidden)).toThrow(
-      `The instance sets its look with MB_APPLICATION_COLORS, an environment variable whose value Metabase never shows. Ask the user for the brand's colors and pass them in place of the read, as --instance '{"application-colors":{"brand":"#RRGGBB"}}', or pass --instance none for Metabase's look and say so in your final message.`,
+    const read = () => readInstanceLook(hidden);
+    expect(read).toThrow(Error);
+    expect(read).toThrow(
+      `The instance sets its look with MB_APPLICATION_COLORS, an environment variable whose value Metabase never shows. Ask the user for what it holds (the brand's colors, the font or its files) and pass the read again with that setting in place of its "env" entry, as "application-colors":{"brand":"#1A6B54"} for the colors, so the settings the read shows stay; or pass --instance none for Metabase's look and say so in your final message.`,
     );
+  });
+
+  it("reads an empty env as no hidden setting", () => {
     expect(readInstanceLook(JSON.stringify({ "application-font": "Inter", env: [] }))).toEqual(
       readInstanceLook(JSON.stringify({ "application-font": "Inter" })),
     );
@@ -155,7 +173,10 @@ describe("readInstanceLook", () => {
 describe("the brief's own lines", () => {
   it("reads a #RRGGBB brand and refuses a name", () => {
     expect(readBrand(" #7c3aed ")).toBe("#7C3AED");
-    expect(() => readBrand("violet")).toThrow('The brand is "violet", not a #RRGGBB color.');
+    expect(() => readBrand("violet")).toThrow(Error);
+    expect(() => readBrand("violet")).toThrow(
+      'The brand is "violet", not a color in hex such as #1A6B54.',
+    );
   });
 
   it("keep the brand and the read on one line each, and read them back", () => {

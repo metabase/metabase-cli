@@ -127,7 +127,6 @@ describe("deriveTokens", () => {
   it("lightens the brand's text instead, where the app's own grounds are dark", () => {
     const dark = {
       ...METABASE_TOKENS,
-      mode: "dark",
       bg: "#15161A",
       surface: "#1E2026",
       text: "#F2F2F3",
