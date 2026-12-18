@@ -25,6 +25,38 @@ describe("completeWindow", () => {
     ]);
   });
 
+  it("drops the month the data stops seconds, or a fraction of a second, into", () => {
+    expect([
+      completeWindow({ lastDate: "2026-04-30T00:00:30Z", unit: "month", count: 1 }),
+      completeWindow({ lastDate: "2026-04-30T00:00:00.500Z", unit: "month", count: 1 }),
+      completeWindow({ lastDate: "2026-04-30T00:00:00.000Z", unit: "month", count: 1 }),
+    ]).toEqual([
+      { firstBucket: "2026-03-01", lastBucket: "2026-03-01", lastDay: "2026-03-31" },
+      { firstBucket: "2026-03-01", lastBucket: "2026-03-01", lastDay: "2026-03-31" },
+      { firstBucket: "2026-04-01", lastBucket: "2026-04-01", lastDay: "2026-04-30" },
+    ]);
+  });
+
+  it("drops the day the data stops partway through when a space stands before the time", () => {
+    expect([
+      completeWindow({ lastDate: "2026-05-01T05:59:51", unit: "day", count: 1 }),
+      completeWindow({ lastDate: "2026-05-01 05:59:51", unit: "day", count: 1 }),
+    ]).toEqual([
+      { firstBucket: "2026-04-30", lastBucket: "2026-04-30", lastDay: "2026-04-30" },
+      { firstBucket: "2026-04-30", lastBucket: "2026-04-30", lastDay: "2026-04-30" },
+    ]);
+  });
+
+  it("keeps a year before 0100 as written", () => {
+    expect([
+      completeWindow({ lastDate: "0150-03-31", unit: "month", count: 1 }),
+      completeWindow({ lastDate: "0050-03-31", unit: "month", count: 1 }),
+    ]).toEqual([
+      { firstBucket: "0150-03-01", lastBucket: "0150-03-01", lastDay: "0150-03-31" },
+      { firstBucket: "0050-03-01", lastBucket: "0050-03-01", lastDay: "0050-03-31" },
+    ]);
+  });
+
   it("keeps a month whose last day is the data's last date", () => {
     expect(completeWindow({ lastDate: "2026-03-31", unit: "month", count: 3 })).toEqual({
       firstBucket: "2026-01-01",
@@ -35,7 +67,7 @@ describe("completeWindow", () => {
 
   it("reads the day as written, whatever the offset", () => {
     expect(
-      completeWindow({ lastDate: "2026-04-30T23:30:00+09:00", unit: "month", count: 1 }),
+      completeWindow({ lastDate: "2026-04-30T23:30:00-07:00", unit: "month", count: 1 }),
     ).toEqual({ firstBucket: "2026-03-01", lastBucket: "2026-03-01", lastDay: "2026-03-31" });
   });
 
@@ -59,7 +91,12 @@ describe("completeWindow", () => {
   it("answers null while the dates load, and when no complete bucket fits between them", () => {
     expect([
       completeWindow({ lastDate: null, unit: "month", count: 12 }),
-      completeWindow({ firstDate: null, lastDate: null, unit: "month", count: "all" }),
+      completeWindow({
+        firstDate: null,
+        lastDate: "2026-05-01T10:15:00Z",
+        unit: "month",
+        count: "all",
+      }),
       completeWindow({
         lastDate: "2026-05-01T10:15:00Z",
         firstDate: "2026-04-10",
@@ -77,7 +114,9 @@ describe("completeWindow", () => {
       'count "all" needs firstDate, the data\'s first date',
     ],
   ])("refuses %j", (options, message) => {
-    expect(() => completeWindow({ ...options, unit: "month" })).toThrow(new RangeError(message));
+    const refused = () => completeWindow({ ...options, unit: "month" });
+    expect(refused).toThrow(RangeError);
+    expect(refused).toThrow(message);
   });
 });
 
@@ -194,6 +233,12 @@ describe("resolveRange", () => {
     });
   });
 
+  it("answers null for a custom range that starts after the data's last whole day", () => {
+    expect(
+      resolveRange({ kind: "custom", start: "2026-05-01", end: "2026-05-03" }, DATA),
+    ).toBeNull();
+  });
+
   it("waits for the data's dates", () => {
     expect(resolveRange({ kind: "all" }, { ...DATA, lastDate: null })).toBeNull();
   });
@@ -202,5 +247,16 @@ describe("resolveRange", () => {
 describe("trendUnitFor", () => {
   it("follows the range's length: a month by day, three months by week, a year by month", () => {
     expect([30, 92, 365, 1500].map(trendUnitFor)).toEqual(["day", "week", "month", "quarter"]);
+  });
+
+  it("keeps each unit through its longest range, and moves on a day past it", () => {
+    expect([31, 32, 183, 184, 1096, 1097].map(trendUnitFor)).toEqual([
+      "day",
+      "week",
+      "week",
+      "month",
+      "month",
+      "quarter",
+    ]);
   });
 });
