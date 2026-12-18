@@ -392,6 +392,33 @@ describe("collectFacts' card space", () => {
       ['Cards sit 16px apart ("Revenue and Orders") and 64px apart ("Revenue over Store 1").'],
     ]);
   });
+
+  it("measures the gap under a grid's row from its tallest card, so only rows set further apart mix gutters", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="600 187.53 112 92.59">
+        <h3 data-box="69 18 132 112">Request</h3>
+        <p data-box="9 16 132 144">a</p><p data-box="9 16 132 165">b</p><p data-box="8 16 132 185">c</p>
+        <p data-box="9 16 132 205">d</p><p data-box="9 16 132 226">e</p><p data-box="5 16 132 246">f</p>
+      </div>
+      <div data-slot="card" data-box="600 86.05 728 92.59"><h3 data-box="65 18 748 112">Contact</h3><p data-box="67 16 748 144">12 orders</p></div>
+      <div data-slot="card" data-box="600 86.05 112 296.13"><h3 data-box="49 18 132 315">Notes</h3><p data-box="67 16 132 348">12 orders</p></div>
+      <div data-slot="card" data-box="600 86.05 728 296.13"><h3 data-box="61 18 748 315">History</h3><p data-box="67 16 748 348">12 orders</p></div>
+    </div>`;
+    const uneven = messagesOf("mixed-gutters");
+    const store = (name: string, column: number, y: number) => {
+      const { x, width } = THIRDS[column];
+      return `<div data-slot="card" data-box="${width} 86.05 ${x} ${y}"><h3 data-box="21 18 ${x + 20} ${y + 19}">${name}</h3><p data-box="67 16 ${x + 20} ${y + 51}">12 orders</p></div>`;
+    };
+    document.body.innerHTML = `<div id="root">
+      ${store("S1", 0, 92.59)}${store("S2", 1, 92.59)}${store("S3", 2, 92.59)}
+      ${store("S4", 0, 203.64)}${store("S5", 1, 203.64)}${store("S6", 2, 203.64)}
+    </div>`;
+    expect([uneven, messagesOf("mixed-gutters")]).toEqual([
+      [],
+      ['Cards sit 16px apart ("S1 and S2") and 25px apart ("S1 over S4").'],
+    ]);
+  });
 });
 
 describe("collectFacts' spread rows", () => {
