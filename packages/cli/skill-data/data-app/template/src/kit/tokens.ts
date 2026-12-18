@@ -30,6 +30,9 @@ export const tokens = {
   accentSubtle: "#DCECF9",
   accentHover: "#F3F8FD",
   accentInk: "#386C99",
+  // The SDK's focus ring: Metabase's input-focus blue. It reads 4.2:1 on the selected tint, under
+  // text's 4.5:1, so text keeps the accent ink.
+  focus: "#1871BF",
 
   positiveInk: "#0C5823",
   negativeInk: "#B82A24",
