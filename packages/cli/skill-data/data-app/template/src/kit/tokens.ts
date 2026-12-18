@@ -264,6 +264,14 @@ function metabaseBrandTokens(grounds: Grounds): BrandTokens {
   return grounds.mode === "light" ? METABASE_BRAND_TOKENS : brandTokens(METABASE_BRAND, grounds);
 }
 
+// A pale brand's series takes the shade its line does in every mark, its bars and a breakout's
+// slot among them, so a category keeps one color from chart to chart. A requested color's shades
+// stay as they are: their own steps apart hold only from the color itself.
+function seriesOf(colors: readonly string[], brand: string, line: string): readonly string[] {
+  const shaded = colors.join() === breakoutShades(brand).join();
+  return shaded ? colors : colors.map((color) => (color === brand ? line : color));
+}
+
 export function deriveTokens(
   { brand, charts, breakout, font }: Look,
   grounds: Grounds = METABASE_TOKENS,
@@ -281,8 +289,8 @@ export function deriveTokens(
     ),
     fontSans: font,
     fontDisplay: font,
-    charts,
-    breakout,
+    charts: brand === null ? charts : seriesOf(charts, brand, brandSet.accentLine),
+    breakout: brand === null ? breakout : seriesOf(breakout, brand, brandSet.accentLine),
     hues: CATEGORY_SEEDS,
   };
 }
