@@ -15,7 +15,8 @@
     "dist",
     "skills",
     "skill-data",
-    "!skill-data/**/*.test*.mjs"
+    "!skill-data/**/*.test*.mjs",
+    "!skill-data/data-app/template/src/lib/cn-tables.ts"
   ],
   "type": "module",
   "publishConfig": {
