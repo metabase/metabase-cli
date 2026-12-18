@@ -5,8 +5,8 @@
 // entity files of each --folder, and `mb serialization test` runs their transform tests in one
 // request that saves nothing: only the tests the uncommitted changes affect, or every one with
 // --all. A saved test of another type, and with --all one the folders lack, runs by id. USAGE below
-// states its arguments. It calls the mb
-// that `--mb` names, else `mb` on PATH, and passes it every flag it does not take itself.
+// states its arguments. It calls the mb that `--mb` names, else `mb` on PATH, and passes it every
+// flag it does not take itself.
 
 import { spawnSync } from "node:child_process";
 
@@ -254,9 +254,9 @@ function folderListing(folders, cli) {
 }
 
 // The app's entities with the folder's files folded in. A transform file joins the entity it is,
-// matched by entity id, and gives it its target; one the instance lacks, new in the change, joins as
-// an entity of its own; one the instance holds but not behind the app stays out. A transform test
-// file joins its transform's tests, in place of the saved test with its entity id.
+// matched by entity id, and gives it its target; one the instance lacks, new in the change, joins
+// as an entity of its own; one the instance holds but not behind the app stays out. A transform
+// test file joins its transform's tests, in place of the saved test with its entity id.
 function withFolderFiles(entities, listing, transforms) {
   const merged = entities.map((entity) => ({ ...entity, tests: [...entity.tests] }));
   const entityIdOf = new Map(transforms.map((transform) => [transform.id, transform.entity_id]));
@@ -370,9 +370,9 @@ function isUnsupportedType(entry) {
 }
 
 // The tests in `folders` run in one request that saves nothing, all of them or only those the
-// uncommitted changes affect: `results` maps each test's entity id to its result, and `picked` holds
-// the entity id of each test the run took, run or not. A server that cannot
-// run test files gives `results` null and its reason as `note`, and each saved test then runs by id.
+// uncommitted changes affect: `results` maps each test's entity id to its result, and `picked`
+// holds the entity id of each test the run took, run or not. A server that cannot run test files
+// gives `results` null and its reason as `note`, and each saved test then runs by id.
 function folderRun(folders, all, cli) {
   const folderFlags = folders.flatMap((folder) => ["--folder", folder]);
   const scope = all ? [] : ["--dirty"];
@@ -400,8 +400,8 @@ function folderRun(folders, all, cli) {
   if (problem !== undefined) {
     throw new CannotCheck(`${source} printed ${problem}`);
   }
-  // mb exits 1 for a folder that holds no test, which its server passes, but 0 when a change affects
-  // no test.
+  // mb exits 1 for a folder that holds no test, which its server passes, but 0 when a change
+  // affects no test.
   const passed = run.status === "passed" && (run.results.length > 0 || !all);
   const expectedExit = passed ? RUN_EXIT.passed : RUN_EXIT.other;
   if (result.status !== expectedExit) {
@@ -440,8 +440,8 @@ function gatedEntities(slug, kinds, folders, cli) {
   return { entities, appTests, transforms: hasTransform ? transformIndex(cli) : [] };
 }
 
-// The lines that say how the folder run went: a fallback to each saved test, a run of only the tests a
-// change affects, and the tests the gate leaves out.
+// The lines that say how the folder run went: a fallback to each saved test, a run of only the
+// tests a change affects, and the tests the gate leaves out.
 function folderNotes(folder, dirty, appTests) {
   const notes =
     folder.note === null ? [] : [`note: ran each saved test instead of --folder: ${folder.note}`];
@@ -450,12 +450,13 @@ function folderNotes(folder, dirty, appTests) {
       "note: ran only the tests the uncommitted changes affect; pass --all before you commit",
     );
   }
-  // A test of an entity outside the app, or of one that --kind leaves out, isn't the gate's to judge.
+  // A test of an entity outside the app, or of another type that only a file holds, isn't the
+  // gate's to judge. A test of an entity that --kind leaves out is left out without a note.
   const leftOut = [...(folder.picked ?? [])].filter((id) => !appTests.has(id)).length;
   if (leftOut > 0) {
     const tests = leftOut === 1 ? "1 test" : `${leftOut} tests`;
     notes.push(
-      `note: the gate leaves out ${tests} in the folder that it can't tie to an entity it checks`,
+      `note: the gate leaves out ${tests} in the folder: of entities outside the app, or of another type and only in a file`,
     );
   }
   return notes;

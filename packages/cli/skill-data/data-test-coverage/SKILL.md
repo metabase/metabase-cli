@@ -33,7 +33,7 @@ cli=mb   # the mb you run; its path (./bin/mb) when it is not the first mb on PA
 - A saved test of another type, a card, segment, measure or action test, runs by id, as Metabase runs no such test from files. One that only a file holds can't run, and the gate leaves it out with a `note` line.
 - With `--all`, a saved test the folder lacks runs by id. Without it, a test no change affects doesn't run.
 - A server that can't run tests from files prints a `note` line, and the gate runs each saved test by id; a test only a file holds then fails as not run.
-- A test the gate can't tie to an entity behind the app, or to one `--kind` keeps, is left out, and a `note` line counts them.
+- A test of an entity outside the app is left out, and a `note` line counts them with the tests of another type that only a file holds. `--kind` leaves out the tests of other kinds without one.
 
 Depth and the can't-fail lint judge each transform's tests as the files state them, so a test that only a file holds counts, and a file wins over the saved test with its entity id. A transform the instance lacks, new in the change, is gated from its file; one the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new transform is for, so name in `--folder` only the folders of this app's content, or a new transform of another app fails this gate until it has tests.
 

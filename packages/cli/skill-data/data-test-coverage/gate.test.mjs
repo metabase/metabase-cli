@@ -1056,7 +1056,7 @@ describe("gate --folder", () => {
     );
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 0,
-      stdout: `${DIRTY_NOTE}note: the gate leaves out 1 test in the folder that it can't tie to an entity it checks\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+      stdout: `${DIRTY_NOTE}note: the gate leaves out 1 test in the folder: of entities outside the app, or of another type and only in a file\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
     });
   });
 
