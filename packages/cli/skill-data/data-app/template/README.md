@@ -32,7 +32,7 @@ npm run brief -- --playbook none --instance <json> [--brand <#RRGGBB>]
 npm run dev         # preview at http://localhost:5174, in the sandbox Metabase runs apps in
 npm run typecheck   # type-checks src/ and the configs
 npm run test:unit   # runs the unit tests next to the components
-npm run check:design # checks src/ against the floor; prints a FAIL line per finding
+npm run check:design # checks src/ for the floor breaks it can read in the source, not the whole floor; prints a FAIL line per finding
 npm run test:e2e    # runs the Playwright specs in e2e/ against the preview
 npm run build       # builds dist/index.js, the app's bundle
 ```
