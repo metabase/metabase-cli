@@ -13,6 +13,7 @@ import {
   type FetchScript,
   jsonResponse,
   probeResponse,
+  textResponse,
 } from "@metabase/client/testing/fetch-capture";
 import { PROBE_PATH } from "@metabase/client/version/probe";
 import { createServerProfile } from "@metabase/client/version/profile";
@@ -123,10 +124,7 @@ describe("data-app generate-actions command", () => {
   it("generates from the app's action files on a server that generates from them, whatever the saved profile says", async () => {
     await seedProbedProfile("default", probeAt(66, DATA_APPS_TOKEN), TARGET);
     const contents = "export {};\n";
-    const capture = serve([
-      probeResponse(liveServerAt(67)),
-      jsonResponse({ path: "src/metabase.actions.ts", contents }),
-    ]);
+    const capture = serve([probeResponse(liveServerAt(67)), textResponse(contents)]);
 
     await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
 
@@ -171,7 +169,7 @@ describe("data-app generate-actions command", () => {
           stages: [{ "lib/type": "mbql.stage/mbql", "source-table": 42 }],
         },
       }),
-      jsonResponse({ path: "src/metabase.actions.ts", contents: "export {};\n" }),
+      textResponse("export {};\n"),
     ]);
 
     await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
