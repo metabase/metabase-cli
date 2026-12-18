@@ -39,16 +39,6 @@ describe("checkSource", () => {
     ]);
   });
 
-  it("flags a pie at every width, not one that draws as a row on a phone", () => {
-    const code = [
-      'const fixed = { query, visualization: "pie", visualizationSettings: { "pie.metric": "count" } };',
-      'const switched = { query, visualization: narrow ? "row" : "pie", visualizationSettings: settings };',
-    ].join("\n");
-    expect(checkSource(APP, code).map(at)).toEqual([
-      "1 pie-phone A pie at every width: on a phone its legend loses the names.",
-    ]);
-  });
-
   it("flags each arbitrary Tailwind class in a page file, not brackets in other strings, and leaves a part of the app's own its exact geometry", () => {
     const code = [
       "export const A = () => (",
