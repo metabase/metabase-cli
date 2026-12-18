@@ -23,7 +23,7 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 - Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semanticType` in `src/metabase.schema.ts`, or the user, says so.
-- Every panel has a loading state, its error, and an empty state for no rows — never an empty slot or a stale value.
+- Every panel has a loading state at the content's height (`Skeleton`), its error, and an empty state for no rows — never an empty slot or a stale value.
 - Label with names joined in the query, not ids ("Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists with a limit, pages or a scroll area.
 
 ## What the sandbox blocks
@@ -49,33 +49,25 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Layout
 
-- The root element gets `minHeight: "100vh"` (plus `boxSizing: "border-box"` with padding) and the page background; never `height`. Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
-- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. A KPI needs little: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`.
+- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot`, which `src/index.tsx` mounts around `App`, does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
+- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Never a fixed pixel width. A KPI needs little: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`.
+- `src/index.tsx` mounts the root, `AppRoot` (`src/kit/ui.tsx`), around `App`: the look's tokens, the page ground, a scoped reset.
+- At a phone's width (`useNarrow()`), stack the page to one column, drop the columns a phone doesn't need from a Metabase table rather than scroll it, and draw a pie as a row.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
 ## Theme
 
-`src/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components, one theme for the whole app; it never styles your own UI (inline styles or CSS modules).
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from Metabase's colors and font in `src/kit/tokens.ts`: never change it, or the theme.
 
-| Key                                                    | Rule                                                                                                                                     |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `colors.brand`                                         | The app's accent.                                                                                                                        |
-| `colors["brand-hover"]`, `colors["brand-hover-light"]` | A light tint (`#EAF4FF` for a blue brand), never the saturated brand.                                                                    |
-| `colors.charts`                                        | All 8 slots, starting with `brand`, vivid and distinct — never pale tints, which can color labels. An empty slot keeps Metabase's color. |
-| `colors.background`, `colors["background-secondary"]`  | The color of the SDK component's own container: `white` inside a white card.                                                             |
-| `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                          |
-| `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus.          |
+| Key                                                    | Rule                                                                                                                            |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `colors.brand`                                         | The app's accent; it marks the selection and state, nothing else.                                                               |
+| `colors["brand-hover"]`, `colors["brand-hover-light"]` | The look's tints (`tokens.accentSubtle`, `tokens.accentHover`), never the saturated brand.                                      |
+| `colors.background`, `colors["background-secondary"]`  | The SDK component's own container: `tokens.surface` inside a card.                                                              |
+| `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                 |
+| `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus. |
 
-**Error state.** A question that can't load shows Metabase's neutral error. To match the app, add an `errorComponent` to `providerProps` — it replaces the error of every SDK component, so keep the wording generic, render its `message` (a `ReactNode`) as it is, and use no data hooks in it:
-
-```tsx
-import type { SdkErrorComponentProps } from "@metabase/embedding-sdk-react";
-
-export function AppError({ message }: SdkErrorComponentProps) {
-  return <div style={{ padding: 16, color: "#6b7280" }}>{message}</div>;
-}
-// src/index.tsx: providerProps: { theme, errorComponent: AppError }
-```
+**Error state.** A question that can't load shows `AppError` (`src/kit/ui.tsx`, `providerProps.errorComponent` in `src/index.tsx`): it replaces every SDK error, "Question not found" included: keep it generic, never the server's `message` (the diagnostics feed keeps it), and use no data hooks.
 
 ## SDK components
 

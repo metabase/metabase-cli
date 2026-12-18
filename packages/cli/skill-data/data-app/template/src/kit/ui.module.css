@@ -1,0 +1,86 @@
+.root {
+  min-height: 100vh;
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The theme has no key for a Metabase table's column header, which the SDK draws as a pill in the
+   brand color. This rule, more specific than the SDK's, draws the header as plain secondary text,
+   lined up with its column's values. Its selectors are the SDK's internal test ids. */
+.root [data-testid="header-cell"] [data-grid-header-cell-content],
+.root [data-testid="header-cell"] [data-grid-header-cell-content]:hover {
+  padding-inline: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+@layer base {
+  :where(.root) :where(*, *::before, *::after) {
+    box-sizing: border-box;
+  }
+
+  :where(.root) :where(h1, h2, h3, h4, h5, h6, p, figure, blockquote, ul, ol, dl, dd) {
+    margin: 0;
+  }
+
+  :where(.root) :where(button, input, select, textarea) {
+    font: inherit;
+    color: inherit;
+  }
+
+  :where(.root) :where(td, th, data, time, output) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where(.root) :where(data, time) {
+    white-space: nowrap;
+  }
+
+  :where(.root) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--app-accent-ink);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(.root) :where(*, *::before, *::after) {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+.skeleton {
+  display: block;
+  border-radius: var(--radius-control);
+  background: var(--app-surface-subtle);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.stateTitle {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.questionError {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
