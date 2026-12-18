@@ -50,12 +50,14 @@ export const METABASE_TOKENS = {
 // The tokens a brand replaces, Metabase's own among them. Its brand is 2.9:1 on white, so the
 // template gives its text the deeper #386C99, the template's own. The filled button and the mark
 // take #1871BF, Metabase's own button blue where no brand is set; an instance's brand fills both as
-// it is.
+// it is. The SDK's focus ring takes Metabase's input-focus blue, which reads 4.2:1 on the selected
+// tint, under text's 4.5:1.
 const METABASE_BRAND_TOKENS = {
   accent: METABASE_BRAND,
   accentSubtle: "#DCECF9",
   accentHover: "#F3F8FD",
   accentInk: "#386C99",
+  focus: "#1871BF",
   onAccent: NEAR_BLACK,
 
   primary: "#1871BF",
@@ -145,11 +147,13 @@ function brandTokens(brand: string, grounds: Grounds): BrandTokens {
   const readable = [WHITE, NEAR_BLACK, BLACK].find((label) => reads(label, brand));
   const higherRatio = contrast(WHITE, brand) > contrast(BLACK, brand) ? WHITE : BLACK;
   const onBrand = readable ?? higherRatio;
+  const accentInk = deepen(brand, grounds.text, [grounds.bg, grounds.surface, accentSubtle]);
   return {
     accent: brand,
     accentSubtle,
     accentHover: mix(grounds.surface, brand, HOVER_TINT),
-    accentInk: deepen(brand, grounds.text, [grounds.bg, grounds.surface, accentSubtle]),
+    accentInk,
+    focus: accentInk,
     onAccent: onBrand,
 
     primary: brand,
