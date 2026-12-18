@@ -117,4 +117,20 @@ describe("checkRender on a collected page", () => {
     );
     expect(rulesFailing("mobile")).toEqual(["overflow"]);
   });
+
+  it("fails a region still on its loading text, as one on the template's skeleton, and passes copy that names a loading dock", () => {
+    showApp("desktop", SALES + card('<div data-slot="skeleton" data-box="600 200"></div>'));
+    const onSkeleton = rulesFailing("desktop");
+    showApp("desktop", SALES + card('<p data-box="100 20">Loading…</p>'));
+    const onText = rulesFailing("desktop");
+    showApp("desktop", SALES + card('<p data-box="200 20">Loading dock 4</p>'));
+    expect([onSkeleton, onText, rulesFailing("desktop")]).toEqual([["stuck"], ["stuck"], []]);
+  });
+
+  it("fails a region still on a spinning icon", () => {
+    const spinner =
+      '<svg class="lucide lucide-loader-circle animate-spin" data-box="24 24" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>';
+    showApp("desktop", SALES + card(spinner));
+    expect(rulesFailing("desktop")).toEqual(["stuck"]);
+  });
 });
