@@ -36,7 +36,17 @@ type ToggleProps = ComponentPropsWithoutRef<"button"> &
   };
 
 const Toggle = forwardRef<HTMLButtonElement, ToggleProps>(function Toggle(
-  { className, variant, size, pressed, defaultPressed = false, onPressedChange, onClick, ...props },
+  {
+    className,
+    variant,
+    size,
+    type = "button",
+    pressed,
+    defaultPressed = false,
+    onPressedChange,
+    onClick,
+    ...props
+  },
   ref,
 ) {
   const [ownPressed, setOwnPressed] = useState(defaultPressed);
@@ -44,7 +54,7 @@ const Toggle = forwardRef<HTMLButtonElement, ToggleProps>(function Toggle(
   return (
     <button
       ref={ref}
-      type="button"
+      type={type}
       data-slot="toggle"
       aria-pressed={isPressed}
       className={toggleVariants({ variant, size, className })}
