@@ -234,7 +234,7 @@ export const mixedGutters: RenderRule<"mixed-gutters"> = {
 
 export const sparseCard: RenderRule<"sparse-card"> = {
   name: "sparse-card",
-  fix: 'first give it what the decision needs (the figures behind a status, the record\'s recent history, what each choice changes); else group what it holds (a label beside its value with `Facts`, a lone picker or title folded into the page header); else narrow the whole page to its content (`AppShell width="narrow"`), its bar with it. Never narrow a card alone: the page beside it stays empty',
+  fix: "give it what the decision needs (the figures behind a status, the record's recent history, what each choice changes), reaching across the card; or set it beside the content it belongs with, cards side by side; or fold a lone picker or title into the page header. Never narrow a card alone: the page beside it stays empty",
   check: ({ view, cardSpace, pageSpace }) => [
     ...cardSpace.flatMap(({ label, width, charted, table, innerWidth, emptiest }) =>
       width >= SPARSE_WIDTH_MIN && !charted && !table && emptiest > innerWidth * SPARSE_SHARE

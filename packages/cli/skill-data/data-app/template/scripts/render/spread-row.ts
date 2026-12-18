@@ -153,7 +153,7 @@ const LEDGER_WIDTH_MAX = 600;
 
 export const spreadRow: RenderRule<"spread-row"> = {
   name: "spread-row",
-  fix: "group what belongs together: a label beside its value (`Facts`), or a table when the rows have columns, as rows that each carry the same inputs and buttons do (`DataTable`, the inputs in its columns, the buttons in `actions`), its columns sharing the card's width; or narrow the page to its content (`AppShell width=\"narrow\"`). Never `justify-between` across a wide card, nor a fixed width on a row's name, which leaves the row's end empty",
+  fix: "group what belongs together: a table when the rows have columns, as rows that each carry the same inputs and buttons do (`DataTable`, the inputs in its columns, the buttons in `actions`), its columns sharing the card's width; or a label beside its value (`Facts`) with content across the card under them, such as the record's history. Never `justify-between` across a wide card, nor a fixed width on a row's name, which leaves the row's end empty",
   check: ({ spreads }) => {
     const found = spreads.filter(
       ({ head, gap, figure, cardWidth }) =>
