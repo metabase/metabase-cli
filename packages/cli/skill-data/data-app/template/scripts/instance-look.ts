@@ -1,0 +1,271 @@
+import {
+  CUSTOM_FONT_FAMILY,
+  FONT_STACK,
+  METABASE_BRAND,
+  METABASE_CHARTS,
+  METABASE_FONT,
+} from "../src/kit/palette";
+import type { FontFile, Look } from "../src/kit/palette";
+
+const COLORS_SETTING = "application-colors";
+const FONT_SETTING = "application-font";
+const FONT_FILES_SETTING = "application-font-files";
+export const NO_INSTANCE = "none";
+// The read's key for the environment variables that set any of the settings: Metabase shows no value
+// set by one.
+const ENV_KEY = "env";
+// The read `--instance` hands in, every setting in one go: each setting's value by its key, and
+// under `env` the variables that hide one. A refused read leaves every key out.
+export const INSTANCE_READ = `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("${COLORS_SETTING}", "${FONT_SETTING}", "${FONT_FILES_SETTING}"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {${ENV_KEY}: map(select(.is_env_setting) | .env_name)}')"`;
+const INSTANCE_LABEL = "Instance:";
+const BRAND_LABEL = "Brand:";
+// The setting's chart colors. Its `-light` and `-dark` keys are tints Metabase derives from them.
+const CHART_COLOR_KEYS = [
+  "accent0",
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+  "accent7",
+] as const;
+// Metabase's color picker saves `#RRGGBB`, or `#RRGGBBAA` with an opaque alpha.
+const HEX_COLOR = /^#([0-9a-f]{6})(?:ff)?$/i;
+const SHIPPED_STYLES = [
+  ["Regular", 400],
+  ["Bold", 700],
+] as const;
+
+export interface InstanceLook {
+  brand: string | null;
+  charts: string[];
+  font: InstanceFont | null;
+}
+
+// A font Metabase ships, with the files Metabase 65 serves for it; or the instance's own files,
+// which Metabase declares under "Custom".
+interface InstanceFont {
+  family: string;
+  files: FontFile[];
+}
+
+type InstanceColors = Pick<InstanceLook, "brand" | "charts">;
+
+const NO_COLORS: InstanceColors = { brand: null, charts: [] };
+const NO_INSTANCE_LOOK: InstanceLook = { ...NO_COLORS, font: null };
+
+// The settings the brief reads, as the read hands them in. Any other key the read carries is left
+// out, so BRIEF.md, which the release commits, holds no other setting's value.
+interface InstanceSettings {
+  [COLORS_SETTING]: unknown;
+  [FONT_SETTING]: unknown;
+  [FONT_FILES_SETTING]: unknown;
+  [ENV_KEY]: unknown;
+}
+
+// A JSON object's fields by key, or null for any other value.
+function fieldsOf(value: unknown): Map<string, unknown> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  return new Map<string, unknown>(Object.entries(value));
+}
+
+function readSettings(argument: string): InstanceSettings {
+  const fields = fieldsOf(JSON.parse(argument));
+  if (fields === null) {
+    throw new Error(`The instance's settings are ${argument}, not an object of settings by key.`);
+  }
+  return {
+    [COLORS_SETTING]: fields.get(COLORS_SETTING),
+    [FONT_SETTING]: fields.get(FONT_SETTING),
+    [FONT_FILES_SETTING]: fields.get(FONT_FILES_SETTING),
+    [ENV_KEY]: fields.get(ENV_KEY),
+  };
+}
+
+// `--instance`: `none`, or JSON mapping each setting to its value as `mb setting list --json` gives
+// it. A setting left out, or `null`, is one the instance doesn't set. One an environment variable
+// sets is refused: its value is hidden, and Metabase's look in its place would pass for the
+// instance's.
+export function readInstanceLook(argument: string): InstanceLook {
+  if (argument === NO_INSTANCE) {
+    return NO_INSTANCE_LOOK;
+  }
+  const settings = readSettings(argument);
+  const env = settings[ENV_KEY];
+  const names: unknown[] = Array.isArray(env) ? env : [];
+  const hidden = names.filter((name): name is string => typeof name === "string");
+  if (hidden.length > 0) {
+    throw new Error(
+      `The instance sets its look with ${hidden.join(", ")}, an environment variable whose value Metabase never shows. Ask the user for what it holds (the brand's colors, the font or its files) and pass the read again with that setting in place of its "${ENV_KEY}" entry, as "${COLORS_SETTING}":{"brand":"#1A6B54"} for the colors, so the settings the read shows stay; or pass --instance ${NO_INSTANCE} for Metabase's look and say so in your final message.`,
+    );
+  }
+  return {
+    ...readColors(settings[COLORS_SETTING]),
+    font: readFont(settings[FONT_SETTING], settings[FONT_FILES_SETTING]),
+  };
+}
+
+function hex(value: unknown): string | null {
+  const digits = typeof value === "string" ? HEX_COLOR.exec(value.trim())?.[1] : undefined;
+  return digits === undefined ? null : `#${digits.toUpperCase()}`;
+}
+
+function asHex(key: string, value: unknown): string {
+  const color = hex(value);
+  if (color === null) {
+    throw new Error(
+      `${COLORS_SETTING}'s ${key} is ${JSON.stringify(value)}, not a color in hex such as #1A6B54.`,
+    );
+  }
+  return color;
+}
+
+export function readBrand(argument: string): string {
+  const color = hex(argument);
+  if (color === null) {
+    throw new Error(
+      `The brand is ${JSON.stringify(argument)}, not a color in hex such as #1A6B54.`,
+    );
+  }
+  return color;
+}
+
+function readColors(value: unknown): InstanceColors {
+  if (value === undefined || value === null) {
+    return NO_COLORS;
+  }
+  const colors = fieldsOf(value);
+  if (colors === null) {
+    throw new Error(`${COLORS_SETTING} is ${JSON.stringify(value)}, not an object of colors.`);
+  }
+  const set = (key: string) => colors.get(key) !== undefined && colors.get(key) !== null;
+  const slots = CHART_COLOR_KEYS.map((key) => (set(key) ? asHex(key, colors.get(key)) : null));
+  return {
+    brand: set("brand") ? asHex("brand", colors.get("brand")) : null,
+    charts: slots.filter((slot) => slot !== null),
+  };
+}
+
+// The instance's own font files win over its `application-font`, as in Metabase, which reads an
+// empty list of files as none.
+function readFont(name: unknown, files: unknown): InstanceFont | null {
+  const fontFiles = readFontFiles(files);
+  if (fontFiles.length > 0) {
+    return { family: CUSTOM_FONT_FAMILY, files: fontFiles };
+  }
+  if (name === undefined || name === null || name === METABASE_FONT) {
+    return null;
+  }
+  if (typeof name !== "string" || name.trim() === "") {
+    throw new Error(`${FONT_SETTING} is ${JSON.stringify(name)}, not a font's name.`);
+  }
+  return { family: name, files: shippedFontFiles(name) };
+}
+
+// Metabase 65 serves each font it ships but Lato as
+// `app/fonts/<Font_Name>/<FontName>-<Style>.woff2`, and every one but Slabo 27px in bold. Metabase
+// 66 and later serve them elsewhere, under hashed names, and the SDK declares them in the app's
+// page, so there that declaration draws instead.
+function shippedFontFiles(name: string): FontFile[] {
+  const styles = name === "Slabo 27px" ? SHIPPED_STYLES.slice(0, 1) : SHIPPED_STYLES;
+  return styles.map(([style, fontWeight]) => ({
+    src: `app/fonts/${name.replace(/ /g, "_")}/${name.replace(/ /g, "")}-${style}.woff2`,
+    fontWeight,
+    fontFormat: "woff2",
+  }));
+}
+
+function readFontFiles(value: unknown): FontFile[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`${FONT_FILES_SETTING} is ${JSON.stringify(value)}, not a list of font files.`);
+  }
+  return value.map((file: unknown) => {
+    if (!isFontFile(file)) {
+      throw new Error(
+        `${FONT_FILES_SETTING} lists ${JSON.stringify(file)}, not a file with a src, a fontWeight and a fontFormat.`,
+      );
+    }
+    return { src: file.src, fontWeight: file.fontWeight, fontFormat: file.fontFormat };
+  });
+}
+
+function isFontFile(value: unknown): value is FontFile {
+  const fields = fieldsOf(value);
+  if (fields === null) {
+    return false;
+  }
+  const [src, fontWeight, fontFormat] = [
+    fields.get("src"),
+    fields.get("fontWeight"),
+    fields.get("fontFormat"),
+  ];
+  const hasSource = typeof src === "string" && src !== "";
+  const hasWeight = typeof fontWeight === "number";
+  const hasFormat = typeof fontFormat === "string" && fontFormat !== "";
+  return hasSource && hasWeight && hasFormat;
+}
+
+export function lookFromInstance(
+  { brand: instanceBrand, charts, font }: InstanceLook,
+  requested: string | null,
+): Look {
+  const brand = requested ?? instanceBrand;
+  // Where the instance sets chart colors, they are the series. Where it sets none, Metabase's own
+  // dashboards keep Metabase's series whatever the brand; the app leads with the brand instead.
+  const series = charts.length > 0 ? charts : [brand ?? METABASE_BRAND];
+  return {
+    brand,
+    charts: [...new Set([...series, ...METABASE_CHARTS])].slice(0, METABASE_CHARTS.length),
+    font: font === null ? FONT_STACK : `${JSON.stringify(font.family)}, ${FONT_STACK}`,
+    fontFamily: font === null ? METABASE_FONT : font.family,
+    fontFiles: font === null ? [] : font.files,
+  };
+}
+
+export function lookSource(look: Look): string {
+  return [
+    "// Written by `npm run brief` from the instance's whitelabel colors and font, as BRIEF.md's",
+    "// Instance line keeps them, with Metabase's own wherever the instance sets none. Never edit it:",
+    "// src/kit/tokens.ts derives the rest.",
+    'import type { Look } from "./kit/palette";',
+    "",
+    `export const look: Look = ${JSON.stringify(look, null, 2)};`,
+    "",
+  ].join("\n");
+}
+
+// BRIEF.md's Look line and what `npm run brief` reports: the look's name and its accent, which is
+// the brand where there is one and Metabase's own where there is none.
+export function lookPhrase({ brand }: Look): string {
+  return brand === null ? `Metabase, accent ${METABASE_BRAND}` : `Instance, accent ${brand}`;
+}
+
+export function instanceLine(argument: string): string {
+  const read = argument === NO_INSTANCE ? NO_INSTANCE : JSON.stringify(readSettings(argument));
+  return `${INSTANCE_LABEL} ${read}`;
+}
+
+export function brandLine(brand: string): string {
+  return `${BRAND_LABEL} ${brand}`;
+}
+
+function briefValue(brief: string | null, label: string): string | null {
+  const line = brief?.split("\n").find((candidate) => candidate.startsWith(label));
+  return line === undefined ? null : line.slice(label.length).trim();
+}
+
+export function instanceOf(brief: string | null): InstanceLook {
+  const read = briefValue(brief, INSTANCE_LABEL);
+  return read === null ? NO_INSTANCE_LOOK : readInstanceLook(read);
+}
+
+export function brandOf(brief: string | null): string | null {
+  const brand = briefValue(brief, BRAND_LABEL);
+  return brand === null ? null : readBrand(brand);
+}

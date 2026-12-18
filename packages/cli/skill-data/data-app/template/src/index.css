@@ -141,6 +141,11 @@
     --radius-2xl: calc(var(--radius) * 1.8);
   }
 
+  /* Secondary text inside a selected row's tint takes the deeper ink that reads on it. */
+  :where([data-app-root]) :where([class*="bg-brand-subtle"]) {
+    --app-text-secondary: var(--app-text-secondary-selected);
+  }
+
   :where([data-app-root]) :where(*):not(:where([data-metabase] *)),
   :where([data-app-root]) :where(*):not(:where([data-metabase] *))::before,
   :where([data-app-root]) :where(*):not(:where([data-metabase] *))::after {
