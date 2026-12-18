@@ -9,5 +9,9 @@
       "@/*": ["../../packages/cli/skill-data/data-app/template/src/*"]
     }
   },
-  "include": [".", "../../packages/cli/skill-data/data-app/template/src/test/setup.ts"]
+  "include": [
+    ".",
+    "../../packages/cli/skill-data/data-app/template/src/test/setup.ts",
+    "../../packages/cli/skill-data/data-app/template/scripts/check-design.ts"
+  ]
 }
