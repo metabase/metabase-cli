@@ -7,9 +7,9 @@ on:
 
 jobs:
   # The root manifest's `engines.node` is `^20.19.0 || >=22.12.0`, both boundaries pinned below
-  # alongside a current release. `bun run check`'s fifth step, `lint:skills`, is `uvx skillsaw` and
-  # cannot vary with Node, so it stays in lint.yml where the skillsaw action already runs it; the
-  # four steps here are the ones that load a Node binary.
+  # alongside a current release. `bun run check`'s fifth step, `lint:skills`, runs `uvx skillsaw` and
+  # the data-app skills lint, neither of which varies with Node, so both run in lint.yml's skills
+  # job; the four steps here are the ones that load a Node binary.
   toolchain:
     runs-on: ${{ vars.DEFAULT_RUNNER_KEY }}
     strategy:

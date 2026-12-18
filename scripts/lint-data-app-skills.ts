@@ -18,7 +18,8 @@ interface Rule {
 const RULES: readonly Rule[] = [
   {
     name: "hex colour",
-    pattern: /(?<![\w&/-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g,
+    // "PR #216" or "issue #123" names a number, not a colour.
+    pattern: /(?<![\w&/-])(?<!\b(?:PR|issue) )#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g,
   },
   { name: "px or rem size", pattern: /(?<![\w-])\d+(?:\.\d+)?(?:px|rem)\b/g },
   {
@@ -81,6 +82,11 @@ function findingsIn(path: string): Finding[] {
 }
 
 const skills = readdirSync(SKILL_DATA).filter((name) => name.startsWith(SKILL_PREFIX));
+if (skills.length === 0) {
+  throw new Error(
+    `No skill in ${SKILL_DATA} starts with "${SKILL_PREFIX}", so there is nothing to lint.`,
+  );
+}
 const findings = skills.flatMap((skill) =>
   markdownFiles(join(SKILL_DATA, skill)).flatMap(findingsIn),
 );
@@ -89,7 +95,7 @@ for (const finding of findings) {
 }
 if (findings.length > 0) {
   process.stdout.write(
-    `${findings.length} literal value(s) in the data-app skills' prose. Name the token, the part or its prop instead, and put the value in the template's parts, tokens or palette.\n`,
+    `${findings.length} literal value(s) in the data-app skills. Name the theme class, the token, or the primitive and its prop instead, and put the value in the template's primitives or src/kit/tokens.ts.\n`,
   );
   process.exitCode = 1;
 }
