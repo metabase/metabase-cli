@@ -389,6 +389,28 @@ describe("reportError", () => {
     expect(process.exitCode).toBe(2);
   });
 
+  function curatedSearchRefusalOn(tag: string, major: number): CapabilityError {
+    const failure = checkFeatures(["curatedSearch"], licensedRelease(tag, major));
+    assert(failure !== null);
+    return new CapabilityError(failure);
+  }
+
+  it("points a server too old for curated search at verified search", () => {
+    reportError(curatedSearchRefusalOn("v1.66.0", 66));
+    expect(streams.stderr).toBe(
+      "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.\n" +
+        "Or install an `@metabase/cli` release that targets this server.\n" +
+        "To find only verified items instead, use --verified, which needs the `content_verification` license.\n" +
+        "If this server does support it, rerun with --skip-preflight; a server without it may ignore or rewrite what it does not support and answer without saying so.\n" +
+        "(rerun with MB_VERBOSE=1 for details)\n",
+    );
+  });
+
+  it("points no server too old for content verification at verified search", () => {
+    reportError(curatedSearchRefusalOn("v1.57.0", 57));
+    expect(streams.stderr).not.toContain("--verified");
+  });
+
   it("points no unlicensed server at a test run, which the license refuses too", () => {
     const failure = checkFeatures(
       ["dataTestRuns"],

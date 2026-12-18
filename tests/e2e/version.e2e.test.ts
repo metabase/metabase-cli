@@ -231,7 +231,7 @@ describe("version skew notices e2e", () => {
   // the answer replaces the cache.
   const activatedLicenseSkipReason = requireServer(
     "version › a license activated since the cache",
-    ["contentVerification"],
+    ["remoteSync"],
   );
 
   describe.skipIf(activatedLicenseSkipReason !== null)(
@@ -245,7 +245,7 @@ describe("version skew notices e2e", () => {
         });
 
         const result = await runCli({
-          args: ["search", "orders", "--verified", "--json"],
+          args: ["git-sync", "status", "--json"],
           configHome,
         });
 

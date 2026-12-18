@@ -4,6 +4,7 @@ import { renderList } from "../output/render";
 import { listEnvelopeSchema } from "../output/types";
 import { windowServerPage } from "../output/window";
 import { CodedConfigError } from "../runtime/coded-config-error";
+import { featureMention } from "../runtime/command-help";
 import { LIST_SEPARATOR, parseEnumCsv } from "../runtime/csv";
 
 import type { CommonContext } from "./context";
@@ -62,10 +63,13 @@ export default defineMetabaseCommand({
       type: "string",
       description: "Restrict to items on a given database id",
     },
+    curated: {
+      type: "boolean",
+      description: `Only official and qualifying Library content (needs ${featureMention("curatedSearch")}). On older servers use --verified for verified items.`,
+    },
     verified: {
       type: "boolean",
-      description:
-        "Only verified content. Needs the content_verification premium feature, and is refused without it: a server with official_collections alone takes the filter without applying it",
+      description: `Only verified items (needs ${featureMention("contentVerification")})`,
     },
     collection: {
       type: "string",
@@ -101,6 +105,12 @@ export default defineMetabaseCommand({
     "mb search revenue --search-native-query --include-metadata --full --json",
   ],
   async run({ args, ctx, getClient }) {
+    if (args.curated && args.verified) {
+      throw new CodedConfigError(
+        "usage.conflicting-flags",
+        "Supply either --curated or --verified, not both.",
+      );
+    }
     const tableDbIdRaw = args["db-id"];
     const tableDbId = tableDbIdRaw === undefined ? undefined : parseId(tableDbIdRaw, "--db-id");
     const models = parseEnumCsv(args.models, SearchModel, "--models");
@@ -126,6 +136,7 @@ export default defineMetabaseCommand({
       limit: ctx.range.limit,
       offset: ctx.range.offset,
       table_db_id: tableDbId,
+      curated: args.curated ? true : undefined,
       verified: args.verified ? true : undefined,
       collection,
       created_by: createdBy,
