@@ -23,7 +23,7 @@ export const GAMMA_WITH_ACTIVATION = `${GAMMA_FRONTMATTER}Gamma instructions.\nG
 export const GAMMA_WITHOUT_ACTIVATION = `${GAMMA_FRONTMATTER}Gamma instructions.\n`;
 
 // Pointing MB_SKILLS_DIR here keeps an assertion over rendered output independent of whatever
-// skill-data/ happens to ship.
+// skills the CLI happens to ship.
 const FIXTURES: readonly SkillFixture[] = [
   { name: "alpha", description: "The first skill.", body: "Alpha instructions.\n" },
   { name: "beta", description: "The second skill.", body: "Beta instructions.\n" },

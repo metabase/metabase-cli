@@ -1,0 +1,5 @@
+Files in this package are variously licensed under the GNU Affero General Public License (AGPL), or the Metabase Commercial License (https://www.metabase.com/license/commercial).
+
+* Outside of the "skill-data-ee" directory, a given file is licensed under the AGPL. LICENSE-AGPL.txt holds the text of the AGPL.
+
+* Within the "skill-data-ee" directory, a given file is licensed under the Metabase Commercial License, unless otherwise noted. LICENSE-MCL.txt states the conditions of use for that directory.

@@ -1,0 +1,7 @@
+Source code in this repository is variously licensed under the GNU Affero General Public License (AGPL), or the Metabase Commercial License (https://www.metabase.com/license/commercial).
+
+* Outside of the "packages/cli/skill-data-ee" directory, source code in a given file is licensed under the AGPL. LICENSE-AGPL.txt holds the text of the AGPL.
+
+* Within the "packages/cli/skill-data-ee" directory, source code in a given file is licensed under the Metabase Commercial License, unless otherwise noted. LICENSE-MCL.txt states the conditions of use for that directory.
+
+In the @metabase/cli package published to npm, the "skill-data-ee" directory is released under the Metabase Commercial License, and every other file under the AGPL.

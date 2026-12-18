@@ -73,7 +73,8 @@ interface ReadSkillContentOptions {
   profile: ServerProfile | null;
 }
 
-const SKILL_DIR_NAMES = ["skills", "skill-data"] as const;
+// The skills in `skill-data-ee` are under the Metabase Commercial License, the others under the AGPL.
+const SKILL_DIR_NAMES = ["skills", "skill-data", "skill-data-ee"] as const;
 export const SKILL_MD_FILENAME = "SKILL.md";
 const SKILL_REFERENCES_DIR = "references";
 const SKILL_TEMPLATES_DIR = "templates";
@@ -199,6 +200,10 @@ export function discoverSkills(dirs: readonly string[]): SkillInfo[] {
     }
     for (const entryName of entries) {
       const skillDir = join(dir, entryName);
+      // A file in a skills directory, such as LICENSE.txt, is not a skill.
+      if (!isDirectory(skillDir)) {
+        continue;
+      }
       const fm = readFrontmatterFromSkill(skillDir);
       if (fm === null) {
         continue;

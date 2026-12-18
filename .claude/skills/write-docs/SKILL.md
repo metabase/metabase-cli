@@ -18,15 +18,15 @@ Put a fact in `details` when an agent would act on it, and in `docs` when only a
 
 Put a sentence in the narrowest place that owns it, and in only one.
 
-| The text is about            | It goes in                                                                                    |
-| ---------------------------- | --------------------------------------------------------------------------------------------- |
-| One flag or argument         | Its `description` in `args`                                                                   |
-| One command                  | The command's `details`, or its `docs` when it's for people only                              |
-| A group, but no one command  | The group's `docs` in `commands/<noun>/index.ts`                                              |
-| A task across groups         | A guide in `packages/cli/guides/`, which links to the commands' pages and doesn't repeat them |
-| A flag set many commands use | The set's definitions, with the set in `SHARED_FLAG_SETS` (`commands/flags.ts`)               |
-| A workflow an agent follows  | A shipped skill in `packages/cli/skill-data/`                                                 |
-| Installing, or a first login | `docs/installation-and-operation/metabase-cli.md` in metabase/metabase                        |
+| The text is about            | It goes in                                                                                                                        |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| One flag or argument         | Its `description` in `args`                                                                                                       |
+| One command                  | The command's `details`, or its `docs` when it's for people only                                                                  |
+| A group, but no one command  | The group's `docs` in `commands/<noun>/index.ts`                                                                                  |
+| A task across groups         | A guide in `packages/cli/guides/`, which links to the commands' pages and doesn't repeat them                                     |
+| A flag set many commands use | The set's definitions, with the set in `SHARED_FLAG_SETS` (`commands/flags.ts`)                                                   |
+| A workflow an agent follows  | A shipped skill in `packages/cli/skill-data/`, or in `packages/cli/skill-data-ee/` if it is under the Metabase Commercial License |
+| Installing, or a first login | `docs/installation-and-operation/metabase-cli.md` in metabase/metabase                                                            |
 
 Command text never goes in the root `README.md`, and no copy of the generated pages is committed.
 

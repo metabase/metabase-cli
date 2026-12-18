@@ -59,3 +59,7 @@ jobs:
         with:
           path: packages/cli/skill-data
           strict: true
+      - uses: stbenjam/skillsaw@v0.17.0
+        with:
+          path: packages/cli/skill-data-ee
+          strict: true

@@ -19,7 +19,7 @@ node packages/cli/dist/cli.mjs --help
 
 The binary is `mb`. Examples below use that name.
 
-File paths in this document are relative to the repository root, so they resolve in a checkout of <https://github.com/metabase/metabase-cli> rather than in the installed package — the npm tarball carries only `dist`, `skills` and `skill-data`.
+File paths in this document are relative to the repository root, so they resolve in a checkout of <https://github.com/metabase/metabase-cli> rather than in the installed package — the npm tarball carries only `dist`, `skills`, `skill-data`, `skill-data-ee` and the license files.
 
 ### Shell completion
 
@@ -3012,7 +3012,7 @@ Exit codes: `0` success (a skill the server cannot use is reported, not refused)
 | `MB_VERBOSE`             | When set to `1`, prints structured developer-detail JSON to stderr on failure.                                                                                               |
 | `MB_CLI_SKIP_PREFLIGHT`  | When set to `1`, every command acts as if `--skip-preflight` were passed, unless `--no-skip-preflight` is (see [Supported Metabase versions](#supported-metabase-versions)). |
 | `MB_CLI_DISABLE_KEYRING` | When set to `1`, skips the OS keychain and stores credentials as plaintext in the profiles file without asking (see [`mb auth login`](#mb-auth-login)).                      |
-| `MB_SKILLS_DIR`          | Override the directory `mb skills` scans (dev/test only; defaults to the CLI's bundled `skills` + `skill-data` trees).                                                       |
+| `MB_SKILLS_DIR`          | Override the directory `mb skills` scans (dev/test only; defaults to the CLI's bundled `skills`, `skill-data` and `skill-data-ee` trees).                                    |
 
 The former `METABASE_`-prefixed names (`METABASE_URL`, `METABASE_API_KEY`, `METABASE_PROFILE`, `METABASE_VERBOSE`, `METABASE_CLI_SKIP_PREFLIGHT`, `METABASE_CLI_DISABLE_KEYRING`) are deprecated but still honored; the CLI prints a one-line warning to stderr when it falls back to one. Switch to the `MB_`-prefixed names.
 

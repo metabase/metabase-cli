@@ -2,7 +2,7 @@
   "name": "@metabase/cli",
   "version": "0.8.1",
   "description": "Metabase CLI",
-  "license": "AGPL-3.0",
+  "license": "SEE LICENSE IN LICENSE.txt",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/metabase/metabase-cli.git",
@@ -15,7 +15,12 @@
     "dist",
     "skills",
     "skill-data",
-    "!skill-data/**/*.test*.mjs"
+    "!skill-data/**/*.test*.mjs",
+    "skill-data-ee",
+    "!skill-data-ee/**/*.test*.mjs",
+    "LICENSE.txt",
+    "LICENSE-AGPL.txt",
+    "LICENSE-MCL.txt"
   ],
   "type": "module",
   "publishConfig": {
