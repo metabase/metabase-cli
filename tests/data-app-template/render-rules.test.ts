@@ -22,7 +22,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     viewportWidth: 1440,
     pageWidth: 1440,
     overflowing: [],
-    bodyText: "Sales",
+    errorText: "",
     loading: 0,
     windows: [],
     textPairs: [],
@@ -45,14 +45,14 @@ describe("checkRender", () => {
   });
 
   it("fails a page whose app never rendered, with its fix", () => {
-    const blankPage = view({ appShown: false, bodyText: "Diagnostics" });
+    const blankPage = view({ appShown: false });
     expect(checkRender([blankPage], METABASE_BRAND).map(formatRenderFinding)).toEqual([
       "FAIL blank desktop The app didn't render: the page shows nothing inside its app root. Fix: read the dev server's output and the browser console for the build error or the exception that stopped the app, and fix it.",
     ]);
   });
 
   it("flags an error on screen and a stuck loader", () => {
-    const page = { bodyText: "Stores Question not found", loading: 2 };
+    const page = { errorText: "Question not found", loading: 2 };
     expect(messages(page)).toEqual([
       'The page shows "Question not found".',
       "2 regions are still loading once the page settled.",
@@ -60,7 +60,7 @@ describe("checkRender", () => {
   });
 
   it("says a finding both views share once, except overflow", () => {
-    const shared = { bodyText: "Question not found", overflowing: ["Revenue"] };
+    const shared = { errorText: "Question not found", overflowing: ["Revenue"] };
     const findings = checkRender([view(shared), view({ ...shared, ...PHONE })], METABASE_BRAND);
     expect(findings.map(({ view: name, rule }) => `${name} ${rule}`)).toEqual([
       "desktop overflow",

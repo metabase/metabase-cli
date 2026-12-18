@@ -1,3 +1,4 @@
+import type { PageHelpers } from "./page";
 import { quoted } from "./rule";
 import type { RenderRule } from "./rule";
 
@@ -14,15 +15,18 @@ const ERROR_TEXTS = [
   "To run your code",
 ];
 
-export function bodyTextFacts() {
-  return { bodyText: document.body.innerText };
+// Where an error shows: inside Metabase's own components and the kit's alerts, never in the app's
+// data, whose rows may say the same words.
+export function errorTextFacts(page: PageHelpers) {
+  const regions = [...document.querySelectorAll('.mb-wrapper, [role="alert"]')];
+  return { errorText: regions.map(page.textOf).join("\n") };
 }
 
 export const chartError: RenderRule<"chart-error"> = {
   name: "chart-error",
   fix: "fix the question the panel runs (its name, its columns, its runtime clauses) and the `dimensions` its chart settings name",
-  check: ({ bodyText }) => {
-    const errors = ERROR_TEXTS.filter((text) => bodyText.includes(text));
+  check: ({ errorText }) => {
+    const errors = ERROR_TEXTS.filter((text) => errorText.includes(text));
     return errors.length > 0 ? [`The page shows ${errors.map(quoted).join(", ")}.`] : [];
   },
 };
