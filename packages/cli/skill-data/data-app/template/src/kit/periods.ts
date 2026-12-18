@@ -33,7 +33,14 @@ const DAY_MS = 86_400_000;
 const DAYS_PER_WEEK = 7;
 const MONTHS_PER_QUARTER = 3;
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})/;
-const ISO_TIME = /T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?/;
+const ISO_TIME = /[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?/;
+
+// `Date.UTC` reads a year from 0 to 99 as 1900 to 1999; `setUTCFullYear` keeps it as written.
+function utcDay(year: number, month: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month, day);
+  return date;
+}
 
 // The calendar day a value names, at UTC midnight. A string keeps the day it is written with,
 // whatever its offset, so "2026-05-01T23:00:00-07:00" is May 1 in every viewer's time zone.
@@ -42,14 +49,14 @@ export function calendarDay(value: DateValue): Date | null {
     if (Number.isNaN(value.getTime())) {
       return null;
     }
-    return new Date(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()));
+    return utcDay(value.getFullYear(), value.getMonth(), value.getDate());
   }
   const match = ISO_DAY.exec(value);
   if (!match) {
     return null;
   }
   const [, year, month, day] = match;
-  return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  return utcDay(Number(year), Number(month) - 1, Number(day));
 }
 
 // A value past midnight means the data stops, or starts, partway through that day.
@@ -85,10 +92,10 @@ function bucketStart(day: Date, unit: PeriodUnit): Date {
       return addDays(day, -day.getUTCDay());
     }
     case "month": {
-      return new Date(Date.UTC(year, month, 1));
+      return utcDay(year, month, 1);
     }
     case "quarter": {
-      return new Date(Date.UTC(year, month - (month % MONTHS_PER_QUARTER), 1));
+      return utcDay(year, month - (month % MONTHS_PER_QUARTER), 1);
     }
   }
 }
@@ -104,10 +111,10 @@ function addBuckets(start: Date, unit: PeriodUnit, count: number): Date {
       return addDays(start, count * DAYS_PER_WEEK);
     }
     case "month": {
-      return new Date(Date.UTC(year, month + count, 1));
+      return utcDay(year, month + count, 1);
     }
     case "quarter": {
-      return new Date(Date.UTC(year, month + count * MONTHS_PER_QUARTER, 1));
+      return utcDay(year, month + count * MONTHS_PER_QUARTER, 1);
     }
   }
 }
