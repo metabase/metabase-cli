@@ -28,12 +28,18 @@ cli=mb   # the mb you run; its path (./bin/mb) when it is not the first mb on PA
 
 <!-- requires: dataTestAdhoc -->
 
-`--folder <dir>`, from the root of a checkout of the app's repository and repeatable, runs the tests in that folder's entity files with `mb serialization test`, in one request that saves nothing, instead of each saved test. A saved test runs as its file in the folder states it, against the entities the folder holds, and a test that only the folder holds gets a line of its own. Depth and lint still read the saved tests.
+`--folder <dir>`, from the root of a checkout of the app's repository and repeatable, reads the tests and transforms in that folder's entity files and runs the tests with `mb serialization test`, in one request that saves nothing, instead of each saved test.
 
-- While you work, run the gate with `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed.
-- Before you commit, run it with `--folder . --all`, which runs every test in the folder.
+- Depth and the can't-fail lint judge each transform's tests as the files state them, so a test that only a file holds counts. A file wins over the saved test with its entity id.
+- A transform the instance lacks, new in the change, is gated from its file. A transform the instance holds but the app doesn't depend on stays out.
+- A test of a transform outside the app gets a line of its own.
 
-Write each test where an export writes it: in the folder of its entity's file, named for the test, such as `collections/main/transforms/orders/kept.yaml` for a test of `collections/main/transforms/orders.yaml`. Never write one beside the app's source: Metabase reads no test there, and `mb serialization test` refuses the folder.
+Run it in two ways:
+
+- While you work, run `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed.
+- Before you commit, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health` and read each missed mutant: a planted bug no test caught is a case to add. Health is a report and fails nothing.
+
+Write each test where the entity-file patterns pack it, as an export writes it: in the folder of its entity's file, named for the test, such as `collections/main/transforms/orders/kept.yaml` for a test of `collections/main/transforms/orders.yaml`. Never write one in a data app's source folder: Metabase reads no test there, and `mb serialization test` refuses the folder.
 
 <!-- /requires -->
 

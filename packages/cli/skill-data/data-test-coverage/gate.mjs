@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // The data-test-coverage gate: exits 0 only when every entity behind a data app has tests that
 // clear the depth floor in depth.mjs, no test has an error in lint.mjs, and every test passes when
-// run now. With --folder, `mb serialization test` runs the tests in those folders' entity files, in
-// one request that saves nothing, against the entities the files hold: only the tests the uncommitted
-// changes affect, or every one with --all. USAGE below states its arguments. It calls the mb
+// run now. With --folder, the depth floor and the lint also read the tests and transforms in those
+// folders' entity files, and `mb serialization test` runs the tests in one request that saves
+// nothing, against the entities the files hold: only the tests the uncommitted changes affect, or
+// every one with --all. USAGE below states its arguments. It calls the mb
 // that `--mb` names, else `mb` on PATH, and passes it every flag it does not take itself.
 
 import { spawnSync } from "node:child_process";
@@ -223,16 +224,69 @@ function coverageOf(slug, cli) {
   );
 }
 
-// The lint judges whether a transform's `empty` expectations read its output, which is its target
-// table, and a test body names only the transform's id.
-function transformTargets(cli) {
-  const transforms = wholeList(
-    ["transform", "list", "--json", "--fields", "id,target", "--max-bytes", "0"],
+// The instance's transforms, each with its entity id and target table. The lint judges whether a
+// transform's `empty` expectations read its output, which is its target table, and a test body
+// names only the transform's id; a transform file names its entity id.
+function transformIndex(cli) {
+  return wholeList(
+    ["transform", "list", "--json", "--fields", "id,entity_id,target", "--max-bytes", "0"],
     cli,
     (transform) => typeof transform?.target?.name === "string",
     "a transform without its target table",
   );
-  return new Map(transforms.map((transform) => [transform.id, transform.target]));
+}
+
+// The tests and transforms the folders' entity files hold, as the files state them.
+function folderListing(folders, cli) {
+  const folderFlags = folders.flatMap((folder) => ["--folder", folder]);
+  const args = ["serialization", "test", ...folderFlags, "--list", "--json", "--max-bytes", "0"];
+  const listing = mbJson(args, cli);
+  if (!Array.isArray(listing?.tests) || !Array.isArray(listing?.transforms)) {
+    throw new CannotCheck(`mb ${args.join(" ")} printed no tests or transforms`);
+  }
+  if (!listing.tests.every(hasBody)) {
+    throw new CannotCheck(`mb ${args.join(" ")} printed a test without its body`);
+  }
+  return listing;
+}
+
+// The app's entities with the folder's files folded in. A transform file joins the entity it is,
+// matched by entity id, and gives it its target; one the instance lacks, new in the change, joins as
+// an entity of its own; one the instance holds but not behind the app stays out. A transform test
+// file joins its transform's tests, in place of the saved test with its entity id.
+function withFolderFiles(entities, listing, transforms) {
+  const merged = entities.map((entity) => ({ ...entity, tests: [...entity.tests] }));
+  const entityIdOf = new Map(transforms.map((transform) => [transform.id, transform.entity_id]));
+  const onInstance = new Set(transforms.map((transform) => transform.entity_id));
+  const byEntityId = new Map(
+    merged
+      .filter((entity) => entity.type === "transform")
+      .map((entity) => [entityIdOf.get(entity.id), entity]),
+  );
+  for (const file of listing.transforms) {
+    const known = byEntityId.get(file.entity_id);
+    if (known !== undefined) {
+      known.fileTarget = file.target;
+    } else if (!onInstance.has(file.entity_id)) {
+      const added = { ref: file.file, type: "transform", kind: "transform", name: file.name };
+      byEntityId.set(file.entity_id, { ...added, fileTarget: file.target, tests: [] });
+      merged.push(byEntityId.get(file.entity_id));
+    }
+  }
+  for (const test of listing.tests.filter((candidate) => candidate.test_type === "transform")) {
+    const entity = byEntityId.get(test.subject_entity_id);
+    if (entity === undefined) {
+      continue;
+    }
+    const body = { inputs: test.inputs, expectations: test.expectations, now: test.now };
+    const saved = entity.tests.findIndex((candidate) => candidate.entity_id === test.entity_id);
+    if (saved === -1) {
+      entity.tests.push({ ref: test.file, entity_id: test.entity_id, ...body });
+    } else {
+      entity.tests[saved] = { ...entity.tests[saved], ...body };
+    }
+  }
+  return merged;
 }
 
 function runProblem(ref, cli) {
@@ -315,18 +369,31 @@ function folderRun(folders, all, cli) {
   return { results: new Map(run.results.map((entry) => [entry.entity_id, entry])), note: null };
 }
 
-function gate(argv) {
-  const { slug, kinds, folders, all, cli } = parseArgs(argv);
-  const entities = coverageOf(slug, cli).filter(
-    (entity) => kinds === null || kinds.includes(entity.kind),
-  );
+// The entities to gate, each with its tests, and the instance's transforms. Only folder files need
+// the transform list before the kinds are known, to match each file to its transform.
+function gatedEntities(slug, kinds, folders, cli) {
+  const covered = coverageOf(slug, cli);
+  const inScope = (entity) => kinds === null || kinds.includes(entity.kind);
+  const listing = folders.length === 0 ? null : folderListing(folders, cli);
+  const folderTransforms = listing === null ? null : transformIndex(cli);
+  const entities = (
+    listing === null ? covered : withFolderFiles(covered, listing, folderTransforms)
+  ).filter(inScope);
   if (entities.length === 0) {
     const what = kinds === null ? "no entity" : `no ${kinds.join(" or ")}`;
     throw new CannotCheck(`mb test coverage lists ${what} behind ${slug}: nothing to gate`);
   }
-  const targets = entities.some((entity) => entity.type === "transform")
-    ? transformTargets(cli)
-    : new Map();
+  if (folderTransforms !== null) {
+    return { entities, transforms: folderTransforms };
+  }
+  const hasTransform = entities.some((entity) => entity.type === "transform");
+  return { entities, transforms: hasTransform ? transformIndex(cli) : [] };
+}
+
+function gate(argv) {
+  const { slug, kinds, folders, all, cli } = parseArgs(argv);
+  const { entities, transforms } = gatedEntities(slug, kinds, folders, cli);
+  const targets = new Map(transforms.map((transform) => [transform.id, transform.target]));
 
   const folder =
     folders.length === 0 ? { results: null, note: null } : folderRun(folders, all, cli);
@@ -345,7 +412,8 @@ function gate(argv) {
   let testCount = 0;
   for (const entity of entities) {
     const depth = depthProblems(entity, entity.tests);
-    const target = entity.type === "transform" ? targets.get(entity.id) : null;
+    const target =
+      entity.type === "transform" ? (entity.fileTarget ?? targets.get(entity.id)) : null;
     if (target === undefined) {
       throw new CannotCheck(`${entity.ref} is in mb test coverage but not in mb transform list`);
     }
@@ -359,9 +427,13 @@ function gate(argv) {
     const runs = ran
       .map((test) => {
         const fromFolder = folder.results?.get(test.entity_id);
-        return fromFolder === undefined
-          ? runProblem(test.ref, cli)
-          : folderTestProblem(test.ref, fromFolder);
+        if (fromFolder !== undefined) {
+          return folderTestProblem(test.ref, fromFolder);
+        }
+        // A test only a file holds has no id to run by.
+        return test.id === undefined
+          ? `${test.ref} did not run: only a run of the folder's files can run it`
+          : runProblem(test.ref, cli);
       })
       .filter((p) => p !== null);
     testCount += ran.length;

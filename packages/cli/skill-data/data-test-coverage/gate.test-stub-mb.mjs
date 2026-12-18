@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A stand-in for `mb` that gate.test.mjs runs. It appends its argv to the file STUB_LOG names and
 // answers from the scenario file STUB_SCENARIO names, keyed `data-app get`, `test coverage`, `transform list`,
-// `serialization test` or `run:<test-ref>`. An answer writes `stdout`, then `stderr`, each a string or a value printed as one
+// `serialization test`, `serialization test --list` or `run:<test-ref>`. An answer writes `stdout`, then `stderr`, each a string or a value printed as one
 // JSON line, then exits with `exit` (default 0) or kills itself with `signal`. Like the real `mb`, it
 // refuses a flag its command does not take: exit 2, a `usage.unknown-flag` envelope on stderr.
 import { appendFileSync, readFileSync, writeSync } from "node:fs";
@@ -47,6 +47,7 @@ const FLAGS = {
     "--test": TAKES_VALUE,
     "--base": TAKES_VALUE,
     "--dirty": SWITCH,
+    "--list": SWITCH,
   },
 };
 const EXIT_CONFIG = 2;
@@ -71,10 +72,14 @@ for (let i = 0; i < rest.length; i++) {
   }
   if (flags[name] === TAKES_VALUE) {
     values.set(name, equals === -1 ? rest[++i] : rest[i].slice(equals + 1));
+  } else {
+    values.set(name, true);
   }
 }
 
-const key = command === "test run" ? `run:${values.get("--id")}` : command;
+const listing = command === "serialization test" && values.has("--list");
+const key =
+  command === "test run" ? `run:${values.get("--id")}` : listing ? `${command} --list` : command;
 const answer = JSON.parse(readFileSync(process.env.STUB_SCENARIO, "utf8"))[key];
 if (answer === undefined) {
   fail(EXIT_NO_ANSWER, "internal", "internal", `stub has no answer for ${key}`);

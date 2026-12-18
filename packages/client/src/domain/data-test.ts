@@ -497,13 +497,44 @@ export function isAdhocFileResult(entry: DataTestAdhocEntry): entry is DataTestA
   return "file" in entry && typeof entry.file === "string";
 }
 
+// One bug planted in an entity's query, never saved: where, the diff of the original against the
+// mutant, and whether a test caught it. `invalid` is a mutant that doesn't run, which counts for
+// neither side.
+const DataTestMutant = z
+  .object({
+    operator: z.string(),
+    where: z.string(),
+    diff: z.string(),
+    status: z.enum(["caught", "missed", "invalid"]),
+    caught_by: z.array(z.string()),
+  })
+  .loose();
+
+// How many of the bugs planted in one entity its tests catch. `catch_rate` is caught over caught
+// plus missed, null when no mutant ran.
+export const DataTestHealth = z
+  .object({
+    subject: z.object({ entity_id: z.string() }).loose(),
+    catch_rate: z.number().nullable(),
+    mutants: z.array(DataTestMutant),
+  })
+  .loose();
+export type DataTestHealth = z.infer<typeof DataTestHealth>;
+
 // The answer of an ad hoc run, which the server records nowhere: one result per test file, sorted by
 // file, then one per picked entity id that no test file has, in the order picked. `passed` only when
-// every test passed, so also when the archive holds no test.
+// every test passed, so also when the archive holds no test. `health` is there only when the run
+// asked for it.
 export const DataTestAdhocRun = z
   .object({
     status: z.enum(["passed", "failed"]),
     results: z.array(DataTestAdhocEntry),
+    health: z.array(DataTestHealth).optional(),
   })
   .loose();
 export type DataTestAdhocRun = z.infer<typeof DataTestAdhocRun>;
+
+// A server that ignores `health` answers without it, which must not read as a run with no health.
+export const DataTestAdhocRunWithHealth = DataTestAdhocRun.extend({
+  health: z.array(DataTestHealth),
+});

@@ -1,6 +1,7 @@
 import {
   type DataTestAdhocResult,
   type DataTestAdhocRun,
+  type DataTestHealth,
   isAdhocFileResult,
   type DataTestExpectationResult,
   type DataTestRunDetail,
@@ -124,6 +125,36 @@ export function adhocRunHeadline(run: DataTestAdhocRun): string {
   return `${notPassed} of ${tests} in the entity files sent did not pass.`;
 }
 
+const PERCENT = 100;
+const DIFF_INDENT = "      ";
+
+function catchRateText(rate: number | null): string {
+  return rate === null ? "no mutant ran" : `${Math.round(rate * PERCENT)}%`;
+}
+
+// One entity's health: how many planted bugs its tests caught, then each one they missed, with the
+// diff that planted it.
+function healthLines(health: DataTestHealth): string[] {
+  const counted = health.mutants.filter((mutant) => mutant.status !== "invalid");
+  const caught = counted.filter((mutant) => mutant.status === "caught").length;
+  const invalid = health.mutants.length - counted.length;
+  const headline = `  ${printable(health.subject.entity_id)}: caught ${caught} of ${pluralize(counted.length, "mutant", "mutants")} (${catchRateText(health.catch_rate)}), ${invalid} invalid`;
+  const missed = health.mutants
+    .filter((mutant) => mutant.status === "missed")
+    .flatMap((mutant) => {
+      const diff = mutant.diff.split("\n").map((line) => `${DIFF_INDENT}${printable(line)}`);
+      return [`    missed ${printable(mutant.operator)} at ${printable(mutant.where)}:`].concat(
+        diff,
+      );
+    });
+  return [headline, ...missed];
+}
+
 export function adhocRunSummary(run: DataTestAdhocRun): string {
-  return [adhocRunHeadline(run), ...run.results.map(adhocEntryLine)].join("\n");
+  const tests = [adhocRunHeadline(run), ...run.results.map(adhocEntryLine)];
+  if (run.health === undefined) {
+    return tests.join("\n");
+  }
+  const health = ["Health, planted bugs the tests catch (report only):"];
+  return [...tests, ...health, ...run.health.flatMap(healthLines)].join("\n");
 }

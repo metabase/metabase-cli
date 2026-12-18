@@ -1,7 +1,16 @@
 import { DataTestAdhocRun } from "@metabase/client/domain/data-test";
 
-import { affectedTests, pickedTests } from "../../core/test-selection";
-import { renderVerdict, type VerdictFailure } from "../../output/render";
+import { z } from "zod";
+
+import {
+  affectedTests,
+  EntityFileListing,
+  entityFileListing,
+  pickedTests,
+} from "../../core/test-selection";
+import { renderSummary, renderVerdict, type VerdictFailure } from "../../output/render";
+import { pluralize } from "../../output/pluralize";
+import { printable } from "../../output/table";
 import { adhocRunHeadline, adhocRunSummary } from "../../output/test-run";
 import { adhocRunView } from "../../output/views/data-test";
 import { CodedConfigError } from "../../runtime/coded-config-error";
@@ -15,9 +24,23 @@ import {
   entityFileFlags,
   entityFileSelection,
 } from "./entity-file-flags";
-import { changedFiles, refuseSkippedTests, testsAmong } from "./test-picks";
+import { changedFiles, parsedFiles, refuseSkippedTests, testsAmong } from "./test-picks";
 
 const DIRTY_REF = "HEAD";
+
+const listingView = { compactPick: EntityFileListing, tableColumns: [] };
+
+function listingText(listing: EntityFileListing): string {
+  const tests = pluralize(listing.tests.length, "test", "tests");
+  const transforms = pluralize(listing.transforms.length, "transform", "transforms");
+  return [
+    `${tests} and ${transforms} in the entity files sent.`,
+    ...listing.tests.map(
+      (t) => `  ${t.test_type} test "${printable(t.name)}" (${printable(t.file)})`,
+    ),
+    ...listing.transforms.map((t) => `  transform "${printable(t.name)}" (${printable(t.file)})`),
+  ].join("\n");
+}
 
 interface ChangeScope {
   ref: string;
@@ -51,6 +74,8 @@ export default defineMetabaseCommand({
     `${ENTITY_FILE_SELECTION} Metabase runs each transform test in the files against its transform from the files, else against the instance's transform with the same entity id. It reads fixtures the same way. It saves nothing: no test, no entity and no run. A test of another type is \`refused\`. A test file in a \`--folder\` that isn't an entity file, such as one beside a data app's source, is refused, since Metabase would skip it: write each test where an export writes it, in the folder of its entity's file.`,
     "By default every test in the files runs. `--test` runs only the tests it names, by entity id or by file from the root of the repository. `--dirty` runs only the tests the uncommitted changes affect, and `--base <ref>` those the changes since that commit affect, uncommitted ones included. A change affects a test whose own file changed, a test whose entity under test changed, and a test that reads a fixture that changed. The same files are sent however many tests run, so each test reads its entities and fixtures from them. `--dirty` and `--base` read git and need mb to run from the root of the repository.",
     "The report lists each test with its `file`, its `status` (`passed`, `failed`, `refused`, `error`, or `missing` when neither the files nor the instance hold its transform), `subject.from` (`archive` or `instance`), and its `result` or `error`. Exits 1 unless every test passed, and when the files hold no test. When a change affects no test, nothing is sent, the report lists no test and the command exits 0. An entity file that doesn't read or doesn't match its model's schema fails the whole run, so run `mb serialization lint` on the same files first. Requires an admin credential.",
+    "`--health` also has Metabase plant one bug at a time in each tested entity's query, never saved, and run that entity's tests against each. The report's `health` lists, per entity, its `catch_rate` and each mutant with its `operator`, `where`, `diff`, `status` (`caught`, `missed` or `invalid`) and `caught_by`. Text prints each missed mutant's diff. Health is a report: the exit code follows the tests alone.",
+    "`--list` runs nothing. It prints the tests and transforms the files hold, as they state them: each test with its file, entity id, entity under test and body, and each transform with its file, entity id, name and target.",
   ].join("\n\n"),
   requires: ["serialization.entityFilePatterns", "dataTest.runAdhoc"],
   args: {
@@ -67,13 +92,24 @@ export default defineMetabaseCommand({
       type: "string",
       description: "Run only the tests the changes since this commit affect",
     },
+    health: {
+      type: "boolean",
+      description: "Also plant bugs in each tested entity's query and report which the tests catch",
+    },
+    list: {
+      type: "boolean",
+      description:
+        "List the tests and transforms in the files, as they state them, and run nothing",
+    },
   },
-  outputSchema: DataTestAdhocRun,
+  outputSchema: z.union([DataTestAdhocRun, EntityFileListing]),
   examples: [
     "mb serialization test --folder .",
     "mb serialization test --folder . --dirty",
     "mb serialization test --folder . --base origin/main --json",
     "mb serialization test --folder collections --test collections/main/transforms/orders/kept.yaml",
+    "mb serialization test --folder . --health",
+    "mb serialization test --folder . --list --json",
   ],
   async run({ args, ctx, getClient, repeatedValues }) {
     const selection = entityFileSelection(repeatedValues("folder"), repeatedValues("file"));
@@ -84,6 +120,13 @@ export default defineMetabaseCommand({
     const dirty: ChangeScope = { ref: DIRTY_REF, flag: "--dirty" };
     const based = args.base === undefined ? null : { ref: args.base, flag: "--base" };
     const since = args.dirty === true ? dirty : based;
+    const runs = named.length > 0 || since !== null || args.health === true;
+    if (args.list === true && runs) {
+      throw new CodedConfigError(
+        "usage.conflicting-flags",
+        "--list runs nothing, so it takes no --test, --dirty, --base or --health",
+      );
+    }
     if (named.length > 0 && since !== null) {
       throw new CodedConfigError(
         "usage.conflicting-flags",
@@ -94,6 +137,11 @@ export default defineMetabaseCommand({
     const patterns = await client.serialization.entityFilePatterns({ signal: interruptSignal });
     const { files, archive } = await archiveEntityFiles(selection, patterns);
     await refuseSkippedTests(selection.folders, files);
+    if (args.list === true) {
+      const listing = entityFileListing(parsedFiles(files));
+      renderSummary(listing, listingView, () => listingText(listing), ctx);
+      return;
+    }
     const tests = await testsToRun(named, since, files);
     // Only a change can affect no test; a request with no pick would run them all.
     if (since !== null && tests?.length === 0) {
@@ -102,7 +150,8 @@ export default defineMetabaseCommand({
       renderVerdict({ item: none, view: adhocRunView, summaryText, failure: null }, ctx);
       return;
     }
-    const params = tests === null ? {} : { tests };
+    const health = args.health === true;
+    const params = tests === null ? { health } : { tests, health };
     const run = await client.dataTest.runAdhoc(archive, params, { signal: interruptSignal });
     const summary = adhocRunSummary(run);
     // The server passes an archive that holds no test, but nothing was checked.

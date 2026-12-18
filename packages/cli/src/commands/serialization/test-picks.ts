@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { ConfigError, isFileNotFoundError, ValidationError } from "@metabase/client/errors";
 
 import { type DiffEntry, parseNameStatus, parseStatusPorcelain } from "../../core/ci-affected";
-import { type ChangedFile, type SerializedTest, serializedTest } from "../../core/test-selection";
+import {
+  type ChangedFile,
+  type ParsedFile,
+  type SerializedTest,
+  serializedTest,
+} from "../../core/test-selection";
 import { CURRENT_DIR, type EntityFile, listYamlFiles } from "../../runtime/entity-files";
 import {
   diffNameStatusToWorkTree,
@@ -16,10 +21,15 @@ import {
 } from "../../runtime/git";
 import { parseMetabaseYaml } from "../../runtime/yaml";
 
+/** Each of `files`, the entity files sent, read as YAML. */
+export function parsedFiles(files: readonly EntityFile[]): ParsedFile[] {
+  return files.map(({ path, content }) => ({ path, document: parseMetabaseYaml(content, path) }));
+}
+
 /** The tests among `files`, the entity files sent. */
 export function testsAmong(files: readonly EntityFile[]): SerializedTest[] {
-  return files.flatMap(({ path, content }) => {
-    const test = serializedTest(path, parseMetabaseYaml(content, path));
+  return parsedFiles(files).flatMap(({ path, document }) => {
+    const test = serializedTest(path, document);
     return test === null ? [] : [test];
   });
 }

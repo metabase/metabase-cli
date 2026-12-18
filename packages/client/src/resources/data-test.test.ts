@@ -8,7 +8,7 @@ import {
   type DataTestType,
   isDataTestCode,
 } from "../domain/data-test";
-import { ConfigError } from "../errors";
+import { ConfigError, ResponseShapeError } from "../errors";
 import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
@@ -840,6 +840,65 @@ describe("data-test resource ad hoc run of an archive's transform tests", () => 
         ],
       },
     ]);
+  });
+
+  it("asks for health and reads each entity's planted bugs", async () => {
+    const withHealth = {
+      ...ADHOC_RUN,
+      health: [
+        {
+          subject: { entity_id: "aB3dE5fG7hI9jK1lM3nO5" },
+          catch_rate: 0.5,
+          mutants: [
+            {
+              operator: "drop-where",
+              where: "WHERE name IS NOT NULL",
+              diff: "-WHERE name IS NOT NULL",
+              status: "missed",
+              caught_by: [],
+            },
+            {
+              operator: "inner-to-left-join",
+              where: "JOIN orders",
+              diff: "-JOIN orders\n+LEFT JOIN orders",
+              status: "caught",
+              caught_by: ["Hh0bP0rS6Vm2aKZr3wqmQ"],
+            },
+          ],
+        },
+      ],
+    };
+    const { mb, capture } = clientOver([jsonResponse(withHealth)], LICENSED_67);
+
+    const run = await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), {
+      health: true,
+    });
+
+    expect(run).toEqual(withHealth);
+    expect(capture.calls.map((call) => call.body)).toEqual([
+      {
+        parts: [
+          {
+            name: "file",
+            value: ARCHIVE_TEXT,
+            filename: "archive.tgz",
+            contentType: "application/gzip",
+          },
+          { name: "health", value: "true", filename: null, contentType: null },
+        ],
+      },
+    ]);
+  });
+
+  it("refuses an answer without health to a run that asked for it, as a server that ignored it", async () => {
+    const { mb } = clientOver([jsonResponse(ADHOC_RUN)], LICENSED_67);
+
+    const error = await thrownBy(() =>
+      mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), { health: true }),
+    );
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.message).toContain("health: Invalid input: expected array, received undefined");
   });
 
   it("refuses an empty pick before the request, since a request without one runs every test", async () => {
