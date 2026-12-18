@@ -13,7 +13,7 @@ The work, in order:
 
 1. Scaffold the app in the synced repository and install the SDK.
 2. Give it data: fetch `src/metabase.schema.ts`, then define questions over the Library's published tables and metrics (`data-app-data`); writes are `data-app-actions`.
-3. Read `data-app-ui` (`mb skills get data-app-ui`) before you write any UI, whatever the request: every app takes the instance's look into `src/look.ts` and writes its brief, `npm run brief`, then `BRIEF.md` (`data-app-ui`, _Visual design_), and the floor in `data-app-ui`'s _Floor_ binds every app.
+3. Read `data-app-ui` (`mb skills get data-app-ui`) before you write any UI, whatever the request: every app names its kind and playbook (`data-app-ui`, _Kind_), takes the instance's look into `src/look.ts` and writes its brief, `npm run brief`, then `BRIEF.md` (`data-app-ui`, _Visual design_), and the floor in `data-app-ui`'s _Floor_ binds every app. A request that names no job ("make me a data app from this database") leaves the app to you: build what this data supports best, without stopping to ask (`data-app-ui`, _Kind_).
 4. Start the dev preview (_Dev preview_), then write the UI under `src/` (`data-app-ui`; filter controls in `data-app-filters`), with a test next to each component (`data-app-testing`), and pass `npm run check:render` on the running preview, again after your last edit.
 5. Pass the tests, then generate the collection, build, push and import (_Release_).
 
@@ -70,7 +70,7 @@ The brief and render check (`npm run brief`, `check:render`) apply to an app who
 
 ## Dev preview
 
-`npm run dev` serves the app at `http://localhost:5174` — or the next free port, in Vite's `Local:` line and in the app's `.dev-url` while it runs — under the restrictions Metabase puts on a data app (its CSP and blocked APIs), in the page itself rather than in an iframe. An edit under `src/` rebuilds the bundle and remounts the app, resetting component state. The preview runs each question from its definition and each action without saving it, against the instance whose IDs `src/metabase.schema.ts` holds, so that instance needs nothing of the app.
+`npm run dev` serves the app at `http://localhost:5174` — or the next free port, in Vite's `Local:` line and in the app's `.dev-url` while it runs — under the restrictions Metabase puts on a data app (its CSP and blocked APIs), in the page itself rather than in an iframe. An edit under `src/` rebuilds the bundle and remounts the app, resetting component state. The preview runs each question from its definition and each action without saving it, against the instance whose IDs `src/metabase.schema.ts` holds, so that instance needs nothing of the app. An action run there writes real rows: looking at a page, in a browser or a screenshot script of your own, never clicks a button that runs one (`data-app-testing`).
 
 The preview reads `DATA_APP_MB_URL` and an admin `DATA_APP_MB_API_KEY` from `<repo>/.env.local`, which `<repo>/.gitignore` lists once the app is scaffolded: check the line is there before writing the file, and add it when it isn't. Create that key only on the user's yes: ask with your agent's question tool ("Create an admin API key `data-app <slug> dev` for the preview? It goes in `.env.local` and is deleted at handoff."). On a no, the user fills in `<repo>/.env.local` from the app's `.env.local.example`. A `<repo>/.env.local` that already exists is never overwritten or printed. It usually holds an earlier preview's key, which that preview's handoff deleted, so test it first, printing only the verdict:
 

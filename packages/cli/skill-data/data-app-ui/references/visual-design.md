@@ -2,15 +2,24 @@
 
 # Visual design for a data app
 
-A data app is a custom interface for one job: a dashboard people check, an internal tool people act in, or something people read through. It is never Metabase's own dashboard look.
+A data app is a custom interface for one job: a dashboard people check, an internal tool people act in, or something people read through (`data-app-ui`, _Kind_). It is never Metabase's own dashboard look.
 
 **The request's own words win.** Where it names a format, a layout, a visual, an order or a look, build exactly that, and confirm nothing it already says. This guide fills in only what the request leaves open. The data rules (`data-app-ui`, _What the app shows_) hold whatever it says: every figure comes from a query.
 
 **Your harness's design skills.** If your harness has a dataviz or frontend design skill, use it for direction. Metabase charts come first, and this guide's data rules and floor win.
 
-## 1. The instance's look
+## 1. The kind and its playbook
 
-The app's colors and font are the Metabase instance's, so it reads as part of the Metabase it runs in: `npm run brief` writes them into `src/look.ts` from the instance's whitelabel colors and font, read once and handed in as `--instance` (`SKILL.md`, _Visual design_, step 1), and keeps the read in `BRIEF.md`'s `Instance:` line. Whatever the instance sets none of is Metabase's own. The look is data: never edit `src/look.ts`, nor `src/kit/tokens.ts` beyond `MODE` and the grounds and text beside it, which a dark app sets and the brand's tokens derive against. Your idea for the app gives it its character, not its colors.
+Name the kind from the request's words and the reader's job (`data-app-ui`, _Kind_), and read its playbook. A playbook gives the kind's good practice, why each holds, and its floor: what never to ship, and which check fails it. It gives no layout and no parts: two apps of the same kind should look like their own data and job, not like each other.
+
+```bash
+mb skills get data-app-ui --full --max-bytes 0 --json \
+  | jq -r '.data[0].references[] | select(.path == "references/playbook-monitor.md") | .content'
+```
+
+## 2. The instance's look
+
+The app's colors and font are the Metabase instance's, so it reads as part of the Metabase it runs in: `npm run brief` writes them into `src/look.ts` from the instance's whitelabel colors and font, read once and handed in as `--instance` (`SKILL.md`, _Visual design_, step 2), and keeps the read in `BRIEF.md`'s `Instance:` line. Whatever the instance sets none of is Metabase's own. The look is data: never edit `src/look.ts`, nor `src/kit/tokens.ts` beyond `MODE` and the grounds and text beside it, which a dark app sets and the brand's tokens derive against. Your idea for the app gives it its character, not its colors.
 
 - **The brand is the accent** (`var(--app-accent)`): the selection, a picked item, the app's mark, the one filled button per region (`var(--app-primary)`) and the series' first color where the instance sets no chart colors of its own. It fills a shape as it is, however pale, under whichever ink reads on it (`var(--app-on-primary)`, `var(--app-on-accent)`); text, links and focus rings take it deepened until it reads (`var(--app-accent-ink)`), and a pale brand's series takes it deepened until it shows (`tokens.accentLine`) in every mark, its lines, dots and bars alike, so a category keeps one color from chart to chart: `tokens.charts` and `valueColors` hand out that shade, pass `line: true` to `chartSettings` for a line chart, and `scatterSettings` does it for its dots. Without a brand it is Metabase's own (`src/kit/tokens.ts`).
 - **The chart series** (`tokens.charts`): the instance's chart colors in their order where it sets any, else the brand, then Metabase's own (`METABASE_CHARTS`) for the slots left. Metabase gets them through the theme. Where the request names a color and the instance sets no chart colors of its own, a breakout of bars, areas or a pie takes that color's shades (`tokens.breakout`); a line chart's lines take the chart series, as does a breakout with more values than the shades hold. An instance's own brand with no chart colors derives none: its breakouts take the series, as the instance's own dashboards do. `valueColors` hands each value its color, so list the values and never pick the colors by hand. A list's chips beside such a chart take the same color for the same value, or none.
@@ -29,23 +38,28 @@ Metabase's font and the instance's, one Metabase ships or its own files, load fr
 
 <!-- /requires -->
 
-## 2. Write the brief
+## 3. Write the brief
 
-`npm run brief -- --playbook none --instance <look>` (section 1) starts `BRIEF.md` at the app's root. Fill in every `<…>` before writing UI code; later changes read it. Keep each label at the start of its line:
+`npm run brief -- --playbook <name or none> --instance <look>` (section 2) starts `BRIEF.md` at the app's root. Fill in every `<…>` before writing UI code; later changes read it. Keep each label at the start of its line:
 
 - `Request:` the user's request in one line.
-- `Playbook:` its name alone, as `npm run brief` writes it. Runners read this line.
+- `Playbook:` its name alone, such as `Playbook: monitor`, and `none` only when no kind fits the request. Runners read this line.
 - `Job:` who uses the app and the job it does for them.
 - `Idea:` the one idea the app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't. Write the idea you will build, not a list to pick from.
 - `Instance:` the instance read, as `npm run brief` writes it. Leave it as it is: `src/look.ts` is written from it.
 - `Look:` the look's name and accent, as `npm run brief` writes them, then where the brand goes in this app.
 - `Tell the user:` the line your final message ends with: what you built and why it fits ("Built a renewals desk: account managers clear the week's renewals and propose each in one place").
 
-## 3. Charts
+## 4. Build the page
 
-Draw what Metabase can draw as a Metabase chart, in a `Chart` (`references/components.md`).
+Draw what Metabase can draw as a Metabase chart, in a `Chart`. The primitives in `src/components/ui` (`Button`, `Card`, `Table`) and the template's behavior parts (`references/components.md`) carry the look, the states and the phone layout; the page and the parts it is known by are your own, in `src/components/`, from the primitives and the scales in `src/index.css` (`grid gap-region md:grid-cols-3`). A value in brackets belongs in a part of your own, never a page file. `src/kit/ui.tsx` is plumbing: `AppRoot` (the tokens, the page ground, a reset scoped to the app; `src/index.tsx` mounts it), `PageNotice` and `Skeleton` for a data region's states, `ChartFrame`, `useNarrow`, and `AppError`. The helpers are `src/kit/format.ts`, `src/kit/periods.ts` and `src/kit/charts.ts`.
 
-**Visuals.** Look at the data's shape first (its spread, its timing, its splits) and give each question the display its shape asks for, never the same bar chart in every card. A figure Metabase can't draw, such as a grid by hour and weekday, a flow from one state to the next or a scale with the reader's value on it, is your own: SVG from the primitives, its colors `tokens.charts`. A sparkline of your own only in a row or beside a figure, where a chart can't sit, and one value is a figure, never a one-bar chart (_Which chart_, below).
+- **Words from the data.** A sentence written from the data says what matters ("Two accounts need a renewal this week"), or what the figures cover when there is nothing to add ("Figures for April 2026, from completed orders"), none while the queries load, announced when a pick changes it. The period is named once.
+- **Period.** When the figures cover a span of time, the page holds its control: a range bar (`RangeBar`, `data-app-filters`, _Date ranges_) with presets counted back from the data's last date, All time, then Custom, or, for a page about one period at a time ("a monthly review"), a period picker (`PeriodPicker`, back · period · next), its periods `bucketsIn(completeWindow({ firstDate, lastDate, unit, count: "all" }), unit)`, `formatBucket` naming each. `resolveRange` turns a range into the days every figure covers, the range before it for each change, and the trend's bucket. Either opens on whole periods, the dates from a min and max question, so a partial last period never reads as a collapse: hand the part the data's last date (`lastDate`, and a trend `Chart`'s `window`), and `npm run check:render` fails one that ends partway through the data (`partial-period`). A region that ignores the range says so in its note ("All time").
+- **The path.** The page's choices, such as the period, the picked item and a region's toggle, go in the path, so a view can be linked to and survives a reload: `/2026-03/orders/highest`, or under a tab's own path (`/customers/2026-03`). The data app router carries no query string. A missing or unknown value opens its fallback, and so does a period the data lacks.
+- **Region notes.** A region's note says where the reader is: the picked value ("Apr 2026: $167,393"), how to read the chart ("One dot per account"), or that it ignores the period. Never a definition. A choice that changes only one region, such as a ranked list's "Lowest / Highest", is a `SegmentedControl` beside its title.
+- **Actions** sit where the user acts on what they see: on the record, on a row, or beside an exception. An action is a `Button` (`@/components/ui/button`), in a `DataTable` a `RowAction`. Its label says what happens ("Approve 40 kg"). Text alone is for Undo and "Show more", never a decision. An icon button draws its icon as inline SVG in `currentColor` and names itself with `aria-label`.
+- **Visuals.** Look at the data's shape first (its spread, its timing, its splits) and give each question the display its shape asks for, never the same bar chart in every card. A figure Metabase can't draw, such as a grid by hour and weekday, a flow from one state to the next or a scale with the reader's value on it, is your own: SVG from the primitives, its colors `tokens.charts`. A sparkline of your own only in a row or beside a figure, where a chart can't sit, and one value is a figure, never a one-bar chart (_Which chart_, below).
 
 **Which chart.** A bar or row compares one measure across categories, and more than about seven of them are a sorted bar or a table; a line or area follows it over time. Categories named in more than a word or two (accounts, vendors, products) are a `row`: a bar chart slants their labels. Metabase's own `table` of more than 3 columns spans the full width, and on a phone (`useNarrow`) shows its 3 that matter, the rest in `tableColumns`' `hidden`: past the card's edge it cuts columns off. Reach past them when the question is one of these:
 
@@ -71,13 +85,13 @@ A scatter ignores column titles on its axes, so without `scatterSettings` they r
 
 A key Metabase applies that the installed type leaves out, such as `graph.y_axis.axis_enabled` on a bar, travels in a typed spread, as `src/kit/charts.ts` does, never a cast: `const extra: UntypedKeys = { … }; visualizationSettings: { ...extra, ...chartSettings({ … }) }`.
 
-## 4. States and words
+## 5. States and words
 
 **States.** When every region depends on one query, such as the period list, its failure or emptiness is the page's: say it once with `PageNotice` under the header and draw no regions. The server's message stays in the diagnostics feed. Every chart's region takes an `aria-describedby`, its values in words for a screen reader (`ChartCard`'s `description`), built from rows the page already reads. Values go through `src/kit/format.ts`, which shows a missing one as "–"; `0` is a value.
 
 **Words.** Buttons say what happens; errors say what failed and what to do. Sentence case, no filler, no exclamation marks.
 
-## 5. Before handoff
+## 6. Before handoff
 
 Polish what the page drew, which the source can't show, in two rounds at most:
 

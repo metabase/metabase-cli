@@ -3,6 +3,7 @@ import { errorTextFacts } from "./render/chart-error";
 import { chartFacts } from "./render/charts";
 import { textPairFacts } from "./render/low-contrast";
 import { metabaseTableFacts } from "./render/metabase-tables";
+import { rangeFacts } from "./render/no-range";
 import { overflowFacts } from "./render/overflow";
 import { PAGE_HELPERS } from "./render/page";
 import type { PageHelpers } from "./render/page";
@@ -23,6 +24,7 @@ const FACTS = {
   loadingFacts,
   metabaseTableFacts,
   periodFacts,
+  rangeFacts,
   textPairFacts,
 };
 
@@ -60,6 +62,7 @@ export function collectFacts({ view }: CollectArgs) {
     ...facts.loadingFacts(page),
     ...facts.metabaseTableFacts(page),
     ...facts.periodFacts(page),
+    ...facts.rangeFacts(page),
     ...facts.textPairFacts(page),
   };
 }

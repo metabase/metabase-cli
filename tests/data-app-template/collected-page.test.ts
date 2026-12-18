@@ -57,7 +57,7 @@ function rulesFailing(view: ViewName): string[] {
   const facts: ViewFacts = new Function("args", `return (${String(collectFacts)})(args);`)({
     view,
   });
-  return checkRender([facts], METABASE_BRAND).map(({ rule }) => rule);
+  return checkRender([facts], { brand: METABASE_BRAND, playbook: null }).map(({ rule }) => rule);
 }
 
 const SALES = '<h1 data-box="300 40">Sales</h1>';
