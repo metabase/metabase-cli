@@ -2912,6 +2912,20 @@ Output: text mode prints one UUID per line; JSON mode prints a `string[]`. Defau
 
 Exit codes: `0` success, `2` invalid `--count`.
 
+## Doctor
+
+### `mb doctor`
+
+Check that the setup works: Node, the CLI version, the configuration and where each part of it came from, where the credential is stored, the OS keychain, and the server, the credential, the server version, the premium features and the worktree. Each check ends as `ok`, `warn`, `fail` or `skipped`, and every `warn` and `fail` comes with its fix.
+
+```sh
+mb doctor                   # a line per check, then the fixes
+mb doctor --json            # [{ "check", "status", "detail", "fix" }, …]
+mb doctor --profile staging
+```
+
+No output contains a secret. Exit codes: `0` when no check failed (warnings don't fail), `1` when one did.
+
 ## Upgrade
 
 ### `mb upgrade`

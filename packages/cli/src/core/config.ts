@@ -23,7 +23,15 @@ import {
 import { ENV_API_KEY, ENV_PROFILE, ENV_URL, ENV_WORKTREE_ID, readEnv } from "./env";
 import { maskUserinfo } from "./userinfo";
 
-type ConfigSource = "flag" | "env" | "stored" | "mixed";
+type ValueSource = "flag" | "env" | "stored";
+
+// Where each part of the configuration came from; a profile no flag or environment variable names is
+// the default one.
+export interface ConfigSources {
+  profile: "flag" | "env" | "default";
+  url: ValueSource;
+  credential: ValueSource;
+}
 
 export interface ConfigFlags {
   profile?: string;
@@ -36,7 +44,7 @@ export interface ResolvedConfig {
   url: string;
   credential: Credential;
   profile: string;
-  source: ConfigSource;
+  sources: ConfigSources;
   worktree: WorktreeChoice | null;
 }
 
@@ -45,14 +53,19 @@ interface EnvCredentials {
   apiKey: string | null;
 }
 
+interface ProfileResolution {
+  name: string;
+  source: ConfigSources["profile"];
+}
+
 interface UrlResolution {
   value: string;
-  source: "flag" | "env" | "stored";
+  source: ValueSource;
 }
 
 interface CredentialResolution {
   credential: Credential;
-  source: "flag" | "env" | "stored";
+  source: ValueSource;
 }
 
 // Not `Pick`, which keeps the keys optional and so refuses parsed flags that hold a key unset.
@@ -81,11 +94,23 @@ export function consumeUnsavedRefreshWarnings(): string[] {
 }
 
 export function resolveProfileName(profileFlag: string | undefined): string {
-  return explicitProfileName(profileFlag) ?? DEFAULT_PROFILE;
+  return resolveProfile(profileFlag).name;
 }
 
 export function explicitProfileName(profileFlag: string | undefined): string | null {
-  return profileFlag || readEnv(ENV_PROFILE) || null;
+  const profile = resolveProfile(profileFlag);
+  return profile.source === "default" ? null : profile.name;
+}
+
+function resolveProfile(profileFlag: string | undefined): ProfileResolution {
+  if (profileFlag) {
+    return { name: profileFlag, source: "flag" };
+  }
+  const env = readEnv(ENV_PROFILE);
+  if (env) {
+    return { name: env, source: "env" };
+  }
+  return { name: DEFAULT_PROFILE, source: "default" };
 }
 
 const WorktreeText = z.union([
@@ -151,7 +176,7 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
       `--api-key - reads stdin only for \`mb auth login\`; log in a profile or set ${ENV_API_KEY} instead`,
     );
   }
-  const profile = resolveProfileName(flags.profile);
+  const { name: profile, source: profileSource } = resolveProfile(flags.profile);
   const env = readEnvCredentials();
   const hasUrl = Boolean(flags.url ?? env.url);
   const hasKey = Boolean(flags.apiKey ?? env.apiKey);
@@ -182,7 +207,7 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
     url: normalizedUrl,
     credential: fresh,
     profile,
-    source: url.source === credential.source ? url.source : "mixed",
+    sources: { profile: profileSource, url: url.source, credential: credential.source },
     worktree,
   };
 }

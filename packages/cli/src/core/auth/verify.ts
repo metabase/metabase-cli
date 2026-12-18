@@ -19,7 +19,7 @@ const VERIFY_TIMEOUT_MS = 15_000;
 
 export type VerifyWhich = "user" | "server";
 
-interface VerifySuccess {
+export interface VerifySuccess {
   ok: true;
   user: ProbedUser;
   server: ServerInfo;
