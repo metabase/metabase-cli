@@ -369,30 +369,34 @@ function folderRun(folders, all, cli) {
   return { results: new Map(run.results.map((entry) => [entry.entity_id, entry])), note: null };
 }
 
-// The entities to gate, each with its tests, and the instance's transforms. Only folder files need
-// the transform list before the kinds are known, to match each file to its transform.
+// The entities to gate, each with its tests; the entity ids of the tests of every entity behind the
+// app, whatever `--kind` keeps; and the instance's transforms. Only folder files need the transform
+// list before the kinds are known, to match each file to its transform.
 function gatedEntities(slug, kinds, folders, cli) {
   const covered = coverageOf(slug, cli);
   const inScope = (entity) => kinds === null || kinds.includes(entity.kind);
   const listing = folders.length === 0 ? null : folderListing(folders, cli);
   const folderTransforms = listing === null ? null : transformIndex(cli);
-  const entities = (
-    listing === null ? covered : withFolderFiles(covered, listing, folderTransforms)
-  ).filter(inScope);
+  const behindApp =
+    listing === null ? covered : withFolderFiles(covered, listing, folderTransforms);
+  const appTests = new Set(
+    behindApp.flatMap((entity) => entity.tests.map((test) => test.entity_id)),
+  );
+  const entities = behindApp.filter(inScope);
   if (entities.length === 0) {
     const what = kinds === null ? "no entity" : `no ${kinds.join(" or ")}`;
     throw new CannotCheck(`mb test coverage lists ${what} behind ${slug}: nothing to gate`);
   }
   if (folderTransforms !== null) {
-    return { entities, transforms: folderTransforms };
+    return { entities, appTests, transforms: folderTransforms };
   }
   const hasTransform = entities.some((entity) => entity.type === "transform");
-  return { entities, transforms: hasTransform ? transformIndex(cli) : [] };
+  return { entities, appTests, transforms: hasTransform ? transformIndex(cli) : [] };
 }
 
 function gate(argv) {
   const { slug, kinds, folders, all, cli } = parseArgs(argv);
-  const { entities, transforms } = gatedEntities(slug, kinds, folders, cli);
+  const { entities, appTests, transforms } = gatedEntities(slug, kinds, folders, cli);
   const targets = new Map(transforms.map((transform) => [transform.id, transform.target]));
 
   const folder =
@@ -448,8 +452,8 @@ function gate(argv) {
   }
 
   // A test that only the folder holds, such as one not yet on the instance, is gated on its own.
-  const saved = new Set(entities.flatMap((entity) => entity.tests.map((test) => test.entity_id)));
-  const unsaved = [...(folder.results?.values() ?? [])].filter((e) => !saved.has(e.entity_id));
+  // A test of an entity behind the app that `--kind` leaves out is not gated.
+  const unsaved = [...(folder.results?.values() ?? [])].filter((e) => !appTests.has(e.entity_id));
   for (const entry of unsaved) {
     // A picked entity id that no file holds has no file or name.
     const label =

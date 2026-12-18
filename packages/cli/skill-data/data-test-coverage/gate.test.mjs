@@ -993,6 +993,20 @@ describe("gate --folder", () => {
     });
   });
 
+  it("gates no folder test of an entity that --kind leaves out", () => {
+    const result = runGate(
+      {
+        ...folderScenario({ stdout: { status: "failed", results: [SAVED_FAILED] }, exit: 1 }),
+        "test coverage": coverage([ORDERS, FINDINGS]),
+      },
+      ["shop", "--folder", "collections", "--kind", "question"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: `${DIRTY_NOTE}ok   card:11 findings (question)\nPASS shop (question): 0 of 1 entities short of the depth floor, 0 lint errors, 0 of 0 tests not passing, 0 lint warnings\n`,
+    });
+  });
+
   it("refuses --folder without a folder and calls no mb", () => {
     const result = runGate(BASE, ["shop", "--folder", ""]);
     expect(result).toEqual({
