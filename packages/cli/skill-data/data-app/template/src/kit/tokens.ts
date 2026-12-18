@@ -96,8 +96,10 @@ export function contrast(foreground: string, background: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
-// APCA's floor for any text, Lc 45. WCAG 2's ratio passes dark text on a mid-tone fill (black on a
-// mid purple at 4.6:1) that reads as mud; APCA's lightness contrast, Lc 33 there, does not.
+// The template's lightness-contrast floor for all text, Lc 45: APCA's minimum for large, heavy
+// text, under its Lc 60 for content text. WCAG 2's ratio passes dark text on a mid-tone fill
+// (black on a mid purple at 4.6:1) that reads as mud; APCA's lightness contrast, Lc 33 there, does
+// not.
 const APCA_TEXT_MIN = 45;
 
 // SAPC-APCA 0.0.98G: the screen luminance, its soft clamp near black, then the exponents for each
