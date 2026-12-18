@@ -85,6 +85,8 @@ An app whose `src/` has a `metabase.schema.ts` keeps its questions and actions i
 
 <!-- /requires -->
 
+An app with no `src/kit/ui.tsx` predates the kit: keep its own patterns and plain elements, or ask the user whether to scaffold a fresh project and port the code over.
+
 ## Dev preview
 
 `npm run dev` serves the app at `http://localhost:5174` — or the next free port, in Vite's `Local:` line — under the restrictions Metabase puts on a data app (its CSP and blocked APIs), in the page itself rather than in an iframe. An edit under `src/` rebuilds the bundle and remounts the app, resetting component state.
