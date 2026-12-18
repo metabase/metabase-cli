@@ -198,7 +198,7 @@ const SPARSE_SHARE = 0.3;
 
 export const cardEdge: RenderRule<"card-edge"> = {
   name: "card-edge",
-  fix: "keep every line inside the card's padding: a flush `Panel`'s rows carry their own inline padding, as its head does, and a long value wraps (`min-w-0`, `break-words`) instead of running out",
+  fix: "keep every line at least 8px inside the card: in a flush `Panel`, pad each row on its sides, and pad the first row's top and the last row's bottom too, as the head's inset does; a long value wraps (`min-w-0`, `break-words`) instead of running out",
   check: ({ cardSpace }) =>
     cardSpace.flatMap(({ label, edge }) =>
       edge !== null && edge < EDGE_MIN
