@@ -69,7 +69,7 @@ A scatter ignores column titles on its axes, so without `scatterSettings` they r
 - A measure on a fixed scale (stars, a 0–100 score, a percentage) takes `scale: [min, max]`, the whole scale, so a tenth of a star reads as the wobble it is.
 - 3 to 7 ordered categories that each show their value, such as reviews by star rating, take `labelled: true`: values on the bars and no y axis to repeat them.
 
-A key Metabase applies that the installed type leaves out, such as `graph.y_axis.axis_enabled` on a bar, travels in a typed spread, as `src/kit/charts.ts` does, never a cast: `const extra: AxisKeys = { … }; visualizationSettings: { ...extra, ...chartSettings({ … }) }`.
+A key Metabase applies that the installed type leaves out, such as `graph.y_axis.axis_enabled` on a bar, travels in a typed spread, as `src/kit/charts.ts` does, never a cast: `const extra: UntypedKeys = { … }; visualizationSettings: { ...extra, ...chartSettings({ … }) }`.
 
 ## 4. States and words
 
