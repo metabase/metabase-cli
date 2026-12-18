@@ -152,7 +152,7 @@ describe("ci e2e", () => {
         ...ANY_ENVELOPE,
         seq: 0,
         type: "job.start",
-        v: 3,
+        v: 4,
         mode: "branch",
         snapshot: { base, head: base },
         checked: [],
@@ -329,7 +329,7 @@ describe.skipIf(unitSkipReason !== null)("ci e2e › unit stage", () => {
       const bodies = [
         {
           type: "job.start",
-          v: 3,
+          v: 4,
           mode: "branch",
           snapshot: { base, head },
           checked: [{ type: "transform", entity_id: entityId, name: "Order totals" }],
@@ -508,7 +508,7 @@ function coversSyncedEntity(entity: SyncedEntity, passedExpectation: object): vo
         [
           {
             type: "job.start",
-            v: 3,
+            v: 4,
             mode: "branch",
             snapshot: { base, head },
             checked: [{ type, entity_id: entityId, name: body.name }],
@@ -655,7 +655,7 @@ describe.skipIf(unlicensedUnitSkipReason !== null)("ci e2e › unit stage › un
         [
           {
             type: "job.start",
-            v: 3,
+            v: 4,
             mode: "branch",
             snapshot: { base, head },
             checked: [{ type: "card", entity_id: entityId, name }],

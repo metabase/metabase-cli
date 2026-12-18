@@ -27,6 +27,8 @@ export type ErrorCode =
   | "timeout"
   | "environment.missing-tool"
   | "environment.tool-failed"
+  | "environment.unwritable"
+  | "environment.not-ignored"
   | "interrupted"
   | "input.invalid"
   | "response.unexpected-shape"
@@ -36,10 +38,12 @@ export type ErrorCode =
 
 export class CodedConfigError extends ConfigError {
   readonly code: ErrorCode;
+  readonly remedies: readonly string[];
 
-  constructor(code: ErrorCode, message: string) {
+  constructor(code: ErrorCode, message: string, remedies: readonly string[] = []) {
     super(message);
     this.code = code;
+    this.remedies = remedies;
   }
 }
 

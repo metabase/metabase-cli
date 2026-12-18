@@ -12,7 +12,7 @@ import { brokenRefChecks } from "../core/ci-broken-refs";
 import { type CiEventBody, CiEvent, createEmitter } from "../core/ci-events";
 import { DEFAULT_MAX_ROWS, ciEventLines } from "./ci-run";
 
-// The events of a real failing `mb ci run`, with `v` and `skipped` written by hand: a transform's
+// The events of a real failing `mb ci run`, with `v`, `mode` and `skipped` written by hand: a transform's
 // bug broke one expectation of its test, and a saved question reads a missing table.
 const RED_RUN_PATH = join(dirname(fileURLToPath(import.meta.url)), "ci-run.red-run.ndjson");
 
@@ -39,7 +39,7 @@ function render(bodies: readonly CiEventBody[], maxRows: number): string[] {
 function jobStart(checked: number): CiEventBody {
   return {
     type: "job.start",
-    v: 3,
+    v: 4,
     mode: "branch",
     snapshot: { base: BASE, head: HEAD },
     checked: Array.from({ length: checked }, (_, index) => ({

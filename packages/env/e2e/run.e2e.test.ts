@@ -16,7 +16,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { isFileNotFoundError, parseJson, pollUntil } from "@metabase/client";
+import { hasErrorCode, isFileNotFoundError, parseJson, pollUntil } from "@metabase/client";
 import { execa } from "execa";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -26,7 +26,6 @@ import { DatabaseListEnvelope } from "../../cli/src/commands/db/list";
 import { ProfilesFile } from "../../cli/src/core/auth/profile-record";
 import { SyncStatus } from "../../cli/src/commands/git-sync/status";
 import { TransformListEnvelope } from "../../cli/src/commands/transform/list";
-import { isErrno } from "../src/runtime/process";
 import { SHORT_COMMIT } from "../src/events";
 
 // Each run boots a Metabase from the jar these name: a 1.66 Enterprise jar and its SHA-256. A
@@ -339,7 +338,7 @@ function isAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if (isErrno(error, "ESRCH")) {
+    if (hasErrorCode(error, "ESRCH")) {
       return false;
     }
     throw error;
@@ -350,7 +349,7 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    if (!isErrno(error, "ESRCH")) {
+    if (!hasErrorCode(error, "ESRCH")) {
       throw error;
     }
   }

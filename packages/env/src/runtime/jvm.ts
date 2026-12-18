@@ -4,11 +4,13 @@ import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { hasErrorCode } from "@metabase/client";
+
 import type { Environment } from "../handoff";
 import { optionsFile, PORT_LOG_CONFIG } from "../jvm-config";
 import type { ChildExit } from "../stage";
 
-import { captureOutput, isErrno, ProcessFailure, signalGroup } from "./process";
+import { captureOutput, ProcessFailure, signalGroup } from "./process";
 
 const BASH = "/bin/bash";
 // Bash reads ~/.bashrc when its stdin is a socket, as Node's pipe is, taking it for a remote shell;
@@ -68,7 +70,11 @@ export async function javaBinary(
     const home = JAVA_HOME_LINE.exec(stderr)?.[1];
     return home === undefined ? null : join(home.trim(), "bin", "java");
   } catch (error) {
-    if (error instanceof ProcessFailure || isErrno(error, "ENOENT") || isErrno(error, "EACCES")) {
+    if (
+      error instanceof ProcessFailure ||
+      hasErrorCode(error, "ENOENT") ||
+      hasErrorCode(error, "EACCES")
+    ) {
       return null;
     }
     throw error;
@@ -136,7 +142,7 @@ export async function startJvm(launch: JvmLaunch): Promise<Jvm> {
   const pid = spawnedPid;
   // A JVM that exits before it reads its options closes the pipe; its exit says why.
   stdin.on("error", (error) => {
-    if (!isErrno(error, "EPIPE")) {
+    if (!hasErrorCode(error, "EPIPE")) {
       throw error;
     }
   });

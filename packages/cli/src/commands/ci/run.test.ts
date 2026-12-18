@@ -9,6 +9,7 @@ import { parseJson } from "@metabase/client/json";
 
 import { type TempConfigHome, setupTempConfigHome } from "../../core/auth/temp-config-home";
 import { CiEvent, type JobState } from "../../core/ci-events";
+import type { ErrorCode } from "../../runtime/coded-config-error";
 import { type TempGitRepo, createTempGitRepo } from "../../runtime/temp-git-repo";
 
 interface StubbedState {
@@ -89,6 +90,11 @@ function events(output: string): CiEvent[] {
     .map((line) => parseJson(line, CiEvent));
 }
 
+function usageError(code: ErrorCode, message: string): string {
+  const error = { category: "config", code, message, remedies: [], exitCode: 2 };
+  return `${JSON.stringify({ ok: false, error })}\n`;
+}
+
 describe("ci run: exit codes", () => {
   it("exits 0 for a job that passed", async () => {
     stubbed.value = "passed";
@@ -110,6 +116,32 @@ describe("ci run: exit codes", () => {
 
   it("exits 2 for a --base that is not a commit", async () => {
     expect((await run(["--repo", repo.path, "--base", "no-such-branch"])).exitCode).toBe(2);
+  });
+
+  it("refuses a run with neither --all nor --base as a missing argument", async () => {
+    expect(await run(["--repo", repo.path, "--json"])).toEqual({
+      stdout: "",
+      stderr: usageError(
+        "usage.missing-argument",
+        "pass --base to check the entities a branch changed, or --all to check the whole instance",
+      ),
+      exitCode: 2,
+    });
+  });
+
+  it.each([
+    ["--base", "main"],
+    ["--head", "HEAD"],
+  ])("refuses --all with %s as conflicting flags", async (flag, ref) => {
+    stubbed.noStages = true;
+    expect(await run(["--repo", repo.path, "--all", flag, ref, "--json"])).toEqual({
+      stdout: "",
+      stderr: usageError(
+        "usage.conflicting-flags",
+        "--all cannot be combined with --base or --head",
+      ),
+      exitCode: 2,
+    });
   });
 
   it("exits 1, not 2, when a changed content file does not parse", async () => {
