@@ -10,9 +10,9 @@ const TEXT_TARGET = 4.6;
 const NON_TEXT_TARGET = 3.1;
 const MIX_STEP = 0.01;
 const MODE = "light";
-const WHITE = "#FFFFFF";
-const NEAR_BLACK = "#1C1B1A";
-const BLACK = "#000000";
+export const WHITE = "#FFFFFF";
+export const NEAR_BLACK = "#1C1B1A";
+export const BLACK = "#000000";
 // How much of the brand tints the selected row and a checked state, and a row under the pointer:
 // for Metabase's brand they give #DCECF9, beside Metabase's own #DAEBF9, and its own #F3F8FD.
 const SELECTED_TINT = 0.2;
@@ -68,7 +68,7 @@ const METABASE_BRAND_TOKENS = {
 type BrandTokens = typeof METABASE_BRAND_TOKENS;
 type Grounds = typeof METABASE_TOKENS;
 
-function parseHex(hex: string): number[] {
+export function parseHex(hex: string): number[] {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!match) {
     throw new Error(`Write ${hex} as #RRGGBB`);
@@ -123,11 +123,11 @@ export function apcaContrast(text: string, background: string): number {
   return raw < 0.1 ? 0 : (raw - 0.027) * 100;
 }
 
-function reads(color: string, ground: string): boolean {
+export function reads(color: string, ground: string): boolean {
   return contrast(color, ground) >= TEXT_TARGET && apcaContrast(color, ground) >= APCA_TEXT_MIN;
 }
 
-function toward(from: string, to: string, holds: (color: string) => boolean): string {
+export function toward(from: string, to: string, holds: (color: string) => boolean): string {
   for (let amount = 0; amount <= 1; amount += MIX_STEP) {
     const color = mix(from, to, amount);
     if (holds(color)) {
@@ -147,7 +147,7 @@ function deepen(brand: string, text: string, grounds: string[], target: number):
 
 // The color with its grey taken out: its deepest shade before black, in the same hue. Through it a
 // yellow deepens to gold rather than olive.
-function vivid(color: string): string {
+export function vivid(color: string): string {
   const channels = parseHex(color);
   const grey = Math.min(...channels);
   return toHex(channels.map((channel) => channel - grey));
@@ -155,7 +155,11 @@ function vivid(color: string): string {
 
 // The first color that holds on the way from `start` through the stops, each a step further in
 // lightness.
-function along(start: string, stops: readonly string[], holds: (color: string) => boolean): string {
+export function along(
+  start: string,
+  stops: readonly string[],
+  holds: (color: string) => boolean,
+): string {
   let from = start;
   for (const stop of stops) {
     if (holds(stop)) {
@@ -167,7 +171,7 @@ function along(start: string, stops: readonly string[], holds: (color: string) =
 }
 
 // The color's tint or shade that stands `ratio` off white, deepening toward `end`.
-function shade(color: string, ratio: number, end = BLACK): string {
+export function shade(color: string, ratio: number, end = BLACK): string {
   return along(WHITE, [color, vivid(color), end], (tone) => contrast(tone, WHITE) >= ratio);
 }
 
@@ -265,6 +269,10 @@ export function deriveTokens(
     charts: brand === null ? charts : seriesOf(charts, brand, brandSet.accentLine),
     breakout: brand === null ? breakout : seriesOf(breakout, brand, brandSet.accentLine),
     hues: CATEGORY_SEEDS,
+
+    storyPaper: grounds.bg,
+    storyInk: grounds.text,
+    storyInkMuted: grounds.textSecondary,
   };
 }
 
@@ -272,7 +280,7 @@ export type Tokens = ReturnType<typeof deriveTokens>;
 
 type TokenStyle = CSSProperties & Record<`--${string}`, string>;
 
-const OWN_PREFIX = /^(?:font|radius)[A-Z]/;
+const OWN_PREFIX = /^(?:font|radius|story)[A-Z]/;
 
 function rootStyle(tokens: Tokens): TokenStyle {
   const style: TokenStyle = { colorScheme: tokens.mode };

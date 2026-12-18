@@ -17,6 +17,7 @@ Name the kind the request is for before you write UI, without stopping to ask, a
 
 - **Dashboard**, read at a glance: the request names a dashboard, monitor, overview, status or health, how something trends, or whether it's wrong. `references/playbook-monitor.md`.
 - **Internal tool**, acted in: a queue to decide (`references/playbook-desk.md`), a form or log (`references/playbook-form-tool.md`), or stages (`references/playbook-board.md`).
+- **Long read**: a report or write-up. `references/playbook-long-read.md`.
 
 A request that names no job ("make me a data app from this database") leaves the kind to you: profile the data (`data-app-data`) and pick the kind that fits it and its reader. An action writes only when its user clicks, so it needs no go-ahead. `--playbook none` is for a request no kind fits.
 
@@ -31,7 +32,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value: a skeleton at the content's height (`Skeleton`), `LoadError` when it fails, and an empty state that says which kind of empty ("No orders this week").
 6. On a phone nothing overflows the page, no table is cut by its card and no legend is cut short.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
-8. A dashboard's page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object; never gauges or sparklines in place of a chart Metabase can draw. Any other kind owes none.
+8. A dashboard's page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart, not a table, a scalar or an object; never gauges or sparklines in place of a chart Metabase can draw. Any other kind owes none.
 9. A list the app draws pages with `DataTable` or `Pager` at the template's page size (`LIST_PAGE_SIZE`); a Metabase table takes `limit: LIST_PAGE_SIZE`.
 10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons. An internal tool runs its action through `useAction`, never local state alone; it goes without them only where they're unwanted, or off once you've read the database's toggle (`data-app-actions`).
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
@@ -57,12 +58,12 @@ The **floor** binds every app, even when nothing else here is read. The template
 Where _Floor_'s items 12 and 13 apply, read `references/visual-design.md` before you write the UI and follow it, in order:
 
 1. Name the kind and read its playbook (_Kind_).
-2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `--instance none` only where the instance's settings can't be read; `--brand <#RRGGBB>` for a color the request names.
+2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the look into `src/look.ts` (`references/visual-design.md`, section 2); `--instance none` only where the instance's settings can't be read; `--brand <#RRGGBB>` for a requested color.
    <!-- requires: whitelabelLook -->
    Else `<look>` is the instance's colors and font: `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("application-colors", "application-font", "application-font-files"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {env: map(select(.is_env_setting) | .env_name)}')"`. Where an environment variable sets one of them, Metabase hides its value and the brief refuses the read: ask the user for the brand's colors and pass them as `--instance '{"application-colors":{"brand":"#RRGGBB"}}'`, or pass `--instance none` and say in your final message that the app has Metabase's look.
    <!-- /requires -->
 3. Fill in every line of `BRIEF.md`: the job, the layout and your own idea for this app (`references/visual-design.md`, section 3).
-4. Build it, Metabase charts first, from the primitives in `src/components/ui`, the template's behavior (`references/components.md`) and parts of your own in `src/components/`, on the theme's scales.
+4. Build it, Metabase charts first, from the primitives in `src/components/ui`, the template's behavior (`references/components.md`) and parts of your own in `src/components/`.
 5. Polish the page the preview drew (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: what you built and why.
 

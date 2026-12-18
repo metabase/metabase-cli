@@ -104,6 +104,17 @@
   --text-figure--line-height: 1.1;
   --text-figure--letter-spacing: -0.02em;
   --text-figure--font-weight: 650;
+  --text-read: 1.125rem;
+  --text-read--line-height: 1.65;
+  --text-standfirst: 1.3125rem;
+  --text-standfirst--line-height: 1.5;
+  --text-headline: clamp(1.75rem, 4vw, 2.5rem);
+  --text-headline--line-height: 1.12;
+  --text-headline--font-weight: 700;
+  --text-display: clamp(2.25rem, 5vw, 3.5rem);
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -0.015em;
+  --text-display--font-weight: 700;
 
   --spacing-gutter: 2rem;
   --spacing-gutter-phone: 1rem;

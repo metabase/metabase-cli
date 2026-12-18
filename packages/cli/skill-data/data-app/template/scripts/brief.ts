@@ -1,11 +1,12 @@
 import type { Look } from "../src/kit/palette";
-import { brandLine, lookPhrase } from "./instance-look";
+import { brandLine, familiesLine, lookPhrase } from "./instance-look";
 
 export const PLAYBOOKS = {
   desk: "Desk",
   monitor: "Monitor",
   board: "Board",
   "form-tool": "Form-led tool",
+  "long-read": "Long read",
 } as const;
 
 export type PlaybookName = keyof typeof PLAYBOOKS;
@@ -41,6 +42,7 @@ export function briefTemplate(
     "Idea: <the one idea this app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't>",
     instance,
     ...(brand === null ? [] : [brandLine(brand)]),
+    familiesLine(look),
     `Look: ${lookPhrase(look)}: <where the brand goes in this app: the primary action, the selection, the first series>`,
     "Tell the user: <one line: what you built, and why it fits the request>",
     "",

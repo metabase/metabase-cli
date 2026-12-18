@@ -44,11 +44,19 @@ interface SeriesColor {
   color_name?: string;
 }
 
-// Metabase reads the theme's palette name over `color`.
+// Metabase reads the theme's palette name over `color`, so a story's first shade goes without one.
 export const MEASURE_COLOR: SeriesColor = { color: tokens.accent, color_name: "accent0" };
 
-const LINE_COLOR: SeriesColor =
-  tokens.accentLine === tokens.accent ? MEASURE_COLOR : { color: tokens.accentLine };
+function measureColor(shades: readonly string[] | undefined): SeriesColor {
+  const first = shades?.[0];
+  return first === undefined ? MEASURE_COLOR : { color: first };
+}
+
+function lineColor(shades: readonly string[] | undefined): SeriesColor {
+  return shades === undefined && tokens.accentLine !== tokens.accent
+    ? { color: tokens.accentLine }
+    : measureColor(shades);
+}
 
 function thinned(color: string): string {
   return color === tokens.accent ? tokens.accentLine : color;
@@ -78,6 +86,7 @@ interface ChartLook {
   dates?: boolean;
   values?: readonly string[];
   series?: Readonly<Record<string, HueName>>;
+  shades?: readonly string[];
   scale?: readonly [number, number];
   fitted?: boolean;
   line?: boolean;
@@ -109,9 +118,10 @@ export function chartSettings({
   wholeUnits = false,
   hourOfDay,
   dimensions,
+  shades,
 }: ChartLook): CartesianSettings {
   const colors = {
-    ...valueColors(values, breakoutColors(values.length, line ? "line" : "fill")),
+    ...valueColors(values, shades ?? breakoutColors(values.length, line ? "line" : "fill")),
     ...Object.fromEntries(Object.entries(series).map(([value, hue]) => [value, tokens.hues[hue]])),
   };
   const colored = Object.fromEntries(
@@ -143,7 +153,7 @@ export function chartSettings({
     "graph.y_axis.title_text": yTitle,
     "graph.x_axis.axis_enabled": dates ? "compact" : true,
     series_settings: {
-      [measure]: line ? LINE_COLOR : MEASURE_COLOR,
+      [measure]: line ? lineColor(shades) : measureColor(shades),
       ...colored,
     },
   };
@@ -160,6 +170,7 @@ interface ScatterLook {
   size?: string;
   currency?: AxisCurrency;
   wholeUnits?: AxisWholeUnits;
+  shades?: readonly string[];
 }
 
 export function scatterSettings({
@@ -170,6 +181,7 @@ export function scatterSettings({
   size,
   currency = {},
   wholeUnits = {},
+  shades,
 }: ScatterLook): ScatterSettings {
   const untyped: UntypedKeys = {
     "graph.x_axis.title_text": xTitle,
@@ -189,7 +201,7 @@ export function scatterSettings({
     ...(Object.keys(money).length > 0 && { column_settings: money }),
     "graph.dimensions": [x],
     "graph.metrics": [y],
-    series_settings: { [y]: LINE_COLOR },
+    series_settings: { [y]: lineColor(shades) },
   };
 }
 
@@ -197,14 +209,15 @@ interface BoxplotLook {
   measure: string;
   xTitle: string;
   yTitle: string;
+  shades?: readonly string[];
 }
 
-export function boxplotSettings({ measure, xTitle, yTitle }: BoxplotLook): BoxplotSettings {
+export function boxplotSettings({ measure, xTitle, yTitle, shades }: BoxplotLook): BoxplotSettings {
   const untyped: UntypedKeys = {
     "graph.x_axis.title_text": xTitle,
     "graph.y_axis.title_text": yTitle,
     "graph.y_axis.unpin_from_zero": true,
-    series_settings: { [measure]: MEASURE_COLOR },
+    series_settings: { [measure]: measureColor(shades) },
   };
   return { ...untyped, "boxplot.points_mode": "outliers" };
 }
