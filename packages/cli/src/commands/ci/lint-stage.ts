@@ -5,6 +5,9 @@ import type { LintReport } from "@metabase/client/domain/lint";
 
 import { brokenRefChecks, reportStop } from "../../core/ci-broken-refs";
 import type { CiStage } from "../../core/ci-events";
+import { LINT_REPORT_PROGRESS } from "../../output/lint";
+import { withProgress } from "../../output/progress";
+import type { Format } from "../../output/types";
 import { interruptSignal } from "../../runtime/interrupt";
 
 interface LintStagePort {
@@ -12,9 +15,12 @@ interface LintStagePort {
   nowMs: () => number;
 }
 
-export function lintPort(client: MetabaseClient): LintStagePort {
+export function lintPort(client: MetabaseClient, format: Format): LintStagePort {
   return {
-    readReport: () => client.lint.report({ signal: interruptSignal }),
+    readReport: () =>
+      withProgress(format, LINT_REPORT_PROGRESS, () =>
+        client.lint.report({ signal: interruptSignal }),
+      ),
     nowMs: () => performance.now(),
   };
 }
