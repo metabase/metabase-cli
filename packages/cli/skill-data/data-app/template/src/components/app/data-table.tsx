@@ -120,6 +120,15 @@ export type TableColumns<Row> =
   | readonly [Column<Row>, Column<Row>, Column<Row>]
   | readonly [Column<Row>, Column<Row>, Column<Row>, Column<Row>];
 
+// Rows picked to act on together. Once one is picked, the head says how many beside `actions`, in
+// the caption's place, so the bulk actions sit with the rows they act on.
+export interface RowPicking<Row> {
+  picked: ReadonlySet<string>;
+  onChange: (picked: ReadonlySet<string>) => void;
+  name: (row: Row) => string;
+  actions: ReactNode;
+}
+
 interface DataTableProps<Row> {
   title: string;
   caption?: ReactNode;
@@ -128,8 +137,15 @@ interface DataTableProps<Row> {
   rowKey: (row: Row) => string;
   columns: TableColumns<Row>;
   actions?: (row: Row) => ReactNode;
+  picking?: RowPicking<Row>;
   pageSize?: number;
 }
+
+const PICK_CELL = "w-px py-2 pr-0 pl-3.5 sm:pl-5";
+// The identity wraps when the row runs short of room, as on a phone, so the row's buttons stay in
+// the card rather than past its edge.
+const IDENTITY_CELL = "whitespace-normal";
+const PICK_BOX = "size-4 align-middle accent-brand";
 
 export function DataTable<Row>({
   title,
@@ -139,6 +155,7 @@ export function DataTable<Row>({
   rowKey,
   columns,
   actions,
+  picking,
   pageSize = LIST_PAGE_SIZE,
 }: DataTableProps<Row>) {
   const narrow = useNarrow();
@@ -147,6 +164,35 @@ export function DataTable<Row>({
   const shownPage = Math.min(page, lastPage);
   const shownRows = rows.slice(shownPage * pageSize, (shownPage + 1) * pageSize);
   const shownColumns = narrow ? columns.slice(0, PHONE_COLUMNS) : columns;
+  const pickedCount = picking?.picked.size ?? 0;
+  const shownKeys = shownRows.map(rowKey);
+  const allShownPicked =
+    picking !== undefined &&
+    shownKeys.length > 0 &&
+    shownKeys.every((key) => picking.picked.has(key));
+  const pick = (keys: readonly string[], on: boolean) => {
+    if (picking === undefined) {
+      return;
+    }
+    const next = new Set(picking.picked);
+    for (const key of keys) {
+      if (on) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+    }
+    picking.onChange(next);
+  };
+  const bulk =
+    picking !== undefined && pickedCount > 0 ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-label text-ink-secondary tabular-nums">
+          {formatNumber(pickedCount)} picked
+        </span>
+        {picking.actions}
+      </div>
+    ) : null;
   return (
     <section
       aria-label={title}
@@ -155,12 +201,23 @@ export function DataTable<Row>({
       <PanelHead
         title={title}
         caption={caption}
-        control={control}
+        control={bulk ?? control}
         className="mb-1 px-3.5 pt-3.5 sm:px-5 sm:pt-[18px]"
       />
       <Table>
         <TableHeader>
           <TableRow className="border-border-strong hover:bg-transparent">
+            {picking && (
+              <TableHead className={PICK_CELL}>
+                <input
+                  type="checkbox"
+                  aria-label="Pick every row on this page"
+                  checked={allShownPicked}
+                  onChange={(event) => pick(shownKeys, event.target.checked)}
+                  className={PICK_BOX}
+                />
+              </TableHead>
+            )}
             {shownColumns.map((column) => (
               <TableHead
                 key={column.header}
@@ -182,11 +239,23 @@ export function DataTable<Row>({
         <TableBody>
           {shownRows.map((row) => (
             <TableRow key={rowKey(row)} className="border-border hover:bg-surface-hover">
-              {shownColumns.map((column) => (
+              {picking && (
+                <TableCell className={PICK_CELL}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Pick ${picking.name(row)}`}
+                    checked={picking.picked.has(rowKey(row))}
+                    onChange={(event) => pick([rowKey(row)], event.target.checked)}
+                    className={PICK_BOX}
+                  />
+                </TableCell>
+              )}
+              {shownColumns.map((column, index) => (
                 <TableCell
                   key={column.header}
                   className={cn(
                     "px-2 py-2.5 first:pl-3.5 last:pr-3.5 sm:px-3 sm:first:pl-5 sm:last:pr-5",
+                    index === 0 && IDENTITY_CELL,
                     column.align === "end" && "text-right tabular-nums",
                   )}
                 >
