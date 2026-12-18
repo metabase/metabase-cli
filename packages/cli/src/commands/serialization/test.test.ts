@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -313,6 +313,23 @@ describe("serialization test command", () => {
       );
     });
 
+    it.each([
+      ["an absolute path", () => join(repo, "collections")],
+      ["a path through ..", () => join("..", basename(repo), "collections")],
+    ])(
+      "takes a folder named as %s, and refuses none of its correctly placed tests",
+      async (_how, folder) => {
+        const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+        await run("--folder", folder(), "--json");
+
+        expect(process.exitCode).toBe(0);
+        expect(uploads.map((upload) => upload.paths)).toEqual([
+          [TRANSFORM_FILE, KEPT_FILE, NO_NEGATIVES_FILE],
+        ]);
+      },
+    );
+
     it("refuses a folder holding a test beside a data app's source, which Metabase would skip", async () => {
       put("data_apps/sales/src/tests/kept.yaml", testYaml("testBesideTheApp0001", SQL_INPUT));
       const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
@@ -341,6 +358,18 @@ describe("serialization test command", () => {
           health: null,
         },
       ]);
+    });
+
+    it.each([
+      ["from the current folder", () => `./${KEPT_FILE}`],
+      ["as an absolute path", () => join(repo, KEPT_FILE)],
+    ])("picks a test named by its file %s", async (_how, ref) => {
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--test", ref(), "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.tests)).toEqual([JSON.stringify([KEPT_ID])]);
     });
 
     it("refuses a name that no test among the files has, before the run", async () => {
