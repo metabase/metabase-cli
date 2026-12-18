@@ -8,6 +8,7 @@ import type {
 } from "@metabase/embedding-sdk-react/data-app";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { MEASURE_COLOR } from "@/kit/charts";
 import type { WindowEnd } from "@/kit/periods";
 import { trendOfQuery } from "@/kit/query-trend";
 import type { QueryTrend } from "@/kit/query-trend";
@@ -111,19 +112,24 @@ export function frameWindow(
 }
 
 // Metabase clips a pie's legend to bare percentages at a phone's width, so there a pie's question
-// draws as a row chart of the same columns.
+// draws as a row chart of the same columns. A row chart colors a measure, not its parts: its bars
+// take the measure's color, which Metabase otherwise picks from a hash of the column's name.
 export function cardForWidth(card: MetabaseCard, narrow: boolean): MetabaseCard {
   if (!narrow || card.visualization !== "pie") {
     return card;
   }
   const dimension = card.visualizationSettings?.["pie.dimension"];
   const metric = card.visualizationSettings?.["pie.metric"];
+  const columns = card.visualizationSettings?.column_settings;
   return {
     query: card.query,
     visualization: "row",
     visualizationSettings: {
       ...(dimension === undefined ? {} : { "graph.dimensions": [dimension].flat() }),
-      ...(metric === undefined ? {} : { "graph.metrics": [metric] }),
+      ...(metric === undefined
+        ? {}
+        : { "graph.metrics": [metric], series_settings: { [metric]: MEASURE_COLOR } }),
+      ...(columns === undefined ? {} : { column_settings: columns }),
     },
   };
 }
