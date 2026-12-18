@@ -151,8 +151,6 @@
     margin: 0;
     padding: 0;
     background: transparent;
-    font: inherit;
-    color: inherit;
   }
 
   :where([data-app-root]) :where(button, [role="button"]):not(:where([data-metabase] *)) {
