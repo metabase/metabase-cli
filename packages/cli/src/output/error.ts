@@ -33,6 +33,12 @@ export const RUN_HISTORY_REMEDY =
 // test type needs.
 const TEST_RUN_FEATURE: FeatureName = "transformTests";
 
+// A server without curated search may still filter to verified items, which is narrower: curated
+// search also takes official collections and the Library. The license is named because a refusal
+// for curated search's version cannot see it.
+export const VERIFIED_SEARCH_REMEDY =
+  "To find only verified items instead, use --verified, which needs the `content_verification` license.";
+
 const FAILURE_EXIT_CODE = 1;
 const USAGE_EXIT_CODE = 2;
 const INTERRUPTED_EXIT_CODE = 130;
@@ -111,14 +117,29 @@ function lacksRunHistory(handled: MetabaseError): boolean {
   if (reason === "route-missing") {
     return true;
   }
-  return reason === "version-too-old" && runsTests(serverVersion);
+  return reason === "version-too-old" && versionHolds(TEST_RUN_FEATURE, serverVersion);
+}
+
+// Only a server whose version holds content verification is pointed at `--verified`.
+function lacksCuratedSearch(handled: MetabaseError): boolean {
+  if (
+    !(handled instanceof CapabilityError) ||
+    handled.developerDetail.feature !== "curatedSearch"
+  ) {
+    return false;
+  }
+  const { reason, serverVersion } = handled.developerDetail;
+  return (
+    (reason === "version-too-old" || reason === "route-missing") &&
+    versionHolds("contentVerification", serverVersion)
+  );
 }
 
 // A development build is past every floor.
-function runsTests(serverVersion: string): boolean {
+function versionHolds(feature: FeatureName, serverVersion: string): boolean {
   const version = parseTag(serverVersion);
   const major = version.kind === "release" ? version.major : "development";
-  return ruleGap(FEATURE_RULES[TEST_RUN_FEATURE], major, null)?.kind !== "version";
+  return ruleGap(FEATURE_RULES[feature], major, null)?.kind !== "version";
 }
 
 // A refusal the client made before the wire carries no server answer as its cause. One the server
@@ -147,8 +168,9 @@ function remediesFor(handled: MetabaseError, code: ErrorCode): readonly string[]
   }
   const downgrade = code === "server.version-too-old" ? [DOWNGRADE_REMEDY] : [];
   const runHistory = lacksRunHistory(handled) ? [RUN_HISTORY_REMEDY] : [];
+  const verified = lacksCuratedSearch(handled) ? [VERIFIED_SEARCH_REMEDY] : [];
   const skip = isRefusedBeforeSending(handled) ? [PREFLIGHT_SKIP_REMEDY] : [];
-  return [...downgrade, ...runHistory, ...skip];
+  return [...downgrade, ...runHistory, ...verified, ...skip];
 }
 
 function writeTextError(
