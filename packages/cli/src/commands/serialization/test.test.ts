@@ -297,7 +297,7 @@ describe("serialization test command", () => {
       expect(errorMessageOf(stderr)).toBe("No test ran: the entity files sent hold no test.");
     });
 
-    it("names the feature Metabase 66 lacks when it has no route for the run", async () => {
+    it("refuses on Metabase 66, which has no route for the run, as too old", async () => {
       await seedProbedProfile("default", probeAt(66, TOKEN), TARGET);
       serve([
         jsonResponse(ENTITY_FILE_PATTERNS),
@@ -329,6 +329,49 @@ describe("serialization test command", () => {
         ]);
       },
     );
+
+    it("prints a test that ended in error with no message", async () => {
+      const { result: _result, ...ranTest } = PASSED_TEST;
+      const withoutResult = { ...ranTest, status: "error", error: { message: null } };
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ status: "failed", results: [withoutResult] }),
+      ]);
+
+      await run("--folder", "collections", "--format", "text");
+
+      expect(process.exitCode).toBe(1);
+      expect(stdout).toBe(
+        `1 of 1 test in the entity files sent did not pass.\n  transform test "${KEPT_ID}" (${KEPT_FILE}) error: no message\n`,
+      );
+    });
+
+    it("refuses a test file that doesn't read as YAML before the run, since Metabase would skip it", async () => {
+      put("collections/main/transforms/orders/broken.yaml", "name: [unclosed\n");
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", "collections", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(errorMessageOf(stderr)).toContain(
+        "collections/main/transforms/orders/broken.yaml: invalid YAML",
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it("refuses two test files with one entity id before the run, since Metabase would run one", async () => {
+      const copy = "collections/main/transforms/orders/kept_again.yaml";
+      put(copy, testYaml(KEPT_ID, SQL_INPUT));
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", "collections", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        `${KEPT_FILE} and ${copy} hold tests with one entity id, ${KEPT_ID}: Metabase would run only one of them; give each test its own entity id`,
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
 
     it("refuses a folder holding a test beside a data app's source, which Metabase would skip", async () => {
       put("data_apps/sales/src/tests/kept.yaml", testYaml("testBesideTheApp0001", SQL_INPUT));

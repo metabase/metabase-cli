@@ -66,7 +66,7 @@ export async function archiveEntityFiles(
   if (patterns === null) {
     throw new CodedConfigError(
       "server.feature-missing",
-      "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for mb serialization lint and normalize, or not an enterprise build",
+      "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for the mb serialization commands that send entity files, or not an enterprise build",
     );
   }
   const paths = await selectEntityFiles(CURRENT_DIR, selection, patterns);

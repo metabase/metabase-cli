@@ -224,13 +224,15 @@ export function dataTestResource(transport: Transport) {
   /**
    * Run the transform tests in a `.tgz` archive of serialized content, the archive
    * `serialization.lint` takes, in one synchronous request, and save nothing: no test, no transform
-   * and no run. `tests` picks the tests to run by entity id; without it every test in the archive
-   * runs. Each test runs against its transform from the archive, else the instance's with the same
-   * entity id, and reads fixtures the same way. With `health`, the server also plants one bug at a
-   * time in each tested entity's query, runs that entity's tests against it, and reports in `health`
-   * which bugs they catch; a server that doesn't answers without `health`, which fails to parse. An
-   * entity that does not read or does not match its model's schema fails the whole request, so lint
-   * the archive first. Superusers only.
+   * and no run. A test of another type in the archive is `refused`. `tests` picks the tests to run by
+   * entity id; without it every test in the archive runs. Each test runs against its transform from
+   * the archive, else the instance's with the same entity id, and reads fixtures the same way. With
+   * `health`, the server also plants one bug at a time in each tested entity's query, runs that
+   * entity's tests against it, and reports in `health` which bugs they catch; a server that doesn't
+   * answers without `health`, which fails to parse. An entity that does not match its model's schema
+   * fails the whole request, so lint the archive first. The server leaves out a file that doesn't
+   * read, and runs one of two tests with one entity id, so a caller that wants every test reported
+   * checks for both first. Superusers only.
    */
   async function runAdhoc(
     archive: Uint8Array,

@@ -929,6 +929,26 @@ describe("data-test resource ad hoc run of an archive's transform tests", () => 
     expect(error.message).toContain("health: Invalid input: expected array, received undefined");
   });
 
+  it("reads a test that ended in error with no message", async () => {
+    const noMessage = {
+      status: "failed",
+      results: [
+        {
+          test_type: "transform",
+          entity_id: "Hh0bP0rS6Vm2aKZr3wqmQ",
+          name: "no null ids",
+          file: "collections/main/transforms/people_summary/no_null_ids.yaml",
+          subject: { entity_id: "aB3dE5fG7hI9jK1lM3nO5", from: "archive" },
+          status: "error",
+          error: { message: null },
+        },
+      ],
+    };
+    const { mb } = clientOver([jsonResponse(noMessage)], LICENSED_67);
+
+    expect(await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT))).toEqual(noMessage);
+  });
+
   it("refuses an empty pick before the request, since a request without one runs every test", async () => {
     const { mb, capture } = clientOver([], LICENSED_67);
 
