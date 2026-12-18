@@ -4,6 +4,7 @@ import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import {
   METABASE_TOKENS,
   TEXT_CONTRAST,
+  breakoutShades,
   contrast,
   deriveTokens,
   fontFaceRules,
@@ -48,6 +49,7 @@ describe("deriveTokens", () => {
       accentSubtle: "#DCECF9",
       accentHover: "#F3F8FD",
       accentInk: "#386C99",
+      accentLine: "#4896DB",
       onAccent: "#1C1B1A",
       primary: "#3B75A7",
       onPrimary: "#FFFFFF",
@@ -66,6 +68,30 @@ describe("deriveTokens", () => {
         "#98D9D9",
         "#7172AD",
       ],
+      breakout: [
+        "#509EE3",
+        "#88BF4D",
+        "#A989C5",
+        "#EF8C8C",
+        "#F9D45C",
+        "#F2A86F",
+        "#98D9D9",
+        "#7172AD",
+      ],
+      hues: {
+        red: "#C2504A",
+        orange: "#D07A3A",
+        amber: "#B48B2C",
+        yellow: "#A39233",
+        green: "#5E9A55",
+        teal: "#3E9A93",
+        blue: "#4A7FBF",
+        purple: "#8466B5",
+        pink: "#C2608F",
+        brown: "#8A5A3B",
+        tan: "#A98C6B",
+        grey: "#8A8F98",
+      },
     });
   });
 
@@ -91,6 +117,7 @@ describe("deriveTokens", () => {
       mark: yellow.mark,
       firstSeries: yellow.charts[0],
       accentInk: yellow.accentInk,
+      accentLine: yellow.accentLine,
       inkReadsOnEveryGround: grounds.every(
         (ground) => contrast(yellow.accentInk, ground) >= TEXT_CONTRAST,
       ),
@@ -101,9 +128,14 @@ describe("deriveTokens", () => {
       mark: "#FFCC00",
       firstSeries: "#FFCC00",
       accentInk: "#786E2D",
+      accentLine: "#BC8A00",
       inkReadsOnEveryGround: true,
       labelReadsOnTheButton: true,
     });
+  });
+
+  it("draws thin lines in the brand itself where it shows on the panel", () => {
+    expect(brandTokens("#1A6B54").accentLine).toBe("#1A6B54");
   });
 
   it("labels a dark brand's button, mark and accent in white", () => {
@@ -145,6 +177,15 @@ describe("deriveTokens", () => {
         (ground) => contrast(accentInk, ground) >= TEXT_CONTRAST,
       ),
     ).toEqual([true, true, true]);
+  });
+});
+
+describe("breakoutShades", () => {
+  it("deepens a yellow toward amber and brown, and every other hue toward black", () => {
+    expect([breakoutShades("#FFCC00"), breakoutShades("#509EE3")]).toEqual([
+      ["#FFCC00", "#D19F00", "#A97700", "#875600"],
+      ["#509EE3", "#2B79BE", "#98C6EE", "#09579C"],
+    ]);
   });
 });
 
