@@ -4,9 +4,6 @@ import { defineWorkspace } from "vitest/config";
 
 const CLIENT_SRC = fileURLToPath(new URL("./packages/client/src", import.meta.url));
 const SKILL_DATA = fileURLToPath(new URL("./packages/cli/skill-data", import.meta.url));
-const TEMPLATE_SRC = fileURLToPath(
-  new URL("./packages/cli/skill-data/data-app/template/src", import.meta.url),
-);
 
 // `@metabase/client`'s export map names its built output, which is what a consumer installs. In this
 // workspace every importer reads the source, matching the `paths` mapping in the root tsconfig.
@@ -31,18 +28,12 @@ export default defineWorkspace([
     },
   },
   {
-    resolve: {
-      alias: {
-        "@cli/skill-data": SKILL_DATA,
-        // The template's own `@/` alias, which its tsconfig and vite.config.ts set for an app.
-        "@": TEMPLATE_SRC,
-      },
-    },
+    resolve: { alias: { "@cli/skill-data": SKILL_DATA } },
     test: {
       name: "data-app-template",
       include: ["tests/data-app-template/**/*.test.{ts,tsx}"],
       environment: "jsdom",
-      setupFiles: ["tests/data-app-template/setup.ts"],
+      setupFiles: ["packages/cli/skill-data/data-app/template/src/test/setup.ts"],
     },
   },
   {

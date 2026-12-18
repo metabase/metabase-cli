@@ -1,5 +1,5 @@
 {
-  // The data-app template's own settings, so its code and these tests compile as they do in an app.
+  // The data-app template's own settings, with Node's types in place of Vite's.
   "extends": "../../packages/cli/skill-data/data-app/template/tsconfig.json",
   "compilerOptions": {
     "types": ["node"],
@@ -7,5 +7,5 @@
       "@cli/skill-data/*": ["../../packages/cli/skill-data/*"]
     }
   },
-  "include": ["."]
+  "include": [".", "../../packages/cli/skill-data/data-app/template/src/test/setup.ts"]
 }
