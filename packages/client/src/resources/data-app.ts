@@ -1,4 +1,4 @@
-import { z, type ZodType } from "zod";
+import { z } from "zod";
 
 import {
   DataAppEntry,
@@ -14,7 +14,7 @@ import {
   dataAppGenerationFeature,
   isDataAppExportsInput,
 } from "../domain/data-app";
-import type { RequestOptions, Transport } from "../http/transport";
+import type { RequestOptions, Transport, TransportRequestOptions } from "../http/transport";
 import type { ListResult } from "../list";
 import { explainer } from "../version/refusal";
 
@@ -75,19 +75,25 @@ export function dataAppResource(transport: Transport) {
 
   // A server answers the input of the other generation with a 400 about its shape, which names
   // neither the generation nor the server's version.
-  async function generate<T>(
-    schema: ZodType<T>,
+  async function generate(
     generated: "queries" | "actions",
     params: DataAppGenerateQueriesInput | DataAppGenerateActionsInput,
     options: RequestOptions,
-  ): Promise<T> {
+  ): Promise<string | DataAppGeneratedFiles> {
     await transport.requireFeatures([dataAppGenerationFeature(params)], options);
-    return transport.requestParsed(schema, `${DATA_APPS_PATH}/generate/${generated}`, {
+    const path = `${DATA_APPS_PATH}/generate/${generated}`;
+    const request: TransportRequestOptions = {
       ...options,
       method: "POST",
       readOnly: true,
       body: params,
-    });
+    };
+    if (isDataAppExportsInput(params)) {
+      return transport.requestParsed(DataAppGeneratedFiles, path, request);
+    }
+    // The one file generated from YAML files arrives as its text.
+    const response = await transport.requestText(path, { ...request, expectContentType: "text" });
+    return response.text;
   }
 
   /**
@@ -104,9 +110,10 @@ export function dataAppResource(transport: Transport) {
     params: DataAppGenerateQueriesInput,
     options: RequestOptions = {},
   ): Promise<DataAppGeneratedQueriesFile | DataAppGeneratedFiles> {
-    const schema: ZodType<DataAppGeneratedQueriesFile | DataAppGeneratedFiles> =
-      isDataAppExportsInput(params) ? DataAppGeneratedFiles : DataAppGeneratedQueriesFile;
-    return generate(schema, "queries", params, options);
+    const generated = await generate("queries", params, options);
+    return typeof generated === "string"
+      ? { path: DataAppGeneratedQueriesFile.shape.path.value, contents: generated }
+      : generated;
   }
 
   /**
@@ -123,9 +130,10 @@ export function dataAppResource(transport: Transport) {
     params: DataAppGenerateActionsInput,
     options: RequestOptions = {},
   ): Promise<DataAppGeneratedActionsFile | DataAppGeneratedFiles> {
-    const schema: ZodType<DataAppGeneratedActionsFile | DataAppGeneratedFiles> =
-      isDataAppExportsInput(params) ? DataAppGeneratedFiles : DataAppGeneratedActionsFile;
-    return generate(schema, "actions", params, options);
+    const generated = await generate("actions", params, options);
+    return typeof generated === "string"
+      ? { path: DataAppGeneratedActionsFile.shape.path.value, contents: generated }
+      : generated;
   }
 
   return {

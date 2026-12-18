@@ -8,6 +8,7 @@ import type {
   DataAppQueryExportsInput,
 } from "../domain/data-app";
 import { ResponseShapeError } from "../errors";
+import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
   captureFetch,
@@ -17,6 +18,7 @@ import {
   probeResponse,
   routeMissingResponse,
   TEST_USER_AGENT,
+  textResponse,
   thrownBy,
 } from "../testing/fetch-capture";
 import { CapabilityError } from "../version/capability-error";
@@ -121,10 +123,6 @@ const ACTION_EXPORTS = {
   },
 } satisfies DataAppActionExportsInput;
 
-// A server past the client's known range is named so in every shape error.
-const V67_SHAPE_ERROR =
-  "On Metabase v1.67.0 (newer than this client supports, up to v66) the response shape was unexpected:";
-
 const PROBE_URL = `https://mb.example.com/metabase${PROBE_PATH}`;
 const GENERATE_QUERIES_URL = "https://mb.example.com/metabase/api/ee/apps/generate/queries";
 const GENERATE_ACTIONS_URL = "https://mb.example.com/metabase/api/ee/apps/generate/actions";
@@ -135,6 +133,8 @@ const JSON_REQUEST_HEADERS = {
   "user-agent": TEST_USER_AGENT,
   "x-api-key": "mb_wire_test_key",
 };
+
+const TEXT_ANSWER_REQUEST_HEADERS = { ...JSON_REQUEST_HEADERS, accept: "text/*" };
 
 const JSON_READ_HEADERS = {
   accept: "application/json",
@@ -256,87 +256,53 @@ describe("data app resource wire requests", () => {
 });
 
 describe("data app generation from YAML files", () => {
-  it("sends the questions and reads the one generated file", async () => {
-    const file = {
-      path: "src/metabase.queries.ts",
-      contents: "export const ordersByMonth = defineQuery({});\n",
-    };
-    const { mb, capture } = clientOver([probeResponse(V67_SERVER), jsonResponse(file)], V67_SERVER);
+  it("sends the questions and reads the generated file, its text, as the app's queries file", async () => {
+    const contents = "export const ordersByMonth = defineQuery({});\n";
+    const { mb, capture } = clientOver(
+      [probeResponse(V67_SERVER), textResponse(contents)],
+      V67_SERVER,
+    );
 
     const result = await mb.dataApp.generateQueries(QUESTIONS);
 
-    expect(result).toEqual(file);
+    expect(result).toEqual({ path: "src/metabase.queries.ts", contents });
     expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL, GENERATE_QUERIES_URL]);
     expect(capture.calls.at(-1)).toEqual({
       url: GENERATE_QUERIES_URL,
       method: "POST",
-      headers: JSON_REQUEST_HEADERS,
+      headers: TEXT_ANSWER_REQUEST_HEADERS,
       body: JSON.stringify(QUESTIONS),
     });
   });
 
-  it("sends the implicit actions and reads the one generated file", async () => {
-    const file = {
-      path: "src/metabase.actions.ts",
-      contents: "export const updateOrder = defineAction({});\n",
-    };
-    const { mb, capture } = clientOver([probeResponse(V67_SERVER), jsonResponse(file)], V67_SERVER);
+  it("sends the implicit actions and reads the generated file, its text, as the app's actions file", async () => {
+    const contents = "export const updateOrder = defineAction({});\n";
+    const { mb, capture } = clientOver(
+      [probeResponse(V67_SERVER), textResponse(contents)],
+      V67_SERVER,
+    );
 
     const result = await mb.dataApp.generateActions(ACTIONS);
 
-    expect(result).toEqual(file);
+    expect(result).toEqual({ path: "src/metabase.actions.ts", contents });
     expect(capture.calls.map((call) => call.url)).toEqual([PROBE_URL, GENERATE_ACTIONS_URL]);
     expect(capture.calls.at(-1)).toEqual({
       url: GENERATE_ACTIONS_URL,
       method: "POST",
-      headers: JSON_REQUEST_HEADERS,
+      headers: TEXT_ANSWER_REQUEST_HEADERS,
       body: JSON.stringify(ACTIONS),
     });
   });
 
-  it("refuses a list of generated files where the one file belongs", async () => {
+  it("refuses an answer that isn't the file's text", async () => {
     const { mb } = clientOver(
-      [
-        probeResponse(V67_SERVER),
-        jsonResponse([{ path: "src/metabase.queries.ts", contents: "" }]),
-      ],
+      [probeResponse(V67_SERVER), jsonResponse({ path: "src/metabase.queries.ts", contents: "" })],
       V67_SERVER,
     );
 
     const error = await thrownBy(() => mb.dataApp.generateQueries({ queries: [] }));
 
-    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
-    expect(error.userMessage).toBe(
-      `${V67_SHAPE_ERROR}\n  Invalid input: expected object, received array`,
-    );
-  });
-
-  it("refuses generated questions at another path than the app's queries file", async () => {
-    const { mb } = clientOver(
-      [probeResponse(V67_SERVER), jsonResponse({ path: "../../.git/config", contents: "" })],
-      V67_SERVER,
-    );
-
-    const error = await thrownBy(() => mb.dataApp.generateQueries({ queries: [] }));
-
-    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
-    expect(error.userMessage).toBe(
-      `${V67_SHAPE_ERROR}\n  path: Invalid input: expected "src/metabase.queries.ts"`,
-    );
-  });
-
-  it("refuses generated actions at another path than the app's actions file", async () => {
-    const { mb } = clientOver(
-      [probeResponse(V67_SERVER), jsonResponse({ path: "package.json", contents: "{}" })],
-      V67_SERVER,
-    );
-
-    const error = await thrownBy(() => mb.dataApp.generateActions({ actions: [] }));
-
-    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
-    expect(error.userMessage).toBe(
-      `${V67_SHAPE_ERROR}\n  path: Invalid input: expected "src/metabase.actions.ts"`,
-    );
+    assert(error instanceof HttpError, "expected HttpError");
   });
 
   it("refuses the questions before the wire on a server that generates from TypeScript", async () => {

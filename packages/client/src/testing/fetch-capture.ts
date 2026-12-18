@@ -67,6 +67,13 @@ export function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+export function textResponse(body: string, status = 200): Response {
+  return new Response(body, {
+    status,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  });
+}
+
 // What `/api/session/properties` answers for the server `profile` describes, so a test hands the
 // client's own probe the server it means.
 export function probeResponse(profile: ServerProfile): Response {
