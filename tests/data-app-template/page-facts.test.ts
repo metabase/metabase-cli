@@ -37,6 +37,11 @@ function layOut(): void {
   });
 }
 
+// The template's `AppRoot`: its fonts' `<style>`, then whatever the app drew.
+function appRoot(content: string): string {
+  return `<div data-app-root="" data-box="1440 900"><style></style>${content}</div>`;
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, "checkVisibility");
@@ -56,5 +61,16 @@ describe("collectFacts", () => {
       '<div role="progressbar" aria-valuenow="40" data-box="200 4"></div>',
     ].join("");
     expect(runInPage({ view: "desktop" })).toMatchObject({ loading: 2 });
+  });
+
+  it("reads an app root holding only its style as not shown, and one with a shown title as shown", () => {
+    layOut();
+    document.body.innerHTML = `${appRoot("")}<span data-box="80 20">Diagnostics</span>`;
+    const blankPage = runInPage({ view: "desktop" });
+    document.body.innerHTML = appRoot('<h1 data-box="300 40">Sales</h1>');
+    expect([blankPage, runInPage({ view: "desktop" })]).toMatchObject([
+      { appShown: false },
+      { appShown: true },
+    ]);
   });
 });
