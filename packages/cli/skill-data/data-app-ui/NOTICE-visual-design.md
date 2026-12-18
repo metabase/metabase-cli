@@ -4,6 +4,6 @@
 
 - **Impeccable**, https://github.com/pbakaus/impeccable, Copyright 2025 Paul Bakaus. Adapted from `skill/reference/operate.md`, `craft-floor.md`, `mode-operate.md`, `mode-read.md`, `mode-persuade.md`, `layout.md`, `clarify.md`, `shape.md`, `new-work.md`, `distill.md`, `bolder.md` and `typeset.md`.
 - **Hallmark**, https://github.com/Nutlope/hallmark, Copyright (c) 2026 Hallmark contributors. Adapted from `skills/hallmark/SKILL.md`, `references/flow.md`, `references/data-viz.md`, `references/gates.md`, `references/themes/index.json` and `scripts/theme.mjs`.
-- **frontend-design**, https://github.com/anthropics/claude-plugins-official/tree/main/plugins/frontend-design, Copyright Anthropic, PBC. Adapted from `skills/frontend-design/SKILL.md`.
+- **frontend-design**, https://github.com/anthropics/claude-plugins-official/tree/main/plugins/frontend-design, by Anthropic (no copyright line in the source). Adapted from `skills/frontend-design/SKILL.md`.
 
 It also restates design values from Metabase's own frontend (`metabase/metabase`).
