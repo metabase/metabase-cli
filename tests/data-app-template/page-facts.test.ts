@@ -74,6 +74,19 @@ describe("collectFacts", () => {
     ]);
   });
 
+  it("counts the app's own controls that pick a date or a period, not other buttons or Metabase's", () => {
+    layOut();
+    document.body.innerHTML = [
+      '<div role="radio" data-box="80 32">12 months</div>',
+      '<button data-box="80 32">All time</button>',
+      '<input type="date" data-box="120 32" />',
+      '<button aria-label="Pick the target day" data-box="32 32"></button>',
+      '<button data-box="80 32">Export</button>',
+      '<div class="mb-wrapper"><button data-box="80 32">Previous 30 days</button></div>',
+    ].join("");
+    expect(runInPage({ view: "desktop" })).toMatchObject({ periodControls: 4 });
+  });
+
   it("reads a chart's bars from the shapes that fill", () => {
     layOut();
     document.body.innerHTML = `<div class="x_chartFrame"><svg data-box="560 244">
