@@ -32,6 +32,18 @@ Author it in this form. The CLI **pre-flight-validates** it — the envelope, th
 
 You may see an older flat form in cards created long ago — `{database, type:"native", native:{query}}`. The server still accepts it (it normalizes to the above) but it skips pre-flight and doesn't round-trip — **don't author it**.
 
+### Plain SQL: `mb query --db-id`
+
+Ad-hoc SQL with no template tags needs no JSON body. With `--db-id`, `mb query` reads SQL from `--sql` or `--file`, or from stdin when neither is given; `--sql` with `--file` is refused, and stdin piped beside either is not read. From the SQL, `mb query` builds a query of the shape above, with `--db-id` as `database` and no `template-tags`, and runs that query as it runs any body, in every mode (run, `--dry-run`, `--compile`, `--metadata`, `--export-format`):
+
+```bash
+mb query --sql "select count(*) from orders" --db-id 1
+mb query --file report.sql --db-id 1
+cat report.sql | mb query --db-id 1 --export-format csv > out.csv
+```
+
+Anything with `{{…}}` tags (variables, field filters, snippets, card references), and any query being saved to a card, needs the full JSON body.
+
 ## Parameters are template tags
 
 Every `{{name}}` in the SQL must have a matching entry in the stage's `template-tags`, keyed by that name. **The three must agree exactly:** the `{{name}}` in SQL = the map key = the entry's `"name"` field. Names are case-sensitive (`{{Cat}}` ≠ `{{cat}}`). A `{{name}}` with no entry fails at run time; an unused entry is ignored. `--dry-run` and a run fail on a raw variable with no value or `default` outside an optional `[[ … ]]` clause, and on any `"required": true` tag with no value; a field filter with no value compiles to `1 = 1` and matches every row.

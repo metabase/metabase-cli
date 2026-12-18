@@ -3,6 +3,8 @@ import { assert, describe, expect, it } from "vitest";
 
 import { ConfigError } from "@metabase/client/errors";
 
+import { hintedArg } from "../runtime/citty";
+import { CodedConfigError } from "../runtime/coded-config-error";
 import { assertArgv, assertRequiredArguments, repeatedFlagValues, splitAtSeparator } from "./argv";
 import { repeatableFlag } from "./flags";
 
@@ -181,6 +183,45 @@ describe("assertArgv", () => {
   });
 });
 
+const MODELS_HINT = "--models takes a model name, as in --models card";
+
+const HINTED_ARGS: ArgsDef = {
+  ...ARGS,
+  models: hintedArg({ type: "string", alias: "m" }, MODELS_HINT),
+};
+
+describe("assertArgv on a value-taking flag given without its value", () => {
+  it("says a flag at the end of argv needs a value", () => {
+    expect(flagErrorMessage(["--models"], ARGS)).toBe("--models needs a value");
+  });
+
+  it("names the flag that stands where the value belongs", () => {
+    expect(flagErrorMessage(["--models", "--json"], ARGS)).toBe(
+      '--models needs a value, but the flag --json follows it; write --models=<value> for a value that starts with "-"',
+    );
+  });
+
+  it("appends the flag's hint when the flag ends argv", () => {
+    expect(flagErrorMessage(["--models"], HINTED_ARGS)).toBe(
+      `--models needs a value; ${MODELS_HINT}`,
+    );
+  });
+
+  it("appends the flag's hint when another flag stands where the value belongs", () => {
+    expect(flagErrorMessage(["--models", "--json"], HINTED_ARGS)).toBe(
+      `--models needs a value, but the flag --json follows it; write --models=<value> for a value that starts with "-"; ${MODELS_HINT}`,
+    );
+  });
+
+  it("appends the flag's hint when the flag is given by its alias", () => {
+    expect(flagErrorMessage(["-m"], HINTED_ARGS)).toBe(`-m needs a value; ${MODELS_HINT}`);
+  });
+
+  it("leaves a flag that carries no hint without one", () => {
+    expect(flagErrorMessage(["--max-bytes"], HINTED_ARGS)).toBe("--max-bytes needs a value");
+  });
+});
+
 const TWO_POSITIONALS: ArgsDef = {
   json: { type: "boolean" },
   id: { type: "positional", required: true },
@@ -195,6 +236,13 @@ const REQUIRED_FLAG: ArgsDef = {
 const REQUIRED_CAMEL_FLAG: ArgsDef = { newBranch: { type: "string", required: true } };
 
 describe("assertRequiredArguments", () => {
+  it("appends a flag's hint to its missing value when a required positional is missing too", () => {
+    const error = thrownBy(() => assertRequiredArguments(["--models"], HINTED_ARGS));
+    assert(error instanceof CodedConfigError, "expected a CodedConfigError");
+    expect(error.code).toBe("usage.missing-argument");
+    expect(error.message).toBe(`--models needs a value; ${MODELS_HINT}`);
+  });
+
   it("accepts argv that gives every required positional", () => {
     expect(() => assertRequiredArguments(["1", "true", "--json"], TWO_POSITIONALS)).not.toThrow();
   });
