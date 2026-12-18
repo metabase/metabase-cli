@@ -1,14 +1,12 @@
 // Every formatter shows a missing or non-finite value as "–": `0` is a value, `null` is not.
-import { calendarDay } from "./periods";
-import type { CompleteWindow, PeriodUnit } from "./periods";
+import { MONTHS_PER_QUARTER, calendarDay } from "./periods";
+import type { CompleteWindow, DateValue, PeriodUnit } from "./periods";
 
 export const MISSING = "–";
 
 const LOCALE = "en-US";
-const MONTHS_PER_QUARTER = 3;
 
 type NumberValue = number | null | undefined;
-type DateValue = string | Date | null | undefined;
 
 const moneyFormat = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD" });
 const percentFormat = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 1 });
@@ -73,7 +71,7 @@ export function formatSigned(
   return `${value > 0 ? "+" : MINUS}${magnitude}`;
 }
 
-function formatDate(value: DateValue, format: Intl.DateTimeFormat): string {
+function formatDate(value: DateValue | null | undefined, format: Intl.DateTimeFormat): string {
   if (value === null || value === undefined) {
     return MISSING;
   }
@@ -82,7 +80,7 @@ function formatDate(value: DateValue, format: Intl.DateTimeFormat): string {
 }
 
 // "May 1, 2026", the day the value is written with.
-export function formatDay(value: DateValue): string {
+export function formatDay(value: DateValue | null | undefined): string {
   return formatDate(value, dayFormat);
 }
 

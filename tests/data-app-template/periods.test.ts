@@ -225,11 +225,12 @@ describe("resolveRange", () => {
   });
 
   it("starts a custom range's trend at the data's first whole bucket when the range starts before the data", () => {
-    const shown = resolveRange({ kind: "custom", start: "2024-10-01", end: "2025-06-30" }, DATA);
-    expect(shown === null ? null : shown.trend).toEqual({
-      firstBucket: "2025-01-01",
-      lastBucket: "2025-06-01",
-      lastDay: "2025-06-30",
+    expect(resolveRange({ kind: "custom", start: "2024-10-01", end: "2025-06-30" }, DATA)).toEqual({
+      start: "2024-10-01",
+      end: "2025-06-30",
+      previous: null,
+      trendUnit: "month",
+      trend: { firstBucket: "2025-01-01", lastBucket: "2025-06-01", lastDay: "2025-06-30" },
     });
   });
 
