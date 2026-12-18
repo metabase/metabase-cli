@@ -53,6 +53,51 @@ describe("Chart", () => {
   });
 });
 
+describe("Chart's axes", () => {
+  const query = { "lib/type": "mbql/query", stages: [] } as const;
+  const result = { query, error: null, isLoading: false };
+  const AXES_PROMPT = "Which fields do you want to use for the X and Y axes?";
+
+  it("shows Metabase's prompt in place of a chart or a pie that doesn't name its axes", () => {
+    const line = () => ({ query, visualization: "line" as const, visualizationSettings: {} });
+    const pie = () => ({
+      query,
+      visualization: "pie" as const,
+      visualizationSettings: { "pie.metric": "count" },
+    });
+    const { container } = render(<Chart result={result} spec={line} size="trend" />);
+    render(<Chart result={result} spec={pie} size="trend" />);
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+      AXES_PROMPT,
+      AXES_PROMPT,
+    ]);
+    expect(container.querySelector("[data-metabase]")).toBeNull();
+  });
+
+  it("shows the prompt on a phone for a pie that doesn't name its axes, drawn as a row chart there", () => {
+    const pie = () => ({
+      query,
+      visualization: "pie" as const,
+      visualizationSettings: { "pie.metric": "count" },
+    });
+    vi.spyOn(window, "matchMedia").mockReturnValue({ ...window.matchMedia(""), matches: true });
+    render(<Chart result={result} spec={pie} size="trend" />);
+    vi.restoreAllMocks();
+    expect(screen.getByRole("alert")).toHaveTextContent(AXES_PROMPT);
+  });
+
+  it("draws a chart that names its axes", () => {
+    const line = () => ({
+      query,
+      visualization: "line" as const,
+      visualizationSettings: { "graph.dimensions": ["month"], "graph.metrics": ["count"] },
+    });
+    const { container } = render(<Chart result={result} spec={line} size="trend" />);
+    expect(screen.queryByText(AXES_PROMPT)).toBeNull();
+    expect(container.querySelector("[data-metabase]")).not.toBeNull();
+  });
+});
+
 describe("cardForWidth", () => {
   const pie = {
     query: null,
