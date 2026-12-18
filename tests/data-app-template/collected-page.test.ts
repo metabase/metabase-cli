@@ -1,0 +1,100 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  collectFacts,
+  pageScript,
+} from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
+import type {
+  ViewFacts,
+  ViewName,
+} from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
+import { checkRender } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
+import { brandPairs } from "../../packages/cli/skill-data/data-app/template/scripts/render/low-contrast";
+import { PAGE_HELPERS } from "../../packages/cli/skill-data/data-app/template/scripts/render/page";
+import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
+import { deriveTokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
+
+const HELPER_NAMES = ["__name", "dataAppPage", "dataAppFacts", ...Object.keys(PAGE_HELPERS)];
+const VIEWPORT_KEYS = ["clientWidth", "scrollWidth"];
+
+const METABASE_BRAND = brandPairs(deriveTokens(look));
+
+const VIEWPORT = {
+  desktop: { width: 1440, height: 900 },
+  mobile: { width: 390, height: 844 },
+} as const;
+
+// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, every
+// element shows, its rendered text is its text content, and the page is exactly the view's width.
+function showApp(view: ViewName, content: string): void {
+  const { width, height } = VIEWPORT[view];
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function box(this: Element) {
+      const [boxWidth, boxHeight] = (this.getAttribute("data-box") ?? "0 0").split(" ").map(Number);
+      return DOMRect.fromRect({ width: boxWidth, height: boxHeight });
+    },
+  );
+  Object.defineProperty(Element.prototype, "checkVisibility", {
+    configurable: true,
+    value: () => true,
+  });
+  Object.defineProperty(HTMLElement.prototype, "innerText", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.textContent;
+    },
+  });
+  for (const name of VIEWPORT_KEYS) {
+    Object.defineProperty(document.documentElement, name, { configurable: true, value: width });
+  }
+  const box = `data-box="${width} ${height}"`;
+  document.body.innerHTML = `<div id="root" ${box}><div data-app-root="" ${box}><style></style>${content}</div></div>`;
+}
+
+// Runs the collector as Playwright does: from its source, with only what `pageScript` installed.
+function rulesFailing(view: ViewName): string[] {
+  new Function(pageScript())();
+  const facts: ViewFacts = new Function("args", `return (${String(collectFacts)})(args);`)({
+    view,
+  });
+  return checkRender([facts], METABASE_BRAND).map(({ rule }) => rule);
+}
+
+const SALES = '<h1 data-box="300 40">Sales</h1>';
+
+function card(content: string): string {
+  return `<section data-box="600 200">${content}</section>`;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(Element.prototype, "checkVisibility");
+  Reflect.deleteProperty(HTMLElement.prototype, "innerText");
+  for (const name of VIEWPORT_KEYS) {
+    Reflect.deleteProperty(document.documentElement, name);
+  }
+  for (const name of HELPER_NAMES) {
+    Reflect.deleteProperty(globalThis, name);
+  }
+  document.body.innerHTML = "";
+});
+
+describe("checkRender on a collected page", () => {
+  it("passes a row value that says didn't load, and fails the phrase inside Metabase's component", () => {
+    const row =
+      '<table data-box="600 40"><tbody><tr><td data-box="300 20">Shipment didn\'t load on the truck</td></tr></tbody></table>';
+    showApp("desktop", SALES + card(row));
+    const inRow = rulesFailing("desktop");
+    const metabase =
+      '<div class="mb-wrapper" data-box="600 200"><p data-box="300 20">This question didn\'t load</p></div>';
+    showApp("desktop", SALES + card(metabase));
+    expect([inRow, rulesFailing("desktop")]).toEqual([[], ["chart-error"]]);
+  });
+
+  it("fails the kit's own error alert, as Metabase's", () => {
+    const alert =
+      '<div role="alert" data-box="600 200"><p data-box="300 20">This chart couldn\'t load</p></div>';
+    showApp("desktop", SALES + card(alert));
+    expect(rulesFailing("desktop")).toEqual(["chart-error"]);
+  });
+});
