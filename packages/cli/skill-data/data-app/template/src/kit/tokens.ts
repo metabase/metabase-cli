@@ -182,7 +182,8 @@ function rootStyle(tokens: Tokens): TokenStyle {
   for (const [key, value] of Object.entries(tokens)) {
     if (typeof value === "string" && key !== "mode") {
       const name = key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-      style[`--${OWN_PREFIX.test(key) ? "" : "app-"}${name}`] = value;
+      const prefix = OWN_PREFIX.test(key) ? "" : "app-";
+      style[`--${prefix}${name}`] = value;
     }
   }
   return style;
