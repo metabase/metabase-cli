@@ -46,6 +46,11 @@ function hexOf(channels: number[]): string {
     .join("")}`;
 }
 
+function toHex(color: string): string | null {
+  const channels = channelsOf(color);
+  return channels === null || channels[3] === 0 ? null : hexOf(channels.map(Math.round));
+}
+
 function panelOf(el: Element): string | null {
   return el.closest("section[aria-label]")?.getAttribute("aria-label") ?? null;
 }
@@ -64,6 +69,12 @@ function labelOf(el: Element): string {
 function headingIn(el: Element): string | null {
   const heading = el.querySelector("h1, h2, h3, h4");
   return heading === null ? null : textOf(heading);
+}
+
+// Smaller than 120 by 80, an svg is an icon, not a chart.
+function isBigSvg(svg: Element): boolean {
+  const rect = svg.getBoundingClientRect();
+  return rect.width >= 120 && rect.height >= 80;
 }
 
 function scrollsOrFixed(el: Element): boolean {
@@ -151,10 +162,12 @@ export const PAGE_HELPERS = {
   isOwn,
   channelsOf,
   hexOf,
+  toHex,
   panelOf,
   textOf,
   labelOf,
   headingIn,
+  isBigSvg,
   scrollsOrFixed,
   hasOwnText,
   cardLabel,

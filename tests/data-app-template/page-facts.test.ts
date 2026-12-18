@@ -73,4 +73,49 @@ describe("collectFacts", () => {
       { appShown: true },
     ]);
   });
+
+  it("reads a chart's bars from the shapes that fill", () => {
+    layOut();
+    document.body.innerHTML = `<div class="x_chartFrame"><svg data-box="560 244">
+      <path data-box="509 0" style="fill: none; stroke: #4d4c4f; stroke-width: 1px" />
+      <path data-box="66 5" style="fill: #ff5c8a; stroke: none" />
+      <path data-box="66 0" style="fill: #5070dd; stroke: none" />
+      <rect data-box="66 20" style="fill: #00ff00; fill-opacity: 0; stroke: none" />
+    </svg></div>`;
+    const facts = runInPage({ view: "desktop" });
+    expect(facts).toMatchObject({
+      charts: [
+        {
+          title: null,
+          marks: [{ fill: "#ff5c8a", x: 0, y: 0, width: 66, height: 5 }],
+        },
+      ],
+    });
+  });
+
+  it("reads each Metabase table column's title over its first cells", () => {
+    layOut();
+    document.body.innerHTML = `<section><h2>Largest claims</h2><div data-testid="table-root" data-box="600 200">
+      <div data-testid="table-header">
+        <div role="columnheader" data-header-id="employee" data-box="200 36"><div data-testid="header-cell" data-box="200 36">Employee</div></div>
+        <div role="columnheader" data-header-id="amount" data-box="200 36"><div data-testid="header-cell" data-box="200 36">Amount</div></div>
+      </div>
+      <div data-testid="table-body">
+        <div role="row"><div role="gridcell" data-column-id="employee">Ana Ruiz</div><div role="gridcell" data-column-id="amount">1,166,331.6</div></div>
+        <div role="row"><div role="gridcell" data-column-id="employee">Ben Ito</div><div role="gridcell" data-column-id="amount">980.25</div></div>
+      </div>
+    </div></section>`;
+    const facts = runInPage({ view: "desktop" });
+    expect(facts).toMatchObject({
+      metabaseTables: [
+        {
+          label: "Largest claims",
+          columnTexts: [
+            { title: "Employee", cells: ["Ana Ruiz", "Ben Ito"] },
+            { title: "Amount", cells: ["1,166,331.6", "980.25"] },
+          ],
+        },
+      ],
+    });
+  });
 });

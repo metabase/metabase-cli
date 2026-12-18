@@ -1,13 +1,24 @@
 import type { ViewFacts, ViewName } from "./page-facts";
+import { bareMoney } from "./render/bare-money";
 import { blank } from "./render/blank";
 import { chartError } from "./render/chart-error";
+import { flatChart } from "./render/flat-chart";
 import type { ColorPair } from "./render/low-contrast";
 import { lowContrast } from "./render/low-contrast";
 import { overflow } from "./render/overflow";
 import { partialPeriod } from "./render/partial-period";
 import { stuck } from "./render/stuck";
 
-const RULES = [blank, overflow, chartError, stuck, partialPeriod, lowContrast] as const;
+const RULES = [
+  blank,
+  overflow,
+  flatChart,
+  chartError,
+  stuck,
+  bareMoney,
+  partialPeriod,
+  lowContrast,
+] as const;
 
 type RuleName = (typeof RULES)[number]["name"];
 
