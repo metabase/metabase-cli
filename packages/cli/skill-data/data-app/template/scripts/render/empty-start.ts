@@ -4,7 +4,8 @@ import type { RenderRule } from "./rule";
 const FIRST_SCREEN_FIGURES_MIN = 3;
 const FIRST_SCREEN_ROWS_MIN = 2;
 
-// Runs in the page. A step's number ("1. Your store") and a choice's ("7 days") are no figure.
+// Runs in the page. A chip or a pressed button picks as a select does; a plain button acts. A
+// step's number ("1. Your store") and a choice's ("7 days") are no figure.
 export function firstScreenFacts(page: PageHelpers) {
   const STEP = /^\s*\d+[.)]\s/;
   const onFirstScreen = (el: Element) =>
@@ -12,7 +13,7 @@ export function firstScreenFacts(page: PageHelpers) {
   const firstScreen = {
     controls: [
       ...document.querySelectorAll(
-        "#root input, #root select, #root textarea, #root [role='combobox']",
+        "#root input, #root select, #root textarea, #root [role='combobox'], #root [role='radio'], #root [role='tab'], #root button[aria-pressed]",
       ),
     ].filter((el) => !page.inMetabase(el) && onFirstScreen(el)).length,
     charts: page.chartRoots().filter(onFirstScreen).length,

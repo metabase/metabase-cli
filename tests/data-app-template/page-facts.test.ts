@@ -100,7 +100,36 @@ describe("collectFacts", () => {
       <ol data-box="400 80"><li data-box="400 20">Pick a store</li><li data-box="400 20">Pick a range</li><li data-box="400 20">Read its orders</li></ol>
     </div>`;
     expect(runInPage({ view: "desktop" })).toMatchObject({
-      firstScreen: { controls: 1, charts: 0, rows: 0, figures: 0 },
+      firstScreen: { controls: 3, charts: 0, rows: 0, figures: 0 },
+    });
+  });
+
+  it("reads a radio-chip picker and a group of pressed buttons as controls on a first screen with no data", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root" data-box="1440 900">
+      <p data-box="400 20">Pick a store to see its orders.</p>
+      <div role="radiogroup" data-box="600 40">
+        <button role="radio" aria-checked="false" data-box="100 32">Leeds</button>
+        <button role="radio" aria-checked="false" data-box="100 32">Denver</button>
+      </div>
+      <div role="group" data-box="600 40">
+        <button aria-pressed="false" data-box="100 32">Leeds</button>
+        <button aria-pressed="false" data-box="100 32">Denver</button>
+      </div>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      firstScreen: { controls: 4, charts: 0, rows: 0, figures: 0 },
+    });
+  });
+
+  it("reads no control from action buttons", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root" data-box="1440 900">
+      <button data-box="120 32">New request</button>
+      <button data-box="120 32">Export</button>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      firstScreen: { controls: 0, charts: 0, rows: 0, figures: 0 },
     });
   });
 
