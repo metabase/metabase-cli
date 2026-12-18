@@ -958,6 +958,80 @@ describe("createTransport credential encoding", () => {
     );
     expect(typeof client.requestParsed).toBe("function");
   });
+
+  it.each([
+    ["a line feed", "\n", "000A"],
+    ["a carriage return", "\r", "000D"],
+  ])(
+    "rejects an api key holding %s inside it, without quoting the key",
+    async (_case, lineBreak, codePoint) => {
+      const apiKey = `mb_FAKE${lineBreak}MARKER0123`;
+      const error = await thrownBy(async () =>
+        createTransport(
+          { url: "https://m.example.com", credential: { kind: "apiKey", apiKey } },
+          { userAgent: TEST_USER_AGENT },
+        ),
+      );
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe(
+        `Credential field "apiKey" has a character at index 7 (U+${codePoint}) that cannot be sent in an HTTP header. ` +
+          "Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.",
+      );
+    },
+  );
+
+  it("rejects a NUL in an api key, at its end too, without quoting the key", async () => {
+    const apiKey = "mb_FAKEkey0123\0";
+    const error = await thrownBy(async () =>
+      createTransport(
+        { url: "https://m.example.com", credential: { kind: "apiKey", apiKey } },
+        { userAgent: TEST_USER_AGENT },
+      ),
+    );
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      'Credential field "apiKey" has a character at index 14 (U+0000) that cannot be sent in an HTTP header. ' +
+        "Header values cannot hold a NUL character.",
+    );
+  });
+
+  it("sends an api key with line breaks at its ends without them, as Headers strips them", async () => {
+    const fakeFetch = captureFetch([jsonResponse({ id: 1, email: "a@b.com" })]);
+    const client = createTransport(
+      {
+        url: "https://m.example.com",
+        credential: { kind: "apiKey", apiKey: "\r\nmb_FAKEkey0123\n" },
+      },
+      { userAgent: TEST_USER_AGENT, fetchImpl: fakeFetch.fetch },
+    );
+
+    await client.requestParsed(PingResponse, "/api/user/current");
+
+    expect(fakeFetch.calls[0]?.headers["x-api-key"]).toBe("mb_FAKEkey0123");
+  });
+
+  it("rejects an oauth access token whose leading line break would follow the bearer prefix", async () => {
+    const error = await thrownBy(async () =>
+      createTransport(
+        {
+          url: "https://m.example.com",
+          credential: {
+            kind: "oauth",
+            accessToken: "\nfake-access-token-0123",
+            refreshToken: "fake-refresh-token-0123",
+            expiresAt: "2099-01-01T00:00:00.000Z",
+            clientId: "cid",
+          },
+        },
+        { userAgent: TEST_USER_AGENT },
+      ),
+    );
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(
+      'Credential field "accessToken" has a character at index 0 (U+000A) that cannot be sent in an HTTP header. ' +
+        "Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.",
+    );
+  });
 });
 
 describe("createTransport base URL", () => {

@@ -272,6 +272,15 @@ describe("resolveConfig", () => {
     });
   });
 
+  it("refuses a URL whose host does not parse, quoting none of it", async () => {
+    const error = await resolveConfig({
+      url: "http://ada:fake-pw-0123@exa mple.com",
+      apiKey: "flag-key",
+    }).catch((thrown: unknown) => thrown);
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("URL must have a valid host and port");
+  });
+
   it("throws ConfigError when nothing is configured", async () => {
     const error = await resolveConfig({}).catch((thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(ConfigError);
@@ -534,7 +543,7 @@ describe("resolveConfig OAuth credentials", () => {
     );
   });
 
-  it.each(["hunter2", "pa/ss", "pa?ss", "pa#ss", "pa ss", "p@ss"])(
+  it.each(["hunter2", "pa ss", "p@ss"])(
     "never quotes the password %j a --url carries in the refusal",
     async (password) => {
       await writeOAuthProfile("https://oauth.example.com", STORED_OAUTH, "oauthp");
@@ -552,7 +561,32 @@ describe("resolveConfig OAuth credentials", () => {
     },
   );
 
-  it.each(["hunter2", "pa ss", 'pa"ss', "pa/ss"])(
+  // An unencoded `/`, `?` or `#` in the password ends the URL's authority early, which leaves the
+  // start of the password as a port that does not parse.
+  it.each(["pa/ss", "pa?ss", "pa#ss"])(
+    "refuses a --url whose password %j leaves it unparseable, quoting none of it",
+    async (password) => {
+      await writeOAuthProfile("https://oauth.example.com", STORED_OAUTH, "oauthp");
+      const error = await resolveConfig({
+        profile: "oauthp",
+        url: `https://reader:${password}@evil.example.com`,
+      }).catch((caught: unknown) => caught);
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe("URL must have a valid host and port");
+    },
+  );
+
+  it("refuses an OAuth profile whose own URL a password leaves unparseable, quoting none of it", async () => {
+    await writeOAuthProfile("https://reader:pa/ss@oauth.example.com", STORED_OAUTH, "oauthp");
+    const error = await resolveConfig({
+      profile: "oauthp",
+      url: "https://evil.example.com",
+    }).catch((caught: unknown) => caught);
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("URL must have a valid host and port");
+  });
+
+  it.each(["hunter2", "pa ss", 'pa"ss'])(
     "never quotes the password %j the OAuth profile's own URL carries in the refusal",
     async (password) => {
       await writeOAuthProfile(
