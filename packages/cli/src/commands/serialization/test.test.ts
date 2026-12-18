@@ -346,7 +346,7 @@ describe("serialization test command", () => {
       );
     });
 
-    it("refuses a test file that doesn't read as YAML before the run, since Metabase would skip it", async () => {
+    it("refuses a test file that doesn't read as YAML before the upload, naming it", async () => {
       put("collections/main/transforms/orders/broken.yaml", "name: [unclosed\n");
       const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
 
@@ -359,16 +359,16 @@ describe("serialization test command", () => {
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
 
-    it("refuses two test files with one entity id before the run, since Metabase would run one", async () => {
+    it("refuses two test files with one entity id before the upload, naming both", async () => {
       const copy = "collections/main/transforms/orders/kept_again.yaml";
       put(copy, testYaml(KEPT_ID, SQL_INPUT));
       const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
 
       await run("--folder", "collections", "--json");
 
-      expect(process.exitCode).toBe(2);
+      expect(process.exitCode).toBe(1);
       expect(errorMessageOf(stderr)).toBe(
-        `${KEPT_FILE} and ${copy} hold tests with one entity id, ${KEPT_ID}: Metabase would run only one of them; give each test its own entity id`,
+        `${KEPT_FILE} and ${copy} hold tests with one entity id, ${KEPT_ID}: give each test its own entity id`,
       );
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
