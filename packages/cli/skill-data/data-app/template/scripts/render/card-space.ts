@@ -131,12 +131,22 @@ export function cardSpaceFacts(page: PageHelpers) {
     Math.max(
       ...boxes.filter((c) => c.bottom <= b.top + 1 && page.overUnder(c, b)).map((c) => c.bottom),
     );
+  // In a grid, the row above ends at its tallest card, which may stand beside the card straight
+  // above, not over the one below.
+  const rowAbove = (a: DOMRect, b: DOMRect) =>
+    Math.max(
+      ...boxes.filter((c) => c.bottom <= b.top + 1 && page.sideBySide(a, c)).map((c) => c.bottom),
+      a.bottom,
+    );
   const gutters = boxes.flatMap((a, i) =>
     boxes.flatMap((b, j) => {
       const across =
         b.left >= a.right - 1 && page.sideBySide(a, b) && Math.abs(a.right - nearestLeft(b)) <= 1;
       const down =
-        b.top >= a.bottom - 1 && page.overUnder(a, b) && Math.abs(a.bottom - nearestAbove(b)) <= 1;
+        b.top >= a.bottom - 1 &&
+        page.overUnder(a, b) &&
+        Math.abs(a.bottom - nearestAbove(b)) <= 1 &&
+        Math.abs(a.bottom - rowAbove(a, b)) <= 1;
       if (i === j || (!across && !down)) {
         return [];
       }
