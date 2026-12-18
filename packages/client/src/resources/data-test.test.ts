@@ -847,24 +847,46 @@ describe("data-test resource ad hoc run of an archive's transform tests", () => 
       ...ADHOC_RUN,
       health: [
         {
-          subject: { entity_id: "aB3dE5fG7hI9jK1lM3nO5" },
+          subject: { entity_id: "aB3dE5fG7hI9jK1lM3nO5", from: "archive" },
+          tests: ["Hh0bP0rS6Vm2aKZr3wqmQ"],
+          status: "measured",
+          enumerated: 2,
+          mutants: 2,
+          killed: 1,
+          survived: 1,
+          invalid: 0,
           catch_rate: 0.5,
-          mutants: [
+          results: [
             {
-              operator: "drop-where",
-              where: "WHERE name IS NOT NULL",
-              diff: "-WHERE name IS NOT NULL",
-              status: "missed",
+              id: "drop-conjunct@4",
+              operator: "drop-conjunct",
+              verdict: "survived",
               caught_by: [],
+              diff: "--- original\n+++ mutant\n@@ -2 +2 @@\n-WHERE name IS NOT NULL\n+WHERE TRUE\n",
             },
             {
+              id: "inner-to-left-join@9",
               operator: "inner-to-left-join",
-              where: "JOIN orders",
-              diff: "-JOIN orders\n+LEFT JOIN orders",
-              status: "caught",
-              caught_by: ["Hh0bP0rS6Vm2aKZr3wqmQ"],
+              verdict: "killed",
+              caught_by: [
+                {
+                  test_entity_id: "Hh0bP0rS6Vm2aKZr3wqmQ",
+                  name: "no null ids",
+                  expectations: ["no null ids"],
+                },
+              ],
+              diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-JOIN orders\n+LEFT JOIN orders\n",
             },
           ],
+        },
+        {
+          subject: { entity_id: "Gg1hI2jK3lM4nO5pQ6rS7", from: "instance" },
+          tests: ["Zz9yX8wV7uT6sR5qP4oN3"],
+          status: "not_measured",
+          reason: {
+            code: "baseline-not-green",
+            message: "A selected test of the subject did not pass.",
+          },
         },
       ],
     };

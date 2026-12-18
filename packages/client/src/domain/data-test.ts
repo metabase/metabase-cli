@@ -497,28 +497,64 @@ export function isAdhocFileResult(entry: DataTestAdhocEntry): entry is DataTestA
   return "file" in entry && typeof entry.file === "string";
 }
 
-// One bug planted in an entity's query, never saved: where, the diff of the original against the
-// mutant, and whether a test caught it. `invalid` is a mutant that doesn't run, which counts for
-// neither side.
-const DataTestMutant = z
+// A test that caught a mutant, and the expectations of it that failed.
+const DataTestMutantCatch = z
   .object({
-    operator: z.string(),
-    where: z.string(),
-    diff: z.string(),
-    status: z.enum(["caught", "missed", "invalid"]),
-    caught_by: z.array(z.string()),
+    test_entity_id: z.string(),
+    name: z.string(),
+    expectations: z.array(z.string()),
   })
   .loose();
 
-// How many of the bugs planted in one entity its tests catch. `catch_rate` is caught over caught
-// plus missed, null when no mutant ran.
-export const DataTestHealth = z
+// One bug planted in an entity's query, never saved: its id, `<operator>@<n>` where n is the edited
+// node's pre-order index, the same on every run; the unified diff of the original against the
+// mutant; and the verdict. `invalid` is a mutant that doesn't run, which counts for neither side.
+const DataTestMutant = z
   .object({
-    subject: z.object({ entity_id: z.string() }).loose(),
-    catch_rate: z.number().nullable(),
-    mutants: z.array(DataTestMutant),
+    id: z.string(),
+    operator: z.string(),
+    verdict: z.enum(["killed", "survived", "invalid"]),
+    caught_by: z.array(DataTestMutantCatch),
+    diff: z.string(),
   })
   .loose();
+
+const healthOf = {
+  subject: z.object({ entity_id: z.string() }).loose(),
+  // The entity ids of the selected tests that test the subject.
+  tests: z.array(z.string()),
+};
+
+// How many of the bugs planted in one entity its tests kill. `mutants` counts the mutants run, at
+// most a cap, of `enumerated`. `catch_rate` is killed over killed plus survived, null when both are 0.
+const DataTestHealthMeasured = z
+  .object({
+    ...healthOf,
+    status: z.literal("measured"),
+    enumerated: z.number().int(),
+    mutants: z.number().int(),
+    killed: z.number().int(),
+    survived: z.number().int(),
+    invalid: z.number().int(),
+    catch_rate: z.number().nullable(),
+    results: z.array(DataTestMutant),
+  })
+  .loose();
+
+// An entity no bug was planted in, such as one whose tests don't all pass or one whose query isn't
+// native SQL, with the reason.
+const DataTestHealthNotMeasured = z
+  .object({
+    ...healthOf,
+    status: z.literal("not_measured"),
+    reason: z.object({ code: z.string(), message: z.string() }).loose(),
+  })
+  .loose();
+
+export const DataTestHealth = z.discriminatedUnion("status", [
+  DataTestHealthMeasured,
+  DataTestHealthNotMeasured,
+]);
 export type DataTestHealth = z.infer<typeof DataTestHealth>;
 
 // The answer of an ad hoc run, which the server records nowhere: one result per test file, sorted by

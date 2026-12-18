@@ -129,23 +129,30 @@ const PERCENT = 100;
 const DIFF_INDENT = "      ";
 
 function catchRateText(rate: number | null): string {
-  return rate === null ? "no mutant ran" : `${Math.round(rate * PERCENT)}%`;
+  return rate === null ? "none ran" : `${Math.round(rate * PERCENT)}%`;
 }
 
-// One entity's health: how many planted bugs its tests caught, then each one they missed, with the
-// diff that planted it.
+// One entity's health: how many planted bugs its tests killed, then each one they missed, with the
+// diff that planted it; or why none was planted.
 function healthLines(health: DataTestHealth): string[] {
-  const counted = health.mutants.filter((mutant) => mutant.status !== "invalid");
-  const caught = counted.filter((mutant) => mutant.status === "caught").length;
-  const invalid = health.mutants.length - counted.length;
-  const headline = `  ${printable(health.subject.entity_id)}: caught ${caught} of ${pluralize(counted.length, "mutant", "mutants")} (${catchRateText(health.catch_rate)}), ${invalid} invalid`;
-  const missed = health.mutants
-    .filter((mutant) => mutant.status === "missed")
+  const subject = printable(health.subject.entity_id);
+  if (health.status === "not_measured") {
+    return [
+      `  ${subject}: not measured: ${printable(health.reason.message)} (${printable(health.reason.code)})`,
+    ];
+  }
+  const counted = pluralize(health.killed + health.survived, "mutant", "mutants");
+  const capped =
+    health.enumerated > health.mutants ? `, ${health.mutants} of ${health.enumerated} planted` : "";
+  const headline = `  ${subject}: caught ${health.killed} of ${counted} (${catchRateText(health.catch_rate)}), ${health.invalid} invalid${capped}`;
+  const missed = health.results
+    .filter((mutant) => mutant.verdict === "survived")
     .flatMap((mutant) => {
-      const diff = mutant.diff.split("\n").map((line) => `${DIFF_INDENT}${printable(line)}`);
-      return [`    missed ${printable(mutant.operator)} at ${printable(mutant.where)}:`].concat(
-        diff,
-      );
+      const diff = mutant.diff
+        .trimEnd()
+        .split("\n")
+        .map((line) => `${DIFF_INDENT}${printable(line)}`);
+      return [`    missed ${printable(mutant.id)}:`].concat(diff);
     });
   return [headline, ...missed];
 }
