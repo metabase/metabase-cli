@@ -4,7 +4,7 @@ import { afterEach } from "vitest";
 
 afterEach(cleanup);
 
-// jsdom has no `matchMedia`, which `useNarrow` reads: every query answers as a desktop's would.
+// jsdom has no `matchMedia`, which `useNarrow` reads: the stub matches no query.
 if (window.matchMedia === undefined) {
   window.matchMedia = (query: string) => ({
     matches: false,
