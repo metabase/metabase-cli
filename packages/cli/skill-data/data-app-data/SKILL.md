@@ -212,27 +212,7 @@ const rows = data?.rows ?? []; // row.CREATED_AT, row.revenue, typed from jsType
 
 - Rows are objects keyed by column `name`. Never index them by position or cast them, and guard `null` values.
 - `data` is `null` until the first answer, and stays `null` while the query is held back with `enabled: false` — show the before-a-choice state then. Otherwise `isLoading` is true while a run is in flight (it stays false while held back), and `data.rows.length === 0` is empty.
-- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. Read it with one helper, which narrows without a cast, and render its message in the panel as it comes:
-
-```ts
-export function errorMessage(error: unknown): string {
-  if (typeof error === "object" && error !== null && "data" in error) {
-    const { data } = error;
-    if (typeof data === "string") {
-      return data;
-    }
-    if (
-      typeof data === "object" &&
-      data !== null &&
-      "message" in data &&
-      typeof data.message === "string"
-    ) {
-      return data.message;
-    }
-  }
-  return error instanceof Error ? error.message : String(error);
-}
-```
+- `error` is `unknown`. A refused or failed query sets it to the response, `{ status, data }`, whose `data` is the server's message or an object with a `message`; anything else is an `Error`. A failed region shows `LoadError` (`src/components/app`), with "Try again" from the hook's `refetch`; the server's message stays in the diagnostics feed.
 
 - Call each hook once, in the highest component that needs the data, and pass the result down. Never call a hook in a loop or a condition.
 
