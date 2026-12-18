@@ -9,7 +9,9 @@ requires: [dataApps]
 
 Before changing an existing app, pass its checks, React 19 among them (`data-app`, _An existing project_).
 
-Everything here runs inside the sandbox, the same in the dev preview as in Metabase; check each change in the preview and its diagnostics feed (`data-app`).
+Everything here runs in the sandbox, in the dev preview as in Metabase; check each change in the preview and its diagnostics feed (`data-app`).
+
+<!-- Adapted from Impeccable and Anthropic's frontend-design skill (Apache-2.0) and Hallmark (MIT): see NOTICE-visual-design.md beside this skill. -->
 
 ## Floor
 
@@ -37,7 +39,7 @@ The **floor** binds every app, even when nothing else here is read. The template
 
 ## What the app shows
 
-- Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
+- Only what Metabase returned, or deterministic transforms of it: no sample data, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semantic_type` (`mb field get <field-id> --json`), or the user, says so.
 - Label with names, not ids (another table's names come through a column marked `type/FK`, `data-app-data`, _Questions_); currency to two decimals, counts as integers; a `null` name or breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists with a limit, pages or a scroll area.
 
@@ -81,7 +83,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Layout
 
-- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot`, which `src/index.tsx` mounts around `App`, does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root of your own with `min-height: 100vh`, the region with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
+- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot` does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root of your own with `min-height: 100vh`, the region with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
 - SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Never a fixed pixel width. A KPI needs little: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`.
 - `AppRoot` holds the look's tokens, the page ground and a scoped reset. Every grid or flex child of your own gets `min-w-0`. On a phone (`useNarrow()`), stack the page to one column.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
@@ -94,10 +96,10 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## SDK components
 
-| Import                | For                                                                                     |
-| --------------------- | --------------------------------------------------------------------------------------- |
-| `StaticQuestion`      | A chart, KPI or table without drill-through — the default.                              |
-| `InteractiveQuestion` | One meant to be explored: drill-through, chart switching; pass `isSaveEnabled={false}`. |
+| Import                | For                                                        |
+| --------------------- | ---------------------------------------------------------- |
+| `StaticQuestion`      | A chart, KPI or table without drill-through — the default. |
+| `InteractiveQuestion` | One meant to be explored: drill-through, chart switching.  |
 
 Both take the `card` built from `useMetabaseQueryObject` (`data-app-data`). Dashboards and the authoring components (`CreateQuestion`, `CreateDashboardModal`, saving from the editor) don't work in an app: an app can't save content.
 
