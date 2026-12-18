@@ -75,7 +75,7 @@ export function readInstanceLook(argument: string): InstanceLook {
   const hidden = names.filter((name): name is string => typeof name === "string");
   if (hidden.length > 0) {
     throw new Error(
-      `The instance sets its look with ${hidden.join(", ")}, an environment variable whose value Metabase never shows. Ask the user for the brand's colors and pass them in place of the read, as --instance '{"${COLORS_SETTING}":{"brand":"#RRGGBB"}}', or pass --instance ${NO_INSTANCE} for Metabase's look and say so in your final message.`,
+      `The instance sets its look with ${hidden.join(", ")}, an environment variable whose value Metabase never shows. Ask the user for what it holds (the brand's colors, the font or its files) and pass the read again with that setting in place of its "${ENV_KEY}" entry, as "${COLORS_SETTING}":{"brand":"#1A6B54"} for the colors, so the settings the read shows stay; or pass --instance ${NO_INSTANCE} for Metabase's look and say so in your final message.`,
     );
   }
   return {
@@ -92,7 +92,9 @@ function hex(value: unknown): string | null {
 function asHex(key: string, value: unknown): string {
   const color = hex(value);
   if (color === null) {
-    throw new Error(`${COLORS_SETTING}' ${key} is ${JSON.stringify(value)}, not a #RRGGBB color.`);
+    throw new Error(
+      `${COLORS_SETTING}'s ${key} is ${JSON.stringify(value)}, not a color in hex such as #1A6B54.`,
+    );
   }
   return color;
 }
@@ -100,7 +102,9 @@ function asHex(key: string, value: unknown): string {
 export function readBrand(argument: string): string {
   const color = hex(argument);
   if (color === null) {
-    throw new Error(`The brand is ${JSON.stringify(argument)}, not a #RRGGBB color.`);
+    throw new Error(
+      `The brand is ${JSON.stringify(argument)}, not a color in hex such as #1A6B54.`,
+    );
   }
   return color;
 }
