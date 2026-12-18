@@ -24,8 +24,10 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     pageWidth: 1440,
     overflowing: [],
     cutLeft: [],
+    charts: [],
     errorText: "",
     loading: [],
+    metabaseTables: [],
     windows: [],
     textPairs: [],
     ...facts,
@@ -36,6 +38,25 @@ const PHONE = { view: "mobile", viewportWidth: 390, pageWidth: 390 } as const;
 
 function messages(facts: Partial<ViewFacts>): string[] {
   return checkRender([view(facts)], METABASE_BRAND).map((finding) => finding.message);
+}
+
+const ACCENT = "#509ee3";
+const GREEN = "#88bf4d";
+
+function mark(x: number, y: number, width: number, height: number, fill = ACCENT) {
+  return { fill, x, y, width, height };
+}
+
+function column(x: number, height: number, fill = ACCENT) {
+  return mark(x, 300 - height, 40, height, fill);
+}
+
+function row(y: number, width: number) {
+  return mark(120, y, width, 20);
+}
+
+function barChart(title: string, marks: ReturnType<typeof mark>[]) {
+  return { title, marks };
 }
 
 describe("checkRender", () => {
@@ -59,6 +80,54 @@ describe("checkRender", () => {
     expect(checkRender([blankPage], METABASE_BRAND).map(formatRenderFinding)).toEqual([
       "FAIL blank desktop The app didn't render: the page shows nothing inside its app root. Fix: read the dev server's output for the build error or the exception that stopped the app, and fix it.",
     ]);
+  });
+
+  it("flags a bar chart whose bars come out about the same length, as columns or as rows", () => {
+    const charts = [
+      barChart("By payment method", [
+        column(0, 200),
+        column(60, 192),
+        column(120, 186),
+        column(180, 195),
+      ]),
+      barChart("By channel", [row(0, 300), row(30, 290), row(60, 284)]),
+      barChart("By store", [column(0, 200), column(60, 120), column(120, 60)]),
+    ];
+    expect(messages({ charts })).toEqual([
+      '"By payment method" draws 4 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
+      '"By channel" draws 3 bars within 10% of each other\'s length: a chart that says only "they are about the same".',
+    ]);
+  });
+
+  it("passes even bars stacked on others, a flat series beside another, and dots or swatches", () => {
+    const charts = [
+      barChart("Orders by status", [
+        column(0, 200),
+        column(60, 196),
+        column(120, 192),
+        mark(0, 20, 40, 80, GREEN),
+        mark(60, 30, 40, 74, GREEN),
+        mark(120, 60, 40, 48, GREEN),
+      ]),
+      barChart("By quarter", [
+        column(0, 20),
+        column(100, 80),
+        column(200, 180),
+        column(50, 100, GREEN),
+        column(150, 100, GREEN),
+        column(250, 98, GREEN),
+      ]),
+      barChart("Orders", [
+        mark(0, 0, 600, 300, "#ffffff"),
+        mark(10, 10, 12, 12),
+        mark(10, 30, 12, 12),
+        mark(10, 50, 12, 12),
+        mark(100, 100, 30, 30),
+        mark(200, 100, 30, 30),
+        mark(300, 100, 30, 30),
+      ]),
+    ];
+    expect(messages({ charts })).toEqual([]);
   });
 
   it("flags an error on screen, and stuck loaders by the regions they sit in", () => {
@@ -107,6 +176,23 @@ describe("checkRender", () => {
       "desktop overflow",
       "desktop chart-error",
       "mobile overflow",
+    ]);
+  });
+
+  it("flags a money column of bare numbers, not one whose cells or title carry its currency", () => {
+    const table = {
+      label: "Largest claims",
+      columnTexts: [
+        { title: "Employee", cells: ["Ana Ruiz", "Ben Ito"] },
+        { title: "Amount", cells: ["1,166,331.6", "<div>", "980.25"] },
+        { title: "Total claims", cells: ["12", "9"] },
+        { title: "Order amount", cells: ["$1,166,331.60", "$980.25"] },
+        { title: "Unit cost ($)", cells: ["12.50", "8.00"] },
+        { title: "Shipping (EUR)", cells: ["40.00", "35.50"] },
+      ],
+    };
+    expect(messages({ metabaseTables: [table] })).toEqual([
+      'Metabase\'s table "Largest claims" shows money as bare numbers: "Amount" ("1,166,331.6").',
     ]);
   });
 
