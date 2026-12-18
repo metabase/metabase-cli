@@ -1,3 +1,4 @@
+import type { ViewFacts } from "../page-facts";
 import type { PageHelpers } from "./page";
 import type { RenderRule } from "./rule";
 
@@ -10,6 +11,25 @@ export function firstScreenFacts(page: PageHelpers) {
   const STEP = /^\s*\d+[.)]\s/;
   const onFirstScreen = (el: Element) =>
     page.isShown(el) && el.getBoundingClientRect().top + window.scrollY < window.innerHeight;
+  // A picker is blank while it holds no value: a select on its empty option, a combobox's empty
+  // input or its placeholder, or a group of chips none of which is checked or pressed.
+  const CHIP = "[role='radio'], button[aria-pressed]";
+  const chipGroups = [
+    ...document.querySelectorAll("#root [role='radiogroup'], #root [role='group']"),
+  ].filter((group) => group.querySelector(CHIP) !== null);
+  const pickers = [
+    ...document.querySelectorAll("#root select, #root [role='combobox']"),
+    ...chipGroups,
+  ].filter((el) => !page.inMetabase(el) && onFirstScreen(el));
+  const blank = pickers.filter((el) => {
+    if (el instanceof HTMLSelectElement || el instanceof HTMLInputElement) {
+      return el.value === "";
+    }
+    if (chipGroups.includes(el)) {
+      return el.querySelector("[aria-checked='true'], [aria-pressed='true']") === null;
+    }
+    return el.matches("[data-placeholder]") || el.querySelector("[data-placeholder]") !== null;
+  });
   const firstScreen = {
     controls: [
       ...document.querySelectorAll(
@@ -30,22 +50,44 @@ export function firstScreenFacts(page: PageHelpers) {
         onFirstScreen(el)
       );
     }).length,
+    pickers: pickers.length,
+    blankPickers: blank.length,
   };
   return { firstScreen };
 }
 
-// On a phone a form may lead with its fields; a desktop's first screen has room for data too.
-export const emptyStart: RenderRule<"empty-start"> = {
-  name: "empty-start",
-  fix: "open on what the task works from before any pick: the likeliest choice made, what needs attention across everything (the lowest, the oldest, the most at risk), the tool's own recent entries, or a preview of the result. Never rows or a chart the task doesn't use, such as the newest sign-ups or a count of every member by tier, put there to fill the screen",
-  check: ({ view, firstScreen: { controls, charts, rows, figures } }) =>
+function waitsForAPick({ view, firstScreen }: ViewFacts): boolean {
+  const { controls, charts, rows, figures } = firstScreen;
+  return (
     view === "desktop" &&
     controls > 0 &&
     charts === 0 &&
     rows < FIRST_SCREEN_ROWS_MIN &&
     figures < FIRST_SCREEN_FIGURES_MIN
+  );
+}
+
+// On a phone a form may lead with its fields; a desktop's first screen has room for data too. A
+// form opens with its likeliest choices made, so none of its pickers starts blank.
+export const emptyStart: RenderRule<"empty-start"> = {
+  name: "empty-start",
+  fix: "open on what the task works from before any pick: the likeliest choice made, each picker filled from the data (a transfer opens with both stores picked), what needs attention across everything (the lowest, the oldest, the most at risk), the tool's own recent entries, or a preview of the result. Never rows or a chart the task doesn't use, such as the newest sign-ups or a count of every member by tier, put there to fill the screen",
+  check: (facts, { playbook }) => {
+    const { controls, pickers, blankPickers } = facts.firstScreen;
+    const empty = waitsForAPick(facts)
       ? [
           `The first screen holds ${controls === 1 ? "a control" : `${controls} controls`} and no data until something is picked.`,
         ]
-      : [],
+      : [];
+    const blank =
+      facts.view === "desktop" &&
+      playbook === "form-tool" &&
+      pickers > 0 &&
+      blankPickers === pickers
+        ? [
+            `The form's ${pickers === 1 ? "picker opens" : `${pickers} pickers all open`} blank, with nothing chosen until the user picks.`,
+          ]
+        : [];
+    return [...empty, ...blank];
+  },
 };

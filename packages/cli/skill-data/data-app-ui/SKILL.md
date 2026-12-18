@@ -13,15 +13,16 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Kind
 
-Name the kind of app the request is for before you write UI, without stopping to ask, and read its playbook: the kind's good practice, layouts and floor. The page and its own parts are yours.
+Name the kind the request is for before you write UI, without stopping to ask, and read its playbook: the kind's good practice, layouts and floor. The page and its own parts are yours.
 
 - **Dashboard**, read at a glance: the request names a dashboard, monitor, overview, status or health, how something trends, or whether it's wrong. `references/playbook-monitor.md`.
+- **Internal tool**, acted in: a queue to decide (`references/playbook-desk.md`), a form or log (`references/playbook-form-tool.md`), or stages (`references/playbook-board.md`).
 
 A request that names no job ("make me a data app from this database") leaves the kind to you: profile the data (`data-app-data`) and pick the kind that fits it and its reader. An action writes only when its user clicks, so it needs no go-ahead. `--playbook none` is for a request no kind fits.
 
 ## Floor
 
-The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. The brief, item 13 and _Visual design_ apply only where `package.json` has `brief` (`data-app`, _An existing project_).
+The **floor** binds every app, even when nothing else here is read. The template's code (`references/components.md`) is behavior, not pages. Items 12 and 13 and _Visual design_ apply only where `package.json` has `brief` (`data-app`, _An existing project_).
 
 1. Every figure comes from a query: no invented metric, status, trend or "live" label.
 2. Every color and font is the instance's look: Tailwind's theme classes (`bg-surface`, `text-ink-secondary`), `tokens` in code; no color literal outside `src/kit/palette.ts`, `src/look.ts` and `src/kit/tokens.ts`, and no font from another site.
@@ -30,9 +31,9 @@ The **floor** binds every app, even when nothing else here is read. The template
 5. Every region that loads data has its loading, empty, error and full states, never an empty slot or a stale value: a skeleton at the content's height (`Skeleton`), `LoadError` when it fails, and an empty state that says which kind of empty ("No orders this week").
 6. On a phone nothing overflows the page, no table is cut by its card and no legend is cut short.
 7. Every control shows `:focus-visible`, and motion honors `prefers-reduced-motion`. Nothing the sandbox blocks (_What the sandbox blocks_).
-8. A dashboard's page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object; never gauges or sparklines in place of a chart Metabase can draw. An app of no kind owes none.
+8. A dashboard's page shows at least two Metabase charts: a `StaticQuestion` or `InteractiveQuestion` whose `visualization` is a chart (line, bar, row, pie, scatter, map, …), not a table, a scalar or an object; never gauges or sparklines in place of a chart Metabase can draw. Any other kind owes none.
 9. A list the app draws pages with `DataTable` or `Pager` at the template's page size (`LIST_PAGE_SIZE`); a Metabase table takes `limit: LIST_PAGE_SIZE`.
-10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons.
+10. An action is a button that looks like one, labelled with what happens. State colors mark the record, never its buttons. An internal tool runs its action through `useAction`, never local state alone; it goes without them only where they're unwanted, or off once you've read the database's toggle (`data-app-actions`).
 11. Dates and figures never wrap: `nowrap` in tabular numerals (`<time>` and `<data>` are, under `AppRoot`).
 12. The look `npm run brief` writes, and a filled `BRIEF.md`, before any UI code.
 13. Run `npm run check:design` after your last edit, and fix every FAIL.
@@ -49,11 +50,11 @@ The **floor** binds every app, even when nothing else here is read. The template
 
 - Only what Metabase returned, or deterministic transforms of it: no sample data, invented KPIs, trends, statuses, or claims such as "real-time" or "at risk" the data doesn't support. A section no question supports is left out.
 - Don't read a `rate`, `score`, `margin` or `percent` column as a percentage or threshold — no `%`, `* 100`, colors or stars — unless its field's `semanticType` in `src/metabase.schema.ts`, or the user, says so.
-- Label with names joined in the query, not ids ("Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value. Cap long lists (floor 9).
+- Label with names joined in the query, not ids ("Account 154" only for an empty name); currency to two decimals, counts as integers; a `null` breakout is "Unknown". A trend needs several points: never a sparkline from one value.
 
 ## Visual design
 
-Where `package.json` has `brief` (_Floor_), read `references/visual-design.md` before you write the UI and follow it, in order:
+Where _Floor_'s items 12 and 13 apply, read `references/visual-design.md` before you write the UI and follow it, in order:
 
 1. Name the kind and read its playbook (_Kind_).
 2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the instance's look into `src/look.ts` (`references/visual-design.md`, section 2); `--instance none` only where the instance's settings can't be read; `--brand <#RRGGBB>` for a color the request names.
@@ -93,14 +94,14 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Layout
 
-- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot`, which `src/index.tsx` mounts around `App`, does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
-- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. A `Chart` (`src/components/app`) measures its column, sets the height by its `size` and holds it while loading or failed: `<Chart result={useMetabaseQueryObject(revenueByStore)} spec={revenueByStoreCard} size="pair" />`; elsewhere `ChartFrame` (`src/kit/ui.tsx`) measures it. Never a fixed pixel width. A KPI Metabase draws takes `Chart`'s `compact` size; a `smartscalar`'s comparison or a `gauge` takes `pair`. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
+- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot`, which `src/index.tsx` mounts around `App`, does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens (loading, empty, a lone KPI): they render shortest.
+- SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height left in its panel, or `height="100%"` in a fixed-height box. A `Chart` (`src/components/app`) measures its column, sets the height by its `size` and holds it while loading or failed: `<Chart result={useMetabaseQueryObject(revenueByStore)} spec={revenueByStoreCard} size="pair" />`; elsewhere `ChartFrame` (`src/kit/ui.tsx`) measures it. Never a fixed pixel width. A KPI Metabase draws takes `Chart`'s `compact` size; a `smartscalar`'s comparison or a `gauge` takes `pair`. A chart a click changes (switch tile, tab, toggle) takes `shows={measure}`, so it remounts at full height.
 - `src/index.tsx` mounts the root, `AppRoot` (`src/kit/ui.tsx`), around `App`: the look's tokens, the page ground, a scoped reset. Every grid or flex child of your own gets `min-w-0`.
 - Don't wrap an SDK question in `overflow: hidden`, hover transforms or hover-driven layout shifts: its menus and tooltips need stable geometry.
 
 ## Theme
 
-`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change the theme, nor either of those beyond the mode and grounds a dark app sets (`references/visual-design.md`, section 2).
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change the theme, nor either beyond a dark app's `MODE` and grounds.
 
 | Key                                                    | Rule                                                                                                                            |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -134,13 +135,13 @@ Draw every chart, KPI and table as a Metabase question with `StaticQuestion` or 
   - A column of money takes `column_settings: moneyColumns(["amount"], "USD")` beside `"table.columns"`.
   - Metabase's table draws a plain bar per row (`column_settings: { '["name","waiting"]': { show_mini_bar: true } }`) and tints a cell by a rule (`table.column_formatting`). Its names come from a join in the query, never an id the app maps in React.
 - A table the user picks a row from, to drive another panel, is drawn from `useMetabaseQuery` rows with a button per row: an SDK question reports no row click.
-- A KPI is `scalar`, `smartscalar`, `gauge` or `progress` — on a question filtered at runtime to one bucket, `scalar` (a `smartscalar` loses its comparison); put what Metabase doesn't draw (a caption, stars) beside it. A `scalar` or `smartscalar` takes `Chart`'s `figure` size.
+- A KPI is `scalar`, `smartscalar`, `gauge` or `progress` — on a question filtered at runtime to one bucket, `scalar` (a `smartscalar` loses its comparison). A `scalar` or `smartscalar` takes `Chart`'s `figure` size.
 - `InteractiveQuestion`: pass `isSaveEnabled={false}`, and `title={false}` in a panel with its own heading. Children replace its layout: `<InteractiveQuestion card={card}><InteractiveQuestion.QuestionVisualization height={360} /></InteractiveQuestion>` is the chart alone.
 
 **Chart settings.** Every `bar`, `line`, `area`, `combo` and `row` card takes `visualizationSettings: chartSettings({ measure, dimensions, xTitle, yTitle, … })` from `src/kit/charts.ts`:
 
 - `measure` is the result column the chart draws: the aggregation's `name` when the query gives one (`aggregations.count({ name: "requests" })` is `requests`), else Metabase's own (`count`, `sum`, `avg`). It takes the look's accent; Metabase otherwise colors a series by a hash of its column's name, a different hue on each chart.
-- `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it. Metabase's own read "Ordered At: Day" and "Sum of Net Revenue".
+- `xTitle` and `yTitle` title the axes in words ("Orders", "Hour"), or `""` where the panel's title already says it.
 - `dates: true` on a time axis shortens month and day names, so more ticks fit.
 - A chart broken out by a category draws one series per value. List them, `values: ["approved", "pending", "rejected"]`: each takes its own color of the look, where Metabase's hash puts two in one hue and paints "pending" red. A value whose name implies a hue takes it: `series: { lime: "green" }`, names from `CATEGORY_SEEDS` (`src/kit/palette.ts`). Green, amber and red mark a chip or a dot, never a series.
 - Spread more keys over it for one chart: `{ ...chartSettings({ … }), "graph.y_axis.min": 0 }`.
@@ -191,4 +192,4 @@ Needs Metabase 66 or later, with the SDK on `0.66` or later. `window.print()` an
 
 ## Before handoff
 
-`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Run `npm run check:design` and fix every FAIL. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).
+`npm run dev` only transpiles: run `npm run typecheck` after every round of edits and fix what it reports, and report the result, errors grouped by cause. Search the changed files and fix what turns up: `card={{` (every `card` comes from `useMemo`), `row[0]` and `as unknown as` (rows are keyed by column name), `<select` for a list from a question (`data-app-filters`), `type="date"` and `new Date("` (a date string parsed as UTC) in a date filter, and `* 100` or a number followed by `%` in rendered text (`grep -nE '[0-9}]\s*%'`, then skip CSS sizes such as `"100%"`). Pass the tests (`data-app-testing`, _Before handoff_) with `npm run dev` running, read the diagnostics feed right after the e2e run, which mounts every panel, then release the app (`data-app`, _Release_).

@@ -175,6 +175,23 @@ describe("collectFacts", () => {
     });
   });
 
+  it("reads a picker as blank on its empty option, an empty combobox input or its placeholder, or chips none of which is picked", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root" data-box="1000 400">
+      <select data-box="200 32"><option value="">Pick a store</option><option value="1">Leeds</option></select>
+      <select data-box="200 32"><option value="1">Leeds</option></select>
+      <input role="combobox" placeholder="Search stores" data-box="200 32" />
+      <button role="combobox" data-box="200 32"><span data-placeholder="">Pick an item</span></button>
+      <button role="combobox" data-box="200 32"><span>Flour</span></button>
+      <div role="radiogroup" data-box="200 32"><button role="radio" aria-checked="false" data-box="80 32">Leeds</button></div>
+      <div role="group" data-box="200 32"><button aria-pressed="false" data-box="80 32">Denver</button></div>
+      <div role="group" data-box="200 32"><button aria-pressed="true" data-box="80 32">Hull</button></div>
+    </div>`;
+    expect(runInPage({ view: "desktop" })).toMatchObject({
+      firstScreen: { pickers: 8, blankPickers: 5 },
+    });
+  });
+
   it("counts the app's own controls that pick a date or a period, not other buttons or Metabase's", () => {
     layOut();
     document.body.innerHTML = [

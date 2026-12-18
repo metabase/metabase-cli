@@ -97,11 +97,12 @@ function found(app: Map<string, string>): string[][] {
 }
 
 describe("checkApp", () => {
-  it("passes a dashboard page with two Metabase charts, and holds an app of no kind to none", () => {
+  it("passes a dashboard page with two Metabase charts, and holds a tool or an app of no kind to none", () => {
     const twoCharts = `${chart("Trend", "line")}\n${chart("Mix", "bar")}`;
     const table = chart("Orders", "table");
     expect([
       ...checkApp(sources({ [APP]: twoCharts }), "monitor"),
+      ...checkApp(sources({ [APP]: table }), "desk"),
       ...checkApp(sources({ [APP]: table }), null),
     ]).toEqual([]);
   });
