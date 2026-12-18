@@ -32,6 +32,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     metabaseTables: [],
     periodNamed: null,
     windows: [],
+    periodControls: 0,
     textPairs: [],
     ...facts,
   };
@@ -232,6 +233,39 @@ describe("checkRender", () => {
       '"Orders by day" runs through 2026-05-01, but the data ends at 2026-05-01T05:59:51+07:00: the data covers only part of its last period.',
       '"Revenue by month" ends on 2026-04-15, partway through its last month (to 2026-04-30): its last point holds only part of one.',
     ]);
+  });
+
+  it("flags a monitor's chart over time when nothing on the page picks its range", () => {
+    const trend = {
+      title: "Revenue by month",
+      texts: ["Jan 2026", "Feb 2026", "Mar 2026"],
+      marks: [],
+    };
+    const monitor = { ...SETTINGS, playbook: "monitor" } as const;
+    expect(checkRender([view({ charts: [trend] })], monitor)).toEqual([
+      {
+        view: "desktop",
+        rule: "no-range",
+        message:
+          '"Revenue by month" runs over time, but nothing on the page picks the range it shows.',
+        fix: "give the page its range: `RangeBar` (`src/components/app/range-bar.tsx`) above the figures, its presets counted back from the data's last date, and every figure's query over the range it picks; a page that shows one period picks it with `PeriodPicker`",
+      },
+    ]);
+  });
+
+  it("passes a monitor with a period control, one whose axis counts in numbers, and a page of another playbook", () => {
+    const trend = {
+      title: "Revenue by month",
+      texts: ["Jan 2026", "Feb 2026", "Mar 2026"],
+      marks: [],
+    };
+    const amounts = { title: "Orders by size", texts: ["1000", "2000", "3000"], marks: [] };
+    const monitor = { ...SETTINGS, playbook: "monitor" } as const;
+    expect([
+      checkRender([view({ charts: [trend], periodControls: 1 })], monitor),
+      checkRender([view({ charts: [amounts] })], monitor),
+      checkRender([view({ charts: [trend] })], SETTINGS),
+    ]).toEqual([[], [], []]);
   });
 
   it("flags text under its contrast floor once per color pair with a count, by WCAG 2's ratio or APCA's lightness", () => {

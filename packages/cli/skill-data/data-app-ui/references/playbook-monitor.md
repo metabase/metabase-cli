@@ -19,7 +19,7 @@ A dashboard: a page people check to see how things are going, whether anything i
 
 - A page with fewer than two Metabase charts (`check:design`: `chart-floor`).
 - A chart of one series whose bars come out about the same length (`check:render`: `flat-chart`): say it in a sentence and chart where the data has a shape.
-- A period or trend that ends partway through the data, so a partial period reads as a collapse (`check:render`: `partial-period`), or figures over a span with no range or period control.
+- A period or trend that ends partway through the data, so a partial period reads as a collapse (`check:render`: `partial-period`), or figures over a span with no range or period control (`no-range`).
 - A threshold the request or the data's meaning doesn't give.
 - A scatter of two measures that can't differ, such as profit against revenue.
 - Money that doesn't read as money: a figure without `formatMoney`, an axis without `chartSettings`' `currency`, a Metabase table without `moneyColumns`.
