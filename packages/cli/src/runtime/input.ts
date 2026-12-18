@@ -14,6 +14,8 @@ export interface InputSources {
 
 export const DEFAULT_FLAG_NAME = "--body";
 
+const FILE_FLAG_NAME = "--file";
+
 export const STDIN_ARG = "-";
 
 const SOURCE_LIST = `${DEFAULT_FLAG_NAME}, --file, stdin, or a positional argument`;
@@ -28,7 +30,7 @@ export async function readInput(sources: InputSources): Promise<string> {
     return sources.flag;
   }
   if (sources.file) {
-    return await readFileSource(sources.file);
+    return await readFileFlag(sources.file, FILE_FLAG_NAME);
   }
 
   if (!process.stdin.isTTY) {
@@ -52,24 +54,25 @@ export async function readInput(sources: InputSources): Promise<string> {
   return "";
 }
 
-async function readFileSource(path: string): Promise<string> {
+/** The text of the file at `path`, given as `flag`, or of stdin for `-`. */
+export async function readFileFlag(path: string, flag: string): Promise<string> {
   if (path === STDIN_ARG) {
     return await drainStdin();
   }
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    throw fileReadError(path, error);
+    throw fileReadError(path, error, flag);
   }
 }
 
-// A `--file` the OS cannot read, missing, a directory or unreadable, is the caller's path to fix.
-export function fileReadError(path: string, error: unknown): unknown {
+// A file flag the OS cannot read, missing, a directory or unreadable, is the caller's path to fix.
+export function fileReadError(path: string, error: unknown, flag = FILE_FLAG_NAME): unknown {
   if (isFileNotFoundError(error)) {
-    return new ConfigError(`--file not found: ${path}`);
+    return new ConfigError(`${flag} not found: ${path}`);
   }
   if (isSystemError(error)) {
-    return new ConfigError(`--file cannot be read: ${path} (${error.message})`);
+    return new ConfigError(`${flag} cannot be read: ${path} (${error.message})`);
   }
   return error;
 }

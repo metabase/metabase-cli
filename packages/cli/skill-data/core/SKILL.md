@@ -15,7 +15,7 @@ Connect and set up: auth setup upgrade complete
 Explore and query: search open query dependency
 Data model: db table field upload library segment measure glossary
 Content: card dashboard document collection snippet timeline timeline-event
-Delivery and apps: alert subscription data-app data-action
+Delivery and apps: alert subscription data-app data-action http-action http-service
 Transforms: transform transform-job transform-tag transform-index test test-suite
 Version control and checks: git-sync worktree workspace ci lint serialization
 Administration: group api-key setting content-translation
@@ -207,10 +207,13 @@ This file is enough for any single-command task. For anything deeper, load the r
   <!-- requires: dataApps -->
 - **`data-app`** — data apps: create, preview, publish (start here).
   <!-- /requires -->
+  <!-- requires: dataAppHttpActions -->
+- **`http-action`** — HTTP actions to outside services.
+  <!-- /requires -->
   <!-- requires: dataApps, transforms, library, remoteSync -->
-- **`data-app-migration`** — move an app's own analytics (any stack) into a Metabase data app: probe the code, ask what it can't answer, build the data side, have the data-app skills build the app, prove parity.
+- **`data-app-migration`** — move an app's own analytics into a data app, proving parity.
 <!-- /requires -->
-- **`data-workflow`** — the guided, end-to-end data workflow: investigate raw data, build clean analysis-ready tables, define reusable segments/measures/metrics, answer questions, build dashboards. **Start here when the user states a goal rather than a single verb** — "make sense of my data", "build a data model", "be my data analyst".
+- **`data-workflow`** — guided end to end, from wherever the data is: investigate raw data, clean analysis-ready tables, reusable segments/measures/metrics, answers, dashboards. Start here for a goal, not one verb: make sense of my data, build a data model, be my data analyst.
 
 If a task spans more than one, load each. `mb skills list` enumerates the skills the server can use, and `mb skills get` prints a skill with the sections that server cannot use left out; `--unfiltered` shows everything.
 

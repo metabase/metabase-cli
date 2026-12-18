@@ -74,7 +74,14 @@ describe("command discovery e2e", () => {
       },
       {
         title: "Delivery and apps",
-        commands: ["alert", "subscription", "data-app", "data-action"],
+        commands: [
+          "alert",
+          "subscription",
+          "data-app",
+          "data-action",
+          "http-action",
+          "http-service",
+        ],
       },
       {
         title: "Transforms",
