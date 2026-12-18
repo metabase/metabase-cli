@@ -1,12 +1,13 @@
 import type { CSSProperties } from "react";
 
 import { look } from "../look";
-import { METABASE_BRAND, METABASE_FONT, METABASE_FONT_FILES } from "./palette";
+import { CATEGORY_SEEDS, METABASE_BRAND, METABASE_FONT, METABASE_FONT_FILES } from "./palette";
 import type { FontFile, Look } from "./palette";
 
 export const TEXT_CONTRAST = 4.5;
 // A little over the floor, so a rounding step in a mix never lands a color under it.
 const TEXT_TARGET = 4.6;
+const NON_TEXT_TARGET = 3.1;
 const MIX_STEP = 0.01;
 const MODE = "light";
 const WHITE = "#FFFFFF";
@@ -55,6 +56,7 @@ const METABASE_BRAND_TOKENS = {
   accentSubtle: "#DCECF9",
   accentHover: "#F3F8FD",
   accentInk: "#386C99",
+  accentLine: "#4896DB",
   onAccent: NEAR_BLACK,
 
   primary: "#3B75A7",
@@ -125,16 +127,87 @@ function reads(color: string, ground: string): boolean {
   return contrast(color, ground) >= TEXT_TARGET && apcaContrast(color, ground) >= APCA_TEXT_MIN;
 }
 
-// The brand, mixed toward the app's own text until it reads as text on every ground it sits on: it
-// deepens on a light page and lightens on a dark one, whichever way the text lies.
-function deepen(brand: string, text: string, grounds: string[]): string {
+function toward(from: string, to: string, holds: (color: string) => boolean): string {
   for (let amount = 0; amount <= 1; amount += MIX_STEP) {
-    const candidate = mix(brand, text, amount);
-    if (grounds.every((ground) => contrast(candidate, ground) >= TEXT_TARGET)) {
-      return candidate;
+    const color = mix(from, to, amount);
+    if (holds(color)) {
+      return color;
     }
   }
-  return text;
+  return to;
+}
+
+// The brand, mixed toward the app's own text until it reaches `target` on every ground it sits on:
+// it deepens on a light page and lightens on a dark one, whichever way the text lies.
+function deepen(brand: string, text: string, grounds: string[], target: number): string {
+  return toward(brand, text, (color) =>
+    grounds.every((ground) => contrast(color, ground) >= target),
+  );
+}
+
+// The color with its grey taken out: its deepest shade before black, in the same hue. Through it a
+// yellow deepens to gold rather than olive.
+function vivid(color: string): string {
+  const channels = parseHex(color);
+  const grey = Math.min(...channels);
+  return toHex(channels.map((channel) => channel - grey));
+}
+
+// The first color that holds on the way from `start` through the stops, each a step further in
+// lightness.
+function along(start: string, stops: readonly string[], holds: (color: string) => boolean): string {
+  let from = start;
+  for (const stop of stops) {
+    if (holds(stop)) {
+      return toward(from, stop, holds);
+    }
+    from = stop;
+  }
+  return from;
+}
+
+// The color's tint or shade that stands `ratio` off white, deepening toward `end`.
+function shade(color: string, ratio: number, end = BLACK): string {
+  return along(WHITE, [color, vivid(color), end], (tone) => contrast(tone, WHITE) >= ratio);
+}
+
+// A breakout's colors from the one color a request names: the color itself, then its shades a step
+// of contrast on white apart, nearest first, deeper before paler. Past BREAKOUT_SHADES values one
+// hue's shades stop parting, so a longer breakout takes the chart series.
+const BREAKOUT_SHADES = 4;
+const BREAKOUT_STEP = 1.6;
+// The palest and the deepest shade, as a ratio on white: past them shades stop parting.
+const SHADE_RATIO = { min: 1.35, max: 16 } as const;
+// A yellow deepened toward black turns olive, so its deeper shades head for a brown instead and read
+// amber. A yellow has no blue in its vivid and its green within YELLOW_GREEN of its red.
+const BROWN = "#401000";
+const YELLOW_GREEN = { min: 0.68, max: 1.08 } as const;
+
+function deepest(color: string): string {
+  const [red, green, blue] = parseHex(vivid(color));
+  const warmth = green / red;
+  return blue === 0 && warmth >= YELLOW_GREEN.min && warmth <= YELLOW_GREEN.max ? BROWN : BLACK;
+}
+
+export function breakoutShades(color: string): string[] {
+  const ratio = contrast(color, WHITE);
+  const levels = Array.from({ length: BREAKOUT_SHADES - 1 }, (_, at) => BREAKOUT_STEP ** (at + 1))
+    .flatMap((step) => [ratio * step, ratio / step])
+    .filter((level) => level >= SHADE_RATIO.min && level <= SHADE_RATIO.max)
+    .slice(0, BREAKOUT_SHADES - 1);
+  return [color, ...levels.map((level) => shade(color, level, deepest(color)))];
+}
+
+// A thin line or dot in the brand, deepened until it shows on the panel. On a light page it deepens
+// as a breakout's shades do, keeping its hue, so a yellow reads amber, not olive; on a dark page it
+// lightens toward the text.
+function lineColor(brand: string, grounds: Grounds): string {
+  if (grounds.mode !== "light") {
+    return deepen(brand, grounds.text, [grounds.surface], NON_TEXT_TARGET);
+  }
+  return along(brand, [vivid(brand), deepest(brand)], (tone) => {
+    return contrast(tone, grounds.surface) >= NON_TEXT_TARGET;
+  });
 }
 
 function brandTokens(brand: string, grounds: Grounds): BrandTokens {
@@ -148,7 +221,13 @@ function brandTokens(brand: string, grounds: Grounds): BrandTokens {
     accent: brand,
     accentSubtle,
     accentHover: mix(grounds.surface, brand, HOVER_TINT),
-    accentInk: deepen(brand, grounds.text, [grounds.bg, grounds.surface, accentSubtle]),
+    accentInk: deepen(
+      brand,
+      grounds.text,
+      [grounds.bg, grounds.surface, accentSubtle],
+      TEXT_TARGET,
+    ),
+    accentLine: lineColor(brand, grounds),
     onAccent: onBrand,
 
     primary: brand,
@@ -158,16 +237,34 @@ function brandTokens(brand: string, grounds: Grounds): BrandTokens {
   };
 }
 
-export function deriveTokens({ brand, charts, font }: Look, grounds: Grounds = METABASE_TOKENS) {
+// A pale brand's series takes the shade its line does in every mark, its bars and a breakout's
+// slot among them, so a category keeps one color from chart to chart. A requested color's shades
+// stay as they are: their own steps apart hold only from the color itself.
+function seriesOf(colors: readonly string[], brand: string, line: string): readonly string[] {
+  const shaded = colors.join() === breakoutShades(brand).join();
+  return shaded ? colors : colors.map((color) => (color === brand ? line : color));
+}
+
+export function deriveTokens(
+  { brand, charts, breakout, font }: Look,
+  grounds: Grounds = METABASE_TOKENS,
+) {
   const brandSet = brand === null ? METABASE_BRAND_TOKENS : brandTokens(brand, grounds);
   return {
     ...grounds,
     ...brandSet,
     // Secondary text on a selected row's tint: Metabase's own reads 4.2:1 there, under the floor.
-    textSecondarySelected: deepen(grounds.textSecondary, grounds.text, [brandSet.accentSubtle]),
+    textSecondarySelected: deepen(
+      grounds.textSecondary,
+      grounds.text,
+      [brandSet.accentSubtle],
+      TEXT_TARGET,
+    ),
     fontSans: font,
     fontDisplay: font,
-    charts,
+    charts: brand === null ? charts : seriesOf(charts, brand, brandSet.accentLine),
+    breakout: brand === null ? breakout : seriesOf(breakout, brand, brandSet.accentLine),
+    hues: CATEGORY_SEEDS,
   };
 }
 

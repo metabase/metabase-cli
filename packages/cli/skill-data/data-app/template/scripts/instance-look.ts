@@ -6,6 +6,7 @@ import {
   METABASE_FONT,
 } from "../src/kit/palette";
 import type { FontFile, Look } from "../src/kit/palette";
+import { breakoutShades } from "../src/kit/tokens";
 
 const COLORS_SETTING = "application-colors";
 const FONT_SETTING = "application-font";
@@ -219,9 +220,11 @@ export function lookFromInstance(
   // Where the instance sets chart colors, they are the series. Where it sets none, Metabase's own
   // dashboards keep Metabase's series whatever the brand; the app leads with the brand instead.
   const series = charts.length > 0 ? charts : [brand ?? METABASE_BRAND];
+  const mixed = [...new Set([...series, ...METABASE_CHARTS])].slice(0, METABASE_CHARTS.length);
   return {
     brand,
-    charts: [...new Set([...series, ...METABASE_CHARTS])].slice(0, METABASE_CHARTS.length),
+    charts: mixed,
+    breakout: requested !== null && charts.length === 0 ? breakoutShades(requested) : mixed,
     font: font === null ? FONT_STACK : `${JSON.stringify(font.family)}, ${FONT_STACK}`,
     fontFamily: font === null ? METABASE_FONT : font.family,
     fontFiles: font === null ? [] : font.files,

@@ -50,6 +50,7 @@ describe("lookFromInstance", () => {
       {
         brand: "#1A6B54",
         charts: ["#1A6B54", ...METABASE_CHARTS.slice(0, 7)],
+        breakout: ["#1A6B54", ...METABASE_CHARTS.slice(0, 7)],
         font: LATO,
         fontFamily: "Lato",
         fontFiles: [],
@@ -73,6 +74,7 @@ describe("lookFromInstance", () => {
     expect(lookFromInstance(read, "#7C3AED")).toEqual({
       brand: "#7C3AED",
       charts: ["#44A1A0", ...METABASE_CHARTS.slice(0, 7)],
+      breakout: ["#44A1A0", ...METABASE_CHARTS.slice(0, 7)],
       font: LATO,
       fontFamily: "Lato",
       fontFiles: [],
