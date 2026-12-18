@@ -793,6 +793,67 @@ describe("data-test resource ad hoc run of an archive's transform tests", () => 
     ]);
   });
 
+  it("sends the picked tests as one part holding a JSON array, and reads results without a file", async () => {
+    const picked = {
+      status: "failed",
+      results: [
+        {
+          test_type: "card",
+          entity_id: "Cc1dD2eE3fF4gG5hH6iI7",
+          name: "a card test",
+          file: "collections/main/cards/revenue/a_card_test.yaml",
+          subject: { entity_id: "Rr1sS2tT3uU4vV5wW6xX7", from: null },
+          status: "refused",
+          error: {
+            error_code: "card-test.unsupported-test-type",
+            message: "An ad hoc run runs transform tests only.",
+          },
+        },
+        {
+          entity_id: "adhocNoSuchTest000001",
+          status: "missing",
+          error: { message: "The archive has no test with entity id adhocNoSuchTest000001." },
+        },
+      ],
+    };
+    const { mb, capture } = clientOver([jsonResponse(picked)], LICENSED_67);
+    const tests = ["Cc1dD2eE3fF4gG5hH6iI7", "adhocNoSuchTest000001"];
+
+    const run = await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), { tests });
+
+    expect(run).toEqual(picked);
+    expect(capture.calls.map((call) => call.body)).toEqual([
+      {
+        parts: [
+          {
+            name: "file",
+            value: ARCHIVE_TEXT,
+            filename: "archive.tgz",
+            contentType: "application/gzip",
+          },
+          {
+            name: "tests",
+            value: JSON.stringify(tests),
+            filename: null,
+            contentType: null,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("refuses an empty pick before the request, since a request without one runs every test", async () => {
+    const { mb, capture } = clientOver([], LICENSED_67);
+
+    const error = await thrownBy(() =>
+      mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), { tests: [] }),
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("tests names no test to run");
+    expect(capture.calls).toEqual([]);
+  });
+
   it("explains Metabase 66's missing route as the feature it lacks", async () => {
     const { mb, capture } = clientOver(
       [routeMissingResponse(), probeResponse(LICENSED_66)],

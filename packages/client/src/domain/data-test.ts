@@ -418,6 +418,15 @@ const DataTestAdhocSubject = z
   })
   .loose();
 
+// A test that never reached its entity, because no one holds it or the server runs no test of its
+// type, names the entity without a source.
+const DataTestAdhocUnreadSubject = z
+  .object({
+    entity_id: z.string(),
+    from: z.enum(["archive", "instance"]).nullable(),
+  })
+  .loose();
+
 const DataTestAdhocMissingSubject = z
   .object({
     entity_id: z.string(),
@@ -442,10 +451,12 @@ const DataTestAdhocRan = z
   })
   .loose();
 
+// A test of a type the server runs no ad hoc test of is `refused` with
+// `<type>-test.unsupported-test-type`.
 const DataTestAdhocNotRun = z
   .object({
     ...adhocTestRef,
-    subject: DataTestAdhocSubject,
+    subject: DataTestAdhocUnreadSubject,
     status: z.enum(["refused", "error"]),
     error: DataTestAdhocError,
   })
@@ -468,12 +479,31 @@ export const DataTestAdhocResult = z.discriminatedUnion("status", [
 ]);
 export type DataTestAdhocResult = z.infer<typeof DataTestAdhocResult>;
 
+// An entity id the request picked that no test file in the archive has: it has no file, name or
+// entity under test.
+const DataTestAdhocUnknownTest = z
+  .object({
+    entity_id: z.string(),
+    status: z.literal("missing"),
+    error: DataTestAdhocError,
+  })
+  .loose();
+
+const DataTestAdhocEntry = z.union([DataTestAdhocResult, DataTestAdhocUnknownTest]);
+type DataTestAdhocEntry = z.infer<typeof DataTestAdhocEntry>;
+
+// Only the result of a test file names its file.
+export function isAdhocFileResult(entry: DataTestAdhocEntry): entry is DataTestAdhocResult {
+  return "file" in entry && typeof entry.file === "string";
+}
+
 // The answer of an ad hoc run, which the server records nowhere: one result per test file, sorted by
-// file, and `passed` only when every test passed, so also when the archive holds no test.
+// file, then one per picked entity id that no test file has, in the order picked. `passed` only when
+// every test passed, so also when the archive holds no test.
 export const DataTestAdhocRun = z
   .object({
     status: z.enum(["passed", "failed"]),
-    results: z.array(DataTestAdhocResult),
+    results: z.array(DataTestAdhocEntry),
   })
   .loose();
 export type DataTestAdhocRun = z.infer<typeof DataTestAdhocRun>;

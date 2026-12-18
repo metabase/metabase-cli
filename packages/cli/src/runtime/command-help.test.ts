@@ -480,6 +480,7 @@ const ALL_COMMANDS = [
   "serialization external-query",
   "serialization instance-query",
   "serialization import",
+  "serialization test",
   "git-sync status",
   "git-sync is-dirty",
   "git-sync has-remote-changes",
@@ -784,10 +785,7 @@ describe("command tree contract", () => {
       "test create": requiresOf("dataTest.create"),
       "test update": requiresOf("dataTest.update"),
       "test delete": requiresOf("dataTest.delete"),
-      "test run": {
-        methods: ["dataTest.run", "serialization.entityFilePatterns", "dataTest.runAdhoc"],
-        features: ["transformTests", "serializationLint", "dataTestAdhoc"],
-      },
+      "test run": requiresOf("dataTest.run"),
       "test runs": requiresOf("dataTestRun.list"),
       "test get-run": requiresOf("dataTestRun.get"),
       "test coverage": {

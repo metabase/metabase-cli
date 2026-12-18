@@ -1,0 +1,146 @@
+import { readFile, realpath } from "node:fs/promises";
+import { join } from "node:path";
+
+import { ConfigError, isFileNotFoundError, ValidationError } from "@metabase/client/errors";
+
+import { type DiffEntry, parseNameStatus, parseStatusPorcelain } from "../../core/ci-affected";
+import { type ChangedFile, type SerializedTest, serializedTest } from "../../core/test-selection";
+import { CURRENT_DIR, type EntityFile, listYamlFiles } from "../../runtime/entity-files";
+import {
+  diffNameStatusToWorkTree,
+  fileModesAt,
+  readFilesAt,
+  repositoryRoot,
+  resolveCommit,
+  statusPorcelain,
+} from "../../runtime/git";
+import { parseMetabaseYaml } from "../../runtime/yaml";
+
+/** The tests among `files`, the entity files sent. */
+export function testsAmong(files: readonly EntityFile[]): SerializedTest[] {
+  return files.flatMap(({ path, content }) => {
+    const test = serializedTest(path, parseMetabaseYaml(content, path));
+    return test === null ? [] : [test];
+  });
+}
+
+// Whether a YAML file that isn't an entity file holds a serialized test, which Metabase would skip.
+function isSkippedTest(path: string, content: string): boolean {
+  try {
+    return serializedTest(path, parseMetabaseYaml(content, path)) !== null;
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Refuses `folders` when one holds a test in a YAML file that isn't an entity file, such as one
+ * beside a data app's source: Metabase reads no such file, so the test would silently not run.
+ */
+export async function refuseSkippedTests(
+  folders: readonly string[],
+  files: readonly EntityFile[],
+): Promise<void> {
+  const sent = new Set(files.map((file) => file.path));
+  const skipped: string[] = [];
+  for (const path of await listYamlFiles(folders)) {
+    if (!sent.has(path) && isSkippedTest(path, await readFile(path, "utf8"))) {
+      skipped.push(path);
+    }
+  }
+  if (skipped.length > 0) {
+    throw new ConfigError(
+      `Metabase reads no test from ${skipped.join(", ")}, as none is an entity file: move each test to the folder of its entity's file, where an export writes it`,
+    );
+  }
+}
+
+interface ChangedPath {
+  base: string | null;
+  head: string | null;
+}
+
+function changedPath(entry: DiffEntry): ChangedPath {
+  if (entry.status === "added") {
+    return { base: null, head: entry.path };
+  }
+  if (entry.status === "deleted") {
+    return { base: entry.path, head: null };
+  }
+  return { base: entry.status === "renamed" ? entry.oldPath : entry.path, head: entry.path };
+}
+
+async function workTreeFile(root: string, path: string): Promise<string | null> {
+  try {
+    return await readFile(join(root, path), "utf8");
+  } catch (error) {
+    if (isFileNotFoundError(error)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+const YAML_FILE = /\.yaml$/;
+
+// A changed file that doesn't read as YAML holds no entity a test reads. An entity file among the
+// files sent is read strictly before this, so a broken one is refused there.
+function parsedOrNull(text: string | null | undefined, source: string): unknown {
+  if (text === null || text === undefined) {
+    return null;
+  }
+  try {
+    return parseMetabaseYaml(text, source);
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Each entity file that differs between `ref` and the work tree, untracked files included, read at
+ * `ref` and in the work tree. Paths are from the root of the repository, which must be the current
+ * directory, as it is for the files sent.
+ */
+export async function changedFiles(
+  ref: string,
+  flag: string,
+  signal: AbortSignal,
+): Promise<ChangedFile[]> {
+  const root = await repositoryRoot(CURRENT_DIR, signal);
+  if ((await realpath(CURRENT_DIR)) !== (await realpath(root))) {
+    throw new ConfigError(`${flag} needs mb to run from the root of the repository, ${root}`);
+  }
+  const commit = await resolveCommit(root, ref, flag, signal);
+  const changes = new Map<string, ChangedPath>();
+  for (const entry of parseNameStatus(await diffNameStatusToWorkTree(root, commit, signal))) {
+    const change = changedPath(entry);
+    changes.set(change.head ?? change.base ?? entry.path, change);
+  }
+  for (const path of parseStatusPorcelain(await statusPorcelain(root, signal))) {
+    if (!changes.has(path)) {
+      changes.set(path, { base: path, head: path });
+    }
+  }
+  const content = [...changes].filter(([path]) => YAML_FILE.test(path));
+  const atCommit = await fileModesAt(root, commit, signal);
+  const basePaths = content.flatMap(([, { base }]) =>
+    base !== null && atCommit.has(base) ? [base] : [],
+  );
+  const baseTexts = await readFilesAt(root, commit, basePaths, signal);
+  const changed: ChangedFile[] = [];
+  for (const [path, { base, head }] of content) {
+    const headText = head === null ? null : await workTreeFile(root, head);
+    changed.push({
+      path,
+      base: base === null ? null : parsedOrNull(baseTexts.get(base), `${commit}:${base}`),
+      head: parsedOrNull(headText, path),
+    });
+  }
+  return changed;
+}

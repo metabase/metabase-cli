@@ -1,6 +1,7 @@
 import {
   type DataTestAdhocResult,
   type DataTestAdhocRun,
+  isAdhocFileResult,
   type DataTestExpectationResult,
   type DataTestRunDetail,
   DataTestRunRefusal,
@@ -87,6 +88,15 @@ function adhocTestLabel(entry: DataTestAdhocResult): string {
   return `${printable(entry.test_type)} test "${printable(entry.name)}" (${printable(entry.file)}${where})`;
 }
 
+type AdhocEntry = DataTestAdhocRun["results"][number];
+
+function adhocEntryLine(entry: AdhocEntry): string {
+  if (isAdhocFileResult(entry)) {
+    return adhocTestLine(entry);
+  }
+  return `  test ${printable(entry.entity_id)} ${entry.status}: ${printable(entry.error.message)}`;
+}
+
 function adhocTestLine(entry: DataTestAdhocResult): string {
   const label = adhocTestLabel(entry);
   switch (entry.status) {
@@ -115,5 +125,5 @@ export function adhocRunHeadline(run: DataTestAdhocRun): string {
 }
 
 export function adhocRunSummary(run: DataTestAdhocRun): string {
-  return [adhocRunHeadline(run), ...run.results.map(adhocTestLine)].join("\n");
+  return [adhocRunHeadline(run), ...run.results.map(adhocEntryLine)].join("\n");
 }

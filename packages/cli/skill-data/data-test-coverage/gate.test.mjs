@@ -536,7 +536,7 @@ describe("gate exit 2", () => {
     expect(runGate(BASE, [])).toEqual({
       status: 2,
       stdout: "",
-      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the tests in the entity files there, as the repository holds them, instead of each saved test\nexit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check\n`,
+      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the tests in the entity files there, as the repository holds them, that the uncommitted changes affect, instead of each saved test\n--all: with --folder, run every test there, as before a commit\nexit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check\n`,
       calls: [],
     });
   });
@@ -666,7 +666,19 @@ describe("gate output", () => {
 });
 
 describe("gate --folder", () => {
-  const FOLDER_CALL = ["test", "run", "--folder", "collections", "--json", "--max-bytes", "0"];
+  const FOLDER_CALL = [
+    "serialization",
+    "test",
+    "--folder",
+    "collections",
+    "--dirty",
+    "--json",
+    "--max-bytes",
+    "0",
+  ];
+  const ALL_CALL = FOLDER_CALL.filter((arg) => arg !== "--dirty");
+  const DIRTY_NOTE =
+    "note: ran only the tests the uncommitted changes affect; pass --all before you commit\n";
   const SUBJECT = { entity_id: "t7", from: "archive" };
 
   function folderEntry(entityId, name, status, outcome) {
@@ -691,18 +703,35 @@ describe("gate --folder", () => {
 
   function folderScenario(run) {
     const { "run:transform-test:1": _byId, ...rest } = BASE;
-    return { ...rest, "run:folder": run };
+    return { ...rest, "serialization test": run };
   }
 
-  it("runs the folder's tests in one call instead of each saved test", () => {
+  function verdict(status, tests) {
+    return `${status} shop: 0 of 1 entities short of the depth floor, 0 lint errors, ${tests} tests not passing, 0 lint warnings\n`;
+  }
+
+  it("runs only the tests the uncommitted changes affect, in one call, by default", () => {
     const result = runGate(
       folderScenario({ stdout: { status: "passed", results: [SAVED_PASSED] } }),
       ["shop", "--folder", "collections"],
     );
     expect(result).toEqual({
       status: 0,
-      stdout:
-        "ok   transform:7 orders (transform)\nPASS shop: 0 of 1 entities short of the depth floor, 0 lint errors, 0 of 1 tests not passing, 0 lint warnings\n",
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\n${verdict("PASS", "0 of 1")}`,
+      stderr: "",
+      calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, FOLDER_CALL],
+    });
+  });
+
+  it("runs no saved test that no change affects", () => {
+    const result = runGate(folderScenario({ stdout: { status: "passed", results: [] } }), [
+      "shop",
+      "--folder",
+      "collections",
+    ]);
+    expect(result).toEqual({
+      status: 0,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\n${verdict("PASS", "0 of 0")}`,
       stderr: "",
       calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, FOLDER_CALL],
     });
@@ -715,8 +744,7 @@ describe("gate --folder", () => {
     );
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 1,
-      stdout:
-        'FAIL transform:7 orders (transform): transform-test:1 failed: "kept" failed\nFAIL shop: 0 of 1 entities short of the depth floor, 0 lint errors, 1 of 1 tests not passing, 0 lint warnings\n',
+      stdout: `${DIRTY_NOTE}FAIL transform:7 orders (transform): transform-test:1 failed: "kept" failed\n${verdict("FAIL", "1 of 1")}`,
     });
   });
 
@@ -730,19 +758,31 @@ describe("gate --folder", () => {
     );
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 1,
-      stdout:
-        'ok   transform:7 orders (transform)\nFAIL transform test "reads orders" in collections/transforms/orders/reads orders.yaml refused: no input for raw.orders\nFAIL shop: 0 of 1 entities short of the depth floor, 0 lint errors, 1 of 2 tests not passing, 0 lint warnings\n',
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nFAIL transform test "reads orders" in collections/transforms/orders/reads orders.yaml refused: no input for raw.orders\n${verdict("FAIL", "1 of 2")}`,
     });
   });
 
-  it("runs a saved test by id when the folder holds no test, which mb exits 1 on", () => {
+  it("runs every test in the folder with --all", () => {
     const result = runGate(
-      { ...BASE, "run:folder": { stdout: { status: "passed", results: [] }, exit: 1 } },
-      ["shop", "--folder", "collections"],
+      folderScenario({ stdout: { status: "passed", results: [SAVED_PASSED] } }),
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect(result).toEqual({
+      status: 0,
+      stdout: `ok   transform:7 orders (transform)\n${verdict("PASS", "0 of 1")}`,
+      stderr: "",
+      calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, ALL_CALL],
+    });
+  });
+
+  it("with --all, runs a saved test by id when the folder holds no test, which mb exits 1 on", () => {
+    const result = runGate(
+      { ...BASE, "serialization test": { stdout: { status: "passed", results: [] }, exit: 1 } },
+      ["shop", "--folder", "collections", "--all"],
     );
     expect({ status: result.status, calls: result.calls }).toEqual({
       status: 0,
-      calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, FOLDER_CALL, RUN_CALL],
+      calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, ALL_CALL, RUN_CALL],
     });
   });
 
@@ -753,15 +793,14 @@ describe("gate --folder", () => {
       "This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.",
       2,
     );
-    const result = runGate({ ...BASE, "run:folder": { stderr: tooOld, exit: 2 } }, [
+    const result = runGate({ ...BASE, "serialization test": { stderr: tooOld, exit: 2 } }, [
       "shop",
       "--folder",
       "collections",
     ]);
     expect({ status: result.status, stdout: result.stdout, calls: result.calls }).toEqual({
       status: 0,
-      stdout:
-        "note: ran each saved test instead of --folder: This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.\nok   transform:7 orders (transform)\nPASS shop: 0 of 1 entities short of the depth floor, 0 lint errors, 0 of 1 tests not passing, 0 lint warnings\n",
+      stdout: `note: ran each saved test instead of --folder: This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.\nok   transform:7 orders (transform)\n${verdict("PASS", "0 of 1")}`,
       calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, FOLDER_CALL, RUN_CALL],
     });
   });
@@ -779,8 +818,7 @@ describe("gate --folder", () => {
     ]);
     expect({ status: result.status, stderr: result.stderr }).toEqual({
       status: 2,
-      stderr:
-        "gate: mb test run --folder collections --json --max-bytes 0 failed: Failed to read file: collections/x.yaml\n",
+      stderr: `gate: mb ${FOLDER_CALL.join(" ")} failed: Failed to read file: collections/x.yaml\n`,
     });
   });
 
@@ -790,6 +828,16 @@ describe("gate --folder", () => {
       status: 2,
       stdout: "",
       stderr: "gate: --folder takes a folder, from the root of the repository\n",
+      calls: [],
+    });
+  });
+
+  it("refuses --all without --folder and calls no mb", () => {
+    const result = runGate(BASE, ["shop", "--all"]);
+    expect(result).toEqual({
+      status: 2,
+      stdout: "",
+      stderr: "gate: --all runs every test in the --folder files; pass --folder too\n",
       calls: [],
     });
   });
