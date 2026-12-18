@@ -13,11 +13,11 @@ Everything here runs inside the sandbox, the same in the dev preview as in Metab
 
 ## Kind
 
-Name the kind the request is for before you write UI, without stopping to ask, and read its playbook: the kind's good practice, layouts and floor. The page and its own parts are yours.
+Name the kind the request is for before you write UI, without stopping to ask, and read its playbook: good practice, layouts and a floor. The page and its own parts are yours.
 
-- **Dashboard**, read at a glance: the request names a dashboard, monitor, overview, status or health, how something trends, or whether it's wrong. `references/playbook-monitor.md`.
+- **Dashboard**, read at a glance: a dashboard, monitor, overview, status or health, a trend, or what's wrong. `references/playbook-monitor.md`.
 - **Internal tool**, acted in: a queue to decide (`references/playbook-desk.md`), a form or log (`references/playbook-form-tool.md`), or stages (`references/playbook-board.md`).
-- **Long read**: a report or write-up. `references/playbook-long-read.md`.
+- **Read-through**: a report (`references/playbook-long-read.md`), a recap (`references/playbook-story-cards.md`) or slides (`references/playbook-deck.md`).
 
 A request that names no job ("make me a data app from this database") leaves the kind to you: profile the data (`data-app-data`) and pick the kind that fits it and its reader. An action writes only when its user clicks, so it needs no go-ahead. `--playbook none` is for a request no kind fits.
 
@@ -58,11 +58,11 @@ The **floor** binds every app, even when nothing else here is read. The template
 Where _Floor_'s items 12 and 13 apply, read `references/visual-design.md` before you write the UI and follow it, in order:
 
 1. Name the kind and read its playbook (_Kind_).
-2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the look into `src/look.ts` (`references/visual-design.md`, section 2); `--instance none` only where the instance's settings can't be read; `--brand <#RRGGBB>` for a requested color.
+2. `npm run brief -- --playbook <name or none> --instance <look>` starts `BRIEF.md` and writes the look into `src/look.ts` (section 2); `--instance none` only where the instance's settings can't be read; `--brand <#RRGGBB>` for a requested color.
    <!-- requires: whitelabelLook -->
    Else `<look>` is the instance's colors and font: `"$(mb setting list --profile <name> --json --max-bytes 0 | jq -sc '[.[].data[]? | select(.key | IN("application-colors", "application-font", "application-font-files"))] | (map(select(.is_env_setting | not) | {(.key): .value}) | add) + {env: map(select(.is_env_setting) | .env_name)}')"`. Where an environment variable sets one of them, Metabase hides its value and the brief refuses the read: ask the user for the brand's colors and pass them as `--instance '{"application-colors":{"brand":"#RRGGBB"}}'`, or pass `--instance none` and say in your final message that the app has Metabase's look.
    <!-- /requires -->
-3. Fill in every line of `BRIEF.md`: the job, the layout and your own idea for this app (`references/visual-design.md`, section 3).
+3. Fill in every line of `BRIEF.md`: the job, the layout and your own idea for this app (section 3).
 4. Build it, Metabase charts first, from the primitives in `src/components/ui`, the template's behavior (`references/components.md`) and parts of your own in `src/components/`.
 5. Polish the page the preview drew (`references/visual-design.md`, _Before handoff_).
 6. End your final message with the brief's "Tell the user" line: what you built and why.

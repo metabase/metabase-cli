@@ -35,12 +35,14 @@ describe("briefTemplate", () => {
 });
 
 describe("isPlaybookName", () => {
-  it("knows the dashboard's, the internal tools' and the long read's playbooks and nothing from Object's prototype", () => {
+  it("knows the seven playbooks and nothing from Object's prototype", () => {
     expect([
       isPlaybookName("monitor"),
       isPlaybookName("form-tool"),
       isPlaybookName("long-read"),
+      isPlaybookName("story-cards"),
+      isPlaybookName("deck"),
       isPlaybookName("toString"),
-    ]).toEqual([true, true, true, false]);
+    ]).toEqual([true, true, true, true, true, false]);
   });
 });

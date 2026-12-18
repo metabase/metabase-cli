@@ -6,6 +6,8 @@ export const PLAYBOOKS = {
   monitor: "Monitor",
   board: "Board",
   "form-tool": "Form-led tool",
+  "story-cards": "Story cards",
+  deck: "Deck",
   "long-read": "Long read",
 } as const;
 
