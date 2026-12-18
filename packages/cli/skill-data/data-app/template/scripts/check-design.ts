@@ -1,17 +1,14 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 import { checkSource, formatFinding } from "./design-rules";
+import { sourceFiles } from "./source-files";
 
-const SKIPPED = /\.test\.tsx?$|^src\/(?:test\/|metabase\.[a-z]+\.ts$|components\/(?:ui|app)\/)/;
-
-const files = readdirSync("src", { recursive: true, encoding: "utf8" })
-  .map((entry) => join("src", entry).split("\\").join("/"))
-  .filter((file) => /\.tsx?$/.test(file) && !SKIPPED.test(file));
+const files = sourceFiles(".");
 const findings = files.flatMap((file) => checkSource(file, readFileSync(file, "utf8")));
 
 if (findings.length === 0) {
-  process.stdout.write(`check:design: no findings in ${files.length} files.\n`);
+  const scanned = files.length === 1 ? "1 file" : `${files.length} files`;
+  process.stdout.write(`check:design: no findings in ${scanned}.\n`);
 } else {
   process.stdout.write(`${findings.map(formatFinding).join("\n")}\n`);
   process.stdout.write(`\ncheck:design: ${findings.length} to fix. Run it again after.\n`);
