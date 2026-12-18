@@ -7,7 +7,6 @@ import { lowContrast } from "./render/low-contrast";
 import { overflow } from "./render/overflow";
 import { partialPeriod } from "./render/partial-period";
 import type { RenderSettings } from "./render/rule";
-import { stackedFigures } from "./render/stacked-figures";
 import { stuck } from "./render/stuck";
 
 const RULES = [
@@ -19,7 +18,6 @@ const RULES = [
   bareMoney,
   partialPeriod,
   lowContrast,
-  stackedFigures,
 ] as const;
 
 type RuleName = (typeof RULES)[number]["name"];
