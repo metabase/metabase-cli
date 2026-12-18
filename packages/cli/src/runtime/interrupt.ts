@@ -1,3 +1,5 @@
+import { constants } from "node:os";
+
 import { AbortError } from "@metabase/client/errors";
 
 import { exitCodeFor } from "../output/error";
@@ -25,6 +27,9 @@ export function abortOnInterrupt(): void {
 // removes Node's default terminate-on-Ctrl-C.
 const FORCED_EXIT_GRACE_MS = 2_000;
 
+// A shell reports a process ended by a signal as 128 plus the signal's number.
+const SIGTERM_EXIT_CODE = 128 + constants.signals.SIGTERM;
+
 // `exit` is the caller's: ending the process belongs to the CLI entry, not to this module.
 export function installInterruptHandler(exit: (code: number) => void): void {
   process.on("SIGINT", () => {
@@ -35,4 +40,6 @@ export function installInterruptHandler(exit: (code: number) => void): void {
     abortOnInterrupt();
     setTimeout(() => exit(INTERRUPT_EXIT_CODE), FORCED_EXIT_GRACE_MS).unref();
   });
+  // Node ends on SIGTERM without emitting `exit`, so exiting here is what runs the `exit` listeners.
+  process.on("SIGTERM", () => exit(SIGTERM_EXIT_CODE));
 }

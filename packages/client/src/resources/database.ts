@@ -50,7 +50,7 @@ export interface DatabaseGetParams {
 // Presence of `wait` is the choice to block: the schedule is the caller's, the terminal condition is
 // the server's.
 export interface DatabaseSyncSchemaParams {
-  wait?: PollOptions | undefined;
+  wait?: PollOptions<Database> | undefined;
 }
 
 export function databaseResource(transport: Transport) {

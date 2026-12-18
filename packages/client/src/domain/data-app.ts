@@ -70,7 +70,7 @@ export type DataAppCompact = z.infer<typeof DataAppCompact>;
 export const DataAppUpdateInput = z.object({ enabled: z.boolean() }).strict();
 export type DataAppUpdateInput = z.infer<typeof DataAppUpdateInput>;
 
-// A caller writes a generated file at its `path` in the app, so each generation answers its own path.
+// The file a generation from YAML files answers, with the `path` in the app a caller writes it at.
 export const DataAppGeneratedQueriesFile = z
   .object({ path: z.literal("src/metabase.queries.ts"), contents: z.string() })
   .strict();

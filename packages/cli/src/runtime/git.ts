@@ -1,6 +1,15 @@
-import { AbortError, ConfigError, InternalError } from "@metabase/client/errors";
+import { stat } from "node:fs/promises";
+
+import {
+  AbortError,
+  ConfigError,
+  hasErrorCode,
+  InternalError,
+  isFileNotFoundError,
+} from "@metabase/client/errors";
 
 import { CodedConfigError } from "./coded-config-error";
+import { isSystemError } from "./input";
 import {
   ProcessInterruptedError,
   ProcessNotFoundError,
@@ -72,6 +81,45 @@ export async function repositoryRoot(repo: string, signal: AbortSignal): Promise
     );
   }
   return result.stdout.trim();
+}
+
+// An unreadable --repo is a config error, as it is for --base.
+async function isFolder(repo: string): Promise<boolean> {
+  try {
+    return (await stat(repo)).isDirectory();
+  } catch (error) {
+    // A path through a file, such as `README.md/x`, names nothing, but stat answers ENOTDIR.
+    if (isFileNotFoundError(error) || hasErrorCode(error, "ENOTDIR")) {
+      return false;
+    }
+    if (isSystemError(error)) {
+      throw new ConfigError(`--repo ${repo} can't be read: ${error.message}`);
+    }
+    throw error;
+  }
+}
+
+// The work tree git finds for --repo, as for --base, so git's own rules (`safe.directory`,
+// `GIT_CEILING_DIRECTORIES`) decide. Null when git is not installed or finds no work tree it
+// accepts, a work tree another user owns included: git exits 128 for both, and only its stderr,
+// which is localised, tells them apart. The folder check comes first because git answers a missing
+// --repo the same way.
+export async function workTreeRoot(repo: string, signal: AbortSignal): Promise<string | null> {
+  if (!(await isFolder(repo))) {
+    throw new ConfigError(`--repo ${repo} is not a folder`);
+  }
+  const args = ["rev-parse", "--show-toplevel"];
+  const result = await withGit(repo, args, async () => {
+    try {
+      return await runProcess(GIT, ["-C", repo, ...args], { signal, timeoutMs: GIT_TIMEOUT_MS });
+    } catch (error) {
+      if (error instanceof ProcessNotFoundError) {
+        return null;
+      }
+      throw error;
+    }
+  });
+  return result !== null && result.exitCode === 0 ? result.stdout.trim() : null;
 }
 
 export async function resolveCommit(

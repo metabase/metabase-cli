@@ -130,6 +130,24 @@ describe("serialization resource wire requests", () => {
     ]);
   });
 
+  it("uploads the archive to import and answers the import's log", async () => {
+    const { mb, capture } = clientOver([
+      new Response("Import finished", { headers: { "content-type": "text/plain" } }),
+    ]);
+
+    const log = await mb.serialization.import(ARCHIVE);
+
+    expect(log).toBe("Import finished");
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/ee/serialization/import",
+        method: "POST",
+        headers: { ...UPLOAD_HEADERS, accept: "text/*" },
+        body: { parts: [ARCHIVE_PART] },
+      },
+    ]);
+  });
+
   it("shows a guard lint and normalize as reads, since neither changes anything on the server", async () => {
     const seen: GuardedRequest[] = [];
     const capture = captureFetch([

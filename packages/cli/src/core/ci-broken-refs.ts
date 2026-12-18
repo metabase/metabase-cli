@@ -50,7 +50,7 @@ export function brokenRefChecks(report: LintReport, ms: number): CheckOutcome[] 
   );
 }
 
-function serverLacksReport(error: unknown): error is CapabilityError | HttpError {
+export function serverLacksReport(error: unknown): error is CapabilityError | HttpError {
   if (error instanceof CapabilityError) {
     return true;
   }

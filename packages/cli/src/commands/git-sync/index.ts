@@ -13,7 +13,10 @@ export default defineCommandGroup({
     "## Import, export and stash wait for their task",
     `[mb git-sync import](#mb-git-sync-import), [mb git-sync export](#mb-git-sync-export) and [mb git-sync stash](#mb-git-sync-stash) start a task on the server and wait for it to end, as [mb git-sync wait](#mb-git-sync-wait) does. A wait polls at once, then after \`--interval\`, and doubles the delay after each poll, up to ${DEFAULT_MAX_INTERVAL_MS} ms.`,
   ].join("\n\n"),
-  skills: [{ skill: "git-sync", purpose: "import/export round-trip and dirty checks" }],
+  skills: [
+    { skill: "git-sync", purpose: "import/export round-trip and dirty checks" },
+    { skill: "serialization", purpose: "lint a branch's files before an import" },
+  ],
   subCommands: {
     status: () => import("./status").then((mod) => mod.default),
     "is-dirty": () => import("./is-dirty").then((mod) => mod.default),

@@ -101,7 +101,7 @@ mb-env up     --metabase 1.66.0.7-beta --content file:. --save-profile wt-a
 
 Every `list` and `get` verb takes the same output flags (`--json`, `--format`, `--full`, `--fields` and `--max-bytes`), and every `list` verb also takes a window (`--limit` and `--offset`). `mb <command> --help` explains them, and the per-command flag tables below list only what is specific to that command.
 
-[Read and page through output](packages/cli/guides/output.md) explains how to choose the format and the fields, cap the output, and read a list one window at a time.
+[Read and page through output](packages/cli/guides/output.md) explains how to choose the format and the fields, cap the output, read a list one window at a time, and tell a slow command from a hung one.
 
 ## Authentication
 
@@ -129,6 +129,8 @@ On success the server is probed once — the rendered output shows the user, rol
 
 Non-interactive (non-TTY) login requires an API key; resolution order: `--api-key` → piped stdin → `MB_API_KEY` (first non-empty wins). Without one, non-interactive login fails rather than prompting.
 
+The credential goes to the OS keychain. On Linux without a Secret Service, the keychain library stores the credential in the kernel's key store instead, which is kept in memory: a reboot, or about three days without use, loses it. Set `MB_CLI_DISABLE_KEYRING=1` there, or use `MB_API_KEY`. When the keychain is unavailable (a locked vault, a container that blocks it), login writes the credential in plaintext to `<configDir>/profiles.json` (mode `0600`) only with your agreement: when stdin and stdout are both a terminal it asks first, and answering no stores nothing and cancels the login; any other run, `--json > out.json` included, stores nothing and fails with exit `2`. A profile already stored in the file is re-saved there without a question. Set `MB_CLI_DISABLE_KEYRING=1` to skip the keychain and store the credential in plaintext without asking, or skip login and set `MB_API_KEY`, which every command uses without storing it. A profile stored in the file keeps its refreshed OAuth tokens there while the keychain still refuses them; when the keychain refuses the refreshed tokens of a keychain-backed profile, the command still runs and warns that the next one will need `mb auth login` again.
+
 ```sh
 mb auth login                                            # interactive: browser or API key
 echo "$MB_KEY" | mb auth login --url https://m.example.com
@@ -153,7 +155,7 @@ mb auth status --profile staging
 
 ### `mb auth list`
 
-List configured authentication profiles. All profile metadata (URL, auth method, last successful probe, last failure) lives in `<configDir>/profiles.json` at mode `0600`; the secrets (API key, or OAuth access/refresh tokens) sit in the OS keychain when available, or inline in the same file when the keychain is unavailable.
+List configured authentication profiles. All profile metadata (URL, auth method, last successful probe, last failure) lives in `<configDir>/profiles.json` at mode `0600`; the secrets (API key, or OAuth access/refresh tokens) sit in the OS keychain, or inline in the same file when the keychain is unavailable and you agreed to plaintext storage (see [`mb auth login`](#mb-auth-login)).
 
 `auth list` re-probes every profile, one at a time — a probe can refresh and rewrite an expired OAuth token, so probes are serialized to avoid racing on the shared `profiles.json`. On success it refreshes `lastProbe` (Metabase version, token features, user identity) and clears `lastFailure`; on failure it updates `lastFailure` and leaves the prior `lastProbe`/`url`/credential untouched. Rendered columns: `Profile | URL | Auth | Status | Role | Version | Skew | Last probed`; `--json` rows carry the same derived `edition`, `skew`, `knownRange` and `features` as `auth status`. Failed rows append a one-line footer pointing at `mb auth login --profile <name>`.
 
@@ -584,6 +586,32 @@ mb lint
 mb lint --json
 mb lint --json --fields status,summary
 ```
+
+## CI
+
+### `mb ci run`
+
+Checks a Metabase instance the way CI does and reports each check as it finishes: one JSON event per line (`job.start`, each stage and check, `job.end`), or lines for a person under `--format text`. Every job runs a `lint` stage over the whole instance; every `--all` job, and a `--base` job whose branch changed a transform, card, segment, measure or action still at `--head`, or its tests, then runs a `unit` stage of data tests. Exits 0 when the job passes, 1 when a check failed or could not judge, and 2 on a usage or config error. `mb ci run --help` covers the stages, the event fields and the error codes.
+
+With `--base`, it compares `--head` with its merge base with `--base` in the git work tree at `--repo` and tests the entities whose files or tests changed; the instance must already hold the branch's content. With `--all`, `unit` runs every test of every type the credential can read on the instance, one at a time, and an instance with no test passes it with no check; git runs only to find where the run log goes. One of `--all` or `--base` is required, and `--all` cannot be combined with `--base` or `--head`.
+
+Unless `--no-run-log` is set, every run also appends its events to `.scratch/ci-runs/` under the root of the git work tree; under `--all`, a run keeps no log when git isn't installed or finds no work tree at `--repo` that it accepts. A work tree where the log can't be written, such as a read-only checkout, is a config error that names `--no-run-log`.
+
+```sh
+mb ci run --base origin/main
+mb ci run --base origin/main --format text --results results.json
+mb ci run --all
+```
+
+| Flag               | Description                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| `--all`            | Check the whole instance: lint, then every test on it.                                           |
+| `--base <ref>`     | Ref the branch is compared against.                                                              |
+| `--head <ref>`     | Ref to check (default `HEAD`).                                                                   |
+| `--repo <path>`    | Path inside the git work tree to check (default `.`); with `--all`, only where the run log goes. |
+| `--results <file>` | Also write every event to this file, as one JSON array, with every row the server sent.          |
+| `--no-run-log`     | Skip the log under `.scratch/ci-runs`.                                                           |
+| `--max-rows <n>`   | Row lines each failed expectation shows under `--format text` (default 5); 0 shows only counts.  |
 
 ## Databases
 
@@ -2983,7 +3011,7 @@ Exit codes: `0` success (a skill the server cannot use is reported, not refused)
 | `MB_WORKTREE_ID`         | Remote-sync worktree when `--worktree` is omitted: `main` or a worktree id (see [Worktrees](#worktrees)).                                                                    |
 | `MB_VERBOSE`             | When set to `1`, prints structured developer-detail JSON to stderr on failure.                                                                                               |
 | `MB_CLI_SKIP_PREFLIGHT`  | When set to `1`, every command acts as if `--skip-preflight` were passed, unless `--no-skip-preflight` is (see [Supported Metabase versions](#supported-metabase-versions)). |
-| `MB_CLI_DISABLE_KEYRING` | When set to `1`, skips the OS keychain and stores credentials as plaintext in the profiles file.                                                                             |
+| `MB_CLI_DISABLE_KEYRING` | When set to `1`, skips the OS keychain and stores credentials as plaintext in the profiles file without asking (see [`mb auth login`](#mb-auth-login)).                      |
 | `MB_SKILLS_DIR`          | Override the directory `mb skills` scans (dev/test only; defaults to the CLI's bundled `skills` + `skill-data` trees).                                                       |
 
 The former `METABASE_`-prefixed names (`METABASE_URL`, `METABASE_API_KEY`, `METABASE_PROFILE`, `METABASE_VERBOSE`, `METABASE_CLI_SKIP_PREFLIGHT`, `METABASE_CLI_DISABLE_KEYRING`) are deprecated but still honored; the CLI prints a one-line warning to stderr when it falls back to one. Switch to the `MB_`-prefixed names.

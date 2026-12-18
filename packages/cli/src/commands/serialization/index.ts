@@ -9,5 +9,6 @@ export default defineCommandGroup({
     normalize: () => import("./normalize").then((mod) => mod.default),
     "external-query": () => import("./external-query").then((mod) => mod.default),
     "instance-query": () => import("./instance-query").then((mod) => mod.default),
+    import: () => import("./import").then((mod) => mod.default),
   },
 });

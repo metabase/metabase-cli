@@ -6,6 +6,7 @@ import { keyValueLines } from "./render";
 import { printable } from "./table";
 
 const RESULT_INDENT = "    ";
+export const LINT_REPORT_PROGRESS = "Waiting for the lint report";
 const SEVERITY_MARK: Readonly<Record<LintSeverity, string>> = { error: "✗", warning: "!" };
 
 function entityLines(report: LintReport, entityId: string, results: LintResult[]): string[] {

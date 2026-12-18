@@ -3,7 +3,13 @@ import { z } from "zod";
 import type { Credential } from "@metabase/client/auth/credential";
 import { oauthLogin } from "@metabase/client/auth/oauth-login";
 import { revokeOAuthCredential } from "@metabase/client/auth/oauth-session";
-import { ConfigError, errorMessage, NetworkError, TimeoutError } from "@metabase/client/errors";
+import {
+  AbortError,
+  ConfigError,
+  errorMessage,
+  NetworkError,
+  TimeoutError,
+} from "@metabase/client/errors";
 import {
   OAUTH_MINIMUM_RELEASE,
   OAUTH_UNSUPPORTED_MESSAGE,
@@ -14,6 +20,8 @@ import { normalizeUrl } from "@metabase/client/url";
 
 import { DEFAULT_PROFILE } from "../../core/auth/default-profile";
 import {
+  type CredentialLocation,
+  type PlaintextConsent,
   writeOAuthProfile,
   writeProbeFailure,
   writeProbeResult,
@@ -24,6 +32,7 @@ import { verifyAndProbe, type VerifyFailure, type VerifyWhich } from "../../core
 import { chosenWorktree, explicitProfileName, readEnvCredentials } from "../../core/config";
 import { maskUserinfo } from "../../core/userinfo";
 import { errorCodeFor } from "../../core/error-code";
+import { ENV_API_KEY, ENV_DISABLE_KEYRING } from "../../core/env";
 import { ProbedUser } from "../../core/auth/profile-record";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
 import { OAUTH_CLIENT_NAME, USER_AGENT } from "../../core/user-agent";
@@ -39,7 +48,7 @@ import { readInput, STDIN_ARG } from "../../runtime/input";
 import type { CommonContext } from "../context";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
-import { persistWithWarning, type PersistCredential } from "./persist";
+import { askForPlaintext, persistWithWarning, type PersistCredential } from "./persist";
 import { renderSkew, renderUserName, renderUserRole, renderVersionTag } from "./render";
 
 export const LoginResult = z.object({
@@ -76,7 +85,7 @@ const loginView: ResourceView<LoginResultJson> = {
 
 export default defineMetabaseCommand({
   meta: { name: "login", description: "Log in to a Metabase instance for a profile" },
-  details: `Interactive login offers browser OAuth (recommended; Metabase ${OAUTH_MINIMUM_RELEASE}+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (\`--api-key -\` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none. A login that isn't on a terminal fails without an API key. Unless --skip-verify is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as \`lastFailure\`.`,
+  details: `Interactive login offers browser OAuth (recommended; Metabase ${OAUTH_MINIMUM_RELEASE}+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (\`--api-key -\` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none. A login that isn't on a terminal fails without an API key. Unless --skip-verify is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as \`lastFailure\`. The credential goes to the OS keychain, which on Linux without a Secret Service is the kernel's in-memory key store, cleared by a reboot or about three days without use. Without a keychain, a login whose stdin and stdout are both a terminal asks before writing the credential in plaintext to the profiles file, and any other login fails (exit 2) unless $${ENV_DISABLE_KEYRING}=1 allows the plaintext file. A profile already stored in the plaintext file is re-saved there without a question.`,
   docs: "Create an API key in **Admin** > **Settings** > **Authentication** > **API keys**. `--api-key -` keeps the key out of shell history.",
   requires: ["user.current"],
   args: {
@@ -114,13 +123,10 @@ export default defineMetabaseCommand({
     const env = readEnvCredentials();
     const worktree = chosenWorktree(args.worktree);
     const storedWorktree = worktree === null ? null : String(worktree);
-    const persisting =
-      (write: PersistCredential): PersistCredential =>
-      async () => {
-        const location = await write();
-        await writeProfileWorktree(profileName, storedWorktree);
-        return location;
-      };
+    const saving = (writeCredential: PersistCredential): LoginSave => ({
+      writeCredential,
+      worktree: storedWorktree,
+    });
 
     if (args.apiKey && args.apiKey !== STDIN_ARG) {
       warn(
@@ -138,7 +144,7 @@ export default defineMetabaseCommand({
         { kind: "apiKey", apiKey },
         args["skip-verify"],
         ctx,
-        persisting(() => writeProfile({ url, apiKey }, profileName)),
+        saving(() => writeProfile({ url, apiKey }, profileName, consentToPlaintext("apiKey"))),
       );
       return;
     }
@@ -161,7 +167,9 @@ export default defineMetabaseCommand({
         { kind: "apiKey", apiKey: promptedKey },
         args["skip-verify"],
         ctx,
-        persisting(() => writeProfile({ url, apiKey: promptedKey }, profileName)),
+        saving(() =>
+          writeProfile({ url, apiKey: promptedKey }, profileName, consentToPlaintext("apiKey")),
+        ),
       );
       return;
     }
@@ -182,12 +190,17 @@ export default defineMetabaseCommand({
       credential,
       args["skip-verify"],
       ctx,
-      persisting(() => writeOAuthProfile(url, credential, profileName)),
+      saving(() => writeOAuthProfile(url, credential, profileName, consentToPlaintext("oauth"))),
     );
   },
 });
 
 type LoginMethod = "oauth" | "apiKey";
+
+interface LoginSave {
+  writeCredential: PersistCredential;
+  worktree: string | null;
+}
 
 // Reaching the server but finding no CLI-capable OAuth server (before v62.3.3) degrades to the API key
 // prompt; not reaching it at all is an error worth stopping on before any credential is collected.
@@ -263,12 +276,12 @@ async function completeLogin(
   credential: Credential,
   skipVerify: boolean,
   ctx: CommonContext,
-  persist: PersistCredential,
+  save: LoginSave,
 ): Promise<void> {
   // A URL's userinfo is a password, which the summary never shows.
   const shownUrl = maskUserinfo(url);
   if (skipVerify) {
-    await persistWithWarning(persist);
+    await persistLogin(save, profileName, url, credential);
     renderSummary(
       {
         profile: profileName,
@@ -291,7 +304,7 @@ async function completeLogin(
     throw new CodedConfigError(result.code, formatVerifyFailureMessage(profileName, result));
   }
 
-  await persistWithWarning(persist);
+  await persistLogin(save, profileName, url, credential);
   await writeProbeResult(profileName, { user: result.user, server: result.server });
 
   const who = renderUserName(result.user);
@@ -312,9 +325,10 @@ async function completeLogin(
   );
 }
 
-// The browser consent already minted live tokens; failing verify means they will never be saved,
-// so release the grant server-side rather than leaving it registered with no holder. Best-effort,
-// mirroring logout — the verify failure is what the user needs to see.
+// The browser consent already minted live tokens; a failed verify, a refused or declined plaintext
+// store, or a failed credential write means they will never be saved, so release the grant server-side rather
+// than leaving it registered with no holder. Best-effort, mirroring logout — the failure is what the
+// user needs to see.
 async function revokeUnsavedOAuthCredential(url: string, credential: Credential): Promise<void> {
   if (credential.kind !== "oauth") {
     return;
@@ -329,6 +343,39 @@ async function revokeUnsavedOAuthCredential(url: string, credential: Credential)
   } catch (error) {
     warn(`could not revoke the unsaved tokens server-side: ${errorMessage(error)}`);
   }
+}
+
+// Cancelling the question is a no, so the minted OAuth tokens are revoked either way. A browser login
+// holds no API key, so only an API-key login is pointed at passing the key through the environment.
+function consentToPlaintext(kind: Credential["kind"]): PlaintextConsent {
+  return (unavailable) => {
+    const refusal = `the OS keychain is unavailable (${unavailable.reason}); the profile was not saved or updated. Set ${ENV_DISABLE_KEYRING}=1 to store the credential in plaintext at ${unavailable.path}`;
+    const apiKeyRoute =
+      kind === "apiKey" ? `, or skip login and pass the key through ${ENV_API_KEY}` : "";
+    return askForPlaintext(unavailable, `${refusal}${apiKeyRoute}`);
+  };
+}
+
+// Only a credential that was not stored is revoked: a throw from the credential write leaves the
+// profile as it was, while the worktree write runs after the profile holds the new grant.
+async function persistLogin(
+  save: LoginSave,
+  profileName: string,
+  url: string,
+  credential: Credential,
+): Promise<void> {
+  let location: CredentialLocation;
+  try {
+    location = await persistWithWarning(save.writeCredential);
+  } catch (error) {
+    await revokeUnsavedOAuthCredential(url, credential);
+    throw error;
+  }
+  if (location.backend === "unsaved") {
+    await revokeUnsavedOAuthCredential(url, credential);
+    throw new AbortError(`login cancelled; profile "${profileName}" was not saved or updated`);
+  }
+  await writeProfileWorktree(profileName, save.worktree);
 }
 
 function announceAuthorizeUrl(url: string, opened: boolean): void {

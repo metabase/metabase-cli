@@ -1,7 +1,9 @@
 import { maskUrlUserinfo } from "../core/userinfo";
+import { clearProgressLine } from "./progress";
 import { printableLines } from "./table";
 
 export function warn(message: string): void {
+  clearProgressLine();
   process.stderr.write(printableLines(maskUrlUserinfo(message)) + "\n");
 }
 

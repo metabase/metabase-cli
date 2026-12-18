@@ -479,6 +479,7 @@ const ALL_COMMANDS = [
   "serialization normalize",
   "serialization external-query",
   "serialization instance-query",
+  "serialization import",
   "git-sync status",
   "git-sync is-dirty",
   "git-sync has-remote-changes",

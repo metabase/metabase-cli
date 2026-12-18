@@ -11,7 +11,7 @@ import { z } from "zod";
 import { type CiEvent, type CiStage, CiEvent as CiEventSchema } from "../../core/ci-events";
 import { type TempGitRepo, createTempGitRepo } from "../../runtime/temp-git-repo";
 
-import { RUN_LOG_DIR, runJob } from "./job";
+import { RUN_LOG_DIR, prepareBranchJob, runJob } from "./job";
 
 const NOW = new Date("2026-10-30T12:00:00.000Z");
 const AT = "2026-10-30T12:00:00.000Z";
@@ -57,16 +57,19 @@ describe("runJob", () => {
     const events: CiEvent[] = [];
 
     const state = await runJob({
-      repo: repo.path,
-      base: "main",
-      head: "HEAD",
-      stages: async () => [failingStage()],
+      prepare: () =>
+        prepareBranchJob({
+          repo: repo.path,
+          base: "main",
+          head: "HEAD",
+          stages: () => [failingStage()],
+          runLog: true,
+          signal: NOT_INTERRUPTED,
+        }),
       job: "job-1",
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath: null,
-      runLog: true,
-      signal: NOT_INTERRUPTED,
     });
 
     const envelope = { job: "job-1", at: AT };
@@ -77,6 +80,7 @@ describe("runJob", () => {
         seq: 0,
         type: "job.start",
         v: 3,
+        mode: "branch",
         snapshot: { base, head },
         checked: [{ type: "transform", entity_id: TRANSFORM_ID, name: "Daily" }],
         warnings: [
@@ -117,16 +121,19 @@ describe("runJob", () => {
     const events: CiEvent[] = [];
 
     await runJob({
-      repo: repo.path,
-      base: "main",
-      head: "HEAD",
-      stages: async () => [failingStage()],
+      prepare: () =>
+        prepareBranchJob({
+          repo: repo.path,
+          base: "main",
+          head: "HEAD",
+          stages: () => [failingStage()],
+          runLog: true,
+          signal: NOT_INTERRUPTED,
+        }),
       job: "job-1",
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath,
-      runLog: true,
-      signal: NOT_INTERRUPTED,
     });
 
     expect(events.map((event) => event.type)).toEqual([
@@ -143,16 +150,19 @@ describe("runJob", () => {
     const events: CiEvent[] = [];
 
     await runJob({
-      repo: repo.path,
-      base: "main",
-      head: "HEAD",
-      stages: async () => [failingStage()],
+      prepare: () =>
+        prepareBranchJob({
+          repo: repo.path,
+          base: "main",
+          head: "HEAD",
+          stages: () => [failingStage()],
+          runLog: true,
+          signal: NOT_INTERRUPTED,
+        }),
       job: "job-1",
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath: null,
-      runLog: true,
-      signal: NOT_INTERRUPTED,
     });
 
     const log = await readFile(
@@ -170,16 +180,19 @@ describe("runJob", () => {
 
   it("writes no run log under runLog false", async () => {
     await runJob({
-      repo: repo.path,
-      base: "main",
-      head: "HEAD",
-      stages: async () => [failingStage()],
+      prepare: () =>
+        prepareBranchJob({
+          repo: repo.path,
+          base: "main",
+          head: "HEAD",
+          stages: () => [failingStage()],
+          runLog: false,
+          signal: NOT_INTERRUPTED,
+        }),
       job: "job-1",
       now: () => NOW,
       write: () => {},
       resultsPath: null,
-      runLog: false,
-      signal: NOT_INTERRUPTED,
     });
 
     const missing = await readFile(join(repo.path, RUN_LOG_DIR, ".gitignore"), "utf8").then(
@@ -197,16 +210,19 @@ describe("runJob", () => {
       },
     };
     const job = runJob({
-      repo: repo.path,
-      base: "main",
-      head: "HEAD",
-      stages: async () => [crashing],
+      prepare: () =>
+        prepareBranchJob({
+          repo: repo.path,
+          base: "main",
+          head: "HEAD",
+          stages: () => [crashing],
+          runLog: true,
+          signal: NOT_INTERRUPTED,
+        }),
       job: "job-1",
       now: () => NOW,
       write: () => {},
       resultsPath: null,
-      runLog: true,
-      signal: NOT_INTERRUPTED,
     });
 
     await expect(job).rejects.toThrow("boom");
@@ -225,16 +241,19 @@ describe("runJob", () => {
   it("leaves job.end off the stream when the results file cannot be written", async () => {
     const events: CiEvent[] = [];
     const job = runJob({
-      repo: repo.path,
-      base: "main",
-      head: "HEAD",
-      stages: async () => [],
+      prepare: () =>
+        prepareBranchJob({
+          repo: repo.path,
+          base: "main",
+          head: "HEAD",
+          stages: () => [],
+          runLog: true,
+          signal: NOT_INTERRUPTED,
+        }),
       job: "job-1",
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath: join(repo.path, "no-such-dir", "results.json"),
-      runLog: true,
-      signal: NOT_INTERRUPTED,
     });
 
     await expect(job).rejects.toThrow("ENOENT");
@@ -261,16 +280,19 @@ describe("runJob", () => {
       const events: CiEvent[] = [];
 
       await runJob({
-        repo: repo.path,
-        base: "main",
-        head: "HEAD",
-        stages: async () => [],
+        prepare: () =>
+          prepareBranchJob({
+            repo: repo.path,
+            base: "main",
+            head: "HEAD",
+            stages: () => [],
+            runLog: true,
+            signal: NOT_INTERRUPTED,
+          }),
         job: "job-1",
         now: () => NOW,
         write: (event) => events.push(event),
         resultsPath,
-        runLog: true,
-        signal: NOT_INTERRUPTED,
       });
 
       expect(await readFile(target, "utf8")).toBe("untouched\n");
@@ -286,16 +308,19 @@ describe("runJob", () => {
     const resultsPath = join(repo.path, "results.json");
     const events: CiEvent[] = [];
     const job = runJob({
-      repo: repo.path,
-      base: "no-such-branch",
-      head: "HEAD",
-      stages: async () => [],
+      prepare: () =>
+        prepareBranchJob({
+          repo: repo.path,
+          base: "no-such-branch",
+          head: "HEAD",
+          stages: () => [],
+          runLog: true,
+          signal: NOT_INTERRUPTED,
+        }),
       job: "job-1",
       now: () => NOW,
       write: (event) => events.push(event),
       resultsPath,
-      runLog: true,
-      signal: NOT_INTERRUPTED,
     });
 
     await expect(job).rejects.toThrow(ConfigError);
@@ -312,16 +337,19 @@ describe("runJob", () => {
     const resultsPath = join(repo.path, "results.json");
     await writeFile(resultsPath, "[]\n", "utf8");
     const job = runJob({
-      repo: repo.path,
-      base: "no-such-branch",
-      head: "HEAD",
-      stages: async () => [],
+      prepare: () =>
+        prepareBranchJob({
+          repo: repo.path,
+          base: "no-such-branch",
+          head: "HEAD",
+          stages: () => [],
+          runLog: true,
+          signal: NOT_INTERRUPTED,
+        }),
       job: "job-1",
       now: () => NOW,
       write: () => {},
       resultsPath,
-      runLog: true,
-      signal: NOT_INTERRUPTED,
     });
 
     await expect(job).rejects.toThrow(ConfigError);

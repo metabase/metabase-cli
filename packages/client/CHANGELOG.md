@@ -2,10 +2,17 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.18.1
+
+- From an app's YAML files, `dataApp.generateQueries` and `dataApp.generateActions` read the generated TypeScript file as the plain text Metabase 67 answers, and set its `path` in the app themselves. Their result is unchanged.
+- `PollOptions.onPoll` is shown every poll of a wait, the last one included, as a `PollProgress`: the polled `value` and the `elapsedMs` since the wait started. What it throws ends the wait with that error. `PollOptions` and `PollSchedule` take the polled type as a parameter, `unknown` when it is left out. `gitSync.import`, `gitSync.export`, `gitSync.stash` and `gitSync.waitForTask` show it the current `SyncTask` or `null`, `transform.run` the `TransformRun`, and not the `Transform` its `syncTarget` wait polls after the run, and `database.syncSchema` the `Database`. `checkSchedule` and `startDeadline` take the schedule of any `PollOptions`.
+
 ## 0.18.0
 
 - `dataApp.generateQueries` and `dataApp.generateActions` also generate an app's TypeScript from its YAML files. `DataAppGenerateQueriesInput` and `DataAppGenerateActionsInput` are each a union of two inputs, and the answer's type follows the input's (`DataAppGeneratedQueries<P>`, `DataAppGeneratedActions<P>`). Given the questions of the app's YAML files, `DataAppQueriesInput` (`{ queries }`, each a `DataAppQueryDefinition` of the export's `name`, the question's `entity_id` and its instance `query`), `generateQueries` answers one `DataAppGeneratedQueriesFile`, the app's `src/metabase.queries.ts`; given its implicit actions, `DataAppActionsInput` (`{ actions }`, each a `DataAppActionDefinition` of `name`, `entity_id`, `kind` and `table_id`), `generateActions` answers one `DataAppGeneratedActionsFile`, its `src/metabase.actions.ts`. Each schema takes only its own `path`, so an answer with another path is a `ResponseShapeError`; `DataAppGeneratedFile` is the type of either. These need `dataAppGeneratedTypeScript`, which holds from Metabase 67 with the `data-apps` token. Given the app's `defineQuery` or `defineAction` exports, `DataAppQueryExportsInput` or `DataAppActionExportsInput` (each `DataAppQueryExport` or `DataAppActionExport` is the shape `DataAppQueryDefinition` or `DataAppActionDefinition` named before), they answer `DataAppGeneratedFiles`, the YAML files, as before; that needs `dataAppSchemaGeneration`, which holds on Metabase 65 and 66 with the `data-apps` token, and so does `dataApp.generateSchema`, which a newer server refuses as too new. An input the server doesn't generate from is refused before it is sent.
 - `dataset.externalQuery` converts an MBQL query with the instance's ids to the external form serialized files hold, an `ExternalQuery` (`./domain/query`, and on the barrel), and `dataset.instanceQuery` converts one back to a `DatasetQuery`. Both need `queryFormConversion`, which holds from Metabase 67.
+- `serialization.import` uploads the same archive and imports it, answering the import's log. It needs `serialization`, which holds on every supported Metabase with the `serialization` token.
+- `hasErrorCode(value, code)`, on `@metabase/client/errors` and the barrel, says whether a value is an `Error` with that Node system error `code`, such as `EEXIST`.
 
 ## 0.17.0
 
