@@ -71,30 +71,6 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function storeCard(name: string): string {
-  return `<div data-slot="card" data-box="280 120"><h3 data-box="200 20">${name}</h3><p data-box="200 20">12 orders</p></div>`;
-}
-
-function choiceChip(name: string): string {
-  return `<label data-box="120 32" style="border-top-left-radius: 6px; border-top: 1px solid #cccccc; border-right: 1px solid #cccccc; border-bottom: 1px solid #cccccc; border-left: 1px solid #cccccc"><input type="radio" name="supplier" />${name}</label>`;
-}
-
-function pillRow(attributes: string, display: string): string {
-  return `<div>${["Paid", "Shipped", "Gift"]
-    .map(
-      (name) =>
-        `<span ${attributes} style="display: ${display}; border-top-left-radius: 9999px; background-color: #e0f0ff">${name}</span>`,
-    )
-    .join("")}</div>`;
-}
-
-function wall(name: string, width: number): string {
-  return `<div>${["Leeds", "York", "Hull"].map((store) => `<div data-slot="card" data-box="${width} 120"><h3 data-box="100 20">${store}</h3></div>`).join("")}</div>`.replace(
-    "<div>",
-    `<div><h2>${name}</h2>`,
-  );
-}
-
 describe("collectFacts", () => {
   it("reads the template's skeleton and a progress bar with no value as loading, by their regions, not one with a value", () => {
     layOut();
@@ -121,90 +97,6 @@ describe("collectFacts", () => {
     const blankPage = runInPage({ view: "desktop" });
     document.body.innerHTML = appRoot('<h1 data-box="300 40">Sales</h1>');
     expect([blankPage.appShown, runInPage({ view: "desktop" }).appShown]).toEqual([false, true]);
-  });
-
-  it("reads a wall of cards inside a wide card as boxed, and a choice's chips as no wall", () => {
-    layOut();
-    document.body.innerHTML = `<div id="root">
-      <div data-slot="card" data-box="900 400"><h2>Franchises</h2><div>${["Leeds", "York", "Hull"].map(storeCard).join("")}</div></div>
-      <div data-slot="card" data-box="900 200"><h2>Supplier</h2><div>${["North", "South", "West"].map(choiceChip).join("")}</div></div>
-    </div>`;
-    const facts = runInPage({ view: "desktop" });
-    expect(facts).toMatchObject({
-      cardWalls: [{ label: "Franchises", cards: 3, boxed: true }],
-    });
-  });
-
-  it("reads no wall from a record card's badges, inline pills or short chips", () => {
-    layOut();
-    document.body.innerHTML = `<div id="root"><div data-slot="card" data-box="900 300"><h2>Order 1042</h2>
-      ${pillRow('data-slot="badge" data-box="72 40"', "flex")}
-      ${pillRow('data-box="72 40"', "inline-flex")}
-      ${pillRow('data-box="72 22"', "flex")}
-    </div></div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({ cardWalls: [] });
-  });
-
-  it("reads a wall of cards each inside a link or a list item, or set apart by a status class or a badge", () => {
-    layOut();
-    const bordered =
-      "border-top-left-radius: 8px; border-top: 1px solid #cccccc; border-right: 1px solid #cccccc; border-bottom: 1px solid #cccccc; border-left: 1px solid #cccccc";
-    const linked = ["Leeds", "York", "Hull"]
-      .map(
-        (name) =>
-          `<a href="/stores/${name}"><div data-box="300 120" style="${bordered}"><h3 data-box="200 20">${name}</h3><p data-box="200 20">12 orders</p></div></a>`,
-      )
-      .join("");
-    const listed = ["Leeds", "York", "Hull"].map((name) => `<li>${storeCard(name)}</li>`).join("");
-    const statuses = [
-      `<div data-slot="card" class="store ok" data-box="300 120"><h3 data-box="200 20">Leeds</h3><p data-box="200 20">12 orders</p></div>`,
-      `<div data-slot="card" class="store late" data-box="300 120"><h3 data-box="200 20">York</h3><p data-box="200 20">9 orders</p></div>`,
-      `<div data-slot="card" class="store ok" data-box="300 140"><h3 data-box="200 20">Hull</h3><p data-box="200 20">4 orders</p><span data-box="200 20">Late</span></div>`,
-    ].join("");
-    document.body.innerHTML = `<div id="root">
-      <section aria-label="Stores by link"><div>${linked}</div></section>
-      <section aria-label="Stores by list item"><ul>${listed}</ul></section>
-      <section aria-label="Stores by status"><div>${statuses}</div></section>
-    </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      cardWalls: [
-        { label: "Stores by link", cards: 3, pieces: 2, boxed: false },
-        { label: "Stores by list item", cards: 3, pieces: 2, boxed: false },
-        { label: "Stores by status", cards: 3, pieces: 3, boxed: false },
-      ],
-    });
-  });
-
-  it("measures a wall's cards against the layout viewport, which a phone zoomed out to fit a wide page keeps", () => {
-    layOut();
-    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1200);
-    Object.defineProperty(document.documentElement, "clientWidth", {
-      configurable: true,
-      value: 390,
-    });
-    document.body.innerHTML = `<div id="root">${wall("Narrow", 120)}${wall("Wide", 300)}</div>`;
-    expect(runInPage({ view: "mobile" })).toMatchObject({
-      cardWalls: [{ label: "Narrow", cards: 3 }],
-    });
-  });
-
-  it("leaves a card's list or term list out of its pieces of text, as its tables", () => {
-    layOut();
-    const entries = ["Leeds", "York", "Hull", "Bath", "Ely"];
-    const lists = [
-      `<ul>${entries.map((name) => `<li><span data-box="200 20">${name}</span><span data-box="200 20">$1,200</span></li>`).join("")}</ul>`,
-      `<dl>${entries.map((name) => `<dt data-box="200 20">${name}</dt><dd data-box="200 20">$1,200</dd>`).join("")}</dl>`,
-    ];
-    const panels = lists
-      .map(
-        (list) =>
-          `<div data-slot="card" data-box="300 260"><h3 data-box="200 20">Top 5 stores</h3>${list}</div>`,
-      )
-      .join("");
-    document.body.innerHTML = `<div id="root"><section aria-label="Top stores"><div>${panels}${panels}</div></section></div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      cardWalls: [{ label: "Top stores", cards: 4, pieces: 1, boxed: false }],
-    });
   });
 
   it("reads no rows from a picker's help steps and no figures from its buttons, labels, radios and tabs", () => {
@@ -235,7 +127,7 @@ describe("collectFacts", () => {
     expect(runInPage({ view: "desktop" }).periodControls).toBe(4);
   });
 
-  it("reads a chart's colors and bars from the shapes that paint", () => {
+  it("reads a chart's bars from the shapes that fill", () => {
     layOut();
     document.body.innerHTML = `<div class="x_chartFrame"><svg data-box="560 244">
       <path data-box="509 0" style="fill: none; stroke: #4d4c4f; stroke-width: 1px" />
@@ -250,18 +142,6 @@ describe("collectFacts", () => {
         marks: [{ fill: "#ff5c8a", x: 0, y: 0, width: 66, height: 5 }],
       },
     ]);
-  });
-
-  it("reads each Metabase number's height beside its chart frame's", () => {
-    layOut();
-    document.body.innerHTML = `<section aria-label="Net revenue"><div class="x_chartFrame" data-box="300 240">
-      <div data-testid="scalar-root" data-box="300 240">
-        <div data-testid="scalar-content" data-box="120 48"><h3 data-testid="scalar-value">$12,400</h3></div>
-      </div>
-    </div></section>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      figures: [{ label: "Net revenue", box: 240, content: 48 }],
-    });
   });
 
   it("reads each Metabase table column's title over its first cells", () => {

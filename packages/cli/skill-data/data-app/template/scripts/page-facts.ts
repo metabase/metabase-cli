@@ -1,7 +1,5 @@
 import { appFacts } from "./render/blank";
-import { cardListFacts } from "./render/card-lists";
 import { cardSpaceFacts } from "./render/card-space";
-import { cardWallFacts } from "./render/card-walls";
 import { errorTextFacts } from "./render/chart-error";
 import { firstScreenFacts } from "./render/empty-start";
 import { chartFacts } from "./render/charts";
@@ -12,7 +10,6 @@ import { overflowFacts } from "./render/overflow";
 import { PAGE_HELPERS } from "./render/page";
 import type { PageHelpers } from "./render/page";
 import { periodFacts } from "./render/partial-period";
-import { figureFacts } from "./render/tall-figure";
 import { loadingFacts } from "./render/stuck";
 
 export type ViewName = "desktop" | "mobile";
@@ -28,9 +25,6 @@ const FACTS = {
   errorTextFacts,
   loadingFacts,
   metabaseTableFacts,
-  cardListFacts,
-  cardWallFacts,
-  figureFacts,
   firstScreenFacts,
   periodFacts,
   rangeFacts,
@@ -71,9 +65,6 @@ export function collectFacts({ view }: CollectArgs) {
     ...facts.errorTextFacts(page),
     ...facts.loadingFacts(page),
     ...facts.metabaseTableFacts(page),
-    ...facts.cardListFacts(page),
-    ...facts.cardWallFacts(page),
-    ...facts.figureFacts(page),
     ...facts.firstScreenFacts(page),
     ...facts.periodFacts(page),
     ...facts.rangeFacts(page),
