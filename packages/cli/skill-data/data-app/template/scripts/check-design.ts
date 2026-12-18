@@ -17,7 +17,8 @@ const findings = [
 
 if (findings.length === 0) {
   const scanned = files.length === 1 ? "1 file" : `${files.length} files`;
-  process.stdout.write(`check:design: no findings in ${scanned} and ${BRIEF_FILE}.\n`);
+  const read = brief === null ? scanned : `${scanned} and ${BRIEF_FILE}`;
+  process.stdout.write(`check:design: no findings in ${read}.\n`);
 } else {
   process.stdout.write(`${findings.map(formatFinding).join("\n")}\n`);
   process.stdout.write(`\ncheck:design: ${findings.length} to fix. Run it again after.\n`);
