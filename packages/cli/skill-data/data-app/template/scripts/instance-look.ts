@@ -55,8 +55,34 @@ type InstanceColors = Pick<InstanceLook, "brand" | "charts">;
 const NO_COLORS: InstanceColors = { brand: null, charts: [] };
 const NO_INSTANCE_LOOK: InstanceLook = { ...NO_COLORS, font: null };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+// The settings the brief reads, as the read hands them in. Any other key the read carries is left
+// out, so BRIEF.md, which the release commits, holds no other setting's value.
+interface InstanceSettings {
+  [COLORS_SETTING]: unknown;
+  [FONT_SETTING]: unknown;
+  [FONT_FILES_SETTING]: unknown;
+  [ENV_KEY]: unknown;
+}
+
+// A JSON object's fields by key, or null for any other value.
+function fieldsOf(value: unknown): Map<string, unknown> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  return new Map<string, unknown>(Object.entries(value));
+}
+
+function readSettings(argument: string): InstanceSettings {
+  const fields = fieldsOf(JSON.parse(argument));
+  if (fields === null) {
+    throw new Error(`The instance's settings are ${argument}, not an object of settings by key.`);
+  }
+  return {
+    [COLORS_SETTING]: fields.get(COLORS_SETTING),
+    [FONT_SETTING]: fields.get(FONT_SETTING),
+    [FONT_FILES_SETTING]: fields.get(FONT_FILES_SETTING),
+    [ENV_KEY]: fields.get(ENV_KEY),
+  };
 }
 
 // `--instance`: `none`, or JSON mapping each setting to its value as `mb setting list --json` gives
@@ -67,11 +93,9 @@ export function readInstanceLook(argument: string): InstanceLook {
   if (argument === NO_INSTANCE) {
     return NO_INSTANCE_LOOK;
   }
-  const value: unknown = JSON.parse(argument);
-  if (!isRecord(value)) {
-    throw new Error(`The instance's settings are ${argument}, not an object of settings by key.`);
-  }
-  const names: unknown[] = Array.isArray(value[ENV_KEY]) ? value[ENV_KEY] : [];
+  const settings = readSettings(argument);
+  const env = settings[ENV_KEY];
+  const names: unknown[] = Array.isArray(env) ? env : [];
   const hidden = names.filter((name): name is string => typeof name === "string");
   if (hidden.length > 0) {
     throw new Error(
@@ -79,8 +103,8 @@ export function readInstanceLook(argument: string): InstanceLook {
     );
   }
   return {
-    ...readColors(value[COLORS_SETTING]),
-    font: readFont(value[FONT_SETTING], value[FONT_FILES_SETTING]),
+    ...readColors(settings[COLORS_SETTING]),
+    font: readFont(settings[FONT_SETTING], settings[FONT_FILES_SETTING]),
   };
 }
 
@@ -113,13 +137,14 @@ function readColors(value: unknown): InstanceColors {
   if (value === undefined || value === null) {
     return NO_COLORS;
   }
-  if (!isRecord(value)) {
+  const colors = fieldsOf(value);
+  if (colors === null) {
     throw new Error(`${COLORS_SETTING} is ${JSON.stringify(value)}, not an object of colors.`);
   }
-  const set = (key: string) => value[key] !== undefined && value[key] !== null;
-  const slots = CHART_COLOR_KEYS.map((key) => (set(key) ? asHex(key, value[key]) : null));
+  const set = (key: string) => colors.get(key) !== undefined && colors.get(key) !== null;
+  const slots = CHART_COLOR_KEYS.map((key) => (set(key) ? asHex(key, colors.get(key)) : null));
   return {
-    brand: set("brand") ? asHex("brand", value["brand"]) : null,
+    brand: set("brand") ? asHex("brand", colors.get("brand")) : null,
     charts: slots.filter((slot) => slot !== null),
   };
 }
@@ -169,14 +194,19 @@ function readFontFiles(value: unknown): FontFile[] {
 }
 
 function isFontFile(value: unknown): value is FontFile {
-  return (
-    isRecord(value) &&
-    typeof value["src"] === "string" &&
-    value["src"] !== "" &&
-    typeof value["fontWeight"] === "number" &&
-    typeof value["fontFormat"] === "string" &&
-    value["fontFormat"] !== ""
-  );
+  const fields = fieldsOf(value);
+  if (fields === null) {
+    return false;
+  }
+  const [src, fontWeight, fontFormat] = [
+    fields.get("src"),
+    fields.get("fontWeight"),
+    fields.get("fontFormat"),
+  ];
+  const hasSource = typeof src === "string" && src !== "";
+  const hasWeight = typeof fontWeight === "number";
+  const hasFormat = typeof fontFormat === "string" && fontFormat !== "";
+  return hasSource && hasWeight && hasFormat;
 }
 
 export function lookFromInstance(
@@ -215,7 +245,7 @@ export function lookPhrase({ brand }: Look): string {
 }
 
 export function instanceLine(argument: string): string {
-  const read = argument === NO_INSTANCE ? NO_INSTANCE : JSON.stringify(JSON.parse(argument));
+  const read = argument === NO_INSTANCE ? NO_INSTANCE : JSON.stringify(readSettings(argument));
   return `${INSTANCE_LABEL} ${read}`;
 }
 
