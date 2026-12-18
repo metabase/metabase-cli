@@ -11,7 +11,7 @@ describe("AppError", () => {
 });
 
 describe("AppRoot", () => {
-  it("writes the look's mode, which `dark:` classes follow", () => {
+  it("writes the look's mode on the root", () => {
     render(
       <AppRoot>
         <p>Revenue</p>
