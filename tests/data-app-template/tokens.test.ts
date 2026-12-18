@@ -48,6 +48,7 @@ describe("deriveTokens", () => {
       accentSubtle: "#DCECF9",
       accentHover: "#F3F8FD",
       accentInk: "#386C99",
+      focus: "#1871BF",
       onAccent: "#1C1B1A",
       primary: "#3B75A7",
       onPrimary: "#FFFFFF",
@@ -67,6 +68,24 @@ describe("deriveTokens", () => {
         "#7172AD",
       ],
     });
+  });
+
+  it("sets every text ink of Metabase's own look at 4.5:1 or more on the selected tint", () => {
+    const metabase = deriveTokens(look);
+    const inks = [
+      metabase.text,
+      metabase.textSecondarySelected,
+      metabase.accentInk,
+      metabase.positiveInk,
+      metabase.warningInk,
+      metabase.negativeInk,
+    ];
+    expect(inks.filter((ink) => contrast(ink, metabase.accentSubtle) < TEXT_CONTRAST)).toEqual([]);
+  });
+
+  it("draws a brand's focus ring in its accent ink", () => {
+    const teal = brandTokens("#1A6B54");
+    expect([teal.accentInk, teal.focus]).toEqual(["#1A6B54", "#1A6B54"]);
   });
 
   it("tints the selected row and a row's hover as Metabase tints its own, for its own brand", () => {
