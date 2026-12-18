@@ -665,6 +665,10 @@ describe("gate output", () => {
   });
 });
 
+function summaryLine(status, tests) {
+  return `${status} shop: 0 of 1 entities short of the depth floor, 0 lint errors, ${tests} tests not passing, 0 lint warnings\n`;
+}
+
 describe("gate --folder", () => {
   const FOLDER_CALL = [
     "serialization",
@@ -706,10 +710,6 @@ describe("gate --folder", () => {
     return { ...rest, "serialization test": run };
   }
 
-  function verdict(status, tests) {
-    return `${status} shop: 0 of 1 entities short of the depth floor, 0 lint errors, ${tests} tests not passing, 0 lint warnings\n`;
-  }
-
   it("runs only the tests the uncommitted changes affect, in one call, by default", () => {
     const result = runGate(
       folderScenario({ stdout: { status: "passed", results: [SAVED_PASSED] } }),
@@ -717,7 +717,7 @@ describe("gate --folder", () => {
     );
     expect(result).toEqual({
       status: 0,
-      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\n${verdict("PASS", "0 of 1")}`,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
       stderr: "",
       calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, FOLDER_CALL],
     });
@@ -731,7 +731,7 @@ describe("gate --folder", () => {
     ]);
     expect(result).toEqual({
       status: 0,
-      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\n${verdict("PASS", "0 of 0")}`,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 0")}`,
       stderr: "",
       calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, FOLDER_CALL],
     });
@@ -744,7 +744,7 @@ describe("gate --folder", () => {
     );
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 1,
-      stdout: `${DIRTY_NOTE}FAIL transform:7 orders (transform): transform-test:1 failed: "kept" failed\n${verdict("FAIL", "1 of 1")}`,
+      stdout: `${DIRTY_NOTE}FAIL transform:7 orders (transform): transform-test:1 failed: "kept" failed\n${summaryLine("FAIL", "1 of 1")}`,
     });
   });
 
@@ -758,7 +758,7 @@ describe("gate --folder", () => {
     );
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 1,
-      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nFAIL transform test "reads orders" in collections/transforms/orders/reads orders.yaml refused: no input for raw.orders\n${verdict("FAIL", "1 of 2")}`,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nFAIL transform test "reads orders" in collections/transforms/orders/reads orders.yaml refused: no input for raw.orders\n${summaryLine("FAIL", "1 of 2")}`,
     });
   });
 
@@ -769,7 +769,7 @@ describe("gate --folder", () => {
     );
     expect(result).toEqual({
       status: 0,
-      stdout: `ok   transform:7 orders (transform)\n${verdict("PASS", "0 of 1")}`,
+      stdout: `ok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
       stderr: "",
       calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, ALL_CALL],
     });
@@ -800,7 +800,7 @@ describe("gate --folder", () => {
     ]);
     expect({ status: result.status, stdout: result.stdout, calls: result.calls }).toEqual({
       status: 0,
-      stdout: `note: ran each saved test instead of --folder: This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.\nok   transform:7 orders (transform)\n${verdict("PASS", "0 of 1")}`,
+      stdout: `note: ran each saved test instead of --folder: This operation requires Metabase v67+ (this server is v1.66.0). Upgrade Metabase to use it.\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
       calls: [APP_CALL, COVERAGE_CALL, TRANSFORM_CALL, FOLDER_CALL, RUN_CALL],
     });
   });
