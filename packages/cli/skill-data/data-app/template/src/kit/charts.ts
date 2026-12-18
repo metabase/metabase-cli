@@ -61,7 +61,7 @@ function axisMoney(currency: string, wholeUnits: boolean) {
 
 // Keys Metabase applies that the SDK's settings types leave out. They travel in a spread, which
 // the type doesn't check for extra keys.
-interface UntypedKeys {
+export interface UntypedKeys {
   "graph.x_axis.title_text"?: string;
   "graph.y_axis.title_text"?: string;
   "graph.y_axis.axis_enabled"?: boolean;
