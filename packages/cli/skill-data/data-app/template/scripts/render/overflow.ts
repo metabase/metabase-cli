@@ -12,8 +12,10 @@ export function overflowFacts(page: PageHelpers) {
     if (el.getBoundingClientRect().right <= viewportWidth + 1 || !page.isShown(el)) {
       return false;
     }
+    // An ancestor that clips or scrolls holds what runs past its own edge: a truncated label's
+    // inline text keeps its full width, though nothing past the ellipsis is painted.
     for (let at: Element | null = el; at !== null && at !== document.body; at = at.parentElement) {
-      if (page.scrollsOrFixed(at)) {
+      if (page.scrollsOrFixed(at) || (at !== el && getComputedStyle(at).overflowX !== "visible")) {
         return false;
       }
     }
