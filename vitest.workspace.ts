@@ -23,6 +23,7 @@ export default defineWorkspace([
         "packages/client/src/**/*.test.ts",
         "packages/env/src/**/*.test.ts",
         "packages/cli/skill-data/**/*.test.mjs",
+        "packages/cli/skill-data-ee/**/*.test.mjs",
       ],
     },
   },

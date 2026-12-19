@@ -76,7 +76,8 @@ Every resource lives in `packages/client/src/domain/<resource-singular>.ts` and 
 
 ## Skills
 
-- A shipped skill under `packages/cli/skill-data/` describes the newest Metabase plainly, with no version prose. What it relies on is declared: `requires: [<FeatureName>, …]` in frontmatter for the whole skill, and `<!-- requires: a, b -->` … `<!-- /requires -->` around a passage, each marker on its own line and never inside a Markdown table. `core/skills.ts` validates both on every read; `core/skills.test.ts` pins the shipped skill-level map, so a new feature-bound skill is added there.
+- A shipped skill under `packages/cli/skill-data/` or `packages/cli/skill-data-ee/` describes the newest Metabase plainly, with no version prose. What it relies on is declared: `requires: [<FeatureName>, …]` in frontmatter for the whole skill, and `<!-- requires: a, b -->` … `<!-- /requires -->` around a passage, each marker on its own line and never inside a Markdown table. `core/skills.ts` validates both on every read; `core/skills.test.ts` pins the shipped skill-level map, so a new feature-bound skill is added there.
+- The skills in `packages/cli/skill-data-ee/` are under the Metabase Commercial License, and every file outside that directory is under the AGPL (`LICENSE.txt`). A skill in `skill-data-ee/` requires at least one feature whose rule names a `tokenFeature`, and `core/skills.test.ts` fails one that does not.
 
 ## Tests
 
@@ -87,10 +88,10 @@ Every resource lives in `packages/client/src/domain/<resource-singular>.ts` and 
 - `vi.mock` is a last resort. Acceptable only to isolate a side-effecting dep that pollutes the host (e.g. the OS keyring) or to inject a fixture into a fully-exercised pipeline. Never to make a one-line wrapper "testable in isolation".
 - Layering rules apply to production source only; `*.test.ts` may import across layers.
 
-| Tier   | Glob                                                                   | Network       | When                |
-| ------ | ---------------------------------------------------------------------- | ------------- | ------------------- |
-| `unit` | `packages/*/src/**/*.test.ts`, `packages/cli/skill-data/**/*.test.mjs` | none          | every source change |
-| `e2e`  | `tests/e2e/**/*.e2e.test.ts`                                           | live Metabase | every new command   |
+| Tier   | Glob                                                                    | Network       | When                |
+| ------ | ----------------------------------------------------------------------- | ------------- | ------------------- |
+| `unit` | `packages/*/src/**/*.test.ts`, `packages/cli/skill-data*/**/*.test.mjs` | none          | every source change |
+| `e2e`  | `tests/e2e/**/*.e2e.test.ts`                                            | live Metabase | every new command   |
 
 E2E invariants — the full contract is in `.claude/skills/add-e2e-test`:
 

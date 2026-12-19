@@ -23,7 +23,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "lint:skills": "uvx skillsaw@0.17.0 lint packages/cli/skill-data/ --strict",
+    "lint:skills": "uvx skillsaw@0.17.0 lint packages/cli/skill-data/ --strict && uvx skillsaw@0.17.0 lint packages/cli/skill-data-ee/ --strict",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "sync:representations": "bun run scripts/sync-representations.ts",

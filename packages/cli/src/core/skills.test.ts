@@ -1,12 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import * as fc from "fast-check";
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 
 import { ConfigError, ValidationError } from "@metabase/client/errors";
-import { FEATURE_NAMES } from "@metabase/client/version/features";
+import { FEATURE_NAMES, FEATURE_RULES, type FeatureRule } from "@metabase/client/version/features";
 import type { ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 import { parseTag } from "@metabase/client/version/tag";
@@ -212,6 +212,21 @@ describe("discoverSkills", () => {
 
   it("skips a directory without a SKILL.md", () => {
     mkdirSync(join(temp.skillData, "empty"));
+    writeSkill(temp.skillData, "real", { name: "real", description: "Real." }, "real body");
+
+    expect(discoverSkills([temp.skillData])).toEqual([
+      {
+        name: "real",
+        description: "Real.",
+        hidden: false,
+        requires: [],
+        dir: join(temp.skillData, "real"),
+      },
+    ]);
+  });
+
+  it("skips a file in a skills directory", () => {
+    writeFileSync(join(temp.skillData, "LICENSE.txt"), "Licensed.\n");
     writeSkill(temp.skillData, "real", { name: "real", description: "Real." }, "real body");
 
     expect(discoverSkills([temp.skillData])).toEqual([
@@ -794,6 +809,41 @@ describe("the shipped skills", () => {
       refusals: setup?.content.includes("`shared-write-login`"),
       keys: setup?.content.includes("`error_code` and `database_id`"),
     }).toEqual({ pointer: shown, refusals: shown, keys: shown });
+  });
+});
+
+// A skill under the Metabase Commercial License requires a feature that only a paid token grants,
+// so `mb skills` leaves it out by default for a server whose token, as the CLI last read it, lacks
+// that feature. The gate decides only what `mb skills` lists and prints: the files still ship in the
+// package, and `--unfiltered`, `mb skills path` or an unreadable server still reach them.
+describe("the commercially licensed skills", () => {
+  it("are each gated on a feature that needs a token", () => {
+    const commercial = loadAllSkills().filter(
+      (skill) => basename(dirname(skill.dir)) === "skill-data-ee",
+    );
+    const ungated = commercial
+      .filter(
+        (skill) =>
+          !skill.requires.some((feature) => {
+            const rule: FeatureRule = FEATURE_RULES[feature];
+            return rule.tokenFeature !== undefined;
+          }),
+      )
+      .map((skill) => skill.name);
+
+    expect(commercial.map((skill) => skill.name)).toEqual(["data-test-plan"]);
+    expect(ungated).toEqual([]);
+  });
+
+  it("are left out for a server without the transforms-testing token feature, and kept for one with it", () => {
+    const commercial = loadAllSkills().filter(
+      (skill) => basename(dirname(skill.dir)) === "skill-data-ee",
+    );
+    const unlicensed = profileAt(66, {});
+    const licensed = profileAt(66, { "transforms-testing": true });
+
+    expect(selectForProfile(commercial, unlicensed).skills).toEqual([]);
+    expect(selectForProfile(commercial, licensed).skills).toEqual(commercial);
   });
 });
 

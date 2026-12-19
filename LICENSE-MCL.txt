@@ -1,0 +1,1 @@
+Usage of files in the "packages/cli/skill-data-ee" directory and subdirectories thereof is subject to the Metabase Commercial License (https://www.metabase.com/license/commercial), and conditional on having a valid license from Metabase. Access to these files does not constitute permission to use them.
