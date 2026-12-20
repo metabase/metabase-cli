@@ -234,25 +234,7 @@ describe("the skills probe", () => {
     expect(run.stdout.parse(SkillGetEnvelope)).toEqual(FILTERED_GAMMA_AT_60);
   });
 
-  // The start of the password reads as a port that does not parse, so the client refuses the URL
-  // when the cached probe is looked up for it.
-  it.each(["pa/ss", "pa?ss", "pa#ss"])(
-    "never prints an MB_URL password %j, which leaves a port that does not parse",
-    async (password) => {
-      await writeOAuthProfile(ISSUER_URL, oauthCredential(LIVE), "default");
-      vi.stubEnv(ENV_URL, `https://reader:${password}@evil.example.com`);
-      const probe = captureFetch([]);
-      vi.stubGlobal("fetch", probe.fetch);
-
-      const run = await runSkills(skillsGetCommand, ["gamma", "--json"]);
-
-      expect(run.stderr.text()).toBe(`${UNFILTERED_PREFIX}URL must have a valid host and port\n`);
-      expect(run.exitCode).toBe(0);
-      expect(probe.calls).toEqual([]);
-    },
-  );
-
-  it.each(["12/ss", "12?ss", "12#ss", "443/pa%2Fss"])(
+  it.each(["pa/ss", "pa?ss", "pa#ss", "12/ss", "12?ss", "12#ss", "443/pa%2Fss"])(
     "never prints an MB_URL password %j, which ends the host early",
     async (password) => {
       await writeOAuthProfile(ISSUER_URL, oauthCredential(LIVE), "default");
@@ -295,7 +277,9 @@ describe("the skills probe", () => {
 
     const run = await runSkills(skillsGetCommand, ["gamma", "--json"]);
 
-    expect(run.stderr.text()).toBe(`${UNFILTERED_PREFIX}URL must have a valid host and port\n`);
+    expect(run.stderr.text()).toBe(
+      `${UNFILTERED_PREFIX}MB_URL is not a valid URL: URL must have a valid host and port\n`,
+    );
     expect(run.exitCode).toBe(0);
     expect(run.stdout.parse(SkillGetEnvelope)).toEqual(UNFILTERED_GAMMA);
     expect(probe.calls).toEqual([]);

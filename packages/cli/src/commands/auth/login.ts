@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { Credential } from "@metabase/client/auth/credential";
+import { assertCredentialHeaderSafe, type Credential } from "@metabase/client/auth/credential";
 import { oauthLogin } from "@metabase/client/auth/oauth-login";
 import { revokeOAuthCredential } from "@metabase/client/auth/oauth-session";
 import {
@@ -281,6 +281,9 @@ async function completeLogin(
   ctx: CommonContext,
   save: LoginSave,
 ): Promise<void> {
+  // Before the save as well as the probe: `--skip-verify` would otherwise store a credential no
+  // request can carry.
+  assertCredentialHeaderSafe(credential);
   // A URL's userinfo is a password, which the summary never shows.
   const shownUrl = maskUserinfo(url);
   if (skipVerify) {

@@ -4,6 +4,7 @@ import type { z, ZodType } from "zod";
 
 import type { Credential } from "@metabase/client/auth/credential";
 import { parseJson } from "@metabase/client/json";
+import { captureFetch } from "@metabase/client/testing/fetch-capture";
 import type { ServerInfo } from "@metabase/client/version/probe";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import { createServerProfile } from "@metabase/client/version/profile";
@@ -15,7 +16,8 @@ const hoisted = vi.hoisted(() => {
   return {
     store: new Map<string, string>(),
     controls: { broken: false },
-    verify: { results: new Map<string, Verification>(), probed },
+    // `unmocked` names the credentials the real `verifyAndProbe` verifies.
+    verify: { results: new Map<string, Verification>(), probed, unmocked: new Set<string>() },
   };
 });
 
@@ -24,17 +26,27 @@ vi.mock("@napi-rs/keyring", async () => {
   return createKeyringMockModule(hoisted);
 });
 
-vi.mock("../../core/auth/verify", () => ({
-  verifyAndProbe: async (url: string, credential: Credential): Promise<Verification> => {
-    const key = credential.kind === "apiKey" ? credential.apiKey : credential.accessToken;
-    hoisted.verify.probed.push(key);
-    const result = hoisted.verify.results.get(key);
-    if (result === undefined) {
-      throw new Error(`no verifyAndProbe result configured for credential "${key}"`);
-    }
-    return result;
-  },
-}));
+vi.mock("../../core/auth/verify", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../core/auth/verify")>();
+  return {
+    verifyAndProbe: async (
+      url: string,
+      credential: Credential,
+      options: Parameters<typeof real.verifyAndProbe>[2],
+    ): Promise<Verification> => {
+      const key = credential.kind === "apiKey" ? credential.apiKey : credential.accessToken;
+      hoisted.verify.probed.push(key);
+      if (hoisted.verify.unmocked.has(key)) {
+        return real.verifyAndProbe(url, credential, options);
+      }
+      const result = hoisted.verify.results.get(key);
+      if (result === undefined) {
+        throw new Error(`no verifyAndProbe result configured for credential "${key}"`);
+      }
+      return result;
+    },
+  };
+});
 
 import authListCommand, { AuthProfileListEnvelope } from "./list";
 import { writeProfile, readProfileRecord } from "../../core/auth/storage";
@@ -131,6 +143,7 @@ describe("auth list command", () => {
     hoisted.store.clear();
     hoisted.verify.results.clear();
     hoisted.verify.probed.length = 0;
+    hoisted.verify.unmocked.clear();
     home = setupTempConfigHome();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(PROBED_AT));
@@ -139,6 +152,7 @@ describe("auth list command", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     home.cleanup();
   });
 
@@ -229,6 +243,84 @@ describe("auth list command", () => {
     expect(stderr.join("")).toContain(
       "revoked_profile: Invalid or unauthorized API key. Run `mb auth login --profile revoked_profile` to update the token.",
     );
+  });
+
+  it("lists a profile whose stored key the client cannot send as failed, beside the others", async () => {
+    vi.stubGlobal("fetch", captureFetch([]).fetch);
+    hoisted.verify.results.set("good", successVerify());
+    hoisted.verify.unmocked.add("mb_bad\nkey");
+    await writeProfile({ url: "https://good.example.com", apiKey: "good" }, "good");
+    await writeProfile({ url: "https://bad.example.com", apiKey: "mb_bad\nkey" }, "bad");
+
+    const capture = captureStdout();
+    const stderr = captureWrites(process.stderr);
+    await runCommand(authListCommand, { rawArgs: ["--json"] });
+
+    const reason =
+      'Credential field "apiKey" has a character at index 6 (U+000A) that cannot be sent in an HTTP header. Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.';
+    expect(capture.parse(AuthProfileListEnvelope)).toEqual({
+      data: [
+        okEntry("good", "https://good.example.com"),
+        {
+          profile: "bad",
+          url: "https://bad.example.com",
+          method: "apiKey",
+          authenticated: false,
+          status: "auth-failed",
+          user: null,
+          version: null,
+          edition: null,
+          skew: null,
+          knownRange: KNOWN_RANGE,
+          tokenFeatures: null,
+          features: null,
+          lastProbedAt: null,
+          lastFailure: { at: PROBED_AT, kind: "auth", reason },
+        },
+      ],
+      returned: 2,
+      offset: 0,
+      total: 2,
+      has_more: false,
+      next_offset: null,
+    });
+    expect(stderr.join("")).toContain(
+      'bad: Credential field "apiKey" has a character at index 6 (U+000A) that cannot be sent in an HTTP header. Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause. Run `mb auth login --profile bad` to update the token.',
+    );
+  });
+
+  it("lists a profile whose stored URL the client cannot send as a server error", async () => {
+    vi.stubGlobal("fetch", captureFetch([]).fetch);
+    hoisted.verify.unmocked.add("mb_good-key");
+    await writeProfile({ url: "ftp://bad.example.com", apiKey: "mb_good-key" }, "bad_url");
+
+    const capture = captureStdout();
+    const stderr = captureWrites(process.stderr);
+    await runCommand(authListCommand, { rawArgs: ["--json"] });
+
+    expect(capture.parse(AuthProfileListEnvelope).data).toEqual([
+      {
+        profile: "bad_url",
+        url: "ftp://bad.example.com",
+        method: "apiKey",
+        authenticated: false,
+        status: "server-error",
+        user: null,
+        version: null,
+        edition: null,
+        skew: null,
+        knownRange: KNOWN_RANGE,
+        tokenFeatures: null,
+        features: null,
+        lastProbedAt: null,
+        lastFailure: {
+          at: PROBED_AT,
+          kind: "server",
+          reason: "URL must start with http:// or https://",
+        },
+      },
+    ]);
+    expect(stderr.join("")).toBe("");
   });
 
   it("probes only the profiles the window displays", async () => {

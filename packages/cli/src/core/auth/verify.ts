@@ -1,6 +1,11 @@
-import type { Credential, CredentialRefresher } from "@metabase/client/auth/credential";
+import {
+  assertCredentialHeaderSafe,
+  type Credential,
+  type CredentialRefresher,
+} from "@metabase/client/auth/credential";
 import { createClient, type MetabaseClient } from "@metabase/client/client";
 import {
+  ConfigError,
   errorMessage,
   MetabaseError,
   NetworkError,
@@ -82,7 +87,35 @@ export async function verifyAndProbe(
   credential: Credential,
   options: VerifyOptions = {},
 ): Promise<Verification> {
-  const mb = hooklessClient(url, credential, options);
+  // A credential that cannot travel in a header fails before any request, as the credential's own
+  // fault: the user read's, the one that checks the credential, with no endpoint. A new login is the
+  // remedy, as for a credential Metabase refuses.
+  try {
+    assertCredentialHeaderSafe(credential);
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      return {
+        ok: false,
+        which: "user",
+        kind: "auth",
+        code: errorCodeFor(error),
+        message: error.userMessage,
+        server: null,
+      };
+    }
+    throw error;
+  }
+  let mb: MetabaseClient;
+  try {
+    mb = hooklessClient(url, credential, options);
+  } catch (error) {
+    // The client refuses a URL it cannot send before either read starts. No credential is at fault,
+    // so it is no auth failure; it is charged to the user read, the first, with no endpoint.
+    if (error instanceof ConfigError) {
+      return failure(error, "user", null);
+    }
+    throw error;
+  }
   // Concurrent by design: two simultaneous 401s share the transport's single-flight token refresh,
   // and serialising them would leave that path unexercised.
   const userPromise = mb.user.current({ timeoutMs: VERIFY_TIMEOUT_MS, retries: 0 });

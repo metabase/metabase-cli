@@ -48,6 +48,7 @@ import {
   writeProbeFailure,
   writeProbeResult,
   writeProfile,
+  writeProfileWorktree,
 } from "./auth/storage";
 import { setupTempConfigHome, type TempConfigHome } from "./auth/temp-config-home";
 import { CodedConfigError } from "../runtime/coded-config-error";
@@ -279,6 +280,22 @@ describe("resolveConfig", () => {
     }).catch((thrown: unknown) => thrown);
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe("URL must have a valid host and port");
+  });
+
+  it("connects to a --url, without the profile's worktree, while the profile's own URL does not parse", async () => {
+    await writeProfile({ url: "http://exa mple.com", apiKey: "saved-key" }, "unparseable");
+    await writeProfileWorktree("unparseable", "3");
+    const config = await resolveConfig({
+      profile: "unparseable",
+      url: "https://override.example.com",
+    });
+    expect(config).toEqual({
+      url: "https://override.example.com",
+      credential: { kind: "apiKey", apiKey: "saved-key" },
+      profile: "unparseable",
+      sources: { profile: "flag", url: "flag", credential: "stored" },
+      worktree: null,
+    });
   });
 
   it("throws ConfigError when nothing is configured", async () => {

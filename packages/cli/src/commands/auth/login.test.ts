@@ -5,6 +5,7 @@ import { z } from "zod";
 import { parseJson } from "@metabase/client/json";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 
+import { readProfileRecord } from "../../core/auth/storage";
 import { setupTempConfigHome, type TempConfigHome } from "../../core/auth/temp-config-home";
 import { ENV_DISABLE_KEYRING } from "../../core/env";
 import { attachTerminalToStdin, restoreStdin } from "../../runtime/stdin-mock";
@@ -130,4 +131,56 @@ describe("auth login --api-key - with a terminal on stdin", () => {
       expect(process.exitCode).toBe(2);
     },
   );
+});
+
+describe("auth login --skip-verify with a key no request can carry", () => {
+  let home: TempConfigHome;
+
+  beforeEach(() => {
+    home = setupTempConfigHome();
+    process.env[ENV_DISABLE_KEYRING] = "1";
+    process.exitCode = 0;
+  });
+
+  afterEach(() => {
+    delete process.env[ENV_DISABLE_KEYRING];
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+    home.cleanup();
+  });
+
+  it("refuses the key with exit 2, saving nothing and quoting none of it", async () => {
+    let stdout = "";
+    let stderr = "";
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      stderr += String(chunk);
+      return true;
+    });
+
+    await runCommand(authLoginCommand, {
+      rawArgs: [
+        "--profile",
+        "p1",
+        "--url",
+        "http://127.0.0.1:7908",
+        "--api-key",
+        "mb_FAKE\nKEY",
+        "--skip-verify",
+        "--format",
+        "text",
+      ],
+    });
+
+    expect(process.exitCode).toBe(2);
+    expect(stdout).toBe("");
+    expect(stderr).toBe(
+      "warning: --api-key is visible in shell history and process listings — pipe the key on stdin or set MB_API_KEY instead\n" +
+        'Credential field "apiKey" has a character at index 7 (U+000A) that cannot be sent in an HTTP header. Header values cannot hold a line break inside them; a value pasted across two lines is the usual cause.\n',
+    );
+    expect(await readProfileRecord("p1")).toBeNull();
+  });
 });

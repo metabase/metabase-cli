@@ -22,6 +22,10 @@ export function preflightUncheckedNotice(reason: string): string {
   return `Skipped preflight: could not check the server (${withoutFinalPeriod(reason)}), so the request went out unchecked. A server without a feature it needs ${PREFLIGHT_RISK}.`;
 }
 
+export function reloginNotice(profile: string, reason: string): string {
+  return `${profile}: ${withoutFinalPeriod(reason)}. Run \`mb auth login --profile ${profile}\` to update the token.`;
+}
+
 function withoutFinalPeriod(text: string): string {
   return text.endsWith(".") ? text.slice(0, -1) : text;
 }

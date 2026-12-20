@@ -20,7 +20,7 @@ import {
   type ProfileLastProbe,
   type ProfileRecord,
 } from "../../core/auth/profile-record";
-import { warn } from "../../output/notice";
+import { reloginNotice, warn } from "../../output/notice";
 import { renderList } from "../../output/render";
 import { type ListEnvelope, listEnvelopeSchema } from "../../output/types";
 import type { ResourceView } from "../../output/view";
@@ -109,9 +109,7 @@ export default defineMetabaseCommand({
 
     for (const item of items) {
       if (item.status === "auth-failed" && item.lastFailure !== null) {
-        warn(
-          `${item.profile}: ${item.lastFailure.reason}. Run \`mb auth login --profile ${item.profile}\` to update the token.`,
-        );
+        warn(reloginNotice(item.profile, item.lastFailure.reason));
       }
     }
   },

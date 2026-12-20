@@ -181,7 +181,7 @@ describe("skills get command", () => {
 
     expect(stdout.chunks.join("")).toBe(`${GAMMA_SKILL_MD.trimEnd()}\n`);
     expect(stderr.chunks.join("")).toBe(
-      "Skills are unfiltered, since no server could be read: URL must start with http:// or https://\n",
+      "Skills are unfiltered, since no server could be read: MB_URL is not a valid URL: URL must start with http:// or https://\n",
     );
   });
 

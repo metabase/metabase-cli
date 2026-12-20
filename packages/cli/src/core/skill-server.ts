@@ -92,16 +92,17 @@ async function probeWithoutCredential(target: ProbeTarget): Promise<SkillServer>
 }
 
 // The URL without its userinfo, which is a password and which fetch refuses to send, or why there is
-// none. A reason never quotes the URL as given.
+// none. A reason never quotes the URL as given. The `@` check reads only positions, so it runs before
+// the client parses the URL: where the start of the password reads as a port, that parse refuses the
+// URL without naming the `@`.
 function probeUrl(target: ProbeTarget): string | UnreadServer {
   const invalid = `${target.source} is not a valid URL`;
+  const refusal = atPastHostRefusal(target.url);
+  if (refusal !== null) {
+    return unread(`${invalid}: ${refusal}`);
+  }
   try {
-    const normalized = normalizeUrl(target.url);
-    const refusal = atPastHostRefusal(normalized);
-    if (refusal !== null) {
-      return unread(`${invalid}: ${refusal}`);
-    }
-    return displayUrl(normalized);
+    return displayUrl(normalizeUrl(target.url));
   } catch (error) {
     return unread(`${invalid}: ${errorMessage(error)}`);
   }
