@@ -256,7 +256,7 @@ describe("deriveTokens", () => {
 });
 
 describe("breakoutShades", () => {
-  it("deepens a yellow toward amber and brown, and every other hue toward black", () => {
+  it("deepens a yellow toward amber and brown, and Metabase's blue toward black", () => {
     expect([breakoutShades("#FFCC00"), breakoutShades("#509EE3")]).toEqual([
       ["#FFCC00", "#D19F00", "#A97700", "#875600"],
       ["#509EE3", "#2B79BE", "#98C6EE", "#09579C"],

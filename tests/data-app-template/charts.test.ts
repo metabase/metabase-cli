@@ -20,6 +20,7 @@ import {
 
 const ACCENT = { color: tokens.accent, color_name: "accent0" };
 const MONEY = { number_style: "currency", currency: "USD", currency_style: "symbol" };
+const NONE = { dimensions: ["x"], xTitle: "", yTitle: "" };
 
 function plain(measure: string) {
   return {
@@ -33,8 +34,21 @@ function plain(measure: string) {
 }
 
 describe("chartSettings", () => {
-  it("titles the axes in words, gives the measure the look's accent, and compacts only a date axis", () => {
-    expect([
+  it("titles the axes in words and gives the measure the look's accent", () => {
+    expect(
+      chartSettings({ measure: "count", dimensions: ["store"], xTitle: "Store", yTitle: "Orders" }),
+    ).toEqual({
+      "graph.dimensions": ["store"],
+      "graph.metrics": ["count"],
+      "graph.x_axis.title_text": "Store",
+      "graph.y_axis.title_text": "Orders",
+      "graph.x_axis.axis_enabled": true,
+      series_settings: { count: ACCENT },
+    });
+  });
+
+  it("compacts a date axis", () => {
+    expect(
       chartSettings({
         measure: "sum",
         dimensions: ["month"],
@@ -42,25 +56,14 @@ describe("chartSettings", () => {
         yTitle: "Net revenue",
         dates: true,
       }),
-      chartSettings({ measure: "count", dimensions: ["store"], xTitle: "Store", yTitle: "Orders" }),
-    ]).toEqual([
-      {
-        "graph.dimensions": ["month"],
-        "graph.metrics": ["sum"],
-        "graph.x_axis.title_text": "",
-        "graph.y_axis.title_text": "Net revenue",
-        "graph.x_axis.axis_enabled": "compact",
-        series_settings: { sum: ACCENT },
-      },
-      {
-        "graph.dimensions": ["store"],
-        "graph.metrics": ["count"],
-        "graph.x_axis.title_text": "Store",
-        "graph.y_axis.title_text": "Orders",
-        "graph.x_axis.axis_enabled": true,
-        series_settings: { count: ACCENT },
-      },
-    ]);
+    ).toEqual({
+      "graph.dimensions": ["month"],
+      "graph.metrics": ["sum"],
+      "graph.x_axis.title_text": "",
+      "graph.y_axis.title_text": "Net revenue",
+      "graph.x_axis.axis_enabled": "compact",
+      series_settings: { sum: ACCENT },
+    });
   });
 
   it("gives each listed value of a breakout its own color, and a named hue over it", () => {
@@ -80,53 +83,85 @@ describe("chartSettings", () => {
     });
   });
 
-  it("undoes Metabase's axis defaults: fits a trend, draws a fixed scale whole, labels each bar", () => {
-    const none = { dimensions: ["x"], xTitle: "", yTitle: "" };
+  it("draws a line in the brand's line color, a breakout's lines in the chart series", () => {
+    const settings = chartSettings({
+      measure: "m",
+      ...NONE,
+      values: ["approved", "pending"],
+      line: true,
+    });
+    expect(settings.series_settings).toEqual({
+      m: { color: tokens.accentLine },
+      approved: { color: tokens.accentLine },
+      pending: { color: tokens.charts[1] },
+    });
+  });
+
+  it("colors a breakout from the lists it's handed: a fill's breakout list and a line's chart series", () => {
+    const lists = { breakout: ["#111111", "#222222"], charts: ["#333333", "#444444"] };
+    const values = ["approved", "pending"];
     expect([
-      chartSettings({ measure: "m", ...none, fitted: true }),
-      chartSettings({ measure: "m", ...none, scale: [1, 5] }),
-      chartSettings({ measure: "m", ...none, labelled: true }),
+      chartSettings({ measure: "m", ...NONE, values }, lists).series_settings,
+      chartSettings({ measure: "m", ...NONE, values, line: true }, lists).series_settings,
     ]).toEqual([
-      { ...plain("m"), "graph.y_axis.unpin_from_zero": true },
+      { m: ACCENT, approved: { color: "#111111" }, pending: { color: "#222222" } },
       {
-        ...plain("m"),
-        "graph.y_axis.auto_range": false,
-        "graph.y_axis.min": 1,
-        "graph.y_axis.max": 5,
-      },
-      {
-        ...plain("m"),
-        "graph.y_axis.axis_enabled": false,
-        "graph.label_value_frequency": "all",
-        "graph.show_values": true,
+        m: { color: tokens.accentLine },
+        approved: { color: "#333333" },
+        pending: { color: "#444444" },
       },
     ]);
   });
 
-  it("formats money with Metabase's decimals unless asked for whole units, names hours, and pins its columns", () => {
-    const none = { dimensions: ["x"], xTitle: "", yTitle: "" };
-    expect([
-      chartSettings({ measure: "avg", ...none, currency: "USD" }),
-      chartSettings({
-        measure: "revenue",
-        ...none,
-        currency: "USD",
-        wholeUnits: true,
-        hourOfDay: "hour",
-        dimensions: ["hour"],
-      }),
-    ]).toEqual([
-      { ...plain("avg"), column_settings: { '["name","avg"]': MONEY } },
-      {
-        ...plain("revenue"),
-        "graph.dimensions": ["hour"],
-        "graph.metrics": ["revenue"],
-        column_settings: {
-          '["name","revenue"]': { ...MONEY, decimals: 0 },
-          '["name","hour"]': { time_style: "h A" },
-        },
-      },
-    ]);
+  it("fits a trend to its range instead of pinning it to zero", () => {
+    expect(chartSettings({ measure: "m", ...NONE, fitted: true })).toEqual({
+      ...plain("m"),
+      "graph.y_axis.unpin_from_zero": true,
+    });
+  });
+
+  it("draws a fixed scale whole", () => {
+    expect(chartSettings({ measure: "m", ...NONE, scale: [1, 5] })).toEqual({
+      ...plain("m"),
+      "graph.y_axis.auto_range": false,
+      "graph.y_axis.min": 1,
+      "graph.y_axis.max": 5,
+    });
+  });
+
+  it("labels each bar in place of the value axis", () => {
+    expect(chartSettings({ measure: "m", ...NONE, labelled: true })).toEqual({
+      ...plain("m"),
+      "graph.y_axis.axis_enabled": false,
+      "graph.label_value_frequency": "all",
+      "graph.show_values": true,
+    });
+  });
+
+  it("formats money with Metabase's decimals", () => {
+    expect(chartSettings({ measure: "avg", ...NONE, currency: "USD" })).toEqual({
+      ...plain("avg"),
+      column_settings: { '["name","avg"]': MONEY },
+    });
+  });
+
+  it("formats money in whole units when asked", () => {
+    expect(
+      chartSettings({ measure: "revenue", ...NONE, currency: "USD", wholeUnits: true }),
+    ).toEqual({
+      ...plain("revenue"),
+      column_settings: { '["name","revenue"]': { ...MONEY, decimals: 0 } },
+    });
+  });
+
+  it("names an hour-of-day axis by its hour", () => {
+    expect(
+      chartSettings({ measure: "m", ...NONE, hourOfDay: "hour", dimensions: ["hour"] }),
+    ).toEqual({
+      ...plain("m"),
+      "graph.dimensions": ["hour"],
+      column_settings: { '["name","hour"]': { time_style: "h A" } },
+    });
   });
 });
 
@@ -151,17 +186,30 @@ describe("valueColors", () => {
       rejected: "#111111",
     });
   });
+
+  it("finds no color for a value no one listed, whatever it is named", () => {
+    const colors = valueColors(["approved"], ["#111111"]);
+    expect([colors.constructor, colors.toString, colors.__proto__]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
 });
 
 describe("breakoutColors", () => {
   const violet = deriveTokens(lookFromInstance(readInstanceLook("none"), "#7C3AED"));
 
-  it("fills a breakout the requested color's shades hold, and gives lines and a longer one the chart series", () => {
-    expect([
-      breakoutColors(4, "fill", violet),
-      breakoutColors(5, "fill", violet),
-      breakoutColors(4, "line", violet),
-    ]).toEqual([["#7C3AED", "#5513C6", "#9D6BF2", "#2F007F"], violet.charts, violet.charts]);
+  it("fills a breakout the requested color's shades hold with them", () => {
+    expect(breakoutColors(4, "fill", violet)).toEqual(["#7C3AED", "#5513C6", "#9D6BF2", "#2F007F"]);
+  });
+
+  it("gives a breakout longer than the shades the chart series", () => {
+    expect(breakoutColors(5, "fill", violet)).toEqual(violet.charts);
+  });
+
+  it("gives a breakout's lines the chart series", () => {
+    expect(breakoutColors(4, "line", violet)).toEqual(violet.charts);
   });
 });
 
@@ -185,40 +233,38 @@ describe("a pale brand's series", () => {
       breakoutLine: "#BC8A00",
     });
   });
-
-  it("finds no color for a value no one listed, whatever it is named", () => {
-    const colors = valueColors(["approved"], ["#111111"]);
-    expect([colors.constructor, colors.toString, colors.__proto__]).toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
-  });
 });
 
 describe("scatterSettings", () => {
-  it("puts one measure on each axis, titles both, sizes the dots and formats each money axis", () => {
-    expect(
-      scatterSettings({
-        x: "spend",
-        y: "avg_order",
-        xTitle: "Spend",
-        yTitle: "Average order",
-        size: "revenue",
-        currency: { x: "USD", y: "USD" },
-        wholeUnits: { x: true },
-      }),
-    ).toEqual({
-      "graph.x_axis.title_text": "Spend",
-      "graph.y_axis.title_text": "Average order",
+  const AXES = { x: "spend", y: "avg_order", xTitle: "Spend", yTitle: "Average order" };
+  const PLAIN = {
+    "graph.x_axis.title_text": "Spend",
+    "graph.y_axis.title_text": "Average order",
+    "graph.dimensions": ["spend"],
+    "graph.metrics": ["avg_order"],
+    series_settings: { avg_order: { color: tokens.accentLine } },
+  };
+
+  it("puts one measure on each axis and titles both", () => {
+    expect(scatterSettings(AXES)).toEqual(PLAIN);
+  });
+
+  it("sizes the dots by a third measure", () => {
+    expect(scatterSettings({ ...AXES, size: "revenue" })).toEqual({
+      ...PLAIN,
       "scatter.bubble": "revenue",
+    });
+  });
+
+  it("formats each money axis, in whole units where asked", () => {
+    expect(
+      scatterSettings({ ...AXES, currency: { x: "USD", y: "USD" }, wholeUnits: { x: true } }),
+    ).toEqual({
+      ...PLAIN,
       column_settings: {
         '["name","spend"]': { ...MONEY, decimals: 0 },
         '["name","avg_order"]': MONEY,
       },
-      "graph.dimensions": ["spend"],
-      "graph.metrics": ["avg_order"],
-      series_settings: { avg_order: { color: tokens.accentLine } },
     });
   });
 });
@@ -236,21 +282,22 @@ describe("boxplotSettings", () => {
 });
 
 describe("Metabase table settings", () => {
-  it("shows the named columns in order and formats money with its symbol in every cell", () => {
-    expect([tableColumns(["name", "revenue"], ["city"]), moneyColumns(["amount"], "EUR")]).toEqual([
-      [
-        { name: "name", enabled: true },
-        { name: "revenue", enabled: true },
-        { name: "city", enabled: false },
-      ],
-      {
-        '["name","amount"]': {
-          number_style: "currency",
-          currency: "EUR",
-          currency_style: "symbol",
-          currency_in_header: false,
-        },
-      },
+  it("shows the named columns in order and hides the rest", () => {
+    expect(tableColumns(["name", "revenue"], ["city"])).toEqual([
+      { name: "name", enabled: true },
+      { name: "revenue", enabled: true },
+      { name: "city", enabled: false },
     ]);
+  });
+
+  it("formats money with its symbol in every cell", () => {
+    expect(moneyColumns(["amount"], "EUR")).toEqual({
+      '["name","amount"]': {
+        number_style: "currency",
+        currency: "EUR",
+        currency_style: "symbol",
+        currency_in_header: false,
+      },
+    });
   });
 });
