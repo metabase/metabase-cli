@@ -99,8 +99,12 @@ function messageText(message: string | null): string {
 // Every entry but a test that ran carries an error.
 type AdhocError = Extract<AdhocEntry, { status: "missing" }>["error"];
 
+function maskedMessage(message: string | null): string | null {
+  return message === null ? null : maskUrlUserinfo(message);
+}
+
 function maskedError(error: AdhocError): AdhocError {
-  return error.message === null ? error : { ...error, message: maskUrlUserinfo(error.message) };
+  return { ...error, message: maskedMessage(error.message) };
 }
 
 function maskedEntry(entry: AdhocEntry): AdhocEntry {
@@ -120,12 +124,31 @@ function maskedEntry(entry: AdhocEntry): AdhocEntry {
   }
 }
 
+type Mutant = Extract<DataTestHealth, { status: "measured" }>["results"][number];
+
+function maskedMutant(mutant: Mutant): Mutant {
+  if (mutant.verdict !== "invalid") {
+    return mutant;
+  }
+  return { ...mutant, error: { ...mutant.error, message: maskedMessage(mutant.error.message) } };
+}
+
+function maskedHealth(health: DataTestHealth): DataTestHealth {
+  if (health.status === "not_measured") {
+    const reason = { ...health.reason, message: maskUrlUserinfo(health.reason.message) };
+    return { ...health, reason };
+  }
+  return { ...health, results: health.results.map(maskedMutant) };
+}
+
 /**
- * `run` as it may be printed: a test's error message can quote a connection URL, and its userinfo and
- * credential query parameters, such as a JDBC URL's `password`, are masked.
+ * `run` as it may be printed: a test's error message, a planted bug's error and the reason a
+ * transform's health wasn't measured can quote a connection URL, and its userinfo and credential
+ * query parameters, such as a JDBC URL's `password`, are masked.
  */
 export function maskedAdhocRun(run: DataTestAdhocRun): DataTestAdhocRun {
-  return { ...run, results: run.results.map(maskedEntry) };
+  const masked = { ...run, results: run.results.map(maskedEntry) };
+  return run.health === undefined ? masked : { ...masked, health: run.health.map(maskedHealth) };
 }
 
 function adhocEntryLine(entry: AdhocEntry): string {

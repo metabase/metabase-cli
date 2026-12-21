@@ -15,7 +15,7 @@ import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { DataTestAdhocRun } from "@metabase/client/domain/data-test";
+import { DataTestAdhocRun, DataTestAdhocRunWithHealth } from "@metabase/client/domain/data-test";
 import { isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 import {
@@ -701,6 +701,67 @@ describe("serialization test command", () => {
       await run("--folder", "collections", "--health", "--json");
 
       expect(parseJson(stdout, DataTestAdhocRun)).toEqual(HEALTHY_RUN);
+    });
+
+    const HEALTH_SECRET = "hunter2-plain-secret";
+    const QUOTED = `Connection to jdbc:postgresql://h/db?user=u&password=${HEALTH_SECRET} refused`;
+    const MASKED = "Connection to jdbc:postgresql://h/db?user=u&password=[REDACTED] refused";
+
+    // A planted bug whose run failed, and a transform whose control run failed, each quoting a URL.
+    function healthQuoting(message: string) {
+      return [
+        {
+          subject: { entity_id: "transformOrders000001", from: "archive" },
+          tests: [KEPT_ID],
+          status: "measured",
+          enumerated: 1,
+          mutants: 1,
+          killed: 0,
+          survived: 0,
+          invalid: 1,
+          catch_rate: null,
+          results: [
+            {
+              id: "negate-comparison@17",
+              operator: "negate-comparison",
+              verdict: "invalid",
+              error: { message },
+              diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-WHERE total > 0\n+WHERE NOT total > 0\n",
+            },
+          ],
+        },
+        {
+          subject: { entity_id: "transformOther0000001", from: "archive" },
+          tests: [NO_NEGATIVES_ID],
+          status: "not_measured",
+          reason: { code: "control-not-green", message },
+        },
+      ];
+    }
+
+    it("masks a password in a JDBC URL that a planted bug's error or a transform's reason quotes, with --json", async () => {
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ ...PASSED_RUN, health: healthQuoting(QUOTED) }),
+      ]);
+
+      await run("--folder", "collections", "--health", "--json");
+
+      expect(parseJson(stdout, DataTestAdhocRunWithHealth).health).toEqual(healthQuoting(MASKED));
+    });
+
+    it("masks a password in a JDBC URL that a transform's reason quotes, in text", async () => {
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ ...PASSED_RUN, health: healthQuoting(QUOTED) }),
+      ]);
+
+      await run("--folder", "collections", "--health", "--format", "text");
+
+      expect(stdout).toContain(
+        `  transformOther0000001: not measured: ${MASKED} (control-not-green)\n`,
+      );
+      expect(stdout).not.toContain(HEALTH_SECRET);
     });
   });
 
