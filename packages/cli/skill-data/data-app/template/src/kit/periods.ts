@@ -325,20 +325,16 @@ export function resolveRange(
     return null;
   }
   const { start, end, previous } = picked;
-  const trendUnit = trendUnitFor(daysBetween(requireDay(start), requireDay(end)));
+  // A custom range may start before the data: its trend covers only the days the data has.
+  const trendStart = start < allDays.firstBucket ? allDays.firstBucket : start;
+  const trendUnit = trendUnitFor(daysBetween(requireDay(trendStart), requireDay(end)));
   return {
     start,
     end,
     // A range before the data's first whole day has nothing to compare with.
     previous: previous !== null && previous.start >= allDays.firstBucket ? previous : null,
     trendUnit,
-    // A custom range may start before the data: the trend starts at the data's first whole bucket.
-    trend: completeWindow({
-      lastDate: end,
-      firstDate: start < allDays.firstBucket ? allDays.firstBucket : start,
-      unit: trendUnit,
-      count: "all",
-    }),
+    trend: completeWindow({ lastDate: end, firstDate: trendStart, unit: trendUnit, count: "all" }),
   };
 }
 

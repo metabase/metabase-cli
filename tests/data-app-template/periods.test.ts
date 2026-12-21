@@ -241,6 +241,19 @@ describe("resolveRange", () => {
     });
   });
 
+  it("counts a custom range's trend unit from the days the data covers, when the range starts long before it", () => {
+    const short = { presets: RANGE_PRESETS, firstDate: "2026-03-01", lastDate: "2026-04-30" };
+    expect(resolveRange({ kind: "custom", start: "2020-01-01", end: "2026-04-30" }, short)).toEqual(
+      {
+        start: "2020-01-01",
+        end: "2026-04-30",
+        previous: null,
+        trendUnit: "week",
+        trend: { firstBucket: "2026-03-01", lastBucket: "2026-04-19", lastDay: "2026-04-25" },
+      },
+    );
+  });
+
   it("answers null for a custom range that starts after the data's last whole day", () => {
     expect(
       resolveRange({ kind: "custom", start: "2026-05-01", end: "2026-05-03" }, DATA),
