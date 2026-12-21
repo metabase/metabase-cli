@@ -4,19 +4,21 @@ import type { RenderRule } from "./rule";
 
 // Runs in the page: in each of the app's own cards, two neighbours in one row (lines of text,
 // controls, small drawn boxes such as a bar) with an empty gap between them. A table, a chart and
-// what Metabase draws lay out their own columns and are left out, and so is a card's head: its title
-// beside a caption or a control, or the first row of a card with no title.
+// what Metabase draws lay out their own columns and are left out. A pair in a card's head, its title
+// beside a caption or a control or the first row of a card with no title, is marked `head`, and the
+// rule passes it.
 export function spreadRowFacts(page: PageHelpers) {
-  const CONTROL =
-    "input:not([type='hidden']), select, textarea, button, [role='button'], [role='combobox']";
+  const CONTROL = page.controlSelector();
   const OWN_LAYOUT = "table, [role='table'], [role='grid'], svg, canvas, [data-metabase]";
-  // Gaps from this wide on are kept; the rule judges them.
+  // Narrower gaps never reach the rule's floor, so they are not kept.
   const GAP_KEPT = 160;
-  // Two boxes share a row when their middles sit within half the taller one's height and this much
-  // of each other, as a figure set against a name over its detail does.
+  // Two boxes share a row when their middles sit within half the taller one's height, plus this
+  // much, of each other, as a figure set against a name over its detail does.
   const ROW_SLACK = 4;
+  // A box's edge may land a fraction of a pixel off the one it lines up with.
+  const SLACK = 1;
   // A drawn box in a row, such as a bar or a dot: no wider than this share of its card, no taller
-  // than a control, and no thinner than a rule.
+  // than a control, and thicker than a rule.
   const DRAWN_SHARE = 0.6;
   const DRAWN_HEIGHT_MAX = 48;
   const DRAWN_HEIGHT_MIN = 4;
@@ -33,18 +35,8 @@ export function spreadRowFacts(page: PageHelpers) {
       boxes.push({ box, el, card });
     }
   };
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    const el = node.parentElement;
-    if (el === null || (node.textContent ?? "").trim() === "" || !page.isOwn(el) || skipped(el)) {
-      continue;
-    }
-    if (el.closest("option, script, style") !== null) {
-      continue;
-    }
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    for (const box of range.getClientRects()) {
+  for (const { box, el } of page.ownTextLines()) {
+    if (!skipped(el)) {
       add(el, box);
     }
   }
@@ -59,28 +51,26 @@ export function spreadRowFacts(page: PageHelpers) {
     }
   }
   for (const el of document.querySelectorAll("#root *")) {
-    if (!page.isOwn(el) || skipped(el) || page.isCard(el) || (el.textContent ?? "").trim() !== "") {
+    if (!page.isOwn(el) || skipped(el) || page.isCard(el) || el.textContent.trim() !== "") {
       continue;
     }
     const card = page.cardOf(el);
     const box = el.getBoundingClientRect();
     const fill = page.channelsOf(getComputedStyle(el).backgroundColor);
-    const drawn =
-      card !== null &&
-      fill !== null &&
-      fill[3] > 0 &&
-      box.width <= card.getBoundingClientRect().width * DRAWN_SHARE &&
+    const filled = fill !== null && fill[3] > 0;
+    const sized =
       box.height <= DRAWN_HEIGHT_MAX &&
-      box.height >= DRAWN_HEIGHT_MIN;
-    if (drawn && el.querySelector(CONTROL) === null) {
+      box.height >= DRAWN_HEIGHT_MIN &&
+      card !== null &&
+      box.width <= card.getBoundingClientRect().width * DRAWN_SHARE;
+    if (filled && sized && el.querySelector(CONTROL) === null) {
       add(el, box);
     }
   }
   const nameOf = (el: Element) =>
-    (el.textContent ?? "").trim() === "" && !el.matches(CONTROL) ? "a bar" : page.textOf(el);
+    el.textContent.trim() === "" && !el.matches(CONTROL) ? "a bar" : page.textOf(el);
   const shareRow = (a: DOMRect, b: DOMRect) =>
     Math.abs(page.middleOf(a) - page.middleOf(b)) <= Math.max(a.height, b.height) / 2 + ROW_SLACK;
-  // A card's head: its title's row and what starts beside it; with no title, its first row.
   const headEnd = (inCard: typeof boxes, card: Element) => {
     const anchor =
       page.titleOf(card)?.getBoundingClientRect() ??
@@ -104,27 +94,16 @@ export function spreadRowFacts(page: PageHelpers) {
     const inCard = boxes.filter((entry) => entry.card === card);
     const head = headEnd(inCard, card);
     const seen = new Set<string>();
-    // Each pair in one row with an empty gap from the first's end to the second's start, which
-    // nothing else in the card crosses.
     for (const left of inCard) {
       for (const right of inCard) {
         const gap = right.box.left - left.box.right;
         if (gap < GAP_KEPT || !shareRow(left.box, right.box)) {
           continue;
         }
-        const band = {
-          left: left.box.right,
-          right: right.box.left,
-          top: Math.min(page.middleOf(left.box), page.middleOf(right.box)) - 1,
-          bottom: Math.max(page.middleOf(left.box), page.middleOf(right.box)) + 1,
-        };
-        const crossed = inCard.some(
-          (other) =>
-            other.box.left < band.right &&
-            other.box.right > band.left &&
-            other.box.top < band.bottom &&
-            other.box.bottom > band.top,
-        );
+        const top = Math.min(page.middleOf(left.box), page.middleOf(right.box)) - SLACK;
+        const bottom = Math.max(page.middleOf(left.box), page.middleOf(right.box)) + SLACK;
+        const band = { left: left.box.right, right: right.box.left, top, bottom };
+        const crossed = inCard.some((other) => page.overlaps(band, other.box));
         // A name and the detail under it both reach the same figure: one row.
         const key = `${round(right.box.left)} ${round(right.box.top)}`;
         if (crossed || seen.has(key)) {
@@ -140,8 +119,8 @@ export function spreadRowFacts(page: PageHelpers) {
           gap: round(gap),
           left: nameOf(left.el),
           right: nameOf(right.el),
-          head: left.box.top < head - 1 || right.box.top < head - 1,
-          figure: FIGURE.test((right.el.textContent ?? "").trim()),
+          head: left.box.top < head - SLACK || right.box.top < head - SLACK,
+          figure: FIGURE.test(right.el.textContent.trim()),
           cardWidth: round(card.getBoundingClientRect().width),
           holderWidth: round(holder.getBoundingClientRect().width),
         });
@@ -163,12 +142,10 @@ export const spreadRow: RenderRule<"spread-row"> = {
   name: "spread-row",
   fix: "group what belongs together: a table when the rows have columns, as rows that each carry the same inputs and buttons do (`DataTable`, the inputs in its columns, the buttons in `actions`), its columns sharing the card's width; or a label beside its value (`Facts`) with content across the card under them, such as the record's history. Never `justify-between` across a wide card, nor a fixed width on a row's name, which leaves the row's end empty",
   check: ({ spreads }) => {
-    const found = spreads.filter(
-      ({ head, gap, figure, cardWidth, holderWidth }) =>
-        !head &&
-        gap > SPREAD_GAP_MAX &&
-        !(figure && (cardWidth <= LEDGER_WIDTH_MAX || holderWidth <= cardWidth * LEDGER_SHARE_MAX)),
-    );
+    const found = spreads.filter(({ head, gap, figure, cardWidth, holderWidth }) => {
+      const inLedger = cardWidth <= LEDGER_WIDTH_MAX || holderWidth <= cardWidth * LEDGER_SHARE_MAX;
+      return !head && gap > SPREAD_GAP_MAX && !(figure && inLedger);
+    });
     const labels = [...new Set(found.map(({ label }) => label))];
     return labels.map((label) => {
       const rows = found.filter((spread) => spread.label === label);
