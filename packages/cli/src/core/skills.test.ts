@@ -748,24 +748,41 @@ describe("the shipped skills", () => {
     expect([read(67).includes(exportsFlow), read(67).includes(filesFlow)]).toEqual([false, true]);
   });
 
-  it("name no command that runs tests from files to a server that can't", () => {
-    const tokens = { "data-apps": true, dependencies: true, "transforms-testing": true };
-    const named = (major: number) =>
-      loadAllSkills()
-        .map((skill) =>
-          readSkillContent(skill, { includeExtras: true, profile: profileAt(major, tokens) }),
-        )
+  // Each text needs a feature its skill doesn't require of the whole server, so a section marks it.
+  it.each([
+    ["mb serialization test", 66, ["data-test/references/test-files.md", "serialization/SKILL.md"]],
+    [
+      "mb serialization normalize",
+      65,
+      ["data-test/references/test-files.md", "serialization/SKILL.md"],
+    ],
+    ["mb serialization external-query", 66, ["data-app-data/SKILL.md", "serialization/SKILL.md"]],
+    ["data_test_fixtures/", 65, ["data-test/references/test-files.md"]],
+  ])("show %j to no server before %i + 1", (text, lastWithout, namedAfter) => {
+    const tokens = {
+      "data-apps": true,
+      dependencies: true,
+      serialization: true,
+      "transforms-testing": true,
+    };
+    const named = (major: number) => {
+      const profile = profileAt(major, tokens);
+      return selectForProfile(loadAllSkills(), profile)
+        .skills.map((skill) => readSkillContent(skill, { includeExtras: true, profile }))
         .flatMap((content) =>
           [{ path: "SKILL.md", content: content.body }].concat(content.references).map((file) => ({
             path: `${content.name}/${file.path}`,
             text: file.content,
           })),
         )
-        .filter(({ text }) => text.includes("mb serialization test"))
+        .filter((file) => file.text.includes(text))
         .map(({ path }) => path);
+    };
 
-    expect(named(66)).toEqual([]);
-    expect(named(67)).toEqual(["data-test/references/test-files.md", "serialization/SKILL.md"]);
+    expect({ before: named(lastWithout), after: named(lastWithout + 1) }).toEqual({
+      before: [],
+      after: namedAfter,
+    });
   });
 
   it("list the root's commands in core by task, in the groups and order of `mb --help`", () => {
