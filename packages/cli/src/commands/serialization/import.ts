@@ -88,8 +88,9 @@ function importedEntityIds(files: readonly EntityFile[]): Set<string> {
 
 /**
  * The errors of `report` split by whether the import touched them: an error on an entity
- * `imported` holds, or one whose cause it holds, such as a card that reads a transform the import
- * changed, is the import's.
+ * `imported` holds, or one whose cause it holds, such as a card that reads a card the import
+ * changed, is the import's. Metabase traces a cause to a card or a table, and names no entity id
+ * for a table, so an error traced to a table a transform writes is never the import's.
  */
 export function splitLintErrors(
   report: LintReport,
@@ -117,7 +118,7 @@ export default defineMetabaseCommand({
   details: [
     `${ENTITY_FILE_SELECTION} Sends the same files as \`mb serialization lint\`, in three steps. First it lints them, as \`mb serialization lint\` does, into \`serialization_lint\`, and stops on an error before anything is imported, with \`imported\` false. Then it imports them, which creates or overwrites each entity they hold. Then it reads the instance's lint report, as \`mb lint\` does, into \`lint\`. A warning in either report doesn't stop it.`,
     `A server without ${featureMention("lintReport")} skips the last step, leaves \`lint\` null and says why on stderr.`,
-    "The instance's lint report covers every entity, so `lint_errors` splits its errors: `from_import` counts those on an entity the files hold or caused by one, such as a card that reads a transform the import changed, and `elsewhere` the rest, which were there before or come from other content.",
+    "The instance's lint report covers every entity, so `lint_errors` splits its errors: `from_import` counts those on an entity the files hold or caused by one, such as a card that reads a card the import changed, and `elsewhere` the rest, which were there before or come from other content. Metabase traces an error's cause to a card or a table and names no entity for a table, so an error traced to the table a transform from the files writes counts as `elsewhere`.",
     "Exits 0 when every step passes. Exits 1 when the files fail the lint, when the import fails and when the instance's lint report has an error from the import; an import that fails after a lint with findings prints them to stderr first, and a lint report that can't be read after the import says `Imported.` on stderr first. A passed result over --max-bytes exits 2, after the import. The instance's lint report can take minutes after a large import and gives up after 30 minutes with a timeout. Requires an admin credential.",
   ].join("\n\n"),
   requires: [
