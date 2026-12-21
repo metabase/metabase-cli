@@ -10,7 +10,7 @@ import { readProfileRecord } from "./auth/storage";
 import { readEnvCredentials } from "./config";
 import { ENV_URL } from "./env";
 import { USER_AGENT } from "./user-agent";
-import { AUTHORITY_END } from "./userinfo";
+import { atPastHostRefusal } from "./userinfo";
 
 type CachedServer = Extract<CachedServerProfile, { kind: "found" }>;
 
@@ -92,21 +92,14 @@ async function probeWithoutCredential(target: ProbeTarget): Promise<SkillServer>
 }
 
 // The URL without its userinfo, which is a password and which fetch refuses to send, or why there is
-// none. A reason never quotes the URL as given. A password holding an unencoded `/`, `?` or `#` ends
-// the host early and leaves the rest of itself, and an `@`, in the path, query or fragment, which
-// `displayUrl` would keep, so a URL with an `@` past its host is refused rather than guessed at.
+// none. A reason never quotes the URL as given.
 function probeUrl(target: ProbeTarget): string | UnreadServer {
   const invalid = `${target.source} is not a valid URL`;
   try {
     const normalized = normalizeUrl(target.url);
-    const authorityStart = normalized.indexOf("//") + 2;
-    const authorityLength = normalized.slice(authorityStart).search(AUTHORITY_END);
-    const authorityEnd =
-      authorityLength === -1 ? normalized.length : authorityStart + authorityLength;
-    if (normalized.lastIndexOf("@") > authorityEnd) {
-      return unread(
-        `${invalid}: an \`@\` follows its host, as when a password holds an unencoded \`/\`, \`?\` or \`#\`.`,
-      );
+    const refusal = atPastHostRefusal(normalized);
+    if (refusal !== null) {
+      return unread(`${invalid}: ${refusal}`);
     }
     return displayUrl(normalized);
   } catch (error) {

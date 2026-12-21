@@ -324,6 +324,73 @@ describe("oauth HTTP boundary", () => {
     expect(error.isRetryable).toBe(true);
   });
 
+  it("masks the code and the verifier in a 503 answer to the exchange that quotes them", async () => {
+    installFetch([
+      jsonResponse(
+        { error: "temporarily_unavailable", error_description: "code-123 with verifier-456" },
+        503,
+      ),
+    ]);
+
+    const error = await thrownBy(() =>
+      exchangeCode({
+        tokenEndpoint: TOKEN_ENDPOINT,
+        code: "code-123",
+        redirectUri: "http://127.0.0.1:5000/callback",
+        clientId: "client-1",
+        codeVerifier: "verifier-456",
+        userAgent: TEST_USER_AGENT,
+      }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.developerDetail.body).toBe(
+      '{"error":"temporarily_unavailable","error_description":"[REDACTED] with [REDACTED]"}',
+    );
+  });
+
+  it("reads the error_description of a 400 whose keys spell the refresh token", async () => {
+    installFetch([
+      jsonResponse({ error: "invalid_grant", error_description: "unknown token error" }, 400),
+    ]);
+
+    const error = await thrownBy(() =>
+      refreshTokens({
+        tokenEndpoint: TOKEN_ENDPOINT,
+        refreshToken: "error",
+        clientId: "client-1",
+        userAgent: TEST_USER_AGENT,
+      }),
+    );
+
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("OAuth token refresh failed (400): unknown token [REDACTED]");
+  });
+
+  it("masks the revoked token in a 503 answer that quotes it", async () => {
+    installFetch([
+      new Response("could not revoke ref1-live-token", {
+        status: 503,
+        headers: { "content-type": "text/plain" },
+      }),
+    ]);
+
+    const error = await thrownBy(() =>
+      revokeToken({
+        revocationEndpoint: "https://mb.example.com/oauth/revoke",
+        token: "ref1-live-token",
+        clientId: "client-1",
+        userAgent: TEST_USER_AGENT,
+      }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.message, error.developerDetail.body]).toEqual([
+      "could not revoke [REDACTED]",
+      "could not revoke [REDACTED]",
+    ]);
+  });
+
   it("maps a transport failure to a host-aware NetworkError, not a bare fetch error", async () => {
     const cause = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:443"), {
       code: "ECONNREFUSED",

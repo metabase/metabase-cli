@@ -2,7 +2,15 @@ import * as fc from "fast-check";
 import { assert, describe, expect, it } from "vitest";
 
 import { ConfigError } from "./errors";
-import { assertEndpointOrigin, displayUrl, isLoopbackHost, normalizeUrl, requestBase } from "./url";
+import {
+  assertEndpointOrigin,
+  displayUrl,
+  isLoopbackHost,
+  maskUserinfo,
+  normalizeUrl,
+  redactUrl,
+  requestBase,
+} from "./url";
 
 describe("normalizeUrl", () => {
   it("strips a single trailing slash", () => {
@@ -362,5 +370,119 @@ describe("requestBase", () => {
 
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe("the Metabase URL is not a valid URL");
+  });
+});
+
+describe("maskUserinfo", () => {
+  it.each([
+    ["a password", "https://reader:hunter2@mb.example.com/metabase"],
+    ["a password holding an unencoded `/`", "https://reader:1234/ab@mb.example.com/metabase"],
+    ["a password holding an unencoded `?`", "https://reader:pa?ss@mb.example.com/metabase"],
+    ["a password holding an `@`", "https://reader:p@ss@mb.example.com/metabase"],
+    [
+      "a password after a username holding an unencoded `/`",
+      "https://svc/ci:hunter2@mb.example.com/metabase",
+    ],
+  ])("masks %s", (_case, url) => {
+    expect(maskUserinfo(url)).toBe("https://***@mb.example.com/metabase");
+  });
+
+  it.each([
+    [
+      "a password",
+      "https://mb.example.com/auth?next=https://reader:hunter2@other.example.com",
+      "https://***@other.example.com",
+    ],
+    [
+      "a bare token",
+      "https://mb.example.com/auth?next=//token@other.example.com",
+      "https://mb.example.com/auth?next=//***@other.example.com",
+    ],
+  ])("masks %s in a URL that the query carries", (_case, url, masked) => {
+    expect(maskUserinfo(url)).toBe(masked);
+  });
+
+  it.each([
+    ["path", "https://mb.example.com/users/a@b.com"],
+    ["query", "https://mb.example.com/x?u=a@b.com"],
+  ])("keeps a URL with no userinfo whole, whose %s holds an `@`", (_case, url) => {
+    expect(maskUserinfo(url)).toBe(url);
+  });
+
+  it("ends the authority at a `\\`, as the URL parser does", () => {
+    const backslashPath = "http://h.example\\x@y.example/";
+    const withPassword = "http://user:pw@h.example/";
+
+    expect(new URL(backslashPath).host).toBe("h.example");
+    expect([maskUserinfo(withPassword), maskUserinfo(backslashPath)]).toEqual([
+      "http://***@h.example/",
+      backslashPath,
+    ]);
+  });
+
+  it("masks along a run of `//` longer than any stack, in one pass", () => {
+    const slashes = "/".repeat(200_000);
+
+    expect(maskUserinfo(`${slashes}@host`)).toBe(`${slashes}***@host`);
+  });
+});
+
+const SECRET_PARAMETERS = [
+  "token",
+  "access_token",
+  "refresh_token",
+  "code",
+  "api_key",
+  "password",
+] as const;
+
+describe("redactUrl", () => {
+  it.each(SECRET_PARAMETERS)("masks the value of the %s query parameter", (name) => {
+    expect(redactUrl(`https://m.example.com/api/x?page=2&${name}=s3cr%2Bet&q=a`)).toBe(
+      `https://m.example.com/api/x?page=2&${name}=[REDACTED]&q=a`,
+    );
+  });
+
+  it("masks every value of a parameter named more than once", () => {
+    expect(redactUrl("https://m.example.com/api/x?token=first&token=second")).toBe(
+      "https://m.example.com/api/x?token=[REDACTED]&token=[REDACTED]",
+    );
+  });
+
+  it("masks a password whose `?` ends the authority early before it masks the query", () => {
+    expect(redactUrl("https://reader:pa?ss@m.example.com/api/x?code=abc")).toBe(
+      "https://***@m.example.com/api/x?code=[REDACTED]",
+    );
+  });
+
+  it("keeps every other parameter, its encoding, and the fragment as written", () => {
+    expect(
+      redactUrl("https://u:p@m.example.com/api/search?q=a%20b+c&models=card&token=abc#token=frag"),
+    ).toBe(
+      "https://***@m.example.com/api/search?q=a%20b+c&models=card&token=[REDACTED]#token=frag",
+    );
+  });
+
+  it.each([
+    "https://M.Example.com/a/../b?q=a b&tokens=1&code=&token&x=%7e#frag?token=x",
+    "https://m.example.com/x?%74oken=abc&TOKEN=abc&my_token=abc",
+    "https://m.example.com/user/a@b?email=a@b.c",
+    "https://m.example.com",
+  ])("returns %j, which has nothing to mask, unchanged", (url) => {
+    expect(redactUrl(url)).toBe(url);
+  });
+
+  it.each(["not a url", "http://[::1", ""])("returns %j, which is no URL, unchanged", (input) => {
+    expect(redactUrl(input)).toBe(input);
+  });
+});
+
+describe("redactUrl property tests", () => {
+  it("property: answers any string without throwing", () => {
+    fc.assert(
+      fc.property(fc.string(), (text) => {
+        redactUrl(text);
+      }),
+    );
   });
 });

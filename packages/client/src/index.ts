@@ -129,7 +129,7 @@ export { pollUntil } from "./poll";
 export type { Backoff, PollOptions, PollProgress } from "./poll";
 export { parseJson } from "./json";
 export type { ParseJsonOptions } from "./json";
-export { assertEndpointOrigin, displayUrl, normalizeUrl } from "./url";
+export { assertEndpointOrigin, displayUrl, normalizeUrl, redactUrl } from "./url";
 
 export {
   ApiKey,
