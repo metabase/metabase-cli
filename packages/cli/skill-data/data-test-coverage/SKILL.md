@@ -148,4 +148,10 @@ chmod +x "$hook"
 fi
 ```
 
-`git rev-parse --git-path hooks` names `.git/hooks`, or the folder that `core.hooksPath` sets, which a repository can commit (husky). Git then refuses a commit while the gate exits 1 or 2, in the clone where the hook was installed, and in every clone once a committed hooks folder carries it. CI does not run it. `git commit --no-verify` skips it. The tests live on the Metabase instance, not in the repository, so the hook checks the instance the profile names.
+`git rev-parse --git-path hooks` names `.git/hooks`, or the folder that `core.hooksPath` sets, which a repository can commit (husky). Git then refuses a commit while the gate exits 1 or 2, in the clone where the hook was installed, and in every clone once a committed hooks folder carries it. CI does not run it. `git commit --no-verify` skips it. As written, the hook runs the tests saved on the instance the profile names.
+
+<!-- requires: dataTestAdhoc -->
+
+When the app's tests are files in the repository, as they are for an app built against a read-only instance, end the hook's `exec` line with `--folder . --all`. It then runs every test as the checkout states it; without it, each file-only test's entity fails as `no test`.
+
+<!-- /requires -->
