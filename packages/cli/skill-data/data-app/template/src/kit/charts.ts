@@ -22,12 +22,13 @@ type ColumnSettingsByKey = NonNullable<
 >;
 
 type BreakoutMark = "fill" | "line";
+type SeriesLists = Pick<Tokens, "breakout" | "charts">;
 
 // One hue's shades don't part where lines cross, so lines always take the chart series.
 export function breakoutColors(
   count: number,
   mark: BreakoutMark = "fill",
-  { breakout, charts }: Pick<Tokens, "breakout" | "charts"> = tokens,
+  { breakout, charts }: SeriesLists = tokens,
 ): readonly string[] {
   return mark === "fill" && count <= breakout.length ? breakout : charts;
 }
@@ -99,24 +100,27 @@ function columnKey(name: string): string {
   return JSON.stringify(["name", name]);
 }
 
-export function chartSettings({
-  measure,
-  xTitle,
-  yTitle,
-  dates = false,
-  values = [],
-  series = {},
-  scale,
-  fitted = false,
-  line = false,
-  labelled = false,
-  currency,
-  wholeUnits = false,
-  hourOfDay,
-  dimensions,
-}: ChartLook): CartesianSettings {
+export function chartSettings(
+  {
+    measure,
+    xTitle,
+    yTitle,
+    dates = false,
+    values = [],
+    series = {},
+    scale,
+    fitted = false,
+    line = false,
+    labelled = false,
+    currency,
+    wholeUnits = false,
+    hourOfDay,
+    dimensions,
+  }: ChartLook,
+  lists: SeriesLists = tokens,
+): CartesianSettings {
   const colors = {
-    ...valueColors(values, breakoutColors(values.length, line ? "line" : "fill")),
+    ...valueColors(values, breakoutColors(values.length, line ? "line" : "fill", lists)),
     ...Object.fromEntries(Object.entries(series).map(([value, hue]) => [value, tokens.hues[hue]])),
   };
   const colored = Object.fromEntries(
@@ -229,7 +233,7 @@ export function moneyColumns(columns: readonly string[], currency: string): Colu
     columns.map((column) => [
       columnKey(column),
       // In the header, Metabase moves the symbol to the column's title and leaves the cells bare.
-      { number_style: "currency", currency, currency_style: "symbol", currency_in_header: false },
+      { ...axisMoney(currency, false), currency_in_header: false },
     ]),
   );
 }
