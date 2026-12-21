@@ -42,24 +42,46 @@ function instanceFonts(): Plugin {
 // to for `npm run check:render` and `npm run test:e2e`.
 const DEV_URL_FILE = ".dev-url";
 
+// A signal ends the preview with no `exit` event: the file goes then too, so no check opens
+// whatever takes the port next. Ctrl-C sends SIGINT, `npm run test:e2e` SIGTERM, a closed terminal
+// SIGHUP.
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
 function devUrlFile(): Plugin {
   return {
     name: "dev-url-file",
     configureServer(server) {
+      const httpServer = server.httpServer;
+      if (httpServer === null) {
+        return;
+      }
       const path = join(server.config.root, DEV_URL_FILE);
-      server.httpServer?.on("listening", () => {
+      // Only a preview that bound its port owns the file: one refused the port leaves the running
+      // preview's file alone.
+      httpServer.once("listening", () => {
         const url = server.resolvedUrls?.local[0];
-        if (url !== undefined) {
-          writeFileSync(path, `${url}\n`);
+        if (url === undefined) {
+          return;
         }
-      });
-      // Ctrl-C ends the preview with no `exit` event: the file goes then too, so no check opens
-      // whatever takes the port next.
-      const remove = () => rmSync(path, { force: true });
-      process.once("exit", remove);
-      process.once("SIGINT", () => {
-        remove();
-        process.kill(process.pid, "SIGINT");
+        writeFileSync(path, `${url}\n`);
+        const remove = () => rmSync(path, { force: true });
+        const stops = STOP_SIGNALS.map((signal) => {
+          const stop = () => {
+            remove();
+            process.kill(process.pid, signal);
+          };
+          process.once(signal, stop);
+          return { signal, stop };
+        });
+        process.once("exit", remove);
+        // A restart closes this server and starts one that writes the file again.
+        httpServer.once("close", () => {
+          remove();
+          process.off("exit", remove);
+          for (const { signal, stop } of stops) {
+            process.off(signal, stop);
+          }
+        });
       });
     },
   };
