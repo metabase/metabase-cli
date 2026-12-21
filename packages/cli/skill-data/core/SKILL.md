@@ -192,7 +192,7 @@ This file is enough for any single-command task. For anything deeper, load the r
 - **`transform`** — transform body JSON, create + run-with-wait, run inspection, tags, jobs.
   <!-- /requires -->
   <!-- requires: transformTests -->
-- **`data-test`** — any entity's tests (`mb test`). **`data-test-plan`** — planning them.
+- **`data-test`** — any entity's tests (`mb test`).
 <!-- /requires -->
 - **`document`** — Metabase documents (TipTap body, embedding cards).
 <!-- requires: dataActionsWithoutModel -->
