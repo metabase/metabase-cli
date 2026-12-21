@@ -6,7 +6,7 @@ import { InternalError } from "@metabase/client/errors";
 import { TEST_KINDS } from "./data-test";
 import { maskUrlUserinfo } from "./userinfo";
 
-export const CI_EVENT_VERSION = 3;
+export const CI_EVENT_VERSION = 4;
 
 const StageName = z.enum(["lint", "unit"]);
 type StageName = z.infer<typeof StageName>;

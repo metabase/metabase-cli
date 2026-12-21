@@ -2,6 +2,7 @@ import type { ZodType } from "zod";
 
 import { ResponseShapeError, ValidationError } from "../errors";
 import { parseJsonResult } from "../json";
+import { redactUrl } from "../url";
 import type { Skew } from "../version/profile";
 
 import type { HttpMethod, ServerTagResolver } from "./transport";
@@ -24,7 +25,8 @@ export async function parseJsonResponse<T>(
   schema: ZodType<T>,
   context: ResponseContext,
 ): Promise<T> {
-  const result = parseJsonResult(text, schema, { source: context.url });
+  const url = redactUrl(context.url);
+  const result = parseJsonResult(text, schema, { source: url });
   if (result.ok) {
     return result.value;
   }
@@ -32,21 +34,18 @@ export async function parseJsonResponse<T>(
     throw ResponseShapeError.fromZodIssues({
       kind: "zod",
       method: context.method,
-      url: context.url,
+      url,
       status: context.status,
       zodIssues: result.error.developerDetail.zodIssues,
       serverTag: await context.getServerTag(),
       serverSkew: context.serverSkew,
     });
   }
-  throw new ResponseShapeError(
-    `${context.url}: invalid JSON in a response of ${text.length} characters`,
-    {
-      kind: "unparseable",
-      method: context.method,
-      url: context.url,
-      status: context.status,
-      length: text.length,
-    },
-  );
+  throw new ResponseShapeError(`${url}: invalid JSON in a response of ${text.length} characters`, {
+    kind: "unparseable",
+    method: context.method,
+    url,
+    status: context.status,
+    length: text.length,
+  });
 }

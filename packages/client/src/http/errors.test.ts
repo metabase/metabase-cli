@@ -700,6 +700,37 @@ describe("HttpError 404 messages", () => {
     });
     expect(error.message).toBe("Not found: GET /api/database/9999.");
   });
+
+  it("masks the userinfo and a secret parameter's value in the message and the detail", () => {
+    const error = buildHttpError({
+      status: 404,
+      method: "GET",
+      url: "https://user:pass@example.invalid/api/database/9999?token=abc&q=1",
+      responseHeaders: textHeaders(),
+      rawBody: "Not found.",
+    });
+    expect([error.message, error.developerDetail.url]).toEqual([
+      "Not found: GET /api/database/9999?token=[REDACTED]&q=1.",
+      "https://***@example.invalid/api/database/9999?token=[REDACTED]&q=1",
+    ]);
+  });
+
+  it.each([
+    ["a `:` and an `@`", "https://example.invalid/api/x:y@", "/api/x:y@"],
+    ["an `@` past a port", "https://example.invalid:3000/api/user/a@b", "/api/user/a@b"],
+  ])(
+    "names the path of a URL whose path holds %s, which userinfo masking reads past",
+    (_case, url, path) => {
+      const error = buildHttpError({
+        status: 404,
+        method: "GET",
+        url,
+        responseHeaders: textHeaders(),
+        rawBody: "Not found.",
+      });
+      expect(error.message).toBe(`Not found: GET ${path}.`);
+    },
+  );
 });
 
 describe("topLevelField", () => {
@@ -785,6 +816,21 @@ describe("HttpError for a redirect", () => {
     expect(error.message).toBe(
       "Metabase answered GET /api/user/current with a redirect (302) to another path on the same server, which this client does not follow. If Metabase moved, use its new address.",
     );
+  });
+
+  it("masks the userinfo and a token in the address its Location header names", () => {
+    const error = buildHttpError({
+      status: 302,
+      method: "GET",
+      url: "https://mb.example.com/api/user/current",
+      responseHeaders: {
+        Location: "https://user:pass@sso.example.com/login?token=abc&next=/x",
+      },
+    });
+    expect([error.message, error.developerDetail.responseHeaders]).toEqual([
+      "Metabase answered GET /api/user/current with a redirect (302) to https://sso.example.com, which this client does not follow. If Metabase moved, use its new address.",
+      { Location: "https://***@sso.example.com/login?token=[REDACTED]&next=/x" },
+    ]);
   });
 
   it("does not read a 304, which fetch never follows, as a redirect", () => {

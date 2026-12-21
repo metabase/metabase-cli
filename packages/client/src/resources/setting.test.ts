@@ -195,4 +195,43 @@ describe("setting resource wire requests", () => {
     expect(error.message).toBe("boom");
     expect(error.status).toBe(500);
   });
+
+  it.each(["premium-embedding-token", "ldap-password", "jwt-shared-secret", "openai-api-key"])(
+    "masks the value of %s where the server's error repeats it",
+    async (key) => {
+      const { mb } = clientOver([jsonResponse({ message: "Invalid value: s3cr3t-value" }, 400)]);
+
+      const error = await thrownBy(() => mb.setting.set(key, "s3cr3t-value"));
+
+      assert(error instanceof HttpError, "expected HttpError");
+      expect([error.message, error.developerDetail.body]).toEqual([
+        "Invalid value: [REDACTED]",
+        '{"message":"Invalid value: [REDACTED]"}',
+      ]);
+    },
+  );
+
+  it("leaves the value of a setting whose key names no secret as the server quoted it", async () => {
+    const { mb } = clientOver([jsonResponse({ message: "Invalid value: Acme Analytics" }, 400)]);
+
+    const error = await thrownBy(() => mb.setting.set("site-name", "Acme Analytics"));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toBe("Invalid value: Acme Analytics");
+  });
+
+  it("sends a value that is no string to a setting whose key names a secret", async () => {
+    const { mb, capture } = clientOver([new Response(null, { status: 204 })]);
+
+    await mb.setting.set("openai-api-key", null);
+
+    expect(capture.calls).toEqual([
+      {
+        url: "https://mb.example.com/metabase/api/setting/openai-api-key",
+        method: "PUT",
+        headers: BINARY_WRITE_HEADERS,
+        body: '{"value":null}',
+      },
+    ]);
+  });
 });

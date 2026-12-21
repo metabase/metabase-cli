@@ -4,8 +4,11 @@ import type { FeatureName } from "@metabase/client/version/features";
 import {
   DATA_TEST_SCHEMAS,
   type DataTest,
+  type DataTestDefinition,
   type DataTestExpectationResult,
+  DataTestRunResult,
 } from "@metabase/client/domain/data-test";
+import { TestFixture, type TestFixtureCreateInput } from "@metabase/client/domain/test-fixture";
 import {
   TestSuite,
   TestSuiteCompact,
@@ -19,13 +22,14 @@ import { parseJson } from "@metabase/client/json";
 
 import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
 import { TestListEnvelope } from "../../packages/cli/src/commands/test/list";
+import { TestFixtureListEnvelope } from "../../packages/cli/src/commands/test-fixture/list";
 import { TestSuiteListEnvelope } from "../../packages/cli/src/commands/test-suite/list";
 import { TestSuiteRunListEnvelope } from "../../packages/cli/src/commands/test-suite/runs";
 import { RUN_HISTORY_REMEDY } from "../../packages/cli/src/output/error";
 import { listEnvelopeSchema } from "../../packages/cli/src/output/types";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
-import { PAID_ORDERS, paidOrdersTest } from "./card-test-fixtures";
+import { PAID_ORDERS, PAID_ORDER_ROWS, paidOrdersTest } from "./card-test-fixtures";
 import { neverRunReadKeys } from "./data-test-cli";
 import { type RunCliResult, cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
@@ -239,19 +243,23 @@ type RowDifferences = Pick<
   "extra-rows" | "missing-rows" | "cell-mismatches"
 >;
 
-async function createCardTest(name: string, paidCount: number): Promise<CardTest> {
+async function saveCardTest(body: DataTestDefinition<"card">): Promise<CardTest> {
   const result = await mb([
     "test",
     "create",
     "--id",
     `card:${SEEDED.ordersCardId}`,
     "--body",
-    JSON.stringify(paidOrdersTest(name, paidCount)),
+    JSON.stringify(body),
     "--json",
     "--full",
   ]);
   expect(result.exitCode, result.stderr).toBe(0);
   return parseJson(result.stdout, DATA_TEST_SCHEMAS.card);
+}
+
+async function createCardTest(name: string, paidCount: number): Promise<CardTest> {
+  return saveCardTest(paidOrdersTest(name, paidCount));
 }
 
 async function createSuite(body: TestSuiteCreateInput): Promise<TestSuiteCompact> {
@@ -277,6 +285,27 @@ interface PaidOrdersFindings {
   rows: RowDifferences;
 }
 
+function paidOrdersResult(findings: PaidOrdersFindings): object {
+  return {
+    status: findings.status,
+    expectations: [
+      {
+        name: "paid orders",
+        type: "equals",
+        status: findings.status,
+        columns: [
+          { name: "status", database_type: "text" },
+          { name: "n", database_type: "int8" },
+        ],
+        "row-counts": { actual: 1, expected: 1 },
+        ...findings.rows,
+        truncated: 0,
+      },
+    ],
+    tables: expect.any(Object),
+  };
+}
+
 function memberOutcome(test: CardTest, position: number, findings: PaidOrdersFindings): object {
   return {
     ...memberRef(test, position),
@@ -284,24 +313,7 @@ function memberOutcome(test: CardTest, position: number, findings: PaidOrdersFin
     data_test_run_id: expect.any(Number),
     test_id: test.id,
     name: test.name,
-    result: {
-      status: findings.status,
-      expectations: [
-        {
-          name: "paid orders",
-          type: "equals",
-          status: findings.status,
-          columns: [
-            { name: "status", database_type: "text" },
-            { name: "n", database_type: "int8" },
-          ],
-          "row-counts": { actual: 1, expected: 1 },
-          ...findings.rows,
-          truncated: 0,
-        },
-      ],
-      tables: expect.any(Object),
-    },
+    result: paidOrdersResult(findings),
   };
 }
 
@@ -657,6 +669,200 @@ describe.skipIf(noWritableConnectionSkipReason !== null)(
           },
         ],
       });
+    });
+  },
+);
+
+const noTestFixturesSkipReason = requireServerWithout(
+  "test-fixture › server without test fixtures",
+  ["dataTestFixtures"],
+);
+
+describe.skipIf(noTestFixturesSkipReason !== null)(
+  "test-fixture e2e on a server without test fixtures",
+  () => {
+    it("explains the listing with the server's own answer and exits 2", async () => {
+      const result = await mb(["test-fixture", "list", "--json"]);
+
+      expect(result.exitCode).toBe(2);
+      expect(cliErrorCategory(result.stderr)).toBe("capability");
+      expect(cliErrorMessage(result.stderr)).toBe(liveRefusal("dataTestFixtures"));
+    });
+  },
+);
+
+const testFixturesSkipReason = requireServer("test-fixture › server with test fixtures", [
+  "dataTestFixtures",
+  "cardTests",
+]);
+
+const PAID_ROWS: TestFixtureCreateInput = { name: "two paid orders", ...PAID_ORDER_ROWS };
+
+async function createFixture(body: TestFixtureCreateInput): Promise<TestFixture> {
+  const result = await mb([
+    "test-fixture",
+    "create",
+    "--body",
+    JSON.stringify(body),
+    "--full",
+    "--json",
+  ]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  return parseJson(result.stdout, TestFixture);
+}
+
+// The paid-orders card test with its orders input read from `fixture`.
+async function createFixtureCardTest(name: string, fixture: TestFixture): Promise<CardTest> {
+  return saveCardTest({
+    ...paidOrdersTest(name, PAID_ORDERS),
+    inputs: [
+      {
+        table: { schema: "public", name: "orders" },
+        format: "fixture",
+        fixture_id: fixture.entity_id,
+      },
+    ],
+  });
+}
+
+describe.skipIf(testFixturesSkipReason !== null)(
+  "test-fixture e2e on a server with test fixtures",
+  () => {
+    it("creates a fixture and reads it with get and list", async () => {
+      const created = await createFixture(PAID_ROWS);
+      expect(created).toEqual({
+        id: expect.any(Number),
+        entity_id: expect.any(String),
+        name: "two paid orders",
+        format: "rows",
+        columns: [{ name: "status", cast_type: "TEXT" }],
+        rows: [{ status: "paid" }, { status: "paid" }],
+        creator_id: expect.any(Number),
+        created_at: expect.any(String),
+        updated_at: expect.any(String),
+      });
+
+      const got = await mb(["test-fixture", "get", "--id", String(created.id), "--full", "--json"]);
+      expect(got.exitCode, got.stderr).toBe(0);
+      expect(parseJson(got.stdout, TestFixture)).toEqual(created);
+
+      const listed = await mb(["test-fixture", "list", "--json"]);
+      expect(listed.exitCode, listed.stderr).toBe(0);
+      expect(parseJson(listed.stdout, TestFixtureListEnvelope)).toEqual({
+        data: [
+          {
+            id: created.id,
+            entity_id: created.entity_id,
+            name: "two paid orders",
+            columns: [{ name: "status", cast_type: "TEXT" }],
+          },
+        ],
+        returned: 1,
+        offset: 0,
+        total: 1,
+        has_more: false,
+        next_offset: null,
+      });
+    });
+
+    it("updates a fixture's name and rows, leaving its columns", async () => {
+      const created = await createFixture(PAID_ROWS);
+
+      const updated = await mb([
+        "test-fixture",
+        "update",
+        "--id",
+        String(created.id),
+        "--body",
+        JSON.stringify({ name: "one refunded order", rows: [{ status: "refunded" }] }),
+        "--full",
+        "--json",
+      ]);
+
+      expect(updated.exitCode, updated.stderr).toBe(0);
+      expect(parseJson(updated.stdout, TestFixture)).toEqual({
+        ...created,
+        name: "one refunded order",
+        rows: [{ status: "refunded" }],
+        updated_at: expect.any(String),
+      });
+    });
+
+    it("refuses a second fixture of the same name with the server's message", async () => {
+      await createFixture(PAID_ROWS);
+
+      const duplicate = await mb(["test-fixture", "create", "--body", JSON.stringify(PAID_ROWS)]);
+
+      expect(duplicate.exitCode).toBe(1);
+      expect(cliErrorCategory(duplicate.stderr)).toBe("http");
+      expect(cliErrorMessage(duplicate.stderr)).toBe(
+        'A test fixture named "two paid orders" already exists.',
+      );
+    });
+
+    it("refuses an update that leaves a row without the fixture's columns", async () => {
+      const created = await createFixture(PAID_ROWS);
+
+      const update = await mb([
+        "test-fixture",
+        "update",
+        "--id",
+        String(created.id),
+        "--body",
+        JSON.stringify({ rows: [{ state: "paid" }] }),
+      ]);
+
+      expect(update.exitCode).toBe(1);
+      expect(cliErrorCategory(update.stderr)).toBe("http");
+      expect(cliErrorMessage(update.stderr)).toBe(
+        `Test fixture ${created.id} would have rows that do not carry exactly its columns: every row must carry exactly the declared columns; missing "status"; not declared: "state"`,
+      );
+    });
+
+    it("runs a card test whose input reads the fixture's rows", async () => {
+      const fixture = await createFixture(PAID_ROWS);
+      const test = await createFixtureCardTest("two paid, from the fixture", fixture);
+
+      const run = await mb(["test", "run", "--id", `card-test:${test.id}`, "--json"]);
+
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(parseJson(run.stdout, DataTestRunResult)).toEqual(paidOrdersResult(PASSED));
+    });
+
+    it("refuses to delete a fixture a test names, and deletes it once the test is gone", async () => {
+      const fixture = await createFixture(PAID_ROWS);
+      const test = await createFixtureCardTest("two paid, from the fixture", fixture);
+
+      const refused = await mb(["test-fixture", "delete", "--id", String(fixture.id), "--yes"]);
+
+      expect(refused.exitCode).toBe(1);
+      expect(cliErrorCategory(refused.stderr)).toBe("http");
+      expect(cliErrorMessage(refused.stderr)).toBe(
+        'Test fixture "two paid orders" is used by these tests: "two paid, from the fixture". Change their inputs, or delete them, before deleting it.',
+      );
+
+      const removed = await mb(["test", "delete", "--id", `card-test:${test.id}`, "--yes"]);
+      expect(removed.exitCode, removed.stderr).toBe(0);
+
+      const deleted = await mb([
+        "test-fixture",
+        "delete",
+        "--id",
+        String(fixture.id),
+        "--yes",
+        "--json",
+      ]);
+      expect(deleted.exitCode, deleted.stderr).toBe(0);
+      expect(parseJson(deleted.stdout, DeleteResult)).toEqual({
+        id: fixture.id,
+        deleted: true,
+        aborted: false,
+      });
+      const gone = await mb(["test-fixture", "get", "--id", String(fixture.id), "--json"]);
+      expect(gone.exitCode).toBe(1);
+      expect(cliErrorMessage(gone.stderr)).toContain(
+        `Not found: GET /api/ee/test-fixture/${fixture.id}.`,
+      );
     });
   },
 );

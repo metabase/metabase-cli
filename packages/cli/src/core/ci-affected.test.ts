@@ -11,7 +11,9 @@ import {
   type ContentFile,
   affectedEntities,
   classifyContentFile,
+  checkedEntities,
   headEntities,
+  missingEntityWarning,
   parseNameStatus,
   isContentPath,
   noContentChangesWarning,
@@ -47,12 +49,25 @@ const TEST: ContentFile = {
   type: "transform",
   entityId: TRANSFORM_ID,
   hasExpectations: true,
+  fixtureIds: [],
 };
 const EMPTY_TEST: ContentFile = {
   kind: "test",
   type: "transform",
   entityId: TRANSFORM_ID,
   hasExpectations: false,
+  fixtureIds: [],
+};
+
+const FIXTURE_ID = "fx0Ra4mQb2Lw9sTk1VnPe";
+const OTHER_FIXTURE_ID = "fx7Yq3cZd8Hn5uJm2WoRa";
+const FIXTURE: ContentFile = { kind: "fixture", entityId: FIXTURE_ID };
+const CARD_TEST_READING_FIXTURE: ContentFile = {
+  kind: "test",
+  type: "card",
+  entityId: CARD_ID,
+  hasExpectations: true,
+  fixtureIds: [FIXTURE_ID],
 };
 
 function transform(entityId: string): AffectedEntity {
@@ -239,7 +254,13 @@ describe("classifyContentFile", () => {
         expectations: [{ name: "e", type: "empty" }],
         "serdes/meta": [{ model: "CardTest" }],
       }),
-    ).toEqual({ kind: "test", type: "card", entityId: CARD_ID, hasExpectations: true });
+    ).toEqual({
+      kind: "test",
+      type: "card",
+      entityId: CARD_ID,
+      hasExpectations: true,
+      fixtureIds: [],
+    });
   });
 
   it("classifies a measure test by the measure it names in measure_id", () => {
@@ -249,7 +270,13 @@ describe("classifyContentFile", () => {
         expectations: [{ name: "e", type: "equals" }],
         "serdes/meta": [{ model: "MeasureTest" }],
       }),
-    ).toEqual({ kind: "test", type: "measure", entityId: CARD_ID, hasExpectations: true });
+    ).toEqual({
+      kind: "test",
+      type: "measure",
+      entityId: CARD_ID,
+      hasExpectations: true,
+      fixtureIds: [],
+    });
   });
 
   it("classifies an action test by the action it names in action_id", () => {
@@ -259,7 +286,52 @@ describe("classifyContentFile", () => {
         expectations: [{ name: "e", type: "empty" }],
         "serdes/meta": [{ model: "ActionTest" }],
       }),
-    ).toEqual({ kind: "test", type: "action", entityId: CARD_ID, hasExpectations: true });
+    ).toEqual({
+      kind: "test",
+      type: "action",
+      entityId: CARD_ID,
+      hasExpectations: true,
+      fixtureIds: [],
+    });
+  });
+
+  it("classifies a test fixture by its entity id", () => {
+    expect(
+      classifyDocument("data_test_fixtures/two_paid_orders.yaml", {
+        entity_id: FIXTURE_ID,
+        name: "two paid orders",
+        format: "rows",
+        columns: [{ name: "status", cast_type: "TEXT" }],
+        rows: [{ status: "paid" }],
+        "serdes/meta": [{ model: "TestFixture" }],
+      }),
+    ).toEqual(FIXTURE);
+  });
+
+  it("refuses a test fixture without an entity id", () => {
+    const classify = () =>
+      classifyDocument("data_test_fixtures/f.yaml", {
+        name: "f",
+        "serdes/meta": [{ model: "TestFixture" }],
+      });
+
+    expect(classify).toThrow(ValidationError);
+    expect(classify).toThrow("data_test_fixtures/f.yaml: a TestFixture must have an entity_id");
+  });
+
+  it("reads the fixtures a test's inputs name, passing over every other input format", () => {
+    expect(
+      classifyDocument("collections/c/cards/t.yaml", {
+        card_id: CARD_ID,
+        inputs: [
+          { table: { name: "orders" }, format: "fixture", fixture_id: FIXTURE_ID },
+          { table: { name: "people" }, format: "rows", columns: [], rows: [] },
+          { table: { name: "products" }, format: "some-new-format", fixture_id: OTHER_FIXTURE_ID },
+        ],
+        expectations: [{ name: "e", type: "empty" }],
+        "serdes/meta": [{ model: "CardTest" }],
+      }),
+    ).toEqual(CARD_TEST_READING_FIXTURE);
   });
 
   it("reads a transform test whose expectations are missing, null or empty", () => {
@@ -287,8 +359,68 @@ describe("classifyContentFile", () => {
       });
 
     expect(classify).toThrow(
-      "transforms/t1/t.yaml: a TransformTest must name its transform_id, and its expectations must be a list",
+      "transforms/t1/t.yaml: a TransformTest must name its transform_id, and its inputs and expectations must be lists",
     );
+  });
+
+  it("refuses a test whose inputs are not a list", () => {
+    const classify = () =>
+      classifyDocument("collections/c/cards/t.yaml", {
+        card_id: CARD_ID,
+        inputs: "orders",
+        "serdes/meta": [{ model: "CardTest" }],
+      });
+
+    expect(classify).toThrow(ValidationError);
+    expect(classify).toThrow(
+      "collections/c/cards/t.yaml: a CardTest must name its card_id, and its inputs and expectations must be lists",
+    );
+  });
+
+  it("reads a test whose inputs are null as reading no fixture", () => {
+    expect(
+      classifyDocument("collections/c/cards/t.yaml", {
+        card_id: CARD_ID,
+        inputs: null,
+        "serdes/meta": [{ model: "CardTest" }],
+      }),
+    ).toEqual({
+      kind: "test",
+      type: "card",
+      entityId: CARD_ID,
+      hasExpectations: false,
+      fixtureIds: [],
+    });
+  });
+
+  it("reads a fixture input whose fixture_id is empty as naming no fixture", () => {
+    expect(
+      classifyDocument("collections/c/cards/t.yaml", {
+        card_id: CARD_ID,
+        inputs: [
+          { table: { name: "orders" }, format: "fixture", fixture_id: "" },
+          { table: { name: "people" }, format: "fixture", fixture_id: "fixture-people-00000" },
+        ],
+        "serdes/meta": [{ model: "CardTest" }],
+      }),
+    ).toEqual({
+      kind: "test",
+      type: "card",
+      entityId: CARD_ID,
+      hasExpectations: false,
+      fixtureIds: ["fixture-people-00000"],
+    });
+  });
+
+  it("refuses a test fixture whose entity_id is empty", () => {
+    const classify = () =>
+      classifyDocument("data_test_fixtures/f.yaml", {
+        entity_id: "",
+        "serdes/meta": [{ model: "TestFixture" }],
+      });
+
+    expect(classify).toThrow(ValidationError);
+    expect(classify).toThrow("data_test_fixtures/f.yaml: a TestFixture must have an entity_id");
   });
 
   it.each([
@@ -428,6 +560,7 @@ describe("affectedEntities", () => {
       type: "transform",
       entityId: OTHER_TRANSFORM_ID,
       hasExpectations: true,
+      fixtureIds: [],
     };
 
     expect(affectedEntities([change(TEST, moved)])).toEqual([
@@ -484,7 +617,7 @@ describe("affectedEntities", () => {
 
     expect(affected).toThrow(ValidationError);
     expect(affected).toThrow(
-      `${CHANGED_PATH}: an entity or test at base no longer reads as one at head`,
+      `${CHANGED_PATH}: an entity, test or fixture at base no longer reads as one at head`,
     );
   });
 
@@ -493,7 +626,7 @@ describe("affectedEntities", () => {
 
     expect(affected).toThrow(ValidationError);
     expect(affected).toThrow(
-      `${CHANGED_PATH}: an entity or test at base no longer reads as one at head`,
+      `${CHANGED_PATH}: an entity, test or fixture at base no longer reads as one at head`,
     );
   });
 
@@ -507,7 +640,7 @@ describe("affectedEntities", () => {
 
     expect(affected).toThrow(ValidationError);
     expect(affected).toThrow(
-      `${CHANGED_PATH}: an entity or test at base no longer reads as one at head`,
+      `${CHANGED_PATH}: an entity, test or fixture at base no longer reads as one at head`,
     );
   });
 });
@@ -562,8 +695,9 @@ describe("isContentPath", () => {
         "collections/x/cards/b.yaml",
         "python-libraries/c.yaml",
         "data_apps/app/data_app.yaml",
+        "data_test_fixtures/two_paid_orders.yaml",
       ].map(isContentPath),
-    ).toEqual([true, true, true, true]);
+    ).toEqual([true, true, true, true, true]);
   });
 
   it("refuses what Metabase's import does not read as an entity file", () => {
@@ -600,7 +734,92 @@ describe("headEntities", () => {
   });
 
   it("ignores files that are not entities or tests, and absent sides", () => {
-    expect(headEntities([OTHER, null])).toEqual({ byKey: new Map(), tested: new Set() });
+    expect(headEntities([OTHER, null])).toEqual({
+      byKey: new Map(),
+      tested: new Set(),
+      coveredByFixture: new Map(),
+    });
+  });
+});
+
+describe("headEntities, by fixture", () => {
+  it("lists the entities the tests at head cover under each fixture they read, tested or not", () => {
+    const emptyTransformTest: ContentFile = { ...EMPTY_TEST, fixtureIds: [FIXTURE_ID] };
+
+    expect(headEntities([CARD_TEST_READING_FIXTURE, emptyTransformTest]).coveredByFixture).toEqual(
+      new Map([[FIXTURE_ID, [{ type: "card", entityId: CARD_ID }, transform(TRANSFORM_ID)]]]),
+    );
+  });
+});
+
+describe("checkedEntities", () => {
+  const covered = new Map([[FIXTURE_ID, [{ type: "card" as const, entityId: CARD_ID }]]]);
+
+  it("names the entities whose tests read a changed fixture", () => {
+    expect(checkedEntities([change(FIXTURE, FIXTURE)], covered)).toEqual([
+      { type: "card", entityId: CARD_ID, fixtureId: FIXTURE_ID },
+    ]);
+  });
+
+  it("names them for a deleted fixture too, whose tests then read none", () => {
+    expect(checkedEntities([change(FIXTURE, null)], covered)).toEqual([
+      { type: "card", entityId: CARD_ID, fixtureId: FIXTURE_ID },
+    ]);
+  });
+
+  it("names nothing for a fixture no test at head reads", () => {
+    const other: ContentFile = { kind: "fixture", entityId: OTHER_FIXTURE_ID };
+
+    expect(checkedEntities([change(null, other)], covered)).toEqual([]);
+  });
+
+  it("names an entity once when two of the fixtures its tests read changed", () => {
+    const both = new Map([
+      [FIXTURE_ID, [{ type: "card" as const, entityId: CARD_ID }]],
+      [OTHER_FIXTURE_ID, [{ type: "card" as const, entityId: CARD_ID }]],
+    ]);
+    const other: ContentFile = { kind: "fixture", entityId: OTHER_FIXTURE_ID };
+
+    expect(checkedEntities([change(null, FIXTURE), change(null, other)], both)).toEqual([
+      { type: "card", entityId: CARD_ID, fixtureId: FIXTURE_ID },
+    ]);
+  });
+
+  it("names nothing for a card the change deletes while its test still reads a changed fixture", () => {
+    expect(checkedEntities([change(CARD, null), change(FIXTURE, FIXTURE)], covered)).toEqual([]);
+  });
+});
+
+describe("missingEntityWarning", () => {
+  it("blames a changed test for an entity the change names", () => {
+    expect(missingEntityWarning({ type: "card", entityId: CARD_ID }, "abc123")).toEqual({
+      code: "missing-card",
+      message: `a changed card test covers card ${CARD_ID}, which is not in the repo at abc123`,
+    });
+  });
+
+  it("names the changed fixture for an entity only a fixture reaches", () => {
+    const reached = { type: "card" as const, entityId: CARD_ID, fixtureId: FIXTURE_ID };
+
+    expect(missingEntityWarning(reached, "abc123")).toEqual({
+      code: "missing-card",
+      message: `a card test reading changed fixture ${FIXTURE_ID} covers card ${CARD_ID}, which is not in the repo at abc123`,
+    });
+  });
+});
+
+describe("affectedEntities, on a fixture", () => {
+  it("refuses a fixture at base that no longer reads as one at head", () => {
+    const affected = () => affectedEntities([change(FIXTURE, OTHER)]);
+
+    expect(affected).toThrow(ValidationError);
+    expect(affected).toThrow(
+      `${CHANGED_PATH}: an entity, test or fixture at base no longer reads as one at head`,
+    );
+  });
+
+  it("names no entity for a changed fixture, which only the tests reading it reach", () => {
+    expect(affectedEntities([change(FIXTURE, FIXTURE)])).toEqual([]);
   });
 });
 

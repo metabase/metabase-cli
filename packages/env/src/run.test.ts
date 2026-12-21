@@ -439,7 +439,7 @@ describe("run against a Metabase that refuses a database", () => {
     const { stage, message } = stageAndMessage(error);
     expect(stage).toBe("setup");
     expect(message).toContain("could not connect Warehouse: ");
-    expect(message).toContain("could not open <redacted>: password <redacted> rejected");
+    expect(message).toContain("could not open [REDACTED]: password [REDACTED] rejected");
     expect(JSON.stringify({ lines, message }).includes(CANARY)).toBe(false);
     expect(await left(lines)).toEqual({ jvmAlive: false, runFolderLeft: false });
   });

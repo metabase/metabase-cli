@@ -1,7 +1,11 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { PROBE_PATH } from "@metabase/client/version/probe";
+
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
+import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { URL_USERINFO, withMaskedUserinfo, withUserinfo } from "./url-userinfo";
 
 describe("HTTP error messages (end-to-end)", () => {
   let bootstrap: E2EBootstrap;
@@ -57,5 +61,25 @@ describe("HTTP error messages (end-to-end)", () => {
     });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Not found: GET /api/card");
+  });
+
+  // The runtime refuses a request to a URL that carries credentials before it opens a socket, and
+  // its message quotes that URL whole. With no profile cached, the first request is the probe.
+  it.each([
+    ["without MB_VERBOSE", {}],
+    ["with MB_VERBOSE=1", { MB_VERBOSE: "1" }],
+  ])("keeps the userinfo of --url out of a failed command's output %s", async (_label, verbose) => {
+    const result = await runCli({
+      args: ["db", "list", "--url", withUserinfo(bootstrap.baseUrl), "--json"],
+      configHome: await makeIsolatedConfigHome(),
+      env: { MB_API_KEY: bootstrap.adminApiKey, ...verbose },
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(cliErrorCategory(result.stderr)).toBe("network");
+    expect(cliErrorMessage(result.stderr)).toBe(
+      `Could not reach Metabase: Request cannot be constructed from a URL that includes credentials: ${withMaskedUserinfo(bootstrap.baseUrl)}${PROBE_PATH}`,
+    );
+    expect(`${result.stdout}${result.stderr}`).not.toContain(URL_USERINFO);
   });
 });
