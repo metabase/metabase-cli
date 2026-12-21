@@ -56,6 +56,13 @@ describe("the template's entry", () => {
 });
 
 describe("sdkTheme", () => {
+  it("hands the SDK Metabase's brand and its chart series", () => {
+    expect([sdkTheme.colors?.brand, sdkTheme.colors?.charts]).toEqual([
+      "#509EE3",
+      ["#509EE3", "#88BF4D", "#A989C5", "#EF8C8C", "#F9D45C", "#F2A86F", "#98D9D9", "#7172AD"],
+    ]);
+  });
+
   it("draws the SDK's focus ring in Metabase's input-focus blue", () => {
     expect(sdkTheme.colors?.focus).toBe("#1871BF");
   });
