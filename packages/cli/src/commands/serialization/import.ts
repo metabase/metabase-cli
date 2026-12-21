@@ -138,6 +138,9 @@ export default defineMetabaseCommand({
     const options = { signal: interruptSignal };
     const patterns = await client.serialization.entityFilePatterns(options);
     const { files, archive } = await archiveEntityFiles(selection, patterns);
+    // Read before anything is sent: a file this parser refuses must not stop the command after the
+    // import has changed the instance.
+    const imported = importedEntityIds(files);
 
     const check = await client.serialization.lint(archive, options);
     if (check.status === "failed") {
@@ -176,7 +179,7 @@ export default defineMetabaseCommand({
         throw error;
       },
     );
-    const lintErrors = lint === null ? null : splitLintErrors(lint, importedEntityIds(files));
+    const lintErrors = lint === null ? null : splitLintErrors(lint, imported);
     const result: SerializationImportResult = {
       serialization_lint: check,
       imported: true,
