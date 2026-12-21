@@ -1205,6 +1205,65 @@ describe("gate --folder", () => {
     });
   });
 
+  const FINDINGS_FILE = {
+    file: "collections/cards/findings.yaml",
+    type: "card",
+    kind: "question",
+    entity_id: FINDINGS_EID,
+    name: "findings",
+  };
+
+  it("matches a card file to the instance's card behind the app, though no test file names it", () => {
+    const result = runGate(
+      {
+        ...folderScenario(
+          { stdout: { status: "passed", results: [SAVED_PASSED] } },
+          { stdout: { tests: [], transforms: [], entities: [FINDINGS_FILE], fixtures: [] } },
+        ),
+        "test coverage": coverage([ORDERS, FINDINGS]),
+        eid: FINDINGS_ID,
+      },
+      ["shop", "--folder", "collections"],
+    );
+    expect(result).toEqual({
+      status: 0,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nok   card:11 findings (question)\n${twoEntitySummary("PASS", "0 of 1")}`,
+      stderr: "",
+      calls: [APP_CALL, COVERAGE_CALL, LIST_CALL, TRANSFORM_CALL, EID_CALL, FOLDER_CALL],
+    });
+  });
+
+  it("fails a card the instance lacks, new in the change, that no test file names", () => {
+    const fresh = {
+      ...FINDINGS_FILE,
+      file: "collections/cards/fresh.yaml",
+      entity_id: "cardFresh00000000001",
+      name: "fresh",
+    };
+    const result = runGate(
+      {
+        ...folderScenario(
+          { stdout: { status: "passed", results: [SAVED_PASSED] } },
+          { stdout: { tests: [], transforms: [], entities: [FINDINGS_FILE, fresh], fixtures: [] } },
+        ),
+        "test coverage": coverage([ORDERS, FINDINGS]),
+        eid: {
+          stdout: {
+            entity_ids: {
+              ...FINDINGS_ID.stdout.entity_ids,
+              [fresh.entity_id]: { status: "not-found", type: "card" },
+            },
+          },
+        },
+      },
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 1,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nok   card:11 findings (question)\nFAIL ${fresh.file} fresh (question): no test\nFAIL shop: 1 of 3 entities short of the depth floor, 0 lint errors, 0 of 1 tests not passing, 0 lint warnings\n`,
+    });
+  });
+
   it("gates a card the instance lacks, new in the change, from its file", () => {
     const newCard = {
       file: "collections/cards/findings.yaml",
