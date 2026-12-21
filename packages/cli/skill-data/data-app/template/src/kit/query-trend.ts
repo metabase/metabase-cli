@@ -1,7 +1,8 @@
 import { isPeriodUnit, lastDayOfBucket } from "./periods";
 import type { PeriodUnit } from "./periods";
 
-// `end` is the last day a `between` filter on the trend's temporal breakout lets through.
+// `end` is a day, not the filter's own bound: a `between` that ends on a bucket's first day lets the
+// whole bucket through.
 export interface QueryTrend {
   unit: PeriodUnit;
   end: string | null;
@@ -11,20 +12,19 @@ function isField(clause: unknown): clause is unknown[] {
   return Array.isArray(clause) && clause[0] === "field";
 }
 
+function keyOf(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null && key in value
+    ? Reflect.get(value, key)
+    : null;
+}
+
 function unitOf(clause: unknown): PeriodUnit | null {
-  const options: unknown = isField(clause) ? clause[1] : null;
-  if (typeof options !== "object" || options === null || !("temporal-unit" in options)) {
-    return null;
-  }
-  const unit = options["temporal-unit"];
+  const unit = keyOf(isField(clause) ? clause[1] : null, "temporal-unit");
   return typeof unit === "string" && isPeriodUnit(unit) ? unit : null;
 }
 
 function listOf(stage: unknown, key: string): unknown[] {
-  if (typeof stage !== "object" || stage === null || !(key in stage)) {
-    return [];
-  }
-  const list: unknown = Reflect.get(stage, key);
+  const list = keyOf(stage, key);
   return Array.isArray(list) ? list : [];
 }
 
