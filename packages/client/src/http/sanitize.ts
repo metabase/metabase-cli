@@ -95,14 +95,15 @@ const JSON_STRING = /"((?:[^"\\]|\\.)*)"(\s*:)?/g;
 // the server refused. The longest secret is masked first, so one that holds another, as a
 // connection URI holds its password, is masked whole.
 export function redactBody(body: string, ctx: RedactionContext): string {
-  const secrets = [...ctx.knownSecrets]
+  const redactors = [...ctx.knownSecrets]
     .filter((secret) => secret.length > 0)
-    .toSorted((a, b) => b.length - a.length);
-  if (secrets.length === 0) {
+    .toSorted((a, b) => b.length - a.length)
+    .map((secret) => secretRedactor(secret));
+  if (redactors.length === 0) {
     return body;
   }
   const redactText = (text: string): string =>
-    secrets.reduce((result, secret) => redactSecret(result, secret), text);
+    redactors.reduce((result, redact) => redact(result), text);
   if (!parseJsonResult(body, z.unknown()).ok) {
     return redactText(body);
   }
@@ -163,7 +164,7 @@ function characterForms(char: string): string[] {
 // written whole, the longest first, so an escaped echo is redacted as one.
 const ESCAPE_START = /[\\%]/;
 
-function redactWhole(body: string, secret: string): string {
+function wholeForms(secret: string): RegExp {
   const urlEncoded = encodeURIComponent(secret);
   const forms = [
     secret,
@@ -171,16 +172,21 @@ function redactWhole(body: string, secret: string): string {
     urlEncoded,
     urlEncoded.replaceAll("%20", "+"),
   ].toSorted((a, b) => b.length - a.length);
-  return body.replace(new RegExp(forms.map(regExpLiteral).join("|"), "g"), REDACTED);
+  return new RegExp(forms.map(regExpLiteral).join("|"), "g");
 }
+
+type Redactor = (text: string) => string;
 
 // A server or a proxy may echo a secret escaped or encoded, one character at a time, which an exact
 // match would miss and a reader would decode, so every form of each character is matched, after
-// the echoes as written, which an encoded echo before them could otherwise overlap.
-function redactSecret(body: string, secret: string): string {
+// the echoes as written, which an encoded echo before them could otherwise overlap. The pattern is
+// built once and matched against every string of a body.
+function secretRedactor(secret: string): Redactor {
   if (ESCAPE_START.test(secret)) {
-    return redactWhole(body, secret);
+    const whole = wholeForms(secret);
+    return (text) => text.replace(whole, REDACTED);
   }
   const pattern = [...secret].map((char) => `(?:${characterForms(char).join("|")})`).join("");
-  return body.replaceAll(secret, REDACTED).replace(new RegExp(pattern, "g"), REDACTED);
+  const characters = new RegExp(pattern, "g");
+  return (text) => text.replaceAll(secret, REDACTED).replace(characters, REDACTED);
 }
