@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { CurrentUser, User, type UserCreateInput, type UserListStatus } from "../domain/user";
-import { type RequestOptions, type Transport, withSecrets } from "../http/transport";
+import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 
 const UserList = z.object({
@@ -46,7 +46,7 @@ export function userResource(transport: Transport) {
    */
   async function create(params: UserCreateInput, options: RequestOptions = {}): Promise<User> {
     return transport.requestParsed(User, "/api/user", {
-      ...withSecrets(options, [params.password]),
+      ...options,
       method: "POST",
       body: params,
     });

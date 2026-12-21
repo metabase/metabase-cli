@@ -394,16 +394,18 @@ Retries are idempotency-aware — GET/HEAD/OPTIONS retry on network failures, ti
 `method`, `query`, `body`, `expectContentType` and `readOnly` to that method. `readOnly` marks a request that changes nothing on the server whatever its method, such as a query Metabase serves over POST: a request guard sees it as `GuardedRequest.readOnly`, and it is still sent once. `ClientOptions.getServerTag` (a
 `ServerTagResolver`) lets the host name the Metabase version a `ResponseShapeError` reports; the error's `serverSkew` is the profile's `skew`, and a `newer-than-known` server is named as newer than the client supports in the message's lead line.
 
-`RequestOptions.secrets` lists values a request sends, such as a password in its body, that the
-server's answer must not quote back. Wherever the answer to that request is read into an error, each
-is masked as `[REDACTED]` beside the credential, for that request only. In an answer that is JSON,
-these and the credential are masked inside its string values alone, so a field the server names
-keeps its name. `withSecrets(options, values)`, at `@metabase/client/http/transport`, returns
-`options` with the non-empty strings among `values` added to its `secrets`. `setup.create` passes
-the setup token and the admin's password, `session.create` and `user.create` the password,
-`gitSync.testConnection`, `gitSync.updateSettings` and `gitSync.setCollectionSynced` the remote's
-token they send, and `setting.set` a string value of a setting whose key ends in `-token`,
-`-password`, `-secret` or `-key`.
+Where the answer to a request is read into an error, each non-empty string its JSON body sends
+under a key that looks secret is masked as `[REDACTED]` beside the credential, for that request
+only. A key looks secret by its last word, split at `-` and `_`, case aside: `password`, `pass`,
+`passphrase`, `secret` or `token`, or `key` or `keystore` after another word, as in
+`tunnel-private-key`. A last word `value` is set aside, as in `ssl-key-password-value`, and
+`conn-uri` and `service-account-json` look secret whole. A value of another kind under such a key
+is passed over, and a form, URL-encoded parameters, a stream, bytes and plain text are not read.
+`RequestOptions.secrets` lists values a request sends that no key reveals, masked the same way;
+`setting.set`, whose key travels in the path, names a string value there when the key looks secret.
+In an answer that is JSON, all of these and the credential are masked inside its string values
+alone, so a field the server names keeps its name. The longest is masked first, so a secret that
+holds another, as a connection URI holds its password, is masked whole.
 
 Types: `MetabaseClient`, `Transport`, `ClientCredentials`, `ClientOptions`, `RequestOptions`,
 `TransportRequestOptions`, `ServerTagResolver`, `HttpMethod`, `ExpectedContentType`, `QueryValue`, `WorktreeChoice`,

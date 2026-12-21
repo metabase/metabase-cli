@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { Setting } from "../domain/setting";
 import { ConfigError, errorMessage } from "../errors";
-import { type RequestOptions, type Transport, withSecrets } from "../http/transport";
+import { isSecretKey } from "../http/sanitize";
+import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { fetchOptionalParsed } from "./optional-parsed";
 
@@ -12,16 +13,19 @@ const SettingApiList = z.array(Setting);
 
 const UNKNOWN_SETTING_PREFIX = "Unknown setting:";
 
-// A setting whose key ends so holds a credential, whose value an error must not quote back.
-const SECRET_SETTING_SUFFIXES = ["-token", "-password", "-secret", "-key"] as const;
-
-function isSecretSetting(key: string): boolean {
-  return SECRET_SETTING_SUFFIXES.some((suffix) => key.endsWith(suffix));
-}
-
 /** Whether `error` is Metabase's answer to a read or write of a setting it doesn't have. */
 export function isUnknownSettingError(error: unknown): boolean {
   return errorMessage(error).startsWith(UNKNOWN_SETTING_PREFIX);
+}
+
+// The key travels in the path and the body is `{ value }`, so the transport, which judges a body by
+// its keys, cannot tell that the value is a credential.
+function withSettingSecret(key: string, value: unknown, options: RequestOptions): RequestOptions {
+  if (!isSecretKey(key) || typeof value !== "string" || value === "") {
+    return options;
+  }
+  const secrets = options.secrets === undefined ? [value] : [...options.secrets, value];
+  return { ...options, secrets };
 }
 
 // Metabase rejects an unknown key with a 400 that echoes it back as a Clojure keyword (":foo").
@@ -53,14 +57,14 @@ export function settingResource(transport: Transport) {
 
   /**
    * Set a single setting's value by key. The endpoint answers 204 with no body. An error masks a
-   * string value of a setting whose key ends in `-token`, `-password`, `-secret` or `-key` where the
-   * server's answer quotes it.
+   * string value where the server's answer quotes it, when the key names a credential as a JSON
+   * body's key does: its last word, a final `value` set aside, is `token`, `password`, `pass`,
+   * `passphrase` or `secret`, or `key` or `keystore` after another word, as in `openai-api-key`.
    */
   async function set(key: string, value: unknown, options: RequestOptions = {}): Promise<void> {
-    const sending = isSecretSetting(key) ? withSecrets(options, [value]) : options;
     await transport
       .requestRaw(`/api/setting/${encodeURIComponent(key)}`, {
-        ...sending,
+        ...withSettingSecret(key, value, options),
         method: "PUT",
         body: { value },
         expectContentType: "binary",

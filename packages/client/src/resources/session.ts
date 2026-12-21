@@ -4,12 +4,7 @@ import {
   type SessionSettings,
   sessionSettingsSchema,
 } from "../domain/session-properties";
-import {
-  type ProbeReadOptions,
-  type RequestOptions,
-  type Transport,
-  withSecrets,
-} from "../http/transport";
+import type { ProbeReadOptions, RequestOptions, Transport } from "../http/transport";
 import { readByProfile } from "../version/probe";
 
 const SessionSettingsRead = readByProfile(sessionSettingsSchema);
@@ -44,7 +39,7 @@ export function sessionResource(transport: Transport) {
     options: RequestOptions = {},
   ): Promise<Session> {
     return transport.requestParsed(Session, "/api/session", {
-      ...withSecrets(options, [params.password]),
+      ...options,
       method: "POST",
       body: params,
     });

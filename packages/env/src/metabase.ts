@@ -177,14 +177,16 @@ export const SYNC_SCHEDULE: Omit<SyncWait, "signal"> = {
 };
 
 // One database, connected and synced, so content that names its tables finds them. The server
-// tests a connection before it saves it.
+// tests a connection before it saves it. The client masks the password its details send before an
+// error reaches the run's redactor, so it is handed every secret, the URL that holds the password
+// included, to mask each whole.
 export async function connectDatabase(
   admin: MetabaseClient,
-  { input }: Connection,
+  { input, secrets }: Connection,
   wait: SyncWait,
 ): Promise<void> {
   await inStage("setup", `could not connect ${input.name}`, wait.signal, async () => {
-    const { id } = await admin.database.create(input, { signal: wait.signal });
+    const { id } = await admin.database.create(input, { signal: wait.signal, secrets });
     await waitSynced(admin, id, input.name, wait);
   });
 }

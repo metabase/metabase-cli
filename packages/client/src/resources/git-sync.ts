@@ -33,7 +33,7 @@ import {
   NOT_FOUND_STATUS,
   SyncRefusedError,
 } from "../http/errors";
-import { type RequestOptions, type Transport, withSecrets } from "../http/transport";
+import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { checkSchedule, type PollOptions, pollUntil } from "../poll";
 import { combineAborts } from "../signal";
@@ -625,7 +625,7 @@ export function gitSyncResource(transport: Transport) {
     options: RequestOptions = {},
   ): Promise<SyncConnectionTested> {
     return transport.requestParsed(SyncConnectionTested, "/api/ee/remote-sync/test-connection", {
-      ...withSecrets(options, [params["remote-sync-token"]]),
+      ...options,
       method: "POST",
       readOnly: true,
       body: params,
@@ -713,7 +713,7 @@ export function gitSyncResource(transport: Transport) {
     const request = transport.requestParsed(
       SyncSettingsUpdateResult,
       "/api/ee/remote-sync/settings",
-      { ...withSecrets(options, [body["remote-sync-token"]]), method: "PUT", body },
+      { ...options, method: "PUT", body },
     );
     return readingRefusal(request, "settings", options);
   }

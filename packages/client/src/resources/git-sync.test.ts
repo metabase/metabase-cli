@@ -1256,28 +1256,6 @@ describe("git-sync remote token in an error", () => {
     return jsonResponse({ message: `Authentication failed for ${TOKEN}` }, 400);
   }
 
-  it("masks the token a connection test sends", async () => {
-    const { mb } = clientOver([tokenRefused()]);
-
-    const error = await thrownBy(() =>
-      mb.gitSync.testConnection({ "remote-sync-url": REMOTE_URL, "remote-sync-token": TOKEN }),
-    );
-
-    assert(error instanceof HttpError, "expected HttpError");
-    expect(error.message).toBe("Authentication failed for [REDACTED]");
-  });
-
-  it("masks the token a settings update sends", async () => {
-    const { mb } = clientOver([tokenRefused()]);
-
-    const error = await thrownBy(() =>
-      mb.gitSync.updateSettings({ "remote-sync-url": REMOTE_URL, "remote-sync-token": TOKEN }),
-    );
-
-    assert(error instanceof HttpError, "expected HttpError");
-    expect(error.message).toBe("Authentication failed for [REDACTED]");
-  });
-
   it("masks the token it reads and sends back with a collection flag to a server that checks every update against the remote", async () => {
     const before = createServerProfile({
       edition: "ee",

@@ -1,5 +1,5 @@
 import { type SetupInput, SetupResult } from "../domain/setup";
-import { type RequestOptions, type Transport, withSecrets } from "../http/transport";
+import type { RequestOptions, Transport } from "../http/transport";
 
 export function setupResource(transport: Transport) {
   /**
@@ -9,7 +9,7 @@ export function setupResource(transport: Transport) {
    */
   async function create(params: SetupInput, options: RequestOptions = {}): Promise<SetupResult> {
     return transport.requestParsed(SetupResult, "/api/setup", {
-      ...withSecrets(options, [params.token, params.user.password]),
+      ...options,
       method: "POST",
       body: params,
     });

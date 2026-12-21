@@ -1,4 +1,4 @@
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 
 import { SessionProperties } from "../domain/session-properties";
 import {
@@ -9,7 +9,7 @@ import {
   ResponseShapeError,
   TimeoutError,
 } from "../errors";
-import { JSON_CONTENT_TYPE, JsonText } from "../json";
+import { JSON_CONTENT_TYPE, JsonText, parseJsonResult } from "../json";
 import { isThenable } from "../predicates";
 import {
   abortReason,
@@ -50,7 +50,7 @@ import {
 } from "./network-error";
 import { parseJsonResponse, type ResponseContext } from "./response-shape";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries, type RetryOutcome } from "./retry";
-import type { RedactionContext } from "./sanitize";
+import { bodySecrets, type RedactionContext } from "./sanitize";
 
 export type HttpMethod = "GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type ExpectedContentType = "json" | "text" | "binary";
@@ -84,28 +84,13 @@ export interface RequestOptions {
   retries?: number;
   idempotent?: boolean;
   /**
-   * Values the request sends that the server's answer must not quote back, such as a password in its
-   * body. Wherever the answer to this request is read into an error, each is masked as `[REDACTED]`
-   * beside the credential, and for this request only.
+   * Values the request sends that the server's answer must not quote back and that no key of its
+   * JSON body names as a credential, such as a secret in the path or under a key like `value`.
+   * Wherever the answer to this request is read into an error, each is masked as `[REDACTED]`
+   * beside the credential and the string values the body sends under secret-looking keys, and for
+   * this request only.
    */
   secrets?: readonly string[];
-}
-
-/**
- * `options` with the non-empty strings among `values` added to its `secrets`. A value of any other
- * kind is not masked.
- */
-export function withSecrets(options: RequestOptions, values: readonly unknown[]): RequestOptions {
-  const sent = values.filter(isMaskable);
-  if (sent.length === 0) {
-    return options;
-  }
-  const secrets = options.secrets === undefined ? sent : [...options.secrets, ...sent];
-  return { ...options, secrets };
-}
-
-function isMaskable(value: unknown): value is string {
-  return typeof value === "string" && value !== "";
 }
 
 export interface TransportRequestOptions extends RequestOptions {
@@ -272,7 +257,8 @@ interface PreparedRequest {
   idempotent: boolean;
   timeoutMs: number;
   cancelSignal: AbortSignal;
-  // What the request sends that its answer must not quote back, beside the credential.
+  // What the caller named that the answer must not quote back, beside the credential and what the
+  // body sends under secret-looking keys.
   secrets: readonly string[] | null;
 }
 
@@ -457,12 +443,15 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     return true;
   }
 
-  // Built when the error is, so a credential a refresh handed over while the request ran is masked.
+  // Built when the error is, so a credential a refresh handed over while the request ran is masked,
+  // and a request that succeeds never reads its body back.
   function redactionFor(prepared: PreparedRequest): RedactionContext {
-    if (prepared.secrets === null) {
+    const fromBody = jsonBodySecrets(prepared);
+    const sent = prepared.secrets === null ? fromBody : [...prepared.secrets, ...fromBody];
+    if (sent.length === 0) {
       return redactionContext;
     }
-    return { knownSecrets: new Set([...knownSecrets, ...prepared.secrets]) };
+    return { knownSecrets: new Set([...knownSecrets, ...sent]) };
   }
 
   async function attemptOnce<T>(
@@ -910,6 +899,17 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
   }
 
   return scoped(rootScope);
+}
+
+// A body `prepare` sent as JSON, a plain object or `JsonText`, is read back for the values it sends
+// under secret-looking keys. Any other body is passed over unread.
+function jsonBodySecrets(prepared: PreparedRequest): string[] {
+  const isJson = prepared.headers.get("content-type") === JSON_CONTENT_TYPE;
+  if (!isJson || typeof prepared.body !== "string") {
+    return [];
+  }
+  const parsed = parseJsonResult(prepared.body, z.unknown());
+  return parsed.ok ? bodySecrets(parsed.value) : [];
 }
 
 function requestTimedOut(prepared: PreparedRequest): TimeoutError {

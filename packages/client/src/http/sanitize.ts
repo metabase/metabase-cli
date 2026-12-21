@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { parseJsonResult } from "../json";
+import { isPlainObject } from "../predicates";
 
 const SECRET_HEADER_NAMES = new Set([
   "authorization",
@@ -26,15 +27,77 @@ export function redactHeaders(headers: Headers | Record<string, string>): Record
   return result;
 }
 
+const SECRET_KEY_WORDS: ReadonlySet<string> = new Set([
+  "password",
+  "pass",
+  "passphrase",
+  "secret",
+  "token",
+]);
+const KEY_WORDS: ReadonlySet<string> = new Set(["key", "keystore"]);
+// Whole credentials whose names fit no pattern: Mongo's connection URI, BigQuery's key file.
+const SECRET_KEY_NAMES: ReadonlySet<string> = new Set(["conn-uri", "service-account-json"]);
+const KEY_NAME_SEPARATOR = /[-_]/;
+// A database connection sends a secret field's content under the field's name and this word,
+// beside its `-path` and `-options`.
+const VALUE_WORD = "value";
+
+/**
+ * Whether a JSON body key holds a credential, judged by its last word, case aside, the words split
+ * at `-` and `_`: `password`, `pass`, `passphrase`, `secret` or `token`, or `key` or `keystore`
+ * after another word, as `tunnel-private-key` (a bare `key` names no credential). A last word
+ * `value` is dropped and the rest judged so, as `ssl-key-password-value`. `conn-uri` and
+ * `service-account-json` are credentials whole.
+ */
+export function isSecretKey(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (SECRET_KEY_NAMES.has(lower)) {
+    return true;
+  }
+  const words = lower.split(KEY_NAME_SEPARATOR);
+  return namesSecret(words.at(-1) === VALUE_WORD ? words.slice(0, -1) : words);
+}
+
+function namesSecret(words: readonly string[]): boolean {
+  const last = words.at(-1);
+  if (last === undefined) {
+    return false;
+  }
+  return SECRET_KEY_WORDS.has(last) || (KEY_WORDS.has(last) && words.length > 1);
+}
+
+/**
+ * The non-empty strings `json` holds under a key `isSecretKey` matches, at any depth. Any other
+ * value under such a key is passed over unread: a query names its template tags and column settings
+ * as its author chose, and their values are objects.
+ */
+export function bodySecrets(json: unknown): string[] {
+  if (Array.isArray(json)) {
+    return json.flatMap((item: unknown) => bodySecrets(item));
+  }
+  if (!isPlainObject(json)) {
+    return [];
+  }
+  return Object.entries(json).flatMap(([key, value]) => {
+    if (!isSecretKey(key)) {
+      return bodySecrets(value);
+    }
+    return typeof value === "string" && value !== "" ? [value] : [];
+  });
+}
+
 // A string whole, escapes and all, and the `:` that makes it an object key. Matched only in a body
 // that parses as JSON, where no `"` stands outside a string.
 const JSON_STRING = /"((?:[^"\\]|\\.)*)"(\s*:)?/g;
 
 // A JSON body is masked inside its string values alone: a secret that is also a word of the answer,
 // as the password `password` is of `{"errors":{"password":…}}`, would otherwise rename the field
-// the server refused.
+// the server refused. The longest secret is masked first, so one that holds another, as a
+// connection URI holds its password, is masked whole.
 export function redactBody(body: string, ctx: RedactionContext): string {
-  const secrets = [...ctx.knownSecrets].filter((secret) => secret.length > 0);
+  const secrets = [...ctx.knownSecrets]
+    .filter((secret) => secret.length > 0)
+    .toSorted((a, b) => b.length - a.length);
   if (secrets.length === 0) {
     return body;
   }

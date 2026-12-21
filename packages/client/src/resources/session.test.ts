@@ -149,30 +149,3 @@ describe("session.create refused, a password that is a word of the server's answ
     ]);
   });
 });
-
-describe("session.create, a password the server's error repeats", () => {
-  it("masks the password in the message, the field errors and the body", async () => {
-    const password = "correct horse battery staple";
-    const capture = captureFetch([
-      jsonResponse(
-        {
-          message: `Login with ${password} failed`,
-          errors: { password: `${password} did not match stored password` },
-        },
-        400,
-      ),
-    ]);
-    const mb = createClient(CREDENTIALS, { userAgent: TEST_USER_AGENT, fetchImpl: capture.fetch });
-
-    const error = await thrownBy(() =>
-      mb.session.create({ username: "admin@example.com", password }),
-    );
-
-    assert(error instanceof HttpError, "expected HttpError");
-    expect([error.message, error.fieldErrors, error.developerDetail.body]).toEqual([
-      "Login with [REDACTED] failed",
-      { password: "[REDACTED] did not match stored password" },
-      '{"message":"Login with [REDACTED] failed","errors":{"password":"[REDACTED] did not match stored password"}}',
-    ]);
-  });
-});
