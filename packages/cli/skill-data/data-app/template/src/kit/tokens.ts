@@ -29,7 +29,7 @@ export const METABASE_TOKENS = {
 
   bg: "#F9F9FA",
   surface: WHITE,
-  surfaceSubtle: "#F1F1F3",
+  surfaceSubtle: "#F2F2F3",
   surfaceHover: "#F8F8F9",
   border: "#DCDFE0",
   borderStrong: "#828A8F",

@@ -28,7 +28,7 @@ describe("deriveTokens", () => {
       radiusControl: "8px",
       bg: "#F9F9FA",
       surface: "#FFFFFF",
-      surfaceSubtle: "#F1F1F3",
+      surfaceSubtle: "#F2F2F3",
       surfaceHover: "#F8F8F9",
       border: "#DCDFE0",
       borderStrong: "#828A8F",
