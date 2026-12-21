@@ -721,7 +721,7 @@ describe("data-test resource fixed clock of an action test, which no server fixe
   });
 });
 
-describe("data-test resource ad hoc run of an archive's transform tests", () => {
+describe("data-test resource ad hoc run of an archive's tests", () => {
   const LICENSED_67 = createServerProfile({
     edition: "ee",
     version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
@@ -729,7 +729,8 @@ describe("data-test resource ad hoc run of an archive's transform tests", () => 
     hash: null,
     tokenFeatures: { "transforms-testing": true },
   });
-  // The capture reads a part as text, so the archive is text here; the client sends its bytes as they are.
+  // The capture reads a part as text, so the archive is text here; the client sends its bytes as
+  // they are.
   const ARCHIVE_TEXT = "archive bytes";
   const ADHOC_URL = "https://mb.example.com/metabase/api/ee/data-test-run/adhoc";
   const ADHOC_RUN = {
