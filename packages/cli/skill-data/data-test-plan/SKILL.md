@@ -130,6 +130,7 @@ Derived, per catalog: grain uniqueness on `order_id`; row and amount conservatio
 ## Cards
 
 - A card built on another question or model is tested through it: its inputs are the base's tables, so the plan detects, confirms and fixtures the base's query as part of the card's.
+- A question that only selects columns, with no filter, join, aggregation or limit, computes nothing. Its test is an `equals` that holds every input row over the columns it selects, which catches a wrong or swapped column and a lost row, and an `empty` that the output has as many rows as its input. `equals` ignores row order, so a sort is checked only through a limit, by which rows the limit keeps. The can't-fail lint's warning that the `equals` repeats an input's rows is expected for such a question.
 - A question's grain is its breakout. With an aggregation and no breakout it is one row; with neither, it is the grain of its source after its joins.
 - A metric is an aggregation: recompute it from the fixtures (A3) and reconcile its sum with the inputs where it is additive (A2).
 - A relative date filter ("last 30 days") on a card built with the query builder depends on the run's time: fix it with `now` and place the cast's dates on both sides of the window's edges, rather than leaving the filtered rows out.

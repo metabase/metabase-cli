@@ -24,18 +24,20 @@ cli=mb   # the mb you run; its path (./bin/mb) when it is not the first mb on PA
 )
 ```
 
+Read the gate's exit code from the block itself: piped, as in `… | tail -1; echo $?`, `$?` is the exit code of `tail`.
+
 `--kind transform` gates one kind of entity; `--kind question,segment`, or `--kind` twice, several. `--timeout <ms>` goes to each `mb test run`, for a test that runs longer than mb's default. The gate passes every other flag it does not take itself to every `mb` call.
 
 <!-- requires: dataTestAdhoc -->
 
-`--folder <dir>`, from the root of a checkout of the app's repository and repeatable, reads the tests and transforms in that folder's entity files and runs the transform tests with `mb serialization test`, in one request that saves nothing. Each runs against its transform from the folder, else the instance's. Some tests don't run from the folder:
+`--folder <dir>`, from the root of a checkout of the app's repository and repeatable, reads the tests and transforms in that folder's entity files and runs the transform tests with `mb serialization test`, in one request that saves nothing. `--file <path>`, repeatable too, adds one entity file, such as a collection's own file beside its folder. Each runs against its transform from the folder, else the instance's. Some tests don't run from the folder:
 
 - A saved test of another type, a card, segment, measure or action test, runs by id, as Metabase runs no such test from files. One that only a file holds counts toward its entity's depth and lint, and fails its entity: `only in a file; Metabase can't run card tests from files yet`.
 - With `--all`, a saved test the folder lacks runs by id. Without it, a test no change affects doesn't run.
 - A server that can't run tests from files prints a `note` line, and the gate runs each saved test by id; a test only a file holds then fails as not run.
 - A test of an entity outside the app, or of a card, segment, measure or action the instance lacks, is left out, and a `note` line counts them. `--kind` leaves out the tests of other kinds without one.
 
-Depth and the can't-fail lint judge each transform's tests as the files state them, so a test that only a file holds counts, and a file wins over the saved test with its entity id. A transform the instance lacks, new in the change, is gated from its file; one the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new transform is for, so name in `--folder` only the folders of this app's content, or a new transform of another app fails this gate until it has tests.
+Depth and the can't-fail lint judge each test as its file states it, so a test that only a file holds counts, and a file wins over the saved test with its entity id. A transform the instance lacks, new in the change, is gated from its file; one the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new transform is for, so name in `--folder` only the folders of this app's content, or a new transform of another app fails this gate until it has tests.
 
 Run it in two ways, with `.` standing for a checkout that holds only this app's content:
 
@@ -72,13 +74,13 @@ A test's cases are the largest number of distinct rows in any one `rows` input o
 
 The floor counts cases; the lint finds parts of a test that cannot fail. An error is a `FAIL` line; a warning is a `warn` line and does not fail the gate, because a correct test can trip it.
 
-| Line says                                       | Level   | Means                                                                                                             | Fix                                                                                                                                                                               |
-| ----------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `empty "..." never reads the output`            | error   | the SQL reads no table that holds the output, so it passes whatever the entity does                               | read the output: a transform's target table, by the name the transform gives it; `{{output}}` for a card, segment or measure; one of an action's input tables                     |
-| `empty "..." has a constant-false WHERE`        | error   | a WHERE with a term that never holds (`false`, `0`, `NULL`, `NOT TRUE`, `1 = 0`, `1 <> 1`) can never return a row | state the invariant as the rows that break it                                                                                                                                     |
-| `sql input for ... reads the real table ...`    | error   | the input is live data: its expected rows can only come from a run, and they drift with the data                  | cast the rows as a `rows` input; a `sql` input may only generate rows: a table function, a recursive CTE or a subquery of literals                                                |
-| `equals "..." expects ..., a float printed ...` | warning | a value such as `0.30000000000000004` was likely copied from a run                                                | derive the value by hand from the fixture rows                                                                                                                                    |
-| `equals "..." repeats an input's rows`          | warning | the expected rows equal an input's, so the test proves only that rows pass through                                | cast a row the entity changes, drops or adds; `equals` ignores row order, so a sort with no limit proves nothing, and a sort with a limit is tested by which rows the limit keeps |
+| Line says                                       | Level   | Means                                                                                                             | Fix                                                                                                                                                           |
+| ----------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `empty "..." never reads the output`            | error   | the SQL reads no table that holds the output, so it passes whatever the entity does                               | read the output: a transform's target table, by the name the transform gives it; `{{output}}` for a card, segment or measure; one of an action's input tables |
+| `empty "..." has a constant-false WHERE`        | error   | a WHERE with a term that never holds (`false`, `0`, `NULL`, `NOT TRUE`, `1 = 0`, `1 <> 1`) can never return a row | state the invariant as the rows that break it                                                                                                                 |
+| `sql input for ... reads the real table ...`    | error   | the input is live data: its expected rows can only come from a run, and they drift with the data                  | cast the rows as a `rows` input; a `sql` input may only generate rows: a table function, a recursive CTE or a subquery of literals                            |
+| `equals "..." expects ..., a float printed ...` | warning | a value such as `0.30000000000000004` was likely copied from a run                                                | derive the value by hand from the fixture rows                                                                                                                |
+| `equals "..." repeats an input's rows`          | warning | the expected rows equal an input's, so the test proves only that rows pass through                                | expected for a question that only selects columns (`data-test-plan`, _Cards_); otherwise cast a row the entity changes, drops or adds                         |
 
 For an action, the lint checks only that an `empty` reads one of its input tables: it cannot tell a table the action writes from one it only reads.
 
@@ -105,7 +107,7 @@ When the app's content is in a repository, work on files and leave the instance 
 2. Run it with `mb serialization test --folder . --test <file> --json`, and edit the file until it passes. A failed run carries the result of each expectation.
 3. To prove its teeth, edit the file, run it, and restore it with `git checkout`.
 
-Never `mb test create` or `mb test update` a test you can run from a file. Metabase doesn't yet run a card, segment, measure or action test from a file, so write one as a file too: the gate judges its depth and lint, and fails its entity with `only in a file; Metabase can't run card tests from files yet`. Save such a test with `mb test create` only when the user asks for saved tests. When every `FAIL` line left is such a line, the files are done: report those entities and the gate's last output to the user.
+Never `mb test create` or `mb test update` a test you can run from a file. Metabase doesn't yet run a card, segment, measure or action test from a file, so write one as a file too: the gate judges its depth and lint, and fails its entity with `only in a file; Metabase can't run card tests from files yet`. Its teeth can't be proven from the file either: say so in your report. Save such a test with `mb test create` only when the user asks for saved tests, and then prove its teeth as _Tests on the instance_ says. When every `FAIL` line left is such a line, the files are done: report those entities and the gate's last output to the user.
 
 <!-- /requires -->
 

@@ -24,6 +24,37 @@ mb serialization normalize --file collections/sales/big_orders.yaml --file colle
 
 `--folder` and `--file` each repeat, and combine. Only entity files are sent: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile or a file under `node_modules`. A `--folder` that holds no entity file, or a `--file` that isn't one, is refused with its name; most often the command didn't run from the repository root.
 
+## Write an entity file by hand
+
+Start from a file of the same model that an export wrote, when the repository holds one, or else from `mb <noun> get <id> --full --json` of a like entity, then:
+
+- Give it a new `entity_id` from `mb nano-id`, and the `creator_id` of another file in the repository, an email the instance knows.
+- Name a database by its name, and a table or field by its path, never by id: `mb serialization external-query` turns a query with the instance's ids into that form.
+- End it with `serdes/meta`, one item naming its model, and put it where the repository's other files of that model are.
+
+Then run `mb serialization normalize --file <file>`, which fills in what an export writes, and `mb serialization lint --folder .`. A native SQL transform:
+
+```yaml
+name: paid_orders
+entity_id: hHANqYdmW2ngJPM1S59z9
+creator_id: alice@example.com
+source:
+  type: query
+  query:
+    lib/type: mbql/query
+    database: Warehouse
+    stages:
+      - lib/type: mbql.stage/native
+        native: SELECT id, amount_cents FROM shop.orders WHERE status = 'paid'
+target:
+  type: table
+  database: Warehouse
+  schema: analytics
+  name: paid_orders
+serdes/meta:
+  - model: Transform
+```
+
 ## lint
 
 `results` lists each problem with its file, the rule it breaks (described in `rules`) and the cause in `detail`. The errors are a file that doesn't read as an entity, an entity that doesn't match its model's schema (an unknown key, a bad `entity_id`, an invalid query), a reference to an entity that no file sent holds, and a dependency cycle. A reference to a database, table or field that no file sent holds is a warning. Only errors fail the run: `status` is `failed` and it exits 1.
