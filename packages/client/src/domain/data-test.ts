@@ -557,9 +557,10 @@ const DataTestHealthMeasured = z
   })
   .loose();
 
-// An entity no bug was planted in, with the reason: its tests don't all pass, its query isn't native
-// SQL or doesn't parse, making the mutants failed otherwise (`mutants-failed`), its control run
-// didn't pass, or the request's time for health ran out before it (`time-budget`).
+// An entity no bug was planted in, with the reason. `baseline-not-green`: its tests don't all pass.
+// `not-native-sql` and `unparseable`: its query isn't native SQL, or doesn't parse.
+// `mutants-failed`: Metabase could not make the mutants, for another reason. `control-not-green`:
+// its control run didn't pass. `time-budget`: the request's time for health ran out before it.
 const DataTestHealthNotMeasured = z
   .object({
     ...healthOf,

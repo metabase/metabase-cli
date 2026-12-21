@@ -1082,6 +1082,62 @@ describe("gate --folder", () => {
     });
   });
 
+  it("fails a test whose file only moves it to another transform when the server cannot run the files", () => {
+    const readsBoth = {
+      ...NO_NEGATIVE,
+      sql: "SELECT o.id FROM mart.orders o JOIN mart.refunds r ON r.id = o.id WHERE o.total < 0",
+    };
+    const savedOnOrders = savedTest(
+      "transform-test:1",
+      1,
+      "transform_id",
+      7,
+      [CAST],
+      [KEPT, readsBoth],
+    );
+    const staysOnOrders = savedTest(
+      "transform-test:3",
+      3,
+      "transform_id",
+      7,
+      [CAST],
+      [KEPT, NO_NEGATIVE],
+    );
+    const file = "collections/transforms/refunds/test_1.yaml";
+    const moved = testFile("e1", file, "t8", [KEPT, readsBoth]);
+    const result = runGate(
+      {
+        ...BASE,
+        "test coverage": coverage([
+          { ...ORDERS, tests: [savedOnOrders, staysOnOrders] },
+          entity("transform:8", "transform", "transform", 8, "refunds", []),
+        ]),
+        "transform list": {
+          stdout: envelope([
+            ...TRANSFORMS.stdout.data,
+            { id: 8, entity_id: "t8", target: { type: "table", schema: "mart", name: "refunds" } },
+          ]),
+        },
+        "run:transform-test:3": PASSED,
+        "serialization test": { stderr: TOO_OLD, exit: 2 },
+        "serialization test --list": { stdout: { tests: [moved], transforms: [], fixtures: [] } },
+      },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect({ status: result.status, stdout: result.stdout, calls: result.calls }).toEqual({
+      status: 1,
+      stdout: `${TOO_OLD_NOTE}ok   transform:7 orders (transform)\nFAIL transform:8 refunds (transform): ${file} did not run: only a run of the folder's files can run it\n${twoEntitySummary("FAIL", "1 of 2")}`,
+      calls: [
+        APP_CALL,
+        COVERAGE_CALL,
+        LIST_CALL,
+        TRANSFORM_CALL,
+        ALL_CALL,
+        ["test", "run", "--id", "transform-test:3", "--json", "--max-bytes", "0"],
+      ],
+    });
+  });
+
   it("gates no folder test of an entity that --kind leaves out", () => {
     const result = runGate(
       {
@@ -1108,7 +1164,11 @@ describe("gate --folder", () => {
       message: "Ad hoc runs do not run card tests yet, only transform tests.",
     },
   };
-  it("runs a saved card test by id when the folder run refuses its type", () => {
+  const CARD_RUN_CALL = ["test", "run", "--id", "card-test:2", "--json", "--max-bytes", "0"];
+  const CARD_BY_ID_NOTE =
+    "note card:11 findings (question): card-test:2 ran by id, against the instance's version of it, not its file in the folder\n";
+
+  it("runs a saved card test by id when the folder run refuses its type, and says it ran by id", () => {
     const result = runGate(
       {
         ...folderScenario({ stdout: { status: "failed", results: [CARD_REFUSED] }, exit: 1 }),
@@ -1119,8 +1179,57 @@ describe("gate --folder", () => {
     );
     expect({ status: result.status, stdout: result.stdout, run: result.calls.at(-1) }).toEqual({
       status: 0,
-      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nok   card:11 findings (question)\n${twoEntitySummary("PASS", "0 of 1")}`,
-      run: ["test", "run", "--id", "card-test:2", "--json", "--max-bytes", "0"],
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nok   card:11 findings (question)\n${CARD_BY_ID_NOTE}${twoEntitySummary("PASS", "0 of 1")}`,
+      run: CARD_RUN_CALL,
+    });
+  });
+
+  it("says that a saved test the folder lacks ran by id with --all", () => {
+    const result = runGate(
+      {
+        ...BASE,
+        "serialization test": { stdout: { status: "passed", results: [] }, exit: 1 },
+        "serialization test --list": NO_FILES,
+      },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: `ok   transform:7 orders (transform)\nnote transform:7 orders (transform): transform-test:1 ran by id, against the instance's version of it, not its file in the folder\n${summaryLine("PASS", "0 of 1")}`,
+    });
+  });
+
+  it("runs a card's saved test by id when a segment's test file has the same entity id", () => {
+    const file = "collections/segments/live_order/kept.yaml";
+    const segmentEntityId = "segmentLiveOrder00011";
+    const segmentTest = { ...testFile("e2", file, segmentEntityId, [KEPT]), test_type: "segment" };
+    const segmentRan = {
+      ...folderEntry("e2", "kept", "passed", { result: PASSED_RESULT }),
+      test_type: "segment",
+      file,
+      subject: { entity_id: segmentEntityId, from: "instance" },
+    };
+    const result = runGate(
+      {
+        ...folderScenario(
+          { stdout: { status: "passed", results: [SAVED_PASSED, segmentRan] } },
+          { stdout: { tests: [segmentTest], transforms: [], fixtures: [] } },
+        ),
+        "test coverage": coverage([ORDERS, FINDINGS]),
+        eid: {
+          stdout: { entity_ids: { [segmentEntityId]: { status: "ok", type: "segment", id: 11 } } },
+        },
+        "run:card-test:2": {
+          stdout: runResult("failed", [{ name: "kept", type: "equals", status: "failed" }]),
+          exit: 1,
+        },
+      },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect({ status: result.status, stdout: result.stdout, run: result.calls.at(-1) }).toEqual({
+      status: 1,
+      stdout: `note: the gate leaves out 1 test in the folder: of entities outside the app, or of a card, segment, measure or action the instance lacks\nok   transform:7 orders (transform)\nFAIL card:11 findings (question): card-test:2 failed: "kept" failed\n${CARD_BY_ID_NOTE}${twoEntitySummary("FAIL", "1 of 2")}`,
+      run: CARD_RUN_CALL,
     });
   });
 

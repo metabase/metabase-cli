@@ -34,7 +34,8 @@ Read the gate's exit code from the block itself: piped, as in `… | tail -1; ec
 
 - A saved test of another type, a card, segment, measure or action test, runs by id, as Metabase runs no such test from files. One that only a file holds counts toward its entity's depth and lint, and fails its entity: `only in a file; Metabase can't run <type> tests from files yet`.
 - With `--all`, a saved test the folder lacks runs by id. Without it, a test no change affects doesn't run.
-- A server that can't run tests from files prints a `note` line, and the gate runs each saved test by id; a test only a file holds, or a saved test whose file changes it, then fails as not run, as a run by id would run the saved version.
+- A run by id tests the instance's version of the entity, not its file in the folder, so after each entity it ran tests of that way the gate prints a `note` line that names them. Where the folder changes that entity's file, the change is untested.
+- A server that can't run tests from files prints a `note` line, and the gate runs each saved test by id; a test only a file holds, or a saved test whose file changes it or moves it to another entity, then fails as not run, as a run by id would run the saved version against the saved entity.
 - A test of an entity outside the app, or of a card, segment, measure or action the instance lacks, is left out, and a `note` line counts them. `--kind` leaves out the tests of other kinds without one.
 
 Depth and the can't-fail lint judge each test as its file states it, so a test that only a file holds counts, and a file wins over the saved test with its entity id, even one of another entity. A transform the instance lacks, new in the change, is gated from its file; one the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new transform is for, so name in `--folder` only the folders of this app's content, or a new transform of another app fails this gate until it has tests.
@@ -42,7 +43,7 @@ Depth and the can't-fail lint judge each test as its file states it, so a test t
 Run it in two ways, with `.` standing for a checkout that holds only this app's content:
 
 - While you work, run `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed. It exits 0 when no test is affected, so its exit 0 never means done.
-- Before you commit, and to finish, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health --format text`, which prints each missed mutant's diff, and read each one: a planted bug no test caught is a case to add. Health is a report and fails nothing.
+- Before you commit, and to finish, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health --format text`, which prints each missed mutant's diff, and read each one. If some input rows would make the changed query give a different output, add that case. If none can, as when a `LEFT JOIN` becomes an inner join and the `WHERE` already drops the unmatched rows, no test can catch it: leave it, and say so in your report. Health is a report and fails nothing.
 
 Write each test where the entity-file patterns pack it, as an export writes it: in the folder of its entity's file, named for the test, such as `collections/main/transforms/orders/kept.yaml` for a test of `collections/main/transforms/orders.yaml`. Never write one in a data app's source folder: Metabase reads no test there, and `mb serialization test` refuses the folder.
 
@@ -139,7 +140,13 @@ The failed runs stay in the test's run history.
 
 After a change to an entity behind the app (a transform's SQL, a card's query, a segment's filter), run the gate. A test that stops passing means the change broke a rule a test states. Either the change is wrong, or the rule changed on purpose: then derive the new expected rows by hand from the new rule, and update the test.
 
-An entity the change adds appears in the gate's lines only once the server's dependency analysis has reached it, which can lag the change. Check that the gate lists the new entity before you trust exit 0.
+An entity that the change saved on the instance appears in the gate's lines only once the server's dependency analysis has reached it, which can lag the change. Check that the gate lists the new entity before you trust exit 0.
+
+<!-- requires: dataTestAdhoc -->
+
+A transform that only a `--folder` holds appears at once.
+
+<!-- /requires -->
 
 ## A pre-commit hook
 

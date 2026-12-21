@@ -21,6 +21,10 @@ function equals(count) {
   return { type: "equals", name: "output", format: "rows", columns: ID_COLUMN, rows: rows(count) };
 }
 
+function reversedKeys(object) {
+  return Object.fromEntries(Object.entries(object).toReversed());
+}
+
 function casesShort(count) {
   return `${count} case(s), needs 4: cast a row on each side of a filter, one on its boundary and one with NULL`;
 }
@@ -109,6 +113,16 @@ describe("depthProblems", () => {
     expect(depthProblems({ kind: "question" }, [test, structuredClone(test)])).toEqual([
       casesShort(2),
     ]);
+  });
+
+  it("counts two tests that differ only in the order of their keys once", () => {
+    const test = { inputs: [rowsInput(2)], expectations: [equals(1), EMPTY] };
+    const reordered = {
+      inputs: test.inputs.map(reversedKeys),
+      expectations: test.expectations.map(reversedKeys),
+    };
+    expect(depthProblems({ kind: "question" }, [reordered])).toEqual([casesShort(2)]);
+    expect(depthProblems({ kind: "question" }, [test, reordered])).toEqual([casesShort(2)]);
   });
 
   it("counts two action tests that differ only in their parameters as two tests", () => {
