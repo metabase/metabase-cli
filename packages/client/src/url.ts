@@ -24,10 +24,23 @@ export function requestBase(configuredUrl: string): string {
   return base.toString().replace(/\/+$/, "");
 }
 
+// The URL parser ends a URL's authority at the first `/`, `?`, `#` or `\`.
+export const AUTHORITY_END = /[/?#\\]/;
+
 // Drops credentials, query, and fragment for display, but keeps the path — a Metabase instance may
 // be hosted under a subpath (https://my.org.com/metabase), and two instances on one host must stay
-// distinguishable in `auth status` / `auth list` output.
+// distinguishable in `auth status` / `auth list` output. A password holding an unencoded `/`, `?`,
+// `#` or `\` ends the host early and leaves its rest, and an `@`, past the host, where the path
+// would show it, so a URL with an `@` past its host is refused, in words that quote none of it.
 export function displayUrl(input: string): string {
+  const authorityStart = input.indexOf("//") + 2;
+  const authorityLength = input.slice(authorityStart).search(AUTHORITY_END);
+  const authorityEnd = authorityLength === -1 ? input.length : authorityStart + authorityLength;
+  if (input.lastIndexOf("@") > authorityEnd) {
+    throw new ConfigError(
+      "an `@` follows its host, as when a password holds an unencoded `/`, `?` or `#`.",
+    );
+  }
   const parsed = new URL(input);
   const path = parsed.pathname.replace(/\/+$/, "");
   return `${parsed.origin}${path}`;

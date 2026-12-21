@@ -1,5 +1,4 @@
-// The URL parser ends a URL's authority at the first `/`, `?`, `#` or `\`.
-export const AUTHORITY_END = /[/?#\\]/;
+import { AUTHORITY_END } from "@metabase/client/url";
 
 // A URL for a message, with its userinfo, a password, masked: from `//` to the authority's last `@`,
 // so an `@` in the path or query stays. A userinfo holding an unencoded `/`, `?`, `#` or `\` ends the
