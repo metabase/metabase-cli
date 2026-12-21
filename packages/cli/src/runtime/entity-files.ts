@@ -51,6 +51,11 @@ const SerializedEntity = z
   .object({ "serdes/meta": z.array(z.object({ model: z.string() }).loose()).min(1) })
   .loose();
 
+/** Whether `document` names its model in `serdes/meta`, as every entity file an export writes does. */
+export function isSerializedEntity(document: unknown): boolean {
+  return SerializedEntity.safeParse(document).success;
+}
+
 async function yamlFilesUnder(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true });
   return entries

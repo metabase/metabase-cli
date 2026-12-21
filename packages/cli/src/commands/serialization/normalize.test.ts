@@ -182,6 +182,30 @@ describe("serialization normalize command", () => {
     expect(read("collections/sales/big_orders.yaml")).toBe(HAND_WRITTEN_QUESTION);
   });
 
+  it("refuses a file that names no model before sending anything, naming it and what it lacks", async () => {
+    put(
+      repo,
+      "collections/sales/no_model.yaml",
+      "name: no model\nentity_id: hHANqYdmW2ngJPM1S59z9\n",
+    );
+    const capture = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+    await runCommand(normalizeCommand, { rawArgs: ["--folder", "collections", "--json"] });
+
+    expect(process.exitCode).toBe(1);
+    expect(parseJson(stdout, NormalizeResult)).toEqual({
+      status: "failed",
+      files: 3,
+      rewritten: [],
+      reason:
+        "collections/sales/no_model.yaml: no `serdes/meta` naming the file's model, such as `serdes/meta: [{model: Transform}]`",
+    });
+    expect(stderr).toContain(
+      "serialization normalize failed: a file names no model, so none was sent",
+    );
+    expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+  });
+
   it("says Metabase is too old when it doesn't report which files are entity files", async () => {
     const capture = serve([
       jsonResponse({ message: "Unknown setting: :serialization-entity-files" }, 400),
