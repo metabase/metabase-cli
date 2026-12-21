@@ -185,6 +185,15 @@ describe("a pale brand's series", () => {
       breakoutLine: "#BC8A00",
     });
   });
+
+  it("finds no color for a value no one listed, whatever it is named", () => {
+    const colors = valueColors(["approved"], ["#111111"]);
+    expect([colors.constructor, colors.toString, colors.__proto__]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
 });
 
 describe("scatterSettings", () => {
