@@ -6,7 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ConfigError, ValidationError } from "@metabase/client/errors";
 
-import { loadGuides, parseGuide } from "./guides";
+import { ERROR_CODES } from "../runtime/coded-config-error";
+import { GUIDES_DIR, loadGuides, parseGuide } from "./guides";
+
+const ERROR_GUIDE = "guides/handle-errors.md";
+// A table row that opens on an error code. The rows of the exit code table open on a number.
+const ERROR_CODE_ROW = /^\| `([a-z.-]+)`/;
 
 function guideText(body: string): string {
   return `---\ntitle: "Export"\nsummary: "How to export."\n---\n\n${body}\n`;
@@ -92,5 +97,19 @@ describe("loadGuides", () => {
       "guides/export.md",
       "guides/search.md",
     ]);
+  });
+});
+
+describe("the error guide", () => {
+  it("lists every error code, in the order of ERROR_CODES", () => {
+    const lines = loadGuides(GUIDES_DIR).flatMap((guide) =>
+      guide.file === ERROR_GUIDE ? guide.body : [],
+    );
+    const listed = lines
+      .map((line) => ERROR_CODE_ROW.exec(line.text))
+      .filter((row) => row !== null)
+      .map((row) => row[1]);
+
+    expect(listed).toEqual([...ERROR_CODES]);
   });
 });
