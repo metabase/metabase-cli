@@ -19,7 +19,7 @@ import { cliErrorMessage } from "./cli-error";
 import { type RegistryFixture, startRegistryFixture } from "./registry-fixture";
 import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
 import { E2E_GROUPS } from "./seed/ids";
-import { requirementFailure } from "./server-gate";
+import { worktreeRefusal } from "./server-gate";
 
 // The CLI runs on the `node` the harness finds on PATH, which need not be the one running this
 // suite, so only the outcome is pinned.
@@ -294,7 +294,7 @@ describe("doctor e2e", () => {
     expect(cliErrorMessage(result.stderr)).toBe("doctor: 1 check failed");
     const report = parseJson(result.stdout, DoctorReport);
     expect(report.slice(0, -1)).toEqual(expected);
-    const gap = requirementFailure(["remoteSyncWorktrees"]);
+    const gap = worktreeRefusal();
     expect(report.at(-1)).toEqual(
       gap === null || gap.reason !== "version-too-old"
         ? {
