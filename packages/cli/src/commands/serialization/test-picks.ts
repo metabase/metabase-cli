@@ -101,7 +101,8 @@ function changedPath(entry: DiffEntry): ChangedPath {
     return { base: null, head: entry.path };
   }
   if (entry.status === "deleted") {
-    return { base: entry.path, head: null };
+    // A file git no longer tracks can still be in the work tree, untracked: read it there.
+    return { base: entry.path, head: entry.path };
   }
   return { base: entry.status === "renamed" ? entry.oldPath : entry.path, head: entry.path };
 }
@@ -160,7 +161,10 @@ export async function changedFiles(
       changes.set(path, { base: path, head: path });
     }
   }
-  const content = [...changes].filter(([path]) => YAML_FILE.test(path));
+  // A rename keeps its old path's entity in `base`, even under a name Metabase doesn't read.
+  const content = [...changes].filter(
+    ([path, { base }]) => YAML_FILE.test(path) || (base !== null && YAML_FILE.test(base)),
+  );
   const atCommit = await fileModesAt(root, commit, signal);
   const basePaths = content.flatMap(([, { base }]) =>
     base !== null && atCommit.has(base) ? [base] : [],
@@ -168,7 +172,7 @@ export async function changedFiles(
   const baseTexts = await readFilesAt(root, commit, basePaths, signal);
   const changed: ChangedFile[] = [];
   for (const [path, { base, head }] of content) {
-    const headText = head === null ? null : await workTreeFile(root, head);
+    const headText = head === null || !YAML_FILE.test(head) ? null : await workTreeFile(root, head);
     changed.push({
       path,
       base: base === null ? null : parsedOrNull(baseTexts.get(base), `${commit}:${base}`),

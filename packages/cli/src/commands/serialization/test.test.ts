@@ -477,6 +477,25 @@ describe("serialization test command", () => {
       ]);
     });
 
+    it("picks a test that reads a fixture renamed to a file Metabase doesn't read", async () => {
+      await git("mv", FIXTURE_FILE, "raw_orders.txt");
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(uploads.map((upload) => upload.tests)).toEqual([JSON.stringify([NO_NEGATIVES_ID])]);
+    });
+
+    it("picks a test whose file git no longer tracks but the work tree holds, edited", async () => {
+      await git("rm", "--cached", "--quiet", KEPT_FILE);
+      put(KEPT_FILE, testYaml(KEPT_ID, SQL_INPUT).replace("name: none", "name: still none"));
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(uploads.map((upload) => upload.tests)).toEqual([JSON.stringify([KEPT_ID])]);
+    });
+
     it("picks the tests a committed change since --base affects", async () => {
       put(FIXTURE_FILE, FIXTURE_YAML.replace("raw orders", "raw orders, again"));
       await commitAll("fixture");
