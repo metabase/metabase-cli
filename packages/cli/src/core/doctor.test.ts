@@ -28,6 +28,8 @@ const PROFILES_FILE = "/home/ada/.config/metabase-cli/profiles.json";
 const LOGIN = loginCommand(null);
 
 const TOKEN_FEATURES = { transforms: true, audit_app: true, sandboxes: false };
+const REACHED = { kind: "reached" } as const;
+const BROKEN = { kind: "failed", reason: "Platform secure storage failure" } as const;
 
 function foundWith(credentialSource: ConfigSources["credential"]): ConfigFound {
   const config = {
@@ -130,7 +132,9 @@ describe("doctor checks", () => {
       sources: { profile: "env", url: "stored", credential: "flag" } as const,
       worktree: null,
     };
-    expect(configCheck({ kind: "found", config, url: URL }, "flag", LOGIN)).toEqual({
+    expect(
+      configCheck({ kind: "found", config, url: URL }, { keyring: REACHED, holder: "flag" }, LOGIN),
+    ).toEqual({
       check: "config",
       status: "ok",
       detail:
@@ -142,7 +146,9 @@ describe("doctor checks", () => {
   it("fails the config check with the lookup's error and a login fix naming the chosen profile", () => {
     const message = 'Not authenticated for profile "staging". Run `mb auth login`.';
     const lookup = { kind: "failed", message, code: "auth.not-logged-in" } as const;
-    expect(configCheck(lookup, null, loginCommand("staging"))).toEqual({
+    expect(
+      configCheck(lookup, { keyring: REACHED, holder: null }, loginCommand("staging")),
+    ).toEqual({
       check: "config",
       status: "fail",
       detail: message,
@@ -153,7 +159,9 @@ describe("doctor checks", () => {
   it("fixes a config check that failed on a saved credential the keychain holds at the keychain, not by logging in", () => {
     const message = 'Not authenticated for profile "staging". Run `mb auth login`.';
     const lookup = { kind: "failed", message, code: "auth.not-logged-in" } as const;
-    expect(configCheck(lookup, "keychain", loginCommand("staging"))).toEqual({
+    expect(
+      configCheck(lookup, { keyring: BROKEN, holder: "keychain" }, loginCommand("staging")),
+    ).toEqual({
       check: "config",
       status: "fail",
       detail: message,
@@ -165,7 +173,9 @@ describe("doctor checks", () => {
     const message =
       'invalid MB_WORKTREE_ID: "abc" (expected main or a positive integer worktree id)';
     const lookup = { kind: "failed", message, code: "usage.invalid-value" } as const;
-    expect(configCheck(lookup, null, loginCommand("staging"))).toEqual({
+    expect(
+      configCheck(lookup, { keyring: REACHED, holder: null }, loginCommand("staging")),
+    ).toEqual({
       check: "config",
       status: "fail",
       detail: message,
@@ -179,7 +189,11 @@ describe("doctor checks", () => {
     const details = [withQuery, withoutQuery].map(
       (message) =>
         shownCheck(
-          configCheck({ kind: "failed", message, code: "usage.invalid-value" }, null, LOGIN),
+          configCheck(
+            { kind: "failed", message, code: "usage.invalid-value" },
+            { keyring: REACHED, holder: null },
+            LOGIN,
+          ),
         ).detail,
     );
     expect(details).toEqual([withoutQuery, withoutQuery]);
@@ -397,6 +411,34 @@ describe("doctor checks", () => {
     ]);
   });
 
+  it("keeps the server's properties, and fixes the server check at Metabase, when only the user read fails other than with a 401", () => {
+    const tag = `v0.${KNOWN_RANGE.min - 1}.0`;
+    const outcome = serverOutcome(foundWith("stored"), {
+      ok: false,
+      which: "user",
+      kind: "server",
+      code: "http.not-found",
+      status: 404,
+      message: "Not found: GET /api/user/current.",
+      server: probeAt(KNOWN_RANGE.min - 1, TOKEN_FEATURES),
+    });
+    expect([serverCheck(outcome), serverVersionCheck(outcome, "latest")]).toEqual([
+      {
+        check: "server",
+        status: "fail",
+        detail:
+          "reached https://mb.example.com, but couldn't read the current user: Not found: GET /api/user/current.",
+        fix: "Check Metabase's log, and that any proxy in front of it lets requests for the current user through.",
+      },
+      {
+        check: "server-version",
+        status: "warn",
+        detail: `Metabase ${tag} is older than this CLI supports (v${KNOWN_RANGE.min}+); a command relying on a newer feature may fail`,
+        fix: `Upgrade Metabase to v${KNOWN_RANGE.min} or later.`,
+      },
+    ]);
+  });
+
   it("passes the credential and fails the server when only the properties read fails", () => {
     const contact = failedWith({
       which: "server",
@@ -482,16 +524,17 @@ describe("doctor checks", () => {
     });
   });
 
-  it("skips a worktree whose lookup failed for another reason", () => {
+  it("skips a worktree whose lookup got no answer", () => {
     const lookup = {
       kind: "unknown",
-      id: 7,
-      message: "You don't have permissions to do that.",
+      worktree: 7,
+      message: "Could not reach Metabase: connection refused contacting mb.example.com",
     } as const;
     expect(worktreeCheck(lookup)).toEqual({
       check: "worktree",
       status: "skipped",
-      detail: "couldn't look worktree 7 up: You don't have permissions to do that.",
+      detail:
+        "couldn't look up worktree 7: Could not reach Metabase: connection refused contacting mb.example.com",
       fix: null,
     });
   });

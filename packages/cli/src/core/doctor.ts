@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Credential } from "@metabase/client/auth/credential";
+import type { WorktreeChoice } from "@metabase/client/http/transport";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import { PROBE_PATH, type ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile } from "@metabase/client/version/profile";
@@ -12,7 +13,7 @@ import { type CliRelease, grantedFeatures, skewVerdict } from "./auth/server-sum
 import type { KeyringCall } from "./auth/storage";
 import type { Verification } from "./auth/verify";
 import type { ConfigSources, ResolvedConfig } from "./config";
-import { ENV_API_KEY, ENV_DISABLE_KEYRING, ENV_PROFILE, ENV_URL } from "./env";
+import { ENV_API_KEY, ENV_DISABLE_KEYRING, ENV_PROFILE, ENV_URL, ENV_WORKTREE_ID } from "./env";
 import { compareSemver, satisfiesRange } from "./semver";
 import { maskUrlUserinfo } from "./userinfo";
 
@@ -65,9 +66,14 @@ const TLS_FIX =
   "Set NODE_EXTRA_CA_CERTS to the CA bundle that signed the server's certificate, or use an http:// URL for a server without TLS.";
 const REACH_FIX = "Check the URL, and that Metabase is running and reachable from here.";
 const PROPERTIES_FIX = `Check Metabase's log, and that any proxy in front of it lets ${PROBE_PATH} through.`;
+const USER_READ_FIX =
+  "Check Metabase's log, and that any proxy in front of it lets requests for the current user through.";
 const WORKTREE_FIX = "Use `main` or a worktree id from `mb worktree list`.";
 const NO_WORKTREES_FIX = "Use `main`, or a Metabase that has worktrees.";
+const ADMIN_ONLY_FIX = `Use an admin's credential, or set no worktree in \`--worktree\`, \`${ENV_WORKTREE_ID}\` or the profile.`;
+const SERVER_LOG_FIX = "Check Metabase's log.";
 const KEYCHAIN_FIX = "Unlock or set up the OS keychain.";
+const UNSET_KEYRING_FIX = `Unset ${ENV_DISABLE_KEYRING}.`;
 const CONFIG_VALUE_FIX = "Correct the value or file the detail names.";
 export const CONFIG_FAILED = "the config check failed";
 
@@ -97,17 +103,29 @@ interface ConfigFailed {
   code: ErrorCode;
 }
 
-export type ConfigLookup = ConfigFound | ConfigFailed;
+// A refreshed OAuth token couldn't be saved in `directory`. The server has taken the old refresh
+// token by then, so only a new login restores access.
+interface ConfigUnsaved {
+  kind: "unsaved";
+  message: string;
+  directory: string;
+}
+
+export type ConfigLookup = ConfigFound | ConfigFailed | ConfigUnsaved;
 
 // Where the credential in use is held: the flag or variable that supplied it, or the store that
 // holds the saved profile's. `null` when the config check failed, unless it failed because the
-// keychain holding the saved profile's secret couldn't be read.
-export type CredentialHolder = "flag" | "env" | "keychain" | "file" | null;
+// keychain holding the saved profile's secret is disabled or couldn't be read.
+type CredentialHolder = "flag" | "env" | "keychain" | "file" | null;
 
-interface StorageFacts {
+// What the keychain check found, and where the credential in use is held.
+export interface CredentialFacts {
   keyring: KeyringCall;
-  profilesFile: string;
   holder: CredentialHolder;
+}
+
+interface StorageFacts extends CredentialFacts {
+  profilesFile: string;
 }
 
 // The config check failed, so the server wasn't asked.
@@ -115,11 +133,14 @@ interface NotContacted {
   kind: "not-contacted";
 }
 
-// The user read failed for a reason other than the credential.
+// The user read failed for a reason other than the credential. `server` is what its properties read
+// answered, or `null`.
 interface Unreached {
   kind: "unreached";
+  url: string;
   code: ErrorCode;
   message: string;
+  server: ServerInfo | null;
 }
 
 // The server accepted the credential, but its properties couldn't be read.
@@ -179,10 +200,17 @@ interface WorktreeMissing {
   message: string;
 }
 
-// The lookup failed in a way that says nothing about the worktree.
-interface WorktreeUnknown {
-  kind: "unknown";
-  id: number;
+// The server refused to let the credential choose a worktree.
+interface WorktreeForbidden {
+  kind: "forbidden";
+  message: string;
+}
+
+// The server answered the lookup with another error (`failed`), or the lookup failed without an
+// answer (`unknown`).
+interface WorktreeUnanswered {
+  kind: "failed" | "unknown";
+  worktree: WorktreeChoice;
   message: string;
 }
 
@@ -197,7 +225,8 @@ export type WorktreeLookup =
   | WorktreeMain
   | WorktreeFound
   | WorktreeMissing
-  | WorktreeUnknown
+  | WorktreeForbidden
+  | WorktreeUnanswered
   | WorktreeUnchecked;
 
 const PROFILE_SOURCE: Readonly<Record<ConfigSources["profile"], string>> = {
@@ -285,11 +314,18 @@ export function cliRelease(installed: string, release: ReleaseLookup): CliReleas
 
 export function configCheck(
   lookup: ConfigLookup,
-  holder: CredentialHolder,
+  facts: CredentialFacts,
   login: string,
 ): DoctorCheck {
   if (lookup.kind === "failed") {
-    return failed("config", lookup.message, configFix(lookup.code, holder, login));
+    return failed("config", lookup.message, configFix(lookup.code, facts, login));
+  }
+  if (lookup.kind === "unsaved") {
+    return failed(
+      "config",
+      lookup.message,
+      `Make ${lookup.directory} writable, then run ${login}.`,
+    );
   }
   const { profile, credential, sources } = lookup.config;
   const parts = [
@@ -302,15 +338,22 @@ export function configCheck(
 
 // Logging in supplies a URL and a credential where none was found; it corrects no other value, and
 // can't help a saved credential the keychain holds but won't give up.
-function configFix(code: ErrorCode, holder: CredentialHolder, login: string): string {
-  if (holder === "keychain") {
-    return KEYCHAIN_FIX;
+function configFix(code: ErrorCode, facts: CredentialFacts, login: string): string {
+  if (facts.holder === "keychain") {
+    return facts.keyring.kind === "disabled" ? UNSET_KEYRING_FIX : KEYCHAIN_FIX;
   }
   return code === "auth.not-logged-in" ? `Run ${login}.` : CONFIG_VALUE_FIX;
 }
 
 export function credentialStorageCheck(facts: StorageFacts, login: string): DoctorCheck {
   const { keyring, profilesFile, holder } = facts;
+  if (keyring.kind === "disabled" && holder === "keychain") {
+    return warned(
+      "credential-storage",
+      `the saved credential is in the OS keychain, which ${ENV_DISABLE_KEYRING} disables`,
+      UNSET_KEYRING_FIX,
+    );
+  }
   if (keyring.kind === "disabled") {
     return warned(
       "credential-storage",
@@ -341,6 +384,11 @@ export function credentialStorageCheck(facts: StorageFacts, login: string): Doct
       return skipped("credential-storage", CONFIG_FAILED);
     }
   }
+}
+
+// The keychain wrote, read and deleted the test entry, but refused the saved credential's own.
+export function entryRefused(reason: string): KeyringCall {
+  return { kind: "failed", reason: `couldn't read the saved credential: ${reason}` };
 }
 
 export function keychainCheck(call: KeyringCall, holder: CredentialHolder): DoctorCheck {
@@ -375,7 +423,7 @@ export function serverOutcome(found: ConfigFound, verification: Verification): S
     const credentialSource = found.config.sources.credential;
     return { kind: "rejected", url, message, credentialSource, server: verification.server };
   }
-  return { kind: "unreached", code: verification.code, message };
+  return { kind: "unreached", url, code: verification.code, message, server: verification.server };
 }
 
 // A key from --api-key or MB_API_KEY wins over the saved credential, so logging in again replaces
@@ -395,8 +443,9 @@ function serverInfoOrReason(outcome: ServerOutcome): ServerInfo | string {
     case "verified": {
       return outcome.server;
     }
-    case "rejected": {
-      return outcome.server ?? UNVERIFIED_REASON.rejected;
+    case "rejected":
+    case "unreached": {
+      return outcome.server ?? UNVERIFIED_REASON[outcome.kind];
     }
     default: {
       return UNVERIFIED_REASON[outcome.kind];
@@ -410,8 +459,7 @@ export function serverCheck(outcome: ServerOutcome): DoctorCheck {
       return skipped("server", CONFIG_FAILED);
     }
     case "unreached": {
-      const fix = outcome.code === "network.tls" ? TLS_FIX : REACH_FIX;
-      return failed("server", outcome.message, fix);
+      return unreachedCheck(outcome);
     }
     case "properties-unread": {
       const detail = `reached ${outcome.url}, but couldn't read its properties: ${outcome.message}`;
@@ -422,6 +470,17 @@ export function serverCheck(outcome: ServerOutcome): DoctorCheck {
       return passed("server", `reached ${outcome.url}`);
     }
   }
+}
+
+// A server that answered its properties is reachable, so its user read failed at Metabase or at a
+// proxy in front of it.
+function unreachedCheck(outcome: Unreached): DoctorCheck {
+  if (outcome.server !== null) {
+    const detail = `reached ${outcome.url}, but couldn't read the current user: ${outcome.message}`;
+    return failed("server", detail, USER_READ_FIX);
+  }
+  const fix = outcome.code === "network.tls" ? TLS_FIX : REACH_FIX;
+  return failed("server", outcome.message, fix);
 }
 
 export function credentialCheck(outcome: ServerOutcome, login: string): DoctorCheck {
@@ -491,12 +550,22 @@ export function worktreeCheck(lookup: WorktreeLookup): DoctorCheck {
     case "unsupported": {
       return failed("worktree", lookup.message, NO_WORKTREES_FIX);
     }
+    case "forbidden": {
+      return failed("worktree", lookup.message, ADMIN_ONLY_FIX);
+    }
+    case "failed": {
+      return failed("worktree", unansweredDetail(lookup), SERVER_LOG_FIX);
+    }
     case "unknown": {
-      const detail = `couldn't look worktree ${lookup.id} up: ${lookup.message}`;
-      return skipped("worktree", detail);
+      return skipped("worktree", unansweredDetail(lookup));
     }
     case "unchecked": {
       return skipped("worktree", lookup.reason);
     }
   }
+}
+
+function unansweredDetail(lookup: WorktreeUnanswered): string {
+  const name = lookup.worktree === "main" ? "main" : `worktree ${lookup.worktree}`;
+  return `couldn't look up ${name}: ${lookup.message}`;
 }

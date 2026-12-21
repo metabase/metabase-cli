@@ -178,6 +178,23 @@ export function probeKeyring(name: string): string | null {
   return probe.kind === "failed" ? probe.reason : null;
 }
 
+// Reads the keychain entries that hold `record`'s secret, as resolving it does, so a keychain that
+// serves the test entry and refuses the profile's own is told apart from one that lacks the secret.
+// Answers the first refusal, else `reached`.
+export function probeRecordKeyring(record: ProfileRecord): KeyringCall {
+  const accounts: CredentialAccount[] =
+    record.oauth === null
+      ? [account.profileApiKey(record.name)]
+      : [account.profileOAuthAccess(record.name), account.profileOAuthRefresh(record.name)];
+  for (const key of accounts) {
+    const read = callKeyring(key, (entry) => entry.getPassword());
+    if (read.kind !== "reached") {
+      return read;
+    }
+  }
+  return { kind: "reached" };
+}
+
 // Writes a test entry, reads it back and deletes it. The delete runs whatever the write and the read
 // did, and a failure of either is reported before the delete's.
 export function checkKeyring(): KeyringCall {

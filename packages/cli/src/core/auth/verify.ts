@@ -8,7 +8,9 @@ import {
   toMetabaseError,
 } from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
+import type { WorktreeChoice } from "@metabase/client/http/transport";
 import { probeServer, type ServerInfo } from "@metabase/client/version/probe";
+import type { ServerProfile } from "@metabase/client/version/profile";
 
 import type { ErrorCode } from "../../runtime/coded-config-error";
 import { errorCodeFor } from "../error-code";
@@ -48,20 +50,29 @@ interface VerifyOptions {
   signal?: AbortSignal;
 }
 
+// A client's probe names its worktree too, so a caller that names one hands in the server it probed
+// without one, and the client asks for nothing but the call it is given.
+interface HooklessOptions extends VerifyOptions {
+  worktree?: WorktreeChoice;
+  trustedServer?: ServerProfile;
+}
+
 // A client with none of a command's hooks: it saves no probe to a profile and prints no notice. The
 // refresher it is handed still saves the OAuth tokens it rotates.
 export function hooklessClient(
   url: string,
   credential: Credential,
-  options: VerifyOptions = {},
+  options: HooklessOptions = {},
 ): MetabaseClient {
-  const { refresh, signal } = options;
+  const { refresh, signal, worktree, trustedServer } = options;
   return createClient(
     { url, credential },
     {
       userAgent: USER_AGENT,
       ...(refresh !== undefined && { refreshCredential: refresh }),
       ...(signal !== undefined && { signal }),
+      ...(worktree !== undefined && { worktree }),
+      ...(trustedServer !== undefined && { trustedServer }),
     },
   );
 }

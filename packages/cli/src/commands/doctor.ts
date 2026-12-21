@@ -8,6 +8,7 @@ import {
   toMetabaseError,
 } from "@metabase/client/errors";
 import { BAD_REQUEST_STATUS, HttpError } from "@metabase/client/http/errors";
+import type { WorktreeChoice } from "@metabase/client/http/transport";
 import { throwIfAborted } from "@metabase/client/signal";
 import { displayUrl, requestBase } from "@metabase/client/url";
 import { CapabilityError } from "@metabase/client/version/capability-error";
@@ -19,6 +20,7 @@ import {
   checkKeyring,
   isFileBacked,
   type KeyringCall,
+  probeRecordKeyring,
   profilesFilePath,
   readProfileRecord,
 } from "../core/auth/storage";
@@ -37,10 +39,11 @@ import {
   CONFIG_FAILED,
   type ConfigLookup,
   configCheck,
-  type CredentialHolder,
   credentialCheck,
+  type CredentialFacts,
   credentialStorageCheck,
   DoctorReport,
+  entryRefused,
   keychainCheck,
   loginCommand,
   nodeCheck,
@@ -57,6 +60,7 @@ import {
 } from "../core/doctor";
 import { errorCodeFor } from "../core/error-code";
 import { fetchNpmDistTags, NpmRegistryError } from "../core/npm-registry";
+import { configDir } from "../core/paths";
 import { doctorReportLines, doctorReportView } from "../output/doctor";
 import { pluralize } from "../output/pluralize";
 import { renderVerdict, verdictFailure } from "../output/render";
@@ -83,8 +87,8 @@ export default defineMetabaseCommand({
   details: [
     `Runs these checks in this order and reports each as \`ok\`, \`warn\`, \`fail\` or \`skipped\`: ${CHECK_LIST}. A check that needs an earlier one is skipped when that one didn't pass.`,
     `Under \`${ENV_DISABLE_KEYRING}=1\`, \`credential-storage\` warns and \`keychain\` is skipped. Text prints a line per check, then the fix for each warning and failure; JSON is the list of \`{check, status, detail, fix}\`. No output holds a secret. Exits 1 when a check failed, else 0: warnings don't fail. It changes nothing, except to save a refreshed OAuth token, as any command does.`,
-    `It runs on every supported server, and needs ${featureMention("remoteSyncWorktrees")} only to look up a worktree id that \`--worktree\`, \`${ENV_WORKTREE_ID}\` or the profile sets.`,
-  ].join(" "),
+    `It runs on every supported server, and needs ${featureMention("remoteSyncWorktrees")} only to look up a worktree id that \`--worktree\`, \`${ENV_WORKTREE_ID}\` or the profile sets. It asks the server for the worktree that's set, \`main\` included, so a server that lets only an admin choose a worktree fails the \`worktree\` check for anyone else.`,
+  ].join("\n\n"),
   requires: ["user.current", "worktree.get"],
   args: {
     ...formatFlags,
@@ -100,17 +104,16 @@ export default defineMetabaseCommand({
       lookUpRelease(args.registry),
       contactServer(config),
     ]);
-    const keyring = checkKeyring();
-    const holder = await credentialHolder(config, keyring, resolveProfileName(ctx.profile));
+    const facts = await credentialFacts(config, checkKeyring(), resolveProfileName(ctx.profile));
     const worktree = await lookUpWorktree(config, server);
     const login = loginCommand(explicitProfileName(ctx.profile));
-    const storage = { keyring, profilesFile: profilesFilePath(), holder };
+    const storage = { ...facts, profilesFile: profilesFilePath() };
     const checks = [
       nodeCheck(process.versions.node, packageJson.engines.node),
       cliVersionCheck(packageJson.version, release),
-      configCheck(config, holder, login),
+      configCheck(config, facts, login),
       credentialStorageCheck(storage, login),
-      keychainCheck(keyring, holder),
+      keychainCheck(facts.keyring, facts.holder),
       serverCheck(server),
       credentialCheck(server, login),
       serverVersionCheck(server, cliRelease(packageJson.version, release)),
@@ -160,41 +163,56 @@ async function lookUpConfig(resolve: () => Promise<ResolvedConfig>): Promise<Con
     // check, and `displayUrl` drops its userinfo.
     return { kind: "found", config, url: displayUrl(requestBase(config.url)) };
   } catch (error) {
-    // Resolving saves a refreshed OAuth token, so a file the OS won't write fails it too.
-    if (error instanceof ConfigError || isSystemError(error)) {
+    if (error instanceof ConfigError) {
       const code = errorCodeFor(toMetabaseError(error));
       return { kind: "failed", message: errorMessage(error), code };
+    }
+    // Reading the profiles file turns its system errors into a `ConfigError`, so one here comes from
+    // saving a refreshed OAuth token.
+    if (isSystemError(error)) {
+      return { kind: "unsaved", message: errorMessage(error), directory: configDir() };
     }
     throw error;
   }
 }
 
-// A saved profile whose secret is in a keychain that can't be read resolves no credential, so the
-// config check fails as not logged in, and the profile's record still says the secret is there.
-async function credentialHolder(
+// A saved profile whose secret is in a keychain that is disabled or won't give it up resolves no
+// credential, so the config check fails as not logged in, and the profile's record still says the
+// secret is there. A keychain may serve the test entry and still refuse the profile's own.
+async function credentialFacts(
   config: ConfigLookup,
   keyring: KeyringCall,
   profileName: string,
-): Promise<CredentialHolder> {
-  if (config.kind === "failed") {
-    if (config.code !== "auth.not-logged-in" || keyring.kind !== "failed") {
-      return null;
+): Promise<CredentialFacts> {
+  if (config.kind === "found") {
+    const { sources, profile } = config.config;
+    if (sources.credential !== "stored") {
+      return { keyring, holder: sources.credential };
     }
-    const record = await readProfileRecord(profileName);
-    return record === null || isFileBacked(record) ? null : "keychain";
+    const fileBacked = isFileBacked(await readProfileRecord(profile));
+    return { keyring, holder: fileBacked ? "file" : "keychain" };
   }
-  const { sources, profile } = config.config;
-  if (sources.credential !== "stored") {
-    return sources.credential;
+  if (config.kind === "unsaved" || config.code !== "auth.not-logged-in") {
+    return { keyring, holder: null };
   }
-  return isFileBacked(await readProfileRecord(profile)) ? "file" : "keychain";
+  const record = await readProfileRecord(profileName);
+  if (record === null || isFileBacked(record)) {
+    return { keyring, holder: null };
+  }
+  if (keyring.kind !== "reached") {
+    return { keyring, holder: "keychain" };
+  }
+  const entries = probeRecordKeyring(record);
+  return entries.kind === "failed"
+    ? { keyring: entryRefused(entries.reason), holder: "keychain" }
+    : { keyring, holder: null };
 }
 
 // `verifyAndProbe` reports every failure as a result, an interrupt included, so an interrupt is
 // rethrown here and the command ends as interrupted. It names no worktree, so a worktree the server
 // lacks fails only the worktree check.
 async function contactServer(config: ConfigLookup): Promise<ServerOutcome> {
-  if (config.kind === "failed") {
+  if (config.kind !== "found") {
     return { kind: "not-contacted" };
   }
   const { url, credential, profile } = config.config;
@@ -206,36 +224,44 @@ async function contactServer(config: ConfigLookup): Promise<ServerOutcome> {
   return serverOutcome(config, verification);
 }
 
-// The lookup runs on a client without the command's hooks, so it saves no probe to the profile and
-// prints no skew notice. A server without worktrees ignores or refuses a request that names one, so
-// the properties the server checks read decide first whether it has them.
+// The lookup names the worktree as every other command does, on a client without the command's
+// hooks, so it saves no probe to the profile and prints no skew notice. A server that lets only an
+// admin choose a worktree refuses anyone else a request naming one, `main` included. A server
+// without worktrees ignores the name and works in the main app, so the properties the server check
+// read decide first whether it has the id.
 async function lookUpWorktree(
   config: ConfigLookup,
   server: ServerOutcome,
 ): Promise<WorktreeLookup> {
-  if (config.kind === "failed") {
+  if (config.kind !== "found") {
     return { kind: "unchecked", reason: CONFIG_FAILED };
   }
   const choice = config.config.worktree;
   if (choice === null) {
     return { kind: "none" };
   }
-  if (choice === "main") {
-    return { kind: "main" };
-  }
   if (server.kind !== "verified") {
     return { kind: "unchecked", reason: UNVERIFIED_REASON[server.kind] };
   }
-  const unsupported = worktreeFailure(createServerProfile(server.server));
-  if (unsupported !== null) {
-    return { kind: "unsupported", id: choice, message: unsupported.detail };
+  const probed = createServerProfile(server.server);
+  if (choice !== "main") {
+    const unsupported = worktreeFailure(probed);
+    if (unsupported !== null) {
+      return { kind: "unsupported", id: choice, message: unsupported.detail };
+    }
   }
   const { url, credential, profile } = config.config;
   const client = hooklessClient(url, credential, {
     refresh: createCredentialRefresher(profile),
     signal: interruptSignal,
+    worktree: choice,
+    trustedServer: probed,
   });
   try {
+    if (choice === "main") {
+      await client.user.current({ signal: interruptSignal });
+      return { kind: "main" };
+    }
     const { id, branch } = await client.worktree.get(choice, { signal: interruptSignal });
     return { kind: "found", id, branch };
   } catch (error) {
@@ -243,21 +269,29 @@ async function lookUpWorktree(
   }
 }
 
-function saysNoSuchWorktree(error: HttpError): boolean {
-  return error.kind === "resource-missing" || error.status === BAD_REQUEST_STATUS;
-}
-
-// A server with worktrees answers a request naming one it lacks with a 400, and the client refuses
-// the lookup on a server without them.
-function failedLookup(error: unknown, id: number): WorktreeLookup {
-  if (error instanceof CapabilityError) {
-    return { kind: "unsupported", id, message: error.userMessage };
+// The client refuses an id on a server without worktrees, and the server answers the rest.
+function failedLookup(error: unknown, choice: WorktreeChoice): WorktreeLookup {
+  if (error instanceof HttpError) {
+    return answeredLookup(error, choice);
   }
-  if (error instanceof HttpError && saysNoSuchWorktree(error)) {
-    return { kind: "missing", id, message: error.userMessage };
+  if (error instanceof CapabilityError && choice !== "main") {
+    return { kind: "unsupported", id: choice, message: error.userMessage };
   }
   if (isNonInterruptFailure(error)) {
-    return { kind: "unknown", id, message: error.userMessage };
+    return { kind: "unknown", worktree: choice, message: error.userMessage };
   }
   throw error;
+}
+
+// A server with worktrees answers a request naming an id it lacks with a 400.
+function answeredLookup(error: HttpError, choice: WorktreeChoice): WorktreeLookup {
+  if (error.kind === "forbidden") {
+    return { kind: "forbidden", message: error.userMessage };
+  }
+  const saysNoSuchWorktree =
+    error.kind === "resource-missing" || error.status === BAD_REQUEST_STATUS;
+  if (saysNoSuchWorktree && choice !== "main") {
+    return { kind: "missing", id: choice, message: error.userMessage };
+  }
+  return { kind: "failed", worktree: choice, message: error.userMessage };
 }

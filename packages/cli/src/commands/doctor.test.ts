@@ -20,17 +20,30 @@ interface Hoisted {
   refreshError: Error | null;
   store: Map<string, string>;
   controls: { broken: boolean };
+  refusedAccounts: Set<string>;
 }
 
 const hoisted = vi.hoisted<Hoisted>(() => ({
   refreshError: null,
   store: new Map<string, string>(),
   controls: { broken: false },
+  refusedAccounts: new Set<string>(),
 }));
 
+// A keychain may refuse one entry and serve the rest, as one does whose entry has its own access rule.
 vi.mock("@napi-rs/keyring", async () => {
   const { createKeyringMockModule } = await import("../core/auth/keyring-mock");
-  return createKeyringMockModule(hoisted);
+  const { Entry } = createKeyringMockModule(hoisted);
+  return {
+    Entry: class extends Entry {
+      override getPassword(): string | null {
+        if (hoisted.refusedAccounts.has(this.account)) {
+          throw new Error(ENTRY_REFUSED);
+        }
+        return super.getPassword();
+      }
+    },
+  };
 });
 
 vi.mock("@metabase/client/auth/oauth-session", () => ({
@@ -51,6 +64,7 @@ vi.mock("@metabase/client/auth/oauth-session", () => ({
 
 import packageJson from "../../package.json" with { type: "json" };
 import {
+  account,
   profilesFilePath,
   readProfileCredential,
   writeOAuthProfile,
@@ -65,6 +79,7 @@ import {
 import { type DoctorCheck, DoctorReport } from "../core/doctor";
 import { configDir } from "../core/paths";
 import { getMetabaseAugment } from "../runtime/command-augment";
+import { featureMention } from "../runtime/command-help";
 import doctorCommand from "./doctor";
 
 const URL_BASE = "https://mb.example.com";
@@ -73,6 +88,11 @@ const WORKTREE_ID = 7;
 const WORKTREE_PATH = `/api/ee/remote-sync/worktree/${WORKTREE_ID}`;
 const WORKTREE_HEADER = "x-metabase-worktree-id";
 const USER_PATH = "/api/user/current";
+const MAIN_HEADER_VALUE = "0";
+const ADMIN_ONLY = "Only admins can choose a worktree.";
+const ADMIN_ONLY_FIX =
+  "Use an admin's credential, or set no worktree in `--worktree`, `MB_WORKTREE_ID` or the profile.";
+const ENTRY_REFUSED = "User interaction is not allowed.";
 const EXPIRED_AT = "2000-01-01T00:00:00.000Z";
 const READ_ONLY_DIR_MODE = 0o500;
 const OWNER_DIR_MODE = 0o700;
@@ -83,6 +103,7 @@ const POLL_INTERVAL_MS = 10;
 const USER = { id: 1, email: "ada@example.com", common_name: "Ada Lovelace", is_superuser: true };
 const LICENSED_66 = probeAt(66, { remote_sync: true });
 const UNLICENSED_66 = probeAt(66, { remote_sync: false });
+const WITHOUT_WORKTREES = probeAt(65, { remote_sync: true });
 const OAUTH: OAuthCredential = {
   kind: "oauth",
   accessToken: "old-access",
@@ -140,6 +161,11 @@ function stubFetch(answer: Answer): Sent[] {
   return sent;
 }
 
+// What a server answers a request that chooses a worktree for a user who isn't an admin.
+function adminOnlyResponse(): Response {
+  return new Response(ADMIN_ONLY, { status: 403, headers: { "content-type": "text/plain" } });
+}
+
 function row(report: readonly DoctorCheck[], check: DoctorCheck["check"]): DoctorCheck | null {
   return report.find((entry) => entry.check === check) ?? null;
 }
@@ -172,6 +198,7 @@ describe("doctor command", () => {
     hoisted.refreshError = null;
     hoisted.store.clear();
     hoisted.controls.broken = false;
+    hoisted.refusedAccounts.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     home.cleanup();
@@ -218,12 +245,12 @@ describe("doctor command", () => {
     expect(row(await runDoctor(), "server")).toEqual({
       check: "server",
       status: "fail",
-      detail: "Sign in at https://***@sso.example.com/cb first.",
-      fix: "Check the URL, and that Metabase is running and reachable from here.",
+      detail: `reached ${URL_BASE}, but couldn't read the current user: Sign in at https://***@sso.example.com/cb first.`,
+      fix: "Check Metabase's log, and that any proxy in front of it lets requests for the current user through.",
     });
   });
 
-  it("reports a profiles file the OS won't let it save as a failed config check", async () => {
+  it("fixes a refreshed OAuth token the OS won't let it save by making the directory writable and logging in", async () => {
     await writeOAuthProfile(URL_BASE, { ...OAUTH, expiresAt: EXPIRED_AT });
     const sent = stubFetch(metabase(LICENSED_66));
     chmodSync(configDir(), READ_ONLY_DIR_MODE);
@@ -234,7 +261,7 @@ describe("doctor command", () => {
           check: "config",
           status: "fail",
           detail: `EACCES: permission denied, open '${profilesFilePath()}.${process.pid}.tmp'`,
-          fix: "Correct the value or file the detail names.",
+          fix: `Make ${configDir()} writable, then run \`mb auth login\`.`,
         },
         1,
       ]);
@@ -369,5 +396,149 @@ describe("doctor command", () => {
       "",
       saved,
     ]);
+  });
+
+  it("sends the worktree id on its lookup, and no worktree on the checks before it", async () => {
+    useApiKeyFromEnv();
+    const sent = stubFetch(metabase(LICENSED_66));
+
+    const report = await runDoctor("--worktree", String(WORKTREE_ID));
+
+    expect([
+      row(report, "worktree")?.status,
+      sent.filter((request) => request.worktree !== null),
+    ]).toEqual(["ok", [{ path: WORKTREE_PATH, worktree: String(WORKTREE_ID) }]]);
+  });
+
+  it("asks the server for `main`, naming it in the header", async () => {
+    useApiKeyFromEnv();
+    const sent = stubFetch(metabase(LICENSED_66));
+
+    const report = await runDoctor("--worktree", "main");
+
+    expect([row(report, "worktree"), sent.filter((request) => request.worktree !== null)]).toEqual([
+      { check: "worktree", status: "ok", detail: "main", fix: null },
+      [{ path: USER_PATH, worktree: MAIN_HEADER_VALUE }],
+    ]);
+  });
+
+  it("passes `main` on a server without worktrees, which ignores the header", async () => {
+    useApiKeyFromEnv();
+    stubFetch(metabase(WITHOUT_WORKTREES));
+
+    const report = await runDoctor("--worktree", "main");
+
+    expect([row(report, "worktree"), process.exitCode]).toEqual([
+      { check: "worktree", status: "ok", detail: "main", fix: null },
+      undefined,
+    ]);
+  });
+
+  it.each([String(WORKTREE_ID), "main"])(
+    "fails the worktree check for %s when the server lets only an admin choose a worktree",
+    async (choice) => {
+      useApiKeyFromEnv();
+      const serve = metabase(LICENSED_66);
+      stubFetch((url, worktree) =>
+        worktree === null ? serve(url, worktree) : adminOnlyResponse(),
+      );
+
+      const report = await runDoctor("--worktree", choice);
+
+      expect([row(report, "worktree"), process.exitCode]).toEqual([
+        { check: "worktree", status: "fail", detail: ADMIN_ONLY, fix: ADMIN_ONLY_FIX },
+        1,
+      ]);
+    },
+  );
+
+  it("fails the worktree check when the server answers the lookup with an error", async () => {
+    useApiKeyFromEnv();
+    const serve = metabase(LICENSED_66);
+    stubFetch((url, worktree) =>
+      url.pathname === WORKTREE_PATH
+        ? jsonResponse({ message: "boom" }, 500)
+        : serve(url, worktree),
+    );
+
+    const report = await runDoctor("--worktree", String(WORKTREE_ID));
+
+    expect([row(report, "worktree"), process.exitCode]).toEqual([
+      {
+        check: "worktree",
+        status: "fail",
+        detail: `couldn't look up worktree ${WORKTREE_ID}: boom`,
+        fix: "Check Metabase's log.",
+      },
+      1,
+    ]);
+  });
+
+  it("fixes a saved credential in a keychain MB_CLI_DISABLE_KEYRING disables by unsetting it, not by logging in", async () => {
+    delete process.env["MB_CLI_DISABLE_KEYRING"];
+    await writeProfile({ url: URL_BASE, apiKey: "mb_doctor_test_key" });
+    process.env["MB_CLI_DISABLE_KEYRING"] = "1";
+    stubFetch(metabase(LICENSED_66));
+
+    const report = await runDoctor();
+
+    expect([
+      row(report, "config")?.fix,
+      row(report, "credential-storage"),
+      row(report, "keychain"),
+    ]).toEqual([
+      "Unset MB_CLI_DISABLE_KEYRING.",
+      {
+        check: "credential-storage",
+        status: "warn",
+        detail: "the saved credential is in the OS keychain, which MB_CLI_DISABLE_KEYRING disables",
+        fix: "Unset MB_CLI_DISABLE_KEYRING.",
+      },
+      {
+        check: "keychain",
+        status: "skipped",
+        detail: "OS keychain disabled by MB_CLI_DISABLE_KEYRING",
+        fix: null,
+      },
+    ]);
+  });
+
+  it("fails the keychain check, and fixes the config check there, for a saved key whose own entry the keychain refuses", async () => {
+    delete process.env["MB_CLI_DISABLE_KEYRING"];
+    await writeProfile({ url: URL_BASE, apiKey: "mb_doctor_test_key" });
+    hoisted.refusedAccounts.add(account.profileApiKey("default"));
+    stubFetch(metabase(LICENSED_66));
+
+    const report = await runDoctor();
+
+    expect([
+      row(report, "config")?.fix,
+      row(report, "credential-storage"),
+      row(report, "keychain"),
+    ]).toEqual([
+      "Unlock or set up the OS keychain.",
+      { check: "credential-storage", status: "ok", detail: "OS keychain", fix: null },
+      {
+        check: "keychain",
+        status: "fail",
+        detail: `couldn't read the saved credential: ${ENTRY_REFUSED}`,
+        fix: "Unlock or set up the OS keychain.",
+      },
+    ]);
+  });
+
+  it("fixes the config check at the keychain for an OAuth login whose own entry the keychain refuses", async () => {
+    delete process.env["MB_CLI_DISABLE_KEYRING"];
+    await writeOAuthProfile(URL_BASE, OAUTH);
+    hoisted.refusedAccounts.add(account.profileOAuthRefresh("default"));
+    stubFetch(metabase(LICENSED_66));
+
+    expect(row(await runDoctor(), "config")?.fix).toBe("Unlock or set up the OS keychain.");
+  });
+
+  it("prints the worktree's needs in a help paragraph of their own", () => {
+    expect(getMetabaseAugment(doctorCommand)?.details?.split("\n\n")).toContain(
+      `It runs on every supported server, and needs ${featureMention("remoteSyncWorktrees")} only to look up a worktree id that \`--worktree\`, \`MB_WORKTREE_ID\` or the profile sets. It asks the server for the worktree that's set, \`main\` included, so a server that lets only an admin choose a worktree fails the \`worktree\` check for anyone else.`,
+    );
   });
 });

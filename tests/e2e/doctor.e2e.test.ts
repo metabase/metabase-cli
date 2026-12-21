@@ -269,6 +269,25 @@ describe("doctor e2e", () => {
     ]);
   });
 
+  // A server without worktrees ignores the name, and one with them lets an admin choose the main app,
+  // so `main` passes on every server.
+  it("asks the server for `main` and passes it for an admin", async () => {
+    const configHome = await makeIsolatedConfigHome();
+    const expected = await adminChecks(configHome);
+
+    const result = await runCli({
+      args: ["doctor", "--json", "--worktree", "main", "--registry", registry.url],
+      configHome,
+      env: adminEnv(),
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(parseJson(result.stdout, DoctorReport)).toEqual([
+      ...expected,
+      { check: "worktree", status: "ok", detail: "main", fix: null },
+    ]);
+  });
+
   // A server without worktrees, too old or without the license, is told apart by the properties the
   // server checks read, and the lookup isn't sent. One with them answers in its own words that it
   // has no such worktree, so only the start of that detail is the doctor's.
