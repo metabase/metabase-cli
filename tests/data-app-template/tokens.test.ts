@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import {
-  METABASE_TOKENS,
-  TEXT_CONTRAST,
   breakoutShades,
   contrast,
+} from "../../packages/cli/skill-data/data-app/template/src/kit/color";
+import {
+  METABASE_TOKENS,
+  TEXT_CONTRAST,
   deriveTokens,
   fontFaceRules,
   reads,

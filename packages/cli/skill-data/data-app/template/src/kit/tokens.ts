@@ -1,18 +1,33 @@
 import type { CSSProperties } from "react";
 
 import { look } from "../look";
-import { CATEGORY_SEEDS, METABASE_BRAND, METABASE_FONT, METABASE_FONT_FILES } from "./palette";
+import {
+  MIX_STEP,
+  along,
+  apcaContrast,
+  breakoutShades,
+  contrast,
+  deepest,
+  mix,
+  toward,
+  vivid,
+} from "./color";
+import {
+  BLACK,
+  CATEGORY_SEEDS,
+  METABASE_BRAND,
+  METABASE_FONT,
+  METABASE_FONT_FILES,
+  NEAR_BLACK,
+  WHITE,
+} from "./palette";
 import type { FontFile, Look } from "./palette";
 
 export const TEXT_CONTRAST = 4.5;
 // A little over the floor, so a rounding step in a mix never lands a color under it.
 const TEXT_TARGET = 4.6;
 const NON_TEXT_TARGET = 3.1;
-const MIX_STEP = 0.01;
 const MODE = "light";
-const WHITE = "#FFFFFF";
-const NEAR_BLACK = "#1C1B1A";
-const BLACK = "#000000";
 // How much of the brand tints the selected row and a checked state, and a row under the pointer:
 // for Metabase's brand they give #DCECF9, beside Metabase's own #DAEBF9, and its own #F3F8FD.
 const SELECTED_TINT = 0.2;
@@ -72,73 +87,14 @@ const METABASE_BRAND_TOKENS = {
 type BrandTokens = typeof METABASE_BRAND_TOKENS;
 type Grounds = typeof METABASE_TOKENS;
 
-function parseHex(hex: string): number[] {
-  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!match) {
-    throw new Error(`Write ${hex} as #RRGGBB`);
-  }
-  return [match[1], match[2], match[3]].map((pair) => Number.parseInt(pair, 16));
-}
-
-function toHex(rgb: number[]): string {
-  const pairs = rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0"));
-  return `#${pairs.join("")}`.toUpperCase();
-}
-
-function mix(from: string, to: string, amount: number): string {
-  const to255 = parseHex(to);
-  return toHex(parseHex(from).map((channel, index) => channel + (to255[index] - channel) * amount));
-}
-
-function luminance(hex: string): number {
-  const linear = parseHex(hex).map((channel) => {
-    const value = channel / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-export function contrast(foreground: string, background: string): number {
-  const [first, second] = [luminance(foreground), luminance(background)];
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-}
-
 // The template's lightness-contrast floor for all text, Lc 45: APCA's minimum for large, heavy
 // text, under its Lc 60 for content text. A label clears it and WCAG 2's ratio both, so on a fill
 // where near-black passes the ratio but not Lc 45 it takes black. A mid-tone fill that no label
 // clears both on takes the one with the higher ratio, under Lc 45.
 export const APCA_TEXT_MIN = 45;
 
-// SAPC-APCA 0.0.98G: the screen luminance, its soft clamp near black, then the exponents for each
-// polarity, the scale, the offset and the clip below which it reports no contrast at all.
-function apcaLuminance(hex: string): number {
-  const [red, green, blue] = parseHex(hex).map((channel) => (channel / 255) ** 2.4);
-  const y = 0.2126729 * red + 0.7151522 * green + 0.072175 * blue;
-  return y < 0.022 ? y + (0.022 - y) ** Math.SQRT2 : y;
-}
-
-// APCA's lightness contrast of text on a background, as an unsigned Lc from 0 to about 106.
-export function apcaContrast(text: string, background: string): number {
-  const [textY, backgroundY] = [apcaLuminance(text), apcaLuminance(background)];
-  const raw =
-    backgroundY > textY
-      ? (backgroundY ** 0.56 - textY ** 0.57) * 1.14
-      : (textY ** 0.62 - backgroundY ** 0.65) * 1.14;
-  return raw < 0.1 ? 0 : (raw - 0.027) * 100;
-}
-
 export function reads(color: string, ground: string): boolean {
   return contrast(color, ground) >= TEXT_TARGET && apcaContrast(color, ground) >= APCA_TEXT_MIN;
-}
-
-function toward(from: string, to: string, holds: (color: string) => boolean): string {
-  for (let amount = 0; amount <= 1; amount += MIX_STEP) {
-    const color = mix(from, to, amount);
-    if (holds(color)) {
-      return color;
-    }
-  }
-  return to;
 }
 
 // The brand, mixed toward the app's own text until it `fits` every ground it sits on: it deepens on
@@ -150,59 +106,6 @@ function deepen(
   fits: (color: string, ground: string) => boolean,
 ): string {
   return toward(brand, text, (color) => grounds.every((ground) => fits(color, ground)));
-}
-
-// The color with its grey taken out: its deepest shade before black, in the same hue. Through it a
-// yellow deepens to gold rather than olive.
-function vivid(color: string): string {
-  const channels = parseHex(color);
-  const grey = Math.min(...channels);
-  return toHex(channels.map((channel) => channel - grey));
-}
-
-// The first color that holds on the way from `start` through the stops, each a step further in
-// lightness.
-function along(start: string, stops: readonly string[], holds: (color: string) => boolean): string {
-  let from = start;
-  for (const stop of stops) {
-    if (holds(stop)) {
-      return toward(from, stop, holds);
-    }
-    from = stop;
-  }
-  return from;
-}
-
-// The color's tint or shade that stands `ratio` off white, deepening toward `end`.
-function shade(color: string, ratio: number, end = BLACK): string {
-  return along(WHITE, [color, vivid(color), end], (tone) => contrast(tone, WHITE) >= ratio);
-}
-
-// A breakout's colors from the one color a request names: the color itself, then its shades a step
-// of contrast on white apart, nearest first, deeper before paler. Past BREAKOUT_SHADES values one
-// hue's shades stop parting, so a longer breakout takes the chart series.
-const BREAKOUT_SHADES = 4;
-const BREAKOUT_STEP = 1.6;
-// The palest and the deepest shade, as a ratio on white: past them shades stop parting.
-const SHADE_RATIO = { min: 1.35, max: 16 } as const;
-// A yellow deepened toward black turns olive, so its deeper shades head for a brown instead and read
-// amber. A yellow has no blue in its vivid and its green within YELLOW_GREEN of its red.
-const BROWN = "#401000";
-const YELLOW_GREEN = { min: 0.68, max: 1.08 } as const;
-
-function deepest(color: string): string {
-  const [red, green, blue] = parseHex(vivid(color));
-  const warmth = green / red;
-  return blue === 0 && warmth >= YELLOW_GREEN.min && warmth <= YELLOW_GREEN.max ? BROWN : BLACK;
-}
-
-export function breakoutShades(color: string): string[] {
-  const ratio = contrast(color, WHITE);
-  const levels = Array.from({ length: BREAKOUT_SHADES - 1 }, (_, at) => BREAKOUT_STEP ** (at + 1))
-    .flatMap((step) => [ratio * step, ratio / step])
-    .filter((level) => level >= SHADE_RATIO.min && level <= SHADE_RATIO.max)
-    .slice(0, BREAKOUT_SHADES - 1);
-  return [color, ...levels.map((level) => shade(color, level, deepest(color)))];
 }
 
 // A thin line or dot in the brand, deepened until it shows on the panel. On a light page it deepens
