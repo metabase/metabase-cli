@@ -92,15 +92,12 @@ describe("collectFacts", () => {
       <path data-box="66 0" style="fill: #5070dd; stroke: none" />
       <rect data-box="66 20" style="fill: #00ff00; fill-opacity: 0; stroke: none" />
     </svg></div>`;
-    const facts = runInPage({ view: "desktop" });
-    expect(facts).toMatchObject({
-      charts: [
-        {
-          title: null,
-          marks: [{ fill: "#ff5c8a", x: 0, y: 0, width: 66, height: 5 }],
-        },
-      ],
-    });
+    expect(runInPage({ view: "desktop" }).charts).toEqual([
+      {
+        title: null,
+        marks: [{ fill: "#ff5c8a", x: 0, y: 0, width: 66, height: 5 }],
+      },
+    ]);
   });
 
   it("reads each Metabase table column's title over its first cells", () => {
@@ -115,17 +112,14 @@ describe("collectFacts", () => {
         <div role="row"><div role="gridcell" data-column-id="employee">Ben Ito</div><div role="gridcell" data-column-id="amount">980.25</div></div>
       </div>
     </div></section>`;
-    const facts = runInPage({ view: "desktop" });
-    expect(facts).toMatchObject({
-      metabaseTables: [
-        {
-          label: "Largest claims",
-          columnTexts: [
-            { title: "Employee", cells: ["Ana Ruiz", "Ben Ito"] },
-            { title: "Amount", cells: ["1,166,331.6", "980.25"] },
-          ],
-        },
-      ],
-    });
+    expect(runInPage({ view: "desktop" }).metabaseTables).toEqual([
+      {
+        label: "Largest claims",
+        columnTexts: [
+          { title: "Employee", cells: ["Ana Ruiz", "Ben Ito"] },
+          { title: "Amount", cells: ["1,166,331.6", "980.25"] },
+        ],
+      },
+    ]);
   });
 });
