@@ -42,6 +42,7 @@ const ENTITY_FILE_PATTERNS = [
   "collections/**/*.yaml",
   "data_apps/**/data_app.yaml",
   "data_test_fixtures/**/*.yaml",
+  "databases/**/*.yaml",
 ];
 const PATTERNS_URL = `${TARGET.url}/api/setting/serialization-entity-files`;
 const ADHOC_URL = `${TARGET.url}/api/ee/data-test-run/adhoc`;
@@ -498,6 +499,7 @@ describe("serialization test command", () => {
             target: { name: "orders", schema: null },
           },
         ],
+        entities: [],
         fixtures: [],
       });
     });
@@ -513,6 +515,7 @@ describe("serialization test command", () => {
       expect(parseJson(stdout, EntityFileListing)).toEqual({
         tests: [],
         transforms: [],
+        entities: [],
         fixtures: [
           {
             file: FIXTURE_FILE,
@@ -525,6 +528,46 @@ describe("serialization test command", () => {
           },
         ],
       });
+    });
+
+    it("lists cards, segments and measures with the kind coverage gives them", async () => {
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+      put(
+        "collections/main/net_revenue.yaml",
+        "name: Net revenue\nentity_id: cardNetRevenue0000001\ntype: metric\nserdes/meta:\n- model: Card\n",
+      );
+      put(
+        "databases/shop/schemas/raw/tables/orders/segments/repeat.yaml",
+        "name: Repeat\nentity_id: segmentRepeat0000001\nserdes/meta:\n- model: Segment\n",
+      );
+
+      await run(
+        "--file",
+        "collections/main/net_revenue.yaml",
+        "--folder",
+        "databases",
+        "--list",
+        "--json",
+      );
+
+      expect(process.exitCode).toBe(0);
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+      expect(parseJson(stdout, EntityFileListing).entities).toEqual([
+        {
+          file: "collections/main/net_revenue.yaml",
+          type: "card",
+          kind: "metric",
+          entity_id: "cardNetRevenue0000001",
+          name: "Net revenue",
+        },
+        {
+          file: "databases/shop/schemas/raw/tables/orders/segments/repeat.yaml",
+          type: "segment",
+          kind: "segment",
+          entity_id: "segmentRepeat0000001",
+          name: "Repeat",
+        },
+      ]);
     });
 
     it("refuses a test fixture file without rows, naming it", async () => {

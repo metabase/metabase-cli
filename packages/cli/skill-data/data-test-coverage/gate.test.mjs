@@ -548,7 +548,7 @@ describe("gate exit 2", () => {
     expect(runGate(BASE, [])).toEqual({
       status: 2,
       stdout: "",
-      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--file <path>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the transform tests in the entity files there that the uncommitted changes affect, in one request; a saved test of another type runs by id\n--file: send this entity file too, such as a collection's own file beside its folder\n--all: with --folder or --file, run every test there, and by id each saved test the folder lacks, as before a commit\nexit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check\n`,
+      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--file <path>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the tests in the entity files there that the uncommitted changes affect, in one request; a saved test Metabase can't run from files runs by id\n--file: send this entity file too, such as a collection's own file beside its folder\n--all: with --folder or --file, run every test there, and by id each saved test the folder lacks, as before a commit\nexit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check\n`,
       calls: [],
     });
   });
@@ -707,7 +707,7 @@ describe("gate --folder", () => {
     "--max-bytes",
     "0",
   ];
-  const NO_FILES = { stdout: { tests: [], transforms: [], fixtures: [] } };
+  const NO_FILES = { stdout: { tests: [], transforms: [], entities: [], fixtures: [] } };
   const DIRTY_NOTE =
     "note: ran only the tests the uncommitted changes affect; pass --all before you commit\n";
   const SUBJECT = { entity_id: "t7", from: "archive" };
@@ -783,7 +783,7 @@ describe("gate --folder", () => {
     const result = runGate(
       folderScenario(
         { stdout: { status: "failed", results: [SAVED_PASSED, UNSAVED_REFUSED] }, exit: 1 },
-        { stdout: { tests: [readsOrders], transforms: [], fixtures: [] } },
+        { stdout: { tests: [readsOrders], transforms: [], entities: [], fixtures: [] } },
       ),
       ["shop", "--folder", "collections"],
     );
@@ -886,7 +886,7 @@ describe("gate --folder", () => {
       {
         ...folderScenario(
           { stdout: { status: "passed", results: [ranFile] } },
-          { stdout: { tests: [FILE_TEST], transforms: [], fixtures: [] } },
+          { stdout: { tests: [FILE_TEST], transforms: [], entities: [], fixtures: [] } },
         ),
         "test coverage": withoutSavedTests(),
       },
@@ -908,7 +908,7 @@ describe("gate --folder", () => {
     const result = runGate(
       folderScenario(
         { stdout: { status: "passed", results: [SAVED_PASSED] } },
-        { stdout: { tests: [edited], transforms: [], fixtures: [] } },
+        { stdout: { tests: [edited], transforms: [], entities: [], fixtures: [] } },
       ),
       ["shop", "--folder", "collections"],
     );
@@ -933,6 +933,7 @@ describe("gate --folder", () => {
           stdout: {
             tests: [refundsTest],
             transforms: [{ file, entity_id: "tNew", name: "refunds", target }],
+            entities: [],
             fixtures: [],
           },
         },
@@ -967,6 +968,7 @@ describe("gate --folder", () => {
                   target: { schema: "mart", name: "other" },
                 },
               ],
+              entities: [],
               fixtures: [],
             },
           },
@@ -994,7 +996,7 @@ describe("gate --folder", () => {
         "test coverage": withoutSavedTests(),
         "serialization test": { stderr: tooOld, exit: 2 },
         "serialization test --list": {
-          stdout: { tests: [FILE_TEST], transforms: [], fixtures: [] },
+          stdout: { tests: [FILE_TEST], transforms: [], entities: [], fixtures: [] },
         },
       },
       ["shop", "--folder", "collections"],
@@ -1076,12 +1078,12 @@ describe("gate --folder", () => {
     stdout: { entity_ids: { [FINDINGS_EID]: { status: "ok", type: "card", id: 11 } } },
   };
 
-  it("fails a card test only a file holds as one Metabase can't run from files yet, judging its depth", () => {
+  it("fails a card test only a file holds as one this Metabase can't run from files, judging its depth", () => {
     const result = runGate(
       {
         ...folderScenario(
           { stdout: { status: "failed", results: [SAVED_PASSED, CARD_FILE_REFUSED] }, exit: 1 },
-          { stdout: { tests: [CARD_FILE_TEST], transforms: [], fixtures: [] } },
+          { stdout: { tests: [CARD_FILE_TEST], transforms: [], entities: [], fixtures: [] } },
         ),
         "test coverage": coverage([ORDERS, { ...FINDINGS, test_count: 0, tests: [] }]),
         eid: FINDINGS_ID,
@@ -1090,9 +1092,65 @@ describe("gate --folder", () => {
     );
     expect(result).toEqual({
       status: 1,
-      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nFAIL card:11 findings (question): ${CARD_FILE} only in a file; Metabase can't run card tests from files yet\nFAIL shop: 0 of 2 entities short of the depth floor, 0 lint errors, 0 of 1 tests not passing, 1 only in files Metabase can't run yet, 0 lint warnings\n`,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nFAIL card:11 findings (question): ${CARD_FILE} only in a file; this Metabase can't run card tests from files\nFAIL shop: 0 of 2 entities short of the depth floor, 0 lint errors, 0 of 1 tests not passing, 1 only in files this Metabase can't run, 0 lint warnings\n`,
       stderr: "",
       calls: [APP_CALL, COVERAGE_CALL, LIST_CALL, TRANSFORM_CALL, EID_CALL, FOLDER_CALL],
+    });
+  });
+
+  it("counts a card test only a file holds as run when Metabase ran it from the folder", () => {
+    const ranCard = {
+      ...CARD_FILE_REFUSED,
+      status: "passed",
+      error: undefined,
+      result: PASSED_RESULT,
+    };
+    const result = runGate(
+      {
+        ...folderScenario(
+          { stdout: { status: "passed", results: [SAVED_PASSED, ranCard] } },
+          { stdout: { tests: [CARD_FILE_TEST], transforms: [], entities: [], fixtures: [] } },
+        ),
+        "test coverage": coverage([ORDERS, { ...FINDINGS, test_count: 0, tests: [] }]),
+        eid: FINDINGS_ID,
+      },
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nok   card:11 findings (question)\n${twoEntitySummary("PASS", "0 of 2")}`,
+    });
+  });
+
+  it("gates a card the instance lacks, new in the change, from its file", () => {
+    const newCard = {
+      file: "collections/cards/findings.yaml",
+      type: "card",
+      kind: "metric",
+      entity_id: FINDINGS_EID,
+      name: "findings",
+    };
+    const ranCard = {
+      ...CARD_FILE_REFUSED,
+      status: "passed",
+      error: undefined,
+      result: PASSED_RESULT,
+    };
+    const result = runGate(
+      {
+        ...folderScenario(
+          { stdout: { status: "passed", results: [SAVED_PASSED, ranCard] } },
+          {
+            stdout: { tests: [CARD_FILE_TEST], transforms: [], entities: [newCard], fixtures: [] },
+          },
+        ),
+        eid: { stdout: { entity_ids: { [FINDINGS_EID]: { status: "not-found", type: "card" } } } },
+      },
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nok   ${newCard.file} findings (metric)\n${twoEntitySummary("PASS", "0 of 2")}`,
     });
   });
 
@@ -1117,7 +1175,7 @@ describe("gate --folder", () => {
     const scenario = (fixtures) => ({
       ...folderScenario(
         { stdout: { status: "passed", results: [ranFile] } },
-        { stdout: { tests: [readsFixture], transforms: [], fixtures } },
+        { stdout: { tests: [readsFixture], transforms: [], entities: [], fixtures } },
       ),
       "test coverage": withoutSavedTests(),
     });
@@ -1143,7 +1201,7 @@ describe("gate --folder", () => {
     );
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 0,
-      stdout: `${DIRTY_NOTE}note: the gate leaves out 1 test in the folder: of entities outside the app, or of a card, segment, measure or action the instance lacks\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+      stdout: `${DIRTY_NOTE}note: the gate leaves out 1 test in the folder: of entities outside the app, or of an action the instance lacks\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
     });
   });
 

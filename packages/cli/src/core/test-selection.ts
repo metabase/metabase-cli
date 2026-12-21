@@ -169,6 +169,23 @@ const ListedTransform = z.object({
 });
 type ListedTransform = z.infer<typeof ListedTransform>;
 
+// The entities besides transforms whose tests Metabase runs from files. An action test runs only
+// once saved.
+const ListedEntityType = z.enum(["card", "segment", "measure"]);
+const CardKind = z.enum(["question", "model", "metric"]);
+const CardKindDocument = z.object({ type: CardKind }).loose();
+
+// A card, segment or measure as its file states it, with the kind coverage gives it: a card's
+// `type`, else the entity's type.
+const ListedEntity = z.object({
+  file: z.string(),
+  type: ListedEntityType,
+  kind: z.enum([...CardKind.options, "segment", "measure"]),
+  entity_id: z.string(),
+  name: z.string(),
+});
+type ListedEntity = z.infer<typeof ListedEntity>;
+
 // A test fixture as its file states it: the rows an input that names it reads.
 const ListedFixture = z.object({
   file: z.string(),
@@ -178,10 +195,14 @@ const ListedFixture = z.object({
 });
 type ListedFixture = z.infer<typeof ListedFixture>;
 
-/** The tests, transforms and test fixtures the entity files sent hold, read from the files. */
+/**
+ * The tests, transforms, cards, segments, measures and test fixtures the entity files sent hold,
+ * read from the files.
+ */
 export const EntityFileListing = z.object({
   tests: z.array(ListedTest),
   transforms: z.array(ListedTransform),
+  entities: z.array(ListedEntity),
   fixtures: z.array(ListedFixture),
 });
 export type EntityFileListing = z.infer<typeof EntityFileListing>;
@@ -239,6 +260,22 @@ function listedTransform(path: string, document: unknown): ListedTransform | nul
   };
 }
 
+function listedEntity(path: string, document: unknown): ListedEntity | null {
+  const file = classifyContentFile(path, document);
+  if (file.kind !== "entity") {
+    return null;
+  }
+  const type = ListedEntityType.safeParse(file.type);
+  if (!type.success) {
+    return null;
+  }
+  const kind =
+    type.data === "card"
+      ? parsedOrRefused(path, CardKindDocument, document, "a Card must have a type").type
+      : type.data;
+  return { file: path, type: type.data, kind, entity_id: file.entityId, name: file.name };
+}
+
 function listedFixture(path: string, document: unknown): ListedFixture | null {
   if (!isFixtureDocument(document)) {
     return null;
@@ -252,11 +289,12 @@ function present<T>(value: T | null): T[] {
   return value === null ? [] : [value];
 }
 
-/** The tests, transforms and test fixtures among `files`, in file order. */
+/** The tests, transforms, cards, segments, measures and test fixtures among `files`, in file order. */
 export function entityFileListing(files: readonly ParsedFile[]): EntityFileListing {
   return {
     tests: files.flatMap(({ path, document }) => present(listedTest(path, document))),
     transforms: files.flatMap(({ path, document }) => present(listedTransform(path, document))),
+    entities: files.flatMap(({ path, document }) => present(listedEntity(path, document))),
     fixtures: files.flatMap(({ path, document }) => present(listedFixture(path, document))),
   };
 }
