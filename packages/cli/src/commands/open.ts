@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { displayUrl } from "@metabase/client/url";
+
 import { resolveServerUrl } from "../core/config";
 import {
   appUrl,
@@ -37,7 +39,7 @@ export default defineMetabaseCommand({
     description: "Open Metabase content in the browser, or print its URL",
   },
   details:
-    "With no type, opens the instance's home page. When stdout is a terminal the URL opens in a browser and is printed; under --no-browser, or when stdout is not a terminal, it is only printed. The URL is built from --url, MB_URL or the profile's stored URL. A card's path depends on its type and a table's link names its database, so a card or a table is read from the server. Every other type needs no credential and no request.",
+    "With no type, opens the instance's home page. When stdout is a terminal the URL opens in a browser and is printed; under --no-browser, or when stdout is not a terminal, it is only printed. The URL is built from --url, MB_URL or the profile's stored URL. A user and password that URL carries are left out of the URL printed, and kept in the one the browser opens. A card's path depends on its type and a table's link names its database, so a card or a table is read from the server. Every other type needs no credential and no request.",
   skills: [{ skill: "core", purpose: "handing a link back to the user" }],
   requires: ["card.get", "table.get"],
   args: {
@@ -66,16 +68,19 @@ export default defineMetabaseCommand({
   async run({ args, ctx, getClient }) {
     const target = parseOpenTarget(args.type, args.id);
     const serverUrl = await resolveServerUrl(ctx);
-    const url = appUrl(serverUrl, await targetPath(target, getClient));
+    const path = await targetPath(target, getClient);
+    // The link printed leaves out the URL's user and password, which output may be kept and shared
+    // with; the browser opens the URL as given.
+    const shown = appUrl(displayUrl(serverUrl), path);
     if (args.browser !== false && process.stdout.isTTY === true) {
-      await launchBrowser(url);
+      await launchBrowser(appUrl(serverUrl, path), shown);
     }
     if (ctx.format === "json") {
-      const result: OpenResultJson = { url };
+      const result: OpenResultJson = { url: shown };
       writeJson(result);
       return;
     }
-    writeText(url);
+    writeText(shown);
   },
 });
 
@@ -111,9 +116,9 @@ async function targetPath(target: OpenTarget, getClient: ClientGetter): Promise<
   return linkPath(target);
 }
 
-async function launchBrowser(url: string): Promise<void> {
+async function launchBrowser(url: string, shown: string): Promise<void> {
   const opened = await openBrowser(url);
   if (!opened) {
-    warn(`Could not open a browser; open ${url} yourself.`);
+    warn(`Could not open a browser; open ${shown} yourself.`);
   }
 }

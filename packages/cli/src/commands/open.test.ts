@@ -261,6 +261,42 @@ describe("open command: printing and launching", () => {
   });
 });
 
+describe("open command: a URL that carries a user and a password", () => {
+  const configured = "https://reader:hunter2@mb.example.com/metabase/";
+  const shown = "https://mb.example.com/metabase/dashboard/12";
+  const launched = "https://reader:hunter2@mb.example.com/metabase/dashboard/12";
+
+  it("prints the link without them, and opens the browser at the URL as given", async () => {
+    process.env["MB_URL"] = configured;
+    expect(await run(["dashboard", "12"], ON_A_TERMINAL)).toEqual({
+      stdout: `${shown}\n`,
+      stderr: "",
+      exitCode: 0,
+      launched: [launched],
+    });
+  });
+
+  it("prints the link without them as JSON", async () => {
+    expect(await run(["dashboard", "12", "--url", configured, "--json"], OFF_A_TERMINAL)).toEqual({
+      stdout: `{"url":"${shown}"}\n`,
+      stderr: "",
+      exitCode: 0,
+      launched: [],
+    });
+  });
+
+  it("names the link without them when no browser can be launched", async () => {
+    process.env["MB_URL"] = configured;
+    browser.available = false;
+    expect(await run(["dashboard", "12"], ON_A_TERMINAL)).toEqual({
+      stdout: `${shown}\n`,
+      stderr: `Could not open a browser; open ${shown} yourself.\n`,
+      exitCode: 0,
+      launched: [launched],
+    });
+  });
+});
+
 describe("open command: refusing what it cannot link", () => {
   beforeEach(() => {
     process.env["MB_URL"] = "https://mb.example.com";
