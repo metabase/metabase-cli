@@ -111,10 +111,10 @@ function filesNamingNoModel(files: readonly EntityFile[]): string[] {
   return files.filter(namesNoModel).map((file) => file.path);
 }
 
-function refusedBeforeSending(unmodeled: readonly string[], sent: number): Normalized {
+function refusedBeforeSending(unmodeled: readonly string[]): Normalized {
   const reason = `${unmodeled.join(", ")}: no \`serdes/meta\` naming the file's model, such as \`serdes/meta: [{model: Transform}]\``;
   return {
-    result: { status: "failed", files: sent, rewritten: [], reason },
+    result: { status: "failed", files: 0, rewritten: [], reason },
     cause: "a file names no model, so none was sent",
   };
 }
@@ -161,7 +161,7 @@ export default defineMetabaseCommand({
     const unmodeled = filesNamingNoModel(files);
     const { result, cause } =
       unmodeled.length > 0
-        ? refusedBeforeSending(unmodeled, files.length)
+        ? refusedBeforeSending(unmodeled)
         : await normalizeOutcome(
             await client.serialization.normalize(archive, { signal: interruptSignal }),
             files,
