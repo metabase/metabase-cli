@@ -24,8 +24,9 @@ const VIEWPORT = {
   mobile: { width: 390, height: 844 },
 } as const;
 
-// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, every
-// element shows, its rendered text is its text content, and the page is exactly the view's width.
+// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, and one
+// without it has an empty box, so it doesn't show; every element passes `checkVisibility`, its
+// rendered text is its text content, and the page is exactly the view's width.
 function showApp(view: ViewName, content: string): void {
   const { width, height } = VIEWPORT[view];
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
