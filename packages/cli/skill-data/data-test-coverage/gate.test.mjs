@@ -548,7 +548,7 @@ describe("gate exit 2", () => {
     expect(runGate(BASE, [])).toEqual({
       status: 2,
       stdout: "",
-      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the transform tests in the entity files there that the uncommitted changes affect, in one request; a saved test of another type runs by id\n--all: with --folder, run every test there, and by id each saved test the folder lacks, as before a commit\nexit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check\n`,
+      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--file <path>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the transform tests in the entity files there that the uncommitted changes affect, in one request; a saved test of another type runs by id\n--file: send this entity file too, such as a collection's own file beside its folder\n--all: with --folder or --file, run every test there, and by id each saved test the folder lacks, as before a commit\nexit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check\n`,
       calls: [],
     });
   });
@@ -1188,6 +1188,29 @@ describe("gate --folder", () => {
     expect(result.stdout).toContain("transform-test:1 error: no message");
   });
 
+  it("sends each --file with the folders, in the order given, to the listing and the run", () => {
+    const file = "collections/transforms.yaml";
+    const result = runGate(
+      folderScenario({ stdout: { status: "passed", results: [SAVED_PASSED] } }),
+      ["shop", "--folder", "collections", "--file", file, "--all"],
+    );
+    const withFile = (call) => [...call.slice(0, 4), "--file", file, ...call.slice(4)];
+    expect({ status: result.status, calls: result.calls }).toEqual({
+      status: 0,
+      calls: [APP_CALL, COVERAGE_CALL, withFile(LIST_CALL), TRANSFORM_CALL, withFile(ALL_CALL)],
+    });
+  });
+
+  it("refuses --file without a file and calls no mb", () => {
+    const result = runGate(BASE, ["shop", "--file="]);
+    expect(result).toEqual({
+      status: 2,
+      stdout: "",
+      stderr: "gate: --file takes an entity file, from the root of the repository\n",
+      calls: [],
+    });
+  });
+
   it("refuses --folder without a folder and calls no mb", () => {
     const result = runGate(BASE, ["shop", "--folder", ""]);
     expect(result).toEqual({
@@ -1203,7 +1226,7 @@ describe("gate --folder", () => {
     expect(result).toEqual({
       status: 2,
       stdout: "",
-      stderr: "gate: --all runs every test in the --folder files; pass --folder too\n",
+      stderr: "gate: --all runs every test in the --folder and --file files; pass one too\n",
       calls: [],
     });
   });

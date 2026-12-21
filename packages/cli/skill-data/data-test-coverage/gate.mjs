@@ -51,10 +51,11 @@ const DEL_C1_AND_BIDI = "\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069";
 const CONTROL = new RegExp(`[${C0}${DEL_C1_AND_BIDI}]`, "g");
 const LINE_START_COMMAND = new RegExp("^((?:[^\\S\\r\\n\\u2028\\u2029]|\\u0085)*)::", "gm");
 
-const USAGE = `usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]
+const USAGE = `usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--file <path>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]
 kinds: ${KINDS.join(", ")}
 --folder: run the transform tests in the entity files there that the uncommitted changes affect, in one request; a saved test of another type runs by id
---all: with --folder, run every test there, and by id each saved test the folder lacks, as before a commit
+--file: send this entity file too, such as a collection's own file beside its folder
+--all: with --folder or --file, run every test there, and by id each saved test the folder lacks, as before a commit
 exit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check
 `;
 
@@ -87,12 +88,14 @@ function parseArgs(argv) {
   const runFlags = [];
   let kinds = null;
   let command = "mb";
-  const folders = [];
+  // Each --folder and --file as mb serialization test takes them, in the order given.
+  const sources = [];
   let all = false;
   for (let i = 0; i < rest.length; ) {
     const mbPath = flagValue(rest, i, "--mb");
     const kind = flagValue(rest, i, "--kind");
     const folder = flagValue(rest, i, "--folder");
+    const file = flagValue(rest, i, "--file");
     // Only `mb test run` takes `--timeout`, and a slow test needs it.
     const timeout = flagValue(rest, i, "--timeout");
     if (rest[i] === "--all") {
@@ -112,7 +115,12 @@ function parseArgs(argv) {
       if (folder.value === undefined || folder.value === "") {
         throw new UsageError("--folder takes a folder, from the root of the repository");
       }
-      folders.push(folder.value);
+      sources.push("--folder", folder.value);
+    } else if (file !== null) {
+      if (file.value === undefined || file.value === "") {
+        throw new UsageError("--file takes an entity file, from the root of the repository");
+      }
+      sources.push("--file", file.value);
     } else if (timeout !== null) {
       if (timeout.value === undefined || timeout.value === "") {
         throw new UsageError("--timeout takes a number of milliseconds for each test run");
@@ -121,13 +129,13 @@ function parseArgs(argv) {
     } else {
       flags.push(rest[i]);
     }
-    const matched = mbPath ?? kind ?? folder ?? timeout;
+    const matched = mbPath ?? kind ?? folder ?? file ?? timeout;
     i += matched === null ? 1 : matched.taken;
   }
-  if (all && folders.length === 0) {
-    throw new UsageError("--all runs every test in the --folder files; pass --folder too");
+  if (all && sources.length === 0) {
+    throw new UsageError("--all runs every test in the --folder and --file files; pass one too");
   }
-  return { slug, kinds, folders, all, cli: { command, flags, runFlags } };
+  return { slug, kinds, sources, all, cli: { command, flags, runFlags } };
 }
 
 function mb(args, cli) {
@@ -241,10 +249,10 @@ function transformIndex(cli) {
   );
 }
 
-// The tests, transforms and test fixtures the folders' entity files hold, as the files state them.
-function folderListing(folders, cli) {
-  const folderFlags = folders.flatMap((folder) => ["--folder", folder]);
-  const args = ["serialization", "test", ...folderFlags, "--list", "--json", ...UNCAPPED];
+// The tests, transforms and test fixtures the entity files of `sources` hold, as the files state
+// them.
+function folderListing(sources, cli) {
+  const args = ["serialization", "test", ...sources, "--list", "--json", ...UNCAPPED];
   const listing = mbJson(args, cli);
   const lists = [listing?.tests, listing?.transforms, listing?.fixtures];
   if (!lists.every(Array.isArray)) {
@@ -420,14 +428,13 @@ function isUnsupportedType(entry) {
   return typeof code === "string" && code.endsWith(UNSUPPORTED_TYPE);
 }
 
-// The tests in `folders` run in one request that saves nothing, all of them or only those the
+// The tests in the entity files of `sources` run in one request that saves nothing, all of them or only those the
 // uncommitted changes affect: `results` maps each test's entity id to its result, and `picked`
 // holds the entity id of each test the run took, run or not. A server that cannot run test files
 // gives `results` null and its reason as `note`, and each saved test then runs by id.
-function folderRun(folders, all, cli) {
-  const folderFlags = folders.flatMap((folder) => ["--folder", folder]);
+function folderRun(sources, all, cli) {
   const scope = all ? [] : ["--dirty"];
-  const args = ["serialization", "test", ...folderFlags, ...scope, "--json", ...UNCAPPED];
+  const args = ["serialization", "test", ...sources, ...scope, "--json", ...UNCAPPED];
   const source = `mb ${args.join(" ")}`;
   const result = mb(args, cli);
   if (result.signal !== null) {
@@ -469,10 +476,10 @@ function folderRun(folders, all, cli) {
 // The entities to gate, each with its tests; the entity ids of the tests of every entity behind the
 // app, whatever `--kind` keeps; and the instance's transforms. Only folder files need the transform
 // list before the kinds are known, to match each file to its transform.
-function gatedEntities(slug, kinds, folders, cli) {
+function gatedEntities(slug, kinds, sources, cli) {
   const covered = coverageOf(slug, cli);
   const inScope = (entity) => kinds === null || kinds.includes(entity.kind);
-  const listing = folders.length === 0 ? null : folderListing(folders, cli);
+  const listing = sources.length === 0 ? null : folderListing(sources, cli);
   const folderTransforms = listing === null ? null : transformIndex(cli);
   const behindApp =
     listing === null
@@ -544,14 +551,14 @@ function entityRuns(entity, folder, dirty, cli) {
 }
 
 function gate(argv) {
-  const { slug, kinds, folders, all, cli } = parseArgs(argv);
-  const { entities, appTests, transforms } = gatedEntities(slug, kinds, folders, cli);
+  const { slug, kinds, sources, all, cli } = parseArgs(argv);
+  const { entities, appTests, transforms } = gatedEntities(slug, kinds, sources, cli);
   const targets = new Map(transforms.map((transform) => [transform.id, transform.target]));
 
   const folder =
-    folders.length === 0
+    sources.length === 0
       ? { results: null, picked: null, note: null }
-      : folderRun(folders, all, cli);
+      : folderRun(sources, all, cli);
   const dirty = folder.results !== null && !all;
   const lines = folderNotes(folder, dirty, appTests);
   let shallow = 0;

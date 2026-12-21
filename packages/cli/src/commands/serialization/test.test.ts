@@ -388,6 +388,16 @@ describe("serialization test command", () => {
   });
 
   describe("--test", () => {
+    it("leaves alone a test backed up in a dot folder, such as ./.scratch, and sends it nowhere", async () => {
+      put(".scratch/kept.yaml", testYaml(KEPT_ID, SQL_INPUT));
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--test", KEPT_ID, "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.paths.includes(".scratch/kept.yaml"))).toEqual([false]);
+    });
+
     it("sends the whole folder and picks the tests named, by entity id or by file", async () => {
       const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
 

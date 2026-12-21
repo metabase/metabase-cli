@@ -73,9 +73,19 @@ function isSkippedTest(path: string, content: string): boolean {
   }
 }
 
+// A folder whose name starts with a dot, such as `.scratch`, holds a working copy's own files: a
+// test there is a backup kept out of the way, never one meant to run.
+function inDotFolder(fromRoot: string): boolean {
+  return fromRoot
+    .split("/")
+    .slice(0, -1)
+    .some((folder) => folder.startsWith("."));
+}
+
 /**
  * Refuses `folders` when one holds a test in a YAML file that isn't an entity file, such as one
- * beside a data app's source: Metabase reads no such file, so the test would silently not run.
+ * beside a data app's source: Metabase reads no such file, so the test would silently not run. A
+ * test in a dot folder is left alone.
  */
 export async function refuseSkippedTests(
   folders: readonly string[],
@@ -86,7 +96,8 @@ export async function refuseSkippedTests(
   for (const path of await listYamlFiles(folders)) {
     // A folder can be named absolute or through `..`, and the files sent are named from the root.
     const fromRoot = pathFromRoot(CURRENT_DIR, path);
-    if (!sent.has(fromRoot) && isSkippedTest(fromRoot, await readFile(path, "utf8"))) {
+    const unsent = !sent.has(fromRoot) && !inDotFolder(fromRoot);
+    if (unsent && isSkippedTest(fromRoot, await readFile(path, "utf8"))) {
       skipped.push(fromRoot);
     }
   }
