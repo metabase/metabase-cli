@@ -134,66 +134,68 @@ type ToggleGroupItemProps = Omit<ComponentPropsWithoutRef<"button">, "value"> &
 
 // Through `forwardRef`: the SDK's `DateRangePopover` takes an item as its trigger and attaches its
 // ref, which React 18, the host's React on Metabase 65, drops from a function component otherwise.
-const ToggleGroupItem = forwardRef<HTMLButtonElement, ToggleGroupItemProps>(function ToggleGroupItem(
-  {
-    className,
-    children,
-    variant,
-    size,
-    type = "button",
-    value,
-    disabled = false,
-    onClick,
-    onFocus,
-    ...props
+const ToggleGroupItem = forwardRef<HTMLButtonElement, ToggleGroupItemProps>(
+  function ToggleGroupItem(
+    {
+      className,
+      children,
+      variant,
+      size,
+      type = "button",
+      value,
+      disabled = false,
+      onClick,
+      onFocus,
+      ...props
+    },
+    ref,
+  ) {
+    const group = useContext(ToggleGroupContext);
+    const ownId = useId();
+    const itemValue = value ?? ownId;
+    const isDisabled = disabled || group?.disabled === true;
+    const register = group?.register;
+    useLayoutEffect(
+      () => (register === undefined || isDisabled ? undefined : register(itemValue)),
+      [register, itemValue, isDisabled],
+    );
+    if (group === null) {
+      throw new Error("ToggleGroupItem must be inside a ToggleGroup");
+    }
+    const pressed = group.isPressed(itemValue);
+    const itemVariant = group.variant ?? variant;
+    const itemSize = group.size ?? size;
+    return (
+      <button
+        ref={ref}
+        type={type}
+        data-slot="toggle-group-item"
+        data-variant={itemVariant}
+        data-size={itemSize}
+        data-spacing={group.spacing}
+        aria-pressed={pressed}
+        value={itemValue}
+        disabled={isDisabled}
+        tabIndex={group.tabStop === itemValue ? 0 : -1}
+        className={cn(
+          "shrink-0 group-data-[spacing=0]/toggle-group:rounded-none group-data-[spacing=0]/toggle-group:px-2 focus:z-10 focus-visible:z-10 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t",
+          toggleVariants({ variant: itemVariant, size: itemSize }),
+          className,
+        )}
+        onClick={(event) => {
+          onClick?.(event);
+          group.press(itemValue, event);
+        }}
+        onFocus={(event) => {
+          onFocus?.(event);
+          group.focus(itemValue);
+        }}
+        {...props}
+      >
+        {children}
+      </button>
+    );
   },
-  ref,
-) {
-  const group = useContext(ToggleGroupContext);
-  const ownId = useId();
-  const itemValue = value ?? ownId;
-  const isDisabled = disabled || group?.disabled === true;
-  const register = group?.register;
-  useLayoutEffect(
-    () => (register === undefined || isDisabled ? undefined : register(itemValue)),
-    [register, itemValue, isDisabled],
-  );
-  if (group === null) {
-    throw new Error("ToggleGroupItem must be inside a ToggleGroup");
-  }
-  const pressed = group.isPressed(itemValue);
-  const itemVariant = group.variant ?? variant;
-  const itemSize = group.size ?? size;
-  return (
-    <button
-      ref={ref}
-      type={type}
-      data-slot="toggle-group-item"
-      data-variant={itemVariant}
-      data-size={itemSize}
-      data-spacing={group.spacing}
-      aria-pressed={pressed}
-      value={itemValue}
-      disabled={isDisabled}
-      tabIndex={group.tabStop === itemValue ? 0 : -1}
-      className={cn(
-        "shrink-0 group-data-[spacing=0]/toggle-group:rounded-none group-data-[spacing=0]/toggle-group:px-2 focus:z-10 focus-visible:z-10 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t",
-        toggleVariants({ variant: itemVariant, size: itemSize }),
-        className,
-      )}
-      onClick={(event) => {
-        onClick?.(event);
-        group.press(itemValue, event);
-      }}
-      onFocus={(event) => {
-        onFocus?.(event);
-        group.focus(itemValue);
-      }}
-      {...props}
-    >
-      {children}
-    </button>
-  );
-});
+);
 
 export { ToggleGroup, ToggleGroupItem };

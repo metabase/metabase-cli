@@ -7,11 +7,7 @@ const NativeSelect = forwardRef<HTMLSelectElement, ComponentPropsWithoutRef<"sel
   function NativeSelect({ className, ...props }, ref) {
     return (
       <div data-slot="native-select" className="relative w-full has-[select:disabled]:opacity-50">
-        <select
-          ref={ref}
-          className={fieldClass("appearance-none pr-9", className)}
-          {...props}
-        />
+        <select ref={ref} className={fieldClass("appearance-none pr-9", className)} {...props} />
         <svg
           viewBox="0 0 16 16"
           fill="none"

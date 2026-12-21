@@ -1,7 +1,4 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": [
-    "packages/cli/src/core/schema/data/**",
-    "packages/cli/skill-data/data-app/template/src/components/ui/**"
-  ]
+  "ignorePatterns": ["packages/cli/src/core/schema/data/**"]
 }
