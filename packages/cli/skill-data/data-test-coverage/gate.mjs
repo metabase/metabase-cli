@@ -10,7 +10,7 @@
 
 import { spawnSync } from "node:child_process";
 
-import { depthProblems } from "./depth.mjs";
+import { depthProblems, sortedJson } from "./depth.mjs";
 import { lintTest } from "./lint.mjs";
 
 const EXIT_PASS = 0;
@@ -256,20 +256,22 @@ function folderListing(folders, cli) {
 // A test's body as JSON with every object's keys sorted, so a file and the saved test it states
 // compare equal whatever order each lists its keys in.
 function bodyJson(test) {
-  return JSON.stringify([test.inputs, test.expectations, test.now], (_key, value) =>
-    value !== null && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
-      : value,
-  );
+  return sortedJson([test.inputs, test.expectations, test.now]);
+}
+
+// Entity ids are unique per type only, so an entity, a test or a result is known by both.
+function entityKey(type, entityId) {
+  return `${type}:${entityId}`;
 }
 
 // The app's entities with the folder's files folded in. A transform file joins the entity it is,
 // matched by entity id, and gives it its target; one the instance lacks, new in the change, joins
 // as an entity of its own; one the instance holds but not behind the app stays out. A transform
 // test file joins its transform's tests, in place of the saved test with its entity id, which
-// leaves whichever transform holds it. A file that states the saved body keeps the saved test's id,
-// so a server that can't run the files runs it by id; one that changes the body is only the file's,
-// as a run by id would run the saved body.
+// leaves whichever transform holds it. A file that states the body of a saved test of the transform
+// it names keeps that test's id, so a server that can't run the files runs it by id; one that changes
+// the body, or moves the test to another transform, is only the file's, as a run by id would run the
+// saved body against the saved transform.
 function withFolderFiles(entities, listing, transforms) {
   const merged = entities.map((entity) => ({ ...entity, tests: [...entity.tests] }));
   const entityIdOf = new Map(transforms.map((transform) => [transform.id, transform.entity_id]));
@@ -291,10 +293,6 @@ function withFolderFiles(entities, listing, transforms) {
   }
   for (const test of listing.tests.filter((candidate) => candidate.test_type === "transform")) {
     const body = { inputs: test.inputs, expectations: test.expectations, now: test.now };
-    const saved = merged
-      .filter((entity) => entity.type === "transform")
-      .flatMap((entity) => entity.tests)
-      .find((candidate) => candidate.entity_id === test.entity_id);
     const entity = byEntityId.get(test.subject_entity_id);
     for (const holder of merged.filter((other) => other.type === "transform" && other !== entity)) {
       holder.tests = holder.tests.filter((candidate) => candidate.entity_id !== test.entity_id);
@@ -302,6 +300,7 @@ function withFolderFiles(entities, listing, transforms) {
     if (entity === undefined) {
       continue;
     }
+    const saved = entity.tests.find((candidate) => candidate.entity_id === test.entity_id);
     const sameBody = saved !== undefined && bodyJson(saved) === bodyJson(body);
     const folded = sameBody
       ? { ...saved, ...body }
@@ -369,8 +368,12 @@ function ran(entry) {
 // What a folder result lacks that its status needs, or null when it has it all. mb checks the
 // server's answer, so a result that lacks something is a fault in mb, never a verdict on a test.
 function malformed(entry) {
-  if (typeof entry?.entity_id !== "string" || typeof entry?.status !== "string") {
-    return "a result without an entity id or a status";
+  if (
+    typeof entry?.test_type !== "string" ||
+    typeof entry?.entity_id !== "string" ||
+    typeof entry?.status !== "string"
+  ) {
+    return "a result without a test type, an entity id or a status";
   }
   if (ran(entry) && typeof entry.result?.status !== "string") {
     return `a ${entry.status} result for ${entry.entity_id} without its result`;
@@ -394,8 +397,8 @@ function isUnsupportedType(entry) {
 }
 
 // The tests in `folders` run in one request that saves nothing, all of them or only those the
-// uncommitted changes affect: `results` maps each test's entity id to its result, and `picked`
-// holds the entity id of each test the run took, run or not. A server that cannot run test files
+// uncommitted changes affect: `results` maps each test's `entityKey` to its result, and `picked`
+// holds the `entityKey` of each test the run took, run or not. A server that cannot run test files
 // gives `results` null and its reason as `note`, and each saved test then runs by id.
 function folderRun(folders, all, cli) {
   const folderFlags = folders.flatMap((folder) => ["--folder", folder]);
@@ -431,15 +434,16 @@ function folderRun(folders, all, cli) {
   if (result.status !== expectedExit) {
     throw new CannotCheck(`${source} printed a ${run.status} run and exited ${result.status}`);
   }
+  const resultKey = (entry) => entityKey(entry.test_type, entry.entity_id);
   const judged = run.results.filter((entry) => !isUnsupportedType(entry));
   return {
-    results: new Map(judged.map((entry) => [entry.entity_id, entry])),
-    picked: new Set(run.results.map((entry) => entry.entity_id)),
+    results: new Map(judged.map((entry) => [resultKey(entry), entry])),
+    picked: new Set(run.results.map(resultKey)),
     note: null,
   };
 }
 
-// The entities to gate, each with its tests; the entity ids of the tests of every entity behind the
+// The entities to gate, each with its tests; the `entityKey` of the tests of every entity behind the
 // app, whatever `--kind` keeps; and the instance's transforms. Only folder files need the transform
 // list before the kinds are known, to match each file to its transform.
 function gatedEntities(slug, kinds, folders, cli) {
@@ -450,7 +454,9 @@ function gatedEntities(slug, kinds, folders, cli) {
   const behindApp =
     listing === null ? covered : withFolderFiles(covered, listing, folderTransforms);
   const appTests = new Set(
-    behindApp.flatMap((entity) => entity.tests.map((test) => test.entity_id)),
+    behindApp.flatMap((entity) =>
+      entity.tests.map((test) => entityKey(entity.type, test.entity_id)),
+    ),
   );
   const entities = behindApp.filter(inScope);
   if (entities.length === 0) {
@@ -476,7 +482,7 @@ function folderNotes(folder, dirty, appTests) {
   }
   // A test of an entity outside the app, or of another type that only a file holds, isn't the
   // gate's to judge. A test of an entity that --kind leaves out is left out without a note.
-  const leftOut = [...(folder.picked ?? [])].filter((id) => !appTests.has(id)).length;
+  const leftOut = [...(folder.picked ?? [])].filter((key) => !appTests.has(key)).length;
   if (leftOut > 0) {
     const tests = leftOut === 1 ? "1 test" : `${leftOut} tests`;
     notes.push(
@@ -486,23 +492,27 @@ function folderNotes(folder, dirty, appTests) {
   return notes;
 }
 
-// How many of `entity`'s tests ran, and what is wrong with each that didn't pass. After a change, a
-// saved test the folder run left out isn't affected, so it doesn't run.
+// How many of `entity`'s tests ran, what is wrong with each that didn't pass, and the refs of those
+// that ran by id. After a change, a saved test the folder run left out isn't affected, so it doesn't
+// run.
 function entityRuns(entity, folder, dirty, cli) {
-  const toRun = entity.tests.filter((test) => !dirty || folder.picked.has(test.entity_id));
+  const fromFolder = (test) => folder.results?.get(entityKey(entity.type, test.entity_id));
+  const toRun = entity.tests.filter(
+    (test) => !dirty || folder.picked.has(entityKey(entity.type, test.entity_id)),
+  );
+  // A test only a file holds has no id to run by.
+  const byId = toRun.filter((test) => fromFolder(test) === undefined && test.id !== undefined);
   const runs = toRun
     .map((test) => {
-      const fromFolder = folder.results?.get(test.entity_id);
-      if (fromFolder !== undefined) {
-        return folderTestProblem(test.ref, fromFolder);
+      if (fromFolder(test) !== undefined) {
+        return folderTestProblem(test.ref, fromFolder(test));
       }
-      // A test only a file holds has no id to run by.
-      return test.id === undefined
-        ? `${test.ref} did not run: only a run of the folder's files can run it`
-        : runProblem(test.ref, cli);
+      return byId.includes(test)
+        ? runProblem(test.ref, cli)
+        : `${test.ref} did not run: only a run of the folder's files can run it`;
     })
     .filter((p) => p !== null);
-  return { count: toRun.length, runs };
+  return { count: toRun.length, runs, byId: byId.map((test) => test.ref) };
 }
 
 function gate(argv) {
@@ -533,7 +543,7 @@ function gate(argv) {
       errors: lints.flatMap((l) => l.errors),
       warnings: lints.flatMap((l) => l.warnings),
     };
-    const { count, runs } = entityRuns(entity, folder, dirty, cli);
+    const { count, runs, byId } = entityRuns(entity, folder, dirty, cli);
     testCount += count;
     shallow += depth.length > 0 ? 1 : 0;
     lintErrors += lint.errors.length;
@@ -543,6 +553,13 @@ function gate(argv) {
     const label = `${entity.ref} ${entity.name} (${entity.kind})`;
     lines.push(problems.length === 0 ? `ok   ${label}` : `FAIL ${label}: ${problems.join("; ")}`);
     lines.push(...lint.warnings.map((warning) => `warn ${label}: ${warning}`));
+    // A run by id tests the instance's version of the entity, never the folder's file of it. Where the
+    // folder run fell back to runs by id, its note says so already.
+    if (folder.results !== null && byId.length > 0) {
+      lines.push(
+        `note ${label}: ${byId.join(", ")} ran by id, against the instance's version of it, not its file in the folder`,
+      );
+    }
   }
 
   const scope = kinds === null ? "" : ` (${kinds.join(", ")})`;

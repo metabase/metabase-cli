@@ -17,12 +17,22 @@ function distinctRows(rows) {
   return new Set(rows.map((row) => JSON.stringify(row, Object.keys(row).toSorted()))).size;
 }
 
+// `value` as JSON with every object's keys sorted, so two copies of one value compare equal whatever
+// order each lists its keys in.
+export function sortedJson(value) {
+  return JSON.stringify(value, (_key, inner) =>
+    inner !== null && typeof inner === "object" && !Array.isArray(inner)
+      ? Object.fromEntries(Object.entries(inner).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+      : inner,
+  );
+}
+
 // `mb test create` run twice saves two identical tests, which prove what one does. Tests that
 // differ only in an action's `parameters` or in `now` are different tests.
 function distinctBodies(bodies) {
   const byContent = new Map(
     bodies.map((body) => [
-      JSON.stringify([body.inputs, body.expectations, body.parameters, body.now]),
+      sortedJson([body.inputs, body.expectations, body.parameters, body.now]),
       body,
     ]),
   );
