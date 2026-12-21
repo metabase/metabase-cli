@@ -71,10 +71,18 @@ function fixtureEntityId(document: unknown): string | null {
   return fixture.success ? fixture.data.entity_id : null;
 }
 
-// The entity a test can cover that a parsed file holds, as `entityKey` writes it, or null.
+// The entity a test can cover that a parsed file holds, as `entityKey` writes it, or null. A changed
+// file that doesn't classify names no entity: the files sent are classified strictly elsewhere.
 function subjectKey(path: string, document: unknown): string | null {
-  const file = classifyContentFile(path, document);
-  return file.kind === "entity" ? entityKey({ type: file.type, entityId: file.entityId }) : null;
+  try {
+    const file = classifyContentFile(path, document);
+    return file.kind === "entity" ? entityKey({ type: file.type, entityId: file.entityId }) : null;
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 /**

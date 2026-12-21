@@ -6,7 +6,7 @@ requires: [dataApps, dataAppDependencyGraph, dataTestRuns]
 
 # Covering a data app with tests
 
-The work is done when the gate exits 0. Until then, work through its `FAIL` lines in the order the loop below gives: plan an entity's tests, write them, run them, and run the gate again.
+The work is done when a gate run that checks every test exits 0. Until then, work through its `FAIL` lines in the order the loop below gives: plan an entity's tests, write them, run them, and run the gate again.
 
 This skill orders the work and says when it stops. What to test is the `data-test-plan` skill's, and how to write and run a test is the `data-test` skill's. Load both before the first test: `mb skills get data-test-plan --format text`, `mb skills get data-test --format text`.
 
@@ -39,8 +39,8 @@ Depth and the can't-fail lint judge each transform's tests as the files state th
 
 Run it in two ways, with `.` standing for a checkout that holds only this app's content:
 
-- While you work, run `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed.
-- Before you commit, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health` and read each missed mutant: a planted bug no test caught is a case to add. Health is a report and fails nothing.
+- While you work, run `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed. It exits 0 when no test is affected, so its exit 0 never means done.
+- Before you commit, and to finish, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health` and read each missed mutant: a planted bug no test caught is a case to add. Health is a report and fails nothing.
 
 Write each test where the entity-file patterns pack it, as an export writes it: in the folder of its entity's file, named for the test, such as `collections/main/transforms/orders/kept.yaml` for a test of `collections/main/transforms/orders.yaml`. Never write one in a data app's source folder: Metabase reads no test there, and `mb serialization test` refuses the folder.
 
@@ -91,7 +91,7 @@ A test can clear both and still prove little. A teeth check (below) is the last 
 3. For `no test` or a depth rule: plan the entity with `data-test-plan`, write the test with `data-test`, run it with `mb test run --id <test-ref>` until it passes, and prove its teeth. To change a test, `mb test update` it: running `mb test create` again saves a second copy.
 4. For a lint error: fix the test as the lint table says, with `mb test update`.
 5. For a test that does not pass: read its run with `mb test get-run <last_run_id>`, where `mb test coverage --id data-app:<id> --json` gives the test's `last_run_id`. Its `missing-rows`, `extra-rows` and `cell-mismatches` show the difference. Decide whether the entity or the test is wrong. Never change an expected value to match the entity's output (`data-test-plan`, _When a check exposes a live bug_).
-6. Run the gate again. Stop only when it exits 0.
+6. Run the gate again. Stop only when a run that checks every test exits 0.
 
 <!-- requires: dataTestAdhoc -->
 
