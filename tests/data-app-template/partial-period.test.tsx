@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PeriodPicker } from "../../packages/cli/skill-data/data-app/template/src/components/app";
 import { frameWindow } from "../../packages/cli/skill-data/data-app/template/src/components/app/chart-card";
@@ -16,6 +16,7 @@ import type {
   PeriodUnit,
 } from "../../packages/cli/skill-data/data-app/template/src/kit/periods";
 import { trendOfQuery } from "../../packages/cli/skill-data/data-app/template/src/kit/query-trend";
+import { pageScript } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
 import type { ViewFacts } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
 import {
   checkRender,
@@ -172,5 +173,40 @@ describe("a trend whose last bucket runs past its window", () => {
     });
     const page = trendOn(ordersBy(trendUnit, trend.firstBucket, trend.lastDay), trend.lastDay);
     expect(checkRender([page], MONITOR)).toEqual([]);
+  });
+});
+
+describe("check:render's period facts", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, "checkVisibility");
+    for (const name of ["__name", "dataAppPage", "dataAppFacts"]) {
+      Reflect.deleteProperty(globalThis, name);
+    }
+  });
+
+  it("reads the window a PeriodPicker states through the attributes windowAttributes writes", () => {
+    render(
+      <PeriodPicker
+        unit="month"
+        periods={["2026-03-01", "2026-04-01"]}
+        lastDate={LAST_DATE}
+        value="2026-04-01"
+        onChange={() => {}}
+        format={(period) => formatBucket(period, "month")}
+      />,
+    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ width: 120, height: 32 }),
+    );
+    Object.defineProperty(Element.prototype, "checkVisibility", {
+      configurable: true,
+      value: () => true,
+    });
+    new Function(pageScript())();
+    const { windows } = globalThis.dataAppFacts.periodFacts(globalThis.dataAppPage);
+    expect(windows).toEqual([
+      { label: "Month", end: "2026-04-30", lastDate: LAST_DATE, unit: "month" },
+    ]);
   });
 });
