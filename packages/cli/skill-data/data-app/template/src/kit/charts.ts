@@ -36,7 +36,12 @@ export function valueColors(
   values: readonly string[],
   colors: readonly string[] = breakoutColors(values.length),
 ): Record<string, string> {
-  return Object.fromEntries(values.map((value, at) => [value, colors[at % colors.length]]));
+  // The values are the data's own, so one named `constructor` finds no color of Object's.
+  const byValue: Record<string, string> = Object.create(null);
+  values.forEach((value, at) => {
+    byValue[value] = colors[at % colors.length];
+  });
+  return byValue;
 }
 
 interface SeriesColor {
