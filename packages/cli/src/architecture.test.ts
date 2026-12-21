@@ -46,6 +46,15 @@ const RULES: StructureRule[] = [
     scope: "all",
   },
   {
+    // A reader elsewhere would skip the check that `--api-key -` has not claimed stdin for the key.
+    description:
+      "process.stdin beyond .isTTY must only appear in src/runtime/input.ts, where every reader knows whether stdin holds the key",
+    pattern: /process\.stdin(?!\.isTTY\b)/,
+    // The test double swaps `process.stdin` for the tests and reads none of it.
+    allowedIn: ["runtime/input.ts", "runtime/stdin-mock.ts"],
+    scope: "all",
+  },
+  {
     description: "JSON.parse is forbidden in the CLI (the client's json.ts owns it)",
     pattern: /JSON\.parse\(/,
     allowedIn: [],

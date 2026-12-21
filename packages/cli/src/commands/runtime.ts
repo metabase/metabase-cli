@@ -72,7 +72,10 @@ interface BodyCommandContext<A extends ArgsDef, I> extends MetabaseCommandContex
   readBody: BodyReader<I>;
 }
 
-export type BodyReader<I> = (sources: BodySources) => Promise<I>;
+// The wiring adds `stdinHoldsApiKey` from the command's context, so a command never states it.
+type DeclaredBodySources = Omit<BodySources, "stdinHoldsApiKey">;
+
+export type BodyReader<I> = (sources: DeclaredBodySources) => Promise<I>;
 
 type CommandRun<C> = (context: C) => Promise<void> | void;
 
@@ -142,12 +145,12 @@ export function defineMetabaseCommand<const A extends ArgsDef, I>(
         reportFormat = resolveReportFormat(commonArgs, checkedArgv, def.args);
         assertArgv(checkedArgv, def.args);
         const ctx = resolveCommonFlags(commonArgs);
-        let cachedConfig: ResolvedConfig | null = null;
-        const getResolvedConfig = async (): Promise<ResolvedConfig> => {
-          if (cachedConfig === null) {
-            cachedConfig = await resolveConfig(buildConfigFlags(ctx));
-          }
-          return cachedConfig;
+        // The promise, not its value, so a call after a refusal gets the same refusal: resolving
+        // again would read the stdin `--api-key -` already drained.
+        let resolvedConfig: Promise<ResolvedConfig> | null = null;
+        const getResolvedConfig = (): Promise<ResolvedConfig> => {
+          resolvedConfig ??= resolveConfig(buildConfigFlags(ctx));
+          return resolvedConfig;
         };
         const run: RunState = {
           server: null,
@@ -246,7 +249,11 @@ function runCommandBody<A extends ArgsDef, I>(
   if (def.inputSchema === undefined) {
     return def.run(context);
   }
-  return def.run({ ...context, readBody: (sources) => readDeclaredBody(def, sources, skip) });
+  const { stdinHoldsApiKey } = context.ctx;
+  return def.run({
+    ...context,
+    readBody: (sources) => readDeclaredBody(def, { ...sources, stdinHoldsApiKey }, skip),
+  });
 }
 
 type DeclaredBody<I> = Pick<ZodBodyDef<ArgsDef, I>, "inputSchema" | "embeddedDocuments">;
