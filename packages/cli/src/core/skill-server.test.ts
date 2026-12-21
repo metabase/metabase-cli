@@ -319,7 +319,7 @@ describe("the skills probe", () => {
       const run = await runSkills(skillsGetCommand, ["gamma", "--json"]);
 
       expect(run.stderr.text()).toBe(
-        `${UNFILTERED_PREFIX}EACCES: permission denied, open '${profilesFilePath()}'\n`,
+        `${UNFILTERED_PREFIX}${profilesFilePath()} could not be read (EACCES)\n`,
       );
       expect(run.exitCode).toBe(0);
       expect(run.stdout.parse(SkillGetEnvelope)).toEqual(UNFILTERED_GAMMA);

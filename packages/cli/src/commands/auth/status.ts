@@ -60,7 +60,7 @@ const authStatusView: ResourceView<AuthStatusJson> = {
 
 export default defineMetabaseCommand({
   meta: { name: "status", description: "Show authentication status for a profile" },
-  details: `With \`${ENV_URL}\` and \`${ENV_API_KEY}\` both set, every command connects with them, whatever the profile, so it reports that connection with \`source\` \`env\`, and no user or server, since nothing is cached for it.`,
+  details: `With \`${ENV_URL}\` and \`${ENV_API_KEY}\` both set, every command connects with them, whatever the profile, so it reports that connection with \`source\` \`env\`, and no user or server, since nothing is cached for it. A URL with an \`@\` past its host, as when a password holds an unencoded \`/\`, \`?\` or \`#\`, is refused with exit 2, in words that quote none of it; percent-encode the password.`,
   docs: "Reads what the last probe cached, and never contacts the server. Shows the auth method (`OAuth` or `API key`), user, role, server version and skew.",
   requires: null,
   args: { ...outputFlags, ...profileFlag },

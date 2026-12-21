@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { Setting } from "../domain/setting";
 import { ConfigError, errorMessage } from "../errors";
+import { isSecretKey } from "../http/sanitize";
 import type { RequestOptions, Transport } from "../http/transport";
 import type { ListResult } from "../list";
 import { fetchOptionalParsed } from "./optional-parsed";
@@ -15,6 +16,16 @@ const UNKNOWN_SETTING_PREFIX = "Unknown setting:";
 /** Whether `error` is Metabase's answer to a read or write of a setting it doesn't have. */
 export function isUnknownSettingError(error: unknown): boolean {
   return errorMessage(error).startsWith(UNKNOWN_SETTING_PREFIX);
+}
+
+// The key travels in the path and the body is `{ value }`, so the transport, which judges a body by
+// its keys, cannot tell that the value is a credential.
+function withSettingSecret(key: string, value: unknown, options: RequestOptions): RequestOptions {
+  if (!isSecretKey(key) || typeof value !== "string" || value === "") {
+    return options;
+  }
+  const secrets = options.secrets === undefined ? [value] : [...options.secrets, value];
+  return { ...options, secrets };
 }
 
 // Metabase rejects an unknown key with a 400 that echoes it back as a Clojure keyword (":foo").
@@ -44,11 +55,17 @@ export function settingResource(transport: Transport) {
     );
   }
 
-  /** Set a single setting's value by key. The endpoint answers 204 with no body. */
+  /**
+   * Set a single setting's value by key. The endpoint answers 204 with no body. An error masks a
+   * string value where the server's answer quotes it, when the key names a credential as a JSON
+   * body's key does: its last word, a final `value` or `override` set aside, is `token`,
+   * `password`, `pass`, `passphrase` or `secret`, or `key` or `keystore` after another word, as in
+   * `openai-api-key` and `email-smtp-password-override`.
+   */
   async function set(key: string, value: unknown, options: RequestOptions = {}): Promise<void> {
     await transport
       .requestRaw(`/api/setting/${encodeURIComponent(key)}`, {
-        ...options,
+        ...withSettingSecret(key, value, options),
         method: "PUT",
         body: { value },
         expectContentType: "binary",

@@ -106,7 +106,7 @@ describe("resolveConfig", () => {
       url: "https://flag.example.com",
       credential: { kind: "apiKey", apiKey: "flag-key" },
       profile: "default",
-      source: "flag",
+      sources: { profile: "default", url: "flag", credential: "flag" },
       worktree: null,
     });
   });
@@ -119,7 +119,7 @@ describe("resolveConfig", () => {
       url: "https://env.example.com",
       credential: { kind: "apiKey", apiKey: "env-key" },
       profile: "default",
-      source: "env",
+      sources: { profile: "default", url: "env", credential: "env" },
       worktree: null,
     });
   });
@@ -134,7 +134,7 @@ describe("resolveConfig", () => {
       url: "https://saved.example.com",
       credential: { kind: "apiKey", apiKey: "saved-key" },
       profile: "default",
-      source: "stored",
+      sources: { profile: "default", url: "stored", credential: "stored" },
       worktree: null,
     });
   });
@@ -147,7 +147,7 @@ describe("resolveConfig", () => {
       url: "https://staging.example.com",
       credential: { kind: "apiKey", apiKey: "staging-key" },
       profile: "staging",
-      source: "stored",
+      sources: { profile: "flag", url: "stored", credential: "stored" },
       worktree: null,
     });
   });
@@ -161,7 +161,7 @@ describe("resolveConfig", () => {
       url: "https://prod.example.com",
       credential: { kind: "apiKey", apiKey: "prod-key" },
       profile: "prod",
-      source: "stored",
+      sources: { profile: "env", url: "stored", credential: "stored" },
       worktree: null,
     });
   });
@@ -175,24 +175,24 @@ describe("resolveConfig", () => {
       url: "https://staging.example.com",
       credential: { kind: "apiKey", apiKey: "staging-key" },
       profile: "staging",
-      source: "stored",
+      sources: { profile: "flag", url: "stored", credential: "stored" },
       worktree: null,
     });
   });
 
-  it("composes flag-only url with stored apiKey (mixed source)", async () => {
+  it("composes flag-only url with stored apiKey, naming the source of each", async () => {
     await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" });
     const config = await resolveConfig({ url: "https://override.example.com" });
     expect(config).toEqual({
       url: "https://override.example.com",
       credential: { kind: "apiKey", apiKey: "saved-key" },
       profile: "default",
-      source: "mixed",
+      sources: { profile: "default", url: "flag", credential: "stored" },
       worktree: null,
     });
   });
 
-  it("composes env-only apiKey with stored url (mixed source)", async () => {
+  it("composes env-only apiKey with stored url, naming the source of each", async () => {
     await writeProfile({ url: "https://saved.example.com", apiKey: "saved-key" });
     process.env["MB_API_KEY"] = "env-key";
     const config = await resolveConfig({});
@@ -200,7 +200,7 @@ describe("resolveConfig", () => {
       url: "https://saved.example.com",
       credential: { kind: "apiKey", apiKey: "env-key" },
       profile: "default",
-      source: "mixed",
+      sources: { profile: "default", url: "stored", credential: "env" },
       worktree: null,
     });
   });
@@ -245,7 +245,7 @@ describe("resolveConfig", () => {
       url: "https://saved.example.com",
       credential: { kind: "apiKey", apiKey: "saved-key" },
       profile: "still_works",
-      source: "stored",
+      sources: { profile: "flag", url: "stored", credential: "stored" },
       worktree: null,
     });
   });
@@ -466,7 +466,7 @@ describe("resolveConfig OAuth credentials", () => {
       url: "https://oauth.example.com",
       credential: { ...STORED_OAUTH, expiresAt: "2099-01-01T00:00:00.000Z" },
       profile: "oauthp",
-      source: "stored",
+      sources: { profile: "flag", url: "stored", credential: "stored" },
       worktree: null,
     });
   });
@@ -535,7 +535,7 @@ describe("resolveConfig OAuth credentials", () => {
       url: "https://oauth.example.com",
       credential: valid,
       profile: "oauthp",
-      source: "mixed",
+      sources: { profile: "flag", url: "flag", credential: "stored" },
       worktree: null,
     });
   });
@@ -547,7 +547,7 @@ describe("resolveConfig OAuth credentials", () => {
       url: "https://oauth.example.com",
       credential: REFRESHED_OAUTH,
       profile: "oauthp",
-      source: "stored",
+      sources: { profile: "flag", url: "stored", credential: "stored" },
       worktree: null,
     });
     expect(await readProfileCredential("oauthp")).toEqual({
@@ -569,7 +569,7 @@ describe("resolveConfig OAuth credentials", () => {
         url: "https://oauth.example.com",
         credential: STORED_OAUTH,
         profile: "oauthp",
-        source: "stored",
+        sources: { profile: "flag", url: "stored", credential: "stored" },
         worktree: null,
       });
     } finally {

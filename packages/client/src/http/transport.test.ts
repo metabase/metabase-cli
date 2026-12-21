@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { OAuthCredential } from "../auth/credential";
 import { AbortError, ConfigError, NetworkError, ResponseShapeError, TimeoutError } from "../errors";
 
+import { JsonText } from "../json";
 import {
   type ClientCredentials,
   createTransport,
@@ -20,6 +21,7 @@ import {
   probeResponse,
   routeMissingResponse,
   TEST_USER_AGENT,
+  thrownBy,
 } from "../testing/fetch-capture";
 import { redirectingServer } from "../testing/redirecting-server";
 import { CapabilityError } from "../version/capability-error";
@@ -1646,6 +1648,301 @@ describe("createTransport OAuth bearer auth", () => {
     expect(error).toBeInstanceOf(HttpError);
     assert(error instanceof HttpError, "expected HttpError");
     expect(error.developerDetail.body).toBe('{"echo":"[REDACTED] and [REDACTED]"}');
+  });
+});
+
+describe("createTransport, the secrets a request sends", () => {
+  it("masks them beside the credential", async () => {
+    const fakeFetch = captureFetch([
+      jsonResponse({ message: "hunter2-secret sent with mb_test_key_abcdef0123" }, 400),
+    ]);
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/setup", {
+        method: "POST",
+        secrets: ["hunter2-secret"],
+      }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.developerDetail.body).toBe('{"message":"[REDACTED] sent with [REDACTED]"}');
+  });
+});
+
+describe("createTransport, the values a JSON body sends under secret-looking keys", () => {
+  it("masks such a value in the message and the body of the error and keeps the value beside it", async () => {
+    const fakeFetch = captureFetch([
+      jsonResponse({ message: "hunter2-secret refused for ada@example.com" }, 400),
+    ]);
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/user", {
+        method: "POST",
+        body: { email: "ada@example.com", password: "hunter2-secret" },
+      }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.message, error.developerDetail.body]).toEqual([
+      "[REDACTED] refused for ada@example.com",
+      '{"message":"[REDACTED] refused for ada@example.com"}',
+    ]);
+  });
+
+  it("masks such a value in a body sent as JSON text", async () => {
+    const fakeFetch = captureFetch([jsonResponse({ message: "tunnel-secret refused" }, 400)]);
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/database", {
+        method: "POST",
+        body: new JsonText('{"details":{"tunnel-pass":"tunnel-secret"}}'),
+      }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toBe("[REDACTED] refused");
+  });
+
+  it("masks the secrets the caller names beside those the body sends", async () => {
+    const fakeFetch = captureFetch([
+      jsonResponse({ message: "hunter2-secret refused with path-secret" }, 400),
+    ]);
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/session", {
+        method: "POST",
+        body: { password: "hunter2-secret" },
+        secrets: ["path-secret"],
+      }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toBe("[REDACTED] refused with [REDACTED]");
+  });
+
+  it.each([
+    ["a form", passwordForm()],
+    ["URL-encoded parameters", new URLSearchParams({ password: "hunter2-secret" })],
+    ["text", '{"password":"hunter2-secret"}'],
+  ])("reads nothing from a body sent as %s", async (_kind, body) => {
+    const fakeFetch = captureFetch([jsonResponse({ message: "hunter2-secret refused" }, 400)]);
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/session", { method: "POST", body }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toBe("hunter2-secret refused");
+  });
+
+  it("reads nothing from JSON text that does not parse", async () => {
+    const fakeFetch = captureFetch([jsonResponse({ message: "hunter2-secret refused" }, 400)]);
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/session", {
+        method: "POST",
+        body: new JsonText('{"password":"hunter2-secret"'),
+      }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect(error.message).toBe("hunter2-secret refused");
+  });
+
+  it("masks them in that request's error alone", async () => {
+    const fakeFetch = captureFetch([
+      jsonResponse({ message: "rejected hunter2-secret" }, 400),
+      jsonResponse({ message: "rejected hunter2-secret" }, 400),
+    ]);
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+
+    const sent = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/session", {
+        method: "POST",
+        body: { password: "hunter2-secret" },
+      }),
+    );
+    const next = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/card", { method: "POST", body: { name: "Orders" } }),
+    );
+
+    assert(sent instanceof HttpError, "expected HttpError");
+    assert(next instanceof HttpError, "expected HttpError");
+    expect([sent.message, next.message]).toEqual([
+      "rejected [REDACTED]",
+      "rejected hunter2-secret",
+    ]);
+  });
+
+  it("masks them in the error of the request sent again after a credential refresh", async () => {
+    const fakeFetch = captureFetch([
+      unauthorizedResponse(),
+      jsonResponse({ message: "hunter2-secret sent with acc-2" }, 400),
+    ]);
+    const client = createTransport(
+      { url: "https://m.example.com", credential: OAUTH },
+      {
+        userAgent: TEST_USER_AGENT,
+        fetchImpl: fakeFetch.fetch,
+        refreshCredential: async () => ({ ...OAUTH, accessToken: "acc-2" }),
+      },
+    );
+
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/session", {
+        method: "POST",
+        body: { password: "hunter2-secret" },
+      }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.message, fakeFetch.calls.map((call) => call.body)]).toEqual([
+      "[REDACTED] sent with [REDACTED]",
+      ['{"password":"hunter2-secret"}', '{"password":"hunter2-secret"}'],
+    ]);
+  });
+});
+
+function passwordForm(): FormData {
+  const form = new FormData();
+  form.set("password", "hunter2-secret");
+  return form;
+}
+
+// What Node's fetch throws for a URL with userinfo: the URL it was handed, quoted whole.
+const REFUSING_CREDENTIALS: typeof fetch = (input) =>
+  Promise.reject(
+    new TypeError(
+      `Request cannot be constructed from a URL that includes credentials: ${String(input)}`,
+    ),
+  );
+
+async function credentialsRefusedUnder(subpath: string): Promise<NetworkError> {
+  const client = createTransport(
+    { url: `https://user:pass@m.example.com${subpath}`, credential: CONFIG.credential },
+    { userAgent: TEST_USER_AGENT, fetchImpl: REFUSING_CREDENTIALS },
+  );
+  const error = await thrownBy(() =>
+    client.requestParsed(PingResponse, "/api/user/current", { retries: 0 }),
+  );
+  assert(error instanceof NetworkError, "expected NetworkError");
+  return error;
+}
+
+describe("createTransport, a request URL in an error", () => {
+  it("masks the userinfo where a network failure quotes a configured URL under a subpath", async () => {
+    const error = await credentialsRefusedUnder("/sub");
+
+    const runtimeText =
+      "Request cannot be constructed from a URL that includes credentials: https://***@m.example.com/sub/api/user/current";
+    expect([error.message, error.developerDetail]).toEqual([
+      `Could not reach Metabase: ${runtimeText}`,
+      { method: "GET", url: "https://***@m.example.com/sub/api/user/current", cause: runtimeText },
+    ]);
+  });
+
+  it("masks the userinfo where a network failure quotes a configured URL whose path holds $&", async () => {
+    const error = await credentialsRefusedUnder("/a$&b");
+
+    const runtimeText =
+      "Request cannot be constructed from a URL that includes credentials: https://***@m.example.com/a$&b/api/user/current";
+    expect([error.message, error.developerDetail]).toEqual([
+      `Could not reach Metabase: ${runtimeText}`,
+      { method: "GET", url: "https://***@m.example.com/a$&b/api/user/current", cause: runtimeText },
+    ]);
+  });
+
+  it("masks a secret query parameter in a timeout's URL", async () => {
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: HANGING_FETCH,
+    });
+
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/x", {
+        query: { token: "abc", page: 2 },
+        timeoutMs: 25,
+        retries: 0,
+      }),
+    );
+
+    assert(error instanceof TimeoutError, "expected TimeoutError");
+    expect(error.developerDetail).toEqual({
+      kind: "http",
+      method: "GET",
+      url: "https://m.example.com/api/x?token=[REDACTED]&page=2",
+      timeoutMs: 25,
+    });
+  });
+
+  it("masks a secret query parameter in the message and the detail of an answer that is not JSON", async () => {
+    const fakeFetch = captureFetch([
+      new Response("not json", { status: 200, headers: { "content-type": "application/json" } }),
+    ]);
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+
+    const error = await thrownBy(() =>
+      client.requestParsed(PingResponse, "/api/x", { query: { password: "abc" } }),
+    );
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect([error.message, error.developerDetail]).toEqual([
+      "https://m.example.com/api/x?password=[REDACTED]: invalid JSON in a response of 8 characters",
+      {
+        kind: "unparseable",
+        method: "GET",
+        url: "https://m.example.com/api/x?password=[REDACTED]",
+        status: 200,
+        length: 8,
+      },
+    ]);
+  });
+
+  it("masks a secret query parameter in the source of a stream answered without a body", async () => {
+    const fakeFetch = captureFetch([new Response(null, { status: 200 })]);
+    const client = createTransport(CONFIG, {
+      userAgent: TEST_USER_AGENT,
+      fetchImpl: fakeFetch.fetch,
+    });
+
+    const error = await thrownBy(() => client.requestStream("/api/x", { query: { code: "abc" } }));
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.developerDetail).toEqual({
+      kind: "decoded",
+      source: "https://m.example.com/api/x?code=[REDACTED]",
+      value: null,
+    });
   });
 });
 

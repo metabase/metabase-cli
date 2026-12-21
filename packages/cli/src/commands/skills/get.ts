@@ -83,9 +83,9 @@ export default defineMetabaseCommand({
     );
 
     const envelope = windowList(payloads, ctx.range);
-    // A skill is a document to read, so it prints as text off a terminal too, where every other
-    // command prints JSON; a program asks for JSON by name. Every skill at once is what the cap
-    // bounds, so `--all` off a terminal keeps the capped envelope unless text is asked for.
+    // A skill is a document to read, so it prints as text off a terminal too, where most commands
+    // print JSON; a program asks for JSON by name. Every skill at once is what the cap bounds, so
+    // `--all` off a terminal keeps the capped envelope unless text is asked for.
     const askedJson = args.json === true || args.format === "json";
     const json = askedJson || (args.all === true && ctx.format === "json");
     if (json) {

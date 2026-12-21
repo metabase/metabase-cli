@@ -1,7 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  promises as fs,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ConfigError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 
 import { type ProfileRecord, ProfilesFile } from "./profile-record";
@@ -21,6 +30,7 @@ vi.mock("@napi-rs/keyring", async () => {
 import * as storage from "./storage";
 
 const {
+  checkKeyring,
   clearProfile,
   consumeKeychainResidualWarning,
   consumeLegacyStorageWarning,
@@ -74,6 +84,8 @@ function legacyRejectionsPath(): string {
 const IS_WINDOWS = process.platform === "win32";
 const PROBED_AT = "2026-03-04T05:06:07.000Z";
 const FAILED_AT = "2026-03-04T06:00:00.000Z";
+const NO_ACCESS_FILE_MODE = 0o000;
+const OWNER_FILE_MODE = 0o600;
 
 describe("profiles (keyring backend)", () => {
   let home: TempConfigHome;
@@ -250,6 +262,41 @@ describe("readProfileRecord and listProfileRecords", () => {
       lastProbe: null,
       lastFailure: null,
     });
+  });
+
+  it("names the file and quotes none of it when the profiles file is not JSON", async () => {
+    const apiKey = "mb_LEAKME0123456789";
+    mkdirSync(dirname(profilesFilePath()), { recursive: true });
+    writeFileSync(
+      profilesFilePath(),
+      `{"profiles":{"default":{"url":"http://x","apiKey":${apiKey}}}}`,
+    );
+    const error = await readProfileRecord("default").catch((caught: unknown) => caught);
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe(`${profilesFilePath()} is not valid JSON`);
+    expect(error.message).not.toContain(apiKey.slice(0, 6));
+  });
+
+  it("names the file and the error code when the profiles file cannot be read", async () => {
+    await writeProfile({ url: "https://m.example.com", apiKey: "k" }, "default");
+    chmodSync(profilesFilePath(), NO_ACCESS_FILE_MODE);
+    try {
+      const error = await readProfileRecord("default").catch((caught: unknown) => caught);
+      assert(error instanceof ConfigError, "expected ConfigError");
+      expect(error.message).toBe(`${profilesFilePath()} could not be read (EACCES)`);
+    } finally {
+      chmodSync(profilesFilePath(), OWNER_FILE_MODE);
+    }
+  });
+
+  it("rethrows a profiles-file read error that isn't the OS's", async () => {
+    const bug = new TypeError("a bug, not the file");
+    const readFile = vi.spyOn(fs, "readFile").mockRejectedValueOnce(bug);
+    try {
+      expect(await readProfileRecord("default").catch((caught: unknown) => caught)).toBe(bug);
+    } finally {
+      readFile.mockRestore();
+    }
   });
 
   it("lists records in user-add order", async () => {
@@ -671,5 +718,22 @@ describe("OAuth profiles (file fallback)", () => {
     expect(await clearProfile()).toBe(true);
     // a failed keyring delete is harmless here — the secret lived in the file we just removed
     expect(consumeKeychainResidualWarning()).toBeNull();
+  });
+});
+
+describe("checkKeyring", () => {
+  beforeEach(() => {
+    hoisted.store.clear();
+    hoisted.controls.broken = false;
+  });
+
+  it("writes, reads and deletes a test entry, leaving nothing behind", () => {
+    expect(checkKeyring()).toEqual({ kind: "reached" });
+    expect([...hoisted.store.keys()]).toEqual([]);
+  });
+
+  it("answers why a keychain that refuses the test entry failed", () => {
+    hoisted.controls.broken = true;
+    expect(checkKeyring()).toEqual({ kind: "failed", reason: "keyring unavailable" });
   });
 });

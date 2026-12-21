@@ -195,7 +195,7 @@ describe("serialization normalize command", () => {
     expect(process.exitCode).toBe(1);
     expect(parseJson(stdout, NormalizeResult)).toEqual({
       status: "failed",
-      files: 3,
+      files: 0,
       rewritten: [],
       reason:
         "collections/sales/no_model.yaml: no `serdes/meta` naming the file's model, such as `serdes/meta: [{model: Transform}]`",
@@ -204,6 +204,18 @@ describe("serialization normalize command", () => {
       "serialization normalize failed: a file names no model, so none was sent",
     );
     expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+  });
+
+  it("says it sent no files when it refuses them before sending", async () => {
+    put(repo, "collections/sales/no_model.yaml", "name: no model\n");
+    const capture = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+    await runCommand(normalizeCommand, {
+      rawArgs: ["--folder", "collections", "--format", "text"],
+    });
+
+    expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    expect(stdout).toContain("FAILED  0 entity files sent, none rewritten");
   });
 
   it("says Metabase is too old when it doesn't report which files are entity files", async () => {

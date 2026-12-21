@@ -1,8 +1,10 @@
 import { stat } from "node:fs/promises";
+import { resolve } from "node:path";
 
 import {
   AbortError,
   ConfigError,
+  errorMessage,
   hasErrorCode,
   InternalError,
   isFileNotFoundError,
@@ -25,10 +27,34 @@ const UNKNOWN_REF_EXIT_CODE = 1;
 // Generous for a large repository; a git call past it is hung, e.g. on a stuck fsmonitor hook.
 const GIT_TIMEOUT_MS = 120_000;
 
+// `-C` makes git read a relative GIT_DIR or GIT_WORK_TREE from the folder it moves to, not from the
+// folder the CLI runs in, where the user's own git reads them.
+const GIT_PATH_VARIABLES = ["GIT_DIR", "GIT_WORK_TREE"];
+
+function gitEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of GIT_PATH_VARIABLES) {
+    const value = env[name];
+    if (value !== undefined && value !== "") {
+      env[name] = resolve(value);
+    }
+  }
+  return env;
+}
+
 interface GitResult {
   stdout: string;
   stderr: string;
   exitCode: number | null;
+}
+
+function isNotExecutable(error: unknown): boolean {
+  return hasErrorCode(error, "EACCES");
+}
+
+// Git ends what it prints with a newline; a path it prints may itself end in a space.
+function withoutTrailingNewline(output: string): string {
+  return output.endsWith("\n") ? output.slice(0, -1) : output;
 }
 
 async function withGit<T>(
@@ -41,6 +67,12 @@ async function withGit<T>(
   } catch (error) {
     if (error instanceof ProcessNotFoundError) {
       throw new CodedConfigError("environment.missing-tool", "git is not installed or not on PATH");
+    }
+    if (isNotExecutable(error)) {
+      throw new CodedConfigError(
+        "environment.missing-tool",
+        `the git on PATH can't be run: ${errorMessage(error)}`,
+      );
     }
     if (error instanceof ProcessInterruptedError) {
       throw new AbortError(`interrupted while git ${args.join(" ")} ran in ${repo}`);
@@ -57,7 +89,11 @@ async function withGit<T>(
 
 function runGit(repo: string, args: readonly string[], signal: AbortSignal): Promise<GitResult> {
   return withGit(repo, args, () =>
-    runProcess(GIT, ["-C", repo, ...args], { signal, timeoutMs: GIT_TIMEOUT_MS }),
+    runProcess(GIT, ["-C", repo, ...args], {
+      env: gitEnv(),
+      signal,
+      timeoutMs: GIT_TIMEOUT_MS,
+    }),
   );
 }
 
@@ -80,7 +116,7 @@ export async function repositoryRoot(repo: string, signal: AbortSignal): Promise
       `--repo ${repo} is not inside a git work tree: ${result.stderr.trim()}`,
     );
   }
-  return result.stdout.trim();
+  return withoutTrailingNewline(result.stdout);
 }
 
 // An unreadable --repo is a config error, as it is for --base.
@@ -111,15 +147,34 @@ export async function workTreeRoot(repo: string, signal: AbortSignal): Promise<s
   const args = ["rev-parse", "--show-toplevel"];
   const result = await withGit(repo, args, async () => {
     try {
-      return await runProcess(GIT, ["-C", repo, ...args], { signal, timeoutMs: GIT_TIMEOUT_MS });
+      return await runProcess(GIT, ["-C", repo, ...args], {
+        env: gitEnv(),
+        signal,
+        timeoutMs: GIT_TIMEOUT_MS,
+      });
     } catch (error) {
-      if (error instanceof ProcessNotFoundError) {
+      if (error instanceof ProcessNotFoundError || isNotExecutable(error)) {
         return null;
       }
       throw error;
     }
   });
-  return result !== null && result.exitCode === 0 ? result.stdout.trim() : null;
+  return result !== null && result.exitCode === 0 ? withoutTrailingNewline(result.stdout) : null;
+}
+
+// The path need not exist.
+export async function isIgnored(root: string, path: string, signal: AbortSignal): Promise<boolean> {
+  const result = await runGit(root, ["check-ignore", "--quiet", "--", path], signal);
+  if (result.exitCode === NO_MATCH_EXIT_CODE) {
+    return false;
+  }
+  if (result.exitCode !== 0) {
+    throw new CodedConfigError(
+      "environment.tool-failed",
+      `git check-ignore failed in ${root}: ${result.stderr.trim()}`,
+    );
+  }
+  return true;
 }
 
 export async function resolveCommit(
@@ -284,6 +339,7 @@ export async function readFilesAt(
   const args = ["cat-file", "--batch"];
   const result = await withGit(repo, args, () =>
     runProcessBinary(GIT, ["-C", repo, ...args], {
+      env: gitEnv(),
       stdin: paths.map((path) => `${commit}:${path}\n`).join(""),
       signal,
       timeoutMs: GIT_TIMEOUT_MS,

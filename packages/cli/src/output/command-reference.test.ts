@@ -96,6 +96,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb thing"',
         'summary: "Manage things."',
         "---",
@@ -150,6 +151,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "Metabase CLI command reference"',
         'summary: "Each mb command, with its arguments, flags, examples, and the Metabase features it needs."',
         "---",
@@ -208,6 +210,69 @@ describe("renderCommandReference", () => {
     const page = await renderedPage(rootOf({ thing: groupOf({ list: fullList }) }), "thing.md");
 
     expect(page).toContain("| `--verbose` | Print each thing in full. |");
+    expect(page).not.toContain("Takes the");
+  });
+
+  it("credits a set to a command that redefines some of its flags with the set's types", async () => {
+    const readFlags = { ...verboseFlags, ...regionFlags } as const;
+    const read = defineMetabaseCommand({
+      meta: { name: "read" },
+      requires: null,
+      args: {
+        ...readFlags,
+        region: { type: "string", description: "Region to read, or `all`" },
+      },
+      run() {
+        return;
+      },
+    });
+
+    const files = await renderCommandReference({
+      root: rootOf({ thing: groupOf({ read }) }),
+      sharedFlagSets: [{ name: "read", flags: readFlags }],
+      guides: [],
+    });
+
+    expect(files.get("thing.md")).toContain(
+      [
+        "| Flag               | Description               |",
+        "| ------------------ | ------------------------- |",
+        "| `--region <value>` | Region to read, or `all`. |",
+        "",
+        "Takes the [read](start.md#read-flags) flags.",
+      ].join("\n"),
+    );
+  });
+
+  it("credits no set to a command that gives one of its flags another type", async () => {
+    const readFlags = { ...verboseFlags, ...regionFlags } as const;
+    const read = defineMetabaseCommand({
+      meta: { name: "read" },
+      requires: null,
+      args: {
+        ...readFlags,
+        region: { type: "positional", description: "Region to read" },
+      },
+      run() {
+        return;
+      },
+    });
+
+    const files = await renderCommandReference({
+      root: rootOf({ thing: groupOf({ read }) }),
+      sharedFlagSets: [{ name: "read", flags: readFlags }],
+      guides: [],
+    });
+
+    const page = files.get("thing.md");
+    expect(page).toContain(
+      [
+        "| Argument or flag | Description     |",
+        "| ---------------- | --------------- |",
+        "| `[region]`       | Region to read. |",
+        "| `--verbose`      | Say more.       |",
+      ].join("\n"),
+    );
     expect(page).not.toContain("Takes the");
   });
 
@@ -335,6 +400,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb thing"',
         'summary: "Manage things."',
         "---",
@@ -393,6 +459,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb thing"',
         'summary: "Manage things."',
         "---",
@@ -475,6 +542,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb search"',
         'summary: "Search things."',
         "---",
@@ -747,6 +815,7 @@ describe("renderCommandReference", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "mb tag"',
         'summary: "Print {{tag}} as typed."',
         "---",
@@ -827,6 +896,7 @@ describe("renderCommandReference with guides", () => {
       [
         "---",
         GENERATED_COMMENT,
+        "generated: true",
         'title: "Export rows"',
         'summary: "How to export {{rows}}."',
         "---",
@@ -1063,5 +1133,27 @@ describe("the command reference", () => {
     });
 
     expect(brokenLinks(rendered)).toEqual([]);
+  });
+
+  it.each(["eid.md", "query.md"])("links %s to the body flags it spreads", async (page) => {
+    const rendered = await renderCommandReference({
+      root: main,
+      sharedFlagSets: SHARED_FLAG_SETS,
+      guides: loadGuides(GUIDES_DIR),
+    });
+
+    expect(rendered.get(page)).toContain("[body](start.md#body-flags)");
+  });
+
+  it("documents query's own --file beside the body flags it takes", async () => {
+    const rendered = await renderCommandReference({
+      root: main,
+      sharedFlagSets: SHARED_FLAG_SETS,
+      guides: loadGuides(GUIDES_DIR),
+    });
+
+    expect(rendered.get("query.md")).toContain(
+      "Path to JSON body file; with \\--db-id, a SQL file.",
+    );
   });
 });

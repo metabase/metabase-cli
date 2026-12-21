@@ -141,6 +141,31 @@ describe("auth status command", () => {
     });
   });
 
+  it.each([
+    ["an encoded @", "http://user:p%40not-a-real-password@127.0.0.1:9124/metabase"],
+    [
+      "an unencoded slash after digits",
+      "http://user:12/not-a-real-password@127.0.0.1:9124/metabase",
+    ],
+  ])("prints no part of an MB_URL password that holds %s", async (_case, url) => {
+    vi.stubEnv(ENV_URL, url);
+    vi.stubEnv(ENV_API_KEY, "env-secret");
+    const previousExitCode = process.exitCode;
+    let stderr = "";
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      stderr += String(chunk);
+      return true;
+    });
+    const capture = captureStdout();
+    try {
+      await runCommand(authStatusCommand, { rawArgs: ["--json"] });
+
+      expect(capture.chunks.join("") + stderr).not.toContain("not-a-real-password");
+    } finally {
+      process.exitCode = previousExitCode;
+    }
+  });
+
   it("refuses an MB_URL every other command refuses, rather than showing it", async () => {
     vi.stubEnv(ENV_URL, "localhost:3000");
     vi.stubEnv(ENV_API_KEY, "env-secret");

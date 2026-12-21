@@ -3,17 +3,13 @@ import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { pollUntil, TimeoutError } from "@metabase/client";
+import { hasErrorCode, pollUntil, TimeoutError } from "@metabase/client";
 
 import type { Environment } from "../handoff";
 import type { ChildExit } from "../stage";
 
 const PATH_SEPARATOR = ":";
 const NUL = "\0";
-
-export function isErrno(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
-}
 
 // The executable `name` in the first PATH folder that holds one, as an absolute path, or null. A
 // relative folder is resolved against mb-env's working directory, where it was checked, so running
@@ -40,7 +36,11 @@ export async function isExecutable(path: string): Promise<boolean> {
     await access(path, constants.X_OK);
     return (await stat(path)).isFile();
   } catch (error) {
-    if (isErrno(error, "ENOENT") || isErrno(error, "EACCES") || isErrno(error, "ENOTDIR")) {
+    if (
+      hasErrorCode(error, "ENOENT") ||
+      hasErrorCode(error, "EACCES") ||
+      hasErrorCode(error, "ENOTDIR")
+    ) {
       return false;
     }
     throw error;
@@ -103,7 +103,7 @@ async function execute(
     if (input !== null) {
       // A program that exits without reading its stdin closes the pipe; its exit says why.
       child.stdin?.on("error", (error) => {
-        if (!isErrno(error, "EPIPE")) {
+        if (!hasErrorCode(error, "EPIPE")) {
           throw error;
         }
       });
@@ -168,7 +168,7 @@ export function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
     process.kill(-pid, signal);
     return true;
   } catch (error) {
-    if (isErrno(error, "ESRCH") || isErrno(error, "EPERM")) {
+    if (hasErrorCode(error, "ESRCH") || hasErrorCode(error, "EPERM")) {
       return false;
     }
     throw error;

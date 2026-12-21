@@ -69,22 +69,22 @@ It's all or nothing. When one file doesn't read or doesn't match its model's sch
 
 ## import
 
-`mb serialization import` sends the same files as lint and lints them first. On an error it stops with nothing imported (`imported: false`) and exits 1. Otherwise it imports them, creating or overwriting each entity they hold, then reads the instance's lint report (`mb lint`) into `lint`. An error on an entity the files hold, or caused by a card they hold, exits 1 (one traced to a table, such as a transform's target, counts as elsewhere; when mb can't read a file's entity id, every error counts, and stderr names the file); `lint_errors` counts those apart from the errors elsewhere on the instance, which fail nothing. It changes the instance: confirm with the user first.
+`mb serialization import` sends the same files as lint and lints them first. On an error it stops with nothing imported (`imported: false`) and exits 1. Otherwise it imports them, creating or overwriting each entity they hold, then reads the instance's lint report (`mb lint`) into `lint`. An error on an entity the files hold, or caused by a card they hold, exits 1. An error traced to a table, such as a transform's target, counts as elsewhere. When mb can't read a file's entity id, every error counts as the import's, and stderr names the file. `lint_errors` counts the import's errors apart from those elsewhere on the instance, which fail nothing. It changes the instance: confirm with the user first.
 
 ## Before `mb git-sync import`
 
 Metabase reads a git-sync branch from git, so the import checks none of its files. Lint them first: run `mb serialization lint --folder .` in a checkout of the branch, and on exit 1 fix the branch instead of importing it.
 
+<!-- requires: lintReport -->
+
+After `mb git-sync import`, run `mb lint`.
+
+<!-- /requires -->
+
 <!-- requires: dataTestAdhoc -->
 
 ## test
 
-`mb serialization test` sends the same files as lint and runs the tests among them against the entities the files hold, saving nothing; an action test runs only once saved. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. `--health` also plants bugs in each tested transform's query, one at a time, and reports which the tests catch; cards, segments and measures get no health entry. Write each test where an export writes it, in the folder of its entity's file. A test anywhere else, such as beside a data app's source, isn't an entity file, so the command refuses the folder. The file's keys, with an example per type and a shared fixture, are in `data-test`'s `references/test-files.md` (`mb skills get data-test --full`).
-
-<!-- /requires -->
-
-<!-- requires: lintReport -->
-
-After the import, run `mb lint`.
+`mb serialization test` sends the same files as lint and runs the tests among them against the entities the files hold, saving nothing; an action test runs only once saved. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. `--health` also plants bugs in each tested transform's query, one at a time, and reports which the tests catch; cards, segments and measures get no health entry. Write each test in a `.yaml` file where an export writes it, in the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`. The command refuses a folder that holds a test outside the paths Metabase reads, such as beside a data app's source or in a `.yml` file. It doesn't look at a dotfile such as `.kept.yaml`, or a dot folder such as `.scratch` outside those paths, so a test there doesn't run, and nothing says so. The file's keys, with an example per type and a shared fixture, are in `data-test`'s `references/test-files.md` (`mb skills get data-test --full`).
 
 <!-- /requires -->

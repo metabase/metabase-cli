@@ -16,7 +16,7 @@ import {
   tryDiscoverMetadata,
   type OAuthServerMetadata,
 } from "@metabase/client/http/oauth";
-import { normalizeUrl } from "@metabase/client/url";
+import { maskUserinfo, normalizeUrl } from "@metabase/client/url";
 
 import { DEFAULT_PROFILE } from "../../core/auth/default-profile";
 import {
@@ -30,7 +30,6 @@ import {
 } from "../../core/auth/storage";
 import { verifyAndProbe, type VerifyFailure, type VerifyWhich } from "../../core/auth/verify";
 import { chosenWorktree, explicitProfileName, readEnvCredentials } from "../../core/config";
-import { maskUserinfo } from "../../core/userinfo";
 import { errorCodeFor } from "../../core/error-code";
 import { ENV_API_KEY, ENV_DISABLE_KEYRING } from "../../core/env";
 import { ProbedUser } from "../../core/auth/profile-record";

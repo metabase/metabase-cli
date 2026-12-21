@@ -72,8 +72,7 @@ function testsPath(type: DataTestType): string {
 export interface DataTestAdhocParams {
   // The entity ids of the archive's tests to run; every test in the archive runs without it.
   tests?: readonly string[];
-  // Also plant bugs in each tested transform's query, one at a time, and report which the tests
-  // catch.
+  // Also plant bugs in each tested transform's query, one at a time, and report which the tests catch.
   health?: boolean;
 }
 
@@ -232,9 +231,9 @@ export function dataTestResource(transport: Transport) {
    * fixtures the same way. With `health`, the server also plants one bug at a time in each tested
    * transform's query, runs that transform's tests against it, and reports in `health` which bugs
    * they catch, with no entry for a card, segment or measure; a server that doesn't answers without
-   * `health`, which fails to parse. A file that does not read, an entity that does not match its
-   * model's schema, and two entities of one entity id each fail the whole request, so lint the
-   * archive first. Superusers only.
+   * `health`, which fails to parse. A file that Metabase's YAML reader can't read fails the whole
+   * request, and so does a test that runs, or an entity or fixture it reads, that does not match
+   * its model's schema. Other files are not checked, so lint the archive first. Superusers only.
    */
   async function runAdhoc(
     archive: Uint8Array,
