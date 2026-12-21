@@ -46,7 +46,7 @@ export default defineMetabaseCommand({
     description: "Print one or more skills' `SKILL.md` content",
   },
   details:
-    "Pass comma-separated names, or `--all` for every non-hidden skill; a missing or unknown name exits 2. A skill the server can't use is reported under `unavailable`, and a section it can't use is left out. The server is the one the command would connect to, the one MB_URL names or else the profile's: as the profile last recorded it, else probed without a credential; when it cannot be read, the skills print unfiltered and a notice on stderr says why. Text output is never capped. In JSON, a named skill prints whole unless you pass `--max-bytes`, but `--all` keeps the default cap, which one long skill can fill. Every skill at once is far more than a context window should take: to read them all, pass `--max-bytes 0` and write the output to a file. `--unfiltered` prints the selection as written, whatever the server. `--full` adds references and templates.",
+    "Pass comma-separated names, or `--all` for every non-hidden skill; a missing or unknown name exits 2. It prints text, on a terminal or not, unless you pass `--json` or `--format json`. A skill the server can't use is reported under `unavailable`, and a section it can't use is left out. The server is the one the command would connect to, the one MB_URL names or else the profile's: as the profile last recorded it, else probed without a credential; when it cannot be read, the skills print unfiltered and a notice on stderr says why. Text output is never capped. In JSON, a named skill prints whole unless you pass `--max-bytes`, but `--all` keeps the default cap, which one long skill can fill. Every skill at once is far more than a context window should take: to read them all, pass `--max-bytes 0` and write the output to a file. `--unfiltered` prints the selection as written, whatever the server. `--full` adds references and templates.",
   requires: [],
   args: {
     ...outputFlags,
@@ -83,7 +83,10 @@ export default defineMetabaseCommand({
     );
 
     const envelope = windowList(payloads, ctx.range);
-    if (ctx.format === "json") {
+    // A skill is a document to read, so it prints as text off a terminal too, where every other
+    // command prints JSON; a program asks for JSON by name.
+    const json = args.json === true || args.format === "json";
+    if (json) {
       renderListWithExtras(envelope, { unavailable: selection.unavailable }, skillContentView, {
         ...ctx,
         maxBytes: skillOutputCap(ctx, args.names !== undefined),
