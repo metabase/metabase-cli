@@ -116,6 +116,6 @@ mb serialization test --folder . --test <test-file> --json   # runs it against i
 mb serialization test --folder . --list --json               # how the files read: each test, transform and fixture
 ```
 
-Metabase runs only transform tests from files. A card, segment, measure or action test in a file is refused with `unsupported-test-type`: it runs only once saved with `mb test create`.
+Metabase runs transform, card, segment and measure tests from files. An action test in a file is refused with `unsupported-test-type`: it runs only once saved with `mb test create`. A server that runs only transform tests from files refuses the others the same way.
 
 <!-- /requires -->
