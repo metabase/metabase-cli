@@ -26,8 +26,7 @@ const BUTTON_SIZE = {
   sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
   lg: "h-10 gap-2 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
   icon: "size-8",
-  "icon-xs":
-    "size-6 rounded-[min(var(--radius-md),10px)] [&_svg:not([class*='size-'])]:size-3",
+  "icon-xs": "size-6 rounded-[min(var(--radius-md),10px)] [&_svg:not([class*='size-'])]:size-3",
   "icon-sm": "size-7 rounded-[min(var(--radius-md),12px)]",
   "icon-lg": "size-9",
 } as const;
@@ -38,7 +37,11 @@ interface ButtonVariantProps {
   className?: string;
 }
 
-function buttonVariants({ variant = "default", size = "default", className }: ButtonVariantProps = {}) {
+function buttonVariants({
+  variant = "default",
+  size = "default",
+  className,
+}: ButtonVariantProps = {}) {
   return cn(BUTTON_BASE, BUTTON_VARIANT[variant], BUTTON_SIZE[size], className);
 }
 
