@@ -1,9 +1,14 @@
 import { readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
-import { ConfigError, isFileNotFoundError, ValidationError } from "@metabase/client/errors";
+import { ConfigError, hasErrorCode, ValidationError } from "@metabase/client/errors";
 
-import { type DiffEntry, parseNameStatus, parseStatusPorcelain } from "../../core/ci-affected";
+import {
+  type DiffEntry,
+  parseNameStatus,
+  parseStatusPorcelain,
+  TESTED_MODEL_PATTERN,
+} from "../../core/ci-affected";
 import {
   type ChangedFile,
   isTestFileRef,
@@ -38,9 +43,8 @@ export function parsedFiles(files: readonly EntityFile[]): ParsedFile[] {
 }
 
 /**
- * The tests among `files`, the entity files sent, each file read strictly. Metabase refuses an archive
- * with a file that doesn't read, or with two tests of one entity id, and so does this, before the
- * upload, to name the file.
+ * The tests among `files`, the entity files sent. Throws, naming the file, on one that doesn't read,
+ * and on two tests of one entity id.
  */
 export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
   const tests = parsedFiles(files).flatMap(({ path, document }) => {
@@ -61,13 +65,32 @@ export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
   return tests;
 }
 
+// A path that can't be read as a file, such as a folder named like a YAML file or a dangling link,
+// holds nothing Metabase reads. Each file sent was read before this, so a failed read there stops the run.
+const UNREADABLE_CODES = ["ENOENT", "EISDIR", "EACCES"];
+
+async function readableFile(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (UNREADABLE_CODES.some((code) => hasErrorCode(error, code))) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+const TEST_MODEL_NAME = new RegExp(`\\b(${TESTED_MODEL_PATTERN})Test\\b`);
+
 // Whether a YAML file that isn't an entity file holds a serialized test, which Metabase would skip.
+// A file that doesn't read counts when its text names a test model anywhere, as its test would not
+// run either.
 function isSkippedTest(path: string, content: string): boolean {
   try {
     return serializedTest(path, parseMetabaseYaml(content, path)) !== null;
   } catch (error) {
     if (error instanceof ValidationError) {
-      return false;
+      return TEST_MODEL_NAME.test(content);
     }
     throw error;
   }
@@ -86,13 +109,14 @@ export async function refuseSkippedTests(
   for (const path of await listYamlFiles(folders)) {
     // A folder can be named absolute or through `..`, and the files sent are named from the root.
     const fromRoot = pathFromRoot(CURRENT_DIR, path);
-    if (!sent.has(fromRoot) && isSkippedTest(fromRoot, await readFile(path, "utf8"))) {
+    const content = sent.has(fromRoot) ? null : await readableFile(path);
+    if (content !== null && isSkippedTest(fromRoot, content)) {
       skipped.push(fromRoot);
     }
   }
   if (skipped.length > 0) {
     throw new ConfigError(
-      `Metabase reads no test from ${skipped.join(", ")}, as none is an entity file: move each test to the folder of its entity's file, where an export writes it`,
+      `Metabase reads no test from ${skipped.join(", ")}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, where an export writes it`,
     );
   }
 }
@@ -113,20 +137,9 @@ function changedPath(entry: DiffEntry): ChangedPath {
   return { base: entry.status === "renamed" ? entry.oldPath : entry.path, head: entry.path };
 }
 
-async function workTreeFile(root: string, path: string): Promise<string | null> {
-  try {
-    return await readFile(join(root, path), "utf8");
-  } catch (error) {
-    if (isFileNotFoundError(error)) {
-      return null;
-    }
-    throw error;
-  }
-}
-
 const YAML_FILE = /\.yaml$/;
 
-// A changed file that doesn't read as YAML holds no entity a test reads. An entity file among the
+// A changed file that doesn't read as YAML names no entity. An entity file among the
 // files sent is read strictly before this, so a broken one is refused there.
 function parsedOrNull(text: string | null | undefined, source: string): unknown {
   if (text === null || text === undefined) {
@@ -172,13 +185,15 @@ export async function changedFiles(
     ([path, { base }]) => YAML_FILE.test(path) || (base !== null && YAML_FILE.test(base)),
   );
   const atCommit = await fileModesAt(root, commit, signal);
+  // git can't batch a path with a newline, and no export writes one: such a file names no entity.
   const basePaths = content.flatMap(([, { base }]) =>
-    base !== null && atCommit.has(base) ? [base] : [],
+    base !== null && atCommit.has(base) && !base.includes("\n") ? [base] : [],
   );
   const baseTexts = await readFilesAt(root, commit, basePaths, signal);
   const changed: ChangedFile[] = [];
   for (const [path, { base, head }] of content) {
-    const headText = head === null || !YAML_FILE.test(head) ? null : await workTreeFile(root, head);
+    const headText =
+      head === null || !YAML_FILE.test(head) ? null : await readableFile(join(root, head));
     changed.push({
       path,
       base: base === null ? null : parsedOrNull(baseTexts.get(base), `${commit}:${base}`),

@@ -2,6 +2,7 @@ import type { ZodType } from "zod";
 
 import type { RequestOptions, Transport, TransportRequestOptions } from "../http/transport";
 import { parseJsonOrPlain } from "../json";
+import { redactUrl } from "../url";
 
 const NO_CONTENT_STATUS = 204;
 
@@ -25,6 +26,6 @@ export async function fetchOptionalParsed<T>(
     return null;
   }
   return parseJsonOrPlain(response.text, response.headers.get("content-type"), schema, {
-    source: response.url,
+    source: redactUrl(response.url),
   });
 }

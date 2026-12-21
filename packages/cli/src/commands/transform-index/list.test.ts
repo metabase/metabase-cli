@@ -20,21 +20,13 @@ import {
   setupTempConfigHome,
   type TempConfigHome,
 } from "../../core/auth/temp-config-home";
+import { captureWrites } from "../../output/write-capture";
 import transformIndexListCommand, { TransformIndexListEnvelope } from "./list";
 
 const TARGET = { url: "https://mb.example.com", apiKey: "secret-key" };
 const WAREHOUSE_ERROR = "permission denied for schema analytics";
 
 const UNREAD_WAREHOUSE_ANSWER = { data: [], warehouse_error: WAREHOUSE_ERROR };
-
-function capture(stream: NodeJS.WriteStream): string[] {
-  const chunks: string[] = [];
-  vi.spyOn(stream, "write").mockImplementation((chunk) => {
-    chunks.push(String(chunk));
-    return true;
-  });
-  return chunks;
-}
 
 async function listOver(answer: unknown, format: string): Promise<void> {
   vi.stubGlobal("fetch", captureFetch([jsonResponse(answer)]).fetch);
@@ -68,8 +60,8 @@ describe("transform-index list command", () => {
   });
 
   it("warns in text output that the warehouse could not be read, since the table cannot say it", async () => {
-    const stdout = capture(process.stdout);
-    const stderr = capture(process.stderr);
+    const stdout = captureWrites(process.stdout);
+    const stderr = captureWrites(process.stderr);
 
     await listOver(UNREAD_WAREHOUSE_ANSWER, "text");
 
@@ -81,8 +73,8 @@ describe("transform-index list command", () => {
   });
 
   it("reports an unread warehouse in the JSON envelope alone", async () => {
-    const stdout = capture(process.stdout);
-    const stderr = capture(process.stderr);
+    const stdout = captureWrites(process.stdout);
+    const stderr = captureWrites(process.stderr);
 
     await listOver(UNREAD_WAREHOUSE_ANSWER, "json");
 
@@ -100,8 +92,8 @@ describe("transform-index list command", () => {
   });
 
   it("says nothing on stderr in text output when the warehouse was read", async () => {
-    capture(process.stdout);
-    const stderr = capture(process.stderr);
+    captureWrites(process.stdout);
+    const stderr = captureWrites(process.stderr);
 
     await listOver({ data: [] }, "text");
 

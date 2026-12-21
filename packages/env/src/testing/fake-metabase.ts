@@ -1,10 +1,8 @@
 import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { isFileNotFoundError, parseJson, pollUntil } from "@metabase/client";
+import { hasErrorCode, isFileNotFoundError, parseJson, pollUntil } from "@metabase/client";
 import { z } from "zod";
-
-import { isErrno } from "../runtime/process";
 
 export const STARTED_LINE = /Metabase is starting \(pid (\d+), run folder (.+)\)/;
 const GONE_WITHIN_MS = 10_000;
@@ -159,7 +157,7 @@ export function isAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if (isErrno(error, "ESRCH")) {
+    if (hasErrorCode(error, "ESRCH")) {
       return false;
     }
     throw error;

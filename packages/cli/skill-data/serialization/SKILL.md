@@ -44,16 +44,16 @@ It's all or nothing. When one file doesn't read or doesn't match its model's sch
 
 Metabase reads a git-sync branch from git, so the import checks none of its files. Lint them first: run `mb serialization lint --folder .` in a checkout of the branch, and on exit 1 fix the branch instead of importing it.
 
+<!-- requires: lintReport -->
+
+After `mb git-sync import`, run `mb lint`.
+
+<!-- /requires -->
+
 <!-- requires: dataTestAdhoc -->
 
 ## test
 
-`mb serialization test` sends the same files as lint and runs the transform tests among them against the entities the files hold, saving nothing. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. `--health` also plants bugs in each tested transform's query, one at a time, and reports which the tests catch; cards, segments and measures get no health entry. Write each test where an export writes it, in the folder of its entity's file. A test anywhere else, such as beside a data app's source, isn't an entity file, so the command refuses the folder. The `data-test` skill says what a test holds.
-
-<!-- /requires -->
-
-<!-- requires: lintReport -->
-
-After the import, run `mb lint`.
+`mb serialization test` sends the same files as lint and runs the transform tests among them against the entities the files hold, saving nothing. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. `--health` also plants bugs in each tested transform's query, one at a time, and reports which the tests catch; cards, segments and measures get no health entry. Write each test where an export writes it, in the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`. A test anywhere else, such as beside a data app's source, isn't an entity file, so the command refuses the folder. The `data-test` skill says what a test holds.
 
 <!-- /requires -->

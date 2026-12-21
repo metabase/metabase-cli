@@ -163,6 +163,15 @@ describe("readInput precedence", () => {
     );
   });
 
+  it("throws ConfigError with the caller's message in place of the shared one when required and all empty", async () => {
+    const error = await readInput({ missingInputMessage: "input required: pass SQL" }).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(ConfigError);
+    assert(error instanceof ConfigError, "expected ConfigError");
+    expect(error.message).toBe("input required: pass SQL");
+  });
+
   it("returns empty string when not required and all sources are empty", async () => {
     expect(await readInput({ required: false })).toBe("");
   });

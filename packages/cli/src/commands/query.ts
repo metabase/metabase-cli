@@ -18,19 +18,21 @@ import {
   validateQuery,
   ValidationOutcome,
 } from "../core/schema/validate";
+import { nativeQuery, readSql } from "../core/sql-query";
 import { formatQueryResult } from "../output/query-result";
 import { renderItem, renderSummary, serializeJson, writeJson } from "../output/render";
 import { pipeToStdout } from "../output/stream";
 import { cardQueryView } from "../output/views/card";
 import { compiledQueryView, queryMetadataView } from "../output/views/dataset";
 import { readJsonBody } from "../runtime/body";
+import { pathArg } from "../runtime/citty";
 import { CodedConfigError } from "../runtime/coded-config-error";
-import type { InputSources } from "../runtime/input";
 import { bodyInputFlags } from "./body-flags";
 import { assertStreamedOutput, STREAM_DETAILS } from "./export-flags";
 import { connectionFlags, outputFlags, profileFlag } from "./flags";
 import { queryModeFlags, resolveQueryMode } from "./query-mode";
 import { featureMention } from "../runtime/command-help";
+import { type QuerySource, resolveQuerySource, sqlSourceFlags } from "./query-source";
 import { defineMetabaseCommand } from "./runtime";
 import { QUERY_DOCUMENTS, skipValidateFlag } from "./validate-query";
 
@@ -66,7 +68,7 @@ export default defineMetabaseCommand({
     description: "Run, compile, or inspect an ad-hoc MBQL or native query",
   },
   details: [
-    'Reads a JSON query body from --body, --file, or stdin and runs it. MBQL 5 is Metabase\'s structured query format, shaped {"lib/type": "mbql/query", "database": <database id>, "stages": [{"lib/type": "mbql.stage/mbql", "source-table": <table id>, "aggregation": [["count", {}]]}]} with ids from `mb database list` and `mb table list`; it is checked against a bundled JSON Schema before sending, and `mb schema query` prints that schema. --dry-run checks the body without running it: the local schema check, then the server compiles it to native SQL without touching the warehouse. It prints {ok, errors:[{path, message}], sql} and exits 0 when the query compiled, 2 when either check rejected it. Legacy MBQL 4 and legacy native bodies skip the local check. --compile prints the native query the server compiles the body to,',
+    'Reads a JSON query body from --body, --file, or stdin and runs it. MBQL 5 is Metabase\'s structured query format, shaped {"lib/type": "mbql/query", "database": <database id>, "stages": [{"lib/type": "mbql.stage/mbql", "source-table": <table id>, "aggregation": [["count", {}]]}]} with ids from `mb database list` and `mb table list`; it is checked against a bundled JSON Schema before sending, and `mb schema query` prints that schema. With --db-id the input is SQL instead, from --sql or --file, or from stdin when neither is given; --sql with --file is refused, and stdin piped beside either is not read. The CLI builds {"lib/type": "mbql/query", "database": <--db-id>, "stages": [{"lib/type": "mbql.stage/native", "native": <the SQL>}]} from the SQL and sends that query down the path a JSON body takes, in every mode. A query with {{…}} template tags needs the JSON body. --dry-run checks the body without running it: the local schema check, then the server compiles it to native SQL without touching the warehouse. It prints {ok, errors:[{path, message}], sql} and exits 0 when the query compiled, 2 when either check rejected it. Legacy MBQL 4 and legacy native bodies skip the local check. --compile prints the native query the server compiles the body to,',
     `--metadata the databases, tables, source cards, fields and snippets the body touches (a source card under cards on a server with ${featureMention("queryMetadataSourceCards")}, as a card__<id> table in tables elsewhere), and --export-format streams the rows as csv, json or xlsx; the three are mutually exclusive with each other and with --dry-run.`,
     "An export takes its column formatting and pivot layout from --visualization-settings, since an ad-hoc query has no card to read them from: --pivot-results needs their pivot_table.column_split. It refuses --full, --fields and --max-bytes.",
     STREAM_DETAILS,
@@ -78,13 +80,21 @@ export default defineMetabaseCommand({
     "An export is capped at the server's download row limit; with it, `--json` and `--format` set only an error's shape. A run caps an unaggregated query at the server's row limit, which `--compile` doesn't show. `--metadata` covers the source table, the tables its foreign keys reach and the fields of template tags and snippets; with `--full` most exceed the default `--max-bytes`.",
     "The `create` and `update` commands of [card](card.md), [transform](transform.md), [measure](measure.md), [segment](segment.md) and [data-action](data-action.md) run the same check on the query in their body: a card's or data action's `dataset_query`, a transform's `source.query` (when `source.type` is `\"query\"`), and a measure's or segment's `definition`. A failure exits 2 the same way, and each command takes `--skip-validate`. Legacy MBQL 4 queries and Python transform sources aren't checked.",
   ].join("\n\n"),
-  skills: [{ skill: "mbql", purpose: "body shape, clause rules, and the dry-run loop" }],
+  skills: [
+    { skill: "mbql", purpose: "body shape, clause rules, and the dry-run loop" },
+    { skill: "native-sql", purpose: "native SQL bodies and their template tags" },
+  ],
   requires: ["dataset.exportQuery", "dataset.native", "dataset.query", "dataset.queryMetadata"],
   args: {
     ...outputFlags,
     ...profileFlag,
     ...connectionFlags,
     ...bodyInputFlags,
+    file: pathArg({
+      type: "string",
+      description: "Path to JSON body file; with --db-id, a SQL file",
+    }),
+    ...sqlSourceFlags,
     ...queryModeFlags,
     ...skipValidateFlag,
   },
@@ -100,6 +110,9 @@ export default defineMetabaseCommand({
     "mb query --file q.json --export-format csv > rows.csv",
     'mb query --file pivot.json --export-format xlsx --pivot-results --visualization-settings \'{"pivot_table.column_split":{"rows":["category"],"columns":["status"],"values":["count"]}}\' > pivot.xlsx',
     "mb query --file q.json --skip-validate",
+    'mb query --sql "select count(*) from orders" --db-id 1',
+    "mb query --file report.sql --db-id 1",
+    "cat report.sql | mb query --db-id 1 --export-format csv > out.csv",
   ],
   async run({ args, ctx, getClient }) {
     const mode = resolveQueryMode(args);
@@ -113,10 +126,10 @@ export default defineMetabaseCommand({
     if (mode.kind === "export") {
       assertStreamedOutput(ctx);
     }
-    const sources = { flag: args.body, file: args.file };
+    const source = resolveQuerySource(args);
 
     if (mode.kind === "dry-run") {
-      const query = await readQuery(sources, { skip: false, dryRun: true });
+      const query = await readQuery(source, { skip: false, dryRun: true });
       const client = await getClient();
       const outcome = await client.dataset.native(query).then(compiledOutcome, rejectedOutcome);
       writeJson(outcome);
@@ -126,7 +139,7 @@ export default defineMetabaseCommand({
       return;
     }
 
-    const datasetQuery = await readQuery(sources, { skip, dryRun: false });
+    const datasetQuery = await readQuery(source, { skip, dryRun: false });
     const client = await getClient();
 
     if (mode.kind === "run") {
@@ -198,10 +211,17 @@ function compilePermissionFailure(error: HttpError): MetabaseError {
 
 // Held to the query shape after the pre-flight rather than as it is read, so a body that is no query
 // is a usage error in every mode, as the pre-flight's own refusals are.
-async function readQuery(sources: InputSources, options: PreflightOptions): Promise<DatasetQuery> {
-  const body = await readJsonBody(sources, QueryBody);
+async function readQuery(source: QuerySource, options: PreflightOptions): Promise<DatasetQuery> {
+  const body = await readQueryBody(source);
   preflightQuery(body, options);
   return DatasetQuery.parse(body);
+}
+
+async function readQueryBody(source: QuerySource): Promise<unknown> {
+  if (source.kind === "body") {
+    return await readJsonBody(source.sources, QueryBody);
+  }
+  return nativeQuery(source.databaseId, await readSql(source.input));
 }
 
 function preflightQuery(body: unknown, options: PreflightOptions): void {

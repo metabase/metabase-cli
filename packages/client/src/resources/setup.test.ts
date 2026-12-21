@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
 import type { SetupInput } from "../domain/setup";
+import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
-import { captureFetch, jsonResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
+import { captureFetch, jsonResponse, TEST_USER_AGENT, thrownBy } from "../testing/fetch-capture";
 
 // Setup runs before any credential exists, so the wizard's own token is the only thing that
 // authorizes it and the transport still sends the profile's (here absent) API key header.
@@ -59,5 +60,53 @@ describe("setup resource wire requests", () => {
     const { mb } = clientOver([jsonResponse({ id: "session-id" })]);
 
     expect(await mb.setup.create(SETUP_INPUT)).toEqual({ id: "session-id" });
+  });
+
+  it("masks the password and the setup token where the server's error repeats them", async () => {
+    const { mb } = clientOver([
+      jsonResponse(
+        {
+          message: `Token ${SETUP_INPUT.token} refused for ${SETUP_INPUT.user.password}`,
+          errors: { password: `${SETUP_INPUT.user.password} is too common` },
+        },
+        400,
+      ),
+    ]);
+
+    const error = await thrownBy(() => mb.setup.create(SETUP_INPUT));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.message, error.fieldErrors, error.developerDetail.body]).toEqual([
+      "Token [REDACTED] refused for [REDACTED]",
+      { password: "[REDACTED] is too common" },
+      '{"message":"Token [REDACTED] refused for [REDACTED]","errors":{"password":"[REDACTED] is too common"}}',
+    ]);
+  });
+
+  // Metabase 65 quotes the refused password in `specific-errors`, escaped as a string.
+  it("masks a password holding a quote where the server's error quotes it", async () => {
+    const input: SetupInput = { ...SETUP_INPUT, user: { ...SETUP_INPUT.user, password: 'my"pw' } };
+    const { mb } = clientOver([
+      jsonResponse(
+        {
+          errors: { user: { password: "password is too common." } },
+          "specific-errors": {
+            user: {
+              password: [String.raw`valid password that is not too common, received: "my\"pw"`],
+            },
+          },
+        },
+        400,
+      ),
+    ]);
+
+    const error = await thrownBy(() => mb.setup.create(input));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.message, error.specificFieldErrors, error.developerDetail.body]).toEqual([
+      'user.password: valid password that is not too common, received: "[REDACTED]"',
+      { "user.password": 'valid password that is not too common, received: "[REDACTED]"' },
+      String.raw`{"errors":{"user":{"password":"password is too common."}},"specific-errors":{"user":{"password":["valid password that is not too common, received: \"[REDACTED]\""]}}}`,
+    ]);
   });
 });

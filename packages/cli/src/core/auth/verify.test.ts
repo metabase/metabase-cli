@@ -137,6 +137,33 @@ describe("verifyAndProbe", () => {
       code: "network.unreachable",
       endpoint: `${BASE_URL}/api/user/current`,
       message: "Could not reach Metabase: fetch failed",
+      server: null,
+    });
+  });
+
+  // A server too old to accept the key still says which version it is.
+  it("keeps the server's properties when only the user read fails", async () => {
+    const capture = captureFetch([
+      jsonResponse({ message: "Unauthenticated" }, 401),
+      jsonResponse({ version: { tag: "v0.57.0" }, "token-features": {} }),
+    ]);
+    vi.stubGlobal("fetch", capture.fetch);
+
+    expect(await verifyAndProbe(BASE_URL, CREDENTIAL)).toEqual({
+      ok: false,
+      which: "user",
+      kind: "auth",
+      code: "auth.rejected",
+      status: 401,
+      endpoint: `${BASE_URL}/api/user/current`,
+      message: "Unauthenticated",
+      server: {
+        version: { kind: "release", tag: "v0.57.0", major: 57, patch: 0 },
+        edition: "oss",
+        date: null,
+        hash: null,
+        tokenFeatures: {},
+      },
     });
   });
 });

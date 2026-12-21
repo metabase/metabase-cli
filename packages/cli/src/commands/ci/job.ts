@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
-import { ConfigError, errorMessage, hasErrorCode } from "@metabase/client/errors";
+import { errorMessage, hasErrorCode } from "@metabase/client/errors";
 
 import {
   type CiEvent,
@@ -15,7 +15,8 @@ import {
   runStages,
 } from "../../core/ci-events";
 import { serializeJson } from "../../output/render";
-import { repositoryRoot, workTreeRoot } from "../../runtime/git";
+import { CodedConfigError } from "../../runtime/coded-config-error";
+import { isIgnored, repositoryRoot, workTreeRoot } from "../../runtime/git";
 import { type JobPlan, planJob } from "./job-plan";
 
 export interface PreparedJob {
@@ -30,6 +31,7 @@ interface JobOptions {
   now: () => Date;
   write: (event: CiEvent) => void;
   resultsPath: string | null;
+  signal: AbortSignal;
 }
 
 interface BranchJobOptions {
@@ -92,11 +94,25 @@ export const RUN_LOG_DIR = join(".scratch", "ci-runs");
 const RUN_LOG_DIR_MODE = 0o700;
 const RUN_LOG_FILE_MODE = 0o600;
 
-// A read-only checkout or file system; the run can go on without its log.
-const UNWRITABLE_CODES = ["EACCES", "EPERM", "EROFS"];
+// A read-only checkout or file system, or a file where a folder of the log's path goes; the run can
+// go on without its log.
+const UNWRITABLE_CODES = ["EACCES", "EPERM", "EROFS", "ENOTDIR", "EEXIST"];
 
-function isUnwritableError(error: unknown): boolean {
-  return UNWRITABLE_CODES.some((code) => hasErrorCode(error, code));
+const NO_RUN_LOG_REMEDY = "Pass --no-run-log to run without the log.";
+
+async function writingRunLog(dir: string, write: () => Promise<unknown>): Promise<void> {
+  try {
+    await write();
+  } catch (error) {
+    if (UNWRITABLE_CODES.some((code) => hasErrorCode(error, code))) {
+      throw new CodedConfigError(
+        "environment.unwritable",
+        `can't write the run log under ${dir}: ${errorMessage(error)}`,
+        [NO_RUN_LOG_REMEDY],
+      );
+    }
+    throw error;
+  }
 }
 
 // A `.gitignore` already there is kept, whatever it holds, since it may be a link to one of the
@@ -111,6 +127,15 @@ async function writeIgnoreFile(dir: string): Promise<void> {
   }
 }
 
+// Git stages nothing beyond a symbolic link, and `check-ignore` refuses a path through one, so the
+// log is judged where its folder really is, by the work tree that holds it there, which a `.scratch`
+// link may make another repository. A folder no work tree holds can't reach a commit.
+async function isCommittable(path: string, signal: AbortSignal): Promise<boolean> {
+  const dir = await realpath(dirname(path));
+  const owner = await workTreeRoot(dir, signal);
+  return owner !== null && !(await isIgnored(owner, join(dir, basename(path)), signal));
+}
+
 // One JSON event per line, appended as each event happens, so a reader can follow a live run. A run
 // that crashes or is interrupted keeps its log, which stops before `job.end`, like the stream. A run
 // whose planning fails, such as on a bad --base, has no events and leaves no log. The folder ignores
@@ -119,21 +144,22 @@ async function openRunLog(
   root: string,
   job: string,
   startedAt: Date,
+  signal: AbortSignal,
 ): Promise<(event: CiEvent) => void> {
   const dir = join(root, RUN_LOG_DIR);
   const path = join(dir, `${startedAt.toISOString().replaceAll(":", "-")}-${job}.jsonl`);
-  try {
+  await writingRunLog(dir, async () => {
     await mkdir(dir, { recursive: true, mode: RUN_LOG_DIR_MODE });
     await writeIgnoreFile(dir);
-    await writeFile(path, "", { flag: "wx", mode: RUN_LOG_FILE_MODE });
-  } catch (error) {
-    if (isUnwritableError(error)) {
-      throw new ConfigError(
-        `can't write the run log under ${dir}; pass --no-run-log: ${errorMessage(error)}`,
-      );
-    }
-    throw error;
+  });
+  if (await isCommittable(path, signal)) {
+    throw new CodedConfigError(
+      "environment.not-ignored",
+      `git does not ignore the run log under ${dir}, and a log holds the rows the server sends; make ${join(dir, ".gitignore")} ignore the folder`,
+      [NO_RUN_LOG_REMEDY],
+    );
   }
+  await writingRunLog(dir, () => writeFile(path, "", { flag: "wx", mode: RUN_LOG_FILE_MODE }));
   return (event) => appendFileSync(path, serializeJson(event, false) + "\n", "utf8");
 }
 
@@ -150,7 +176,7 @@ export async function runJob(options: JobOptions): Promise<JobState> {
   const log =
     prepared.logRoot === null
       ? () => {}
-      : await openRunLog(prepared.logRoot, options.job, options.now());
+      : await openRunLog(prepared.logRoot, options.job, options.now(), options.signal);
   const events: CiEvent[] = [];
   const emit = createEmitter({
     job: options.job,

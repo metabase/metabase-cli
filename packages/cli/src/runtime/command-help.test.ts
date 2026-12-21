@@ -11,7 +11,7 @@ import { assertScriptCommands } from "../commands/guide-commands";
 import { defineMetabaseCommand } from "../commands/runtime";
 import { loadAllSkills } from "../core/skills";
 import main from "../main";
-import { resolveCitty } from "./citty";
+import { hintedArg, resolveCitty } from "./citty";
 import { getMetabaseAugment } from "./command-augment";
 import { buildHelpEntry, buildHelpIndex, CLI_NAME, resolveCommandPath } from "./command-help";
 import type { CommandHelpEntry, CommandHelpIndex } from "./command-help";
@@ -180,6 +180,25 @@ describe("buildHelpEntry", () => {
         description: "mode",
         options: ["a", "b"],
       },
+    ]);
+  });
+
+  it("leaves a flag's missing-value hint out of its entry", async () => {
+    const leaf = defineMetabaseCommand({
+      meta: { name: "leaf", description: "leaf" },
+      requires: [],
+      args: {
+        sql: hintedArg({ type: "string", description: "SQL to run" }, "pass the SQL itself"),
+      },
+      run() {
+        return;
+      },
+    });
+
+    const entry = await buildHelpEntry(leaf, ["leaf"]);
+
+    expect(entry.args).toEqual([
+      { name: "sql", type: "string", required: false, description: "SQL to run" },
     ]);
   });
 
@@ -461,6 +480,11 @@ const ALL_COMMANDS = [
   "test runs",
   "test get-run",
   "test coverage",
+  "test-fixture list",
+  "test-fixture get",
+  "test-fixture create",
+  "test-fixture update",
+  "test-fixture delete",
   "test-suite list",
   "test-suite get",
   "test-suite create",
@@ -544,6 +568,7 @@ const ALL_COMMANDS = [
   "uuid",
   "nano-id",
   "upgrade",
+  "doctor",
   "skills list",
   "skills get",
   "skills path",
@@ -583,6 +608,8 @@ const BODY_COMMANDS = [
   "transform-tag update",
   "test create",
   "test update",
+  "test-fixture create",
+  "test-fixture update",
   "test-suite create",
   "test-suite update",
   "serialization external-query",
@@ -879,6 +906,15 @@ describe("help content of the command tree", () => {
         },
         { skill: "data-test-plan", purpose: "plan what a test should check" },
       ],
+    });
+  });
+
+  it("states how a test input names a fixture and points at the data-test skill", async () => {
+    expect(await helpHeader(["test-fixture"])).toEqual({
+      description: "Manage test fixtures — saved input rows for data tests",
+      details:
+        '`--id` is the fixture\'s numeric id, from `mb test-fixture list`. A test names a fixture by its `entity_id` instead: an input `{ "table": { "name": "orders" }, "format": "fixture", "fixture_id": "<entity_id>" }` reads the fixture\'s rows as that table, as if the rows were written in the input. The fixture names no table, so one fixture can stand in for different tables in different tests. Test fixtures need `dataTestFixtures` (v66+, token transforms-testing).',
+      skills: [{ skill: "data-test", purpose: "share input rows between data tests" }],
     });
   });
 
