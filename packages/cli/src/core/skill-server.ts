@@ -1,6 +1,6 @@
 import { createClient } from "@metabase/client/client";
 import { errorMessage } from "@metabase/client/errors";
-import { displayUrl, normalizeUrl } from "@metabase/client/url";
+import { AUTHORITY_END, displayUrl, normalizeUrl } from "@metabase/client/url";
 import { probeServer } from "@metabase/client/version/probe";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 
@@ -10,7 +10,6 @@ import { readProfileRecord } from "./auth/storage";
 import { readEnvCredentials } from "./config";
 import { ENV_URL } from "./env";
 import { USER_AGENT } from "./user-agent";
-import { AUTHORITY_END } from "./userinfo";
 
 type CachedServer = Extract<CachedServerProfile, { kind: "found" }>;
 

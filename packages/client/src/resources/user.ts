@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { CurrentUser, User, type UserCreateInput, type UserListStatus } from "../domain/user";
-import type { RequestOptions, Transport } from "../http/transport";
+import { type RequestOptions, type Transport, withSecrets } from "../http/transport";
 import type { ListResult } from "../list";
 
 const UserList = z.object({
@@ -41,11 +41,12 @@ export function userResource(transport: Transport) {
 
   /**
    * Create a user and send the invite. Admin only. Without a password the account gets a random
-   * one, so it can sign in only through the invite. A taken email answers 400 naming `email`.
+   * one, so it can sign in only through the invite. A taken email answers 400 naming `email`. An
+   * error masks the password where the server's answer quotes it.
    */
   async function create(params: UserCreateInput, options: RequestOptions = {}): Promise<User> {
     return transport.requestParsed(User, "/api/user", {
-      ...options,
+      ...withSecrets(options, [params.password]),
       method: "POST",
       body: params,
     });

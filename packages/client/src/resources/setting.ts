@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { Setting } from "../domain/setting";
 import { ConfigError, errorMessage } from "../errors";
-import type { RequestOptions, Transport } from "../http/transport";
+import { type RequestOptions, type Transport, withSecrets } from "../http/transport";
 import type { ListResult } from "../list";
 import { fetchOptionalParsed } from "./optional-parsed";
 
@@ -11,6 +11,13 @@ import { fetchOptionalParsed } from "./optional-parsed";
 const SettingApiList = z.array(Setting);
 
 const UNKNOWN_SETTING_PREFIX = "Unknown setting:";
+
+// A setting whose key ends so holds a credential, whose value an error must not quote back.
+const SECRET_SETTING_SUFFIXES = ["-token", "-password", "-secret", "-key"] as const;
+
+function isSecretSetting(key: string): boolean {
+  return SECRET_SETTING_SUFFIXES.some((suffix) => key.endsWith(suffix));
+}
 
 /** Whether `error` is Metabase's answer to a read or write of a setting it doesn't have. */
 export function isUnknownSettingError(error: unknown): boolean {
@@ -44,11 +51,16 @@ export function settingResource(transport: Transport) {
     );
   }
 
-  /** Set a single setting's value by key. The endpoint answers 204 with no body. */
+  /**
+   * Set a single setting's value by key. The endpoint answers 204 with no body. An error masks a
+   * string value of a setting whose key ends in `-token`, `-password`, `-secret` or `-key` where the
+   * server's answer quotes it.
+   */
   async function set(key: string, value: unknown, options: RequestOptions = {}): Promise<void> {
+    const sending = isSecretSetting(key) ? withSecrets(options, [value]) : options;
     await transport
       .requestRaw(`/api/setting/${encodeURIComponent(key)}`, {
-        ...options,
+        ...sending,
         method: "PUT",
         body: { value },
         expectContentType: "binary",

@@ -2,6 +2,14 @@
 
 Notable changes to `@metabase/client`.
 
+## Unreleased
+
+- `RequestOptions.secrets` lists values a request sends that the server's answer must not quote back. Wherever the answer to that request is read into an error, each is masked as `[REDACTED]` beside the credential, for that request only, the resend after a credential refresh included. In an answer that is JSON, these and the credential are masked inside its string values alone, so a field the server names keeps its name. `withSecrets(options, values)`, on `@metabase/client/http/transport`, adds the non-empty strings among `values` to the caller's own `secrets`.
+- `setup.create` masks the setup token and the admin's password, `session.create` and `user.create` the password, `gitSync.testConnection` and `gitSync.updateSettings` the remote's token they are given, `gitSync.setCollectionSynced` the token it reads and sends back, and `setting.set` a string value of a setting whose key ends in `-token`, `-password`, `-secret` or `-key`.
+- An OAuth token exchange, refresh or revocation that fails masks the authorization code and code verifier, or the token, it sent: in the message and body of the `HttpError` for a retryable status, and in the `error_description` its `ConfigError` quotes.
+- `redactUrl(url)`, on `@metabase/client/url` and the barrel, masks a URL's userinfo as `***` and the value of each `token`, `access_token`, `refresh_token`, `code`, `api_key` and `password` query parameter as `[REDACTED]`, and keeps the rest as written, except that a URL with a `:` after its `//`, as a port's, and an `@` after its host is masked from the `//` to its last `@`, host included. A resource method percent-encodes `:` and `@` in the path parameters and the query it sends. Every request URL an error carries, in its message or its `developerDetail`, is shown as `redactUrl` shows it: an `HttpError`, a `NetworkError` (with the runtime's own message and `cause` where they quote the URL), a `TimeoutError`, a `ResponseShapeError`, and a `ValidationError` that names the URL it read.
+- `maskUserinfo(url)` and `AUTHORITY_END`, on `@metabase/client/url`, are the userinfo masking `redactUrl` applies and the pattern that ends a URL's authority.
+
 ## 0.19.0
 
 - `testFixture.list`, `get`, `create`, `update` and `delete` manage saved test fixtures. A fixture holds rows and declares their columns, each with the type its cells are cast to; it names no table. A data test's input reads a fixture as `{ table, format: "fixture", fixture_id }`, with the fixture's `entity_id` as `fixture_id`. They need the `dataTestFixtures` feature. `TestFixture`, `TestFixtureCompact`, `TestFixtureCreateInput` and `TestFixtureUpdateInput` are on the barrel, with `DataTestColumnWrite`, the closed column a body writes.

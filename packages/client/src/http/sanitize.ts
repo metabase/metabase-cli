@@ -1,3 +1,7 @@
+import { z } from "zod";
+
+import { parseJsonResult } from "../json";
+
 const SECRET_HEADER_NAMES = new Set([
   "authorization",
   "x-api-key",
@@ -7,7 +11,7 @@ const SECRET_HEADER_NAMES = new Set([
   "proxy-authorization",
 ]);
 
-const REDACTED = "[REDACTED]";
+export const REDACTED = "[REDACTED]";
 
 export interface RedactionContext {
   knownSecrets: ReadonlySet<string>;
@@ -22,15 +26,28 @@ export function redactHeaders(headers: Headers | Record<string, string>): Record
   return result;
 }
 
+// A string whole, escapes and all, and the `:` that makes it an object key. Matched only in a body
+// that parses as JSON, where no `"` stands outside a string.
+const JSON_STRING = /"((?:[^"\\]|\\.)*)"(\s*:)?/g;
+
+// A JSON body is masked inside its string values alone: a secret that is also a word of the answer,
+// as the password `password` is of `{"errors":{"password":…}}`, would otherwise rename the field
+// the server refused.
 export function redactBody(body: string, ctx: RedactionContext): string {
-  let result = body;
-  for (const secret of ctx.knownSecrets) {
-    if (secret.length === 0) {
-      continue;
-    }
-    result = redactSecret(result, secret);
+  const secrets = [...ctx.knownSecrets].filter((secret) => secret.length > 0);
+  if (secrets.length === 0) {
+    return body;
   }
-  return result;
+  const redactText = (text: string): string =>
+    secrets.reduce((result, secret) => redactSecret(result, secret), text);
+  if (!parseJsonResult(body, z.unknown()).ok) {
+    return redactText(body);
+  }
+  return body.replace(
+    JSON_STRING,
+    (token: string, content: string, keySeparator: string | undefined) =>
+      keySeparator === undefined ? `"${redactText(content)}"` : token,
+  );
 }
 
 const REGEXP_SPECIAL = /[\\^$.*+?()[\]{}|/-]/g;

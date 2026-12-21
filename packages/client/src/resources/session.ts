@@ -4,7 +4,12 @@ import {
   type SessionSettings,
   sessionSettingsSchema,
 } from "../domain/session-properties";
-import type { ProbeReadOptions, RequestOptions, Transport } from "../http/transport";
+import {
+  type ProbeReadOptions,
+  type RequestOptions,
+  type Transport,
+  withSecrets,
+} from "../http/transport";
 import { readByProfile } from "../version/probe";
 
 const SessionSettingsRead = readByProfile(sessionSettingsSchema);
@@ -31,14 +36,15 @@ export function sessionResource(transport: Transport) {
    * Log in with a username and password, answering the new session's id. A wrong password answers
    * 401. An account with a second factor is answered with a challenge rather than a session, and
    * one without where the instance requires a second factor with an enrollment; this method
-   * reports either as a `ResponseShapeError`.
+   * reports either as a `ResponseShapeError`. An error masks the password where the server's answer
+   * quotes it.
    */
   async function create(
     params: SessionCreateInput,
     options: RequestOptions = {},
   ): Promise<Session> {
     return transport.requestParsed(Session, "/api/session", {
-      ...options,
+      ...withSecrets(options, [params.password]),
       method: "POST",
       body: params,
     });

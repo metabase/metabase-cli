@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
 import type { SetupInput } from "../domain/setup";
+import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
-import { captureFetch, jsonResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
+import { captureFetch, jsonResponse, TEST_USER_AGENT, thrownBy } from "../testing/fetch-capture";
 
 // Setup runs before any credential exists, so the wizard's own token is the only thing that
 // authorizes it and the transport still sends the profile's (here absent) API key header.
@@ -59,5 +60,26 @@ describe("setup resource wire requests", () => {
     const { mb } = clientOver([jsonResponse({ id: "session-id" })]);
 
     expect(await mb.setup.create(SETUP_INPUT)).toEqual({ id: "session-id" });
+  });
+
+  it("masks the password and the setup token where the server's error repeats them", async () => {
+    const { mb } = clientOver([
+      jsonResponse(
+        {
+          message: `Token ${SETUP_INPUT.token} refused for ${SETUP_INPUT.user.password}`,
+          errors: { password: `${SETUP_INPUT.user.password} is too common` },
+        },
+        400,
+      ),
+    ]);
+
+    const error = await thrownBy(() => mb.setup.create(SETUP_INPUT));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.message, error.fieldErrors, error.developerDetail.body]).toEqual([
+      "Token [REDACTED] refused for [REDACTED]",
+      { password: "[REDACTED] is too common" },
+      '{"message":"Token [REDACTED] refused for [REDACTED]","errors":{"password":"[REDACTED] is too common"}}',
+    ]);
   });
 });

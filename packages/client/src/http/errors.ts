@@ -4,6 +4,7 @@ import type { TransportCredential } from "../auth/credential";
 import { ChainedRequestError, MetabaseError } from "../errors";
 import { JSON_CONTENT_TYPE, parseJsonResult } from "../json";
 import { isPlainObject } from "../predicates";
+import { redactUrl } from "../url";
 import type { SyncRefusal } from "../domain/git-sync";
 
 import { ERROR_BODY_BYTE_CAP, errorBodyJson, keepErrorBodyJson } from "./error-body";
@@ -343,7 +344,7 @@ function readParts(input: HttpErrorInput): HttpErrorParts {
       status: input.status,
       statusText: input.statusText,
       method: input.method,
-      url: input.url,
+      url: redactUrl(input.url),
       responseHeaders: redactedHeaders,
       body: storedBody(sanitizedBody),
       fieldErrors: fields.fieldErrors,
@@ -597,9 +598,11 @@ function redirectTarget(input: HttpErrorInput): string {
   return origin === new URL(input.url).origin ? "another path on the same server" : origin;
 }
 
+// Read off the URL as sent and masked as the detail's URL is. A URL masked first may not parse: a
+// `:` before an `@` past the host masks everything up to that `@`, host included.
 function pathFromUrl(url: string): string {
   const parsed = new URL(url);
-  return parsed.pathname + parsed.search;
+  return redactUrl(parsed.pathname + parsed.search);
 }
 
 function hostFromUrl(url: string): string {

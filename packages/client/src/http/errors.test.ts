@@ -700,6 +700,37 @@ describe("HttpError 404 messages", () => {
     });
     expect(error.message).toBe("Not found: GET /api/database/9999.");
   });
+
+  it("masks the userinfo and a secret parameter's value in the message and the detail", () => {
+    const error = buildHttpError({
+      status: 404,
+      method: "GET",
+      url: "https://user:pass@example.invalid/api/database/9999?token=abc&q=1",
+      responseHeaders: textHeaders(),
+      rawBody: "Not found.",
+    });
+    expect([error.message, error.developerDetail.url]).toEqual([
+      "Not found: GET /api/database/9999?token=[REDACTED]&q=1.",
+      "https://***@example.invalid/api/database/9999?token=[REDACTED]&q=1",
+    ]);
+  });
+
+  it.each([
+    ["a `:` and an `@`", "https://example.invalid/api/x:y@", "/api/x:y@"],
+    ["an `@` past a port", "https://example.invalid:3000/api/user/a@b", "/api/user/a@b"],
+  ])(
+    "names the path of a URL whose path holds %s, which userinfo masking reads past",
+    (_case, url, path) => {
+      const error = buildHttpError({
+        status: 404,
+        method: "GET",
+        url,
+        responseHeaders: textHeaders(),
+        rawBody: "Not found.",
+      });
+      expect(error.message).toBe(`Not found: GET ${path}.`);
+    },
+  );
 });
 
 describe("topLevelField", () => {

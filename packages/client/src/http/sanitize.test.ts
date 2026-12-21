@@ -58,6 +58,32 @@ describe("redactBody", () => {
   });
 });
 
+describe("redactBody, a JSON body", () => {
+  it("masks a secret in the string values and leaves the object keys as written", () => {
+    expect(
+      redactBody('{"errors": {"password": "did not match stored password"}}', {
+        knownSecrets: new Set(["password"]),
+      }),
+    ).toBe('{"errors": {"password": "did not match stored [REDACTED]"}}');
+  });
+
+  it("masks a secret in every form a string value echoes it", () => {
+    const body = String.raw`{"p\"w/d x":["p\"w/d x","\u0070\"w/d x","p\"w\/d x","p%22w%2Fd%20x","p\"w/d+x"]}`;
+
+    expect(redactBody(body, { knownSecrets: new Set(['p"w/d x']) })).toBe(
+      String.raw`{"p\"w/d x":["[REDACTED]","[REDACTED]","[REDACTED]","[REDACTED]","[REDACTED]"]}`,
+    );
+  });
+
+  it("masks a body that does not parse as JSON throughout", () => {
+    expect(
+      redactBody('{"password": "did not match stored password"', {
+        knownSecrets: new Set(["password"]),
+      }),
+    ).toBe('{"[REDACTED]": "did not match stored [REDACTED]"');
+  });
+});
+
 describe("redactBody, a secret echoed more than once", () => {
   it("redacts the echo as written where an encoded echo overlaps it", () => {
     expect(redactBody("1x%61xa", { knownSecrets: new Set(["1xa"]) })).toBe("1x%6[REDACTED]");

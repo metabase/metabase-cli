@@ -33,7 +33,7 @@ import {
   NOT_FOUND_STATUS,
   SyncRefusedError,
 } from "../http/errors";
-import type { RequestOptions, Transport } from "../http/transport";
+import { type RequestOptions, type Transport, withSecrets } from "../http/transport";
 import type { ListResult } from "../list";
 import { checkSchedule, type PollOptions, pollUntil } from "../poll";
 import { combineAborts } from "../signal";
@@ -617,14 +617,15 @@ export function gitSyncResource(transport: Transport) {
   /**
    * Check that the remote answers to the saved URL and token, or to those given, without saving
    * them. Admin only. A remote that cannot be reached, a URL the server does not take, or a remote
-   * that is not set up is refused with 400, carrying the server's reason.
+   * that is not set up is refused with 400, carrying the server's reason, with the token given
+   * masked where it quotes it.
    */
   async function testConnection(
     params: SyncTestConnectionParams = {},
     options: RequestOptions = {},
   ): Promise<SyncConnectionTested> {
     return transport.requestParsed(SyncConnectionTested, "/api/ee/remote-sync/test-connection", {
-      ...options,
+      ...withSecrets(options, [params["remote-sync-token"]]),
       method: "POST",
       readOnly: true,
       body: params,
@@ -640,23 +641,15 @@ export function gitSyncResource(transport: Transport) {
    * fails one naming no remote, after it has applied the flag, so it is sent the remote's URL and
    * its token as the server shows it, which it checks against the remote and keeps as they are, or
    * a blank URL when no remote is configured, which clears the remote settings that are already
-   * empty.
+   * empty. An error masks that token where the server's answer quotes it.
    */
   async function setCollectionSynced(
     collectionId: number,
     synced: boolean,
     options: RequestOptions = {},
   ): Promise<SyncSettingsUpdateResult> {
-    const request = transport.requestParsed(
-      SyncSettingsUpdateResult,
-      "/api/ee/remote-sync/settings",
-      {
-        ...options,
-        method: "PUT",
-        body: await settingsUpdateBody({ [collectionId]: synced }, options),
-      },
-    );
-    return readingRefusal(request, "settings", options);
+    const body = await settingsUpdateBody({ [collectionId]: synced }, options);
+    return putSettings(body, options);
   }
 
   async function settingsUpdateBody(
@@ -699,7 +692,7 @@ export function gitSyncResource(transport: Transport) {
    * import of that branch. The server refuses with 400 while a sync task runs; one without
    * `remoteSyncCollectionsOnlyUpdate` saves the settings first and refuses only the import it would
    * start. On an instance left read-only the update starts an import, whose task id the answer
-   * carries.
+   * carries. An error masks the token given where the server's answer quotes it.
    */
   async function updateSettings(
     params: SyncSettingsUpdateParams,
@@ -710,10 +703,17 @@ export function gitSyncResource(transport: Transport) {
     if (params["remote-sync-transforms"] !== undefined) {
       await transport.requireFeatures(["remoteSyncTransformsSetting"], options);
     }
+    return putSettings(params, options);
+  }
+
+  async function putSettings(
+    body: SyncSettingsUpdateParams,
+    options: RequestOptions,
+  ): Promise<SyncSettingsUpdateResult> {
     const request = transport.requestParsed(
       SyncSettingsUpdateResult,
       "/api/ee/remote-sync/settings",
-      { ...options, method: "PUT", body: params },
+      { ...withSecrets(options, [body["remote-sync-token"]]), method: "PUT", body },
     );
     return readingRefusal(request, "settings", options);
   }

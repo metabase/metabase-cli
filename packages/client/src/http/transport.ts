@@ -19,7 +19,7 @@ import {
   throwIfAborted,
   untilAborted,
 } from "../signal";
-import { normalizeUrl, requestBase } from "../url";
+import { normalizeUrl, redactUrl, requestBase } from "../url";
 import type { FeatureName } from "../version/features";
 import { CapabilityError } from "../version/capability-error";
 import {
@@ -83,6 +83,29 @@ export interface RequestOptions {
   timeoutMs?: number;
   retries?: number;
   idempotent?: boolean;
+  /**
+   * Values the request sends that the server's answer must not quote back, such as a password in its
+   * body. Wherever the answer to this request is read into an error, each is masked as `[REDACTED]`
+   * beside the credential, and for this request only.
+   */
+  secrets?: readonly string[];
+}
+
+/**
+ * `options` with the non-empty strings among `values` added to its `secrets`. A value of any other
+ * kind is not masked.
+ */
+export function withSecrets(options: RequestOptions, values: readonly unknown[]): RequestOptions {
+  const sent = values.filter(isMaskable);
+  if (sent.length === 0) {
+    return options;
+  }
+  const secrets = options.secrets === undefined ? sent : [...options.secrets, ...sent];
+  return { ...options, secrets };
+}
+
+function isMaskable(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
 }
 
 export interface TransportRequestOptions extends RequestOptions {
@@ -249,6 +272,8 @@ interface PreparedRequest {
   idempotent: boolean;
   timeoutMs: number;
   cancelSignal: AbortSignal;
+  // What the request sends that its answer must not quote back, beside the credential.
+  secrets: readonly string[] | null;
 }
 
 interface ExecOutcome<T> {
@@ -432,6 +457,14 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     return true;
   }
 
+  // Built when the error is, so a credential a refresh handed over while the request ran is masked.
+  function redactionFor(prepared: PreparedRequest): RedactionContext {
+    if (prepared.secrets === null) {
+      return redactionContext;
+    }
+    return { knownSecrets: new Set([...knownSecrets, ...prepared.secrets]) };
+  }
+
   async function attemptOnce<T>(
     prepared: PreparedRequest,
     attempt: number,
@@ -492,7 +525,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         rawBody,
         serverTag,
         credentialKind: credential.kind,
-        redactionContext,
+        redactionContext: redactionFor(prepared),
       });
     }
 
@@ -602,6 +635,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       idempotent: opts.idempotent ?? IDEMPOTENT_METHODS.has(method),
       timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       cancelSignal: combineAborts(opts.signal, scope.signal),
+      secrets: opts.secrets ?? null,
     };
   }
 
@@ -856,7 +890,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
           // The server answered, so nothing about the network failed.
           throw new ResponseShapeError("Response had no body to stream", {
             kind: "decoded",
-            source: prepared.url,
+            source: redactUrl(prepared.url),
             value: null,
           });
         }
@@ -866,7 +900,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
             new TimeoutError(`The response stopped arriving for ${prepared.timeoutMs}ms`, {
               kind: "http",
               method: prepared.method,
-              url: prepared.url,
+              url: redactUrl(prepared.url),
               timeoutMs: prepared.timeoutMs,
             }),
           failed: (error) => bodyFailure(error, prepared),
@@ -882,7 +916,7 @@ function requestTimedOut(prepared: PreparedRequest): TimeoutError {
   return new TimeoutError(`Request timed out after ${prepared.timeoutMs}ms`, {
     kind: "http",
     method: prepared.method,
-    url: prepared.url,
+    url: redactUrl(prepared.url),
     timeoutMs: prepared.timeoutMs,
   });
 }

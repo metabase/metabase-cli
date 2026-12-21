@@ -1,12 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
+import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
   captureFetch,
   jsonResponse,
   probeResponse,
   TEST_USER_AGENT,
+  thrownBy,
 } from "../testing/fetch-capture";
 import { PROBE_PATH } from "../version/probe";
 import { createServerProfile } from "../version/profile";
@@ -111,5 +113,66 @@ describe("session settings by the shape of the server that answers", () => {
       "ai-features-enabled?": null,
       "git-sync-enabled": null,
     });
+  });
+});
+
+// Metabase's answer to a wrong password, as a live server sends it with a 401.
+const WRONG_PASSWORD_ANSWER = { errors: { password: "did not match stored password" } };
+
+async function refusedLogin(password: string): Promise<HttpError> {
+  const capture = captureFetch([jsonResponse(WRONG_PASSWORD_ANSWER, 401)]);
+  const mb = createClient(CREDENTIALS, { userAgent: TEST_USER_AGENT, fetchImpl: capture.fetch });
+  const error = await thrownBy(() =>
+    mb.session.create({ username: "admin@example.com", password }),
+  );
+  assert(error instanceof HttpError, "expected HttpError");
+  return error;
+}
+
+describe("session.create refused, a password that is a word of the server's answer", () => {
+  it("reads the refusal as the server wrote it for a password the answer does not hold", async () => {
+    const error = await refusedLogin("hunter2-not-a-word");
+
+    expect([error.message, error.fieldErrors]).toEqual([
+      "password: did not match stored password",
+      { password: "did not match stored password" },
+    ]);
+  });
+
+  it("keeps the field the server names and masks the word in its message", async () => {
+    const error = await refusedLogin("password");
+
+    expect([error.message, error.fieldErrors, error.developerDetail.body]).toEqual([
+      "password: did not match stored [REDACTED]",
+      { password: "did not match stored [REDACTED]" },
+      '{"errors":{"password":"did not match stored [REDACTED]"}}',
+    ]);
+  });
+});
+
+describe("session.create, a password the server's error repeats", () => {
+  it("masks the password in the message, the field errors and the body", async () => {
+    const password = "correct horse battery staple";
+    const capture = captureFetch([
+      jsonResponse(
+        {
+          message: `Login with ${password} failed`,
+          errors: { password: `${password} did not match stored password` },
+        },
+        400,
+      ),
+    ]);
+    const mb = createClient(CREDENTIALS, { userAgent: TEST_USER_AGENT, fetchImpl: capture.fetch });
+
+    const error = await thrownBy(() =>
+      mb.session.create({ username: "admin@example.com", password }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.message, error.fieldErrors, error.developerDetail.body]).toEqual([
+      "Login with [REDACTED] failed",
+      { password: "[REDACTED] did not match stored password" },
+      '{"message":"Login with [REDACTED] failed","errors":{"password":"[REDACTED] did not match stored password"}}',
+    ]);
   });
 });

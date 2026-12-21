@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
+import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
-import { captureFetch, jsonResponse, TEST_USER_AGENT } from "../testing/fetch-capture";
+import { captureFetch, jsonResponse, TEST_USER_AGENT, thrownBy } from "../testing/fetch-capture";
 
 const CREDENTIALS: ClientCredentials = {
   url: "https://mb.example.com/metabase",
@@ -51,5 +52,22 @@ describe("user resource wire requests", () => {
     const { mb } = clientOver([jsonResponse(CURRENT_USER)]);
 
     expect(await mb.user.current()).toEqual(CURRENT_USER);
+  });
+});
+
+describe("user.create, a password the server's error repeats", () => {
+  it("masks the password the user is created with", async () => {
+    const password = "correct horse battery staple";
+    const { mb } = clientOver([
+      jsonResponse({ errors: { password: `${password} is too common` } }, 400),
+    ]);
+
+    const error = await thrownBy(() => mb.user.create({ email: "ada@example.com", password }));
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.fieldErrors, error.developerDetail.body]).toEqual([
+      { password: "[REDACTED] is too common" },
+      '{"errors":{"password":"[REDACTED] is too common"}}',
+    ]);
   });
 });
