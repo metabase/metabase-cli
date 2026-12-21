@@ -138,7 +138,7 @@ describe("collectFacts", () => {
     expect([blankPage.appShown, runInPage({ view: "desktop" }).appShown]).toEqual([false, true]);
   });
 
-  it("reads no rows from a picker's help steps and no figures from its buttons, labels, radios and tabs", () => {
+  it("reads a picker's select, button and radio as its controls, and none of its text as rows or figures", () => {
     layOut();
     document.body.innerHTML = `<div id="root" data-box="1000 400">
       <label data-box="200 20">Top 10 stores</label>
@@ -148,8 +148,11 @@ describe("collectFacts", () => {
       <div role="tab" data-box="80 32">2026</div>
       <ol data-box="400 80"><li data-box="400 20">Pick a store</li><li data-box="400 20">Pick a range</li><li data-box="400 20">Read its orders</li></ol>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      firstScreen: { controls: 3, charts: 0, rows: 0, figures: 0 },
+    expect(runInPage({ view: "desktop" }).firstScreen).toEqual({
+      controls: 3,
+      charts: 0,
+      rows: 0,
+      figures: 0,
     });
   });
 
@@ -166,8 +169,11 @@ describe("collectFacts", () => {
         <button aria-pressed="false" data-box="100 32">Denver</button>
       </div>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      firstScreen: { controls: 4, charts: 0, rows: 0, figures: 0 },
+    expect(runInPage({ view: "desktop" }).firstScreen).toEqual({
+      controls: 4,
+      charts: 0,
+      rows: 0,
+      figures: 0,
     });
   });
 
@@ -177,8 +183,11 @@ describe("collectFacts", () => {
       <button data-box="120 32">New request</button>
       <button data-box="120 32">Export</button>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      firstScreen: { controls: 0, charts: 0, rows: 0, figures: 0 },
+    expect(runInPage({ view: "desktop" }).firstScreen).toEqual({
+      controls: 0,
+      charts: 0,
+      rows: 0,
+      figures: 0,
     });
   });
 
@@ -205,13 +214,20 @@ describe("collectFacts", () => {
       <text text-anchor="middle">Orders</text>
     </svg></div>`;
     turnTexts();
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      charts: [
-        {
-          turned: ["Taipei Garden Boba Flagship", "Chiang Mai Old City Boba Bar", "Austin"],
-        },
-      ],
-    });
+    expect(runInPage({ view: "desktop" }).charts).toEqual([
+      {
+        title: null,
+        texts: [
+          "Revenue",
+          "Taipei Garden Boba Flagship",
+          "Chiang Mai Old City Boba Bar",
+          "Austin",
+          "Orders",
+        ],
+        turned: ["Taipei Garden Boba Flagship", "Chiang Mai Old City Boba Bar", "Austin"],
+        marks: [],
+      },
+    ]);
   });
 
   it("reads a chart's bars from the shapes that fill", () => {
@@ -226,6 +242,7 @@ describe("collectFacts", () => {
       {
         title: null,
         texts: [],
+        turned: [],
         marks: [{ fill: "#ff5c8a", x: 0, y: 0, width: 66, height: 5 }],
       },
     ]);
@@ -270,13 +287,14 @@ describe("collectFacts' card space", () => {
     expect(facts.cardSpace.map(({ charted }) => charted)).toEqual([false]);
   });
 
-  it("reads each card's text nearest its edge and reach, and the gap beside it", () => {
+  it("reads each card's text nearest its edge, its emptiest strip, and the gap beside it", () => {
     layOut();
     document.body.innerHTML = `<div id="root">
       <div data-slot="card" data-box="600 400 0 0"><h3 data-box="100 20 20 20">Last flagged</h3><p data-box="200 20 20 112">Slow prep</p></div>
       <div data-slot="card" data-box="600 100 616 0"><h3 data-box="160 20 617 10">Waiting for a decision</h3></div>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
+    const { cardSpace, gutters } = runInPage({ view: "desktop" });
+    expect({ cardSpace, gutters }).toEqual({
       cardSpace: [
         {
           label: "Last flagged",
@@ -289,11 +307,15 @@ describe("collectFacts' card space", () => {
         },
         {
           label: "Waiting for a decision",
+          width: 600,
+          charted: false,
+          table: false,
           edge: 1,
+          innerWidth: 600,
           emptiest: 439,
         },
       ],
-      gutters: [{ between: "Last flagged and Waiting for a decision", across: true, gap: 16 }],
+      gutters: [{ between: "Last flagged and Waiting for a decision", charted: false, gap: 16 }],
     });
   });
 
@@ -307,15 +329,13 @@ describe("collectFacts' card space", () => {
       <div data-slot="card" data-box="600 650 616 0"><h3 data-box="100 20 636 20">Waiting</h3></div>
       <div data-slot="card" data-box="1216 100 0 700"><h3 data-box="100 20 20 720">Orders</h3></div>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      gutters: [
-        { between: "Queue over Past flags", across: false, charted: false, gap: 48 },
-        { between: "Queue and Waiting", across: true, charted: false, gap: 16 },
-        { between: "Past flags and Waiting", across: true, charted: false, gap: 16 },
-        { between: "Visits and Waiting", across: true, charted: false, gap: 16 },
-        { between: "Waiting over Orders", across: false, charted: false, gap: 50 },
-      ],
-    });
+    expect(runInPage({ view: "desktop" }).gutters).toEqual([
+      { between: "Queue over Past flags", charted: false, gap: 48 },
+      { between: "Queue and Waiting", charted: false, gap: 16 },
+      { between: "Past flags and Waiting", charted: false, gap: 16 },
+      { between: "Visits and Waiting", charted: false, gap: 16 },
+      { between: "Waiting over Orders", charted: false, gap: 50 },
+    ]);
   });
 
   it("reads a card's emptiest strip under its head, so a caption at the head's far end fills none of it", () => {
@@ -326,9 +346,17 @@ describe("collectFacts' card space", () => {
         <button data-box="130 36 20 60">Review retiring</button><button data-box="150 36 300 60">Review extending</button>
       </div>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      cardSpace: [{ label: "Act on promotions", innerWidth: 1200, emptiest: 750 }],
-    });
+    expect(runInPage({ view: "desktop" }).cardSpace).toEqual([
+      {
+        label: "Act on promotions",
+        width: 1200,
+        charted: false,
+        table: false,
+        edge: 20,
+        innerWidth: 1200,
+        emptiest: 750,
+      },
+    ]);
   });
 
   it("reads the page column's emptiest strip when it holds cards", () => {
@@ -337,9 +365,7 @@ describe("collectFacts' card space", () => {
       <h1 data-box="300 40 112 0">Fix a stock count</h1>
       <div data-slot="card" data-box="768 400 112 100"><h3 data-box="200 20 132 120">Ingredients</h3></div>
     </main></div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      pageSpace: [{ width: 1216, emptiest: 448 }],
-    });
+    expect(runInPage({ view: "desktop" }).pageSpace).toEqual([{ width: 1216, emptiest: 448 }]);
   });
 
   it("names a template Card by its CardTitle, not by a heading in it, its text run together or a nested card's heading", () => {
@@ -360,9 +386,8 @@ describe("collectFacts' card space", () => {
         <p data-box="104 33 543 222">$12.4k</p>
       </div>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      cardSpace: [{ label: "Escalations" }, { label: "Store 1" }],
-    });
+    const labels = () => runInPage({ view: "desktop" }).cardSpace.map(({ label }) => label);
+    expect(labels()).toEqual(["Escalations", "Store 1"]);
     document.body.innerHTML = `<div id="root">
       <div data-slot="card" data-box="600 121 728 176">
         <div data-slot="card-header" data-box="600 44 728 192">
@@ -375,16 +400,14 @@ describe("collectFacts' card space", () => {
         </div>
       </div>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({ cardSpace: [{ label: "Escalations" }] });
+    expect(labels()).toEqual(["Escalations"]);
     document.body.innerHTML = `<div id="root">
       <div data-slot="card" data-box="1408 169 16 8">
         <div data-slot="card" data-box="1358 101 41 33"><h2 data-box="144 26 58 70">Inner heading</h2></div>
         <div data-slot="card-title" data-box="107 17 33 142">Outer after inner</div>
       </div>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      cardSpace: [{ label: "Outer after inner" }, { label: "Inner heading" }],
-    });
+    expect(labels()).toEqual(["Outer after inner", "Inner heading"]);
   });
 
   it("keeps no gutter past a section title in any column, so only an untitled section's gap mixes gutters", () => {
@@ -438,9 +461,7 @@ describe("collectFacts' card space", () => {
 });
 
 describe("collectFacts' spread rows", () => {
-  it("reads neighbours far apart in a card's row, its head marked, and a row drawn as a button read by its name, bar and figure", () => {
-    layOut();
-    document.body.innerHTML = `<div id="root">
+  const STAFF_CARD = `<div id="root">
       <div data-slot="card" data-box="1216 200 0 0">
         <h3 data-box="120 20 20 20">Staff per store</h3>
         <button data-box="160 30 1036 15">Fewest staff</button>
@@ -448,28 +469,39 @@ describe("collectFacts' spread rows", () => {
         <p data-box="120 20 20 120">Avery Chen</p><p data-box="60 20 220 120">Barista</p>
       </div>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      spreads: [
-        {
-          label: "Staff per store",
-          gap: 896,
-          left: "Staff per store",
-          right: "Fewest staff",
-          head: true,
-          figure: false,
-          cardWidth: 1216,
-        },
-        {
-          label: "Staff per store",
-          gap: 820,
-          left: "Taipei Garden Boba",
-          right: "a bar",
-          head: false,
-          figure: false,
-          cardWidth: 1216,
-        },
-      ],
-    });
+
+  it("marks a pair in a card's head as the head's", () => {
+    layOut();
+    document.body.innerHTML = STAFF_CARD;
+    expect(runInPage({ view: "desktop" }).spreads.filter(({ head }) => head)).toEqual([
+      {
+        label: "Staff per store",
+        gap: 896,
+        left: "Staff per store",
+        right: "Fewest staff",
+        head: true,
+        figure: false,
+        cardWidth: 1216,
+        holderWidth: 1216,
+      },
+    ]);
+  });
+
+  it("reads a row drawn as a button by its name and its bar, not as one control", () => {
+    layOut();
+    document.body.innerHTML = STAFF_CARD;
+    expect(runInPage({ view: "desktop" }).spreads.filter(({ head }) => !head)).toEqual([
+      {
+        label: "Staff per store",
+        gap: 820,
+        left: "Taipei Garden Boba",
+        right: "a bar",
+        head: false,
+        figure: false,
+        cardWidth: 1216,
+        holderWidth: 1176,
+      },
+    ]);
   });
 
   it("passes a full-width chart's Split aside of a Legend and a FigureList, and fails figures held at the ends of the card", () => {
