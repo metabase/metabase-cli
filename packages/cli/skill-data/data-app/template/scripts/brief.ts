@@ -22,15 +22,14 @@ interface BriefLook {
 }
 
 export function briefTemplate(
-  playbook: BriefPlaybook | null,
+  playbook: BriefPlaybook,
   { instance, brand, look }: BriefLook,
 ): string {
-  const playbookName = playbook ?? `<one of: ${[...PLAYBOOK_NAMES, NO_PLAYBOOK].join(", ")}>`;
   return [
     "# Brief",
     "",
     "Request: <the user's request, in one line>",
-    `Playbook: ${playbookName}`,
+    `Playbook: ${playbook}`,
     "Job: <who uses this app, and the job it does for them>",
     "Idea: <the one idea this app is built on, and why it fits this data and this reader: what it shows or lets people do that a generic page of this data wouldn't>",
     instance,
