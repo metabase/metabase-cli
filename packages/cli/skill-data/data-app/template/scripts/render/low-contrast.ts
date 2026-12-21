@@ -1,11 +1,10 @@
-import { APCA_TEXT_MIN, apcaContrast, contrast } from "../../src/kit/tokens";
+import { APCA_TEXT_MIN, TEXT_CONTRAST, apcaContrast, contrast } from "../../src/kit/tokens";
 import type { Tokens } from "../../src/kit/tokens";
 import type { PageHelpers } from "./page";
 import { quoted } from "./rule";
 import type { Item, RenderRule } from "./rule";
 
-// WCAG 2's floors: 4.5:1 for text, 3:1 for large text.
-const TEXT_CONTRAST_MIN = 4.5;
+// WCAG 2's floor for large text; text's is the look's own.
 const LARGE_TEXT_CONTRAST_MIN = 3;
 
 export function textPairFacts(page: PageHelpers) {
@@ -40,7 +39,7 @@ export function textPairFacts(page: PageHelpers) {
 type TextPair = Item<"textPairs">;
 
 function contrastFloor(pair: TextPair): number {
-  return pair.large ? LARGE_TEXT_CONTRAST_MIN : TEXT_CONTRAST_MIN;
+  return pair.large ? LARGE_TEXT_CONTRAST_MIN : TEXT_CONTRAST;
 }
 
 export interface ColorPair {

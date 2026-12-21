@@ -22,7 +22,7 @@ function isOwn(el: Element): boolean {
   return isShown(el) && !inMetabase(el) && !inFrame(el);
 }
 
-export function channelsOf(color: string): number[] | null {
+function channelsOf(color: string): number[] | null {
   const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(color);
   if (rgb !== null) {
     return [rgb[1], rgb[2], rgb[3], rgb[4] ?? "1"].map(Number);
@@ -51,7 +51,7 @@ function panelOf(el: Element): string | null {
 }
 
 function textOf(el: Element): string {
-  const text = (el instanceof HTMLElement ? el.innerText : (el.textContent ?? ""))
+  const text = (el instanceof HTMLElement ? el.innerText : el.textContent)
     .replace(/\s+/g, " ")
     .trim();
   return text === "" ? `<${el.tagName.toLowerCase()}>` : text;
