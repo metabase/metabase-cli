@@ -279,7 +279,7 @@ function subjectIds(listing, cli) {
     return new Map();
   }
   const entityIds = Object.fromEntries([...byType].map(([type, ids]) => [type, [...ids]]));
-  const args = ["eid", "--body", JSON.stringify({ entity_ids: entityIds }), "--json"];
+  const args = ["eid", "--body", JSON.stringify({ entity_ids: entityIds }), "--json", ...UNCAPPED];
   const translated = mbJson(args, cli);
   if (typeof translated?.entity_ids !== "object" || translated.entity_ids === null) {
     throw new CannotCheck(`mb ${args.join(" ")} printed no entity ids`);

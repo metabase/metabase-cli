@@ -1148,6 +1148,8 @@ describe("gate --folder", () => {
     "--body",
     JSON.stringify({ entity_ids: { card: [FINDINGS_EID] } }),
     "--json",
+    "--max-bytes",
+    "0",
   ];
   const FINDINGS_ID = {
     stdout: { entity_ids: { [FINDINGS_EID]: { status: "ok", type: "card", id: 11 } } },
