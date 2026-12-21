@@ -41,7 +41,6 @@ import {
   setupTempConfigHome,
   type TempConfigHome,
 } from "../../core/auth/temp-config-home";
-import { EntityFileListing } from "../../core/test-selection";
 import { runProcess } from "../../runtime/process";
 import serializationTestCommand from "./test";
 
@@ -586,72 +585,6 @@ describe("serialization test command", () => {
 
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe("pass --test, or --dirty or --base, not both");
-      expect(capture.calls).toEqual([]);
-    });
-  });
-
-  describe("--list", () => {
-    it("prints the tests and transforms the files hold, and runs nothing", async () => {
-      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
-
-      await run("--folder", "collections", "--list", "--json");
-
-      expect(process.exitCode).toBe(0);
-      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
-      const sqlInput = {
-        table: { schema: "raw", name: "orders" },
-        format: "sql",
-        sql: "SELECT 1",
-      };
-      const fixtureInput = {
-        table: { schema: "raw", name: "orders" },
-        format: "fixture",
-        fixture_id: "fixtureRawOrders00001",
-      };
-      const expectations = [{ type: "empty", name: "none" }];
-      expect(parseJson(stdout, EntityFileListing)).toEqual({
-        tests: [
-          {
-            file: KEPT_FILE,
-            entity_id: KEPT_ID,
-            test_type: "transform",
-            subject_entity_id: "transformOrders000001",
-            name: KEPT_ID,
-            inputs: [sqlInput],
-            expectations,
-            now: null,
-          },
-          {
-            file: NO_NEGATIVES_FILE,
-            entity_id: NO_NEGATIVES_ID,
-            test_type: "transform",
-            subject_entity_id: "transformOrders000001",
-            name: NO_NEGATIVES_ID,
-            inputs: [fixtureInput],
-            expectations,
-            now: null,
-          },
-        ],
-        transforms: [
-          {
-            file: TRANSFORM_FILE,
-            entity_id: "transformOrders000001",
-            name: "orders",
-            target: { name: "orders", schema: null },
-          },
-        ],
-      });
-    });
-
-    it("refuses --list beside a pick, before it reaches Metabase", async () => {
-      const { capture } = serve([]);
-
-      await run("--folder", ".", "--list", "--dirty", "--json");
-
-      expect(process.exitCode).toBe(2);
-      expect(errorMessageOf(stderr)).toBe(
-        "--list runs nothing, so it takes no --test, --dirty, --base or --health",
-      );
       expect(capture.calls).toEqual([]);
     });
   });

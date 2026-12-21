@@ -894,7 +894,7 @@ async function skillPointersUnder(cmd: CommandDef, path: string[]): Promise<Plac
 }
 
 describe("help content of the command tree", () => {
-  it("states the test group's ref grammar and points at the data-test skills", async () => {
+  it("states the test group's ref grammar and points at the data-test skill", async () => {
     expect(await helpHeader(["test"])).toEqual({
       description: "Manage data tests that check an entity's query",
       details:
@@ -904,7 +904,6 @@ describe("help content of the command tree", () => {
           skill: "data-test",
           purpose: "test a transform, question, model, metric, segment, measure or action",
         },
-        { skill: "data-test-plan", purpose: "plan what a test should check" },
       ],
     });
   });
@@ -929,15 +928,12 @@ describe("help content of the command tree", () => {
     });
   });
 
-  it("points the transform group at data-test-plan between its transform and mbql skills", async () => {
+  it("points the transform group at data-test between its transform and mbql skills", async () => {
     expect(await helpHeader(["transform"])).toEqual({
       description: "Manage transforms",
       skills: [
         { skill: "transform", purpose: "body shape, run-with-wait, iterate" },
-        {
-          skill: "data-test-plan",
-          purpose: "make sure a transform is right: plan its tests, then write them with data-test",
-        },
+        { skill: "data-test", purpose: "make sure a transform is right: write and run its tests" },
         { skill: "mbql", purpose: "MBQL source.query bodies" },
       ],
     });
