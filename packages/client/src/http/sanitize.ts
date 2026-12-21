@@ -38,16 +38,16 @@ const KEY_WORDS: ReadonlySet<string> = new Set(["key", "keystore"]);
 // Whole credentials whose names fit no pattern: Mongo's connection URI, BigQuery's key file.
 const SECRET_KEY_NAMES: ReadonlySet<string> = new Set(["conn-uri", "service-account-json"]);
 const KEY_NAME_SEPARATOR = /[-_]/;
-// A database connection sends a secret field's content under the field's name and this word,
-// beside its `-path` and `-options`.
-const VALUE_WORD = "value";
+// A database connection sends a secret field's content under the field's name and `value`, beside
+// its `-path` and `-options`, and a setting that stands in for another ends in `override`.
+const QUALIFIER_WORDS: ReadonlySet<string> = new Set(["value", "override"]);
 
 /**
  * Whether a JSON body key holds a credential, judged by its last word, case aside, the words split
  * at `-` and `_`: `password`, `pass`, `passphrase`, `secret` or `token`, or `key` or `keystore`
  * after another word, as `tunnel-private-key` (a bare `key` names no credential). A last word
- * `value` is dropped and the rest judged so, as `ssl-key-password-value`. `conn-uri` and
- * `service-account-json` are credentials whole.
+ * `value` or `override` is dropped and the rest judged so, as `ssl-key-password-value` and
+ * `email-smtp-password-override`. `conn-uri` and `service-account-json` are credentials whole.
  */
 export function isSecretKey(name: string): boolean {
   const lower = name.toLowerCase();
@@ -55,7 +55,9 @@ export function isSecretKey(name: string): boolean {
     return true;
   }
   const words = lower.split(KEY_NAME_SEPARATOR);
-  return namesSecret(words.at(-1) === VALUE_WORD ? words.slice(0, -1) : words);
+  const last = words.at(-1);
+  const qualified = last !== undefined && QUALIFIER_WORDS.has(last);
+  return namesSecret(qualified ? words.slice(0, -1) : words);
 }
 
 function namesSecret(words: readonly string[]): boolean {

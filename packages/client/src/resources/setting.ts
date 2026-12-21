@@ -58,8 +58,9 @@ export function settingResource(transport: Transport) {
   /**
    * Set a single setting's value by key. The endpoint answers 204 with no body. An error masks a
    * string value where the server's answer quotes it, when the key names a credential as a JSON
-   * body's key does: its last word, a final `value` set aside, is `token`, `password`, `pass`,
-   * `passphrase` or `secret`, or `key` or `keystore` after another word, as in `openai-api-key`.
+   * body's key does: its last word, a final `value` or `override` set aside, is `token`,
+   * `password`, `pass`, `passphrase` or `secret`, or `key` or `keystore` after another word, as in
+   * `openai-api-key` and `email-smtp-password-override`.
    */
   async function set(key: string, value: unknown, options: RequestOptions = {}): Promise<void> {
     await transport

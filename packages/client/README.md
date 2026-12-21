@@ -398,8 +398,9 @@ Where the answer to a request is read into an error, each non-empty string its J
 under a key that looks secret is masked as `[REDACTED]` beside the credential, for that request
 only. A key looks secret by its last word, split at `-` and `_`, case aside: `password`, `pass`,
 `passphrase`, `secret` or `token`, or `key` or `keystore` after another word, as in
-`tunnel-private-key`. A last word `value` is set aside, as in `ssl-key-password-value`, and
-`conn-uri` and `service-account-json` look secret whole. A value of another kind under such a key
+`tunnel-private-key`. A last word `value` or `override` is set aside, as in
+`ssl-key-password-value` and `email-smtp-password-override`, and `conn-uri` and
+`service-account-json` look secret whole. A value of another kind under such a key
 is passed over, and a form, URL-encoded parameters, a stream, bytes and plain text are not read.
 `RequestOptions.secrets` lists values a request sends that no key reveals, masked the same way;
 `setting.set`, whose key travels in the path, names a string value there when the key looks secret.

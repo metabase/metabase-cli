@@ -229,12 +229,20 @@ describe("isSecretKey", () => {
   it.each([
     "premium-embedding-token",
     "email-smtp-password",
+    "email-smtp-password-override",
     "jwt-shared-secret",
     "embedding-secret-key",
     "openai-api-key",
   ])("takes the setting %s for a credential", (name) => {
     expect(isSecretKey(name)).toBe(true);
   });
+
+  it.each(["email-smtp-username-override", "email-smtp-host-override"])(
+    "takes the setting %s for no credential",
+    (name) => {
+      expect(isSecretKey(name)).toBe(false);
+    },
+  );
 
   it.each(["Password", "API_KEY", "X-Api-Key"])("judges %s whatever its case", (name) => {
     expect(isSecretKey(name)).toBe(true);
