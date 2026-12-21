@@ -150,7 +150,7 @@ function parsedOrNull(text: string | null | undefined, source: string): unknown 
 }
 
 /**
- * Each entity file that differs between `ref` and the work tree, untracked files included, read at
+ * Each `.yaml` file that differs between `ref` and the work tree, untracked files included, read at
  * `ref` and in the work tree. Paths are from the root of the repository, which must be the current
  * directory, as it is for the files sent.
  */

@@ -13,7 +13,10 @@ export interface SerializedTest {
   fixtureIds: string[];
 }
 
-/** One file a change touched, read before and after it: null where the file did not exist. */
+/**
+ * One file a change touched, read before and after it: null where the file did not exist, could not
+ * be read as a file, or did not parse.
+ */
 export interface ChangedFile {
   path: string;
   base: unknown;

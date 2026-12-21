@@ -224,8 +224,9 @@ export function dataTestResource(transport: Transport) {
    * and no run. A test of another type in the archive is `refused`. `tests` picks the tests to run by
    * entity id; without it every test in the archive runs. Each test runs against its transform from
    * the archive, else the instance's with the same entity id, and reads fixtures the same way. A file
-   * that does not read, an entity that does not match its model's schema, and two entities of one
-   * entity id each fail the whole request, so lint the archive first. Superusers only.
+   * that Metabase's YAML reader can't read fails the whole request, and so does a transform test that
+   * runs, or a transform or fixture it reads, that does not match its model's schema. Other files are
+   * not checked, so lint the archive first. Superusers only.
    */
   async function runAdhoc(
     archive: Uint8Array,
