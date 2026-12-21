@@ -172,6 +172,7 @@ describe("version skew notices e2e", () => {
     const refreshedAt = await lastProbedAt(configHome);
     expect(parseJson(status.stdout, AuthStatus)).toEqual({
       profile: "default",
+      source: "profile",
       present: true,
       url: bootstrap.baseUrl,
       method: "apiKey",

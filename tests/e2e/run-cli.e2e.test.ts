@@ -56,6 +56,7 @@ describe("runCli env isolation e2e", () => {
     expect(result.exitCode).toBe(0);
     expect(parseJson(result.stdout, AuthStatus)).toEqual({
       profile: DEFAULT_PROFILE,
+      source: "profile",
       present: false,
       url: null,
       method: null,
