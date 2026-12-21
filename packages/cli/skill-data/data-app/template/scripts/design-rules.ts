@@ -48,21 +48,18 @@ function isRendered(node: ts.Node): boolean {
     if (parent === undefined) {
       return false;
     }
-    if (ts.isJsxExpression(parent)) {
-      const holder = parent.parent;
-      if (ts.isJsxAttribute(holder)) {
-        return RENDERED_PROPS.has(holder.name.getText());
-      }
-      return ts.isJsxElement(holder) || ts.isJsxFragment(holder);
-    }
     if (ts.isJsxAttribute(parent)) {
       return RENDERED_PROPS.has(parent.name.getText());
+    }
+    if (ts.isJsxElement(parent) || ts.isJsxFragment(parent)) {
+      return ts.isJsxExpression(current);
     }
     const isBranchOfConditional =
       ts.isConditionalExpression(parent) && parent.condition !== current;
     const isPassThroughOperation =
       ts.isBinaryExpression(parent) && PASS_THROUGH_OPERATORS.has(parent.operatorToken.kind);
     const passes =
+      ts.isJsxExpression(parent) ||
       ts.isParenthesizedExpression(parent) ||
       ts.isTemplateSpan(parent) ||
       ts.isTemplateExpression(parent) ||
@@ -103,18 +100,14 @@ function accessName(node: ts.Node): string | null {
 export function checkSource(file: string, text: string): Finding[] {
   const findings: Finding[] = [];
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const addAt = (position: number, rule: RuleName, message: string) => {
-    const line = source.getLineAndCharacterOfPosition(position).line + 1;
-    findings.push({ file, line, rule, message });
-  };
-  const add = (node: ts.Node, rule: RuleName, message: string) =>
-    addAt(node.getStart(source), rule, message);
 
   function visit(node: ts.Node) {
     const name = accessName(node);
     if (name !== null && ID_NAME.test(name) && isRendered(node) && !isReferenceNumber(node)) {
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
       // An access a formatter broke over lines is quoted on one, so its FAIL line stays one line.
-      add(node, "raw-id", `Shows a raw id: ${node.getText().replace(/\s+/g, "")}.`);
+      const message = `Shows a raw id: ${node.getText().replace(/\s+/g, "")}.`;
+      findings.push({ file, line, rule: "raw-id", message });
     }
     ts.forEachChild(node, visit);
   }
