@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { parseJsonResult } from "../json";
+import { parseJson, parseJsonResult } from "../json";
 import { isPlainObject } from "../predicates";
 
 const SECRET_HEADER_NAMES = new Set([
@@ -92,8 +92,10 @@ const JSON_STRING = /"((?:[^"\\]|\\.)*)"(\s*:)?/g;
 
 // A JSON body is masked inside its string values alone: a secret that is also a word of the answer,
 // as the password `password` is of `{"errors":{"password":…}}`, would otherwise rename the field
-// the server refused. The longest secret is masked first, so one that holds another, as a
-// connection URI holds its password, is masked whole.
+// the server refused. Each value is masked decoded, since a server's message may quote a secret and
+// the body escape that quoting again, and is written back escaped only when masking changed it, so
+// the rest of the body keeps its bytes. The longest secret is masked first, so one that holds
+// another, as a connection URI holds its password, is masked whole.
 export function redactBody(body: string, ctx: RedactionContext): string {
   const redactors = [...ctx.knownSecrets]
     .filter((secret) => secret.length > 0)
@@ -110,8 +112,19 @@ export function redactBody(body: string, ctx: RedactionContext): string {
   return body.replace(
     JSON_STRING,
     (token: string, content: string, keySeparator: string | undefined) =>
-      keySeparator === undefined ? `"${redactText(content)}"` : token,
+      keySeparator === undefined ? redactStringContent(content, redactText) : token,
   );
+}
+
+// Content without a `\` is its own decoding, so it is masked as it stands. Every string of a body
+// that parsed decodes.
+function redactStringContent(content: string, redactText: Redactor): string {
+  if (!content.includes("\\")) {
+    return `"${redactText(content)}"`;
+  }
+  const decoded = parseJson(`"${content}"`, z.string());
+  const redacted = redactText(decoded);
+  return redacted === decoded ? `"${content}"` : JSON.stringify(redacted);
 }
 
 const REGEXP_SPECIAL = /[\\^$.*+?()[\]{}|/-]/g;

@@ -81,12 +81,39 @@ describe("redactBody, a JSON body", () => {
     );
   });
 
+  it("leaves a string value that holds no secret as written, escapes and all", () => {
+    const body = String.raw`{"message":"caf\u00e9 at \/x","password":"hunter2"}`;
+
+    expect(redactBody(body, { knownSecrets: new Set(["hunter2"]) })).toBe(
+      String.raw`{"message":"caf\u00e9 at \/x","password":"[REDACTED]"}`,
+    );
+  });
+
   it("masks a body that does not parse as JSON throughout", () => {
     expect(
       redactBody('{"password": "did not match stored password"', {
         knownSecrets: new Set(["password"]),
       }),
     ).toBe('{"[REDACTED]": "did not match stored [REDACTED]"');
+  });
+});
+
+// The server quotes a refused value inside its message, and the body escapes the message again.
+describe("redactBody, a secret quoted inside a string value", () => {
+  it("masks a secret holding a quote", () => {
+    const body = String.raw`{"errors":{"password":"valid password that is not too common, received: \"correct\\\"horse\""}}`;
+
+    expect(redactBody(body, { knownSecrets: new Set(['correct"horse']) })).toBe(
+      String.raw`{"errors":{"password":"valid password that is not too common, received: \"[REDACTED]\""}}`,
+    );
+  });
+
+  it("masks a secret holding a backslash", () => {
+    const body = String.raw`{"errors":{"password":"valid password that is not too common, received: \"back\\\\slash\""}}`;
+
+    expect(redactBody(body, { knownSecrets: new Set([String.raw`back\slash`]) })).toBe(
+      String.raw`{"errors":{"password":"valid password that is not too common, received: \"[REDACTED]\""}}`,
+    );
   });
 });
 
