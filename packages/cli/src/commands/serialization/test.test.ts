@@ -575,6 +575,22 @@ describe("serialization test command", () => {
       );
     });
 
+    it("says no transform was measured when health lists none, as for a run of card tests alone", async () => {
+      serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse({ ...PASSED_RUN, health: [] })]);
+
+      await run("--folder", "collections", "--health", "--format", "text");
+
+      expect(stdout).toBe(
+        [
+          "1 test in the entity files sent passed.",
+          `  transform test "${KEPT_ID}" (${KEPT_FILE}) passed 1 expectation.`,
+          "Health, planted bugs the tests catch (report only):",
+          "  no transform measured: Metabase measures the transforms the tests ran against, and no other entity",
+          "",
+        ].join("\n"),
+      );
+    });
+
     it("prints the health report as Metabase answers it with --json", async () => {
       serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(HEALTHY_RUN)]);
 
