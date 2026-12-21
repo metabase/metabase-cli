@@ -7,7 +7,7 @@ A `list` or `get` command prints a short form of what it finds: text on a termin
 
 ## Choose the format
 
-To get JSON on a terminal, pass `--json`. To get text in a script, pass `--format text`.
+To get JSON on a terminal, pass `--json`. To get text in a script, pass `--format text`. `mb skills get` prints a skill as text everywhere, since a skill is a document to read: pass `--json` for its JSON.
 
 ```sh
 mb card list --json
