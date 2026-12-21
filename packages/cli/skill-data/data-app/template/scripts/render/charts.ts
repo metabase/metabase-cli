@@ -10,8 +10,8 @@ interface FilledBox {
   height: number;
 }
 
-// Runs in the page: each chart, the panel it sits in (null outside one), the boxes its shapes fill
-// and every text it draws.
+// Runs in the page: each chart, the panel it sits in (null outside one), the boxes its shapes fill,
+// every text it draws, and the texts it turns to fit.
 export function chartFacts(page: PageHelpers) {
   const charts = page.chartRoots().flatMap((root) => {
     const svgs = (root.matches("svg") ? [root] : [...root.querySelectorAll("svg")]).filter(
