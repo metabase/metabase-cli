@@ -253,10 +253,23 @@ function folderListing(folders, cli) {
   return listing;
 }
 
+// A test's body as JSON with every object's keys sorted, so a file and the saved test it states
+// compare equal whatever order each lists its keys in.
+function bodyJson(test) {
+  return JSON.stringify([test.inputs, test.expectations, test.now], (_key, value) =>
+    value !== null && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+      : value,
+  );
+}
+
 // The app's entities with the folder's files folded in. A transform file joins the entity it is,
 // matched by entity id, and gives it its target; one the instance lacks, new in the change, joins
 // as an entity of its own; one the instance holds but not behind the app stays out. A transform
-// test file joins its transform's tests, in place of the saved test with its entity id.
+// test file joins its transform's tests, in place of the saved test with its entity id, which
+// leaves whichever transform holds it. A file that states the saved body keeps the saved test's id,
+// so a server that can't run the files runs it by id; one that changes the body is only the file's,
+// as a run by id would run the saved body.
 function withFolderFiles(entities, listing, transforms) {
   const merged = entities.map((entity) => ({ ...entity, tests: [...entity.tests] }));
   const entityIdOf = new Map(transforms.map((transform) => [transform.id, transform.entity_id]));
@@ -277,16 +290,27 @@ function withFolderFiles(entities, listing, transforms) {
     }
   }
   for (const test of listing.tests.filter((candidate) => candidate.test_type === "transform")) {
+    const body = { inputs: test.inputs, expectations: test.expectations, now: test.now };
+    const saved = merged
+      .filter((entity) => entity.type === "transform")
+      .flatMap((entity) => entity.tests)
+      .find((candidate) => candidate.entity_id === test.entity_id);
     const entity = byEntityId.get(test.subject_entity_id);
+    for (const holder of merged.filter((other) => other.type === "transform" && other !== entity)) {
+      holder.tests = holder.tests.filter((candidate) => candidate.entity_id !== test.entity_id);
+    }
     if (entity === undefined) {
       continue;
     }
-    const body = { inputs: test.inputs, expectations: test.expectations, now: test.now };
-    const saved = entity.tests.findIndex((candidate) => candidate.entity_id === test.entity_id);
-    if (saved === -1) {
-      entity.tests.push({ ref: test.file, entity_id: test.entity_id, ...body });
+    const sameBody = saved !== undefined && bodyJson(saved) === bodyJson(body);
+    const folded = sameBody
+      ? { ...saved, ...body }
+      : { ref: test.file, entity_id: test.entity_id, ...body };
+    const index = entity.tests.findIndex((candidate) => candidate.entity_id === test.entity_id);
+    if (index === -1) {
+      entity.tests.push(folded);
     } else {
-      entity.tests[saved] = { ...entity.tests[saved], ...body };
+      entity.tests[index] = folded;
     }
   }
   return merged;

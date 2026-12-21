@@ -914,7 +914,7 @@ describe("gate --folder", () => {
     );
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(
-      'FAIL transform:7 orders (transform): transform-test:1 empty "blind" never reads the output',
+      'FAIL transform:7 orders (transform): collections/transforms/orders/test_1.yaml empty "blind" never reads the output',
     );
   });
 
@@ -998,6 +998,83 @@ describe("gate --folder", () => {
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 1,
       stdout: `note: ran each saved test instead of --folder: This operation requires Metabase v67+ (this server is v1.66.0).\nFAIL transform:7 orders (transform): collections/transforms/orders/f1.yaml did not run: only a run of the folder's files can run it\n${summaryLine("FAIL", "1 of 1")}`,
+    });
+  });
+
+  const TOO_OLD = errorEnvelope(
+    "capability",
+    "server.version-too-old",
+    "This operation requires Metabase v67+ (this server is v1.66.0).",
+    2,
+  );
+  const TOO_OLD_NOTE =
+    "note: ran each saved test instead of --folder: This operation requires Metabase v67+ (this server is v1.66.0).\n";
+  const SAVED_FILE = "collections/transforms/orders/test_1.yaml";
+
+  it("fails a saved test whose file changes its body when the server cannot run the files", () => {
+    const wrongRow = { ...KEPT, rows: [{ id: 1, total: 11 }, KEPT.rows[1]] };
+    const edited = testFile("e1", SAVED_FILE, "t7", [wrongRow, NO_NEGATIVE]);
+    const result = runGate(
+      {
+        ...BASE,
+        "serialization test": { stderr: TOO_OLD, exit: 2 },
+        "serialization test --list": { stdout: { tests: [edited], transforms: [] } },
+      },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect({ status: result.status, stdout: result.stdout, calls: result.calls }).toEqual({
+      status: 1,
+      stdout: `${TOO_OLD_NOTE}FAIL transform:7 orders (transform): ${SAVED_FILE} did not run: only a run of the folder's files can run it\n${summaryLine("FAIL", "1 of 1")}`,
+      calls: [APP_CALL, COVERAGE_CALL, LIST_CALL, TRANSFORM_CALL, ALL_CALL],
+    });
+  });
+
+  it("runs a saved test by id when its file states the saved body, in any key order", () => {
+    const reordered = Object.fromEntries(Object.entries(KEPT).toReversed());
+    const same = testFile("e1", SAVED_FILE, "t7", [reordered, NO_NEGATIVE]);
+    const result = runGate(
+      {
+        ...BASE,
+        "serialization test": { stderr: TOO_OLD, exit: 2 },
+        "serialization test --list": { stdout: { tests: [same], transforms: [] } },
+      },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect({ status: result.status, stdout: result.stdout, run: result.calls.at(-1) }).toEqual({
+      status: 0,
+      stdout: `${TOO_OLD_NOTE}ok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+      run: RUN_CALL,
+    });
+  });
+
+  it("credits a test whose file moves it to another transform to that transform alone", () => {
+    const refunds = entity("transform:8", "transform", "transform", 8, "refunds", []);
+    const transforms = {
+      stdout: envelope([
+        ...TRANSFORMS.stdout.data,
+        { id: 8, entity_id: "t8", target: { type: "table", schema: "mart", name: "refunds" } },
+      ]),
+    };
+    const noNegativeRefunds = {
+      ...NO_NEGATIVE,
+      sql: "SELECT id FROM mart.refunds WHERE total < 0",
+    };
+    const moved = testFile("e1", SAVED_FILE, "t8", [KEPT, noNegativeRefunds]);
+    const ran = { ...SAVED_PASSED, subject: { entity_id: "t8", from: "archive" } };
+    const result = runGate(
+      {
+        ...folderScenario(
+          { stdout: { status: "passed", results: [ran] } },
+          { stdout: { tests: [moved], transforms: [] } },
+        ),
+        "test coverage": coverage([ORDERS, refunds]),
+        "transform list": transforms,
+      },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 1,
+      stdout: `FAIL transform:7 orders (transform): no test\nok   transform:8 refunds (transform)\nFAIL shop: 1 of 2 entities short of the depth floor, 0 lint errors, 0 of 1 tests not passing, 0 lint warnings\n`,
     });
   });
 
