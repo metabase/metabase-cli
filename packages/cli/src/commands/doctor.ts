@@ -18,6 +18,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import {
   checkKeyring,
   isFileBacked,
+  type KeyringCall,
   profilesFilePath,
   readProfileRecord,
 } from "../core/auth/storage";
@@ -27,6 +28,7 @@ import {
   createCredentialRefresher,
   explicitProfileName,
   type ResolvedConfig,
+  resolveProfileName,
 } from "../core/config";
 import {
   CHECK_PURPOSE,
@@ -80,7 +82,7 @@ export default defineMetabaseCommand({
   },
   details: [
     `Runs these checks in this order and reports each as \`ok\`, \`warn\`, \`fail\` or \`skipped\`: ${CHECK_LIST}. A check that needs an earlier one is skipped when that one didn't pass.`,
-    `Under \`${ENV_DISABLE_KEYRING}=1\`, \`credential-storage\` warns and \`keychain\` is skipped. Text prints a line per check, then the fix for each warning and failure; JSON is the list of \`{check, status, detail, fix}\`. No output holds a secret. Exits 1 when a check failed, else 0: warnings don't fail. It repairs nothing.`,
+    `Under \`${ENV_DISABLE_KEYRING}=1\`, \`credential-storage\` warns and \`keychain\` is skipped. Text prints a line per check, then the fix for each warning and failure; JSON is the list of \`{check, status, detail, fix}\`. No output holds a secret. Exits 1 when a check failed, else 0: warnings don't fail. It changes nothing, except to save a refreshed OAuth token, as any command does.`,
     `It runs on every supported server, and needs ${featureMention("remoteSyncWorktrees")} only to look up a worktree id that \`--worktree\`, \`${ENV_WORKTREE_ID}\` or the profile sets.`,
   ].join(" "),
   requires: ["user.current", "worktree.get"],
@@ -98,15 +100,15 @@ export default defineMetabaseCommand({
       lookUpRelease(args.registry),
       contactServer(config),
     ]);
-    const holder = await credentialHolder(config);
+    const keyring = checkKeyring();
+    const holder = await credentialHolder(config, keyring, resolveProfileName(ctx.profile));
     const worktree = await lookUpWorktree(config, server);
     const login = loginCommand(explicitProfileName(ctx.profile));
-    const keyring = checkKeyring();
     const storage = { keyring, profilesFile: profilesFilePath(), holder };
     const checks = [
       nodeCheck(process.versions.node, packageJson.engines.node),
       cliVersionCheck(packageJson.version, release),
-      configCheck(config, login),
+      configCheck(config, holder, login),
       credentialStorageCheck(storage, login),
       keychainCheck(keyring, holder),
       serverCheck(server),
@@ -154,7 +156,8 @@ async function lookUpRelease(registry: string | undefined): Promise<ReleaseLooku
 async function lookUpConfig(resolve: () => Promise<ResolvedConfig>): Promise<ConfigLookup> {
   try {
     const config = await resolve();
-    // `requestBase` refuses a URL no request could be made to, and `displayUrl` drops its userinfo.
+    // `requestBase` refuses a URL that doesn't parse with a `ConfigError`, which fails the config
+    // check, and `displayUrl` drops its userinfo.
     return { kind: "found", config, url: displayUrl(requestBase(config.url)) };
   } catch (error) {
     // Resolving saves a refreshed OAuth token, so a file the OS won't write fails it too.
@@ -166,9 +169,19 @@ async function lookUpConfig(resolve: () => Promise<ResolvedConfig>): Promise<Con
   }
 }
 
-async function credentialHolder(config: ConfigLookup): Promise<CredentialHolder> {
+// A saved profile whose secret is in a keychain that can't be read resolves no credential, so the
+// config check fails as not logged in, and the profile's record still says the secret is there.
+async function credentialHolder(
+  config: ConfigLookup,
+  keyring: KeyringCall,
+  profileName: string,
+): Promise<CredentialHolder> {
   if (config.kind === "failed") {
-    return null;
+    if (config.code !== "auth.not-logged-in" || keyring.kind !== "failed") {
+      return null;
+    }
+    const record = await readProfileRecord(profileName);
+    return record === null || isFileBacked(record) ? null : "keychain";
   }
   const { sources, profile } = config.config;
   if (sources.credential !== "stored") {
@@ -194,8 +207,8 @@ async function contactServer(config: ConfigLookup): Promise<ServerOutcome> {
 }
 
 // The lookup runs on a client without the command's hooks, so it saves no probe to the profile and
-// prints no skew notice. A server without worktrees refuses every request that names one, so the
-// properties the server checks read decide that first.
+// prints no skew notice. A server without worktrees ignores or refuses a request that names one, so
+// the properties the server checks read decide first whether it has them.
 async function lookUpWorktree(
   config: ConfigLookup,
   server: ServerOutcome,

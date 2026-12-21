@@ -7,13 +7,31 @@ import type { OAuthCredential } from "@metabase/client/auth/credential";
 import { ConfigError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 import { pollUntil } from "@metabase/client/poll";
-import { jsonResponse, probeResponse } from "@metabase/client/testing/fetch-capture";
+import {
+  jsonResponse,
+  probeResponse,
+  routeMissingResponse,
+} from "@metabase/client/testing/fetch-capture";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import type { ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile } from "@metabase/client/version/profile";
-import { worktreeFailure } from "@metabase/client/version/requirement-check";
 
-const hoisted = vi.hoisted<{ refreshError: Error | null }>(() => ({ refreshError: null }));
+interface Hoisted {
+  refreshError: Error | null;
+  store: Map<string, string>;
+  controls: { broken: boolean };
+}
+
+const hoisted = vi.hoisted<Hoisted>(() => ({
+  refreshError: null,
+  store: new Map<string, string>(),
+  controls: { broken: false },
+}));
+
+vi.mock("@napi-rs/keyring", async () => {
+  const { createKeyringMockModule } = await import("../core/auth/keyring-mock");
+  return createKeyringMockModule(hoisted);
+});
 
 vi.mock("@metabase/client/auth/oauth-session", () => ({
   refreshOAuthCredential: async (
@@ -29,11 +47,15 @@ vi.mock("@metabase/client/auth/oauth-session", () => ({
       expiresAt: "2099-01-01T00:00:00.000Z",
     };
   },
-  revokeOAuthCredential: async (): Promise<boolean> => true,
 }));
 
 import packageJson from "../../package.json" with { type: "json" };
-import { profilesFilePath, writeOAuthProfile } from "../core/auth/storage";
+import {
+  profilesFilePath,
+  readProfileCredential,
+  writeOAuthProfile,
+  writeProfile,
+} from "../core/auth/storage";
 import {
   probeAt,
   seedProbedProfile,
@@ -42,6 +64,7 @@ import {
 } from "../core/auth/temp-config-home";
 import { type DoctorCheck, DoctorReport } from "../core/doctor";
 import { configDir } from "../core/paths";
+import { getMetabaseAugment } from "../runtime/command-augment";
 import doctorCommand from "./doctor";
 
 const URL_BASE = "https://mb.example.com";
@@ -50,6 +73,7 @@ const WORKTREE_ID = 7;
 const WORKTREE_PATH = `/api/ee/remote-sync/worktree/${WORKTREE_ID}`;
 const WORKTREE_HEADER = "x-metabase-worktree-id";
 const USER_PATH = "/api/user/current";
+const EXPIRED_AT = "2000-01-01T00:00:00.000Z";
 const READ_ONLY_DIR_MODE = 0o500;
 const OWNER_DIR_MODE = 0o700;
 // Long enough for a lookup that waits on the registry before it contacts the server to give up.
@@ -98,7 +122,7 @@ function metabase(server: ServerInfo, user: () => Response = () => jsonResponse(
         });
       }
       default: {
-        return jsonResponse("API endpoint does not exist.", 404);
+        return routeMissingResponse();
       }
     }
   };
@@ -146,6 +170,8 @@ describe("doctor command", () => {
   afterEach(() => {
     process.exitCode = previousExitCode;
     hoisted.refreshError = null;
+    hoisted.store.clear();
+    hoisted.controls.broken = false;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     home.cleanup();
@@ -198,7 +224,7 @@ describe("doctor command", () => {
   });
 
   it("reports a profiles file the OS won't let it save as a failed config check", async () => {
-    await writeOAuthProfile(URL_BASE, { ...OAUTH, expiresAt: "2000-01-01T00:00:00.000Z" });
+    await writeOAuthProfile(URL_BASE, { ...OAUTH, expiresAt: EXPIRED_AT });
     const sent = stubFetch(metabase(LICENSED_66));
     chmodSync(configDir(), READ_ONLY_DIR_MODE);
     try {
@@ -216,6 +242,71 @@ describe("doctor command", () => {
     } finally {
       chmodSync(configDir(), OWNER_DIR_MODE);
     }
+  });
+
+  it("saves the OAuth token it refreshes, as its help says", async () => {
+    await writeOAuthProfile(URL_BASE, { ...OAUTH, expiresAt: EXPIRED_AT });
+    stubFetch(metabase(LICENSED_66));
+
+    await runDoctor();
+
+    expect((await readProfileCredential())?.credential).toEqual({
+      ...OAUTH,
+      accessToken: "refreshed-access",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    });
+    expect(getMetabaseAugment(doctorCommand)?.details).toContain(
+      "It changes nothing, except to save a refreshed OAuth token, as any command does.",
+    );
+  });
+
+  it("fails the keychain check, and fixes the config check there, for a saved key in a keychain that can't be read", async () => {
+    delete process.env["MB_CLI_DISABLE_KEYRING"];
+    await writeProfile({ url: URL_BASE, apiKey: "mb_doctor_test_key" });
+    hoisted.controls.broken = true;
+    stubFetch(metabase(LICENSED_66));
+
+    const report = await runDoctor();
+
+    expect([
+      row(report, "config"),
+      row(report, "credential-storage"),
+      row(report, "keychain"),
+    ]).toEqual([
+      {
+        check: "config",
+        status: "fail",
+        detail:
+          'Not authenticated for profile "default". Run `mb auth login`, set MB_URL/MB_API_KEY, or pass --url/--api-key.',
+        fix: "Unlock or set up the OS keychain.",
+      },
+      { check: "credential-storage", status: "ok", detail: "OS keychain", fix: null },
+      {
+        check: "keychain",
+        status: "fail",
+        detail: "keyring unavailable",
+        fix: "Unlock or set up the OS keychain.",
+      },
+    ]);
+  });
+
+  it("keeps the login fix for a saved key the keychain reads but doesn't hold", async () => {
+    delete process.env["MB_CLI_DISABLE_KEYRING"];
+    await writeProfile({ url: URL_BASE, apiKey: "mb_doctor_test_key" });
+    hoisted.store.clear();
+    stubFetch(metabase(LICENSED_66));
+
+    const report = await runDoctor();
+
+    expect([row(report, "config")?.fix, row(report, "credential-storage")]).toEqual([
+      "Run `mb auth login`.",
+      {
+        check: "credential-storage",
+        status: "skipped",
+        detail: "the config check failed",
+        fix: null,
+      },
+    ]);
   });
 
   it("fails the credential, not the server, for an OAuth grant the server no longer renews", async () => {
@@ -246,14 +337,13 @@ describe("doctor command", () => {
         ? serve(url, worktree)
         : jsonResponse(`There is no worktree ${worktree}.`, 400),
     );
-    const refusal = worktreeFailure(createServerProfile(UNLICENSED_66));
-
     const report = await runDoctor("--worktree", String(WORKTREE_ID));
 
     expect(row(report, "worktree")).toEqual({
       check: "worktree",
       status: "fail",
-      detail: refusal?.detail,
+      detail:
+        "This operation requires the 'remote_sync' premium feature (not enabled on this server). A server without remote-sync worktrees ignores the worktree a request names and answers from the main app.",
       fix: "Use `main`, or a Metabase that has worktrees.",
     });
     expect(sent.filter((request) => request.worktree !== null)).toEqual([]);

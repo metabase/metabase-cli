@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Credential } from "@metabase/client/auth/credential";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
-import type { ServerInfo } from "@metabase/client/version/probe";
+import { PROBE_PATH, type ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile } from "@metabase/client/version/profile";
 import { describeVersion } from "@metabase/client/version/tag";
 
@@ -64,8 +64,7 @@ const SERVER_FAILED = "the server check failed";
 const TLS_FIX =
   "Set NODE_EXTRA_CA_CERTS to the CA bundle that signed the server's certificate, or use an http:// URL for a server without TLS.";
 const REACH_FIX = "Check the URL, and that Metabase is running and reachable from here.";
-const PROPERTIES_FIX =
-  "Check Metabase's log, and that any proxy in front of it lets /api/session/properties through.";
+const PROPERTIES_FIX = `Check Metabase's log, and that any proxy in front of it lets ${PROBE_PATH} through.`;
 const WORKTREE_FIX = "Use `main` or a worktree id from `mb worktree list`.";
 const NO_WORKTREES_FIX = "Use `main`, or a Metabase that has worktrees.";
 const KEYCHAIN_FIX = "Unlock or set up the OS keychain.";
@@ -101,7 +100,8 @@ interface ConfigFailed {
 export type ConfigLookup = ConfigFound | ConfigFailed;
 
 // Where the credential in use is held: the flag or variable that supplied it, or the store that
-// holds the saved profile's. `null` when the config check failed.
+// holds the saved profile's. `null` when the config check failed, unless it failed because the
+// keychain holding the saved profile's secret couldn't be read.
 export type CredentialHolder = "flag" | "env" | "keychain" | "file" | null;
 
 interface StorageFacts {
@@ -270,7 +270,7 @@ export function cliVersionCheck(installed: string, release: ReleaseLookup): Doct
     return skipped("cli-version", release.reason);
   }
   const detail = `${installed} is installed; the latest release is ${release.latest}`;
-  return compareSemver(installed, release.latest) < 0
+  return cliRelease(installed, release) === "behind"
     ? warned("cli-version", detail, UPGRADE_FIX)
     : passed("cli-version", detail);
 }
@@ -283,11 +283,13 @@ export function cliRelease(installed: string, release: ReleaseLookup): CliReleas
   return compareSemver(installed, release.latest) < 0 ? "behind" : "latest";
 }
 
-export function configCheck(lookup: ConfigLookup, login: string): DoctorCheck {
+export function configCheck(
+  lookup: ConfigLookup,
+  holder: CredentialHolder,
+  login: string,
+): DoctorCheck {
   if (lookup.kind === "failed") {
-    // Logging in supplies a URL and a credential where none was found; it corrects no other value.
-    const fix = lookup.code === "auth.not-logged-in" ? `Run ${login}.` : CONFIG_VALUE_FIX;
-    return failed("config", lookup.message, fix);
+    return failed("config", lookup.message, configFix(lookup.code, holder, login));
   }
   const { profile, credential, sources } = lookup.config;
   const parts = [
@@ -296,6 +298,15 @@ export function configCheck(lookup: ConfigLookup, login: string): DoctorCheck {
     `${CREDENTIAL_KIND[credential.kind]} ${CREDENTIAL_SOURCE[sources.credential]}`,
   ];
   return passed("config", parts.join(", "));
+}
+
+// Logging in supplies a URL and a credential where none was found; it corrects no other value, and
+// can't help a saved credential the keychain holds but won't give up.
+function configFix(code: ErrorCode, holder: CredentialHolder, login: string): string {
+  if (holder === "keychain") {
+    return KEYCHAIN_FIX;
+  }
+  return code === "auth.not-logged-in" ? `Run ${login}.` : CONFIG_VALUE_FIX;
 }
 
 export function credentialStorageCheck(facts: StorageFacts, login: string): DoctorCheck {
@@ -367,8 +378,8 @@ export function serverOutcome(found: ConfigFound, verification: Verification): S
   return { kind: "unreached", code: verification.code, message };
 }
 
-// Login reads MB_API_KEY first, and --api-key wins over what it saves, so logging in again replaces
-// only a saved credential.
+// A key from --api-key or MB_API_KEY wins over the saved credential, so logging in again replaces
+// only a saved one.
 function credentialFix(source: ConfigSources["credential"], login: string): string {
   const fixes: Readonly<Record<ConfigSources["credential"], string>> = {
     env: `Set ${ENV_API_KEY} to a key the server accepts.`,

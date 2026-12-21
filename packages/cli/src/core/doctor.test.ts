@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
-import type { ServerInfo } from "@metabase/client/version/probe";
-import { parseTag } from "@metabase/client/version/tag";
 
+import { probeAt } from "./auth/temp-config-home";
 import type { VerifyFailure } from "./auth/verify";
 import type { ConfigSources } from "./config";
 import {
@@ -28,15 +27,7 @@ const URL = "https://mb.example.com";
 const PROFILES_FILE = "/home/ada/.config/metabase-cli/profiles.json";
 const LOGIN = loginCommand(null);
 
-function serverAt(tag: string): ServerInfo {
-  return {
-    version: parseTag(tag),
-    edition: null,
-    date: null,
-    hash: null,
-    tokenFeatures: { transforms: true, audit_app: true, sandboxes: false },
-  };
-}
+const TOKEN_FEATURES = { transforms: true, audit_app: true, sandboxes: false };
 
 function foundWith(credentialSource: ConfigSources["credential"]): ConfigFound {
   const config = {
@@ -49,9 +40,10 @@ function foundWith(credentialSource: ConfigSources["credential"]): ConfigFound {
   return { kind: "found", config, url: URL };
 }
 
-function verified(tag: string): ServerOutcome {
+function verified(major: number): ServerOutcome {
   const user = { id: 1, name: "Ada Lovelace", isAdmin: true };
-  return serverOutcome(foundWith("stored"), { ok: true, user, server: serverAt(tag) });
+  const server = probeAt(major, TOKEN_FEATURES);
+  return serverOutcome(foundWith("stored"), { ok: true, user, server });
 }
 
 type Failure = Omit<VerifyFailure, "ok" | "server">;
@@ -78,7 +70,7 @@ const REACHED_SERVER = {
   fix: null,
 };
 
-const SUPPORTED_TAG = `v0.${KNOWN_RANGE.max}.1`;
+const SUPPORTED_TAG = `v0.${KNOWN_RANGE.max}.0`;
 const RANGE = `v${KNOWN_RANGE.min} to v${KNOWN_RANGE.max}`;
 
 describe("doctor checks", () => {
@@ -138,7 +130,7 @@ describe("doctor checks", () => {
       sources: { profile: "env", url: "stored", credential: "flag" } as const,
       worktree: null,
     };
-    expect(configCheck({ kind: "found", config, url: URL }, LOGIN)).toEqual({
+    expect(configCheck({ kind: "found", config, url: URL }, "flag", LOGIN)).toEqual({
       check: "config",
       status: "ok",
       detail:
@@ -150,7 +142,7 @@ describe("doctor checks", () => {
   it("fails the config check with the lookup's error and a login fix naming the chosen profile", () => {
     const message = 'Not authenticated for profile "staging". Run `mb auth login`.';
     const lookup = { kind: "failed", message, code: "auth.not-logged-in" } as const;
-    expect(configCheck(lookup, loginCommand("staging"))).toEqual({
+    expect(configCheck(lookup, null, loginCommand("staging"))).toEqual({
       check: "config",
       status: "fail",
       detail: message,
@@ -158,11 +150,22 @@ describe("doctor checks", () => {
     });
   });
 
+  it("fixes a config check that failed on a saved credential the keychain holds at the keychain, not by logging in", () => {
+    const message = 'Not authenticated for profile "staging". Run `mb auth login`.';
+    const lookup = { kind: "failed", message, code: "auth.not-logged-in" } as const;
+    expect(configCheck(lookup, "keychain", loginCommand("staging"))).toEqual({
+      check: "config",
+      status: "fail",
+      detail: message,
+      fix: "Unlock or set up the OS keychain.",
+    });
+  });
+
   it("fails the config check on a value the lookup rejects with a fix to correct it, not to log in", () => {
     const message =
       'invalid MB_WORKTREE_ID: "abc" (expected main or a positive integer worktree id)';
     const lookup = { kind: "failed", message, code: "usage.invalid-value" } as const;
-    expect(configCheck(lookup, loginCommand("staging"))).toEqual({
+    expect(configCheck(lookup, null, loginCommand("staging"))).toEqual({
       check: "config",
       status: "fail",
       detail: message,
@@ -175,8 +178,9 @@ describe("doctor checks", () => {
     const withoutQuery = "The saved login is for `https://mb.example.com/p`. More text";
     const details = [withQuery, withoutQuery].map(
       (message) =>
-        shownCheck(configCheck({ kind: "failed", message, code: "usage.invalid-value" }, LOGIN))
-          .detail,
+        shownCheck(
+          configCheck({ kind: "failed", message, code: "usage.invalid-value" }, null, LOGIN),
+        ).detail,
     );
     expect(details).toEqual([withoutQuery, withoutQuery]);
   });
@@ -360,7 +364,7 @@ describe("doctor checks", () => {
     const tag = `v0.${KNOWN_RANGE.min - 1}.0`;
     const outcome = serverOutcome(foundWith("env"), {
       ok: false,
-      server: serverAt(tag),
+      server: probeAt(KNOWN_RANGE.min - 1, TOKEN_FEATURES),
       ...REVOKED_KEY,
     });
     expect([serverVersionCheck(outcome, "latest"), premiumFeaturesCheck(outcome)]).toEqual([
@@ -420,7 +424,7 @@ describe("doctor checks", () => {
   });
 
   it("names the user, whether they're an admin, the version and the granted premium features", () => {
-    const contact = verified(SUPPORTED_TAG);
+    const contact = verified(KNOWN_RANGE.max);
     expect([
       credentialCheck(contact, LOGIN),
       serverVersionCheck(contact, "latest"),
@@ -444,7 +448,7 @@ describe("doctor checks", () => {
 
   it("warns about a server newer than the supported range, suggesting `mb upgrade` while a newer CLI is out", () => {
     const tag = `v0.${KNOWN_RANGE.max + 1}.0`;
-    expect(serverVersionCheck(verified(tag), "behind")).toEqual({
+    expect(serverVersionCheck(verified(KNOWN_RANGE.max + 1), "behind")).toEqual({
       check: "server-version",
       status: "warn",
       detail: `Metabase ${tag} is newer than this CLI supports (up to v${KNOWN_RANGE.max}); commands run as if it were v${KNOWN_RANGE.max + 1}`,
@@ -453,8 +457,7 @@ describe("doctor checks", () => {
   });
 
   it("doesn't suggest `mb upgrade` for a newer server when the CLI is the latest release", () => {
-    const tag = `v0.${KNOWN_RANGE.max + 1}.0`;
-    expect(serverVersionCheck(verified(tag), "latest").fix).toBe(
+    expect(serverVersionCheck(verified(KNOWN_RANGE.max + 1), "latest").fix).toBe(
       "No newer CLI is released yet; run `mb upgrade` once one is.",
     );
   });

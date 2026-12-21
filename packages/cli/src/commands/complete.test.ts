@@ -16,10 +16,10 @@ import { ENV_DISABLE_KEYRING } from "../core/env";
 import main from "../main";
 import { normalizeArgv } from "./command-line";
 
-// Every keychain entry the run opens is counted, so a test can show a Tab opened none.
 const NO_ACCESS_FILE_MODE = 0o000;
 const OWNER_FILE_MODE = 0o600;
 
+// Every keychain entry the run opens is counted, so a test can show a Tab opened none.
 const hoisted = vi.hoisted(() => ({
   store: new Map<string, string>(),
   controls: { broken: false },

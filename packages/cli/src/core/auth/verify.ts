@@ -19,7 +19,7 @@ const VERIFY_TIMEOUT_MS = 15_000;
 
 export type VerifyWhich = "user" | "server";
 
-export interface VerifySuccess {
+interface VerifySuccess {
   ok: true;
   user: ProbedUser;
   server: ServerInfo;
@@ -48,7 +48,8 @@ interface VerifyOptions {
   signal?: AbortSignal;
 }
 
-// A client with none of a command's hooks: it saves nothing to a profile and prints no notice.
+// A client with none of a command's hooks: it saves no probe to a profile and prints no notice. The
+// refresher it is handed still saves the OAuth tokens it rotates.
 export function hooklessClient(
   url: string,
   credential: Credential,
