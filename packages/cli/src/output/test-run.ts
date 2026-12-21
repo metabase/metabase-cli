@@ -10,6 +10,7 @@ import {
 } from "@metabase/client/domain/data-test";
 
 import { testRefText } from "../core/data-test";
+import { maskUrlUserinfo } from "../core/userinfo";
 import { pluralize } from "./pluralize";
 import { printable } from "./table";
 
@@ -91,8 +92,9 @@ function adhocTestLabel(entry: DataTestAdhocResult): string {
 
 type AdhocEntry = DataTestAdhocRun["results"][number];
 
+// A server's message can quote a connection URL, with its password.
 function messageText(message: string | null): string {
-  return message === null ? "no message" : printable(message);
+  return message === null ? "no message" : printable(maskUrlUserinfo(message));
 }
 
 function adhocEntryLine(entry: AdhocEntry): string {

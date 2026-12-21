@@ -1,4 +1,4 @@
-import { readFile, realpath } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { ConfigError, hasErrorCode, ValidationError } from "@metabase/client/errors";
@@ -13,13 +13,14 @@ import {
   type ChangedFile,
   isTestFileRef,
   type ParsedFile,
+  readChanges,
   type SerializedTest,
   serializedTest,
 } from "../../core/test-selection";
 import {
   CURRENT_DIR,
   type EntityFile,
-  listYamlFiles,
+  listYamlLikeFiles,
   pathFromRoot,
 } from "../../runtime/entity-files";
 import {
@@ -65,13 +66,14 @@ export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
   return tests;
 }
 
-// A path that can't be read as a file, such as a folder named like a YAML file or a dangling link,
-// holds nothing Metabase reads. Each file sent was read before this, so a failed read there stops the run.
-const UNREADABLE_CODES = ["ENOENT", "EISDIR", "EACCES"];
+// A path that isn't a readable regular file, such as a folder named like a YAML file, a named pipe, a
+// dangling link or a loop of links, holds nothing Metabase reads. Each file sent was read before
+// this, so a failed read there stops the run.
+const UNREADABLE_CODES = ["ENOENT", "EACCES", "ELOOP"];
 
 async function readableFile(path: string): Promise<string | null> {
   try {
-    return await readFile(path, "utf8");
+    return (await stat(path)).isFile() ? await readFile(path, "utf8") : null;
   } catch (error) {
     if (UNREADABLE_CODES.some((code) => hasErrorCode(error, code))) {
       return null;
@@ -106,7 +108,7 @@ export async function refuseSkippedTests(
 ): Promise<void> {
   const sent = new Set(files.map((file) => file.path));
   const skipped: string[] = [];
-  for (const path of await listYamlFiles(folders)) {
+  for (const path of await listYamlLikeFiles(folders)) {
     // A folder can be named absolute or through `..`, and the files sent are named from the root.
     const fromRoot = pathFromRoot(CURRENT_DIR, path);
     const content = sent.has(fromRoot) ? null : await readableFile(path);
@@ -116,7 +118,25 @@ export async function refuseSkippedTests(
   }
   if (skipped.length > 0) {
     throw new ConfigError(
-      `Metabase reads no test from ${skipped.join(", ")}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, where an export writes it`,
+      `Metabase reads no test from ${skipped.join(", ")}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, in a file whose name ends in \`.yaml\`, where an export writes it`,
+    );
+  }
+}
+
+/**
+ * Refuses a change that `picked`, the tests a change picked, read from a file the files sent don't
+ * hold: Metabase would run the test against the instance's version, not the change.
+ */
+export function refuseUnsentChanges(
+  picked: readonly SerializedTest[],
+  changes: readonly ChangedFile[],
+  files: readonly EntityFile[],
+): void {
+  const sent = new Set(files.map((file) => file.path));
+  const unsent = readChanges(picked, changes).filter((path) => !sent.has(path));
+  if (unsent.length > 0) {
+    throw new ConfigError(
+      `The tests that ${unsent.join(", ")} picked would read the instance's version of it, as the files sent don't hold it: send it with --folder or --file, or, for a file deleted or renamed away from .yaml, change the tests that read it`,
     );
   }
 }
@@ -156,7 +176,7 @@ function parsedOrNull(text: string | null | undefined, source: string): unknown 
 }
 
 /**
- * Each entity file that differs between `ref` and the work tree, untracked files included, read at
+ * Each `.yaml` file that differs between `ref` and the work tree, untracked files included, read at
  * `ref` and in the work tree. Paths are from the root of the repository, which must be the current
  * directory, as it is for the files sent.
  */

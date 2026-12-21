@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -7,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { DataTestAdhocRun } from "@metabase/client/domain/data-test";
+import { isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 import {
   captureFetch,
@@ -141,6 +150,10 @@ const ErrorOutput = z.object({ error: z.object({ message: z.string() }) }).loose
 function errorMessageOf(stderr: string): string {
   const lines = stderr.trimEnd().split("\n");
   return parseJson(lines.at(-1) ?? "", ErrorOutput).error.message;
+}
+
+function unsentRefusal(path: string): string {
+  return `The tests that ${path} picked would read the instance's version of it, as the files sent don't hold it: send it with --folder or --file, or, for a file deleted or renamed away from .yaml, change the tests that read it`;
 }
 
 async function archivedPaths(archive: Uint8Array): Promise<string[]> {
@@ -395,7 +408,7 @@ describe("serialization test command", () => {
 
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe(
-        "Metabase reads no test from data_apps/sales/src/tests/kept.yaml, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`, where an export writes it",
+        "Metabase reads no test from data_apps/sales/src/tests/kept.yaml, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`, in a file whose name ends in `.yaml`, where an export writes it",
       );
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
@@ -409,10 +422,31 @@ describe("serialization test command", () => {
 
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe(
-        `Metabase reads no test from ${misplaced}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, where an export writes it`,
+        `Metabase reads no test from ${misplaced}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, in a file whose name ends in \`.yaml\`, where an export writes it`,
       );
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
+
+    it.each([".yml", ".YAML"])(
+      "refuses a test in a file whose name ends in %s, which Metabase doesn't read",
+      async (extension) => {
+        const misplaced = `collections/main/transforms/orders/kept_again${extension}`;
+        put(misplaced, testYaml("testKeptAgain0000001", SQL_INPUT));
+        const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+        await run("--folder", ".", "--json");
+
+        expect(process.exitCode).toBe(2);
+        expect(errorMessageOf(stderr)).toBe(
+          `Metabase reads no test from ${misplaced}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, in a file whose name ends in \`.yaml\`, where an export writes it`,
+        );
+        expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+      },
+    );
+
+    async function mkfifo(path: string): Promise<void> {
+      await runProcess("mkfifo", [path]);
+    }
 
     it.each([
       ["a folder", () => put("docs/archive.yaml/readme.txt", "old exports\n")],
@@ -424,14 +458,84 @@ describe("serialization test command", () => {
           chmodSync(join(repo, "secret.yaml"), 0o000);
         },
       ],
+      ["a link to itself", () => symlinkSync("loop.yaml", join(repo, "loop.yaml"))],
+      ["a named pipe", () => mkfifo(join(repo, "pipe.yaml"))],
     ])("runs the files of a folder that holds %s named like a YAML file", async (_what, create) => {
-      create();
+      await create();
       const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
 
       await run("--folder", ".", "--json");
 
       expect(process.exitCode).toBe(0);
       expect(uploads.map((upload) => upload.tests)).toEqual([null]);
+    });
+  });
+
+  describe("secrets in the output", () => {
+    const SECRET = "hunter2-plain-secret";
+
+    it("prints no line of a file that isn't sent and holds a custom tag", async () => {
+      put("notes/prod.yaml", `db:\n  password: !env ${SECRET}\n`);
+      const warnings = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
+      serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(warnings.mock.calls.map(([warning]) => String(warning))).toEqual([]);
+      expect(stderr).not.toContain(SECRET);
+    });
+
+    it("names a file with a syntax error on the line of a password, and prints no secret", async () => {
+      const database = "collections/main/databases/shop.yaml";
+      put(
+        database,
+        `name: Shop\ndetails:\n  password: "${SECRET}\nserdes/meta:\n- model: Database\n`,
+      );
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(errorMessageOf(stderr)).toBe(
+        `${database}: invalid YAML: MISSING_CHAR at line 6, column 1`,
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it("masks a password in a JDBC URL that a test's error quotes", async () => {
+      const { result: _result, ...ranTest } = PASSED_TEST;
+      const erroredTest = {
+        ...ranTest,
+        status: "error",
+        error: {
+          message: `Connection to jdbc:postgresql://h/db?user=u&password=${SECRET} refused`,
+        },
+      };
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ status: "failed", results: [erroredTest] }),
+      ]);
+
+      await run("--folder", ".", "--format", "text");
+
+      expect(process.exitCode).toBe(1);
+      expect(stdout).toContain(
+        `transform test "${KEPT_ID}" (${KEPT_FILE}) error: Connection to jdbc:postgresql://h/db?user=u&password=[REDACTED] refused\n`,
+      );
+    });
+
+    it("masks a password in a JDBC URL that a server error quotes", async () => {
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ message: `Cannot reach jdbc:postgresql://h/db?password=${SECRET}` }, 500),
+      ]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(stderr).not.toContain(SECRET);
+      expect(stderr).toContain("jdbc:postgresql://h/db?password=[REDACTED]");
     });
   });
 
@@ -696,13 +800,70 @@ describe("serialization test command", () => {
       ]);
     });
 
-    it("picks a test that reads a fixture renamed to a file Metabase doesn't read", async () => {
+    it("refuses a test that reads a fixture renamed to a file Metabase doesn't read, naming it", async () => {
       await git("mv", FIXTURE_FILE, "raw_orders.txt");
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(unsentRefusal("raw_orders.txt"));
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it.each([
+      [
+        "a changed fixture outside the folder sent",
+        () => put(FIXTURE_FILE, FIXTURE_YAML.replace("raw orders", "raw orders, again")),
+        "collections",
+        FIXTURE_FILE,
+      ],
+      ["a deleted transform", () => rmSync(join(repo, TRANSFORM_FILE)), ".", TRANSFORM_FILE],
+    ])("refuses a test that %s picked, naming the file", async (_what, change, folder, path) => {
+      change();
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", folder, "--dirty", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(unsentRefusal(path));
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it.each([
+      [
+        "lost its serdes/meta",
+        (text: string) => text.replace("serdes/meta:\n- model: TransformTest\n", ""),
+      ],
+      [
+        "misspells its model",
+        (text: string) => text.replace("model: TransformTest", "model: TransfromTest"),
+      ],
+    ])("refuses a changed test that %s, naming it", async (_what, edit) => {
+      put(KEPT_FILE, edit(testYaml(KEPT_ID, SQL_INPUT)));
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(errorMessageOf(stderr)).toBe(
+        `${KEPT_FILE} held a test before the change and holds none after it, so Metabase would not run it: restore its serdes/meta model, or delete the file`,
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it("picks every test of an entity the change adds", async () => {
+      rmSync(join(repo, TRANSFORM_FILE));
+      await commitAll("tests before their transform");
+      put(TRANSFORM_FILE, TRANSFORM_YAML);
       const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
 
       await run("--folder", ".", "--dirty", "--json");
 
-      expect(uploads.map((upload) => upload.tests)).toEqual([JSON.stringify([NO_NEGATIVES_ID])]);
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.tests)).toEqual([
+        JSON.stringify([KEPT_ID, NO_NEGATIVES_ID]),
+      ]);
     });
 
     it("picks a test whose file git no longer tracks but the work tree holds, edited", async () => {
@@ -756,9 +917,17 @@ describe("serialization test command", () => {
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
 
+    // Some Node 24 releases follow the link in `rmSync`, and refuse it for a link to a folder.
     function relink(path: string, target: string): void {
-      rmSync(join(repo, path), { force: true });
-      symlinkSync(target, join(repo, path));
+      const link = join(repo, path);
+      try {
+        unlinkSync(link);
+      } catch (error) {
+        if (!isFileNotFoundError(error)) {
+          throw error;
+        }
+      }
+      symlinkSync(target, link);
     }
 
     it.each([
