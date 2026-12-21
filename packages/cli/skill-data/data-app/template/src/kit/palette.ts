@@ -32,6 +32,11 @@ export const FONT_STACK = `${METABASE_FONT}, ${SYSTEM_FONTS}`;
 // The family Metabase declares the instance's own font files under.
 export const CUSTOM_FONT_FAMILY = "Custom";
 
+export const WHITE = "#FFFFFF";
+export const NEAR_BLACK = "#1C1B1A";
+export const BLACK = "#000000";
+export const BROWN = "#401000";
+
 export const METABASE_BRAND = "#509EE3";
 export const METABASE_CHARTS: readonly string[] = [
   METABASE_BRAND,

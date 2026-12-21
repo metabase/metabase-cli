@@ -1,4 +1,5 @@
-import { APCA_TEXT_MIN, TEXT_CONTRAST, apcaContrast, contrast } from "../../src/kit/tokens";
+import { apcaContrast, contrast } from "../../src/kit/color";
+import { APCA_TEXT_MIN, TEXT_CONTRAST } from "../../src/kit/tokens";
 import type { Tokens } from "../../src/kit/tokens";
 import type { PageHelpers } from "./page";
 import { quoted } from "./rule";

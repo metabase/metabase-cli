@@ -6,7 +6,7 @@ import {
   METABASE_FONT,
 } from "../src/kit/palette";
 import type { FontFile, Look } from "../src/kit/palette";
-import { breakoutShades } from "../src/kit/tokens";
+import { breakoutShades } from "../src/kit/color";
 
 const COLORS_SETTING = "application-colors";
 const FONT_SETTING = "application-font";
