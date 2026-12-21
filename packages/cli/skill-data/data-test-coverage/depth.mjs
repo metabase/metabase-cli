@@ -29,11 +29,13 @@ function distinctBodies(bodies) {
   return [...byContent.values()];
 }
 
-// A test's cases: the largest number of distinct rows in any one `rows` input or `rows` equals. A
-// `sql` or `fixture` input and a `sql` equals count for nothing: their size is unknown until a run.
+// A test's cases: the largest number of distinct rows in any one input that carries its rows (a
+// `rows` input, or a `fixture` input the gate gave its fixture file's rows) or `rows` equals. A
+// `sql` input, a `fixture` input without its rows and a `sql` equals count for nothing: their size
+// is unknown until a run.
 export function casesOf(body) {
   const fixtureRows = body.inputs
-    .filter((input) => input.format === "rows")
+    .filter((input) => Array.isArray(input.rows))
     .map((input) => distinctRows(input.rows));
   const pinnedRows = body.expectations
     .filter((expectation) => expectation.type === "equals" && expectation.format === "rows")

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A stand-in for `mb` that gate.test.mjs runs. It appends its argv to the file STUB_LOG names and
 // answers from the scenario file STUB_SCENARIO names, keyed `data-app get`, `test coverage`,
-// `transform list`, `serialization test`, `serialization test --list` or `run:<test-ref>`. An
+// `transform list`, `eid`, `serialization test`, `serialization test --list` or `run:<test-ref>`. An
 // answer writes `stdout`, then `stderr`, each a string or a value printed as one JSON line, then
 // exits with `exit` (default 0) or kills itself with `signal`. Like the real `mb`, it refuses a
 // flag its command does not take: exit 2, a `usage.unknown-flag` envelope on stderr.
@@ -40,6 +40,7 @@ const FLAGS = {
     "--timeout": TAKES_VALUE,
     "--id": TAKES_VALUE,
   },
+  eid: { ...OUTPUT_FLAGS, ...CONNECTION_FLAGS, "--body": TAKES_VALUE },
   "serialization test": {
     ...OUTPUT_FLAGS,
     ...CONNECTION_FLAGS,
@@ -56,7 +57,8 @@ const EXIT_NO_ANSWER = 99;
 
 const argv = process.argv.slice(2);
 appendFileSync(process.env.STUB_LOG, `${JSON.stringify(argv)}\n`);
-const command = argv.slice(0, 2).join(" ");
+// `mb eid` is the one command of a single word.
+const command = argv[0] === "eid" ? "eid" : argv.slice(0, 2).join(" ");
 const flags = FLAGS[command];
 if (flags === undefined) {
   fail(EXIT_NO_ANSWER, "internal", "internal", `stub knows no command ${command}`);
@@ -64,7 +66,7 @@ if (flags === undefined) {
 
 const values = new Map();
 // `mb data-app get` takes the slug as its one positional argument.
-const rest = command === "data-app get" ? argv.slice(3) : argv.slice(2);
+const rest = argv.slice(command === "data-app get" ? 3 : command.split(" ").length);
 for (let i = 0; i < rest.length; i++) {
   const equals = rest[i].indexOf("=");
   const name = equals === -1 ? rest[i] : rest[i].slice(0, equals);

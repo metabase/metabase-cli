@@ -22,6 +22,8 @@ const RUN_EXIT = { passed: 0, other: 1 };
 // Every mb call prints its whole answer, which the gate reads in full.
 const UNCAPPED = ["--max-bytes", "0"];
 const KINDS = ["transform", "model", "metric", "question", "segment", "measure", "action"];
+// Metabase runs a test from its file only for this type; any other runs only once saved.
+const RUNS_FROM_FILES = "transform";
 const MB_OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
 // mb error categories that say nothing about a test: the gate could not reach a verdict.
 const NO_VERDICT_CATEGORIES = new Set([
@@ -239,13 +241,14 @@ function transformIndex(cli) {
   );
 }
 
-// The tests and transforms the folders' entity files hold, as the files state them.
+// The tests, transforms and test fixtures the folders' entity files hold, as the files state them.
 function folderListing(folders, cli) {
   const folderFlags = folders.flatMap((folder) => ["--folder", folder]);
   const args = ["serialization", "test", ...folderFlags, "--list", "--json", ...UNCAPPED];
   const listing = mbJson(args, cli);
-  if (!Array.isArray(listing?.tests) || !Array.isArray(listing?.transforms)) {
-    throw new CannotCheck(`mb ${args.join(" ")} printed no tests or transforms`);
+  const lists = [listing?.tests, listing?.transforms, listing?.fixtures];
+  if (!lists.every(Array.isArray)) {
+    throw new CannotCheck(`mb ${args.join(" ")} printed no tests, transforms or fixtures`);
   }
   if (!listing.tests.every(hasBody)) {
     throw new CannotCheck(`mb ${args.join(" ")} printed a test without its body`);
@@ -253,11 +256,48 @@ function folderListing(folders, cli) {
   return listing;
 }
 
+// The numeric id of each entity that a test file of a type other than transform tests, by the
+// entity's entity id: coverage names an entity by its numeric id alone. One `mb eid` call, made
+// only when the folder holds such a file; an entity the instance lacks has no id.
+function subjectIds(listing, cli) {
+  const byType = new Map();
+  for (const test of listing.tests.filter((t) => t.test_type !== RUNS_FROM_FILES)) {
+    byType.set(
+      test.test_type,
+      new Set([...(byType.get(test.test_type) ?? []), test.subject_entity_id]),
+    );
+  }
+  if (byType.size === 0) {
+    return new Map();
+  }
+  const entityIds = Object.fromEntries([...byType].map(([type, ids]) => [type, [...ids]]));
+  const args = ["eid", "--body", JSON.stringify({ entity_ids: entityIds }), "--json"];
+  const translated = mbJson(args, cli);
+  if (typeof translated?.entity_ids !== "object" || translated.entity_ids === null) {
+    throw new CannotCheck(`mb ${args.join(" ")} printed no entity ids`);
+  }
+  const found = Object.entries(translated.entity_ids).filter(([, entry]) =>
+    Number.isInteger(entry?.id),
+  );
+  return new Map(found.map(([entityId, entry]) => [entityId, entry.id]));
+}
+
+// A fixture input carries the rows of its fixture's file in the folder, so the depth floor counts
+// them; an input of a fixture the folder lacks stays as it is.
+function withFixtureRows(test, fixtureRows) {
+  const inputs = test.inputs.map((input) => {
+    const rows = input.format === "fixture" ? fixtureRows.get(input.fixture_id) : undefined;
+    return rows === undefined ? input : { ...input, rows };
+  });
+  return { ...test, inputs };
+}
+
 // The app's entities with the folder's files folded in. A transform file joins the entity it is,
 // matched by entity id, and gives it its target; one the instance lacks, new in the change, joins
-// as an entity of its own; one the instance holds but not behind the app stays out. A transform
-// test file joins its transform's tests, in place of the saved test with its entity id.
-function withFolderFiles(entities, listing, transforms) {
+// as an entity of its own; one the instance holds but not behind the app stays out. A test file
+// joins its entity's tests, in place of the saved test with its entity id; a test of another type
+// than transform finds its entity through `ids`. Every fixture input carries its fixture's rows.
+function withFolderFiles(entities, listing, transforms, ids) {
   const merged = entities.map((entity) => ({ ...entity, tests: [...entity.tests] }));
   const entityIdOf = new Map(transforms.map((transform) => [transform.id, transform.entity_id]));
   const onInstance = new Set(transforms.map((transform) => transform.entity_id));
@@ -276,8 +316,15 @@ function withFolderFiles(entities, listing, transforms) {
       merged.push(byEntityId.get(file.entity_id));
     }
   }
-  for (const test of listing.tests.filter((candidate) => candidate.test_type === "transform")) {
-    const entity = byEntityId.get(test.subject_entity_id);
+  const entityOf = (test) => {
+    if (test.test_type === RUNS_FROM_FILES) {
+      return byEntityId.get(test.subject_entity_id);
+    }
+    const id = ids.get(test.subject_entity_id);
+    return merged.find((entity) => entity.type === test.test_type && entity.id === id);
+  };
+  for (const test of listing.tests) {
+    const entity = entityOf(test);
     if (entity === undefined) {
       continue;
     }
@@ -288,6 +335,10 @@ function withFolderFiles(entities, listing, transforms) {
     } else {
       entity.tests[saved] = { ...entity.tests[saved], ...body };
     }
+  }
+  const fixtureRows = new Map(listing.fixtures.map((fixture) => [fixture.entity_id, fixture.rows]));
+  for (const entity of merged) {
+    entity.tests = entity.tests.map((test) => withFixtureRows(test, fixtureRows));
   }
   return merged;
 }
@@ -424,7 +475,9 @@ function gatedEntities(slug, kinds, folders, cli) {
   const listing = folders.length === 0 ? null : folderListing(folders, cli);
   const folderTransforms = listing === null ? null : transformIndex(cli);
   const behindApp =
-    listing === null ? covered : withFolderFiles(covered, listing, folderTransforms);
+    listing === null
+      ? covered
+      : withFolderFiles(covered, listing, folderTransforms, subjectIds(listing, cli));
   const appTests = new Set(
     behindApp.flatMap((entity) => entity.tests.map((test) => test.entity_id)),
   );
@@ -450,35 +503,44 @@ function folderNotes(folder, dirty, appTests) {
       "note: ran only the tests the uncommitted changes affect; pass --all before you commit",
     );
   }
-  // A test of an entity outside the app, or of another type that only a file holds, isn't the
-  // gate's to judge. A test of an entity that --kind leaves out is left out without a note.
+  // A test of an entity outside the app isn't the gate's to judge, nor one of a card, segment,
+  // measure or action the instance lacks, which the gate can't place in the app. A test of an
+  // entity that --kind leaves out is left out without a note.
   const leftOut = [...(folder.picked ?? [])].filter((id) => !appTests.has(id)).length;
   if (leftOut > 0) {
     const tests = leftOut === 1 ? "1 test" : `${leftOut} tests`;
     notes.push(
-      `note: the gate leaves out ${tests} in the folder: of entities outside the app, or of another type and only in a file`,
+      `note: the gate leaves out ${tests} in the folder: of entities outside the app, or of a card, segment, measure or action the instance lacks`,
     );
   }
   return notes;
 }
 
-// How many of `entity`'s tests ran, and what is wrong with each that didn't pass. After a change, a
-// saved test the folder run left out isn't affected, so it doesn't run.
+// How many of `entity`'s tests ran, what is wrong with each that didn't pass, and a line for each
+// that only a file holds and Metabase runs only once saved. After a change, a saved test the folder
+// run left out isn't affected, so it doesn't run.
 function entityRuns(entity, folder, dirty, cli) {
   const toRun = entity.tests.filter((test) => !dirty || folder.picked.has(test.entity_id));
+  // A test only a file holds has no id to run by.
+  const fileOnly = (test) =>
+    test.id === undefined && folder.results?.get(test.entity_id) === undefined;
+  const unrunnable = toRun.filter((test) => fileOnly(test) && entity.type !== RUNS_FROM_FILES);
   const runs = toRun
+    .filter((test) => !unrunnable.includes(test))
     .map((test) => {
       const fromFolder = folder.results?.get(test.entity_id);
       if (fromFolder !== undefined) {
         return folderTestProblem(test.ref, fromFolder);
       }
-      // A test only a file holds has no id to run by.
-      return test.id === undefined
+      return fileOnly(test)
         ? `${test.ref} did not run: only a run of the folder's files can run it`
         : runProblem(test.ref, cli);
     })
     .filter((p) => p !== null);
-  return { count: toRun.length, runs };
+  const onlyInFiles = unrunnable.map(
+    (test) => `${test.ref} only in a file; Metabase can't run ${entity.type} tests from files yet`,
+  );
+  return { count: toRun.length - unrunnable.length, runs, onlyInFiles };
 }
 
 function gate(argv) {
@@ -497,6 +559,7 @@ function gate(argv) {
   let lintWarnings = 0;
   let red = 0;
   let testCount = 0;
+  let fileOnlyCount = 0;
   for (const entity of entities) {
     const depth = depthProblems(entity, entity.tests);
     const target =
@@ -509,22 +572,26 @@ function gate(argv) {
       errors: lints.flatMap((l) => l.errors),
       warnings: lints.flatMap((l) => l.warnings),
     };
-    const { count, runs } = entityRuns(entity, folder, dirty, cli);
+    const { count, runs, onlyInFiles } = entityRuns(entity, folder, dirty, cli);
     testCount += count;
+    fileOnlyCount += onlyInFiles.length;
     shallow += depth.length > 0 ? 1 : 0;
     lintErrors += lint.errors.length;
     lintWarnings += lint.warnings.length;
     red += runs.length;
-    const problems = [...depth, ...lint.errors, ...runs];
+    const problems = [...depth, ...lint.errors, ...runs, ...onlyInFiles];
     const label = `${entity.ref} ${entity.name} (${entity.kind})`;
     lines.push(problems.length === 0 ? `ok   ${label}` : `FAIL ${label}: ${problems.join("; ")}`);
     lines.push(...lint.warnings.map((warning) => `warn ${label}: ${warning}`));
   }
 
   const scope = kinds === null ? "" : ` (${kinds.join(", ")})`;
-  const verdict = shallow === 0 && lintErrors === 0 && red === 0 ? "PASS" : "FAIL";
+  const clean = shallow === 0 && lintErrors === 0 && red === 0 && fileOnlyCount === 0;
+  const verdict = clean ? "PASS" : "FAIL";
+  const fileOnly =
+    fileOnlyCount === 0 ? "" : `, ${fileOnlyCount} only in files Metabase can't run yet`;
   lines.push(
-    `${verdict} ${slug}${scope}: ${shallow} of ${entities.length} entities short of the depth floor, ${lintErrors} lint errors, ${red} of ${testCount} tests not passing, ${lintWarnings} lint warnings`,
+    `${verdict} ${slug}${scope}: ${shallow} of ${entities.length} entities short of the depth floor, ${lintErrors} lint errors, ${red} of ${testCount} tests not passing${fileOnly}, ${lintWarnings} lint warnings`,
   );
   process.stdout.write(`${lines.map(printable).join("\n")}\n`);
   return verdict === "PASS" ? EXIT_PASS : EXIT_FAIL;

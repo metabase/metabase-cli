@@ -488,7 +488,44 @@ describe("serialization test command", () => {
             target: { name: "orders", schema: null },
           },
         ],
+        fixtures: [],
       });
+    });
+
+    it("lists a test fixture with its rows, which a fixture input reads", async () => {
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+      put(FIXTURE_FILE, `${FIXTURE_YAML}rows:\n- {id: 1, total: 10}\n- {id: 2, total: null}\n`);
+
+      await run("--folder", "data_test_fixtures", "--list", "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+      expect(parseJson(stdout, EntityFileListing)).toEqual({
+        tests: [],
+        transforms: [],
+        fixtures: [
+          {
+            file: FIXTURE_FILE,
+            entity_id: "fixtureRawOrders00001",
+            name: "raw orders",
+            rows: [
+              { id: 1, total: 10 },
+              { id: 2, total: null },
+            ],
+          },
+        ],
+      });
+    });
+
+    it("refuses a test fixture file without rows, naming it", async () => {
+      serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", "data_test_fixtures", "--list", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(errorMessageOf(stderr)).toBe(
+        `${FIXTURE_FILE}: a TestFixture must have an entity_id, a name and a list of rows\n  /rows: Invalid input: expected array, received undefined`,
+      );
     });
 
     it("refuses --list beside a pick, before it reaches Metabase", async () => {

@@ -707,7 +707,7 @@ describe("gate --folder", () => {
     "--max-bytes",
     "0",
   ];
-  const NO_FILES = { stdout: { tests: [], transforms: [] } };
+  const NO_FILES = { stdout: { tests: [], transforms: [], fixtures: [] } };
   const DIRTY_NOTE =
     "note: ran only the tests the uncommitted changes affect; pass --all before you commit\n";
   const SUBJECT = { entity_id: "t7", from: "archive" };
@@ -783,7 +783,7 @@ describe("gate --folder", () => {
     const result = runGate(
       folderScenario(
         { stdout: { status: "failed", results: [SAVED_PASSED, UNSAVED_REFUSED] }, exit: 1 },
-        { stdout: { tests: [readsOrders], transforms: [] } },
+        { stdout: { tests: [readsOrders], transforms: [], fixtures: [] } },
       ),
       ["shop", "--folder", "collections"],
     );
@@ -886,7 +886,7 @@ describe("gate --folder", () => {
       {
         ...folderScenario(
           { stdout: { status: "passed", results: [ranFile] } },
-          { stdout: { tests: [FILE_TEST], transforms: [] } },
+          { stdout: { tests: [FILE_TEST], transforms: [], fixtures: [] } },
         ),
         "test coverage": withoutSavedTests(),
       },
@@ -908,7 +908,7 @@ describe("gate --folder", () => {
     const result = runGate(
       folderScenario(
         { stdout: { status: "passed", results: [SAVED_PASSED] } },
-        { stdout: { tests: [edited], transforms: [] } },
+        { stdout: { tests: [edited], transforms: [], fixtures: [] } },
       ),
       ["shop", "--folder", "collections"],
     );
@@ -933,6 +933,7 @@ describe("gate --folder", () => {
           stdout: {
             tests: [refundsTest],
             transforms: [{ file, entity_id: "tNew", name: "refunds", target }],
+            fixtures: [],
           },
         },
       ),
@@ -966,6 +967,7 @@ describe("gate --folder", () => {
                   target: { schema: "mart", name: "other" },
                 },
               ],
+              fixtures: [],
             },
           },
         ),
@@ -991,7 +993,9 @@ describe("gate --folder", () => {
         ...BASE,
         "test coverage": withoutSavedTests(),
         "serialization test": { stderr: tooOld, exit: 2 },
-        "serialization test --list": { stdout: { tests: [FILE_TEST], transforms: [] } },
+        "serialization test --list": {
+          stdout: { tests: [FILE_TEST], transforms: [], fixtures: [] },
+        },
       },
       ["shop", "--folder", "collections"],
     );
@@ -1043,6 +1047,89 @@ describe("gate --folder", () => {
     });
   });
 
+  const FINDINGS_EID = "cardFindings000000011";
+  const CARD_FILE = "collections/cards/findings/kept.yaml";
+  const CARD_FILE_TEST = {
+    ...testFile("n2", CARD_FILE, FINDINGS_EID, [
+      KEPT,
+      {
+        type: "empty",
+        name: "no negative totals",
+        sql: "SELECT * FROM {{output}} o WHERE o.total < 0",
+      },
+    ]),
+    test_type: "card",
+  };
+  const CARD_FILE_REFUSED = {
+    ...CARD_REFUSED,
+    entity_id: "n2",
+    file: CARD_FILE,
+    subject: { entity_id: FINDINGS_EID, from: null },
+  };
+  const EID_CALL = [
+    "eid",
+    "--body",
+    JSON.stringify({ entity_ids: { card: [FINDINGS_EID] } }),
+    "--json",
+  ];
+  const FINDINGS_ID = {
+    stdout: { entity_ids: { [FINDINGS_EID]: { status: "ok", type: "card", id: 11 } } },
+  };
+
+  it("fails a card test only a file holds as one Metabase can't run from files yet, judging its depth", () => {
+    const result = runGate(
+      {
+        ...folderScenario(
+          { stdout: { status: "failed", results: [SAVED_PASSED, CARD_FILE_REFUSED] }, exit: 1 },
+          { stdout: { tests: [CARD_FILE_TEST], transforms: [], fixtures: [] } },
+        ),
+        "test coverage": coverage([ORDERS, { ...FINDINGS, test_count: 0, tests: [] }]),
+        eid: FINDINGS_ID,
+      },
+      ["shop", "--folder", "collections"],
+    );
+    expect(result).toEqual({
+      status: 1,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nFAIL card:11 findings (question): ${CARD_FILE} only in a file; Metabase can't run card tests from files yet\nFAIL shop: 0 of 2 entities short of the depth floor, 0 lint errors, 0 of 1 tests not passing, 1 only in files Metabase can't run yet, 0 lint warnings\n`,
+      stderr: "",
+      calls: [APP_CALL, COVERAGE_CALL, LIST_CALL, TRANSFORM_CALL, EID_CALL, FOLDER_CALL],
+    });
+  });
+
+  it("counts the rows of a fixture file toward the depth of a test that reads it", () => {
+    const fixtureInput = {
+      table: CAST.table,
+      format: "fixture",
+      fixture_id: "fixtureRawOrders00001",
+    };
+    const readsFixture = {
+      ...FILE_TEST,
+      inputs: [fixtureInput],
+      expectations: [{ ...KEPT, rows: [KEPT.rows[0]] }, NO_NEGATIVE],
+    };
+    const ranFile = folderEntry("f1", "f1", "passed", { result: PASSED_RESULT });
+    const fixture = {
+      file: "data_test_fixtures/raw_orders.yaml",
+      entity_id: "fixtureRawOrders00001",
+      name: "raw orders",
+      rows: CAST.rows,
+    };
+    const scenario = (fixtures) => ({
+      ...folderScenario(
+        { stdout: { status: "passed", results: [ranFile] } },
+        { stdout: { tests: [readsFixture], transforms: [], fixtures } },
+      ),
+      "test coverage": withoutSavedTests(),
+    });
+    const args = ["shop", "--folder", "collections", "--folder", "data_test_fixtures"];
+    expect([runGate(scenario([fixture]), args).stdout, runGate(scenario([]), args).stdout]).toEqual(
+      [
+        `${DIRTY_NOTE}ok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+        `${DIRTY_NOTE}FAIL transform:7 orders (transform): 1 case(s), needs 4: cast a row on each side of a filter, one on its boundary and one with NULL\n${summaryLine("FAIL", "0 of 1").replace("0 of 1 entities", "1 of 1 entities")}`,
+      ],
+    );
+  });
+
   it("leaves out a folder test of a transform the app doesn't depend on, with a note", () => {
     const outside = {
       ...folderEntry("x9", "elsewhere", "failed", {
@@ -1056,7 +1143,7 @@ describe("gate --folder", () => {
     );
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 0,
-      stdout: `${DIRTY_NOTE}note: the gate leaves out 1 test in the folder: of entities outside the app, or of another type and only in a file\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+      stdout: `${DIRTY_NOTE}note: the gate leaves out 1 test in the folder: of entities outside the app, or of a card, segment, measure or action the instance lacks\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
     });
   });
 

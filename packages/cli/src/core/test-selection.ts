@@ -58,13 +58,17 @@ export function serializedTest(path: string, document: unknown): SerializedTest 
   };
 }
 
-// The entity id of the test fixture a parsed file holds, or null for any other file.
-function fixtureEntityId(document: unknown): string | null {
+function isFixtureDocument(document: unknown): boolean {
   if (!isPlainObject(document)) {
-    return null;
+    return false;
   }
   const meta = SerdesMeta.safeParse(document["serdes/meta"]);
-  if (!meta.success || meta.data.at(-1)?.model !== FIXTURE_MODEL) {
+  return meta.success && meta.data.at(-1)?.model === FIXTURE_MODEL;
+}
+
+// The entity id of the test fixture a parsed file holds, or null for any other file.
+function fixtureEntityId(document: unknown): string | null {
+  if (!isFixtureDocument(document)) {
     return null;
   }
   const fixture = FixtureIdentity.safeParse(document);
@@ -136,6 +140,9 @@ const ListedTestDocument = z
     now: z.string().nullish(),
   })
   .loose();
+const ListedFixtureDocument = z
+  .object({ entity_id: z.string().min(1), name: z.string().min(1), rows: z.array(z.unknown()) })
+  .loose();
 const ListedTransformDocument = z
   .object({ target: z.object({ name: z.string().min(1), schema: z.string().nullish() }).loose() })
   .loose();
@@ -162,10 +169,20 @@ const ListedTransform = z.object({
 });
 type ListedTransform = z.infer<typeof ListedTransform>;
 
-/** The tests and transforms the entity files sent hold, read from the files. */
+// A test fixture as its file states it: the rows an input that names it reads.
+const ListedFixture = z.object({
+  file: z.string(),
+  entity_id: z.string(),
+  name: z.string(),
+  rows: z.array(z.unknown()),
+});
+type ListedFixture = z.infer<typeof ListedFixture>;
+
+/** The tests, transforms and test fixtures the entity files sent hold, read from the files. */
 export const EntityFileListing = z.object({
   tests: z.array(ListedTest),
   transforms: z.array(ListedTransform),
+  fixtures: z.array(ListedFixture),
 });
 export type EntityFileListing = z.infer<typeof EntityFileListing>;
 
@@ -222,14 +239,24 @@ function listedTransform(path: string, document: unknown): ListedTransform | nul
   };
 }
 
+function listedFixture(path: string, document: unknown): ListedFixture | null {
+  if (!isFixtureDocument(document)) {
+    return null;
+  }
+  const rule = "a TestFixture must have an entity_id, a name and a list of rows";
+  const fixture = parsedOrRefused(path, ListedFixtureDocument, document, rule);
+  return { file: path, entity_id: fixture.entity_id, name: fixture.name, rows: fixture.rows };
+}
+
 function present<T>(value: T | null): T[] {
   return value === null ? [] : [value];
 }
 
-/** The tests and transforms among `files`, in file order. */
+/** The tests, transforms and test fixtures among `files`, in file order. */
 export function entityFileListing(files: readonly ParsedFile[]): EntityFileListing {
   return {
     tests: files.flatMap(({ path, document }) => present(listedTest(path, document))),
     transforms: files.flatMap(({ path, document }) => present(listedTransform(path, document))),
+    fixtures: files.flatMap(({ path, document }) => present(listedFixture(path, document))),
   };
 }

@@ -39,12 +39,14 @@ const listingView = { compactPick: EntityFileListing, tableColumns: [] };
 function listingText(listing: EntityFileListing): string {
   const tests = pluralize(listing.tests.length, "test", "tests");
   const transforms = pluralize(listing.transforms.length, "transform", "transforms");
+  const fixtures = pluralize(listing.fixtures.length, "test fixture", "test fixtures");
   return [
-    `${tests} and ${transforms} in the entity files sent.`,
+    `${tests}, ${transforms} and ${fixtures} in the entity files sent.`,
     ...listing.tests.map(
       (t) => `  ${t.test_type} test "${printable(t.name)}" (${printable(t.file)})`,
     ),
     ...listing.transforms.map((t) => `  transform "${printable(t.name)}" (${printable(t.file)})`),
+    ...listing.fixtures.map((f) => `  test fixture "${printable(f.name)}" (${printable(f.file)})`),
   ].join("\n");
 }
 
@@ -78,7 +80,7 @@ export default defineMetabaseCommand({
     "By default every test in the files runs. `--test` runs only the tests it names, by entity id or by file from the root of the repository. `--dirty` runs only the tests the uncommitted changes affect, and `--base <ref>` those the changes since that commit affect, uncommitted ones included. A change affects a test whose own file changed, a test whose entity under test changed, and a test that reads a fixture that changed. The same files are sent however many tests run, so each test reads its entities and fixtures from them. `--dirty` and `--base` read git and need mb to run from the root of the repository.",
     "The report lists each test with its `file`, its `status` (`passed`, `failed`, `refused`, `error`, or `missing` when neither the files nor the instance hold its transform), `subject.from` (`archive`, `instance`, or null when the test never reached its transform), and its `result` or `error`. Exits 1 unless every test passed, and when the files hold no test. When a change affects no test, nothing is sent, so the server isn't asked whether it runs tests: the report lists no test and the command exits 0 on any server. A file that doesn't read as YAML, and two test files with one entity id, are refused before anything is sent. Metabase refuses both too; the CLI refuses them first to name the file before the upload. An entity file that doesn't match its model's schema fails the whole run, so run `mb serialization lint` on the same files first. Requires an admin credential.",
     "`--health` also has Metabase plant one bug at a time in each tested entity's query, never saved, and run that entity's tests against each. The report's `health` lists each entity: `measured`, with its counts, its `catch_rate` and each mutant in `results` with its `id`, `operator`, `diff` and `verdict`: `killed` with the tests that caught it in `caught_by`, `survived`, or `invalid` with the run's `error`; or `not_measured`, with the `reason`, such as a test that didn't pass or a query that isn't native SQL. Text prints each survived mutant's diff. Health is a report: the exit code follows the tests alone.",
-    "`--list` runs nothing. It prints the tests and transforms the files hold, as they state them: each test with its file, entity id, entity under test and body, and each transform with its file, entity id, name and target.",
+    "`--list` runs nothing. It prints the tests, transforms and test fixtures the files hold, as they state them: each test with its file, entity id, entity under test and body, each transform with its file, entity id, name and target, and each test fixture with its file, entity id, name and rows.",
   ].join("\n\n"),
   requires: ["serialization.entityFilePatterns", "dataTest.runAdhoc"],
   args: {

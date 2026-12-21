@@ -37,7 +37,12 @@ describe("casesOf", () => {
     ).toBe(5);
   });
 
-  it("counts sql and fixture inputs and a sql equals as nothing, since their size is unknown before a run", () => {
+  it("counts a fixture input by the rows the gate gave it from its fixture file", () => {
+    const withRows = { ...FIXTURE_INPUT, rows: rows(4) };
+    expect(casesOf({ inputs: [withRows], expectations: [equals(1), EMPTY] })).toBe(4);
+  });
+
+  it("counts sql inputs, fixture inputs without their rows and a sql equals as nothing, since their size is unknown before a run", () => {
     const sqlEquals = { type: "equals", name: "output", format: "sql", sql: "SELECT 1" };
     expect(casesOf({ inputs: [SQL_INPUT, FIXTURE_INPUT], expectations: [sqlEquals] })).toBe(0);
   });
