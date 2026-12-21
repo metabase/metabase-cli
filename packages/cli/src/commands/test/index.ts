@@ -11,7 +11,6 @@ export default defineCommandGroup({
       skill: "data-test",
       purpose: "test a transform, question, model, metric, segment, measure or action",
     },
-    { skill: "data-test-plan", purpose: "plan what a test should check" },
   ],
   subCommands: {
     list: () => import("./list").then((mod) => mod.default),
