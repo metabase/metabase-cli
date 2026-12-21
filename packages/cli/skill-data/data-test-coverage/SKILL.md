@@ -48,7 +48,13 @@ Write each test where the entity-file patterns pack it, as an export writes it: 
 
 <!-- /requires -->
 
-It looks up the app's id with `mb data-app get <app-slug> --json`, reads `mb test coverage --id data-app:<id> --full --json` for the entities behind the app and their tests' bodies, reads `mb transform list` for the target tables of the transforms among them, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time; with `--folder`, it runs the folder's transform tests in one `mb serialization test` request and the rest by id, and finds the entity of a card, segment, measure or action test file with `mb eid`.
+It looks up the app's id with `mb data-app get <app-slug> --json`, reads `mb test coverage --id data-app:<id> --full --json` for the entities behind the app and their tests' bodies, reads `mb transform list` for the target tables of the transforms among them, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time.
+
+<!-- requires: dataTestAdhoc -->
+
+With `--folder`, it runs the folder's transform, card, segment and measure tests in one `mb serialization test` request, and by id an action test or one the server refuses from files. It matches card, segment and measure files, and the entities of test files of those types and of actions, to their ids with `mb eid`.
+
+<!-- /requires -->
 
 | Exit | Meaning                                                                                                                                                                                                       |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
