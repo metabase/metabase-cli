@@ -75,10 +75,18 @@ function fixtureEntityId(document: unknown): string | null {
   return fixture.success ? fixture.data.entity_id : null;
 }
 
-// The entity a test can cover that a parsed file holds, as `entityKey` writes it, or null.
+// The entity a test can cover that a parsed file holds, as `entityKey` writes it, or null. A changed
+// file that doesn't classify names no entity: the files sent are classified strictly elsewhere.
 function subjectKey(path: string, document: unknown): string | null {
-  const file = classifyContentFile(path, document);
-  return file.kind === "entity" ? entityKey({ type: file.type, entityId: file.entityId }) : null;
+  try {
+    const file = classifyContentFile(path, document);
+    return file.kind === "entity" ? entityKey({ type: file.type, entityId: file.entityId }) : null;
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 /**
@@ -138,6 +146,7 @@ const ListedTestDocument = z
     inputs: z.array(z.unknown()),
     expectations: z.array(z.unknown()),
     now: z.string().nullish(),
+    parameters: z.record(z.string(), z.unknown()).nullish(),
   })
   .loose();
 const ListedFixtureDocument = z
@@ -158,6 +167,8 @@ const ListedTest = z.object({
   inputs: z.array(z.unknown()),
   expectations: z.array(z.unknown()),
   now: z.string().nullable(),
+  // An action test's values for the action's parameters; null for every other type.
+  parameters: z.record(z.string(), z.unknown()).nullable(),
 });
 type ListedTest = z.infer<typeof ListedTest>;
 
@@ -221,6 +232,7 @@ function listedTest(path: string, document: unknown): ListedTest | null {
     inputs: test.inputs,
     expectations: test.expectations,
     now: test.now ?? null,
+    parameters: test.parameters ?? null,
   };
 }
 

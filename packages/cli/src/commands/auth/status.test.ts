@@ -141,6 +141,29 @@ describe("auth status command", () => {
     });
   });
 
+  it("refuses an MB_URL every other command refuses, rather than showing it", async () => {
+    vi.stubEnv(ENV_URL, "localhost:3000");
+    vi.stubEnv(ENV_API_KEY, "env-secret");
+    const previousExitCode = process.exitCode;
+    let stderr = "";
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      stderr += String(chunk);
+      return true;
+    });
+    const capture = captureStdout();
+    try {
+      await runCommand(authStatusCommand, { rawArgs: ["--json"] });
+      expect({ exitCode: process.exitCode, stdout: capture.chunks.join("") }).toEqual({
+        exitCode: 2,
+        stdout: "",
+      });
+      expect(stderr).toContain('"category":"config"');
+      expect(stderr).toContain('"message":"URL must start with http:// or https://"');
+    } finally {
+      process.exitCode = previousExitCode;
+    }
+  });
+
   it("reports method=oauth for a profile holding an OAuth credential", async () => {
     await writeOAuthProfile("https://m.example.com", {
       kind: "oauth",

@@ -279,7 +279,7 @@ function subjectIds(listing, cli) {
     return new Map();
   }
   const entityIds = Object.fromEntries([...byType].map(([type, ids]) => [type, [...ids]]));
-  const args = ["eid", "--body", JSON.stringify({ entity_ids: entityIds }), "--json"];
+  const args = ["eid", "--body", JSON.stringify({ entity_ids: entityIds }), "--json", ...UNCAPPED];
   const translated = mbJson(args, cli);
   if (typeof translated?.entity_ids !== "object" || translated.entity_ids === null) {
     throw new CannotCheck(`mb ${args.join(" ")} printed no entity ids`);
@@ -300,11 +300,26 @@ function withFixtureRows(test, fixtureRows) {
   return { ...test, inputs };
 }
 
+// A test's body as JSON with every object's keys sorted, so a file and the saved test it states
+// compare equal whatever order each lists its keys in.
+function bodyJson(test) {
+  return JSON.stringify(
+    [test.inputs, test.expectations, test.now, test.parameters],
+    (_key, value) =>
+      value !== null && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+        : value,
+  );
+}
+
 // The app's entities with the folder's files folded in. A transform file joins the entity it is,
 // matched by entity id, and gives it its target; one the instance lacks, new in the change, joins
 // as an entity of its own; one the instance holds but not behind the app stays out. A test file
-// joins its entity's tests, in place of the saved test with its entity id; a test of another type
-// than transform finds its entity through `ids`. Every fixture input carries its fixture's rows.
+// joins its entity's tests, in place of the saved test with its entity id, which leaves whichever
+// entity of its type holds it; a test of another type than transform finds its entity through
+// `ids`. A file that states the saved body keeps the saved test's id, so a run by id, where the
+// folder run gives no result, runs what the file states; one that changes the body is only the
+// file's. Every fixture input carries its fixture's rows.
 function withFolderFiles(entities, listing, transforms, ids) {
   const merged = entities.map((entity) => ({ ...entity, tests: [...entity.tests] }));
   const entityIdOf = new Map(transforms.map((transform) => [transform.id, transform.entity_id]));
@@ -332,16 +347,33 @@ function withFolderFiles(entities, listing, transforms, ids) {
     return merged.find((entity) => entity.type === test.test_type && entity.id === id);
   };
   for (const test of listing.tests) {
+    const body = {
+      inputs: test.inputs,
+      expectations: test.expectations,
+      now: test.now,
+      parameters: test.parameters,
+    };
+    // Entity ids are unique per model only, so a test's twin is among the tests of its type.
+    const ofType = merged.filter((other) => other.type === test.test_type);
+    const saved = ofType
+      .flatMap((other) => other.tests)
+      .find((candidate) => candidate.entity_id === test.entity_id);
     const entity = entityOf(test);
+    for (const holder of ofType.filter((other) => other !== entity)) {
+      holder.tests = holder.tests.filter((candidate) => candidate.entity_id !== test.entity_id);
+    }
     if (entity === undefined) {
       continue;
     }
-    const body = { inputs: test.inputs, expectations: test.expectations, now: test.now };
-    const saved = entity.tests.findIndex((candidate) => candidate.entity_id === test.entity_id);
-    if (saved === -1) {
-      entity.tests.push({ ref: test.file, entity_id: test.entity_id, ...body });
+    const sameBody = saved !== undefined && bodyJson(saved) === bodyJson(body);
+    const folded = sameBody
+      ? { ...saved, ...body }
+      : { ref: test.file, entity_id: test.entity_id, ...body };
+    const index = entity.tests.findIndex((candidate) => candidate.entity_id === test.entity_id);
+    if (index === -1) {
+      entity.tests.push(folded);
     } else {
-      entity.tests[saved] = { ...entity.tests[saved], ...body };
+      entity.tests[index] = folded;
     }
   }
   const fixtureRows = new Map(listing.fixtures.map((fixture) => [fixture.entity_id, fixture.rows]));
