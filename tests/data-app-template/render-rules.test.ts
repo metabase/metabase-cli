@@ -192,6 +192,16 @@ describe("checkRender", () => {
     ]).toEqual(["The first screen holds a control and no data until something is picked."]);
   });
 
+  it("flags a first screen with one row and two figures, and passes one with two rows, three figures or a chart", () => {
+    const picker = { controls: 1, charts: 0, rows: 1, figures: 2 };
+    expect([
+      ...messages({ firstScreen: picker }),
+      ...messages({ firstScreen: { ...picker, rows: 2 } }),
+      ...messages({ firstScreen: { ...picker, figures: 3 } }),
+      ...messages({ firstScreen: { ...picker, charts: 1 } }),
+    ]).toEqual(["The first screen holds a control and no data until something is picked."]);
+  });
+
   it("flags an error on screen, and stuck loaders by the regions they sit in", () => {
     const page = {
       errorText: "Question not found",
