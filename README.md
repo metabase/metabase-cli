@@ -562,6 +562,18 @@ mb test get-run 31
 mb test get-run 31 --json
 ```
 
+### `mb test-fixture`
+
+A test fixture saves rows that data tests read as an input (Metabase v66 or newer). Every command but `list` and `create` takes the fixture's numeric `--id`; a body carries a `name`, its `columns`, each a `name` and a `cast_type`, and its `rows`. A fixture names no table: a test's input reads it as `{ "table": { "name": "orders" }, "format": "fixture", "fixture_id": "<entity_id>" }`, with the fixture's `entity_id`. `update` patches only the fields its body carries, and `columns` and `rows` each replace the stored list. The server refuses to delete a fixture while a saved test's input names it.
+
+```sh
+mb test-fixture list
+mb test-fixture get --id 3 --json
+mb test-fixture create --file fixture.json
+mb test-fixture update --id 3 --body '{"name":"two paid orders"}'
+mb test-fixture delete --id 3 --yes
+```
+
 ### `mb test-suite`
 
 A test suite names transform, card, segment, measure and action tests to run together (Metabase v66 or newer). Every command but `list` and `create` takes the suite's numeric `--id`; a body carries a `name` and its `members`, each `{ "test_type": "card", "test_id": 34 }` or `{ "test_type": "card", "test_entity_id": "…" }`. `update` patches only the fields its body carries, and `members` replaces every member, in the order given. To add a test, send every current member and the new one: a member you can read as `{ "test_type", "test_id" }`, and an unreadable or missing member as `{ "test_type", "test_entity_id" }`. The second `update` example below sends two members this way. `run` exits 1 unless the suite run's `status` is `passed`; `runs` lists its past runs. Deleting a suite keeps its tests.
@@ -597,7 +609,7 @@ Checks a Metabase instance the way CI does and reports each check as it finishes
 
 With `--base`, it compares `--head` with its merge base with `--base` in the git work tree at `--repo` and tests the entities whose files or tests changed; the instance must already hold the branch's content. With `--all`, `unit` runs every test of every type the credential can read on the instance, one at a time, and an instance with no test passes it with no check; git runs only to find where the run log goes. One of `--all` or `--base` is required, and `--all` cannot be combined with `--base` or `--head`.
 
-Unless `--no-run-log` is set, every run also appends its events to `.scratch/ci-runs/` under the root of the git work tree; under `--all`, a run keeps no log when git isn't installed or finds no work tree at `--repo` that it accepts. A work tree where the log can't be written, such as a read-only checkout, is a config error that names `--no-run-log`.
+Unless `--no-run-log` is set, every run also appends its events to `.scratch/ci-runs/` under the root of the git work tree; under `--all`, a run keeps no log when git isn't installed, can't be run, or finds no work tree at `--repo` that it accepts. A work tree where the log can't be written, such as a read-only checkout or one with a file at `.scratch`, or where git would not ignore the log, is a config error (`environment.unwritable` or `environment.not-ignored`) whose remedy is `--no-run-log`.
 
 ```sh
 mb ci run --base origin/main
@@ -2795,7 +2807,7 @@ Entity ids are NanoIDs that can start with `-`, which the positional `<eids>` fo
 
 ### `mb query`
 
-Run an MBQL 5 query with built-in schema validation, or ask the server what it would do with one. Modes — check and compile without running (`--dry-run`), run, compile to native (`--compile`), list what the query touches (`--metadata`), stream the rows as a download (`--export-format`). `--dry-run`, `--compile`, `--metadata` and `--export-format` are mutually exclusive. `mb schema query` prints the schema the check runs (see [Schemas](#schemas)).
+Run an MBQL 5 query with built-in schema validation, or ask the server what it would do with one. Modes — check and compile without running (`--dry-run`), run, compile to native (`--compile`), list what the query touches (`--metadata`), stream the rows as a download (`--export-format`). `--dry-run`, `--compile`, `--metadata` and `--export-format` are mutually exclusive. `mb schema query` prints the schema the check runs (see [Schemas](#schemas)). Plain SQL runs without a JSON body: `--db-id` names the database, and the SQL comes from `--sql`, `--file` or stdin, in every mode.
 
 MBQL 5 bodies use numeric IDs (`database: 1`, `source-table: 7`) and POST to `/api/dataset`. The bundled query schema is synced from `@metabase/representations`; `id.yaml` is overridden to require positive integers for every ID `$def`.
 
@@ -2810,12 +2822,19 @@ mb query --file q.json --metadata --json    # databases, tables, cards, fields, 
 mb query --file q.json --export-format csv > rows.csv
 mb query --file pivot.json --export-format xlsx --pivot-results \
   --visualization-settings '{"pivot_table.column_split":{"rows":["category"],"columns":["status"],"values":["count"]}}' > pivot.xlsx
+mb query --sql "select count(*) from orders" --db-id 1
+mb query --file report.sql --db-id 1
+cat report.sql | mb query --db-id 1 --export-format csv > out.csv
 ```
 
-Body sources: `--file`, `--body`, or stdin (exactly one). Body is JSON.
+Without `--db-id`, the input is a JSON body from `--body` or `--file`, or from stdin when neither is given. With `--db-id`, the input is SQL from `--sql` or `--file`, or from stdin when neither is given. `--body` with `--file`, and `--sql` with `--file`, are refused; stdin piped beside any of them is not read. `--db-id` is refused with `--body`, since a JSON body names its own database, and `--sql` is refused without `--db-id`. Under `--db-id`, SQL that is blank or holds a JSON object is refused, as is a file or stdin holding UTF-16 text. A leading byte order mark in a SQL file or on stdin is dropped; otherwise the SQL is sent verbatim.
+
+From the SQL, the CLI builds `{ "lib/type": "mbql/query", "database": <db-id>, "stages": [{ "lib/type": "mbql.stage/native", "native": "<sql>" }] }`, with no `template-tags`, and sends it down the same path as a JSON body, pre-flight included. A query with `{{…}}` template tags needs the JSON body (see the `native-sql` skill).
 
 | Flag                              | Description                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--sql <text>`                    | The SQL to run on the `--db-id` database. Refused without `--db-id`, with `--file`, and when blank or holding a JSON object.                                                                                                                                                                                                                         |
+| `--db-id <id>`                    | The id of the database to run SQL on; the input is then SQL from `--sql`, `--file` or stdin. Refused with `--body`.                                                                                                                                                                                                                                  |
 | `--dry-run`                       | Check the body and compile it on the server without running it; prints `{ ok, errors, sql }`.                                                                                                                                                                                                                                                        |
 | `--compile`                       | Print the native query the server compiles the body to (`{ query, params }`) instead of running it. Text output is the bare query. Needs native query permission on the body's database.                                                                                                                                                             |
 | `--pretty` / `--no-pretty`        | With `--compile`: format the native query for reading (default: on, as on the server). `--no-pretty` compiles to one line. Either is refused without `--compile`.                                                                                                                                                                                    |
@@ -3077,6 +3096,8 @@ When output is JSON, under `--json` or `--format json`, or with neither when std
 | `timeout`                              | A request or a wait timed out.                                                                                                                                                                                                                                                                          | `1`, or `2` from a git command `mb ci run` runs                                                         |
 | `environment.missing-tool`             | A program the command runs, such as git, is not installed or not on `PATH`.                                                                                                                                                                                                                             | `2`                                                                                                     |
 | `environment.tool-failed`              | A program the command runs, such as git, failed.                                                                                                                                                                                                                                                        | `2`                                                                                                     |
+| `environment.unwritable`               | A file or folder the command writes can't be written, such as a log in a read-only checkout.                                                                                                                                                                                                            |
+| `environment.not-ignored`              | git would not ignore a file the command writes that holds data from the server, such as a run log under a `.gitignore` that ignores nothing.                                                                                                                                                            |
 | `interrupted`                          | The run was interrupted (Ctrl+C) or a prompt was cancelled.                                                                                                                                                                                                                                             | `130`                                                                                                   |
 | `input.invalid`                        | A JSON body or document failed validation.                                                                                                                                                                                                                                                              | `1`                                                                                                     |
 | `response.unexpected-shape`            | The server answered with a shape the CLI does not expect, such as no body to stream or a list that ignores `--offset`, also when the server changed since the profile's last probe and the new probe could not be saved to the profile. Also an npm registry answer that is not its dist-tags document. | `1`                                                                                                     |

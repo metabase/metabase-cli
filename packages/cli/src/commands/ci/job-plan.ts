@@ -5,12 +5,14 @@ import {
   type ContentFile,
   type DiffEntry,
   CONTENT_TOP_LEVEL_FOLDERS,
+  FIXTURE_FOLDER,
   TESTED_MODEL_PATTERN,
-  affectedEntities,
+  checkedEntities,
   classifyContentFile,
   entityKey,
   headEntities,
   isContentPath,
+  missingEntityWarning,
   noContentChangesWarning,
   parseNameStatus,
   parseStatusPorcelain,
@@ -32,7 +34,10 @@ import {
 import { parseMetabaseYaml } from "../../runtime/yaml";
 
 // A pathspec `*` also matches `/`, so each covers every depth; isContentPath narrows the hits.
-const CONTENT_PATHSPECS = CONTENT_TOP_LEVEL_FOLDERS.map((folder) => `${folder}/*.yaml`);
+// Planning needs only the fixtures the branch changed, never the unchanged ones at head.
+const CONTENT_PATHSPECS = CONTENT_TOP_LEVEL_FOLDERS.filter(
+  (folder) => folder !== FIXTURE_FOLDER,
+).map((folder) => `${folder}/*.yaml`);
 
 export interface JobPlan {
   snapshot: Snapshot;
@@ -157,7 +162,8 @@ function baseSide(reading: FileReading | null): ContentFile | null {
 }
 
 // One read at each side: the changed files, and at head also every unchanged file whose text names a
-// tested model, which names the checked entities and says which of them the branch tests.
+// tested model. The head read names each checked entity, says which entities the branch tests, and
+// maps each fixture to the entities whose tests read it.
 async function classifyChanges(
   repo: string,
   forkPoint: string,
@@ -223,14 +229,10 @@ export async function planJob(
       warnings.push(warning);
     }
   }
-  for (const affected of affectedEntities(changes)) {
+  for (const affected of checkedEntities(changes, atHead.coveredByFixture)) {
     const entity = atHead.byKey.get(entityKey(affected));
     if (entity === undefined) {
-      const { type, entityId } = affected;
-      warnings.push({
-        code: `missing-${type}`,
-        message: `a changed ${type} test covers ${type} ${entityId}, which is not in the repo at ${head}`,
-      });
+      warnings.push(missingEntityWarning(affected, head));
       continue;
     }
     checked.push({ type: entity.type, entity_id: entity.entityId, name: entity.name });

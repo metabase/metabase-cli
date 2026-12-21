@@ -12,6 +12,7 @@ import {
   isFlagToken,
   isNegativeNumber,
   kebabFlagName,
+  missingValueHint,
   parseFlagToken,
   readArgv,
 } from "../runtime/citty";
@@ -154,7 +155,9 @@ function readValueFlag(
       `${name}: ${positive} takes a value, so it cannot be negated`,
     );
   }
-  return { name, flag, value: readFlagValue(item, spellings) };
+  const def = argsDef[flag.key];
+  const hint = def === undefined ? null : missingValueHint(def);
+  return { name, flag, value: readFlagValue(item, spellings, hint) };
 }
 
 function unknownFlagMessage(name: string, spellings: FlagSpellings): string {
@@ -297,18 +300,23 @@ function quoteForShell(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-function readFlagValue(item: FlagItem, spellings: FlagSpellings): string {
+function readFlagValue(item: FlagItem, spellings: FlagSpellings, hint: string | null): string {
   const { name, value, consumesNext } = item;
   if (value === null || (consumesNext && value === ARGUMENT_SEPARATOR)) {
-    throw new CodedConfigError("usage.missing-argument", `${name} needs a value`);
+    throw missingValue(`${name} needs a value`, hint);
   }
   if (consumesNext && readsAsFlag(value, spellings)) {
-    throw new CodedConfigError(
-      "usage.missing-argument",
+    throw missingValue(
       `${name} needs a value, but the flag ${parseFlagToken(value, spellings).name} follows it; write ${name}=<value> for a value that starts with "-"`,
+      hint,
     );
   }
   return value;
+}
+
+function missingValue(message: string, hint: string | null): CodedConfigError {
+  const withHint = hint === null ? message : `${message}; ${hint}`;
+  return new CodedConfigError("usage.missing-argument", withHint);
 }
 
 // citty strips every `--no-…` token before parsing, so one is never a value: the flag takes the

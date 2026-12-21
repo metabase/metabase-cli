@@ -2,17 +2,10 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
-import { isFileNotFoundError, pollUntil } from "@metabase/client";
+import { hasErrorCode, isFileNotFoundError, pollUntil } from "@metabase/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import {
-  capture,
-  findOnPath,
-  isErrno,
-  isExecutable,
-  ProcessFailure,
-  startCommand,
-} from "./process";
+import { capture, findOnPath, isExecutable, ProcessFailure, startCommand } from "./process";
 
 const STOP_GRACE_MS = 200;
 // Node's timers fire on whole milliseconds, so a wait measured with `performance.now()` can read a
@@ -61,7 +54,7 @@ function isAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if (isErrno(error, "ESRCH")) {
+    if (hasErrorCode(error, "ESRCH")) {
       return false;
     }
     throw error;

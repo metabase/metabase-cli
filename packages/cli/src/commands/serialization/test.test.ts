@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -91,6 +91,20 @@ name: raw orders
 serdes/meta:
 - model: TestFixture
 `;
+
+const MODEL_FILE = "collections/main/cards/named_orders.yaml";
+const MODEL_YAML = `name: Named orders
+entity_id: cardNamedOrders000001
+type: model
+dataset_query:
+  database: Shop
+  stages:
+  - native: SELECT * FROM raw.orders WHERE id IS NOT NULL
+serdes/meta:
+- model: Card
+`;
+const NO_PICK_SUMMARY =
+  "No test, entity under test or fixture among the entity files sent changed since HEAD.\n";
 
 const PASSED_TEST = {
   test_type: "transform",
@@ -381,9 +395,43 @@ describe("serialization test command", () => {
 
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe(
-        "Metabase reads no test from data_apps/sales/src/tests/kept.yaml, as none is an entity file: move each test to the folder of its entity's file, where an export writes it",
+        "Metabase reads no test from data_apps/sales/src/tests/kept.yaml, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`, where an export writes it",
       );
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it("refuses a test beside a data app's source that doesn't read as YAML, as it does one that reads", async () => {
+      const misplaced = "data_apps/sales/src/tests/kept.yaml";
+      put(misplaced, `${testYaml("testBesideTheApp0001", SQL_INPUT)}description: [unclosed\n`);
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(
+        `Metabase reads no test from ${misplaced}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, where an export writes it`,
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it.each([
+      ["a folder", () => put("docs/archive.yaml/readme.txt", "old exports\n")],
+      ["a dangling link", () => symlinkSync("missing.yaml", join(repo, "notes.yaml"))],
+      [
+        "an unreadable file",
+        () => {
+          put("secret.yaml", "a: 1\n");
+          chmodSync(join(repo, "secret.yaml"), 0o000);
+        },
+      ],
+    ])("runs the files of a folder that holds %s named like a YAML file", async (_what, create) => {
+      create();
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.tests)).toEqual([null]);
     });
   });
 
@@ -747,9 +795,69 @@ describe("serialization test command", () => {
       await run("--folder", ".", "--dirty", "--format", "text");
 
       expect(process.exitCode).toBe(0);
-      expect(stdout).toBe("No test among the entity files sent reads a file changed since HEAD.\n");
+      expect(stdout).toBe(NO_PICK_SUMMARY);
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
+
+    it("doesn't say that no test reads a changed model when a transform's query is built on it", async () => {
+      put(MODEL_FILE, MODEL_YAML);
+      put(
+        TRANSFORM_FILE,
+        TRANSFORM_YAML.replace(
+          "- native: SELECT * FROM raw.orders",
+          "- source-card: cardNamedOrders000001",
+        ),
+      );
+      await commitAll("a transform on a model");
+      put(MODEL_FILE, MODEL_YAML.replace(" WHERE id IS NOT NULL", ""));
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--dirty", "--format", "text");
+
+      expect(process.exitCode).toBe(0);
+      expect(stdout).toBe(NO_PICK_SUMMARY);
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    function relink(path: string, target: string): void {
+      rmSync(join(repo, path), { force: true });
+      symlinkSync(target, join(repo, path));
+    }
+
+    it.each([
+      [
+        "a file with an ordinary name",
+        () => put("notes/plain.yaml", "a: 1\n"),
+        () => put("notes/plain.yaml", "a: 2\n"),
+      ],
+      [
+        "a file with a newline in its name",
+        () => put("notes/odd\nname.yaml", "a: 1\n"),
+        () => put("notes/odd\nname.yaml", "a: 2\n"),
+      ],
+      [
+        "a link to a folder",
+        () => {
+          put("notes/readme.md", "notes\n");
+          relink("notes/shared.yaml", "../collections");
+        },
+        () => relink("notes/shared.yaml", "../data_apps"),
+      ],
+    ])(
+      "picks a changed test beside a changed YAML path outside the files sent: %s",
+      async (_what, create, change) => {
+        create();
+        await commitAll("notes");
+        change();
+        put(KEPT_FILE, testYaml(KEPT_ID, SQL_INPUT).replace("name: none", "name: still none"));
+        const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+        await run("--folder", "collections", "--dirty", "--json");
+
+        expect(process.exitCode).toBe(0);
+        expect(uploads.map((upload) => upload.tests)).toEqual([JSON.stringify([KEPT_ID])]);
+      },
+    );
 
     it("refuses --dirty beside --base, before it reaches Metabase", async () => {
       const { capture } = serve([]);

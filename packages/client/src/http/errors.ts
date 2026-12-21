@@ -4,6 +4,7 @@ import type { TransportCredential } from "../auth/credential";
 import { ChainedRequestError, MetabaseError } from "../errors";
 import { JSON_CONTENT_TYPE, parseJsonResult } from "../json";
 import { isPlainObject } from "../predicates";
+import { redactUrl } from "../url";
 import type { SyncRefusal } from "../domain/git-sync";
 
 import { ERROR_BODY_BYTE_CAP, errorBodyJson, keepErrorBodyJson } from "./error-body";
@@ -316,6 +317,18 @@ function partsOf(error: HttpError, restatedAs: string | undefined): HttpErrorPar
   };
 }
 
+// A redirect names its target, which may carry a password or a token as any URL may.
+const LOCATION_HEADER = "location";
+
+function redactResponseHeaders(headers: HttpErrorInput["responseHeaders"]): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(redactHeaders(headers)).map(([name, value]) => [
+      name,
+      name.toLowerCase() === LOCATION_HEADER ? redactUrl(value) : value,
+    ]),
+  );
+}
+
 // Everything is read off the whole body: a body cut first does not parse, and its field errors,
 // error code, refusal and message go with it. A malformed MBQL query's body runs past 1 MB, its
 // `specific-errors`, the part naming what was wrong, coming last. Only the quoted body is capped.
@@ -326,7 +339,7 @@ function readParts(input: HttpErrorInput): HttpErrorParts {
     input.rawBody,
     input.redactionContext,
   );
-  const redactedHeaders = redactHeaders(input.responseHeaders);
+  const redactedHeaders = redactResponseHeaders(input.responseHeaders);
   const envelope = parseOrNull(ErrorEnvelope, bodyJson);
   const answer: SanitizedAnswer = { body: sanitizedBody, headers: redactedHeaders, envelope };
   const kind = classifyKind(input.status, answer);
@@ -343,7 +356,7 @@ function readParts(input: HttpErrorInput): HttpErrorParts {
       status: input.status,
       statusText: input.statusText,
       method: input.method,
-      url: input.url,
+      url: redactUrl(input.url),
       responseHeaders: redactedHeaders,
       body: storedBody(sanitizedBody),
       fieldErrors: fields.fieldErrors,
@@ -589,7 +602,7 @@ function buildRedirectMessage(input: HttpErrorInput): string {
 }
 
 function redirectTarget(input: HttpErrorInput): string {
-  const location = new Headers(input.responseHeaders).get("location");
+  const location = new Headers(input.responseHeaders).get(LOCATION_HEADER);
   if (location === null || !URL.canParse(location, input.url)) {
     return "another address";
   }
@@ -597,9 +610,11 @@ function redirectTarget(input: HttpErrorInput): string {
   return origin === new URL(input.url).origin ? "another path on the same server" : origin;
 }
 
+// Read off the URL as sent and masked as the detail's URL is. A URL masked first may not parse: a
+// `:` before an `@` past the host masks everything up to that `@`, host included.
 function pathFromUrl(url: string): string {
   const parsed = new URL(url);
-  return parsed.pathname + parsed.search;
+  return redactUrl(parsed.pathname + parsed.search);
 }
 
 function hostFromUrl(url: string): string {

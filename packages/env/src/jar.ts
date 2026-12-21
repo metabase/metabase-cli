@@ -3,10 +3,9 @@ import { createReadStream } from "node:fs";
 import { resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-import { errorMessage, isFileNotFoundError } from "@metabase/client";
+import { errorMessage, hasErrorCode, isFileNotFoundError } from "@metabase/client";
 
 import { cachedJar, PINNED_JARS, type Release } from "./pins";
-import { isErrno } from "./runtime/process";
 import { StageError } from "./stage";
 
 // `--jar <path> --sha256 <hex>`.
@@ -27,7 +26,7 @@ export type JarChoice = JarFile | PinnedJar;
 function isUnreadable(error: unknown): boolean {
   return (
     isFileNotFoundError(error) ||
-    ["EISDIR", "EACCES", "ENOTDIR"].some((code) => isErrno(error, code))
+    ["EISDIR", "EACCES", "ENOTDIR"].some((code) => hasErrorCode(error, code))
   );
 }
 

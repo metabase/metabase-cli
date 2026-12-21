@@ -1,11 +1,20 @@
-import { symlink } from "node:fs/promises";
+import { chmod, mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfigError, InternalError } from "@metabase/client/errors";
 
-import { fileModesAt, filesMatching, mergeBase, readFilesAt, resolveCommit } from "./git";
+import { CodedConfigError } from "./coded-config-error";
+import {
+  fileModesAt,
+  filesMatching,
+  mergeBase,
+  readFilesAt,
+  repositoryRoot,
+  resolveCommit,
+  workTreeRoot,
+} from "./git";
 import { type TempGitRepo, createTempGitRepo } from "./temp-git-repo";
 
 const NOT_INTERRUPTED = new AbortController().signal;
@@ -17,7 +26,53 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await repo.remove();
+});
+
+async function stubUnrunnableGit(): Promise<void> {
+  const bin = join(repo.path, "bin");
+  await mkdir(bin);
+  await writeFile(join(bin, "git"), "#!/bin/sh\n", "utf8");
+  await chmod(join(bin, "git"), 0o644);
+  vi.stubEnv("PATH", bin);
+}
+
+describe("workTreeRoot", () => {
+  it("answers a work tree whose root ends in a space, not the folder beside it", async () => {
+    await repo.git("init", "-q", "tree ");
+    await repo.git("init", "-q", "tree");
+    const spaced = join(repo.path, "tree ");
+
+    expect(await workTreeRoot(spaced, NOT_INTERRUPTED)).toBe(await realpath(spaced));
+  });
+
+  it("answers null when the git on PATH can't be run", async () => {
+    await stubUnrunnableGit();
+
+    expect(await workTreeRoot(repo.path, NOT_INTERRUPTED)).toBeNull();
+  });
+});
+
+describe("repositoryRoot", () => {
+  it("answers a work tree whose root ends in a space, not the folder beside it", async () => {
+    await repo.git("init", "-q", "tree ");
+    await repo.git("init", "-q", "tree");
+    const spaced = join(repo.path, "tree ");
+
+    expect(await repositoryRoot(spaced, NOT_INTERRUPTED)).toBe(await realpath(spaced));
+  });
+
+  it("refuses a git on PATH that can't be run as a missing tool", async () => {
+    await stubUnrunnableGit();
+    const root = repositoryRoot(repo.path, NOT_INTERRUPTED);
+
+    await expect(root).rejects.toThrow(CodedConfigError);
+    await expect(root).rejects.toMatchObject({
+      code: "environment.missing-tool",
+      message: "the git on PATH can't be run: spawn git EACCES",
+    });
+  });
 });
 
 describe("filesMatching", () => {
