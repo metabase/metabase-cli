@@ -526,6 +526,18 @@ describe("skills get command", () => {
       const whole = { ...windowList(payloads, FULL_RANGE), unavailable: null };
       expect(stdout.parse(SkillGetEnvelope)).toEqual(capListEnvelope(whole, DEFAULT_MAX_BYTES));
     });
+
+    it("prints --all off a terminal as the capped JSON envelope when no format is asked for", async () => {
+      const stdout = capture(process.stdout);
+
+      await runCommand(skillsGetCommand, { rawArgs: ["--all"] });
+
+      const payloads = loadVisibleSkills().map((info) =>
+        readSkillContent(info, { includeExtras: false, profile: null }),
+      );
+      const whole = { ...windowList(payloads, FULL_RANGE), unavailable: null };
+      expect(stdout.parse(SkillGetEnvelope)).toEqual(capListEnvelope(whole, DEFAULT_MAX_BYTES));
+    });
   });
 });
 
