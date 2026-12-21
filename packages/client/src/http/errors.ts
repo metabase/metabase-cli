@@ -317,6 +317,18 @@ function partsOf(error: HttpError, restatedAs: string | undefined): HttpErrorPar
   };
 }
 
+// A redirect names its target, which may carry a password or a token as any URL may.
+const LOCATION_HEADER = "location";
+
+function redactResponseHeaders(headers: HttpErrorInput["responseHeaders"]): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(redactHeaders(headers)).map(([name, value]) => [
+      name,
+      name.toLowerCase() === LOCATION_HEADER ? redactUrl(value) : value,
+    ]),
+  );
+}
+
 // Everything is read off the whole body: a body cut first does not parse, and its field errors,
 // error code, refusal and message go with it. A malformed MBQL query's body runs past 1 MB, its
 // `specific-errors`, the part naming what was wrong, coming last. Only the quoted body is capped.
@@ -327,7 +339,7 @@ function readParts(input: HttpErrorInput): HttpErrorParts {
     input.rawBody,
     input.redactionContext,
   );
-  const redactedHeaders = redactHeaders(input.responseHeaders);
+  const redactedHeaders = redactResponseHeaders(input.responseHeaders);
   const envelope = parseOrNull(ErrorEnvelope, bodyJson);
   const answer: SanitizedAnswer = { body: sanitizedBody, headers: redactedHeaders, envelope };
   const kind = classifyKind(input.status, answer);
@@ -590,7 +602,7 @@ function buildRedirectMessage(input: HttpErrorInput): string {
 }
 
 function redirectTarget(input: HttpErrorInput): string {
-  const location = new Headers(input.responseHeaders).get("location");
+  const location = new Headers(input.responseHeaders).get(LOCATION_HEADER);
   if (location === null || !URL.canParse(location, input.url)) {
     return "another address";
   }

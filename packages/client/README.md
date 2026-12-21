@@ -440,9 +440,10 @@ status 404. `ChainedRequestError` wraps a cause and delegates its category and r
 `toMetabaseError(unknown)` normalizes a thrown value into the taxonomy.
 
 A request URL an error carries, in its message or its `developerDetail`, is shown as `redactUrl`
-shows it (see Utilities), and so is the URL where a `NetworkError`'s runtime message quotes it. An
-OAuth token exchange, refresh or revocation that fails masks the code, the code verifier or the token
-it sent.
+shows it (see Utilities), and so is the URL where a `NetworkError`'s runtime message quotes it.
+So is the URL a redirect's `Location` header names, in an `HttpError`'s
+`developerDetail.responseHeaders`. An OAuth token exchange, refresh or revocation that fails masks
+the code, the code verifier or the token it sent.
 
 A `NetworkError` carries a `kind` (`NetworkErrorKind`): `tls` for a connection the client refused to trust or could not negotiate, such as an untrusted or expired certificate, and `unreachable` for every other transport failure. A `tls` failure is not retryable (`isRetryable` is `false`), since a certificate the client will not trust fails the same way on every attempt. The constructor takes it as its second argument: `new NetworkError(message, kind, developerDetail)`. A response body that fails after the headers fails as the request would have before them: a `TimeoutError` when the request's own timeout cut it off, a `NetworkError` when the connection dropped, and the signal's reason when the caller cancelled it. For a `fetch` the caller makes itself, `networkErrorKind(error)` from `@metabase/client/http/errors` answers the kind the client would give the failure.
 

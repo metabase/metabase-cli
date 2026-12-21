@@ -818,6 +818,21 @@ describe("HttpError for a redirect", () => {
     );
   });
 
+  it("masks the userinfo and a token in the address its Location header names", () => {
+    const error = buildHttpError({
+      status: 302,
+      method: "GET",
+      url: "https://mb.example.com/api/user/current",
+      responseHeaders: {
+        Location: "https://user:pass@sso.example.com/login?token=abc&next=/x",
+      },
+    });
+    expect([error.message, error.developerDetail.responseHeaders]).toEqual([
+      "Metabase answered GET /api/user/current with a redirect (302) to https://sso.example.com, which this client does not follow. If Metabase moved, use its new address.",
+      { Location: "https://***@sso.example.com/login?token=[REDACTED]&next=/x" },
+    ]);
+  });
+
   it("does not read a 304, which fetch never follows, as a redirect", () => {
     expect(buildHttpError({ status: 304 }).kind).toBe("generic");
   });
