@@ -22,9 +22,11 @@ const RUN_EXIT = { passed: 0, other: 1 };
 // Every mb call prints its whole answer, which the gate reads in full.
 const UNCAPPED = ["--max-bytes", "0"];
 const KINDS = ["transform", "model", "metric", "question", "segment", "measure", "action"];
-// The gate matches a transform's file through `mb transform list`, which gives its target too; a
-// card, segment or measure file, through `mb eid`.
-const RUNS_FROM_FILES = "transform";
+// Every server that runs tests from files runs transform tests, so a transform test only a file
+// holds can always run from the folder; a card, segment or measure test only where the server runs
+// those too, and an action test never. The gate matches a transform's file through
+// `mb transform list`, which gives its target too; any other entity's file, through `mb eid`.
+const TRANSFORM = "transform";
 const MB_OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
 // mb error categories that say nothing about a test: the gate could not reach a verdict.
 const NO_VERDICT_CATEGORIES = new Set([
@@ -273,7 +275,7 @@ function folderListing(sources, cli) {
 function instanceIds(listing, cli) {
   const named = [
     ...listing.tests
-      .filter((test) => test.test_type !== RUNS_FROM_FILES)
+      .filter((test) => test.test_type !== TRANSFORM)
       .map((test) => [test.test_type, test.subject_entity_id]),
     ...listing.entities.map((entity) => [entity.type, entity.entity_id]),
   ];
@@ -357,10 +359,14 @@ function withFolderFiles(entities, listing, transforms, ids) {
   }
   const entityOf = (test) => {
     const fromFile = byKey.get(entityKey(test.test_type, test.subject_entity_id));
-    if (fromFile !== undefined || test.test_type === RUNS_FROM_FILES) {
+    if (fromFile !== undefined || test.test_type === TRANSFORM) {
       return fromFile;
     }
     const id = ids.get(test.subject_entity_id);
+    // An entity added from a file has no id, so a subject the instance lacks must match none.
+    if (id === undefined) {
+      return undefined;
+    }
     return merged.find((entity) => entity.type === test.test_type && entity.id === id);
   };
   for (const test of listing.tests) {
@@ -467,8 +473,9 @@ function malformed(entry) {
 
 const UNSUPPORTED_TYPE = "-test.unsupported-test-type";
 
-// Metabase runs no ad hoc test of a type other than transform, and refuses each with this code. The
-// test hasn't run, so a saved one runs by id.
+// A test the server can't run from files, an action test or, on a server that runs only transform
+// tests from files, a card, segment or measure test, is refused with this code. The test hasn't run,
+// so a saved one runs by id.
 function isUnsupportedType(entry) {
   if (entry.status !== "refused") {
     return false;
@@ -559,14 +566,14 @@ function folderNotes(folder, dirty, appTests) {
       "note: ran only the tests the uncommitted changes affect; pass --all before you commit",
     );
   }
-  // A test of an entity outside the app isn't the gate's to judge, nor one of an action the
-  // instance lacks, which the folder's listing doesn't place. A test of an entity that --kind leaves
-  // out is left out without a note.
+  // A test of an entity outside the app isn't the gate's to judge, nor one of a card, segment,
+  // measure or action that neither the instance nor the folder holds. A test of an entity that
+  // --kind leaves out is left out without a note.
   const leftOut = [...(folder.picked ?? [])].filter((id) => !appTests.has(id)).length;
   if (leftOut > 0) {
     const tests = leftOut === 1 ? "1 test" : `${leftOut} tests`;
     notes.push(
-      `note: the gate leaves out ${tests} in the folder: of entities outside the app, or of an action the instance lacks`,
+      `note: the gate leaves out ${tests} in the folder: of entities outside the app, or of a card, segment, measure or action that neither the instance nor the folder holds`,
     );
   }
   return notes;
@@ -581,7 +588,7 @@ function entityRuns(entity, folder, dirty, cli) {
   // A test only a file holds has no id to run by.
   const fileOnly = (test) =>
     test.id === undefined && folder.results?.get(test.entity_id) === undefined;
-  const unrunnable = toRun.filter((test) => fileOnly(test) && entity.type !== RUNS_FROM_FILES);
+  const unrunnable = toRun.filter((test) => fileOnly(test) && entity.type !== TRANSFORM);
   const runs = toRun
     .filter((test) => !unrunnable.includes(test))
     .map((test) => {

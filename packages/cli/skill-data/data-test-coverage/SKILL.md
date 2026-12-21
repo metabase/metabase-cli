@@ -35,7 +35,7 @@ Read the gate's exit code from the block itself: piped, as in `… | tail -1; ec
 - An action test runs only once saved, so a saved one runs by id. So does a card, segment or measure test on a server that runs only transform tests from files and refuses the others (`unsupported-test-type`). One that only a file holds counts toward its entity's depth and lint, and fails its entity: `only in a file; this Metabase can't run card tests from files`.
 - With `--all`, a saved test the folder lacks runs by id. Without it, a test no change affects doesn't run.
 - A server that can't run tests from files prints a `note` line, and the gate runs each saved test by id; a test only a file holds, or a saved test whose file changes it, then fails as not run, as a run by id would run the saved version.
-- A test of an entity outside the app, or of an action the instance lacks, is left out, and a `note` line counts them. `--kind` leaves out the tests of other kinds without one.
+- A test of an entity outside the app, or of a card, segment, measure or action that neither the instance nor the folder holds, is left out, and a `note` line counts them. `--kind` leaves out the tests of other kinds without one.
 
 Depth and the can't-fail lint judge each test as its file states it, so a test that only a file holds counts, and a file wins over the saved test with its entity id, even one of another entity. An entity the instance lacks, new in the change, is gated from its file; one the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new entity is for, so name in `--folder` only the folders of this app's content, or a new entity of another app fails this gate until it has tests.
 

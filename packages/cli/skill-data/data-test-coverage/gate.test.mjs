@@ -1264,6 +1264,40 @@ describe("gate --folder", () => {
     });
   });
 
+  it("credits no new card from a file with a test of a card nothing holds", () => {
+    const fresh = {
+      ...FINDINGS_FILE,
+      file: "collections/cards/fresh.yaml",
+      entity_id: "cardFresh00000000001",
+      name: "fresh",
+    };
+    const stray = {
+      ...CARD_FILE_TEST,
+      entity_id: "n3",
+      file: "collections/cards/gone/stray.yaml",
+      subject_entity_id: "cardGone000000000001",
+    };
+    const notFound = { status: "not-found", type: "card" };
+    const result = runGate(
+      {
+        ...folderScenario(
+          { stdout: { status: "passed", results: [SAVED_PASSED] } },
+          { stdout: { tests: [stray], transforms: [], entities: [fresh], fixtures: [] } },
+        ),
+        eid: {
+          stdout: {
+            entity_ids: { [fresh.entity_id]: notFound, [stray.subject_entity_id]: notFound },
+          },
+        },
+      },
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 1,
+      stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nFAIL ${fresh.file} fresh (question): no test\n${twoEntitySummary("FAIL", "0 of 1").replace("0 of 2 entities", "1 of 2 entities")}`,
+    });
+  });
+
   it("gates a card the instance lacks, new in the change, from its file", () => {
     const newCard = {
       file: "collections/cards/findings.yaml",
@@ -1411,7 +1445,7 @@ describe("gate --folder", () => {
     );
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 0,
-      stdout: `${DIRTY_NOTE}note: the gate leaves out 1 test in the folder: of entities outside the app, or of an action the instance lacks\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+      stdout: `${DIRTY_NOTE}note: the gate leaves out 1 test in the folder: of entities outside the app, or of a card, segment, measure or action that neither the instance nor the folder holds\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
     });
   });
 
