@@ -1,5 +1,5 @@
 import type { Credential, CredentialRefresher } from "@metabase/client/auth/credential";
-import { createClient } from "@metabase/client/client";
+import { createClient, type MetabaseClient } from "@metabase/client/client";
 import {
   errorMessage,
   MetabaseError,
@@ -8,7 +8,9 @@ import {
   toMetabaseError,
 } from "@metabase/client/errors";
 import { HttpError } from "@metabase/client/http/errors";
+import type { WorktreeChoice } from "@metabase/client/http/transport";
 import { probeServer, type ServerInfo } from "@metabase/client/version/probe";
+import type { ServerProfile } from "@metabase/client/version/profile";
 
 import type { ErrorCode } from "../../runtime/coded-config-error";
 import { errorCodeFor } from "../error-code";
@@ -37,6 +39,8 @@ export interface VerifyFailure {
   // Absent only for a failure raised before a request was made.
   endpoint?: string;
   message: string;
+  // What the properties read answered when only the user read failed, or `null`.
+  server: ServerInfo | null;
 }
 
 export type Verification = VerifySuccess | VerifyFailure;
@@ -46,20 +50,39 @@ interface VerifyOptions {
   signal?: AbortSignal;
 }
 
-export async function verifyAndProbe(
+// A client's probe names its worktree too, so a caller that names one hands in the server it probed
+// without one, and the client asks for nothing but the call it is given.
+interface HooklessOptions extends VerifyOptions {
+  worktree?: WorktreeChoice;
+  trustedServer?: ServerProfile;
+}
+
+// A client with none of a command's hooks: it saves no probe to a profile and prints no notice. The
+// refresher it is handed still saves the OAuth tokens it rotates.
+export function hooklessClient(
   url: string,
   credential: Credential,
-  options: VerifyOptions = {},
-): Promise<Verification> {
-  const { refresh, signal } = options;
-  const mb = createClient(
+  options: HooklessOptions = {},
+): MetabaseClient {
+  const { refresh, signal, worktree, trustedServer } = options;
+  return createClient(
     { url, credential },
     {
       userAgent: USER_AGENT,
       ...(refresh !== undefined && { refreshCredential: refresh }),
       ...(signal !== undefined && { signal }),
+      ...(worktree !== undefined && { worktree }),
+      ...(trustedServer !== undefined && { trustedServer }),
     },
   );
+}
+
+export async function verifyAndProbe(
+  url: string,
+  credential: Credential,
+  options: VerifyOptions = {},
+): Promise<Verification> {
+  const mb = hooklessClient(url, credential, options);
   // Concurrent by design: two simultaneous 401s share the transport's single-flight token refresh,
   // and serialising them would leave that path unexercised.
   const userPromise = mb.user.current({ timeoutMs: VERIFY_TIMEOUT_MS, retries: 0 });
@@ -67,10 +90,11 @@ export async function verifyAndProbe(
   const [userResult, serverResult] = await Promise.allSettled([userPromise, serverPromise]);
 
   if (userResult.status === "rejected") {
-    return failure(userResult.reason, "user");
+    const server = serverResult.status === "fulfilled" ? serverResult.value : null;
+    return failure(userResult.reason, "user", server);
   }
   if (serverResult.status === "rejected") {
-    return failure(serverResult.reason, "server");
+    return failure(serverResult.reason, "server", null);
   }
 
   const probed: ProbedUser = {
@@ -81,7 +105,7 @@ export async function verifyAndProbe(
   return { ok: true, user: probed, server: serverResult.value };
 }
 
-function failure(error: unknown, which: VerifyWhich): VerifyFailure {
+function failure(error: unknown, which: VerifyWhich, server: ServerInfo | null): VerifyFailure {
   const code = errorCodeFor(toMetabaseError(error));
   if (error instanceof HttpError) {
     // Only a 401 is a credential Metabase did not take; a 403 here comes from whatever answered
@@ -97,6 +121,7 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       status: error.status,
       endpoint: error.developerDetail.url,
       message: error.userMessage,
+      server,
     };
   }
   if (error instanceof NetworkError) {
@@ -107,6 +132,7 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       code,
       endpoint: error.developerDetail.url,
       message: error.userMessage,
+      server,
     };
   }
   if (error instanceof TimeoutError) {
@@ -118,10 +144,11 @@ function failure(error: unknown, which: VerifyWhich): VerifyFailure {
       code,
       ...(detail.kind === "http" && { endpoint: detail.url }),
       message: error.userMessage,
+      server,
     };
   }
   if (error instanceof MetabaseError) {
-    return { ok: false, which, kind: "server", code, message: error.userMessage };
+    return { ok: false, which, kind: "server", code, message: error.userMessage, server };
   }
-  return { ok: false, which, kind: "server", code, message: errorMessage(error) };
+  return { ok: false, which, kind: "server", code, message: errorMessage(error), server };
 }
