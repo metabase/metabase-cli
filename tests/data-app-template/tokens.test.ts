@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { look } from "@cli/skill-data/data-app/template/src/look";
-import { breakoutShades, contrast } from "@cli/skill-data/data-app/template/src/kit/color";
+import {
+  SHADE_RATIO,
+  breakoutShades,
+  contrast,
+} from "@cli/skill-data/data-app/template/src/kit/color";
+import { BROWN, WHITE } from "@cli/skill-data/data-app/template/src/kit/palette";
 import {
   METABASE_TOKENS,
   TEXT_CONTRAST,
@@ -253,6 +258,10 @@ describe("deriveTokens", () => {
 });
 
 describe("breakoutShades", () => {
+  it("ends a yellow's path at a brown past the deepest shade, so no two shades meet on it", () => {
+    expect(contrast(BROWN, WHITE)).toBeGreaterThan(SHADE_RATIO.max);
+  });
+
   it("deepens a yellow toward amber and brown, and Metabase's blue toward black", () => {
     expect([breakoutShades("#FFCC00"), breakoutShades("#509EE3")]).toEqual([
       ["#FFCC00", "#D19F00", "#A97700", "#875600"],

@@ -98,7 +98,7 @@ export function shade(color: string, ratio: number, end = BLACK): string {
 const BREAKOUT_SHADES = 4;
 const BREAKOUT_STEP = 1.6;
 // The palest and the deepest shade, as a ratio on white: past them shades stop parting.
-const SHADE_RATIO = { min: 1.35, max: 16 } as const;
+export const SHADE_RATIO = { min: 1.35, max: 16 } as const;
 // A yellow deepened toward black turns olive, so its deeper shades head for BROWN instead and read
 // amber. A yellow has no blue in its vivid and its green within YELLOW_GREEN of its red.
 const YELLOW_GREEN = { min: 0.68, max: 1.08 } as const;
