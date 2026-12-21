@@ -244,6 +244,15 @@ describe("collection resource wire requests", () => {
 });
 
 describe("collection resource results", () => {
+  it("gives the root collection a null entity id, which the server leaves out of its row", async () => {
+    const root = { id: "root", name: "Our analytics", parent_id: null };
+    const { mb } = clientOver([jsonResponse([root, COLLECTION])]);
+
+    const { data } = await mb.collection.list();
+
+    expect(data).toEqual([{ ...root, entity_id: null }, COLLECTION]);
+  });
+
   it("parses the listing through the full collection schema", async () => {
     const { mb } = clientOver([jsonResponse([COLLECTION, UNPINNED_TYPE_COLLECTION])]);
 
