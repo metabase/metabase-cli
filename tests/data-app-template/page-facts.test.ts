@@ -94,7 +94,7 @@ describe("collectFacts", () => {
       '<button data-box="80 32">Export</button>',
       '<div class="mb-wrapper"><button data-box="80 32">Previous 30 days</button></div>',
     ].join("");
-    expect(runInPage({ view: "desktop" })).toMatchObject({ periodControls: 4 });
+    expect(runInPage({ view: "desktop" }).periodControls).toBe(4);
   });
 
   it("reads a chart's bars from the shapes that fill", () => {
@@ -108,6 +108,7 @@ describe("collectFacts", () => {
     expect(runInPage({ view: "desktop" }).charts).toEqual([
       {
         title: null,
+        texts: [],
         marks: [{ fill: "#ff5c8a", x: 0, y: 0, width: 66, height: 5 }],
       },
     ]);
