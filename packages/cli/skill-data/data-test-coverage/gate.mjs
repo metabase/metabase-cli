@@ -303,10 +303,12 @@ function withFixtureRows(test, fixtureRows) {
 // A test's body as JSON with every object's keys sorted, so a file and the saved test it states
 // compare equal whatever order each lists its keys in.
 function bodyJson(test) {
-  return JSON.stringify([test.inputs, test.expectations, test.now, test.parameters], (_key, value) =>
-    value !== null && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
-      : value,
+  return JSON.stringify(
+    [test.inputs, test.expectations, test.now, test.parameters],
+    (_key, value) =>
+      value !== null && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+        : value,
   );
 }
 
