@@ -76,40 +76,64 @@ function resultLines(result: SerializationImportResult): string[] {
 
 const EntityIdentity = z.object({ entity_id: z.string() }).loose();
 
-// The entity ids the files hold. A file without one, such as a table's, holds nothing the lint
-// reports on. A file this parser refuses is left to Metabase: its lint refuses one that doesn't
-// read, and the errors of one it reads (a U+2028, a repeated key) count as elsewhere.
-function importedEntityIds(files: readonly EntityFile[]): Set<string> {
-  const entityIdOf = ({ path, content }: EntityFile): string[] => {
+// The entity ids the files hold, read before anything is sent so nothing is parsed after the
+// import. A file without one, such as a table's, holds nothing the lint reports on.
+interface ReadEntityIds {
+  kind: "read";
+  entityIds: ReadonlySet<string>;
+}
+
+// The files this parser refuses. Metabase's lint refuses one that doesn't read as YAML before the
+// import; one it reads (a U+2028, a repeated key) is imported, and its entity id is unknown here.
+interface UnreadFiles {
+  kind: "unread";
+  files: readonly string[];
+}
+
+type ImportedEntities = ReadEntityIds | UnreadFiles;
+
+function entityIdOf({ path, content }: EntityFile): string | null {
+  const identity = EntityIdentity.safeParse(parseMetabaseYaml(content, path));
+  return identity.success ? identity.data.entity_id : null;
+}
+
+function importedEntities(files: readonly EntityFile[]): ImportedEntities {
+  const entityIds = new Set<string>();
+  const unread: string[] = [];
+  for (const file of files) {
     try {
-      const identity = EntityIdentity.safeParse(parseMetabaseYaml(content, path));
-      return identity.success ? [identity.data.entity_id] : [];
-    } catch (error) {
-      if (error instanceof ValidationError) {
-        return [];
+      const entityId = entityIdOf(file);
+      if (entityId !== null) {
+        entityIds.add(entityId);
       }
-      throw error;
+    } catch (error) {
+      if (!(error instanceof ValidationError)) {
+        throw error;
+      }
+      unread.push(file.path);
     }
-  };
-  return new Set(files.flatMap(entityIdOf));
+  }
+  return unread.length === 0 ? { kind: "read", entityIds } : { kind: "unread", files: unread };
 }
 
 /**
  * The errors of `report` split by whether the import touched them: an error on an entity
  * `imported` holds, or one whose cause it holds, such as a card that reads a card the import
  * changed, is the import's. Metabase traces a cause to a card or a table, and names no entity id
- * for a table, so an error traced to a table a transform writes is never the import's.
+ * for a table, so an error traced to a table a transform writes is never the import's. When a
+ * file's entity id couldn't be read, any error may be on it, so every error is the import's.
  */
-export function splitLintErrors(
-  report: LintReport,
-  imported: ReadonlySet<string>,
-): ImportLintErrors {
+export function splitLintErrors(report: LintReport, imported: ImportedEntities): ImportLintErrors {
   const errors = report.results.filter(
     (result) => report.rules[result.rule_id]?.severity !== "warning",
   );
+  if (imported.kind === "unread") {
+    return { from_import: errors.length, elsewhere: 0 };
+  }
+  const { entityIds } = imported;
   const fromImport = errors.filter((result) => {
     const cause = result.cause?.entity_id;
-    return imported.has(result.entity_id) || (typeof cause === "string" && imported.has(cause));
+    return entityIds.has(result.entity_id) || (typeof cause === "string" && entityIds.has(cause));
   });
   return { from_import: fromImport.length, elsewhere: errors.length - fromImport.length };
 }
@@ -126,7 +150,7 @@ export default defineMetabaseCommand({
   details: [
     `${ENTITY_FILE_SELECTION} Sends the same files as \`mb serialization lint\`, in three steps. First it lints them, as \`mb serialization lint\` does, into \`serialization_lint\`, and stops on an error before anything is imported, with \`imported\` false. Then it imports them, which creates or overwrites each entity they hold. Then it reads the instance's lint report, as \`mb lint\` does, into \`lint\`. A warning in either report doesn't stop it.`,
     `A server without ${featureMention("lintReport")} skips the last step, leaves \`lint\` null and says why on stderr.`,
-    "The instance's lint report covers every entity, so `lint_errors` splits its errors: `from_import` counts those on an entity the files hold or caused by one, such as a card that reads a card the import changed, and `elsewhere` the rest, which were there before or come from other content. Metabase traces an error's cause to a card or a table and names no entity for a table, so an error traced to the table a transform from the files writes counts as `elsewhere`.",
+    "The instance's lint report covers every entity, so `lint_errors` splits its errors: `from_import` counts those on an entity the files hold or caused by one, such as a card that reads a card the import changed, and `elsewhere` the rest, which were there before or come from other content. Metabase traces an error's cause to a card or a table and names no entity for a table, so an error traced to the table a transform from the files writes counts as `elsewhere`. When mb can't read a file's entity id (YAML Metabase reads but this CLI's parser refuses, such as a U+2028 in a value), every error counts as `from_import`, and stderr names the file.",
     "Exits 0 when every step passes. Exits 1 when the files fail the lint, when the import fails and when the instance's lint report has an error from the import; an import that fails after a lint with findings prints them to stderr first, and a lint report that can't be read after the import says `Imported.` on stderr first. A passed result over --max-bytes exits 2, after the import. The instance's lint report can take minutes after a large import and gives up after 30 minutes with a timeout. Requires an admin credential.",
   ].join("\n\n"),
   requires: [
@@ -147,8 +171,7 @@ export default defineMetabaseCommand({
     const options = { signal: interruptSignal };
     const patterns = await client.serialization.entityFilePatterns(options);
     const { files, archive } = await archiveEntityFiles(selection, patterns);
-    // Read before anything is sent, so nothing is parsed after the import has changed the instance.
-    const imported = importedEntityIds(files);
+    const imported = importedEntities(files);
 
     const check = await client.serialization.lint(archive, options);
     if (check.status === "failed") {
@@ -187,6 +210,12 @@ export default defineMetabaseCommand({
         throw error;
       },
     );
+    if (lint !== null && imported.kind === "unread") {
+      const ids = imported.files.length === 1 ? "its entity id" : "their entity ids";
+      warn(
+        `${imported.files.join(", ")}: mb can't read ${ids}, so every error in the instance's lint counts as this import's`,
+      );
+    }
     const lintErrors = lint === null ? null : splitLintErrors(lint, imported);
     const result: SerializationImportResult = {
       serialization_lint: check,

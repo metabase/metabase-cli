@@ -100,27 +100,32 @@ describe("splitLintErrors", () => {
   const OTHER_CARD = "otherCard000000000001";
   const IMPORTED_MODEL = "importedModel00000001";
 
-  it("counts an error as the import's when it holds the entity or the cause, and the rest apart", () => {
-    const report: LintReport = {
-      status: "failed",
-      summary: { errors: 3, warnings: 1, entities: 3 },
-      entities: {},
-      rules: {
-        "missing-column": { severity: "error", description: "d" },
-        "unused-card": { severity: "warning", description: "d" },
-      },
-      results: [
-        lintResult(IMPORTED_CARD, "missing-column", null),
-        lintResult(OTHER_CARD, "missing-column", IMPORTED_MODEL),
-        lintResult(OTHER_CARD, "missing-column", null),
-        lintResult(IMPORTED_CARD, "unused-card", null),
-      ],
-    };
+  const REPORT: LintReport = {
+    status: "failed",
+    summary: { errors: 3, warnings: 1, entities: 3 },
+    entities: {},
+    rules: {
+      "missing-column": { severity: "error", description: "d" },
+      "unused-card": { severity: "warning", description: "d" },
+    },
+    results: [
+      lintResult(IMPORTED_CARD, "missing-column", null),
+      lintResult(OTHER_CARD, "missing-column", IMPORTED_MODEL),
+      lintResult(OTHER_CARD, "missing-column", null),
+      lintResult(IMPORTED_CARD, "unused-card", null),
+    ],
+  };
 
-    expect(splitLintErrors(report, new Set([IMPORTED_CARD, IMPORTED_MODEL]))).toEqual({
-      from_import: 2,
-      elsewhere: 1,
-    });
+  it("counts an error as the import's when it holds the entity or the cause, and the rest apart", () => {
+    const imported = { kind: "read", entityIds: new Set([IMPORTED_CARD, IMPORTED_MODEL]) } as const;
+
+    expect(splitLintErrors(REPORT, imported)).toEqual({ from_import: 2, elsewhere: 1 });
+  });
+
+  it("counts every error as the import's when a file's entity id couldn't be read", () => {
+    const imported = { kind: "unread", files: ["collections/main/card.yaml"] } as const;
+
+    expect(splitLintErrors(REPORT, imported)).toEqual({ from_import: 3, elsewhere: 0 });
   });
 });
 
@@ -247,7 +252,7 @@ describe("serialization import command", () => {
     expect(stderr).toContain("serialization lint failed: 1 error; nothing was imported");
   });
 
-  it("imports a file Metabase reads but this parser refuses, counting its lint errors elsewhere", async () => {
+  it("counts every instance lint error as the import's when it can't read a file's entity id, naming the file", async () => {
     put("collections/main/file_card.yaml", card(FILE_CARD, "a\u2028card"));
 
     const result = await importWith([lintResult(FILE_CARD, "missing-column", null)]);
@@ -257,10 +262,13 @@ describe("serialization import command", () => {
       imported: result.imported,
       lintErrors: result.lint_errors,
     }).toEqual({
-      exitCode: 0,
+      exitCode: 1,
       imported: true,
-      lintErrors: { from_import: 0, elsewhere: 1 },
+      lintErrors: { from_import: 1, elsewhere: 0 },
     });
+    expect(stderr).toContain(
+      "collections/main/file_card.yaml: mb can't read its entity id, so every error in the instance's lint counts as this import's",
+    );
   });
 
   it("exits 0 when the instance's lint errors are all on other entities", async () => {

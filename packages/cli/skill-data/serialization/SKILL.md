@@ -69,7 +69,7 @@ It's all or nothing. When one file doesn't read or doesn't match its model's sch
 
 ## import
 
-`mb serialization import` sends the same files as lint and lints them first. On an error it stops with nothing imported (`imported: false`) and exits 1. Otherwise it imports them, creating or overwriting each entity they hold, then reads the instance's lint report (`mb lint`) into `lint`. An error on an entity the files hold, or caused by a card they hold, exits 1 (one traced to a table, such as a transform's target, counts as elsewhere); `lint_errors` counts those apart from the errors elsewhere on the instance, which fail nothing. It changes the instance: confirm with the user first.
+`mb serialization import` sends the same files as lint and lints them first. On an error it stops with nothing imported (`imported: false`) and exits 1. Otherwise it imports them, creating or overwriting each entity they hold, then reads the instance's lint report (`mb lint`) into `lint`. An error on an entity the files hold, or caused by a card they hold, exits 1 (one traced to a table, such as a transform's target, counts as elsewhere; when mb can't read a file's entity id, every error counts, and stderr names the file); `lint_errors` counts those apart from the errors elsewhere on the instance, which fail nothing. It changes the instance: confirm with the user first.
 
 ## Before `mb git-sync import`
 
