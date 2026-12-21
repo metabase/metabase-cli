@@ -166,6 +166,13 @@ export function adhocRunSummary(run: DataTestAdhocRun): string {
   if (run.health === undefined) {
     return tests.join("\n");
   }
-  const health = ["Health, planted bugs the tests catch (report only):"];
-  return [...tests, ...health, ...run.health.flatMap(healthLines)].join("\n");
+  const heading = "Health, planted bugs the tests catch (report only):";
+  // An empty report must not read as a clean one: only transforms get an entry.
+  const entries =
+    run.health.length === 0
+      ? [
+          "  no transform measured: Metabase measures the transforms the tests ran against, and no other entity",
+        ]
+      : run.health.flatMap(healthLines);
+  return [...tests, heading, ...entries].join("\n");
 }

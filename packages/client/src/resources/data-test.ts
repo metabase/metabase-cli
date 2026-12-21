@@ -72,7 +72,7 @@ function testsPath(type: DataTestType): string {
 export interface DataTestAdhocParams {
   // The entity ids of the archive's tests to run; every test in the archive runs without it.
   tests?: readonly string[];
-  // Also plant bugs in each tested entity's query, one at a time, and report which the tests catch.
+  // Also plant bugs in each tested transform's query, one at a time, and report which the tests catch.
   health?: boolean;
 }
 
@@ -227,9 +227,9 @@ export function dataTestResource(transport: Transport) {
    * and no run. A test of another type in the archive is `refused`. `tests` picks the tests to run by
    * entity id; without it every test in the archive runs. Each test runs against its transform from
    * the archive, else the instance's with the same entity id, and reads fixtures the same way. With
-   * `health`, the server also plants one bug at a time in each tested entity's query, runs that
-   * entity's tests against it, and reports in `health` which bugs they catch; a server that doesn't
-   * answers without `health`, which fails to parse. A file that does not read, an entity that does
+   * `health`, the server also plants one bug at a time in each tested transform's query, runs that
+   * transform's tests against it, and reports in `health` which bugs they catch, with no entry for a
+   * card, segment or measure; a server that doesn't answers without `health`, which fails to parse. A file that does not read, an entity that does
    * not match its model's schema, and two entities of one entity id each fail the whole request, so
    * lint the archive first. Superusers only.
    */

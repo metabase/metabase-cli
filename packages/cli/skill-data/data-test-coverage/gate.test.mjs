@@ -914,7 +914,7 @@ describe("gate --folder", () => {
     );
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(
-      'FAIL transform:7 orders (transform): transform-test:1 empty "blind" never reads the output',
+      'FAIL transform:7 orders (transform): collections/transforms/orders/test_1.yaml empty "blind" never reads the output',
     );
   });
 
@@ -1007,6 +1007,87 @@ describe("gate --folder", () => {
     });
   });
 
+  const TOO_OLD = errorEnvelope(
+    "capability",
+    "server.version-too-old",
+    "This operation requires Metabase v67+ (this server is v1.66.0).",
+    2,
+  );
+  const TOO_OLD_NOTE =
+    "note: ran each saved test instead of --folder: This operation requires Metabase v67+ (this server is v1.66.0).\n";
+  const SAVED_FILE = "collections/transforms/orders/test_1.yaml";
+
+  it("fails a saved test whose file changes its body when the server cannot run the files", () => {
+    const wrongRow = { ...KEPT, rows: [{ id: 1, total: 11 }, KEPT.rows[1]] };
+    const edited = testFile("e1", SAVED_FILE, "t7", [wrongRow, NO_NEGATIVE]);
+    const result = runGate(
+      {
+        ...BASE,
+        "serialization test": { stderr: TOO_OLD, exit: 2 },
+        "serialization test --list": {
+          stdout: { tests: [edited], transforms: [], entities: [], fixtures: [] },
+        },
+      },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect({ status: result.status, stdout: result.stdout, calls: result.calls }).toEqual({
+      status: 1,
+      stdout: `${TOO_OLD_NOTE}FAIL transform:7 orders (transform): ${SAVED_FILE} did not run: only a run of the folder's files can run it\n${summaryLine("FAIL", "1 of 1")}`,
+      calls: [APP_CALL, COVERAGE_CALL, LIST_CALL, TRANSFORM_CALL, ALL_CALL],
+    });
+  });
+
+  it("runs a saved test by id when its file states the saved body, in any key order", () => {
+    const reordered = Object.fromEntries(Object.entries(KEPT).toReversed());
+    const same = testFile("e1", SAVED_FILE, "t7", [reordered, NO_NEGATIVE]);
+    const result = runGate(
+      {
+        ...BASE,
+        "serialization test": { stderr: TOO_OLD, exit: 2 },
+        "serialization test --list": {
+          stdout: { tests: [same], transforms: [], entities: [], fixtures: [] },
+        },
+      },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect({ status: result.status, stdout: result.stdout, run: result.calls.at(-1) }).toEqual({
+      status: 0,
+      stdout: `${TOO_OLD_NOTE}ok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+      run: RUN_CALL,
+    });
+  });
+
+  it("credits a test whose file moves it to another transform to that transform alone", () => {
+    const refunds = entity("transform:8", "transform", "transform", 8, "refunds", []);
+    const transforms = {
+      stdout: envelope([
+        ...TRANSFORMS.stdout.data,
+        { id: 8, entity_id: "t8", target: { type: "table", schema: "mart", name: "refunds" } },
+      ]),
+    };
+    const noNegativeRefunds = {
+      ...NO_NEGATIVE,
+      sql: "SELECT id FROM mart.refunds WHERE total < 0",
+    };
+    const moved = testFile("e1", SAVED_FILE, "t8", [KEPT, noNegativeRefunds]);
+    const ran = { ...SAVED_PASSED, subject: { entity_id: "t8", from: "archive" } };
+    const result = runGate(
+      {
+        ...folderScenario(
+          { stdout: { status: "passed", results: [ran] } },
+          { stdout: { tests: [moved], transforms: [], entities: [], fixtures: [] } },
+        ),
+        "test coverage": coverage([ORDERS, refunds]),
+        "transform list": transforms,
+      },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 1,
+      stdout: `FAIL transform:7 orders (transform): no test\nok   transform:8 refunds (transform)\nFAIL shop: 1 of 2 entities short of the depth floor, 0 lint errors, 0 of 1 tests not passing, 0 lint warnings\n`,
+    });
+  });
+
   it("gates no folder test of an entity that --kind leaves out", () => {
     const result = runGate(
       {
@@ -1073,6 +1154,8 @@ describe("gate --folder", () => {
     "--body",
     JSON.stringify({ entity_ids: { card: [FINDINGS_EID] } }),
     "--json",
+    "--max-bytes",
+    "0",
   ];
   const FINDINGS_ID = {
     stdout: { entity_ids: { [FINDINGS_EID]: { status: "ok", type: "card", id: 11 } } },
@@ -1151,6 +1234,74 @@ describe("gate --folder", () => {
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 0,
       stdout: `${DIRTY_NOTE}ok   transform:7 orders (transform)\nok   ${newCard.file} findings (metric)\n${twoEntitySummary("PASS", "0 of 2")}`,
+    });
+  });
+
+  const REFUND_EID = "actionRefund000000040";
+  const ACTION_FILE = "collections/actions/refund/test_6.yaml";
+  const ACTION_EMPTIES = [
+    { type: "empty", name: "no negative totals", sql: "SELECT id FROM raw.orders WHERE total < 0" },
+    { type: "empty", name: "no extra rows", sql: "SELECT id FROM raw.orders WHERE id > 4" },
+  ];
+  const REFUND = entity("action:40", "action", "action", 40, "refund", [
+    {
+      ...savedTest("action-test:6", 6, "action_id", 40, [CAST], ACTION_EMPTIES),
+      parameters: { id: 1 },
+    },
+  ]);
+  const ACTION_REFUSED = {
+    ...CARD_REFUSED,
+    test_type: "action",
+    entity_id: "e6",
+    file: ACTION_FILE,
+    subject: { entity_id: REFUND_EID, from: null },
+    error: {
+      error_code: "action-test.unsupported-test-type",
+      message: "Ad hoc runs do not run action tests.",
+    },
+  };
+
+  function actionScenario(fileTest) {
+    return {
+      ...folderScenario(
+        { stdout: { status: "failed", results: [ACTION_REFUSED] }, exit: 1 },
+        { stdout: { tests: [fileTest], transforms: [], entities: [], fixtures: [] } },
+      ),
+      "test coverage": coverage([REFUND]),
+      eid: { stdout: { entity_ids: { [REFUND_EID]: { status: "ok", type: "action", id: 40 } } } },
+      "run:action-test:6": PASSED,
+    };
+  }
+
+  function actionFile(expectations, parameters) {
+    return {
+      ...testFile("e6", ACTION_FILE, REFUND_EID, expectations),
+      test_type: "action",
+      parameters,
+    };
+  }
+
+  const ACTION_ONLY_IN_FILE = `FAIL action:40 refund (action): ${ACTION_FILE} only in a file; this Metabase can't run action tests from files\nFAIL shop: 0 of 1 entities short of the depth floor, 0 lint errors, 0 of 0 tests not passing, 1 only in files this Metabase can't run, 0 lint warnings\n`;
+
+  it("runs no saved action test by id when its file changes its expectations", () => {
+    const edited = actionFile([ACTION_EMPTIES[0], { ...ACTION_EMPTIES[1], name: "none past 4" }], {
+      id: 1,
+    });
+    const result = runGate(actionScenario(edited), ["shop", "--folder", "collections", "--all"]);
+    expect({ status: result.status, stdout: result.stdout, run: result.calls.at(-1) }).toEqual({
+      status: 1,
+      stdout: ACTION_ONLY_IN_FILE,
+      run: ALL_CALL,
+    });
+  });
+
+  it("runs no saved action test by id when its file changes only its parameters", () => {
+    const edited = actionFile(ACTION_EMPTIES, { id: 2 });
+    const result = runGate(actionScenario(edited), ["shop", "--folder", "collections", "--all"]);
+    expect({ status: result.status, stdout: result.stdout, run: result.calls.at(-1) }).toEqual({
+      status: 1,
+      stdout: ACTION_ONLY_IN_FILE,
+      run: ALL_CALL,
     });
   });
 

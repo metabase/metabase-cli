@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { displayUrl } from "@metabase/client/url";
+import { displayUrl, normalizeUrl, requestBase } from "@metabase/client/url";
 
 import { readProfileRecord } from "../../core/auth/storage";
 import { ServerSummary, summarizeServer } from "../../core/auth/server-summary";
@@ -78,7 +78,7 @@ export default defineMetabaseCommand({
           profile: profileName,
           source: "env",
           present: true,
-          url: displayUrl(env.url),
+          url: displayUrl(requestBase(normalizeUrl(env.url))),
           method: "apiKey",
           user: null,
           ...summarizeServer(null),

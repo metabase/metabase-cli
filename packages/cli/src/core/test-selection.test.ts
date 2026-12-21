@@ -102,6 +102,19 @@ describe("affectedTests", () => {
   it("picks no test for a test file the change deleted", () => {
     expect(affectedTests(TESTS, [changed(TEST_PATH, {}, null)])).toEqual([]);
   });
+
+  it("picks a test whose malformed file the work tree repairs", () => {
+    const { transform_id: _, ...malformed } = test("testKept000000000001", [sqlInput]);
+    const repaired = test("testKept000000000001", [sqlInput]);
+    expect(affectedTests(TESTS, [changed(TEST_PATH, malformed, repaired)])).toEqual([
+      "testKept000000000001",
+    ]);
+  });
+
+  it("picks no test for a malformed entity file none of them tests", () => {
+    const { target: _, ...wip } = otherTransform;
+    expect(affectedTests(TESTS, [changed("other/wip.yaml", null, wip)])).toEqual([]);
+  });
 });
 
 describe("pickedTests", () => {
