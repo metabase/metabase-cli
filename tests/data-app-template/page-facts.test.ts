@@ -4,20 +4,24 @@ import {
   collectFacts,
   pageScript,
 } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
-import type { CollectArgs } from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
+import type {
+  CollectArgs,
+  ViewFacts,
+} from "../../packages/cli/skill-data/data-app/template/scripts/page-facts";
 import { PAGE_HELPERS } from "../../packages/cli/skill-data/data-app/template/scripts/render/page";
 
 const HELPER_NAMES = ["__name", "dataAppPage", "dataAppFacts", ...Object.keys(PAGE_HELPERS)];
 
 // Runs the collector as Playwright does: from its source, with only what `pageScript` installed,
 // so a helper the page never receives fails here as it would there.
-function runInPage(args: CollectArgs): unknown {
+function runInPage(args: CollectArgs): ViewFacts {
   new Function(pageScript())();
   return new Function("args", `return (${String(collectFacts)})(args);`)(args);
 }
 
-// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, every
-// element shows, and its rendered text is its text content.
+// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, and one
+// without it has an empty box, so it doesn't show; every element passes `checkVisibility`, and its
+// rendered text is its text content.
 function layOut(): void {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
     function box(this: Element) {
@@ -60,7 +64,7 @@ describe("collectFacts", () => {
       '<div role="progressbar" data-box="200 4"></div>',
       '<div role="progressbar" aria-valuenow="40" data-box="200 4"></div>',
     ].join("");
-    expect(runInPage({ view: "desktop" })).toMatchObject({ loading: 2 });
+    expect(runInPage({ view: "desktop" }).loading).toBe(2);
   });
 
   it("reads an app root holding only its style as not shown, and one with a shown title as shown", () => {
@@ -68,9 +72,6 @@ describe("collectFacts", () => {
     document.body.innerHTML = `${appRoot("")}<span data-box="80 20">Diagnostics</span>`;
     const blankPage = runInPage({ view: "desktop" });
     document.body.innerHTML = appRoot('<h1 data-box="300 40">Sales</h1>');
-    expect([blankPage, runInPage({ view: "desktop" })]).toMatchObject([
-      { appShown: false },
-      { appShown: true },
-    ]);
+    expect([blankPage.appShown, runInPage({ view: "desktop" }).appShown]).toEqual([false, true]);
   });
 });
