@@ -29,11 +29,14 @@ describe("ChartCard", () => {
         <p>Chart</p>
       </ChartCard>,
     );
-    const card = screen
-      .getByRole("heading", { name: "Net revenue by month" })
-      .closest("[data-slot='card']");
-    expect(card).toHaveClass("h-auto", "flex-1");
+    const region = screen.getByRole("region", { name: "Net revenue by month" });
+    const card = region.querySelector("[data-slot='card']");
+    const wrapper = screen.getByText("Chart").parentElement;
+    expect(region).toHaveClass("flex");
+    expect(card).toHaveClass("flex", "flex-col", "h-auto", "flex-1");
     expect(card).not.toHaveClass("h-fit");
+    expect(wrapper?.parentElement).toBe(card);
+    expect(wrapper).toHaveClass("flex", "flex-1", "flex-col", "min-h-0");
   });
 });
 
@@ -52,6 +55,26 @@ describe("Chart", () => {
       "This chart didn’t load. Reload the page to try again.",
     );
     expect(screen.getByRole("alert").parentElement).toHaveStyle({ height: "260px" });
+  });
+
+  it("holds a chart still loading at its height", () => {
+    const { container } = render(
+      <Chart result={{ query: null, error: null, isLoading: true }} spec={spec} size="trend" />,
+    );
+    expect(container.firstElementChild).toHaveStyle({ height: "260px" });
+  });
+
+  it("takes its size's phone height on a phone", () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ ...window.matchMedia(""), matches: true });
+    render(
+      <Chart
+        result={{ query: null, error: new Error("400"), isLoading: false }}
+        spec={spec}
+        size="trend"
+      />,
+    );
+    vi.restoreAllMocks();
+    expect(screen.getByRole("alert").parentElement).toHaveStyle({ height: "220px" });
   });
 });
 

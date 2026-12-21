@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -65,6 +65,36 @@ describe("ChartFrame's height", () => {
       expect(screen.getByText(drawn)).toBeInTheDocument();
     },
   );
+});
+
+describe("ChartFrame's measure", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("measures its frame again when the frame resizes", () => {
+    const resized: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(onResize: () => void) {
+          resized.push(onResize);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const box = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(DOMRect.fromRect({ width: 400, height: 260 }));
+    render(
+      <ChartFrame height={260}>{(width, height) => <p>{`${width}×${height}`}</p>}</ChartFrame>,
+    );
+    box.mockReturnValue(DOMRect.fromRect({ width: 320, height: 300 }));
+    act(() => resized.forEach((onResize) => onResize()));
+    expect(screen.getByText("320×300")).toBeInTheDocument();
+  });
 });
 
 describe("AppError", () => {
