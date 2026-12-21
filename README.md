@@ -107,6 +107,14 @@ Every `list` and `get` verb takes the same output flags (`--json`, `--format`, `
 
 Credentials are stored per-profile. The default profile is the one `MB_PROFILE` names, or `default` when it's unset. Use `--profile <name>` to manage additional profiles.
 
+Scripts and agents should take their credential from, in order of preference:
+
+1. a logged-in profile (`mb auth login`, then `--profile <name>`);
+2. the `MB_API_KEY` environment variable;
+3. `--api-key -` with the key piped in, which works on every command that takes `--api-key`: `printf %s "$KEY" | mb card list --api-key -`. Stdin then holds the key, so a command that takes a body needs `--body` or a `--file` path.
+
+A key passed as `--api-key <value>` is visible to other users in `ps` and stays in shell history.
+
 ### `mb auth login`
 
 Log in to a Metabase instance and save the credential to a profile. Interactive login offers two methods:
@@ -2466,7 +2474,7 @@ Exit codes:
   - an unknown type, or a type without an id;
   - an id that is not a positive integer, or one above 9007199254740991;
   - no URL to link to, or a URL that is not `http://` or `https://`;
-  - for a card or a table, no credential, or a credential or connection setting that every request command refuses (`--api-key -` or an invalid `--worktree`, for example);
+  - for a card or a table, no credential, or a credential or connection setting that every request command refuses (an invalid `--worktree`, for example);
   - as for every command, an unknown or invalid flag, or an extra argument.
 - `130` — interrupted (Ctrl+C) during a request.
 

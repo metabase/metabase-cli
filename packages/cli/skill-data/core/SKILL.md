@@ -43,6 +43,8 @@ mb auth status --profile <name> --json   # health probe for one profile
 
 Profile names are local labels (`prod`, `staging`).
 
+Credentials for scripts and agents, best first: 1. a profile; 2. `MB_API_KEY`; 3. a piped key, `printf %s "$KEY" | mb … --api-key -` (a body then needs `--body`/`--file`). `--api-key <value>` shows in `ps` and shell history.
+
 A profile may be limited on purpose, so a permission refusal is an answer to report, not an error to fix: tell the user which command failed, and never get around it by switching profile, asking for an admin key, or changing ids. A refusal has the `code` `auth.forbidden`. A dashboard pre-flight's `card <id> is not readable: …` (stdout, exit 2) is a refusal too, though its `code` is `usage.invalid-value`.
 
 ## Flag conventions
