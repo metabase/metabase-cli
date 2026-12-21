@@ -65,15 +65,15 @@ function classifiedOrOther(path: string, document: unknown): ContentFile {
   }
 }
 
-// What one changed file reads as, before and after the change: the entities a test can cover, by
-// `entityKey`, and the fixtures, by entity id.
-interface ChangedKeys {
+/** Entities a test can cover, by `entityKey`, and fixtures, by entity id. */
+export interface EntityKeys {
   subjects: Set<string>;
   fixtures: Set<string>;
 }
 
-function changedKeys({ path, base, head }: ChangedFile): ChangedKeys {
-  const keys: ChangedKeys = { subjects: new Set(), fixtures: new Set() };
+// What one changed file holds, before and after the change.
+function changedKeys({ path, base, head }: ChangedFile): EntityKeys {
+  const keys: EntityKeys = { subjects: new Set(), fixtures: new Set() };
   const [before, after] = [classifiedOrOther(path, base), classifiedOrOther(path, head)];
   // A file Metabase would read and no longer takes for a test runs nothing, and no pick would say so.
   if (before.kind === "test" && head !== null && after.kind !== "test") {
@@ -82,17 +82,20 @@ function changedKeys({ path, base, head }: ChangedFile): ChangedKeys {
       { source: path, zodIssues: [] },
     );
   }
-  for (const file of [before, after]) {
-    if (file.kind === "entity") {
-      keys.subjects.add(entityKey({ type: file.type, entityId: file.entityId }));
-    } else if (file.kind === "fixture") {
-      keys.fixtures.add(file.entityId);
-    }
-  }
+  addKeys(keys, before);
+  addKeys(keys, after);
   return keys;
 }
 
-function readsAny(test: SerializedTest, { subjects, fixtures }: ChangedKeys): boolean {
+function addKeys(keys: EntityKeys, file: ContentFile): void {
+  if (file.kind === "entity") {
+    keys.subjects.add(entityKey({ type: file.type, entityId: file.entityId }));
+  } else if (file.kind === "fixture") {
+    keys.fixtures.add(file.entityId);
+  }
+}
+
+function readsAny(test: SerializedTest, { subjects, fixtures }: EntityKeys): boolean {
   return subjects.has(test.subject) || test.fixtureIds.some((id) => fixtures.has(id));
 }
 
@@ -114,18 +117,47 @@ export function affectedTests(
   return [...new Set(affected.map((test) => test.entityId))].toSorted();
 }
 
+/** A changed file, and the entities under test and fixtures in it that a test reads. */
+export interface ReadChange {
+  path: string;
+  subjects: string[];
+  fixtures: string[];
+}
+
 /**
- * The paths of `changes` that hold an entity under test or a fixture that one of `tests` reads,
- * sorted. A test's own file is not among them.
+ * Each of `changes` that holds an entity under test or a fixture that one of `tests` reads, sorted by
+ * path. A test's own file is not among them.
  */
 export function readChanges(
   tests: readonly SerializedTest[],
   changes: readonly ChangedFile[],
-): string[] {
+): ReadChange[] {
   return changes
-    .filter((change) => tests.some((test) => readsAny(test, changedKeys(change))))
-    .map((change) => change.path)
-    .toSorted();
+    .map((change) => {
+      const { subjects, fixtures } = changedKeys(change);
+      return {
+        path: change.path,
+        subjects: [...subjects].filter((key) => tests.some((test) => test.subject === key)),
+        fixtures: [...fixtures].filter((id) => tests.some((test) => test.fixtureIds.includes(id))),
+      };
+    })
+    .filter((change) => change.subjects.length > 0 || change.fixtures.length > 0)
+    .toSorted((a, b) => a.path.localeCompare(b.path));
+}
+
+/** A parsed file and its path. */
+export interface ParsedFile {
+  path: string;
+  document: unknown;
+}
+
+/** The entities under test and the fixtures that `files` hold. */
+export function heldKeys(files: readonly ParsedFile[]): EntityKeys {
+  const held: EntityKeys = { subjects: new Set(), fixtures: new Set() };
+  for (const { path, document } of files) {
+    addKeys(held, classifiedOrOther(path, document));
+  }
+  return held;
 }
 
 /**

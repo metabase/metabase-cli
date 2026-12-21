@@ -91,9 +91,40 @@ function adhocTestLabel(entry: DataTestAdhocResult): string {
 
 type AdhocEntry = DataTestAdhocRun["results"][number];
 
-// A server's message can quote a connection URL, with its password.
 function messageText(message: string | null): string {
-  return message === null ? "no message" : printable(maskUrlUserinfo(message));
+  return message === null ? "no message" : printable(message);
+}
+
+// Every entry but a test that ran carries an error.
+type AdhocError = Extract<AdhocEntry, { status: "missing" }>["error"];
+
+function maskedError(error: AdhocError): AdhocError {
+  return error.message === null ? error : { ...error, message: maskUrlUserinfo(error.message) };
+}
+
+function maskedEntry(entry: AdhocEntry): AdhocEntry {
+  if (!isAdhocFileResult(entry)) {
+    return { ...entry, error: maskedError(entry.error) };
+  }
+  switch (entry.status) {
+    case "passed":
+    case "failed": {
+      return entry;
+    }
+    case "refused":
+    case "error":
+    case "missing": {
+      return { ...entry, error: maskedError(entry.error) };
+    }
+  }
+}
+
+/**
+ * `run` as it may be printed: a test's error message can quote a connection URL, and its userinfo and
+ * credential query parameters, such as a JDBC URL's `password`, are masked.
+ */
+export function maskedAdhocRun(run: DataTestAdhocRun): DataTestAdhocRun {
+  return { ...run, results: run.results.map(maskedEntry) };
 }
 
 function adhocEntryLine(entry: AdhocEntry): string {
