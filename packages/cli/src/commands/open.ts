@@ -39,7 +39,7 @@ export default defineMetabaseCommand({
     description: "Open Metabase content in the browser, or print its URL",
   },
   details:
-    "With no type, opens the instance's home page. When stdout is a terminal the URL opens in a browser and is printed; under --no-browser, or when stdout is not a terminal, it is only printed. The URL is built from --url, MB_URL or the profile's stored URL. A user and password that URL carries are left out of the URL printed, and kept in the one the browser opens. A card's path depends on its type and a table's link names its database, so a card or a table is read from the server. Every other type needs no credential and no request.",
+    "With no type, opens the instance's home page. When stdout is a terminal the URL opens in a browser and is printed; under --no-browser, or when stdout is not a terminal, it is only printed. The URL is built from --url, MB_URL or the profile's stored URL. A user and password that URL carries are left out of the URL printed, and kept in the one the browser opens. Percent-encode a `/`, `?` or `#` in that password: a URL with an `@` past its host exits 2 and prints and opens nothing. A card's path depends on its type and a table's link names its database, so a card or a table is read from the server. Every other type needs no credential and no request.",
   skills: [{ skill: "core", purpose: "handing a link back to the user" }],
   requires: ["card.get", "table.get"],
   args: {

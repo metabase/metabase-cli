@@ -295,6 +295,23 @@ describe("open command: a URL that carries a user and a password", () => {
       launched: [launched],
     });
   });
+
+  // A password holding an unencoded `/`, `?` or `#` ends the host early, so the URL parser reads
+  // the user as the host and the password's start as its port.
+  it.each([
+    "https://reader:1234/ab@mb.example.com",
+    "https://reader:1234?ab@mb.example.com",
+    "https://reader:1234#ab@mb.example.com",
+  ])("exits 2 on %s, whose @ follows its host, printing and launching nothing", async (url) => {
+    process.env["MB_URL"] = url;
+    expect(await run(["dashboard", "12"], ON_A_TERMINAL)).toEqual({
+      stdout: "",
+      stderr:
+        "the Metabase URL is not a valid URL: an `@` follows its host, as when a password holds an unencoded `/`, `?` or `#`.\n",
+      exitCode: 2,
+      launched: [],
+    });
+  });
 });
 
 describe("open command: refusing what it cannot link", () => {
