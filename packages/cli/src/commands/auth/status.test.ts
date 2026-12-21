@@ -20,6 +20,7 @@ vi.mock("@napi-rs/keyring", async () => {
 import authStatusCommand, { AuthStatus } from "./status";
 import { writeOAuthProfile, writeProbeResult, writeProfile } from "../../core/auth/storage";
 import { setupTempConfigHome, type TempConfigHome } from "../../core/auth/temp-config-home";
+import { ENV_API_KEY, ENV_URL } from "../../core/env";
 
 interface CapturedStdout {
   chunks: string[];
@@ -50,12 +51,15 @@ describe("auth status command", () => {
   beforeEach(() => {
     hoisted.store.clear();
     home = setupTempConfigHome();
+    vi.stubEnv(ENV_URL, undefined);
+    vi.stubEnv(ENV_API_KEY, undefined);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(PROBED_AT));
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     home.cleanup();
   });
@@ -65,6 +69,7 @@ describe("auth status command", () => {
     await runCommand(authStatusCommand, { rawArgs: ["--profile", "default", "--json"] });
     expect(capture.parse(AuthStatus)).toEqual({
       profile: "default",
+      source: "profile",
       present: false,
       url: null,
       method: null,
@@ -86,8 +91,43 @@ describe("auth status command", () => {
     await runCommand(authStatusCommand, { rawArgs: ["--profile", "default", "--json"] });
     expect(capture.parse(AuthStatus)).toEqual({
       profile: "default",
+      source: "profile",
       present: true,
       url: "https://m.example.com",
+      method: "apiKey",
+      user: null,
+      version: null,
+      edition: null,
+      skew: null,
+      knownRange: KNOWN_RANGE,
+      tokenFeatures: null,
+      features: null,
+      lastProbedAt: null,
+      lastFailure: null,
+    });
+  });
+
+  it("reports the MB_URL and MB_API_KEY connection every command makes, not the stored profile", async () => {
+    await writeProfile({ url: "https://stored.example.com", apiKey: "stored-secret" });
+    await writeProbeResult("default", {
+      user: { id: 42, name: "Alice", isAdmin: true },
+      server: {
+        edition: "oss",
+        version: { kind: "release", tag: "v0.58.7", major: 58, patch: 7 },
+        date: null,
+        hash: null,
+        tokenFeatures: null,
+      },
+    });
+    vi.stubEnv(ENV_URL, "https://env.example.com");
+    vi.stubEnv(ENV_API_KEY, "env-secret");
+    const capture = captureStdout();
+    await runCommand(authStatusCommand, { rawArgs: ["--profile", "default", "--json"] });
+    expect(capture.parse(AuthStatus)).toEqual({
+      profile: "default",
+      source: "env",
+      present: true,
+      url: "https://env.example.com",
       method: "apiKey",
       user: null,
       version: null,
@@ -132,6 +172,7 @@ describe("auth status command", () => {
     await runCommand(authStatusCommand, { rawArgs: ["--profile", "default", "--json"] });
     expect(capture.parse(AuthStatus)).toEqual({
       profile: "default",
+      source: "profile",
       present: true,
       url: "https://m.example.com",
       method: "apiKey",
@@ -166,6 +207,7 @@ describe("auth status command", () => {
     await runCommand(authStatusCommand, { rawArgs: ["--profile", "default", "--json"] });
     expect(capture.parse(AuthStatus)).toEqual({
       profile: "default",
+      source: "profile",
       present: true,
       url: "https://m.example.com",
       method: "apiKey",
