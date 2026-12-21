@@ -19,7 +19,8 @@ const RULES: readonly Rule[] = [
   {
     name: "hex colour",
     // "PR #216" or "issue #123" names a number, not a colour.
-    pattern: /(?<![\w&/-])(?<!\b(?:PR|issue) )#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g,
+    pattern:
+      /(?<![\w&/-])(?<!\b(?:PR|issue) )#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g,
   },
   { name: "px or rem size", pattern: /(?<![\w-])\d+(?:\.\d+)?(?:px|rem)\b/g },
   {
@@ -33,7 +34,14 @@ const RULES: readonly Rule[] = [
   {
     name: "Tailwind type, radius or shadow step",
     pattern: new RegExp(
-      String.raw`(?<![\w-])${VARIANTS}(?:text-(?:xs|sm|base|lg|xl|[2-9]xl)|font-(?:thin|light|normal|medium|semibold|bold|extrabold|black)|leading-(?:none|tight|snug|normal|relaxed|loose|\d+)|tracking-(?:tighter|tight|normal|wide|wider|widest)|rounded(?:-[trbl]{1,2})?-(?:none|sm|md|lg|xl|[2-3]xl|full)|shadow-(?:sm|md|lg|xl|2xl|none))(?![\w-])`,
+      String.raw`(?<![\w-])${VARIANTS}(?:text-(?:xs|sm|base|lg|xl|[2-9]xl)|font-(?:thin|light|normal|medium|semibold|bold|extrabold|black)|leading-(?:none|tight|snug|normal|relaxed|loose|\d+)|tracking-(?:tighter|tight|normal|wide|wider|widest)|rounded(?:-[trbl]{1,2})?-(?:none|xs|sm|md|lg|xl|[2-4]xl|full)|shadow-(?:2xs|xs|sm|md|lg|xl|2xl|none))(?![\w-])`,
+      "g",
+    ),
+  },
+  {
+    name: "Tailwind border, ring or outline width",
+    pattern: new RegExp(
+      String.raw`(?<![\w-])${VARIANTS}(?:border(?:-[xytrbl])?|ring|outline)-\d+(?![\w-])`,
       "g",
     ),
   },
