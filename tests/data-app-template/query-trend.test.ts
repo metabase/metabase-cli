@@ -17,7 +17,7 @@ describe("trendOfQuery", () => {
   const byMonth = ["field", { "lib/uuid": "b2", "temporal-unit": "month" }, 75];
   const orderedAtName = ["field", { "base-type": "type/DateTime" }, "ORDERED_AT"];
 
-  it("reads a trend's unit and the end of the between filter on its column, none on another", () => {
+  it("reads a trend's unit and the end of the between filter on its column, and no end from one on another column's id", () => {
     expect([
       trendOfQuery(
         query({ breakout: [byWeek], filters: [["=", {}, status, "x"], between(orderedAt)] }),
@@ -59,6 +59,15 @@ describe("trendOfQuery", () => {
       { unit: "month", end: "2026-04-15" },
       { unit: "month", end: "2026-04-15" },
     ]);
+  });
+
+  it("takes the earliest stage's end where a between in each stage bounds the trend", () => {
+    const later = { filters: [between(orderedAtName, "2026-03-31")] };
+    expect(
+      trendOfQuery(
+        query({ breakout: [byWeek], filters: [between(orderedAt, "2026-04-15")] }, later),
+      ),
+    ).toEqual({ unit: "week", end: "2026-04-15" });
   });
 
   it("is null for a question with no temporal breakout, and for another shape", () => {
