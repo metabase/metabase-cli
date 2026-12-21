@@ -85,7 +85,7 @@ mb test run --id <type>-test:<id> --profile <n> --json               # result on
 - **`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per database: MySQL casts to `SIGNED` and reports `BIGINT`, and takes `DOUBLE` where the example's `DOUBLE PRECISION` suits Postgres; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is database-specific: never copy a run result's `database_type` into a `cast_type`.
 <!-- requires: dataTestFixtures -->
 
-- An input may instead name a saved test fixture (`mb test-fixture create`): `format: "fixture"` and the fixture's `entity_id` as `fixture_id`, beside its `table`.
+- An input may instead name a saved test fixture (`mb test-fixture create`): `format: "fixture"` and the fixture's `entity_id` as `fixture_id`, beside its `table`. `mb ci run` tests each entity whose test reads a changed fixture.
 
 <!-- /requires -->
 

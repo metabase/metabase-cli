@@ -13,6 +13,7 @@ import {
 } from "@metabase/client/domain/data-test";
 import { Measure } from "@metabase/client/domain/measure";
 import { Segment } from "@metabase/client/domain/segment";
+import { TestFixture } from "@metabase/client/domain/test-fixture";
 import type { TransformCreateInput } from "@metabase/client/domain/transform";
 import { parseJson } from "@metabase/client/json";
 
@@ -25,7 +26,11 @@ import {
   RENAME_CUSTOMER_ACTION,
 } from "./action-test-fixtures";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
-import { NO_NEGATIVE_TOTALS_TEST, ORDER_TOTALS_CARD } from "./card-test-fixtures";
+import {
+  NO_NEGATIVE_TOTALS_TEST,
+  ORDER_TOTALS_CARD,
+  ORDER_TOTALS_INPUTS,
+} from "./card-test-fixtures";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import {
   POSITIVE_ID_COUNT_MEASURE,
@@ -624,6 +629,104 @@ describe.skipIf(cardUnitSkipReason !== null)("ci e2e › unit stage › card tes
           },
         ],
         UNIT_FIRST_SEQ,
+      ),
+    );
+  });
+});
+
+const fixtureUnitSkipReason = requireServer("ci › unit stage › test fixtures", [
+  "cardTests",
+  "dataTestFixtures",
+]);
+
+function fixtureYaml(fixture: TestFixture, taxCents: number): string {
+  return `entity_id: ${fixture.entity_id}\nname: ${fixture.name}\nformat: rows\ncolumns: ${JSON.stringify(fixture.columns)}\nrows: [{"id": 1, "subtotal_cents": 100, "tax_cents": ${taxCents}}]\nserdes/meta:\n- model: TestFixture\n`;
+}
+
+describe.skipIf(fixtureUnitSkipReason !== null)("ci e2e › unit stage › test fixtures", () => {
+  const CARD_PATH = "collections/main/cards/order_totals";
+  const FIXTURE_PATH = "data_test_fixtures/one_order.yaml";
+  const [ordersInput] = ORDER_TOTALS_INPUTS;
+  assert(ordersInput !== undefined, "expected the order totals test to read orders");
+
+  it("runs the test of an unchanged card when the branch changes only the fixture it reads", async () => {
+    const card = await mb(
+      ["card", "create", "--json", "--full"],
+      JSON.stringify(ORDER_TOTALS_CARD),
+    );
+    expect(card.exitCode, card.stderr).toBe(0);
+    const { id: cardId, entity_id: cardEntityId } = parseJson(card.stdout, Card);
+    assert(cardEntityId !== null, "expected the card to carry an entity_id");
+    const created = await mb(
+      ["test-fixture", "create", "--json", "--full"],
+      JSON.stringify({ name: "one order", columns: ordersInput.columns, rows: ordersInput.rows }),
+    );
+    expect(created.exitCode, created.stderr).toBe(0);
+    const fixture = parseJson(created.stdout, TestFixture);
+    const test = await mb(
+      ["test", "create", "--id", `card:${cardId}`, "--json"],
+      JSON.stringify({
+        ...NO_NEGATIVE_TOTALS_TEST,
+        inputs: [{ table: ordersInput.table, format: "fixture", fixture_id: fixture.entity_id }],
+      }),
+    );
+    expect(test.exitCode, test.stderr).toBe(0);
+    const testId = String(parseJson(test.stdout, DataTestCompact).id);
+    await repo.put(
+      `${CARD_PATH}.yaml`,
+      `name: ${ORDER_TOTALS_CARD.name}\nentity_id: ${cardEntityId}\nserdes/meta:\n- model: Card\n`,
+    );
+    await repo.put(
+      `${CARD_PATH}/test.yaml`,
+      `entity_id: bRvM7DLesF1fOV4kRHidq\ncard_id: ${cardEntityId}\ninputs:\n- table:\n    name: orders\n  format: fixture\n  fixture_id: ${fixture.entity_id}\nexpectations:\n- name: e\n  type: empty\nserdes/meta:\n- model: CardTest\n`,
+    );
+    await repo.put(FIXTURE_PATH, fixtureYaml(fixture, 10));
+    const base = await repo.commitAll("add the card, its test and the fixture it reads");
+    await repo.git("checkout", "-q", "-b", "feature");
+    await repo.put(FIXTURE_PATH, fixtureYaml(fixture, 20));
+    const head = await repo.commitAll("change the fixture's tax");
+
+    const result = await mb(["ci", "run", "--repo", repo.path, "--base", "main"]);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(eventsOf(result.stdout)).toEqual(
+      sequenced(
+        [
+          {
+            type: "job.start",
+            v: 4,
+            mode: "branch",
+            snapshot: { base, head },
+            checked: [{ type: "card", entity_id: cardEntityId, name: ORDER_TOTALS_CARD.name }],
+            warnings: [],
+          },
+          ...lintStage(),
+          { type: "stage.start", stage: "unit" },
+          {
+            type: "check.result",
+            stage: "unit",
+            check: {
+              kind: "card-test",
+              id: testId,
+              label: `${ORDER_TOTALS_CARD.name}: ${NO_NEGATIVE_TOTALS_TEST.name}`,
+            },
+            verdict: "passed",
+            warnings: [],
+            ms: expect.any(Number),
+            detail: {
+              status: "passed",
+              expectations: [{ name: "no negative totals", type: "empty", status: "passed" }],
+              tables: expect.any(Object),
+            },
+          },
+          { type: "stage.end", stage: "unit", status: "passed", stopped: null, skipped: null },
+          {
+            type: "job.end",
+            state: "passed",
+            counts: { checks: 1 + LINT_CHECKS, warnings: 0 },
+          },
+        ],
+        0,
       ),
     );
   });
