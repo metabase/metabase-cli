@@ -694,7 +694,8 @@ describe.skipIf(fixtureUnitSkipReason !== null)("ci e2e › unit stage › test 
         [
           {
             type: "job.start",
-            v: 3,
+            v: 4,
+            mode: "branch",
             snapshot: { base, head },
             checked: [{ type: "card", entity_id: cardEntityId, name: ORDER_TOTALS_CARD.name }],
             warnings: [],
