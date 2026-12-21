@@ -42,26 +42,27 @@ async function reportsEntityFiles(): Promise<boolean> {
   }
 }
 
-const entityFilesReported = await reportsEntityFiles();
+// Probed only for a lane the server's features let through: a server without the serialization
+// feature can answer the setting read with an error the probe doesn't expect.
+let entityFilesProbe: Promise<boolean> | null = null;
+function entityFilesReported(): Promise<boolean> {
+  entityFilesProbe ??= reportsEntityFiles();
+  return entityFilesProbe;
+}
+
+const NO_ENTITY_FILES_REASON =
+  "this server doesn't report its entity files (the serialization-entity-files setting), so it predates the serialization lint";
 
 const skipReason =
   requireServer(LANE, ["serializationLint", "lintReport"]) ??
-  requireSeeded(
-    LANE,
-    entityFilesReported,
-    "this server doesn't report its entity files (the serialization-entity-files setting), so it predates the serialization lint",
-  );
+  requireSeeded(LANE, await entityFilesReported(), NO_ENTITY_FILES_REASON);
 
 const TEST_LANE = "serialization › test on a server without ad hoc runs";
 
 const testSkipReason =
   requireServer(TEST_LANE, ["serializationLint"]) ??
   requireServerWithout(TEST_LANE, ["dataTestAdhoc"]) ??
-  requireSeeded(
-    TEST_LANE,
-    entityFilesReported,
-    "this server doesn't report its entity files (the serialization-entity-files setting), so it predates the serialization lint",
-  );
+  requireSeeded(TEST_LANE, await entityFilesReported(), NO_ENTITY_FILES_REASON);
 
 const BROKEN_FILE = "collections/main/broken.yaml";
 

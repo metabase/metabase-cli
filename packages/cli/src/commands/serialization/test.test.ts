@@ -622,6 +622,22 @@ describe("serialization test command", () => {
       );
     });
 
+    it("says no transform was measured when health lists none, as for a run of card tests alone", async () => {
+      serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse({ ...PASSED_RUN, health: [] })]);
+
+      await run("--folder", "collections", "--health", "--format", "text");
+
+      expect(stdout).toBe(
+        [
+          "1 test in the entity files sent passed.",
+          `  transform test "${KEPT_ID}" (${KEPT_FILE}) passed 1 expectation.`,
+          "Health, planted bugs the tests catch (report only):",
+          "  no transform measured: Metabase measures the transforms the tests ran against, and no other entity",
+          "",
+        ].join("\n"),
+      );
+    });
+
     it("prints the health report as Metabase answers it with --json", async () => {
       serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(HEALTHY_RUN)]);
 
@@ -677,6 +693,25 @@ describe("serialization test command", () => {
       expect(uploads.map((upload) => upload.tests)).toEqual([
         JSON.stringify(["testAdded00000000001"]),
       ]);
+    });
+
+    it("picks a test that reads a fixture renamed to a file Metabase doesn't read", async () => {
+      await git("mv", FIXTURE_FILE, "raw_orders.txt");
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(uploads.map((upload) => upload.tests)).toEqual([JSON.stringify([NO_NEGATIVES_ID])]);
+    });
+
+    it("picks a test whose file git no longer tracks but the work tree holds, edited", async () => {
+      await git("rm", "--cached", "--quiet", KEPT_FILE);
+      put(KEPT_FILE, testYaml(KEPT_ID, SQL_INPUT).replace("name: none", "name: still none"));
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(uploads.map((upload) => upload.tests)).toEqual([JSON.stringify([KEPT_ID])]);
     });
 
     it("picks the tests a committed change since --base affects", async () => {

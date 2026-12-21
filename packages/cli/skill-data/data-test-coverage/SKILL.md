@@ -6,7 +6,7 @@ requires: [dataApps, dataAppDependencyGraph, dataTestRuns]
 
 # Covering a data app with tests
 
-The work is done when the gate exits 0. Until then, work through its `FAIL` lines in the order the loop below gives: plan an entity's tests, write them, run them, and run the gate again.
+The work is done when a gate run that checks every test exits 0. Until then, work through its `FAIL` lines in the order the loop below gives: plan an entity's tests, write them, run them, and run the gate again.
 
 This skill orders the work and says when it stops. What to test is the `data-test-plan` skill's, and how to write and run a test is the `data-test` skill's. Load both before the first test: `mb skills get data-test-plan --format text`, `mb skills get data-test --format text`.
 
@@ -34,15 +34,15 @@ Read the gate's exit code from the block itself: piped, as in `… | tail -1; ec
 
 - A saved test of another type, a card, segment, measure or action test, runs by id, as Metabase runs no such test from files. One that only a file holds counts toward its entity's depth and lint, and fails its entity: `only in a file; Metabase can't run card tests from files yet`.
 - With `--all`, a saved test the folder lacks runs by id. Without it, a test no change affects doesn't run.
-- A server that can't run tests from files prints a `note` line, and the gate runs each saved test by id; a test only a file holds then fails as not run.
+- A server that can't run tests from files prints a `note` line, and the gate runs each saved test by id; a test only a file holds, or a saved test whose file changes it, then fails as not run, as a run by id would run the saved version.
 - A test of an entity outside the app, or of a card, segment, measure or action the instance lacks, is left out, and a `note` line counts them. `--kind` leaves out the tests of other kinds without one.
 
-Depth and the can't-fail lint judge each test as its file states it, so a test that only a file holds counts, and a file wins over the saved test with its entity id. A transform the instance lacks, new in the change, is gated from its file; one the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new transform is for, so name in `--folder` only the folders of this app's content, or a new transform of another app fails this gate until it has tests.
+Depth and the can't-fail lint judge each test as its file states it, so a test that only a file holds counts, and a file wins over the saved test with its entity id, even one of another entity. A transform the instance lacks, new in the change, is gated from its file; one the instance holds but the app doesn't depend on stays out. The gate can't tell which app a new transform is for, so name in `--folder` only the folders of this app's content, or a new transform of another app fails this gate until it has tests.
 
 Run it in two ways, with `.` standing for a checkout that holds only this app's content:
 
-- While you work, run `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed.
-- Before you commit, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health --format text`, which prints each missed mutant's diff, and read each one: a planted bug no test caught is a case to add. Health is a report and fails nothing.
+- While you work, run `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed. It exits 0 when no test is affected, so its exit 0 never means done.
+- Before you commit, and to finish, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health --format text`, which prints each missed mutant's diff, and read each one: a planted bug no test caught is a case to add. Health is a report and fails nothing.
 
 Write each test where the entity-file patterns pack it, as an export writes it: in the folder of its entity's file, named for the test, such as `collections/main/transforms/orders/kept.yaml` for a test of `collections/main/transforms/orders.yaml`. Never write one in a data app's source folder: Metabase reads no test there, and `mb serialization test` refuses the folder.
 
@@ -93,7 +93,7 @@ A test can clear both and still prove little. A teeth check (below) is the last 
 3. For `no test` or a depth rule: plan the entity with `data-test-plan`, write the test with `data-test`, run it until it passes, and prove its teeth (`data-test-plan`, step 9).
 4. For a lint error: fix the test as the lint table says.
 5. For a test that does not pass: read its run's `missing-rows`, `extra-rows` and `cell-mismatches`. Decide whether the entity or the test is wrong. Never change an expected value to match the entity's output (`data-test-plan`, _When a check exposes a live bug_).
-6. Run the gate again. Stop only when it exits 0.
+6. Run the gate again. Stop only when a run that checks every test exits 0.
 
 An entity the server cannot test (a Python transform; it is refused with `unsupported-transform`) keeps the gate at exit 1. Cover every other entity, then report that entity and the gate's last output to the user. Do not report the app as covered.
 
