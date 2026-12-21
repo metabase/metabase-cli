@@ -387,7 +387,7 @@ describe("serialization test command", () => {
 
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe(
-        "Metabase reads no test from data_apps/sales/src/tests/kept.yaml, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`, where an export writes it",
+        "Metabase reads no test from data_apps/sales/src/tests/kept.yaml, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`, in a file whose name ends in `.yaml`, where an export writes it",
       );
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
@@ -401,10 +401,31 @@ describe("serialization test command", () => {
 
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe(
-        `Metabase reads no test from ${misplaced}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, where an export writes it`,
+        `Metabase reads no test from ${misplaced}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, in a file whose name ends in \`.yaml\`, where an export writes it`,
       );
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
+
+    it.each([".yml", ".YAML"])(
+      "refuses a test in a file whose name ends in %s, which Metabase doesn't read",
+      async (extension) => {
+        const misplaced = `collections/main/transforms/orders/kept_again${extension}`;
+        put(misplaced, testYaml("testKeptAgain0000001", SQL_INPUT));
+        const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+        await run("--folder", ".", "--json");
+
+        expect(process.exitCode).toBe(2);
+        expect(errorMessageOf(stderr)).toBe(
+          `Metabase reads no test from ${misplaced}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, in a file whose name ends in \`.yaml\`, where an export writes it`,
+        );
+        expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+      },
+    );
+
+    async function mkfifo(path: string): Promise<void> {
+      await runProcess("mkfifo", [path]);
+    }
 
     it.each([
       ["a folder", () => put("docs/archive.yaml/readme.txt", "old exports\n")],
@@ -416,8 +437,10 @@ describe("serialization test command", () => {
           chmodSync(join(repo, "secret.yaml"), 0o000);
         },
       ],
+      ["a link to itself", () => symlinkSync("loop.yaml", join(repo, "loop.yaml"))],
+      ["a named pipe", () => mkfifo(join(repo, "pipe.yaml"))],
     ])("runs the files of a folder that holds %s named like a YAML file", async (_what, create) => {
-      create();
+      await create();
       const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
 
       await run("--folder", ".", "--json");
