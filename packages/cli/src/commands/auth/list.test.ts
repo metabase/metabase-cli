@@ -39,6 +39,7 @@ vi.mock("../../core/auth/verify", () => ({
 import authListCommand, { AuthProfileListEnvelope } from "./list";
 import { writeProfile, readProfileRecord } from "../../core/auth/storage";
 import { setupTempConfigHome, type TempConfigHome } from "../../core/auth/temp-config-home";
+import { captureWrites } from "../../output/write-capture";
 
 interface CapturedStdout {
   chunks: string[];
@@ -59,15 +60,6 @@ function captureStdout(): CapturedStdout {
     chunks,
     parse: <T>(schema: ZodType<T>) => parseJson(chunks.join(""), schema, { source: "stdout" }),
   };
-}
-
-function captureStderr(): string[] {
-  const captured: string[] = [];
-  vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
-    captured.push(String(chunk));
-    return true;
-  });
-  return captured;
 }
 
 type AuthProfileEntry = z.infer<typeof AuthProfileListEnvelope>["data"][number];
@@ -201,7 +193,7 @@ describe("auth list command", () => {
     await writeProfile({ url: "https://m.example.com", apiKey: "revoked" }, "revoked_profile");
 
     const capture = captureStdout();
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
     await runCommand(authListCommand, { rawArgs: ["--json"] });
 
     const failure = { at: PROBED_AT, kind: "auth", reason: "Invalid or unauthorized API key" };
@@ -264,7 +256,7 @@ describe("auth list command", () => {
     await writeProfile({ url: "https://unseen.example.com", apiKey: "revoked" }, "unseen");
 
     captureStdout();
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
     await runCommand(authListCommand, { rawArgs: ["--json", "--limit", "1"] });
 
     expect(stderr.join("")).toBe("");
