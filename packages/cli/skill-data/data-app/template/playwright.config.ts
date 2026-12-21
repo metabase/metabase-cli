@@ -17,7 +17,8 @@ export default defineConfig({
   webServer: {
     command: `npm run dev -- --port ${PORT} --strictPort`,
     port: PORT,
-    reuseExistingServer: true,
+    // Only the preview `.dev-url` names: with none, whatever else holds the port is not this app.
+    reuseExistingServer: DEV_URL !== null,
     // So the preview removes its `.dev-url`, which a SIGKILL would leave behind.
     gracefulShutdown: { signal: "SIGTERM", timeout: GRACEFUL_SHUTDOWN_MS },
   },
