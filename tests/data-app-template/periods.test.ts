@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
@@ -124,6 +125,85 @@ describe("completeWindow", () => {
     const refused = () => completeWindow({ ...options, unit: "month" });
     expect(refused).toThrow(RangeError);
     expect(refused).toThrow(message);
+  });
+});
+
+const MONTHS_PER_YEAR = 12;
+const UNIT_MONTHS = { month: 1, quarter: 3 } as const;
+
+function daysInMonth(year: number, month: number): number {
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return days[month - 1];
+}
+
+function dayString(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+interface CalendarDay {
+  year: number;
+  month: number;
+  day: number;
+}
+
+// The window by plain calendar arithmetic, months counted as year * 12 + month, with no Date.
+function referenceWindow(
+  last: CalendarDay,
+  partial: boolean,
+  unit: keyof typeof UNIT_MONTHS,
+  count: number,
+) {
+  const size = UNIT_MONTHS[unit];
+  const lastMonth = last.year * MONTHS_PER_YEAR + last.month - 1;
+  const steppedBack = partial && last.day === 1;
+  const wholeMonth = steppedBack ? lastMonth - 1 : lastMonth;
+  const wholeYear = Math.floor(wholeMonth / MONTHS_PER_YEAR);
+  const wholeDay = steppedBack
+    ? daysInMonth(wholeYear, (wholeMonth % MONTHS_PER_YEAR) + 1)
+    : last.day - (partial ? 1 : 0);
+  const containing = Math.floor(wholeMonth / size) * size;
+  const endsBucket =
+    wholeMonth === containing + size - 1 &&
+    wholeDay === daysInMonth(wholeYear, (wholeMonth % MONTHS_PER_YEAR) + 1);
+  const lastBucket = endsBucket ? containing : containing - size;
+  const start = (month: number) =>
+    dayString(Math.floor(month / MONTHS_PER_YEAR), (month % MONTHS_PER_YEAR) + 1, 1);
+  const lastMonthOfBucket = lastBucket + size - 1;
+  const endYear = Math.floor(lastMonthOfBucket / MONTHS_PER_YEAR);
+  const endMonth = (lastMonthOfBucket % MONTHS_PER_YEAR) + 1;
+  return {
+    firstBucket: start(lastBucket - (count - 1) * size),
+    lastBucket: start(lastBucket),
+    lastDay: dayString(endYear, endMonth, daysInMonth(endYear, endMonth)),
+  };
+}
+
+const calendarDays = fc
+  .record({
+    year: fc.integer({ min: 1100, max: 9000 }),
+    month: fc.integer({ min: 1, max: 12 }),
+    day: fc.integer({ min: 1, max: 31 }),
+  })
+  .map(({ year, month, day }) => ({ year, month, day: Math.min(day, daysInMonth(year, month)) }));
+
+describe("completeWindow, swept", () => {
+  it("agrees with plain calendar arithmetic by month and quarter, for any last date, whole or partial", () => {
+    fc.assert(
+      fc.property(
+        calendarDays,
+        fc.boolean(),
+        fc.constantFrom("month", "quarter"),
+        fc.integer({ min: 1, max: 24 }),
+        (last, partial, unit, count) => {
+          const day = dayString(last.year, last.month, last.day);
+          const lastDate = partial ? `${day}T05:30:00` : day;
+          expect(completeWindow({ lastDate, unit, count })).toEqual(
+            referenceWindow(last, partial, unit, count),
+          );
+        },
+      ),
+    );
   });
 });
 
