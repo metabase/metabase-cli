@@ -140,8 +140,8 @@ export const FEATURE_RULES = {
   // format with a 400.
   dataTestFixtures: { since: 66, tokenFeature: "transforms-testing" },
   testSuites: { since: 66, tokenFeature: "transforms-testing" },
-  // Runs the transform tests in an archive of serialized files, the one `serializationLint` reads,
-  // each against its transform from the archive, else the instance's, and saves nothing.
+  // Runs the tests in an archive of serialized files, the one `serializationLint` reads, each
+  // against its entity from the archive, else the instance's, and saves nothing.
   dataTestAdhoc: { since: 67, tokenFeature: "transforms-testing" },
   // Every data test needs a writable connection that differs from the default one on its database
   // and, where the driver lists table privileges, a default login that may change no table. A test

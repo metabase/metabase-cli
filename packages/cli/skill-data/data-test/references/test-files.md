@@ -113,7 +113,7 @@ Send the whole repository with `--folder .`, so a test finds its fixture's file:
 
 ```bash
 mb serialization test --folder . --test <test-file> --json   # runs it against its entity in the files, else the instance's
-mb serialization test --folder . --list --json               # how the files read: each test, transform and fixture
+mb serialization test --folder . --list --json               # how the files read: each test, transform, card, segment, measure and fixture
 ```
 
 Metabase runs transform, card, segment and measure tests from files. An action test in a file is refused with `unsupported-test-type`: it runs only once saved with `mb test create`. A server that runs only transform tests from files refuses the others the same way.

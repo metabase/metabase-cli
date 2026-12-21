@@ -546,8 +546,7 @@ describe("serialization test command", () => {
       });
     });
 
-    it("lists cards, segments and measures with the kind coverage gives them", async () => {
-      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+    function putCardAndSegment(): void {
       put(
         "collections/main/net_revenue.yaml",
         "name: Net revenue\nentity_id: cardNetRevenue0000001\ntype: metric\nserdes/meta:\n- model: Card\n",
@@ -556,34 +555,60 @@ describe("serialization test command", () => {
         "databases/shop/schemas/raw/tables/orders/segments/repeat.yaml",
         "name: Repeat\nentity_id: segmentRepeat0000001\nserdes/meta:\n- model: Segment\n",
       );
+    }
 
-      await run(
-        "--file",
-        "collections/main/net_revenue.yaml",
-        "--folder",
-        "databases",
-        "--list",
-        "--json",
-      );
+    const CARD_AND_SEGMENT = [
+      "--file",
+      "collections/main/net_revenue.yaml",
+      "--folder",
+      "databases",
+    ];
+
+    it("lists cards, segments and measures with the kind coverage gives them", async () => {
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+      putCardAndSegment();
+
+      await run(...CARD_AND_SEGMENT, "--list", "--json");
 
       expect(process.exitCode).toBe(0);
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
-      expect(parseJson(stdout, EntityFileListing).entities).toEqual([
-        {
-          file: "collections/main/net_revenue.yaml",
-          type: "card",
-          kind: "metric",
-          entity_id: "cardNetRevenue0000001",
-          name: "Net revenue",
-        },
-        {
-          file: "databases/shop/schemas/raw/tables/orders/segments/repeat.yaml",
-          type: "segment",
-          kind: "segment",
-          entity_id: "segmentRepeat0000001",
-          name: "Repeat",
-        },
-      ]);
+      expect(parseJson(stdout, EntityFileListing)).toEqual({
+        tests: [],
+        transforms: [],
+        entities: [
+          {
+            file: "collections/main/net_revenue.yaml",
+            type: "card",
+            kind: "metric",
+            entity_id: "cardNetRevenue0000001",
+            name: "Net revenue",
+          },
+          {
+            file: "databases/shop/schemas/raw/tables/orders/segments/repeat.yaml",
+            type: "segment",
+            kind: "segment",
+            entity_id: "segmentRepeat0000001",
+            name: "Repeat",
+          },
+        ],
+        fixtures: [],
+      });
+    });
+
+    it("lists cards, segments and measures as text, each by its kind", async () => {
+      serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+      putCardAndSegment();
+
+      await run(...CARD_AND_SEGMENT, "--list", "--format", "text");
+
+      expect(stdout).toBe(
+        [
+          "0 tests, 0 transforms, 2 cards, segments and measures and 0 test fixtures in the entity files sent.",
+          '  metric "Net revenue" (collections/main/net_revenue.yaml)',
+          '  segment "Repeat" (databases/shop/schemas/raw/tables/orders/segments/repeat.yaml)',
+          "",
+        ].join("\n"),
+      );
     });
 
     it("refuses a test fixture file without rows, naming it", async () => {

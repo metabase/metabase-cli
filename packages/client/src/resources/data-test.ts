@@ -72,7 +72,8 @@ function testsPath(type: DataTestType): string {
 export interface DataTestAdhocParams {
   // The entity ids of the archive's tests to run; every test in the archive runs without it.
   tests?: readonly string[];
-  // Also plant bugs in each tested transform's query, one at a time, and report which the tests catch.
+  // Also plant bugs in each tested transform's query, one at a time, and report which the tests
+  // catch.
   health?: boolean;
 }
 
@@ -222,16 +223,18 @@ export function dataTestResource(transport: Transport) {
   }
 
   /**
-   * Run the transform tests in a `.tgz` archive of serialized content, the archive
-   * `serialization.lint` takes, in one synchronous request, and save nothing: no test, no transform
-   * and no run. A test of another type in the archive is `refused`. `tests` picks the tests to run by
-   * entity id; without it every test in the archive runs. Each test runs against its transform from
-   * the archive, else the instance's with the same entity id, and reads fixtures the same way. With
-   * `health`, the server also plants one bug at a time in each tested transform's query, runs that
-   * transform's tests against it, and reports in `health` which bugs they catch, with no entry for a
-   * card, segment or measure; a server that doesn't answers without `health`, which fails to parse. A file that does not read, an entity that does
-   * not match its model's schema, and two entities of one entity id each fail the whole request, so
-   * lint the archive first. Superusers only.
+   * Run the tests in a `.tgz` archive of serialized content, the archive `serialization.lint`
+   * takes, in one synchronous request, and save nothing: no test, no entity and no run. The server
+   * runs transform, card, segment and measure tests, or only transform tests where it can't run the
+   * others from an archive; a test it can't run, such as an action test, is `refused`. `tests`
+   * picks the tests to run by entity id; without it every test in the archive runs. Each test runs
+   * against its entity from the archive, else the instance's with the same entity id, and reads
+   * fixtures the same way. With `health`, the server also plants one bug at a time in each tested
+   * transform's query, runs that transform's tests against it, and reports in `health` which bugs
+   * they catch, with no entry for a card, segment or measure; a server that doesn't answers without
+   * `health`, which fails to parse. A file that does not read, an entity that does not match its
+   * model's schema, and two entities of one entity id each fail the whole request, so lint the
+   * archive first. Superusers only.
    */
   async function runAdhoc(
     archive: Uint8Array,
