@@ -96,7 +96,7 @@ interface ChartProps {
   window?: TrendWindow | null;
 }
 
-export type TrendWindow = Omit<WindowEnd, "unit">;
+type TrendWindow = Omit<WindowEnd, "unit">;
 
 export function frameWindow(
   window: TrendWindow | null,
