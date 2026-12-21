@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -7,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { DataTestAdhocRun } from "@metabase/client/domain/data-test";
+import { isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 import {
   captureFetch,
@@ -676,9 +685,17 @@ describe("serialization test command", () => {
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
 
+    // Some Node 24 releases follow the link in `rmSync`, and refuse it for a link to a folder.
     function relink(path: string, target: string): void {
-      rmSync(join(repo, path), { force: true });
-      symlinkSync(target, join(repo, path));
+      const link = join(repo, path);
+      try {
+        unlinkSync(link);
+      } catch (error) {
+        if (!isFileNotFoundError(error)) {
+          throw error;
+        }
+      }
+      symlinkSync(target, link);
     }
 
     it.each([
