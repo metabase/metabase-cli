@@ -494,9 +494,10 @@ const DataTestAdhocUnknownTest = z
 const DataTestAdhocEntry = z.union([DataTestAdhocResult, DataTestAdhocUnknownTest]);
 type DataTestAdhocEntry = z.infer<typeof DataTestAdhocEntry>;
 
-// Only the result of a test file names its file.
+// Only the result of a test file names its file and its entity under test. An entry that the result
+// schema refused can still keep a `file` through the unknown id's loose schema.
 export function isAdhocFileResult(entry: DataTestAdhocEntry): entry is DataTestAdhocResult {
-  return "file" in entry && typeof entry.file === "string";
+  return "file" in entry && typeof entry.file === "string" && "subject" in entry;
 }
 
 // A test that caught a mutant, and the expectations of it that failed.
