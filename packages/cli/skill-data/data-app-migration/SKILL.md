@@ -21,8 +21,8 @@ Ask in one round of questions (`references/checkpoints.md`) what the user's requ
 
 Every `mb` command that reaches an instance takes `--profile <build>`, unless it names the target with `--profile <target>`; `mb auth list` and `mb skills path` take none. Then pass the checks. A failed check stops the migration, naming the check.
 
-- `data-app`'s _Before you start_ checks, on the build instance — except that a read-only instance won't do, as the next check says.
-- `mb git-sync status --json` on the build instance reports `sync_type: "read-write"`. A read-only instance refuses transforms, Library edits and exports, for admins too; changing its sync type is the instance admin's decision.
+- `data-app`'s _Before you start_ checks, on the build instance, which must be read-write.
+- `mb git-sync status --json` on the build instance reports `sync_type: "read-write"`. A read-only one refuses Library edits, exports, and creating, changing or deleting synced transforms, for admins too; it still runs transforms, DAGs and transform tests, and cancels runs. Its sync type is the instance admin's to change.
 - `mb transform list --json` succeeds: transforms are on.
 - `mb library get --json` succeeds, and `mb git-sync status --json` lists the Library under `synced_collections`: the migration publishes every table the app reads to the Library, and without its sync that content never travels with the app. When the Library doesn't exist yet, or isn't synced, ask the user before `mb library create` or `mb git-sync add-collection <library-id>` (`git-sync`); syncing it exports everything it already holds, so name that in the question.
 - `mb git-sync dirty --json` lists nothing, or the user accepts each object it lists leaving with the migration's first export: an export sends everything unexported on the instance.
