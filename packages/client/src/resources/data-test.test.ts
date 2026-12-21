@@ -918,6 +918,25 @@ describe("data-test resource ad hoc run of an archive's transform tests", () => 
     ]);
   });
 
+  it("reads an entity health couldn't plant bugs in, or ran out of time for", async () => {
+    const withHealth = {
+      ...ADHOC_RUN,
+      health: ["mutants-failed", "time-budget"].map((code) => ({
+        subject: { entity_id: "Gg1hI2jK3lM4nO5pQ6rS7", from: "archive" },
+        tests: ["Zz9yX8wV7uT6sR5qP4oN3"],
+        status: "not_measured",
+        reason: { code, message: `${code} message` },
+      })),
+    };
+    const { mb } = clientOver([jsonResponse(withHealth)], LICENSED_67);
+
+    const run = await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), {
+      health: true,
+    });
+
+    expect(run).toEqual(withHealth);
+  });
+
   it("refuses an answer without health to a run that asked for it, as a server that ignored it", async () => {
     const { mb } = clientOver([jsonResponse(ADHOC_RUN)], LICENSED_67);
 

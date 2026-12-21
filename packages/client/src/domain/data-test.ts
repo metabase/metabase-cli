@@ -557,15 +557,23 @@ const DataTestHealthMeasured = z
   })
   .loose();
 
-// An entity no bug was planted in, such as one whose tests don't all pass or one whose query isn't
-// native SQL, with the reason.
+// An entity no bug was planted in, with the reason: its tests don't all pass, its query isn't native
+// SQL or doesn't parse, making the mutants failed otherwise (`mutants-failed`), its control run
+// didn't pass, or the request's time for health ran out before it (`time-budget`).
 const DataTestHealthNotMeasured = z
   .object({
     ...healthOf,
     status: z.literal("not_measured"),
     reason: z
       .object({
-        code: z.enum(["baseline-not-green", "not-native-sql", "unparseable", "control-not-green"]),
+        code: z.enum([
+          "baseline-not-green",
+          "not-native-sql",
+          "unparseable",
+          "mutants-failed",
+          "control-not-green",
+          "time-budget",
+        ]),
         message: z.string(),
       })
       .loose(),
