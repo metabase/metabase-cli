@@ -68,7 +68,9 @@ export const METABASE_TOKENS = {
 // The tokens a brand replaces, Metabase's own among them. Its brand is 2.9:1 on white, so the
 // template gives its text and its filled button the deeper #386C99 and #3B75A7, which are the
 // template's own: Metabase fills its button with the brand as it is. The SDK's focus ring takes
-// Metabase's input-focus blue, which reads 4.2:1 on the selected tint, under text's 4.5:1.
+// Metabase's input-focus blue, which reads 4.2:1 on the selected tint, under text's 4.5:1. A line or
+// dot takes #4896DB, the template's own too: the brand deepened to 3.15:1 on white, past the 3.1:1 a
+// thin mark needs.
 const METABASE_BRAND_TOKENS = {
   accent: METABASE_BRAND,
   accentSubtle: "#DCECF9",

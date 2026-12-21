@@ -61,16 +61,16 @@ export function toward(from: string, to: string, holds: (color: string) => boole
   return to;
 }
 
-// The color with its grey taken out: its deepest shade before black, in the same hue. Through it a
-// yellow deepens to gold rather than olive.
+// The color at full saturation: its grey taken out, in the same hue. Through it a yellow deepens to
+// gold rather than olive.
 export function vivid(color: string): string {
   const channels = parseHex(color);
   const grey = Math.min(...channels);
   return toHex(channels.map((channel) => channel - grey));
 }
 
-// The first color that holds on the way from `start` through the stops, each a step further in
-// lightness.
+// One straight mix toward black greys a color on its way, so a path walks through stops instead,
+// each a step further in lightness.
 export function along(
   start: string,
   stops: readonly string[],
@@ -86,7 +86,8 @@ export function along(
   return from;
 }
 
-// The color's tint or shade that stands `ratio` off white, deepening toward `end`.
+// Through the color's vivid, so a deeper shade keeps its hue rather than greying; `end` lets a yellow
+// head for BROWN.
 export function shade(color: string, ratio: number, end = BLACK): string {
   return along(WHITE, [color, vivid(color), end], (tone) => contrast(tone, WHITE) >= ratio);
 }
