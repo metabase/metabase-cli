@@ -48,7 +48,13 @@ Write each test where the entity-file patterns pack it, as an export writes it: 
 
 <!-- /requires -->
 
-It looks up the app's id with `mb data-app get <app-slug> --json`, reads `mb test coverage --id data-app:<id> --full --json` for the entities behind the app and their tests' bodies, reads `mb transform list` for the target tables of the transforms among them, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time; with `--folder`, it runs the folder's transform tests in one `mb serialization test` request and the rest by id, and finds the entity of a card, segment, measure or action test file with `mb eid`.
+It looks up the app's id with `mb data-app get <app-slug> --json`, reads `mb test coverage --id data-app:<id> --full --json` for the entities behind the app and their tests' bodies, reads `mb transform list` for the target tables of the transforms among them, checks the depth floor and the can't-fail lint, and runs every test with `mb test run`, one at a time.
+
+<!-- requires: dataTestAdhoc -->
+
+With `--folder`, it runs the folder's transform tests in one `mb serialization test` request and the rest by id, and finds the entity of a card, segment, measure or action test file with `mb eid`.
+
+<!-- /requires -->
 
 | Exit | Meaning                                                                                                                                                                                                       |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -68,7 +74,13 @@ The floor stops a token test from counting as coverage. It does not say which co
 | 2 tests                | a measure                              | one value hides offsetting errors; the zero case gets its own |
 | 2 `empty`, no `equals` | an action                              | rows with the wrong values, and the wrong number of rows      |
 
-A test's cases are the largest number of distinct rows in any one `rows` input or `rows` `equals`. An entity's cases add up over its tests, and two identical tests count once. A `sql` input counts for nothing, since its size is unknown until a run, and so does a `fixture` input, except with `--folder`, where it counts the rows of the fixture's file in the folders.
+A test's cases are the largest number of distinct rows in any one `rows` input or `rows` `equals`. An entity's cases add up over its tests, and two identical tests count once. A `sql` input counts for nothing, since its size is unknown until a run, and so does a `fixture` input.
+
+<!-- requires: dataTestAdhoc -->
+
+With `--folder`, a `fixture` input counts the rows of the fixture's file in the folders.
+
+<!-- /requires -->
 
 ### The can't-fail lint
 

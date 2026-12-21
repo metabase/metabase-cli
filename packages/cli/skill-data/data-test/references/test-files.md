@@ -1,12 +1,18 @@
 # A data test as a file
 
-A repository of serialized content holds each data test as a YAML file beside its entity's file. Write a test there by hand, check it with `mb serialization normalize`, and run it from the file with `mb serialization test`, which saves nothing on the instance.
+A repository of serialized content holds each data test as a YAML file beside its entity's file. Write a test there by hand, and check it with `mb serialization normalize`.
+
+<!-- requires: dataTestAdhoc -->
+
+Run it from the file with `mb serialization test`, which saves nothing on the instance.
+
+<!-- /requires -->
 
 ## Where it goes
 
 - A test: in the folder of its entity's file, named for the test. A test of `collections/transforms/orders.yaml` goes in `collections/transforms/orders/`, such as `collections/transforms/orders/one_row_per_order.yaml`. A segment's or measure's file is under its table, such as `databases/<db>/schemas/<schema>/tables/<table>/segments/<segment>.yaml`, and its tests go in `segments/<segment>/` beside it.
 - A test fixture: `data_test_fixtures/<fixture>.yaml`.
-- Never in a data app's source folder: Metabase reads no test there, and `mb serialization test` refuses the folder.
+- Never in a data app's source folder: Metabase reads no test there.
 
 ## The keys
 
