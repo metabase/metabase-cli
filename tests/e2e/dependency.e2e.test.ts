@@ -8,7 +8,6 @@ import {
   type DependencyType,
 } from "@metabase/client/domain/dependency";
 import { parseJson } from "@metabase/client/json";
-import { pollUntil } from "@metabase/client/poll";
 
 import { DependencyBreakingListEnvelope } from "../../packages/cli/src/commands/dependency/breaking";
 import { DependencyBrokenListEnvelope } from "../../packages/cli/src/commands/dependency/broken";
@@ -23,6 +22,7 @@ import { cleanupConfigHome, mkTempConfigHome, runCli, runCliAsAdmin } from "./ru
 import { seedProbedProfile, UNREACHABLE_SEED_MESSAGE } from "./seed-profile";
 import { SEEDED } from "./seed/seeded";
 import { requirementFailure, requireServer, serverHas, DOWNGRADE_REMEDY } from "./server-gate";
+import { waitFor } from "./wait-for";
 
 const DEPENDENCIES_REFUSAL =
   "This operation requires the 'dependencies' premium feature (not enabled on this server).";
@@ -421,7 +421,8 @@ describe.skipIf(skipReason !== null)("dependency e2e against EE dependency endpo
       to_entity_id: SEEDED.tables.orders,
     };
 
-    const graph = await pollUntil(
+    const graph = await waitFor(
+      `the backfill to add card ${cardId}'s edge to the orders table`,
       () => graphOf("card", cardId),
       (candidate) => candidate.edges.length > 0,
       BACKFILL_POLL,
@@ -449,7 +450,8 @@ describe.skipIf(skipReason !== null)("dependency e2e against EE dependency endpo
     const cardId = await createOrdersCard();
     const dashboardId = await createDashboard(cardId);
 
-    const envelope = await pollUntil(
+    const envelope = await waitFor(
+      `the backfill to list card ${cardId}'s dashboard among its dependents`,
       () => dependentsOf("card", cardId),
       (candidate) => candidate.returned > 0,
       BACKFILL_POLL,
@@ -468,7 +470,8 @@ describe.skipIf(skipReason !== null)("dependency e2e against EE dependency endpo
   it("dependents --dependent-types keeps only the named kinds", async () => {
     const cardId = await createOrdersCard();
     await createDashboard(cardId);
-    await pollUntil(
+    await waitFor(
+      `the backfill to list card ${cardId}'s dashboard among its dependents`,
       () => dependentsOf("card", cardId),
       (candidate) => candidate.returned > 0,
       BACKFILL_POLL,
@@ -592,7 +595,8 @@ describe.skipIf(skipReason !== null)("dependency e2e against EE dependency endpo
     it("dependents lists a card test as a card-test node", async () => {
       const testId = await createCardTest();
 
-      const envelope = await pollUntil(
+      const envelope = await waitFor(
+        `the backfill to list card test ${testId} among the seeded card's dependents`,
         () => dependentsOf("card", SEEDED.ordersCardId, "--dependent-types", "card-test"),
         (candidate) => candidate.returned > 0,
         BACKFILL_POLL,
@@ -619,7 +623,8 @@ describe.skipIf(skipReason !== null)("dependency e2e against EE dependency endpo
       const before = seededCardCount(await graphOf("card", SEEDED.ordersCardId));
       await createCardTest();
 
-      const after = await pollUntil(
+      const after = await waitFor(
+        "the backfill to count the seeded card's test under question-test",
         async () => seededCardCount(await graphOf("card", SEEDED.ordersCardId)),
         (count) => count !== null && "question-test" in count,
         BACKFILL_POLL,

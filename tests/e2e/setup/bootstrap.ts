@@ -43,6 +43,7 @@ import {
   resolveStackId,
 } from "../defaults";
 import { E2E_GROUPS } from "../seed/ids";
+import { waitFor } from "../wait-for";
 import {
   WAREHOUSE_READER,
   WAREHOUSE_WRITE_DETAILS,
@@ -69,6 +70,7 @@ const SYNC_POLL_INTERVAL_MS = 1000;
 const SYNC_MIN_TABLES = 5;
 const BACKFILL_TIMEOUT_MS = 120_000;
 const BACKFILL_POLL_INTERVAL_MS = 1000;
+const DEPENDENCY_JOB_KEY = "metabase.task.dependency-backfill.job";
 const SEARCH_INDEX_TIMEOUT_MS = 15_000;
 const SEARCH_REINDEX_TIMEOUT_MS = 90_000;
 const SEARCH_POLL_INTERVAL_MS = 500;
@@ -110,6 +112,9 @@ const ApiKeyResponse = z.object({ unmasked_key: z.string() }).loose();
 const AdminUserResponse = z.object({ personal_collection_id: z.number().int().positive() }).loose();
 const EntityWithIdResponse = z.object({ id: z.number() }).loose();
 const BackfillStatusResponse = z.object({ complete: z.boolean() }).loose();
+const TaskInfoResponse = z
+  .object({ jobs: z.array(z.object({ key: z.string(), triggers: z.array(z.unknown()) }).loose()) })
+  .loose();
 const DatabaseLoginResponse = z.object({ details: z.object({ user: z.string() }).loose() }).loose();
 const FieldMeta = z.object({ id: z.number().int(), name: z.string() }).loose();
 const TableMeta = z
@@ -912,16 +917,41 @@ async function waitForSearchIndex(client: Transport, personalCollectionId: numbe
   }
 }
 
+// Whether any entity awaits the dependency backfill, and how many runs of its job are pending or
+// running.
+interface BackfillProgress {
+  complete: boolean;
+  jobTriggers: number;
+}
+
 // The dependency graph is filled by a Quartz job whose state lives in the app DB. A snapshot taken
 // while the job still owes the seed and the Usage analytics content its first pass restores that
-// debt before every test, and can restore the job mid-run, so a fresh entity's edge never lands.
+// debt before every test. `complete` turns true while the job's last run still executes, and that
+// run schedules one more a second later. The job disallows concurrent runs, so Quartz keeps a running
+// one's fired trigger in the app DB: a snapshot taken then restores it before every test, Quartz
+// holds every later run behind it, and a fresh entity's edge never lands. A job with no trigger left
+// runs nothing.
 async function waitForDependencyBackfill(client: Transport): Promise<void> {
-  await pollUntil(
-    async () =>
-      client.requestParsed(BackfillStatusResponse, "/api/ee/dependencies/backfill-status"),
-    (status) => status.complete,
+  await waitFor(
+    `the dependency backfill to complete and its job ${DEPENDENCY_JOB_KEY} to have no trigger left`,
+    () => backfillProgress(client),
+    (progress) => progress.complete && progress.jobTriggers === 0,
     { intervalMs: BACKFILL_POLL_INTERVAL_MS, timeoutMs: BACKFILL_TIMEOUT_MS },
   );
+}
+
+// The job is read after the status, so a write that reopens the backfill in between shows as a trigger.
+// Quartz deletes the job along with its last trigger, so an absent job has none.
+async function backfillProgress(client: Transport): Promise<BackfillProgress> {
+  const status = await client.requestParsed(
+    BackfillStatusResponse,
+    "/api/ee/dependencies/backfill-status",
+  );
+  const tasks = await client.requestParsed(TaskInfoResponse, "/api/task/info");
+  const triggers = tasks.jobs
+    .filter((job) => job.key === DEPENDENCY_JOB_KEY)
+    .flatMap((job) => job.triggers);
+  return { complete: status.complete, jobTriggers: triggers.length };
 }
 
 const WAREHOUSE_TABLE_NAMES = {
