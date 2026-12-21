@@ -1,4 +1,5 @@
-// Every formatter shows a missing or non-finite value as "–": `0` is a value, `null` is not.
+// Every formatter shows a missing or non-finite value, or an unreadable date, as "–": `0` is a
+// value, `null` is not.
 import { MONTHS_PER_QUARTER, calendarDay } from "./periods";
 import type { CompleteWindow, DateValue, PeriodUnit } from "./periods";
 
