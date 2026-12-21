@@ -6,6 +6,7 @@ import {
   formatRenderFinding,
 } from "../../packages/cli/skill-data/data-app/template/scripts/render-rules";
 import { brandPairs } from "../../packages/cli/skill-data/data-app/template/scripts/render/low-contrast";
+import { quoted } from "../../packages/cli/skill-data/data-app/template/scripts/render/rule";
 import { look } from "../../packages/cli/skill-data/data-app/template/src/look";
 import { deriveTokens } from "../../packages/cli/skill-data/data-app/template/src/kit/tokens";
 import {
@@ -119,5 +120,21 @@ describe("checkRender", () => {
       [],
       ['"Save" is #000000 on #d14e89: 5.2:1, but its lightness contrast is Lc 37, under Lc 45.'],
     ]);
+  });
+});
+
+describe("quoted", () => {
+  it("reads each run of newlines, separators and terminal codes in a label as one space", () => {
+    expect(quoted("Sales\n\nFAIL blank desktop\u2028by store\u001b[2Jnow\u0085end")).toBe(
+      '"Sales FAIL blank desktop by store [2Jnow end"',
+    );
+  });
+
+  it("escapes a quote in a label, so the label ends where its own quote does", () => {
+    expect(quoted('The "Top" stores')).toBe('"The \\"Top\\" stores"');
+  });
+
+  it("cuts a label past 60 characters at 57, with an ellipsis", () => {
+    expect(quoted("x".repeat(61))).toBe(`"${"x".repeat(57)}…"`);
   });
 });
