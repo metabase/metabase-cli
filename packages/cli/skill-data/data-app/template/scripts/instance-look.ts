@@ -122,29 +122,16 @@ export function readInstanceLook(argument: string): InstanceLook {
   };
 }
 
-function hex(value: unknown): string | null {
+function asHex(value: unknown, what: string): string {
   const digits = typeof value === "string" ? HEX_COLOR.exec(value.trim())?.[1] : undefined;
-  return digits === undefined ? null : `#${digits.toUpperCase()}`;
-}
-
-function asHex(key: string, value: unknown): string {
-  const color = hex(value);
-  if (color === null) {
-    throw new Error(
-      `${COLORS_SETTING}'s ${key} is ${JSON.stringify(value)}, not a color in hex such as #1A6B54.`,
-    );
+  if (digits === undefined) {
+    throw new Error(`${what} is ${JSON.stringify(value)}, not a color in hex such as #1A6B54.`);
   }
-  return color;
+  return `#${digits.toUpperCase()}`;
 }
 
 export function readBrand(argument: string): string {
-  const color = hex(argument);
-  if (color === null) {
-    throw new Error(
-      `The brand is ${JSON.stringify(argument)}, not a color in hex such as #1A6B54.`,
-    );
-  }
-  return color;
+  return asHex(argument, "The brand");
 }
 
 function readColors(value: unknown): InstanceColors {
@@ -156,9 +143,10 @@ function readColors(value: unknown): InstanceColors {
     throw new Error(`${COLORS_SETTING} is ${JSON.stringify(value)}, not an object of colors.`);
   }
   const set = (key: string) => colors.get(key) !== undefined && colors.get(key) !== null;
-  const slots = CHART_COLOR_KEYS.map((key) => (set(key) ? asHex(key, colors.get(key)) : null));
+  const color = (key: string) => asHex(colors.get(key), `${COLORS_SETTING}'s ${key}`);
+  const slots = CHART_COLOR_KEYS.map((key) => (set(key) ? color(key) : null));
   return {
-    brand: set("brand") ? asHex("brand", colors.get("brand")) : null,
+    brand: set("brand") ? color("brand") : null,
     charts: slots.filter((slot) => slot !== null),
   };
 }
