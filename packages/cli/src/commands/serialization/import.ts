@@ -11,7 +11,9 @@ import { renderVerdict } from "../../output/render";
 import { serializationFailure, serializationLintLines } from "../../output/serialization-lint";
 import type { ResourceView } from "../../output/view";
 import { featureMention } from "../../runtime/command-help";
+import type { EntityFile } from "../../runtime/entity-files";
 import { interruptSignal } from "../../runtime/interrupt";
+import { parseMetabaseYaml } from "../../runtime/yaml";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import {
@@ -21,11 +23,20 @@ import {
   entityFileSelection,
 } from "./entity-file-flags";
 
-// `lint` is null when the server can't lint the instance, or when `imported` is false.
+const errorTally = z.number().int().nonnegative();
+
+// The instance's lint errors that the import touched, on an entity the files hold or caused by one,
+// and the rest, which were there before or come from other content.
+const ImportLintErrors = z.object({ from_import: errorTally, elsewhere: errorTally });
+type ImportLintErrors = z.infer<typeof ImportLintErrors>;
+
+// `lint` and `lint_errors` are null when the server can't lint the instance, or when `imported` is
+// false.
 export const SerializationImportResult = z.object({
   serialization_lint: SerializationLintReport,
   imported: z.boolean(),
   lint: LintReport.nullable(),
+  lint_errors: ImportLintErrors.nullable(),
 });
 export type SerializationImportResult = z.infer<typeof SerializationImportResult>;
 
@@ -53,7 +64,45 @@ export async function unlessServerLacks<T>(
 function resultLines(result: SerializationImportResult): string[] {
   const imported = result.imported ? "Imported." : "Nothing was imported.";
   const lint = result.lint === null ? [] : ["Instance lint:", ...lintReportLines(result.lint)];
-  return [...serializationLintLines(result.serialization_lint), imported, ...lint];
+  const split =
+    result.lint_errors === null || result.lint_errors.elsewhere === 0
+      ? []
+      : [
+          `${errorCount(result.lint_errors.from_import)} from this import; ${errorCount(result.lint_errors.elsewhere)} elsewhere, which fail nothing.`,
+        ];
+  return [...serializationLintLines(result.serialization_lint), imported, ...lint, ...split];
+}
+
+const EntityIdentity = z.object({ entity_id: z.string() }).loose();
+
+// The entity ids the files hold. A file without one, such as a table's, holds nothing the lint
+// reports on.
+function importedEntityIds(files: readonly EntityFile[]): Set<string> {
+  return new Set(
+    files.flatMap(({ path, content }) => {
+      const identity = EntityIdentity.safeParse(parseMetabaseYaml(content, path));
+      return identity.success ? [identity.data.entity_id] : [];
+    }),
+  );
+}
+
+/**
+ * The errors of `report` split by whether the import touched them: an error on an entity
+ * `imported` holds, or one whose cause it holds, such as a card that reads a transform the import
+ * changed, is the import's.
+ */
+export function splitLintErrors(
+  report: LintReport,
+  imported: ReadonlySet<string>,
+): ImportLintErrors {
+  const errors = report.results.filter(
+    (result) => report.rules[result.rule_id]?.severity !== "warning",
+  );
+  const fromImport = errors.filter((result) => {
+    const cause = result.cause?.entity_id;
+    return imported.has(result.entity_id) || (typeof cause === "string" && imported.has(cause));
+  });
+  return { from_import: fromImport.length, elsewhere: errors.length - fromImport.length };
 }
 
 function errorCount(errors: number): string {
@@ -68,7 +117,8 @@ export default defineMetabaseCommand({
   details: [
     `${ENTITY_FILE_SELECTION} Sends the same files as \`mb serialization lint\`, in three steps. First it lints them, as \`mb serialization lint\` does, into \`serialization_lint\`, and stops on an error before anything is imported, with \`imported\` false. Then it imports them, which creates or overwrites each entity they hold. Then it reads the instance's lint report, as \`mb lint\` does, into \`lint\`. A warning in either report doesn't stop it.`,
     `A server without ${featureMention("lintReport")} skips the last step, leaves \`lint\` null and says why on stderr.`,
-    "Exits 0 when every step passes. Exits 1 when the files fail the lint, when the import fails and when the instance's lint report fails; an import that fails after a lint with findings prints them to stderr first, and a lint report that can't be read after the import says `Imported.` on stderr first. A passed result over --max-bytes exits 2, after the import. The instance's lint report can take minutes after a large import and gives up after 30 minutes with a timeout. Requires an admin credential.",
+    "The instance's lint report covers every entity, so `lint_errors` splits its errors: `from_import` counts those on an entity the files hold or caused by one, such as a card that reads a transform the import changed, and `elsewhere` the rest, which were there before or come from other content.",
+    "Exits 0 when every step passes. Exits 1 when the files fail the lint, when the import fails and when the instance's lint report has an error from the import; an import that fails after a lint with findings prints them to stderr first, and a lint report that can't be read after the import says `Imported.` on stderr first. A passed result over --max-bytes exits 2, after the import. The instance's lint report can take minutes after a large import and gives up after 30 minutes with a timeout. Requires an admin credential.",
   ].join("\n\n"),
   requires: [
     "serialization.entityFilePatterns",
@@ -87,7 +137,7 @@ export default defineMetabaseCommand({
     const client = await getClient();
     const options = { signal: interruptSignal };
     const patterns = await client.serialization.entityFilePatterns(options);
-    const { archive } = await archiveEntityFiles(selection, patterns);
+    const { files, archive } = await archiveEntityFiles(selection, patterns);
 
     const check = await client.serialization.lint(archive, options);
     if (check.status === "failed") {
@@ -95,6 +145,7 @@ export default defineMetabaseCommand({
         serialization_lint: check,
         imported: false,
         lint: null,
+        lint_errors: null,
       };
       const cause = `${errorCount(check.summary.errors)}; nothing was imported`;
       renderVerdict(
@@ -125,14 +176,23 @@ export default defineMetabaseCommand({
         throw error;
       },
     );
-    const result: SerializationImportResult = { serialization_lint: check, imported: true, lint };
-    const lintFailed = lint !== null && lint.status === "failed";
+    const lintErrors = lint === null ? null : splitLintErrors(lint, importedEntityIds(files));
+    const result: SerializationImportResult = {
+      serialization_lint: check,
+      imported: true,
+      lint,
+      lint_errors: lintErrors,
+    };
+    const failure =
+      lintErrors !== null && lintErrors.from_import > 0
+        ? serializationFailure("lint", `${errorCount(lintErrors.from_import)} from this import`)
+        : null;
     renderVerdict(
       {
         item: result,
         view: importResultView,
         summaryText: () => resultLines(result).join("\n"),
-        failure: lintFailed ? serializationFailure("lint", errorCount(lint.summary.errors)) : null,
+        failure,
       },
       ctx,
     );

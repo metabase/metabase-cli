@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { LintReport, LintResult } from "@metabase/client/domain/lint";
 import { HttpError } from "@metabase/client/http/errors";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 
-import { unlessServerLacks } from "./import";
+import { splitLintErrors, unlessServerLacks } from "./import";
 
 const TOO_OLD = new CapabilityError({
   reason: "version-too-old",
@@ -50,5 +51,42 @@ describe("unlessServerLacks", () => {
       FORBIDDEN,
     );
     expect(stderr).toBe("");
+  });
+});
+
+function lintResult(entityId: string, ruleId: string, causeEntityId: string | null): LintResult {
+  const cause =
+    causeEntityId === null
+      ? null
+      : { type: "transform", id: 1, entity_id: causeEntityId, name: "t" };
+  return { rule_id: ruleId, entity_id: entityId, message: "m", detail: null, cause };
+}
+
+describe("splitLintErrors", () => {
+  const IMPORTED_CARD = "importedCard000000001";
+  const OTHER_CARD = "otherCard000000000001";
+  const IMPORTED_TRANSFORM = "importedTransform0001";
+
+  it("counts an error as the import's when it holds the entity or the cause, and the rest apart", () => {
+    const report: LintReport = {
+      status: "failed",
+      summary: { errors: 3, warnings: 1, entities: 3 },
+      entities: {},
+      rules: {
+        "missing-column": { severity: "error", description: "d" },
+        "unused-card": { severity: "warning", description: "d" },
+      },
+      results: [
+        lintResult(IMPORTED_CARD, "missing-column", null),
+        lintResult(OTHER_CARD, "missing-column", IMPORTED_TRANSFORM),
+        lintResult(OTHER_CARD, "missing-column", null),
+        lintResult(IMPORTED_CARD, "unused-card", null),
+      ],
+    };
+
+    expect(splitLintErrors(report, new Set([IMPORTED_CARD, IMPORTED_TRANSFORM]))).toEqual({
+      from_import: 2,
+      elsewhere: 1,
+    });
   });
 });
