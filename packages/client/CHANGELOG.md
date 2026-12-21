@@ -8,7 +8,7 @@ Notable changes to `@metabase/client`.
 - `RequestOptions.secrets` lists values a request sends that no body key reveals, masked the same way. `setting.set` names a string value there when the setting's key looks secret by the same rule.
 - An OAuth token exchange, refresh or revocation that fails masks the authorization code and code verifier, or the token, it sent: in the message and body of the `HttpError` for a retryable status, and in the `error_description` its `ConfigError` quotes.
 - `redactUrl(url)`, on `@metabase/client/url` and the barrel, masks a URL's userinfo as `***` and the value of each `token`, `access_token`, `refresh_token`, `code`, `api_key` and `password` query parameter as `[REDACTED]`, and keeps the rest as written, except that a URL with a `:` after its `//`, as a port's, and an `@` after its host is masked from the `//` to its last `@`, host included. A resource method percent-encodes `:` and `@` in the path parameters and the query it sends. Every request URL an error carries, in its message or its `developerDetail`, is shown as `redactUrl` shows it: an `HttpError`, a `NetworkError` (with the runtime's own message and `cause` where they quote the URL), a `TimeoutError`, a `ResponseShapeError`, and a `ValidationError` that names the URL it read.
-- `maskUserinfo(url)` and `AUTHORITY_END`, on `@metabase/client/url`, are the userinfo masking `redactUrl` applies and the pattern that ends a URL's authority.
+- `maskUserinfo(url)`, on `@metabase/client/url`, is the userinfo masking `redactUrl` applies.
 
 ## 0.19.0
 

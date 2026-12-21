@@ -1,6 +1,6 @@
 import { createClient } from "@metabase/client/client";
 import { errorMessage } from "@metabase/client/errors";
-import { AUTHORITY_END, displayUrl, normalizeUrl } from "@metabase/client/url";
+import { displayUrl, normalizeUrl } from "@metabase/client/url";
 import { probeServer } from "@metabase/client/version/probe";
 import { createServerProfile, type ServerProfile } from "@metabase/client/version/profile";
 
@@ -12,6 +12,9 @@ import { ENV_URL } from "./env";
 import { USER_AGENT } from "./user-agent";
 
 type CachedServer = Extract<CachedServerProfile, { kind: "found" }>;
+
+// The URL parser ends a URL's authority at the first `/`, `?`, `#` or `\`.
+const AUTHORITY_END = /[/?#\\]/;
 
 interface ProbedServer {
   kind: "probed";
