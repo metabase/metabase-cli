@@ -37,7 +37,7 @@ const SHIPPED_STYLES = [
   ["Bold", 700],
 ] as const;
 
-export interface InstanceLook {
+interface InstanceLook {
   brand: string | null;
   charts: string[];
   font: InstanceFont | null;
