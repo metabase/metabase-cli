@@ -149,6 +149,14 @@ function metabase(server: ServerInfo, user: () => Response = () => jsonResponse(
   };
 }
 
+// A Metabase that refuses the credential on every read, and an npm registry whose latest release is
+// the installed CLI.
+function refusingEveryRead(url: URL, worktree: string | null): Response | Promise<Response> {
+  return url.origin === REGISTRY
+    ? metabase(LICENSED_66)(url, worktree)
+    : jsonResponse("Unauthenticated", 401);
+}
+
 function stubFetch(answer: Answer): Sent[] {
   const sent: Sent[] = [];
   vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -271,6 +279,34 @@ describe("doctor command", () => {
     }
   });
 
+  // A server may refuse the token on its properties read too, and then no server properties are known.
+  it.each([
+    ["the user read", metabase(LICENSED_66, () => jsonResponse("Unauthenticated", 401))],
+    ["every read", refusingEveryRead],
+  ])(
+    "fails the credential check for a token refused on %s whose renewal the OS won't let it save, and fixes it by making the directory writable and logging in",
+    async (_reads, answer) => {
+      await writeOAuthProfile(URL_BASE, OAUTH);
+      stubFetch(answer);
+      chmodSync(configDir(), READ_ONLY_DIR_MODE);
+      try {
+        const report = await runDoctor();
+        expect([row(report, "server"), row(report, "credential"), process.exitCode]).toEqual([
+          { check: "server", status: "ok", detail: `reached ${URL_BASE}`, fix: null },
+          {
+            check: "credential",
+            status: "fail",
+            detail: `EACCES: permission denied, open '${profilesFilePath()}.${process.pid}.tmp'`,
+            fix: `Make ${configDir()} writable, then run \`mb auth login\`.`,
+          },
+          1,
+        ]);
+      } finally {
+        chmodSync(configDir(), OWNER_DIR_MODE);
+      }
+    },
+  );
+
   it("saves the OAuth token it refreshes, as its help says", async () => {
     await writeOAuthProfile(URL_BASE, { ...OAUTH, expiresAt: EXPIRED_AT });
     stubFetch(metabase(LICENSED_66));
@@ -371,7 +407,7 @@ describe("doctor command", () => {
       status: "fail",
       detail:
         "This operation requires the 'remote_sync' premium feature (not enabled on this server). A server without remote-sync worktrees ignores the worktree a request names and answers from the main app.",
-      fix: "Use `main`, or a Metabase that has worktrees.",
+      fix: "Use a Metabase that has worktrees, or set no worktree in `--worktree`, `MB_WORKTREE_ID` or the profile.",
     });
     expect(sent.filter((request) => request.worktree !== null)).toEqual([]);
   });
@@ -468,6 +504,34 @@ describe("doctor command", () => {
         check: "worktree",
         status: "fail",
         detail: `couldn't look up worktree ${WORKTREE_ID}: boom`,
+        fix: "Check Metabase's log.",
+      },
+      1,
+    ]);
+  });
+
+  it("fails the worktree check when the server answers the lookup with JSON it can't read", async () => {
+    useApiKeyFromEnv();
+    const serve = metabase(LICENSED_66);
+    stubFetch((url, worktree) =>
+      url.pathname === WORKTREE_PATH
+        ? jsonResponse({
+            id: "seven",
+            branch: "feature",
+            is_default: false,
+            creator: null,
+            users: [],
+          })
+        : serve(url, worktree),
+    );
+
+    const report = await runDoctor("--worktree", String(WORKTREE_ID));
+
+    expect([row(report, "worktree"), process.exitCode]).toEqual([
+      {
+        check: "worktree",
+        status: "fail",
+        detail: `couldn't look up worktree ${WORKTREE_ID}: On Metabase v0.66.0 the response shape was unexpected:\n  id: Invalid input: expected number, received string`,
         fix: "Check Metabase's log.",
       },
       1,

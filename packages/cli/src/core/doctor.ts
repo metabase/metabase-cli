@@ -69,13 +69,16 @@ const PROPERTIES_FIX = `Check Metabase's log, and that any proxy in front of it 
 const USER_READ_FIX =
   "Check Metabase's log, and that any proxy in front of it lets requests for the current user through.";
 const WORKTREE_FIX = "Use `main` or a worktree id from `mb worktree list`.";
-const NO_WORKTREES_FIX = "Use `main`, or a Metabase that has worktrees.";
-const ADMIN_ONLY_FIX = `Use an admin's credential, or set no worktree in \`--worktree\`, \`${ENV_WORKTREE_ID}\` or the profile.`;
+// Every server answers a request that names no worktree, whoever makes it.
+const UNSET_WORKTREE = `set no worktree in \`--worktree\`, \`${ENV_WORKTREE_ID}\` or the profile`;
+const NO_WORKTREES_FIX = `Use a Metabase that has worktrees, or ${UNSET_WORKTREE}.`;
+const ADMIN_ONLY_FIX = `Use an admin's credential, or ${UNSET_WORKTREE}.`;
 const SERVER_LOG_FIX = "Check Metabase's log.";
 const KEYCHAIN_FIX = "Unlock or set up the OS keychain.";
 const UNSET_KEYRING_FIX = `Unset ${ENV_DISABLE_KEYRING}.`;
 const CONFIG_VALUE_FIX = "Correct the value or file the detail names.";
 export const CONFIG_FAILED = "the config check failed";
+const CREDENTIAL_FAILED = "the credential check failed";
 
 interface ReleaseFound {
   kind: "found";
@@ -112,6 +115,13 @@ interface ConfigUnsaved {
 }
 
 export type ConfigLookup = ConfigFound | ConfigFailed | ConfigUnsaved;
+
+// The server refused the access token, and the token renewed in its place couldn't be saved.
+// `server` is what its properties read answered, or `null`.
+interface RenewalUnsaved extends ConfigUnsaved {
+  url: string;
+  server: ServerInfo | null;
+}
 
 // Where the credential in use is held: the flag or variable that supplied it, or the store that
 // holds the saved profile's. `null` when the config check failed, unless it failed because the
@@ -167,7 +177,13 @@ interface Verified {
 }
 
 // What the server answered, with its URL as it may be shown.
-export type ServerOutcome = NotContacted | Unreached | PropertiesUnread | Rejected | Verified;
+export type ServerOutcome =
+  | NotContacted
+  | Unreached
+  | PropertiesUnread
+  | Rejected
+  | RenewalUnsaved
+  | Verified;
 
 // Why a check that needs the verified server wasn't made.
 export const UNVERIFIED_REASON: Readonly<
@@ -176,7 +192,8 @@ export const UNVERIFIED_REASON: Readonly<
   "not-contacted": CONFIG_FAILED,
   unreached: SERVER_FAILED,
   "properties-unread": SERVER_FAILED,
-  rejected: "the credential check failed",
+  rejected: CREDENTIAL_FAILED,
+  unsaved: CREDENTIAL_FAILED,
 };
 
 interface WorktreeNone {
@@ -206,8 +223,8 @@ interface WorktreeForbidden {
   message: string;
 }
 
-// The server answered the lookup with another error (`failed`), or the lookup failed without an
-// answer (`unknown`).
+// The server answered the lookup with another error or with a body the client can't read
+// (`failed`), or the lookup failed without an answer (`unknown`).
 interface WorktreeUnanswered {
   kind: "failed" | "unknown";
   worktree: WorktreeChoice;
@@ -321,11 +338,7 @@ export function configCheck(
     return failed("config", lookup.message, configFix(lookup.code, facts, login));
   }
   if (lookup.kind === "unsaved") {
-    return failed(
-      "config",
-      lookup.message,
-      `Make ${lookup.directory} writable, then run ${login}.`,
-    );
+    return failed("config", lookup.message, unsavedFix(lookup, login));
   }
   const { profile, credential, sources } = lookup.config;
   const parts = [
@@ -334,6 +347,10 @@ export function configCheck(
     `${CREDENTIAL_KIND[credential.kind]} ${CREDENTIAL_SOURCE[sources.credential]}`,
   ];
   return passed("config", parts.join(", "));
+}
+
+function unsavedFix(unsaved: ConfigUnsaved, login: string): string {
+  return `Make ${unsaved.directory} writable, then run ${login}.`;
 }
 
 // Logging in supplies a URL and a credential where none was found; it corrects no other value, and
@@ -444,6 +461,7 @@ function serverInfoOrReason(outcome: ServerOutcome): ServerInfo | string {
       return outcome.server;
     }
     case "rejected":
+    case "unsaved":
     case "unreached": {
       return outcome.server ?? UNVERIFIED_REASON[outcome.kind];
     }
@@ -466,6 +484,7 @@ export function serverCheck(outcome: ServerOutcome): DoctorCheck {
       return failed("server", detail, PROPERTIES_FIX);
     }
     case "rejected":
+    case "unsaved":
     case "verified": {
       return passed("server", `reached ${outcome.url}`);
     }
@@ -497,6 +516,9 @@ export function credentialCheck(outcome: ServerOutcome, login: string): DoctorCh
     }
     case "rejected": {
       return failed("credential", outcome.message, credentialFix(outcome.credentialSource, login));
+    }
+    case "unsaved": {
+      return failed("credential", outcome.message, unsavedFix(outcome, login));
     }
     case "verified": {
       const role = outcome.user.isAdmin ? "admin" : "not an admin";

@@ -269,8 +269,8 @@ describe("doctor e2e", () => {
     ]);
   });
 
-  // A server without worktrees ignores the name, and one with them lets an admin choose the main app,
-  // so `main` passes on every server.
+  // A server older than worktrees ignores the name, and every later one lets an admin choose the main
+  // app, so `main` passes on every server.
   it("asks the server for `main` and passes it for an admin", async () => {
     const configHome = await makeIsolatedConfigHome();
     const expected = await adminChecks(configHome);
@@ -327,7 +327,7 @@ describe("doctor e2e", () => {
             check: "worktree",
             status: "fail",
             detail: gap.detail,
-            fix: "Use `main`, or a Metabase that has worktrees.",
+            fix: "Use a Metabase that has worktrees, or set no worktree in `--worktree`, `MB_WORKTREE_ID` or the profile.",
           },
     );
   });

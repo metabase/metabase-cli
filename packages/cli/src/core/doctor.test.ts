@@ -520,7 +520,7 @@ describe("doctor checks", () => {
       check: "worktree",
       status: "fail",
       detail: message,
-      fix: "Use `main`, or a Metabase that has worktrees.",
+      fix: "Use a Metabase that has worktrees, or set no worktree in `--worktree`, `MB_WORKTREE_ID` or the profile.",
     });
   });
 

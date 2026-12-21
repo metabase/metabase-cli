@@ -1,7 +1,9 @@
+import type { CredentialRefresher } from "@metabase/client/auth/credential";
 import {
   ConfigError,
   errorMessage,
   isNonInterruptFailure,
+  MetabaseError,
   NetworkError,
   ResponseShapeError,
   TimeoutError,
@@ -216,19 +218,58 @@ async function contactServer(config: ConfigLookup): Promise<ServerOutcome> {
     return { kind: "not-contacted" };
   }
   const { url, credential, profile } = config.config;
+  const renewal = watchedRefresher(profile);
   const verification = await verifyAndProbe(url, credential, {
-    refresh: createCredentialRefresher(profile),
+    refresh: renewal.refresh,
     signal: interruptSignal,
   });
   throwIfAborted(interruptSignal);
+  const unsaved = renewal.saveFailure();
+  if (unsaved !== null && !verification.ok) {
+    return {
+      kind: "unsaved",
+      url: config.url,
+      message: errorMessage(unsaved),
+      directory: configDir(),
+      server: verification.server,
+    };
+  }
   return serverOutcome(config, verification);
+}
+
+interface WatchedRefresher {
+  refresh: CredentialRefresher;
+  // The system error saving a renewed token raised, or `null`.
+  saveFailure: () => Error | null;
+}
+
+// The server answers 401 to an access token it no longer takes, however long the token has left to
+// run, and the transport renews it then. The refresher's own refusals are `MetabaseError`s, some with
+// a `code`, and reading the profiles file turns its system errors into one, so any other system
+// error comes from saving the renewed token. It fails whichever read asked for the renewal.
+function watchedRefresher(profile: string): WatchedRefresher {
+  const refresh = createCredentialRefresher(profile);
+  let saveFailure: Error | null = null;
+  return {
+    refresh: async () => {
+      try {
+        return await refresh();
+      } catch (error) {
+        if (!(error instanceof MetabaseError) && isSystemError(error)) {
+          saveFailure = error;
+        }
+        throw error;
+      }
+    },
+    saveFailure: () => saveFailure,
+  };
 }
 
 // The lookup names the worktree as every other command does, on a client without the command's
 // hooks, so it saves no probe to the profile and prints no skew notice. A server that lets only an
 // admin choose a worktree refuses anyone else a request naming one, `main` included. A server
-// without worktrees ignores the name and works in the main app, so the properties the server check
-// read decide first whether it has the id.
+// without worktrees either ignores the name and works in the main app, or refuses any id but
+// `main`'s, so the properties the server check read decide first whether it has the id.
 async function lookUpWorktree(
   config: ConfigLookup,
   server: ServerOutcome,
@@ -269,10 +310,14 @@ async function lookUpWorktree(
   }
 }
 
-// The client refuses an id on a server without worktrees, and the server answers the rest.
+// The client refuses an id on a server without worktrees, and the server answers the rest. An
+// answer the client can't read is the server's answer all the same.
 function failedLookup(error: unknown, choice: WorktreeChoice): WorktreeLookup {
   if (error instanceof HttpError) {
     return answeredLookup(error, choice);
+  }
+  if (error instanceof ResponseShapeError) {
+    return { kind: "failed", worktree: choice, message: error.userMessage };
   }
   if (error instanceof CapabilityError && choice !== "main") {
     return { kind: "unsupported", id: choice, message: error.userMessage };
