@@ -21,19 +21,19 @@
 @custom-variant dark (&:where([data-app-root][data-mode="dark"], [data-app-root][data-mode="dark"] *));
 
 @theme inline {
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-foreground: var(--app-text);
+  --color-card: var(--app-surface);
+  --color-card-foreground: var(--app-text);
+  --color-primary: var(--app-primary);
+  --color-primary-foreground: var(--app-on-primary);
+  --color-secondary: var(--app-surface-subtle);
+  --color-secondary-foreground: var(--app-text);
+  --color-muted: var(--app-surface-subtle);
+  --color-muted-foreground: var(--app-text-secondary);
+  --color-destructive: var(--app-negative-ink);
+  --color-border: var(--app-border);
+  --color-input: var(--app-border-strong);
+  --color-ring: var(--app-accent-ink);
 
   --color-page: var(--app-bg);
   --color-surface: var(--app-surface);
@@ -76,6 +76,8 @@
 }
 
 @theme {
+  --radius: 0.625rem;
+
   --breakpoint-sm: 45rem;
   --breakpoint-md: 56.25rem;
 
@@ -117,34 +119,10 @@
 }
 
 @layer base {
-  [data-app-root] {
-    --foreground: var(--app-text);
-    --card: var(--app-surface);
-    --card-foreground: var(--app-text);
-    --primary: var(--app-primary);
-    --primary-foreground: var(--app-on-primary);
-    --secondary: var(--app-surface-subtle);
-    --secondary-foreground: var(--app-text);
-    --muted: var(--app-surface-subtle);
-    --muted-foreground: var(--app-text-secondary);
-    --destructive: var(--app-negative-ink);
-    --border: var(--app-border);
-    --input: var(--app-border-strong);
-    --ring: var(--app-accent-ink);
-    --radius: 0.625rem;
-    /* The theme's radius steps, again where --radius is set: a primitive that reads one by name,
-       such as `var(--radius-md)`, would otherwise get the root's copy, computed without it. */
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-  }
-
   :where([data-app-root]) :where(*):not(:where([data-metabase] *)),
   :where([data-app-root]) :where(*):not(:where([data-metabase] *))::before,
   :where([data-app-root]) :where(*):not(:where([data-metabase] *))::after {
-    border: 0 solid var(--border);
+    border: 0 solid var(--app-border);
   }
 
   :where([data-app-root]) :where(button, input, select, textarea):not(:where([data-metabase] *)) {
