@@ -42,7 +42,7 @@ Depth and the can't-fail lint judge each test as its file states it, so a test t
 Run it in two ways, with `.` standing for a checkout that holds only this app's content:
 
 - While you work, run `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed.
-- Before you commit, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health` and read each missed mutant: a planted bug no test caught is a case to add. Health is a report and fails nothing.
+- Before you commit, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health --format text`, which prints each missed mutant's diff, and read each one: a planted bug no test caught is a case to add. Health is a report and fails nothing.
 
 Write each test where the entity-file patterns pack it, as an export writes it: in the folder of its entity's file, named for the test, such as `collections/main/transforms/orders/kept.yaml` for a test of `collections/main/transforms/orders.yaml`. Never write one in a data app's source folder: Metabase reads no test there, and `mb serialization test` refuses the folder.
 
