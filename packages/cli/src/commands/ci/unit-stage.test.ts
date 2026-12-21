@@ -26,10 +26,12 @@ import { NotAuthenticatedError } from "../../core/config";
 import { interruptSignal } from "../../runtime/interrupt";
 
 import {
+  type InstanceUnitPort,
   type UnitStageTest,
   type UnitScope,
   type UnitStagePort,
   clientPort,
+  instanceUnitStage,
   unitStage,
 } from "./unit-stage";
 
@@ -764,6 +766,198 @@ describe("unitStage", () => {
         throw config;
       }).run(() => {}),
     ).rejects.toBe(config);
+  });
+});
+
+// Out of id order within each type and entity, so the stage's own order shows.
+const INSTANCE_TESTS: Readonly<Record<DataTestType, readonly UnitStageTest[]>> = {
+  transform: [
+    { id: 9, name: "late", entityId: 8 },
+    { id: 4, name: "second", entityId: 7 },
+    { id: 2, name: "first", entityId: 7 },
+  ],
+  card: [{ id: 34, name: "revenue ignores refunds", entityId: 12 }],
+  segment: [{ id: 50, name: "only active", entityId: 3 }],
+  measure: [],
+  action: [],
+};
+
+const ENTITY_NAMES: Readonly<Record<DataTestType, ReadonlyMap<number, string>>> = {
+  transform: new Map([
+    [7, "orders"],
+    [8, "refunds"],
+  ]),
+  card: new Map([[12, "revenue"]]),
+  segment: new Map([[3, "active customers"]]),
+  measure: new Map(),
+  action: new Map(),
+};
+
+function instancePort(overrides: Partial<InstanceUnitPort>): InstanceUnitPort {
+  return {
+    listTests: async (type) => INSTANCE_TESTS[type],
+    entityName: async (type, id) => {
+      const name = ENTITY_NAMES[type].get(id);
+      if (name === undefined) {
+        throw new Error(`no ${type} ${id} in the fixture`);
+      }
+      return name;
+    },
+    runTest: async () => PASSED_RUN,
+    nowMs: () => 0,
+    ...overrides,
+  };
+}
+
+async function runInstanceStage(stagePort: InstanceUnitPort): Promise<StageRun> {
+  const checks: CiEventBody[] = [];
+  const stopped = await instanceUnitStage(async () => stagePort).run((check) =>
+    checks.push({ type: "check.result", stage: "unit", ...check }),
+  );
+  return { checks, stopped };
+}
+
+const TRANSFORM_CHECKS = [
+  testCheck("transform-test", "2", "orders: first", "passed", PASSED_RUN),
+  testCheck("transform-test", "4", "orders: second", "passed", PASSED_RUN),
+  testCheck("transform-test", "9", "refunds: late", "passed", PASSED_RUN),
+];
+const CARD_CHECKS = [
+  testCheck("card-test", "34", "revenue: revenue ignores refunds", "passed", PASSED_RUN),
+];
+const SEGMENT_CHECKS = [
+  testCheck("segment-test", "50", "active customers: only active", "passed", PASSED_RUN),
+];
+
+function failingList(failing: DataTestType, error: Error): InstanceUnitPort["listTests"] {
+  return async (type) => {
+    if (type === failing) {
+      throw error;
+    }
+    return INSTANCE_TESTS[type];
+  };
+}
+
+describe("instanceUnitStage", () => {
+  it("runs every test by type, then by its entity's id, then by its own id, labelled with the entity's name", async () => {
+    expect(await runInstanceStage(instancePort({}))).toEqual({
+      checks: [...TRANSFORM_CHECKS, ...CARD_CHECKS, ...SEGMENT_CHECKS],
+      stopped: null,
+    });
+  });
+
+  it("lists each type's tests only after the previous type's tests ran, asking for every entity", async () => {
+    const calls: string[] = [];
+    const stagePort = instancePort({
+      listTests: async (type, entityId) => {
+        calls.push(`list ${type} ${String(entityId)}`);
+        return INSTANCE_TESTS[type];
+      },
+      runTest: async (type, testId) => {
+        calls.push(`run ${type} ${testId}`);
+        return PASSED_RUN;
+      },
+    });
+
+    await runInstanceStage(stagePort);
+
+    expect(calls).toEqual([
+      "list transform null",
+      "run transform 2",
+      "run transform 4",
+      "run transform 9",
+      "list card null",
+      "run card 34",
+      "list segment null",
+      "run segment 50",
+      "list measure null",
+      "list action null",
+    ]);
+  });
+
+  it("passes with no check on an instance with no test", async () => {
+    expect(await runInstanceStage(instancePort({ listTests: async () => [] }))).toEqual({
+      checks: [],
+      stopped: null,
+    });
+  });
+
+  it("stops at a failed list, keeping the checks of the types already run", async () => {
+    expect(
+      await runInstanceStage(instancePort({ listTests: failingList("segment", SERVER_ERROR) })),
+    ).toEqual({
+      checks: [...TRANSFORM_CHECKS, ...CARD_CHECKS],
+      stopped: { code: "ci.http-error", message: SERVER_ERROR.message },
+    });
+  });
+
+  it("stops, rather than passing with no check, when the first list fails", async () => {
+    expect(
+      await runInstanceStage(instancePort({ listTests: failingList("transform", SERVER_ERROR) })),
+    ).toEqual({
+      checks: [],
+      stopped: { code: "ci.http-error", message: SERVER_ERROR.message },
+    });
+  });
+
+  it("stops with ci.test-list-forbidden when the credential may not list tests", async () => {
+    expect(
+      await runInstanceStage(instancePort({ listTests: failingList("card", FORBIDDEN) })),
+    ).toEqual({
+      checks: TRANSFORM_CHECKS,
+      stopped: {
+        code: "ci.test-list-forbidden",
+        message:
+          "Metabase did not let the CI identity list the instance's tests: listing tests needs Data Studio access",
+      },
+    });
+  });
+
+  it("stops with ci.unsupported-server on a server that can't test transforms", async () => {
+    expect(
+      await runInstanceStage(
+        instancePort({ listTests: failingList("transform", UNLICENSED_FOR_TRANSFORM_TESTS) }),
+      ),
+    ).toEqual({
+      checks: [],
+      stopped: { code: "ci.unsupported-server", message: UNLICENSED_FOR_TRANSFORM_TESTS.message },
+    });
+  });
+
+  it("leaves out a type the server can't test, and runs the next", async () => {
+    expect(
+      await runInstanceStage(
+        instancePort({ listTests: failingList("card", UNLICENSED_FOR_CARD_TESTS) }),
+      ),
+    ).toEqual({ checks: [...TRANSFORM_CHECKS, ...SEGMENT_CHECKS], stopped: null });
+  });
+
+  it("labels the tests of an entity it can't read by the entity's id, warning once", async () => {
+    const named = instancePort({});
+    const stagePort = instancePort({
+      entityName: async (type, id) => {
+        if (type === "transform" && id === 7) {
+          throw FORBIDDEN;
+        }
+        return named.entityName(type, id);
+      },
+    });
+
+    expect((await runInstanceStage(stagePort)).checks).toEqual([
+      {
+        ...testCheck("transform-test", "2", "transform 7: first", "passed", PASSED_RUN),
+        warnings: [
+          {
+            code: "entity-name-unavailable",
+            message: `transform 7 could not be read, so its tests are labelled by its id: (ci.entity-unreadable) ${FORBIDDEN.message}`,
+          },
+        ],
+      },
+      testCheck("transform-test", "4", "transform 7: second", "passed", PASSED_RUN),
+      testCheck("transform-test", "9", "refunds: late", "passed", PASSED_RUN),
+      ...CARD_CHECKS,
+      ...SEGMENT_CHECKS,
+    ]);
   });
 });
 

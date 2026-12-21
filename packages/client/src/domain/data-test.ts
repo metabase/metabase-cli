@@ -260,7 +260,8 @@ export type DataTestCompact = z.infer<typeof DataTestCompact>;
 // The server strips a nested key it does not declare without a word, so a body closes every level
 // the read schemas leave open.
 const DataTestTableWrite = DataTestTable.strict();
-const DataTestColumnWrite = DataTestColumn.strict();
+export const DataTestColumnWrite = DataTestColumn.strict();
+export type DataTestColumnWrite = z.infer<typeof DataTestColumnWrite>;
 
 const DataTestInputWrite = z.discriminatedUnion("format", [
   DataTestSqlInput.extend({ table: DataTestTableWrite }).strict(),
@@ -493,9 +494,10 @@ const DataTestAdhocUnknownTest = z
 const DataTestAdhocEntry = z.union([DataTestAdhocResult, DataTestAdhocUnknownTest]);
 type DataTestAdhocEntry = z.infer<typeof DataTestAdhocEntry>;
 
-// Only the result of a test file names its file.
+// Only the result of a test file names its file and its entity under test. An entry that the result
+// schema refused can still keep a `file` through the unknown id's loose schema.
 export function isAdhocFileResult(entry: DataTestAdhocEntry): entry is DataTestAdhocResult {
-  return "file" in entry && typeof entry.file === "string";
+  return "file" in entry && typeof entry.file === "string" && "subject" in entry;
 }
 
 // A test that caught a mutant, and the expectations of it that failed.
@@ -557,9 +559,10 @@ const DataTestHealthMeasured = z
   })
   .loose();
 
-// An entity no bug was planted in, with the reason: its tests don't all pass, its query isn't native
-// SQL or doesn't parse, making the mutants failed otherwise (`mutants-failed`), its control run
-// didn't pass, or the request's time for health ran out before it (`time-budget`).
+// An entity no bug was planted in, with the reason. `baseline-not-green`: its tests don't all pass.
+// `not-native-sql` and `unparseable`: its query isn't native SQL, or doesn't parse.
+// `mutants-failed`: Metabase could not make the mutants, for another reason. `control-not-green`:
+// its control run didn't pass. `time-budget`: the request's time for health ran out before it.
 const DataTestHealthNotMeasured = z
   .object({
     ...healthOf,

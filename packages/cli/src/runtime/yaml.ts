@@ -7,6 +7,20 @@ interface ParseYamlOptions {
   source?: string;
 }
 
+// The parser quotes the source line in an error's message and in a warning, and that line can hold a
+// password: an error names only the parser's code and where it is, and warnings are off.
+const LOG_ERRORS_ONLY = "error";
+
+function yamlErrorText(error: unknown): string {
+  if (!(error instanceof YAMLParseError)) {
+    return errorMessage(error);
+  }
+  const start = error.linePos?.[0];
+  return start === undefined
+    ? error.code
+    : `${error.code} at line ${start.line}, column ${start.col}`;
+}
+
 type ParseYamlResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: ConfigError | ValidationError };
@@ -27,17 +41,11 @@ export function parseYamlResult<T>(
   const sourcePrefix = opts.source ? `${opts.source}: ` : "";
   let raw: unknown;
   try {
-    raw = parse(input);
+    raw = parse(input, { logLevel: LOG_ERRORS_ONLY });
   } catch (error) {
-    if (error instanceof YAMLParseError) {
-      return {
-        ok: false,
-        error: new ConfigError(`${sourcePrefix}invalid YAML: ${error.message}`),
-      };
-    }
     return {
       ok: false,
-      error: new ConfigError(`${sourcePrefix}invalid YAML: ${errorMessage(error)}`),
+      error: new ConfigError(`${sourcePrefix}invalid YAML: ${yamlErrorText(error)}`),
     };
   }
   const parsed = schema.safeParse(raw);
@@ -67,9 +75,9 @@ export function parseMetabaseYaml(input: string, source: string): unknown {
     );
   }
   try {
-    return parse(input, { merge: true });
+    return parse(input, { merge: true, logLevel: LOG_ERRORS_ONLY });
   } catch (error) {
-    throw new ValidationError(`${source}: invalid YAML: ${errorMessage(error)}`, {
+    throw new ValidationError(`${source}: invalid YAML: ${yamlErrorText(error)}`, {
       source,
       zodIssues: [],
     });

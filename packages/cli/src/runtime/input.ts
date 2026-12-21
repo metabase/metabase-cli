@@ -10,6 +10,7 @@ export interface InputSources {
   file?: string | undefined;
   positional?: string | undefined;
   required?: boolean | undefined;
+  missingInputMessage?: string | undefined;
 }
 
 export const DEFAULT_FLAG_NAME = "--body";
@@ -46,7 +47,7 @@ export async function readInput(sources: InputSources): Promise<string> {
   if (required) {
     throw new CodedConfigError(
       "usage.missing-argument",
-      `input required: provide one of ${SOURCE_LIST}`,
+      sources.missingInputMessage ?? `input required: provide one of ${SOURCE_LIST}`,
     );
   }
   return "";

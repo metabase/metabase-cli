@@ -1,4 +1,5 @@
 import { errorMessage, NetworkError, type NetworkErrorKind } from "../errors";
+import { redactUrl } from "../url";
 
 interface NetworkTarget {
   host: string;
@@ -55,13 +56,16 @@ const TLS_CODE_PREFIXES: readonly string[] = ["ERR_TLS_", "ERR_SSL_"];
 // hint. Shared by the typed client and the OAuth protocol boundary so both surface the same
 // diagnostics instead of a bare `TypeError: fetch failed`.
 export function buildNetworkError(error: unknown, method: string, url: string): NetworkError {
-  const fallback = errorMessage(error);
+  const shownUrl = redactUrl(url);
+  // The runtime's own message can quote the URL it was handed whole, userinfo and all. Replaced
+  // through a function, so a `$&` in the URL's path is kept as written, not read as a pattern.
+  const fallback = errorMessage(error).replaceAll(url, () => shownUrl);
   const code = failureCode(error);
   const target = networkTarget(url);
   const kind = networkErrorKind(error);
   return new NetworkError(networkMessage(code, kind, target, fallback), kind, {
     method,
-    url,
+    url: shownUrl,
     cause: code ?? fallback,
   });
 }

@@ -4,12 +4,13 @@ import { SessionProperties } from "../domain/session-properties";
 import { JSON_CONTENT_TYPE, parseJsonResult } from "../json";
 import { ConfigError, TimeoutError, ValidationError } from "../errors";
 import { combineAborts, throwIfAborted } from "../signal";
-import { assertEndpointOrigin, requestBase } from "../url";
+import { assertEndpointOrigin, redactUrl, requestBase } from "../url";
 import { PROBE_PATH, serverInfoFromProperties } from "../version/probe";
 import { createServerProfile } from "../version/profile";
 
 import { HttpError, isRedirectStatus, isRetryableStatus } from "./errors";
 import { buildNetworkError, isTimeoutAbort } from "./network-error";
+import { redactBody, type RedactionContext } from "./sanitize";
 
 const DISCOVERY_PATH = "/.well-known/oauth-authorization-server";
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
@@ -23,6 +24,8 @@ interface OAuthRequest {
   userAgent: string;
   headers: Record<string, string>;
   body?: string | URLSearchParams;
+  // What the body sends that the answer must not quote back: a code, a verifier, a token.
+  secrets?: readonly string[];
   signal?: AbortSignal | undefined;
 }
 
@@ -67,7 +70,7 @@ function oauthTimedOut(request: OAuthRequest): TimeoutError {
   return new TimeoutError(`OAuth request timed out after ${OAUTH_TIMEOUT_MS}ms`, {
     kind: "http",
     method: request.method,
-    url: request.url,
+    url: redactUrl(request.url),
     timeoutMs: OAUTH_TIMEOUT_MS,
   });
 }
@@ -173,6 +176,7 @@ async function failure(
 ): Promise<ConfigError | HttpError> {
   const rawBody = await response.text().catch(() => "");
   throwIfAborted(request.signal);
+  const redactionContext: RedactionContext = { knownSecrets: new Set(request.secrets) };
   // Transient/server statuses (5xx, 429, 408) go through the HTTP taxonomy — retryable, exit 1 —
   // not ConfigError. A ConfigError from a refresh is read as a dead grant ("log in again"); a
   // token-endpoint blip must not be mistaken for one.
@@ -184,9 +188,10 @@ async function failure(
       url: request.url,
       responseHeaders: response.headers,
       rawBody,
+      redactionContext,
     });
   }
-  const parsed = parseJsonResult(rawBody, OAuthErrorBody);
+  const parsed = parseJsonResult(redactBody(rawBody, redactionContext), OAuthErrorBody);
   if (parsed.ok) {
     const detail = parsed.value.error_description ?? parsed.value.error;
     return new ConfigError(`${source} failed (${response.status}): ${detail}`);
@@ -194,21 +199,24 @@ async function failure(
   return new ConfigError(`${source} failed (${response.status})`);
 }
 
-async function postForm<T>(
-  url: string,
-  userAgent: string,
-  params: Record<string, string>,
-  schema: z.ZodType<T>,
-  source: string,
-  signal?: AbortSignal,
-): Promise<T> {
+// A form posted to the token endpoint, with the values of `params` its answer must not quote back.
+interface FormPost {
+  url: string;
+  userAgent: string;
+  params: Record<string, string>;
+  secrets: readonly string[];
+  signal?: AbortSignal | undefined;
+}
+
+async function postForm<T>(post: FormPost, schema: z.ZodType<T>, source: string): Promise<T> {
   const request: OAuthRequest = {
-    url,
+    url: post.url,
     method: "POST",
-    userAgent,
+    userAgent: post.userAgent,
     headers: { "content-type": FORM_CONTENT_TYPE, accept: JSON_CONTENT_TYPE },
-    body: new URLSearchParams(params),
-    signal,
+    body: new URLSearchParams(post.params),
+    secrets: post.secrets,
+    signal: post.signal,
   };
   const response = await oauthFetch(request);
   if (!response.ok) {
@@ -361,29 +369,35 @@ export async function registerClient(input: ClientRegistration): Promise<Registe
 
 export function exchangeCode(input: CodeExchange): Promise<OAuthTokens> {
   return postForm(
-    input.tokenEndpoint,
-    input.userAgent,
     {
-      grant_type: "authorization_code",
-      code: input.code,
-      redirect_uri: input.redirectUri,
-      client_id: input.clientId,
-      code_verifier: input.codeVerifier,
+      url: input.tokenEndpoint,
+      userAgent: input.userAgent,
+      params: {
+        grant_type: "authorization_code",
+        code: input.code,
+        redirect_uri: input.redirectUri,
+        client_id: input.clientId,
+        code_verifier: input.codeVerifier,
+      },
+      secrets: [input.code, input.codeVerifier],
+      signal: input.signal,
     },
     OAuthTokens,
     "OAuth token exchange",
-    input.signal,
   );
 }
 
 export function refreshTokens(input: TokenRefresh): Promise<OAuthTokens> {
   return postForm(
-    input.tokenEndpoint,
-    input.userAgent,
     {
-      grant_type: "refresh_token",
-      refresh_token: input.refreshToken,
-      client_id: input.clientId,
+      url: input.tokenEndpoint,
+      userAgent: input.userAgent,
+      params: {
+        grant_type: "refresh_token",
+        refresh_token: input.refreshToken,
+        client_id: input.clientId,
+      },
+      secrets: [input.refreshToken],
     },
     OAuthTokens,
     "OAuth token refresh",
@@ -397,6 +411,7 @@ export async function revokeToken(input: TokenRevocation): Promise<void> {
     userAgent: input.userAgent,
     headers: { "content-type": FORM_CONTENT_TYPE },
     body: new URLSearchParams({ token: input.token, client_id: input.clientId }),
+    secrets: [input.token],
   };
   const response = await oauthFetch(request);
   if (!response.ok) {

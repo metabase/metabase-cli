@@ -1,6 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { createClient } from "../client";
+import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
   captureFetch,
@@ -337,6 +338,40 @@ describe("database resource wire requests", () => {
     expect(capture.calls.map((call) => call.url)).toEqual([
       "https://mb.example.com/metabase/api/database/1/stub",
       `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+});
+
+describe("database.create, connection details the server's error repeats", () => {
+  it("masks the passwords the details carry and keeps the host and the database name", async () => {
+    const answer = {
+      message:
+        "Connection to db.example.com/warehouse failed with pg-password through tunnel-password",
+      errors: { password: "pg-password was refused" },
+    };
+    const { mb } = clientOver([jsonResponse(answer, 400)]);
+
+    const error = await thrownBy(() =>
+      mb.database.create({
+        name: "Warehouse",
+        engine: "postgres",
+        details: {
+          host: "db.example.com",
+          port: 5432,
+          dbname: "warehouse",
+          user: "metabase",
+          password: "pg-password",
+          "tunnel-enabled": true,
+          "tunnel-pass": "tunnel-password",
+        },
+      }),
+    );
+
+    assert(error instanceof HttpError, "expected HttpError");
+    expect([error.message, error.fieldErrors, error.developerDetail.body]).toEqual([
+      "Connection to db.example.com/warehouse failed with [REDACTED] through [REDACTED]",
+      { password: "[REDACTED] was refused" },
+      '{"message":"Connection to db.example.com/warehouse failed with [REDACTED] through [REDACTED]","errors":{"password":"[REDACTED] was refused"}}',
     ]);
   });
 });

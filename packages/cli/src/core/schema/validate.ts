@@ -245,11 +245,13 @@ export function validateQuery(value: unknown): ValidationOutcome {
   return runValidator(getValidator(), value);
 }
 
+export const MBQL_QUERY_TYPE = "mbql/query";
+
 export function isMbql5Query(value: unknown): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
   }
-  return "lib/type" in value && value["lib/type"] === "mbql/query";
+  return "lib/type" in value && value["lib/type"] === MBQL_QUERY_TYPE;
 }
 
 // Detects the double-wrap footgun: an MBQL 5 query (`{lib/type: "mbql/query", …}`)
@@ -271,7 +273,7 @@ export function isLegacyEnvelopeWrappingMbql5(value: unknown): boolean {
   if (typeof inner !== "object" || inner === null || Array.isArray(inner)) {
     return false;
   }
-  return "lib/type" in inner && inner["lib/type"] === "mbql/query";
+  return "lib/type" in inner && inner["lib/type"] === MBQL_QUERY_TYPE;
 }
 
 interface LegacyEnvelopeAssertOptions {

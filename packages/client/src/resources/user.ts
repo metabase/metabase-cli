@@ -41,7 +41,8 @@ export function userResource(transport: Transport) {
 
   /**
    * Create a user and send the invite. Admin only. Without a password the account gets a random
-   * one, so it can sign in only through the invite. A taken email answers 400 naming `email`.
+   * one, so it can sign in only through the invite. A taken email answers 400 naming `email`. An
+   * error masks the password where the server's answer quotes it.
    */
   async function create(params: UserCreateInput, options: RequestOptions = {}): Promise<User> {
     return transport.requestParsed(User, "/api/user", {

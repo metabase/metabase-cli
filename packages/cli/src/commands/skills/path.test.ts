@@ -32,7 +32,7 @@ describe("skills path command", () => {
   it("prints a named skill's folder alone off a terminal, so a shell can read it", async () => {
     await runCommand(skillsPathCommand, { rawArgs: ["gamma"] });
 
-    // Vitest's stdout is no terminal, where every other command prints JSON.
+    // Vitest's stdout is no terminal, where most commands print JSON.
     expect(process.stdout.isTTY).toBeUndefined();
     expect(stdout).toBe(`${join(skills.path, "gamma")}\n`);
   });

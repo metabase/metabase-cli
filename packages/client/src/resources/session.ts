@@ -31,7 +31,8 @@ export function sessionResource(transport: Transport) {
    * Log in with a username and password, answering the new session's id. A wrong password answers
    * 401. An account with a second factor is answered with a challenge rather than a session, and
    * one without where the instance requires a second factor with an enrollment; this method
-   * reports either as a `ResponseShapeError`.
+   * reports either as a `ResponseShapeError`. An error masks the password where the server's answer
+   * quotes it.
    */
   async function create(
     params: SessionCreateInput,

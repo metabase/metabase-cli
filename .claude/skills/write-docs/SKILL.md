@@ -32,7 +32,7 @@ Command text never goes in the root `README.md`, and no copy of the generated pa
 
 A shared flag's `description` prints in the help of every command that takes its set, so keep it to what an agent needs. Text about the set for people only goes in the set's `docs`, which the index prints under the set's table.
 
-A page links to a shared set only when the command spreads every flag of the set as it is. Redefine one, and the set's other flags print again in the command's own table.
+A page links to a shared set when the command takes every flag of the set with the set's type and spreads at least one as it is. A flag the command redefines prints in its own table with its own description, so redefine a shared flag to say what it does in that command. Give one another type, or redefine them all, and the set's flags print in the command's own table.
 
 ## What `details` and `docs` can hold
 

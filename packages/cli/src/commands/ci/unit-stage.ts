@@ -71,7 +71,7 @@ export interface UnitStagePort {
 
 type TestRunPort = Pick<UnitStagePort, "runTest" | "nowMs">;
 
-interface InstanceUnitPort extends TestRunPort, Pick<UnitStagePort, "listTests"> {
+export interface InstanceUnitPort extends TestRunPort, Pick<UnitStagePort, "listTests"> {
   entityName: (type: DataTestType, id: number) => Promise<string>;
 }
 

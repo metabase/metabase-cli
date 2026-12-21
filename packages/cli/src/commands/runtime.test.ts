@@ -19,6 +19,7 @@ import { createServerProfile } from "@metabase/client/version/profile";
 import type { ProfileLastProbe, ProfileRecord } from "../core/auth/profile-record";
 import type { ErrorCode } from "../runtime/coded-config-error";
 import { probeAt, setupTempConfigHome, type TempConfigHome } from "../core/auth/temp-config-home";
+import { captureWrites } from "../output/write-capture";
 
 const hoisted = vi.hoisted(() => ({
   store: new Map<string, string>(),
@@ -92,15 +93,6 @@ function reprobedRecord(probe: ProfileLastProbe): ProfileRecord {
     lastProbe: { ...probe, at: REPROBED_AT, user: { id: 1, name: "Tester", isAdmin: true } },
     lastFailure: null,
   };
-}
-
-function captureStderr(): string[] {
-  const captured: string[] = [];
-  vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
-    captured.push(String(chunk));
-    return true;
-  });
-  return captured;
 }
 
 const INVALID_QUERY_BODY = JSON.stringify({
@@ -225,7 +217,7 @@ describe("defineMetabaseCommand", () => {
         ran();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -260,7 +252,7 @@ describe("defineMetabaseCommand", () => {
         await getClient();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -283,7 +275,7 @@ describe("defineMetabaseCommand", () => {
     const sent = vi.fn<(body: unknown) => void>();
     const cmd = embeddedQueryCommand(sent);
     vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--body", INVALID_QUERY_BODY] });
 
@@ -320,7 +312,7 @@ describe("defineMetabaseCommand", () => {
         ran();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--json", "--limit", "0"] });
 
@@ -348,7 +340,7 @@ describe("defineMetabaseCommand", () => {
         return;
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--json", "--max-bytes", "abc"] });
 
@@ -375,7 +367,7 @@ describe("defineMetabaseCommand", () => {
         return;
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--format", "bogus"] });
 
@@ -412,7 +404,7 @@ describe("defineMetabaseCommand", () => {
         return;
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--", "card", "list"] });
 
@@ -540,7 +532,7 @@ describe("defineMetabaseCommand", () => {
         ran();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -561,7 +553,7 @@ describe("defineMetabaseCommand", () => {
         await getClient();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -580,7 +572,7 @@ describe("defineMetabaseCommand", () => {
         await getClient();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -681,7 +673,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ version: { tag: "v0.63.0" }, "token-features": { remote_sync: false } }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      captureStderr();
+      captureWrites(process.stderr);
 
       await runCommand(branchesCommand(), { rawArgs: [] });
 
@@ -711,7 +703,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ data: [], total: 0 }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       try {
         await runCommand(verifiedSearchCommand(), { rawArgs: [] });
@@ -736,7 +728,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ data: [], total: 0 }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(verifiedSearchCommand(), { rawArgs: [] });
 
@@ -792,7 +784,7 @@ describe("defineMetabaseCommand", () => {
         }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -830,7 +822,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ version: { tag: "v0.59.0" }, "token-features": { library: true } }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -861,7 +853,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ version: { tag: "v0.59.0" }, "token-features": {} }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -880,7 +872,7 @@ describe("defineMetabaseCommand", () => {
       const before = await readProfileRecord("default");
       const capture = captureFetch([jsonResponse({}), new TypeError("fetch failed")]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -901,7 +893,7 @@ describe("defineMetabaseCommand", () => {
         },
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -929,7 +921,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ version: { tag: "v0.63.0" }, "token-features": {} }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 

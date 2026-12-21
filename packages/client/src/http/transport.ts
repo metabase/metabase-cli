@@ -1,4 +1,4 @@
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 
 import { SessionProperties } from "../domain/session-properties";
 import {
@@ -9,7 +9,7 @@ import {
   ResponseShapeError,
   TimeoutError,
 } from "../errors";
-import { JSON_CONTENT_TYPE, JsonText } from "../json";
+import { JSON_CONTENT_TYPE, JsonText, parseJsonResult } from "../json";
 import { isThenable } from "../predicates";
 import {
   abortReason,
@@ -19,7 +19,7 @@ import {
   throwIfAborted,
   untilAborted,
 } from "../signal";
-import { normalizeUrl, requestBase } from "../url";
+import { normalizeUrl, redactUrl, requestBase } from "../url";
 import type { FeatureName } from "../version/features";
 import { CapabilityError } from "../version/capability-error";
 import {
@@ -50,7 +50,7 @@ import {
 } from "./network-error";
 import { parseJsonResponse, type ResponseContext } from "./response-shape";
 import { backoffDelay, DEFAULT_MAX_RETRIES, runWithRetries, type RetryOutcome } from "./retry";
-import type { RedactionContext } from "./sanitize";
+import { bodySecrets, type RedactionContext } from "./sanitize";
 
 export type HttpMethod = "GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type ExpectedContentType = "json" | "text" | "binary";
@@ -83,6 +83,14 @@ export interface RequestOptions {
   timeoutMs?: number;
   retries?: number;
   idempotent?: boolean;
+  /**
+   * Values the request sends that the server's answer must not quote back and that no key of its
+   * JSON body names as a credential, such as a secret in the path or under a key like `value`.
+   * Wherever the answer to this request is read into an error, each is masked as `[REDACTED]`
+   * beside the credential and the string values the body sends under secret-looking keys, and for
+   * this request only.
+   */
+  secrets?: readonly string[];
 }
 
 export interface TransportRequestOptions extends RequestOptions {
@@ -249,6 +257,9 @@ interface PreparedRequest {
   idempotent: boolean;
   timeoutMs: number;
   cancelSignal: AbortSignal;
+  // What the caller named that the answer must not quote back, beside the credential and what the
+  // body sends under secret-looking keys.
+  secrets: readonly string[] | null;
 }
 
 interface ExecOutcome<T> {
@@ -432,6 +443,17 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
     return true;
   }
 
+  // Built when the error is, so a credential a refresh handed over while the request ran is masked,
+  // and a request that succeeds never reads its body back.
+  function redactionFor(prepared: PreparedRequest): RedactionContext {
+    const fromBody = jsonBodySecrets(prepared);
+    const sent = prepared.secrets === null ? fromBody : [...prepared.secrets, ...fromBody];
+    if (sent.length === 0) {
+      return redactionContext;
+    }
+    return { knownSecrets: new Set([...knownSecrets, ...sent]) };
+  }
+
   async function attemptOnce<T>(
     prepared: PreparedRequest,
     attempt: number,
@@ -492,7 +514,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
         rawBody,
         serverTag,
         credentialKind: credential.kind,
-        redactionContext,
+        redactionContext: redactionFor(prepared),
       });
     }
 
@@ -602,6 +624,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
       idempotent: opts.idempotent ?? IDEMPOTENT_METHODS.has(method),
       timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       cancelSignal: combineAborts(opts.signal, scope.signal),
+      secrets: opts.secrets ?? null,
     };
   }
 
@@ -856,7 +879,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
           // The server answered, so nothing about the network failed.
           throw new ResponseShapeError("Response had no body to stream", {
             kind: "decoded",
-            source: prepared.url,
+            source: redactUrl(prepared.url),
             value: null,
           });
         }
@@ -866,7 +889,7 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
             new TimeoutError(`The response stopped arriving for ${prepared.timeoutMs}ms`, {
               kind: "http",
               method: prepared.method,
-              url: prepared.url,
+              url: redactUrl(prepared.url),
               timeoutMs: prepared.timeoutMs,
             }),
           failed: (error) => bodyFailure(error, prepared),
@@ -878,11 +901,22 @@ export function createTransport(config: ClientCredentials, options: TransportOpt
   return scoped(rootScope);
 }
 
+// A body `prepare` sent as JSON, a plain object or `JsonText`, is read back for the values it sends
+// under secret-looking keys. Any other body is passed over unread.
+function jsonBodySecrets(prepared: PreparedRequest): string[] {
+  const isJson = prepared.headers.get("content-type") === JSON_CONTENT_TYPE;
+  if (!isJson || typeof prepared.body !== "string") {
+    return [];
+  }
+  const parsed = parseJsonResult(prepared.body, z.unknown());
+  return parsed.ok ? bodySecrets(parsed.value) : [];
+}
+
 function requestTimedOut(prepared: PreparedRequest): TimeoutError {
   return new TimeoutError(`Request timed out after ${prepared.timeoutMs}ms`, {
     kind: "http",
     method: prepared.method,
-    url: prepared.url,
+    url: redactUrl(prepared.url),
     timeoutMs: prepared.timeoutMs,
   });
 }

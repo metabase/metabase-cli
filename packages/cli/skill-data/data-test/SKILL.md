@@ -1,13 +1,13 @@
 ---
 name: data-test
-description: Write, run and fix data tests via `mb test` of transforms and, where the server tests them, of cards (questions, models, metrics), segments, measures and data actions; where the server has suites, run tests together via `mb test-suite`. Covers the body, partial updates, every refusal and its fix, run results, how `mb ci run` treats a changed entity, what differs per type, and, where the server has them, run history and suites. Load to test any of these, or to debug such a test — "test a transform", "fix a failing transform test", "test this question", "add a test to my model", "why does my card test fail", "add this test to the nightly suite", or anything `mb test …` or `mb test-suite …`.
+description: Write, run and fix data tests via `mb test` of transforms and, where the server tests them, of cards (questions, models, metrics), segments, measures and data actions; where the server has suites, run tests together via `mb test-suite`. Covers the body, partial updates, every refusal and its fix, run results, how `mb ci run` treats a changed entity, what differs per type, and, where the server has them, run history and suites. Load to test any of these, or to debug such a test — "test a transform", "fix a failing transform test", "test this question", "add a test to my model", "why does my card test fail", "add this test to the nightly suite", or anything `mb test …`, `mb test-suite …` or `mb test-fixture …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transformTests]
 ---
 
 # Data tests
 
-A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares, then what differs per type. What to test is the `data-test-plan` skill's (`mb skills get data-test-plan`).
+A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares; the last sections hold what differs per type.
 
 Flag, body-input precedence and `./.scratch` conventions live in `core` (`mb skills get core`). `--id` names the entity under test as `<type>:<id>` (`transform:12`, `card:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`transform-test:34`) for `get`, `update`, `delete`, `run` and `runs`; `get-run` takes a run id as a positional argument. An entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested; one on a database the server cannot test is refused (`unsupported-driver`).
 
@@ -82,10 +82,10 @@ mb test run --id <type>-test:<id> --profile <n> --json               # result on
 ```
 
 - **`inputs`** — one per table the entity's query reads, each naming a `table` plus either `format: "rows"` with `columns` (each a `name` and a `cast_type`) and `rows`, or `format: "sql"` with `sql`. A `rows` input declares every column the query reads from its table, spelled as the table spells it, and every row carries exactly its declared columns. A `sql` input runs verbatim against the entity's database, so it may read real tables.
-- **`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per database: MySQL casts to `SIGNED` and reports `BIGINT`, and takes `DOUBLE` where the example's `DOUBLE PRECISION` suits Postgres; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is database-specific: never copy a run result's `database_type` into a `cast_type`, and don't expect one body to run everywhere.
+- **`cast_type` is a `CAST` target, not a column type**, and the two vocabularies differ per database: MySQL casts to `SIGNED` and reports `BIGINT`, and takes `DOUBLE` where the example's `DOUBLE PRECISION` suits Postgres; ClickHouse takes `Nullable(Int32)` for a column that is `Int64`. So a body is database-specific: never copy a run result's `database_type` into a `cast_type`.
 <!-- requires: dataTestFixtures -->
 
-- An input may instead name a saved test fixture: `format: "fixture"` and the fixture's entity id as `fixture_id`, beside its `table`.
+- An input may instead name a saved test fixture (`mb test-fixture create`): `format: "fixture"` and the fixture's `entity_id` as `fixture_id`, beside its `table`. `mb ci run` tests each entity whose test reads a changed fixture.
 
 <!-- /requires -->
 
@@ -120,7 +120,7 @@ Derive the expected rows by hand from the fixtures, never from the entity's outp
 
 ## Refusals
 
-A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=1` the JSON error's `detail` also carries `errorCode` and, where the refusal names them, `tables`, `tableColumns`, `columns` or `placeholders`. Every code is prefixed by the test's type, such as `transform-test.missing-inputs`.
+A refusal means nothing ran. `mb` prints the server's message; with `MB_VERBOSE=1` the JSON error's `detail` also carries `errorCode` and, where the refusal names them, `tables`, `tableColumns`, `columns` or `placeholders`. Every code is prefixed by the test's type: `transform-test.missing-inputs`.
 
 | Code                                 | Meaning                                                                                           | Fix                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -200,13 +200,13 @@ mb test-suite runs --id <id> --profile <n> --json                         # past
 
 ## CI
 
-`mb ci run` runs the tests of every entity the branch changed or whose test it changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests (the change is at fault); so does a test whose SQL cannot be parsed, as Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Any other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in the same branch.
+`mb ci run` tests each entity whose file or test the branch changed. An entity that stops compiling or running, or starts answering two columns of one name, fails its tests (the change is at fault); so does a test whose SQL cannot be parsed, as Metabase gives both parse failures one code. An entity whose output loses a column an `equals` checks errors that expectation. Any other refusal refuses the check. An entity the branch archives while its tests remain is refused (`ci.entity-archived`): unarchive it or delete its tests in that branch.
 
 `mb ci run --all --profile <n> --json` checks the whole instance without a git checkout: it lints, then runs every test of every type the credential can read, one at a time, as JSON lines (a `check.result` per test); exit 0 means every check passed.
 
 ## Transforms
 
-A transform test runs the transform into a temp table and checks that output. Only query transforms (native SQL or MBQL) can be tested (`unsupported-transform`). Expectation SQL names the output by the transform's target table, as the transform names it; a transform has no `{{output}}`.
+A transform test runs the transform into a temp table and checks that output. Only query transforms can be tested (`unsupported-transform`). Expectation SQL names the output by the transform's target table, as the transform names it; a transform has no `{{output}}`.
 
 ```json
 {
@@ -226,7 +226,7 @@ A transform test runs the transform into a temp table and checks that output. On
 - Where the entity has an output, expectation SQL names it `{{output}}` (`{{ output }}` works too). Any other `{{...}}` is refused (`unknown-placeholder`, naming them in `placeholders`): write `{{output}}`, or the input table's own name.
 - Listing tests of any type but transforms needs Data Studio access.
 - Running or editing the test of an archived entity is refused (`archived-subject`): unarchive the entity, or delete the test. `mb test list` leaves such a test out unless `--include-archived`.
-- A git-synced test is saved in a folder beside its entity's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`), so it travels with the entity.
+- A git-synced test is saved in a folder beside its entity's file, named after it (`cards/order_totals.yaml`, `cards/order_totals/<test>.yaml`).
 
 ## Cards
 
