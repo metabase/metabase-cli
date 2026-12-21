@@ -26,6 +26,12 @@ mb skills list        # every bundled skill the server can use (--unfiltered for
 mb skills get data-workflow
 ```
 
+**Testing the data behind a data app?** If the user wants tests for an app's questions, transforms, segments or measures, load the coverage skill, which runs until its gate passes:
+
+```bash
+mb skills get data-test-coverage
+```
+
 **Moving an existing app's own dashboards to Metabase?** If the user's application computes and draws its own analytics and they want them in a Metabase data app, load the migration skill:
 
 ```bash
