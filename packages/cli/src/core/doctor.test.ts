@@ -5,8 +5,10 @@ import type { ServerInfo } from "@metabase/client/version/probe";
 import { parseTag } from "@metabase/client/version/tag";
 
 import type { VerifyFailure } from "./auth/verify";
+import type { ConfigSources } from "./config";
 import {
   cliVersionCheck,
+  type ConfigFound,
   configCheck,
   credentialCheck,
   credentialStorageCheck,
@@ -15,8 +17,10 @@ import {
   nodeCheck,
   premiumFeaturesCheck,
   serverCheck,
-  type ServerContact,
+  type ServerOutcome,
+  serverOutcome,
   serverVersionCheck,
+  shownCheck,
   worktreeCheck,
 } from "./doctor";
 
@@ -34,29 +38,38 @@ function serverAt(tag: string): ServerInfo {
   };
 }
 
-function verified(tag: string): ServerContact {
-  return {
+function foundWith(credentialSource: ConfigSources["credential"]): ConfigFound {
+  const config = {
     url: URL,
-    verification: {
-      ok: true,
-      user: { id: 1, name: "Ada Lovelace", isAdmin: true },
-      server: serverAt(tag),
-    },
-    credentialSource: "stored",
+    credential: { kind: "apiKey", apiKey: "mb_secret" } as const,
+    profile: "default",
+    sources: { profile: "default", url: "stored", credential: credentialSource } as const,
+    worktree: null,
   };
+  return { kind: "found", config, url: URL };
 }
 
-function failedWith(failure: Omit<VerifyFailure, "ok">): ServerContact {
-  return { url: URL, verification: { ok: false, ...failure }, credentialSource: "stored" };
+function verified(tag: string): ServerOutcome {
+  const user = { id: 1, name: "Ada Lovelace", isAdmin: true };
+  return serverOutcome(foundWith("stored"), { ok: true, user, server: serverAt(tag) });
 }
 
-const REVOKED_KEY = failedWith({
+type Failure = Omit<VerifyFailure, "ok" | "server">;
+
+function failedWith(
+  failure: Failure,
+  credentialSource: ConfigSources["credential"] = "stored",
+): ServerOutcome {
+  return serverOutcome(foundWith(credentialSource), { ok: false, server: null, ...failure });
+}
+
+const REVOKED_KEY: Failure = {
   which: "user",
   kind: "auth",
   code: "auth.rejected",
   status: 401,
   message: "Invalid or unauthorized API key (host: mb.example.com).",
-});
+};
 
 const REACHED_SERVER = {
   check: "server",
@@ -108,7 +121,7 @@ describe("doctor checks", () => {
   it("skips the release check when the registry can't be reached, quoting no URL secret", () => {
     const reason =
       "could not reach npm registry: fetch failed for GET https://ada:hunter2@npm.example.com/-/package/x/dist-tags?token=t0k3n";
-    expect(cliVersionCheck("0.6.2", { kind: "unknown", reason })).toEqual({
+    expect(shownCheck(cliVersionCheck("0.6.2", { kind: "unknown", reason }))).toEqual({
       check: "cli-version",
       status: "skipped",
       detail:
@@ -162,7 +175,8 @@ describe("doctor checks", () => {
     const withoutQuery = "The saved login is for `https://mb.example.com/p`. More text";
     const details = [withQuery, withoutQuery].map(
       (message) =>
-        configCheck({ kind: "failed", message, code: "usage.invalid-value" }, LOGIN).detail,
+        shownCheck(configCheck({ kind: "failed", message, code: "usage.invalid-value" }, LOGIN))
+          .detail,
     );
     expect(details).toEqual([withoutQuery, withoutQuery]);
   });
@@ -223,13 +237,45 @@ describe("doctor checks", () => {
     });
   });
 
-  it("fails the keychain check with the keychain's reason", () => {
-    expect(keychainCheck({ kind: "failed", reason: "Platform secure storage failure" })).toEqual({
+  it("skips the storage check when the config check failed", () => {
+    const facts = {
+      keyring: { kind: "reached" },
+      profilesFile: PROFILES_FILE,
+      holder: null,
+    } as const;
+    expect(credentialStorageCheck(facts, LOGIN)).toEqual({
+      check: "credential-storage",
+      status: "skipped",
+      detail: "the config check failed",
+      fix: null,
+    });
+  });
+
+  it("fails the keychain check with the keychain's reason when the credential is in the keychain", () => {
+    const broken = { kind: "failed", reason: "Platform secure storage failure" } as const;
+    expect(keychainCheck(broken, "keychain")).toEqual({
       check: "keychain",
       status: "fail",
       detail: "Platform secure storage failure",
       fix: "Unlock or set up the OS keychain.",
     });
+  });
+
+  it("only warns about a broken keychain the credential in use isn't in", () => {
+    const broken = { kind: "failed", reason: "Platform secure storage failure" } as const;
+    expect(keychainCheck(broken, "env")).toEqual({
+      check: "keychain",
+      status: "warn",
+      detail: "Platform secure storage failure",
+      fix: "Unlock or set up the OS keychain.",
+    });
+  });
+
+  it("quotes no URL secret from the keychain's reason", () => {
+    const reason = "no secret service at http://ada:hunter2@bus.example.com/s?token=t0k3n";
+    expect(shownCheck(keychainCheck({ kind: "failed", reason }, "keychain")).detail).toBe(
+      "no secret service at http://***@bus.example.com/s",
+    );
   });
 
   it("suggests NODE_EXTRA_CA_CERTS for a TLS failure and skips the checks that need the server", () => {
@@ -253,10 +299,11 @@ describe("doctor checks", () => {
   });
 
   it("fails only the credential check for a key the server refuses", () => {
+    const revoked = failedWith(REVOKED_KEY);
     expect([
-      serverCheck(REVOKED_KEY),
-      credentialCheck(REVOKED_KEY, LOGIN),
-      serverVersionCheck(REVOKED_KEY),
+      serverCheck(revoked),
+      credentialCheck(revoked, LOGIN),
+      serverVersionCheck(revoked, "latest"),
     ]).toEqual([
       REACHED_SERVER,
       {
@@ -276,8 +323,8 @@ describe("doctor checks", () => {
 
   it("fixes a refused key from MB_API_KEY or --api-key where it came from, not by logging in", () => {
     expect([
-      credentialCheck({ ...REVOKED_KEY, credentialSource: "env" }, LOGIN),
-      credentialCheck({ ...REVOKED_KEY, credentialSource: "flag" }, LOGIN),
+      credentialCheck(failedWith(REVOKED_KEY, "env"), LOGIN),
+      credentialCheck(failedWith(REVOKED_KEY, "flag"), LOGIN),
     ]).toEqual([
       {
         check: "credential",
@@ -291,6 +338,39 @@ describe("doctor checks", () => {
         detail: "Invalid or unauthorized API key (host: mb.example.com).",
         fix: "Pass a key the server accepts with --api-key.",
       },
+    ]);
+  });
+
+  it("fails the credential, not the server, for an OAuth grant a refresh couldn't renew", () => {
+    const message =
+      "OAuth token refresh failed (400): invalid_grant — run `mb auth login --profile default` to log in again";
+    const outcome = failedWith({
+      which: "user",
+      kind: "server",
+      code: "auth.not-logged-in",
+      message,
+    });
+    expect([serverCheck(outcome), credentialCheck(outcome, LOGIN)]).toEqual([
+      REACHED_SERVER,
+      { check: "credential", status: "fail", detail: message, fix: "Run `mb auth login`." },
+    ]);
+  });
+
+  it("warns about the version of a server too old to accept the key", () => {
+    const tag = `v0.${KNOWN_RANGE.min - 1}.0`;
+    const outcome = serverOutcome(foundWith("env"), {
+      ok: false,
+      server: serverAt(tag),
+      ...REVOKED_KEY,
+    });
+    expect([serverVersionCheck(outcome, "latest"), premiumFeaturesCheck(outcome)]).toEqual([
+      {
+        check: "server-version",
+        status: "warn",
+        detail: `Metabase ${tag} is older than this CLI supports (v${KNOWN_RANGE.min}+); a command relying on a newer feature may fail`,
+        fix: `Upgrade Metabase to v${KNOWN_RANGE.min} or later.`,
+      },
+      { check: "premium-features", status: "ok", detail: "audit_app, transforms", fix: null },
     ]);
   });
 
@@ -343,7 +423,7 @@ describe("doctor checks", () => {
     const contact = verified(SUPPORTED_TAG);
     expect([
       credentialCheck(contact, LOGIN),
-      serverVersionCheck(contact),
+      serverVersionCheck(contact, "latest"),
       premiumFeaturesCheck(contact),
     ]).toEqual([
       {
@@ -362,24 +442,21 @@ describe("doctor checks", () => {
     ]);
   });
 
-  it("warns about a server older than the supported range, suggesting a Metabase upgrade", () => {
-    const tag = `v0.${KNOWN_RANGE.min - 1}.0`;
-    expect(serverVersionCheck(verified(tag))).toEqual({
+  it("warns about a server newer than the supported range, suggesting `mb upgrade` while a newer CLI is out", () => {
+    const tag = `v0.${KNOWN_RANGE.max + 1}.0`;
+    expect(serverVersionCheck(verified(tag), "behind")).toEqual({
       check: "server-version",
       status: "warn",
-      detail: `${tag} is older than this CLI supports, ${RANGE}`,
-      fix: `Upgrade Metabase to v${KNOWN_RANGE.min} or later.`,
+      detail: `Metabase ${tag} is newer than this CLI supports (up to v${KNOWN_RANGE.max}); commands run as if it were v${KNOWN_RANGE.max + 1}`,
+      fix: "Run `mb upgrade` for a newer CLI.",
     });
   });
 
-  it("warns about a server newer than the supported range, suggesting `mb upgrade`", () => {
+  it("doesn't suggest `mb upgrade` for a newer server when the CLI is the latest release", () => {
     const tag = `v0.${KNOWN_RANGE.max + 1}.0`;
-    expect(serverVersionCheck(verified(tag))).toEqual({
-      check: "server-version",
-      status: "warn",
-      detail: `${tag} is newer than this CLI supports, ${RANGE}`,
-      fix: "Run `mb upgrade`.",
-    });
+    expect(serverVersionCheck(verified(tag), "latest").fix).toBe(
+      "No newer CLI is released yet; run `mb upgrade` once one is.",
+    );
   });
 
   it("fails a worktree the server doesn't have", () => {

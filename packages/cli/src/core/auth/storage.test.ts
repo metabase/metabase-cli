@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  promises as fs,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -278,6 +286,16 @@ describe("readProfileRecord and listProfileRecords", () => {
       expect(error.message).toBe(`${profilesFilePath()} could not be read (EACCES)`);
     } finally {
       chmodSync(profilesFilePath(), OWNER_FILE_MODE);
+    }
+  });
+
+  it("rethrows a profiles-file read error that isn't the OS's", async () => {
+    const bug = new TypeError("a bug, not the file");
+    const readFile = vi.spyOn(fs, "readFile").mockRejectedValueOnce(bug);
+    try {
+      expect(await readProfileRecord("default").catch((caught: unknown) => caught)).toBe(bug);
+    } finally {
+      readFile.mockRestore();
     }
   });
 

@@ -7,11 +7,11 @@ import { parseJson } from "@metabase/client/json";
 import packageJson from "../../packages/cli/package.json" with { type: "json" };
 import { LoginResult } from "../../packages/cli/src/commands/auth/login";
 import { DeleteResult } from "../../packages/cli/src/commands/delete-runtime";
-import type { ServerContact } from "../../packages/cli/src/core/doctor";
 import {
   type DoctorCheck,
   DoctorReport,
   premiumFeaturesCheck,
+  type ServerOutcome,
   serverVersionCheck,
 } from "../../packages/cli/src/core/doctor";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
@@ -126,16 +126,17 @@ describe("doctor e2e", () => {
   // premium-features checks read the server the bootstrap probed, as the doctor does.
   async function adminChecks(configHome: string): Promise<DoctorCheck[]> {
     const name = await adminName();
-    const contact: ServerContact = {
+    const server: ServerOutcome = {
+      kind: "verified",
       url: bootstrap.baseUrl,
-      verification: { ok: true, user: { id: 0, name, isAdmin: true }, server: bootstrap.server },
-      credentialSource: "env",
+      user: { id: 0, name, isAdmin: true },
+      server: bootstrap.server,
     };
     return [
       ...reachedChecks(configHome),
       { check: "credential", status: "ok", detail: `signed in as ${name} (admin)`, fix: null },
-      serverVersionCheck(contact),
-      premiumFeaturesCheck(contact),
+      serverVersionCheck(server, "latest"),
+      premiumFeaturesCheck(server),
     ];
   }
 
@@ -218,26 +219,24 @@ describe("doctor e2e", () => {
     expect(result.stderr).not.toContain(key.unmasked_key);
     expect(cliErrorMessage(result.stderr)).toBe("doctor: 1 check failed");
     const host = new URL(bootstrap.baseUrl).host;
+    // The server's properties don't need the key, so the checks that read them still run.
+    const rejected: ServerOutcome = {
+      kind: "rejected",
+      url: bootstrap.baseUrl,
+      message: `Invalid or unauthorized API key (host: ${host}).`,
+      credentialSource: "env",
+      server: bootstrap.server,
+    };
     expect(parseJson(result.stdout, DoctorReport)).toEqual([
       ...reachedChecks(configHome),
       {
         check: "credential",
         status: "fail",
-        detail: `Invalid or unauthorized API key (host: ${host}).`,
+        detail: rejected.message,
         fix: "Set MB_API_KEY to a key the server accepts.",
       },
-      {
-        check: "server-version",
-        status: "skipped",
-        detail: "the credential check failed",
-        fix: null,
-      },
-      {
-        check: "premium-features",
-        status: "skipped",
-        detail: "the credential check failed",
-        fix: null,
-      },
+      serverVersionCheck(rejected, "latest"),
+      premiumFeaturesCheck(rejected),
       NO_WORKTREE,
     ]);
   });
@@ -270,9 +269,9 @@ describe("doctor e2e", () => {
     ]);
   });
 
-  // A server too old for worktrees has no route for the lookup, which the client explains as a
-  // refusal. A newer one answers in its own words that it has no such worktree, with or without the
-  // license, so only the start of that detail is the doctor's.
+  // A server without worktrees, too old or without the license, is told apart by the properties the
+  // server checks read, and the lookup isn't sent. One with them answers in its own words that it
+  // has no such worktree, so only the start of that detail is the doctor's.
   it("fails the worktree check for a worktree id the server doesn't have, running the other server checks", async () => {
     const configHome = await makeIsolatedConfigHome();
     const expected = await adminChecks(configHome);
@@ -296,7 +295,7 @@ describe("doctor e2e", () => {
     expect(report.slice(0, -1)).toEqual(expected);
     const gap = worktreeRefusal();
     expect(report.at(-1)).toEqual(
-      gap === null || gap.reason !== "version-too-old"
+      gap === null
         ? {
             check: "worktree",
             status: "fail",

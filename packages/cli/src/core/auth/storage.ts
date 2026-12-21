@@ -240,8 +240,10 @@ async function readProfilesFile(): Promise<ProfilesFile> {
       await detectLegacyArtifacts();
       return { profiles: [] };
     }
-    const cause = isSystemError(error) ? ` (${error.code})` : "";
-    throw new ConfigError(`${path} could not be read${cause}`);
+    if (isSystemError(error)) {
+      throw new ConfigError(`${path} could not be read (${error.code})`);
+    }
+    throw error;
   }
   const parsed = parseJsonResult(raw, ProfilesFile, { source: path });
   if (parsed.ok) {

@@ -197,6 +197,7 @@ describe("auth list command", () => {
       code: "auth.rejected",
       status: 401,
       message: "Invalid or unauthorized API key",
+      server: null,
     });
     await writeProfile({ url: "https://m.example.com", apiKey: "revoked" }, "revoked_profile");
 
@@ -259,6 +260,7 @@ describe("auth list command", () => {
       code: "auth.rejected",
       status: 401,
       message: "Invalid or unauthorized API key",
+      server: null,
     });
     await writeProfile({ url: "https://shown.example.com", apiKey: "good" }, "shown");
     await writeProfile({ url: "https://unseen.example.com", apiKey: "revoked" }, "unseen");
@@ -307,6 +309,7 @@ describe("auth list command", () => {
       kind: "network",
       code: "network.unreachable",
       message: "Could not reach Metabase: getaddrinfo ENOTFOUND",
+      server: null,
     });
     await runCommand(authListCommand, { rawArgs: ["--json"] });
 

@@ -2,13 +2,15 @@ import { z } from "zod";
 
 import type { Credential } from "@metabase/client/auth/credential";
 import { KNOWN_RANGE } from "@metabase/client/version/known-range";
+import type { ServerInfo } from "@metabase/client/version/probe";
 import { createServerProfile } from "@metabase/client/version/profile";
 import { describeVersion } from "@metabase/client/version/tag";
 
 import type { ErrorCode } from "../runtime/coded-config-error";
-import { grantedFeatures } from "./auth/server-summary";
+import type { ProbedUser } from "./auth/profile-record";
+import { type CliRelease, grantedFeatures, skewVerdict } from "./auth/server-summary";
 import type { KeyringCall } from "./auth/storage";
-import type { Verification, VerifyFailure, VerifySuccess } from "./auth/verify";
+import type { Verification } from "./auth/verify";
 import type { ConfigSources, ResolvedConfig } from "./config";
 import { ENV_API_KEY, ENV_DISABLE_KEYRING, ENV_PROFILE, ENV_URL } from "./env";
 import { compareSemver, satisfiesRange } from "./semver";
@@ -28,6 +30,22 @@ const DoctorCheckName = z.enum([
 ]);
 type DoctorCheckName = z.infer<typeof DoctorCheckName>;
 
+// What each check is for, as the help text names it.
+export const CHECK_PURPOSE: Readonly<Record<DoctorCheckName, string>> = {
+  node: "the Node version satisfies the CLI's `engines`",
+  "cli-version": "the CLI is the latest release on npm; skipped when the registry can't be reached",
+  config: "a profile, a URL and a credential are found, and where each came from",
+  "credential-storage":
+    "the credential is in the OS keychain, or in the plaintext profiles file, which warns",
+  keychain:
+    "the OS keychain writes, reads and deletes a test entry no profile uses; it fails only when the credential in use is in the keychain, and warns otherwise",
+  server: "the server answers",
+  credential: "the server accepts the credential: its user, and whether they're an admin",
+  "server-version": "the server is in the range this CLI supports",
+  "premium-features": "what the server's license grants, for information",
+  worktree: "a configured worktree exists on the server",
+};
+
 export const DoctorStatus = z.enum(["ok", "warn", "fail", "skipped"]);
 
 // `fix` is set exactly when the check warned or failed.
@@ -42,6 +60,7 @@ export type DoctorCheck = z.infer<typeof DoctorCheck>;
 export const DoctorReport = z.array(DoctorCheck);
 
 const UPGRADE_FIX = "Run `mb upgrade`.";
+const SERVER_FAILED = "the server check failed";
 const TLS_FIX =
   "Set NODE_EXTRA_CA_CERTS to the CA bundle that signed the server's certificate, or use an http:// URL for a server without TLS.";
 const REACH_FIX = "Check the URL, and that Metabase is running and reachable from here.";
@@ -82,7 +101,7 @@ interface ConfigFailed {
 export type ConfigLookup = ConfigFound | ConfigFailed;
 
 // Where the credential in use is held: the flag or variable that supplied it, or the store that
-// holds the saved profile's. `null` when no credential was found.
+// holds the saved profile's. `null` when the config check failed.
 export type CredentialHolder = "flag" | "env" | "keychain" | "file" | null;
 
 interface StorageFacts {
@@ -91,13 +110,53 @@ interface StorageFacts {
   holder: CredentialHolder;
 }
 
-// What the server answered, its URL as it may be shown, and where the credential it was sent came
-// from. The checks read `null` for a server not contacted because the config check failed.
-export interface ServerContact {
-  url: string;
-  verification: Verification;
-  credentialSource: ConfigSources["credential"];
+// The config check failed, so the server wasn't asked.
+interface NotContacted {
+  kind: "not-contacted";
 }
+
+// The user read failed for a reason other than the credential.
+interface Unreached {
+  kind: "unreached";
+  code: ErrorCode;
+  message: string;
+}
+
+// The server accepted the credential, but its properties couldn't be read.
+interface PropertiesUnread {
+  kind: "properties-unread";
+  url: string;
+  message: string;
+}
+
+// The server refused the credential. `server` is what its properties read answered, or `null`.
+interface Rejected {
+  kind: "rejected";
+  url: string;
+  message: string;
+  credentialSource: ConfigSources["credential"];
+  server: ServerInfo | null;
+}
+
+interface Verified {
+  kind: "verified";
+  url: string;
+  user: ProbedUser;
+  server: ServerInfo;
+}
+
+// What the server answered, with its URL as it may be shown.
+export type ServerOutcome = NotContacted | Unreached | PropertiesUnread | Rejected | Verified;
+
+// Why a check that needs the verified server wasn't made.
+export const UNVERIFIED_REASON: Readonly<
+  Record<Exclude<ServerOutcome["kind"], "verified">, string>
+> = {
+  "not-contacted": CONFIG_FAILED,
+  unreached: SERVER_FAILED,
+  "properties-unread": SERVER_FAILED,
+  rejected: "the credential check failed",
+};
 
 interface WorktreeNone {
   kind: "none";
@@ -168,9 +227,9 @@ const CREDENTIAL_KIND: Readonly<Record<Credential["kind"], string>> = {
 // match ends before a quote or a backtick, and before punctuation that ends the sentence.
 const URL_QUERY = /(\/\/[^\s"`?#]*)[?#][^\s"`]*?(?=[.,;:)]*(?:[\s"`]|$))/g;
 
-// A message as it may be shown: the password in a URL's userinfo, and its query and fragment, gone.
-function withoutUrlSecrets(text: string): string {
-  return maskUrlUserinfo(text).replace(URL_QUERY, "$1");
+// A check as it may be shown: the password in a URL's userinfo, and its query and fragment, gone.
+export function shownCheck(check: DoctorCheck): DoctorCheck {
+  return { ...check, detail: maskUrlUserinfo(check.detail).replace(URL_QUERY, "$1") };
 }
 
 function passed(check: DoctorCheckName, detail: string): DoctorCheck {
@@ -208,7 +267,7 @@ export function nodeCheck(version: string, range: string): DoctorCheck {
 
 export function cliVersionCheck(installed: string, release: ReleaseLookup): DoctorCheck {
   if (release.kind === "unknown") {
-    return skipped("cli-version", withoutUrlSecrets(release.reason));
+    return skipped("cli-version", release.reason);
   }
   const detail = `${installed} is installed; the latest release is ${release.latest}`;
   return compareSemver(installed, release.latest) < 0
@@ -216,11 +275,19 @@ export function cliVersionCheck(installed: string, release: ReleaseLookup): Doct
     : passed("cli-version", detail);
 }
 
+// Where this CLI stands against the latest release on npm.
+export function cliRelease(installed: string, release: ReleaseLookup): CliRelease {
+  if (release.kind === "unknown") {
+    return "unknown";
+  }
+  return compareSemver(installed, release.latest) < 0 ? "behind" : "latest";
+}
+
 export function configCheck(lookup: ConfigLookup, login: string): DoctorCheck {
   if (lookup.kind === "failed") {
     // Logging in supplies a URL and a credential where none was found; it corrects no other value.
     const fix = lookup.code === "auth.not-logged-in" ? `Run ${login}.` : CONFIG_VALUE_FIX;
-    return failed("config", withoutUrlSecrets(lookup.message), fix);
+    return failed("config", lookup.message, fix);
   }
   const { profile, credential, sources } = lookup.config;
   const parts = [
@@ -260,12 +327,12 @@ export function credentialStorageCheck(facts: StorageFacts, login: string): Doct
       return skipped("credential-storage", `the credential comes from ${ENV_API_KEY}, not storage`);
     }
     case null: {
-      return skipped("credential-storage", "no credential was found");
+      return skipped("credential-storage", CONFIG_FAILED);
     }
   }
 }
 
-export function keychainCheck(call: KeyringCall): DoctorCheck {
+export function keychainCheck(call: KeyringCall, holder: CredentialHolder): DoctorCheck {
   switch (call.kind) {
     case "reached": {
       return passed("keychain", "wrote, read and deleted a test entry");
@@ -274,118 +341,124 @@ export function keychainCheck(call: KeyringCall): DoctorCheck {
       return skipped("keychain", `OS keychain disabled by ${ENV_DISABLE_KEYRING}`);
     }
     case "failed": {
-      return failed("keychain", call.reason, KEYCHAIN_FIX);
+      return holder === "keychain"
+        ? failed("keychain", call.reason, KEYCHAIN_FIX)
+        : warned("keychain", call.reason, KEYCHAIN_FIX);
     }
   }
 }
 
-// The server, not the credential, failed: only a 401 to the user read refuses the credential, and a
-// failed properties read is reported only when the user read succeeded.
-function serverFailed(failure: VerifyFailure): boolean {
-  return failure.kind !== "auth" || failure.which === "server";
+// Only a 401 to the user read refuses the credential, or a refresh that couldn't renew an OAuth
+// grant, which ends as `auth.not-logged-in`. A failed properties read counts only once the user read
+// succeeded.
+export function serverOutcome(found: ConfigFound, verification: Verification): ServerOutcome {
+  const { url } = found;
+  if (verification.ok) {
+    return { kind: "verified", url, user: verification.user, server: verification.server };
+  }
+  const { message } = verification;
+  if (verification.which === "server") {
+    return { kind: "properties-unread", url, message };
+  }
+  if (verification.kind === "auth" || verification.code === "auth.not-logged-in") {
+    const credentialSource = found.config.sources.credential;
+    return { kind: "rejected", url, message, credentialSource, server: verification.server };
+  }
+  return { kind: "unreached", code: verification.code, message };
 }
 
-// The server answered the user read with a 401. Login reads MB_API_KEY first, and --api-key wins
-// over what it saves, so logging in again replaces only a saved credential.
-function credentialRejection(contact: ServerContact | null, login: string): DoctorCheck | null {
-  if (contact === null || contact.verification.ok || serverFailed(contact.verification)) {
-    return null;
-  }
+// Login reads MB_API_KEY first, and --api-key wins over what it saves, so logging in again replaces
+// only a saved credential.
+function credentialFix(source: ConfigSources["credential"], login: string): string {
   const fixes: Readonly<Record<ConfigSources["credential"], string>> = {
     env: `Set ${ENV_API_KEY} to a key the server accepts.`,
     flag: "Pass a key the server accepts with --api-key.",
     stored: `Run ${login}.`,
   };
-  const detail = withoutUrlSecrets(contact.verification.message);
-  return failed("credential", detail, fixes[contact.credentialSource]);
+  return fixes[source];
 }
 
-// The verified reads, or why the checks that need them were not made.
-export function verifiedOrReason(contact: ServerContact | null): VerifySuccess | string {
-  if (contact === null) {
-    return CONFIG_FAILED;
+// The server's properties, or why the checks that read them weren't made.
+function serverInfoOrReason(outcome: ServerOutcome): ServerInfo | string {
+  switch (outcome.kind) {
+    case "verified": {
+      return outcome.server;
+    }
+    case "rejected": {
+      return outcome.server ?? UNVERIFIED_REASON.rejected;
+    }
+    default: {
+      return UNVERIFIED_REASON[outcome.kind];
+    }
   }
-  const { verification } = contact;
-  if (verification.ok) {
-    return verification;
-  }
-  return serverFailed(verification) ? "the server check failed" : "the credential check failed";
 }
 
-export function serverCheck(contact: ServerContact | null): DoctorCheck {
-  if (contact === null) {
-    return skipped("server", CONFIG_FAILED);
+export function serverCheck(outcome: ServerOutcome): DoctorCheck {
+  switch (outcome.kind) {
+    case "not-contacted": {
+      return skipped("server", CONFIG_FAILED);
+    }
+    case "unreached": {
+      const fix = outcome.code === "network.tls" ? TLS_FIX : REACH_FIX;
+      return failed("server", outcome.message, fix);
+    }
+    case "properties-unread": {
+      const detail = `reached ${outcome.url}, but couldn't read its properties: ${outcome.message}`;
+      return failed("server", detail, PROPERTIES_FIX);
+    }
+    case "rejected":
+    case "verified": {
+      return passed("server", `reached ${outcome.url}`);
+    }
   }
-  const { verification } = contact;
-  if (verification.ok || !serverFailed(verification)) {
-    return passed("server", `reached ${contact.url}`);
-  }
-  const message = withoutUrlSecrets(verification.message);
-  if (verification.which === "server") {
-    const detail = `reached ${contact.url}, but couldn't read its properties: ${message}`;
-    return failed("server", detail, PROPERTIES_FIX);
-  }
-  const fix = verification.code === "network.tls" ? TLS_FIX : REACH_FIX;
-  return failed("server", message, fix);
 }
 
-export function credentialCheck(contact: ServerContact | null, login: string): DoctorCheck {
-  const rejection = credentialRejection(contact, login);
-  if (rejection !== null) {
-    return rejection;
+export function credentialCheck(outcome: ServerOutcome, login: string): DoctorCheck {
+  switch (outcome.kind) {
+    case "not-contacted":
+    case "unreached": {
+      return skipped("credential", UNVERIFIED_REASON[outcome.kind]);
+    }
+    case "properties-unread": {
+      return passed(
+        "credential",
+        "the server accepted it; its user can't be shown, because the server's properties couldn't be read",
+      );
+    }
+    case "rejected": {
+      return failed("credential", outcome.message, credentialFix(outcome.credentialSource, login));
+    }
+    case "verified": {
+      const role = outcome.user.isAdmin ? "admin" : "not an admin";
+      return passed("credential", `signed in as ${outcome.user.name} (${role})`);
+    }
   }
-  if (contact !== null && !contact.verification.ok && contact.verification.which === "server") {
-    return passed(
-      "credential",
-      "the server accepted it; its user can't be shown, because the server's properties couldn't be read",
-    );
-  }
-  const verified = verifiedOrReason(contact);
-  if (typeof verified === "string") {
-    return skipped("credential", verified);
-  }
-  const role = verified.user.isAdmin ? "admin" : "not an admin";
-  return passed("credential", `signed in as ${verified.user.name} (${role})`);
 }
 
-export function serverVersionCheck(contact: ServerContact | null): DoctorCheck {
-  const verified = verifiedOrReason(contact);
-  if (typeof verified === "string") {
-    return skipped("server-version", verified);
+export function serverVersionCheck(outcome: ServerOutcome, release: CliRelease): DoctorCheck {
+  const server = serverInfoOrReason(outcome);
+  if (typeof server === "string") {
+    return skipped("server-version", server);
   }
-  const { version, skew } = createServerProfile(verified.server);
-  const shown = describeVersion(version);
+  const profile = createServerProfile(server);
+  const verdict = skewVerdict(profile, release);
+  if (verdict !== null) {
+    return warned("server-version", verdict.problem, verdict.remedy);
+  }
+  const shown = describeVersion(profile.version);
+  if (profile.skew === "development") {
+    return skipped("server-version", `${shown} has no release version to compare`);
+  }
   const range = `v${KNOWN_RANGE.min} to v${KNOWN_RANGE.max}`;
-  switch (skew) {
-    case "supported": {
-      return passed("server-version", `${shown} is in the range this CLI supports, ${range}`);
-    }
-    case "development": {
-      return skipped("server-version", `${shown} has no release version to compare`);
-    }
-    case "older-than-known": {
-      return warned(
-        "server-version",
-        `${shown} is older than this CLI supports, ${range}`,
-        `Upgrade Metabase to v${KNOWN_RANGE.min} or later.`,
-      );
-    }
-    case "newer-than-known": {
-      return warned(
-        "server-version",
-        `${shown} is newer than this CLI supports, ${range}`,
-        UPGRADE_FIX,
-      );
-    }
-  }
+  return passed("server-version", `${shown} is in the range this CLI supports, ${range}`);
 }
 
-export function premiumFeaturesCheck(contact: ServerContact | null): DoctorCheck {
-  const verified = verifiedOrReason(contact);
-  if (typeof verified === "string") {
-    return skipped("premium-features", verified);
+export function premiumFeaturesCheck(outcome: ServerOutcome): DoctorCheck {
+  const server = serverInfoOrReason(outcome);
+  if (typeof server === "string") {
+    return skipped("premium-features", server);
   }
-  const granted = grantedFeatures(verified.server.tokenFeatures);
+  const granted = grantedFeatures(server.tokenFeatures);
   return passed("premium-features", granted.length === 0 ? "none" : granted.join(", "));
 }
 
@@ -401,14 +474,14 @@ export function worktreeCheck(lookup: WorktreeLookup): DoctorCheck {
       return passed("worktree", `worktree ${lookup.id} (branch ${lookup.branch})`);
     }
     case "missing": {
-      const detail = `worktree ${lookup.id} isn't on the server: ${withoutUrlSecrets(lookup.message)}`;
+      const detail = `worktree ${lookup.id} isn't on the server: ${lookup.message}`;
       return failed("worktree", detail, WORKTREE_FIX);
     }
     case "unsupported": {
-      return failed("worktree", withoutUrlSecrets(lookup.message), NO_WORKTREES_FIX);
+      return failed("worktree", lookup.message, NO_WORKTREES_FIX);
     }
     case "unknown": {
-      const detail = `couldn't look worktree ${lookup.id} up: ${withoutUrlSecrets(lookup.message)}`;
+      const detail = `couldn't look worktree ${lookup.id} up: ${lookup.message}`;
       return skipped("worktree", detail);
     }
     case "unchecked": {
