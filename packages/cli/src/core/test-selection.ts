@@ -146,6 +146,7 @@ const ListedTestDocument = z
     inputs: z.array(z.unknown()),
     expectations: z.array(z.unknown()),
     now: z.string().nullish(),
+    parameters: z.record(z.string(), z.unknown()).nullish(),
   })
   .loose();
 const ListedFixtureDocument = z
@@ -166,6 +167,8 @@ const ListedTest = z.object({
   inputs: z.array(z.unknown()),
   expectations: z.array(z.unknown()),
   now: z.string().nullable(),
+  // An action test's values for the action's parameters; null for every other type.
+  parameters: z.record(z.string(), z.unknown()).nullable(),
 });
 type ListedTest = z.infer<typeof ListedTest>;
 
@@ -229,6 +232,7 @@ function listedTest(path: string, document: unknown): ListedTest | null {
     inputs: test.inputs,
     expectations: test.expectations,
     now: test.now ?? null,
+    parameters: test.parameters ?? null,
   };
 }
 

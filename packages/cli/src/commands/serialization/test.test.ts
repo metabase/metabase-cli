@@ -478,6 +478,7 @@ describe("serialization test command", () => {
             inputs: [sqlInput],
             expectations,
             now: null,
+            parameters: null,
           },
           {
             file: NO_NEGATIVES_FILE,
@@ -488,6 +489,7 @@ describe("serialization test command", () => {
             inputs: [fixtureInput],
             expectations,
             now: null,
+            parameters: null,
           },
         ],
         transforms: [
@@ -500,6 +502,20 @@ describe("serialization test command", () => {
         ],
         fixtures: [],
       });
+    });
+
+    it("lists an action test with the values it gives the action's parameters", async () => {
+      serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+      const actionTest = testYaml("testRefund0000000001", SQL_INPUT)
+        .replace("transform_id: transformOrders000001", "action_id: actionRefund000000040")
+        .replace("model: TransformTest", "model: ActionTest");
+      put("collections/actions/refund/test.yaml", `${actionTest}parameters: {id: 2}\n`);
+
+      await run("--folder", "collections/actions", "--list", "--json");
+
+      expect(parseJson(stdout, EntityFileListing).tests.map((test) => test.parameters)).toEqual([
+        { id: 2 },
+      ]);
     });
 
     it("lists a test fixture with its rows, which a fixture input reads", async () => {

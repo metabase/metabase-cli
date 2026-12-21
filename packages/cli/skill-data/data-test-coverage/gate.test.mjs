@@ -1173,6 +1173,74 @@ describe("gate --folder", () => {
     });
   });
 
+  const REFUND_EID = "actionRefund000000040";
+  const ACTION_FILE = "collections/actions/refund/test_6.yaml";
+  const ACTION_EMPTIES = [
+    { type: "empty", name: "no negative totals", sql: "SELECT id FROM raw.orders WHERE total < 0" },
+    { type: "empty", name: "no extra rows", sql: "SELECT id FROM raw.orders WHERE id > 4" },
+  ];
+  const REFUND = entity("action:40", "action", "action", 40, "refund", [
+    {
+      ...savedTest("action-test:6", 6, "action_id", 40, [CAST], ACTION_EMPTIES),
+      parameters: { id: 1 },
+    },
+  ]);
+  const ACTION_REFUSED = {
+    ...CARD_REFUSED,
+    test_type: "action",
+    entity_id: "e6",
+    file: ACTION_FILE,
+    subject: { entity_id: REFUND_EID, from: null },
+    error: {
+      error_code: "action-test.unsupported-test-type",
+      message: "Ad hoc runs do not run action tests.",
+    },
+  };
+
+  function actionScenario(fileTest) {
+    return {
+      ...folderScenario(
+        { stdout: { status: "failed", results: [ACTION_REFUSED] }, exit: 1 },
+        { stdout: { tests: [fileTest], transforms: [], fixtures: [] } },
+      ),
+      "test coverage": coverage([REFUND]),
+      eid: { stdout: { entity_ids: { [REFUND_EID]: { status: "ok", type: "action", id: 40 } } } },
+      "run:action-test:6": PASSED,
+    };
+  }
+
+  function actionFile(expectations, parameters) {
+    return {
+      ...testFile("e6", ACTION_FILE, REFUND_EID, expectations),
+      test_type: "action",
+      parameters,
+    };
+  }
+
+  const ACTION_ONLY_IN_FILE = `FAIL action:40 refund (action): ${ACTION_FILE} only in a file; Metabase can't run action tests from files yet\nFAIL shop: 0 of 1 entities short of the depth floor, 0 lint errors, 0 of 0 tests not passing, 1 only in files Metabase can't run yet, 0 lint warnings\n`;
+
+  it("runs no saved action test by id when its file changes its expectations", () => {
+    const edited = actionFile([ACTION_EMPTIES[0], { ...ACTION_EMPTIES[1], name: "none past 4" }], {
+      id: 1,
+    });
+    const result = runGate(actionScenario(edited), ["shop", "--folder", "collections", "--all"]);
+    expect({ status: result.status, stdout: result.stdout, run: result.calls.at(-1) }).toEqual({
+      status: 1,
+      stdout: ACTION_ONLY_IN_FILE,
+      run: ALL_CALL,
+    });
+  });
+
+  it("runs no saved action test by id when its file changes only its parameters", () => {
+    const edited = actionFile(ACTION_EMPTIES, { id: 2 });
+    const result = runGate(actionScenario(edited), ["shop", "--folder", "collections", "--all"]);
+    expect({ status: result.status, stdout: result.stdout, run: result.calls.at(-1) }).toEqual({
+      status: 1,
+      stdout: ACTION_ONLY_IN_FILE,
+      run: ALL_CALL,
+    });
+  });
+
   it("counts the rows of a fixture file toward the depth of a test that reads it", () => {
     const fixtureInput = {
       table: CAST.table,

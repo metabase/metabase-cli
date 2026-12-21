@@ -303,7 +303,7 @@ function withFixtureRows(test, fixtureRows) {
 // A test's body as JSON with every object's keys sorted, so a file and the saved test it states
 // compare equal whatever order each lists its keys in.
 function bodyJson(test) {
-  return JSON.stringify([test.inputs, test.expectations, test.now], (_key, value) =>
+  return JSON.stringify([test.inputs, test.expectations, test.now, test.parameters], (_key, value) =>
     value !== null && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
       : value,
@@ -345,7 +345,12 @@ function withFolderFiles(entities, listing, transforms, ids) {
     return merged.find((entity) => entity.type === test.test_type && entity.id === id);
   };
   for (const test of listing.tests) {
-    const body = { inputs: test.inputs, expectations: test.expectations, now: test.now };
+    const body = {
+      inputs: test.inputs,
+      expectations: test.expectations,
+      now: test.now,
+      parameters: test.parameters,
+    };
     // Entity ids are unique per model only, so a test's twin is among the tests of its type.
     const ofType = merged.filter((other) => other.type === test.test_type);
     const saved = ofType
