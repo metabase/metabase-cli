@@ -6,7 +6,7 @@ requires: [dataApps, dataAppDependencyGraph, dataTestRuns]
 
 # Covering a data app with tests
 
-The work is done when a gate run that checks every test exits 0. Until then, work through its `FAIL` lines in the order the loop below gives: plan an entity's tests, write them, run them, and run the gate again.
+The work is done when a gate run that checks every test exits 0. Step 6 of the loop below names the only two cases in which to stop before that. Until then, work through its `FAIL` lines in the order the loop below gives: plan an entity's tests, write them, run them, and run the gate again.
 
 This skill orders the work and says when it stops. What to test is the `data-test-plan` skill's, and how to write and run a test is the `data-test` skill's. Load both before the first test: `mb skills get data-test-plan --format text`, `mb skills get data-test --format text`.
 
@@ -32,7 +32,7 @@ Read the gate's exit code from the block itself: piped, as in `… | tail -1; ec
 
 `--folder <dir>`, from the root of a checkout of the app's repository and repeatable, reads the tests and transforms in that folder's entity files and runs the transform tests with `mb serialization test`, in one request that saves nothing. `--file <path>`, repeatable too, adds one entity file, such as a collection's own file beside its folder. Each runs against its transform from the folder, else the instance's. Some tests don't run from the folder:
 
-- A saved test of another type, a card, segment, measure or action test, runs by id, as Metabase runs no such test from files. One that only a file holds counts toward its entity's depth and lint, and fails its entity: `only in a file; Metabase can't run card tests from files yet`.
+- A saved test of another type, a card, segment, measure or action test, runs by id, as Metabase runs no such test from files. One that only a file holds counts toward its entity's depth and lint, and fails its entity: `only in a file; Metabase can't run <type> tests from files yet`.
 - With `--all`, a saved test the folder lacks runs by id. Without it, a test no change affects doesn't run.
 - A server that can't run tests from files prints a `note` line, and the gate runs each saved test by id; a test only a file holds, or a saved test whose file changes it, then fails as not run, as a run by id would run the saved version.
 - A test of an entity outside the app, or of a card, segment, measure or action the instance lacks, is left out, and a `note` line counts them. `--kind` leaves out the tests of other kinds without one.
@@ -105,7 +105,7 @@ A test can clear both and still prove little. A teeth check (below) is the last 
 3. For `no test` or a depth rule: plan the entity with `data-test-plan`, write the test with `data-test`, run it until it passes, and prove its teeth (`data-test-plan`, step 9).
 4. For a lint error: fix the test as the lint table says.
 5. For a test that does not pass: read its run's `missing-rows`, `extra-rows` and `cell-mismatches`. Decide whether the entity or the test is wrong. Never change an expected value to match the entity's output (`data-test-plan`, _When a check exposes a live bug_).
-6. Run the gate again. Stop only when a run that checks every test exits 0.
+6. Run the gate again. Stop when a run that checks every test exits 0, or when every `FAIL` line left is one you can't clear: an entity the server can't test, or a test it can't run from a file (both below). In the second case, report those entities and the gate's last output, and don't call the app covered.
 
 An entity the server cannot test (a Python transform; it is refused with `unsupported-transform`) keeps the gate at exit 1. Cover every other entity, then report that entity and the gate's last output to the user. Do not report the app as covered.
 
@@ -117,9 +117,9 @@ When the app's content is in a repository, work on files and leave the instance 
 
 1. Write each test as a YAML file where an export writes it. The format, with an example per type and a shared fixture, is `references/test-files.md` in `data-test` (`mb skills get data-test --full`).
 2. Run it with `mb serialization test --folder . --test <file> --json`, and edit the file until it passes. A failed run carries the result of each expectation.
-3. To prove its teeth, edit the file, run it, and restore it with `git checkout`.
+3. To prove its teeth, copy the file to `./.scratch/`, make the test file wrong as `data-test-plan` step 9 says, run it, and copy the saved file back. Don't restore it with `git checkout`: the file is new, or holds work you haven't committed.
 
-Never `mb test create` or `mb test update` a test you can run from a file. Metabase doesn't yet run a card, segment, measure or action test from a file, so write one as a file too: the gate judges its depth and lint, and fails its entity with `only in a file; Metabase can't run card tests from files yet`. Don't run it any other way, such as compiling the entity and checking its rows yourself: that verdict isn't Metabase's. Report its entity as not yet run. Its teeth can't be proven from the file either: say so in your report. Save such a test with `mb test create` only when the user asks for saved tests, and then prove its teeth as _Tests on the instance_ says. When every `FAIL` line left is such a line, the files are done: report those entities and the gate's last output to the user.
+Never `mb test create` or `mb test update` a test you can run from a file. Metabase doesn't yet run a card, segment, measure or action test from a file, so write one as a file too: the gate judges its depth and lint, and fails its entity with `only in a file; Metabase can't run <type> tests from files yet`. Don't run it any other way, such as compiling the entity and checking its rows yourself: that verdict isn't Metabase's. Report its entity as not yet run. Its teeth can't be proven from the file either: say so in your report. Save such a test with `mb test create` only when the user asks for saved tests, and then prove its teeth as _Tests on the instance_ says. When every `FAIL` line left is such a line, the files are done: report those entities and the gate's last output to the user.
 
 <!-- /requires -->
 
@@ -160,7 +160,7 @@ chmod +x "$hook"
 fi
 ```
 
-`git rev-parse --git-path hooks` names `.git/hooks`, or the folder that `core.hooksPath` sets, which a repository can commit (husky). Git then refuses a commit while the gate exits 1 or 2, in the clone where the hook was installed, and in every clone once a committed hooks folder carries it. CI does not run it. `git commit --no-verify` skips it. As written, the hook runs the tests saved on the instance the profile names.
+`git rev-parse --git-path hooks` names `.git/hooks`, or the folder that `core.hooksPath` sets, which a repository can commit (husky). Git then refuses a commit while the gate exits 1 or 2, in the clone where the hook was installed, and in every clone once a committed hooks folder carries it. CI does not run it. `git commit --no-verify` skips it. As written, the hook runs the tests saved on the instance the profile names. The gate looks the app up on that instance and exits 2 for an app no import has created yet, so add the hook after the app's first import.
 
 <!-- requires: dataTestAdhoc -->
 

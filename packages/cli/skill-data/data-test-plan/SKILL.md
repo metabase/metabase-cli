@@ -98,6 +98,8 @@ The vocabulary follows Kimball's dimensional modeling (grain, additivity, confor
 
 ## A whole data app
 
+Work through a whole app with the `data-test-coverage` skill, which orders the entities, says whether to write each test as a file or save it on the instance, and says when you are done. This section says how to read the coverage report.
+
 To write data tests for a data app, start from `mb test coverage --id data-app:<id> --profile <n> --json`, with the app's `id` from `mb data-app get <slug> --profile <n> --json`: one row in `data` for every card, transform, segment, measure and query action the app depends on, directly or through other entities, each with its tests and their newest run, and the counts in `summary`. `--id` takes any other entity the dependency graph takes too, such as `card:12`, to cover what it reads. The app's own Vitest and Playwright tests are the `data-app-testing` skill's. Plan each `uncovered` entity in turn, upstream first, since a downstream test's inputs come from the upstream test's expected rows (below). The report is in kind-then-name order, not dependency order: take the order from the `edges` of `mb dependency graph data-app <scope.id> --profile <n> --json`, each of which runs from an entity to one it reads. Fix each `failing` entity before you add to it.
 
 - Pass an entity's `ref` to `mb test create --id`, a test's `ref` to `mb test run --id`, and its `last_run_id` to `mb test get-run`.

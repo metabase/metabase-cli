@@ -145,7 +145,7 @@ describe("skills get command", () => {
 
     await runCommand(skillsGetCommand, { rawArgs: ["gamma"] });
 
-    // Vitest's stdout is no terminal, where every other command prints JSON.
+    // Vitest's stdout is no terminal, where most commands print JSON.
     expect(process.stdout.isTTY).toBeUndefined();
     expect(stdout.chunks.join("")).toBe(`${GAMMA_SKILL_MD.trimEnd()}\n`);
   });

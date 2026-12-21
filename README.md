@@ -142,6 +142,8 @@ mb auth login --url https://m.example.com --api-key - < key.txt
 
 Show whether a profile is authenticated. The output includes the auth method (`OAuth` or `API key`) alongside the cached user, role, server version and skew (`supported`, `older than this CLI supports (vN min)`, `newer than this CLI knows (vN max)`, or `unknown version`). `--json` adds what the CLI derives from the cached probe: `edition`, `skew`, `knownRange` and the `features` map an explained refusal names.
 
+With `MB_URL` and `MB_API_KEY` both set, every command connects with them, whatever the profile, so the output describes that connection: `source` is `env`, and the user, role, server version and skew are empty, since nothing is cached for it. Otherwise `source` is `profile`.
+
 ```sh
 mb auth status
 mb auth status --json

@@ -73,8 +73,9 @@ function isSkippedTest(path: string, content: string): boolean {
   }
 }
 
-// A folder whose name starts with a dot, such as `.scratch`, holds a working copy's own files: a
-// test there is a backup kept out of the way, never one meant to run.
+// A folder whose name starts with a dot, such as `.scratch`, holds a working copy's own files, so a
+// test there that isn't an entity file is taken for a backup. A test in a dot folder that Metabase's
+// patterns match, such as one under `collections/`, is an entity file, and is sent.
 function inDotFolder(fromRoot: string): boolean {
   return fromRoot
     .split("/")

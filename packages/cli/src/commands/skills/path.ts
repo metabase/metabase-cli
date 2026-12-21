@@ -50,8 +50,8 @@ export default defineMetabaseCommand({
   outputSchema: SkillPathListEnvelope,
   examples: ["mb skills path", "mb skills path core", "mb skills path core --json"],
   run({ args, ctx }) {
-    // A path is read by a shell or a person, so it prints as text off a terminal too, where every
-    // other command prints JSON; a program asks for JSON by name.
+    // A path is read by a shell or a person, so it prints as text off a terminal too, where most
+    // commands print JSON; a program asks for JSON by name.
     const json = args.json === true || args.format === "json";
     if (args.name !== undefined && !json) {
       writeText(findSkillByName(loadAllSkills(), args.name).dir);
