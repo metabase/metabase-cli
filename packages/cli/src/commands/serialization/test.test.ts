@@ -427,6 +427,74 @@ describe("serialization test command", () => {
     });
   });
 
+  describe("secrets in the output", () => {
+    const SECRET = "hunter2-plain-secret";
+
+    it("prints no line of a file that isn't sent and holds a custom tag", async () => {
+      put("notes/prod.yaml", `db:\n  password: !env ${SECRET}\n`);
+      const warnings = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
+      serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(warnings.mock.calls.map(([warning]) => String(warning))).toEqual([]);
+      expect(stderr).not.toContain(SECRET);
+    });
+
+    it("names a file with a syntax error on the line of a password, and prints no secret", async () => {
+      const database = "collections/main/databases/shop.yaml";
+      put(
+        database,
+        `name: Shop\ndetails:\n  password: "${SECRET}\nserdes/meta:\n- model: Database\n`,
+      );
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(errorMessageOf(stderr)).toBe(
+        `${database}: invalid YAML: MISSING_CHAR at line 6, column 1`,
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it("masks a password in a JDBC URL that a test's error quotes", async () => {
+      const { result: _result, ...ranTest } = PASSED_TEST;
+      const erroredTest = {
+        ...ranTest,
+        status: "error",
+        error: {
+          message: `Connection to jdbc:postgresql://h/db?user=u&password=${SECRET} refused`,
+        },
+      };
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ status: "failed", results: [erroredTest] }),
+      ]);
+
+      await run("--folder", ".", "--format", "text");
+
+      expect(process.exitCode).toBe(1);
+      expect(stdout).toContain(
+        `transform test "${KEPT_ID}" (${KEPT_FILE}) error: Connection to jdbc:postgresql://h/db?user=u&password=[REDACTED] refused\n`,
+      );
+    });
+
+    it("masks a password in a JDBC URL that a server error quotes", async () => {
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ message: `Cannot reach jdbc:postgresql://h/db?password=${SECRET}` }, 500),
+      ]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(stderr).not.toContain(SECRET);
+      expect(stderr).toContain("jdbc:postgresql://h/db?password=[REDACTED]");
+    });
+  });
+
   describe("--test", () => {
     it("sends the whole folder and picks the tests named, by entity id or by file", async () => {
       const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);

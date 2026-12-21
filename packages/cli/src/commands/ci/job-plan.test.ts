@@ -886,7 +886,7 @@ describe("planJob, an unchanged file at head that does not read", () => {
         NO_CONTENT_CHANGES,
         {
           code: "unread-content",
-          message: `1 content file this change did not touch could not be read, so an entity or test in it went uncounted: ${head}:${LEGACY_PATH}: invalid YAML: Map keys must be unique at line 10, column 1:\n\n- model: Transform\ndescription: two\n^\n`,
+          message: `1 content file this change did not touch could not be read, so an entity or test in it went uncounted: ${head}:${LEGACY_PATH}: invalid YAML: DUPLICATE_KEY at line 10, column 1`,
         },
       ],
     });
