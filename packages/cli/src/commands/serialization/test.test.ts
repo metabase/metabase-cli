@@ -151,6 +151,10 @@ function errorMessageOf(stderr: string): string {
   return parseJson(lines.at(-1) ?? "", ErrorOutput).error.message;
 }
 
+function unsentRefusal(path: string): string {
+  return `The tests that ${path} picked would read the instance's version of it, as the files sent don't hold it: send it with --folder or --file, or, for a file deleted or renamed away from .yaml, change the tests that read it`;
+}
+
 async function archivedPaths(archive: Uint8Array): Promise<string[]> {
   const { stdout } = await runProcess("tar", ["-tzf", "-"], { stdin: archive });
   return stdout.trim().split("\n").toSorted();
@@ -625,13 +629,70 @@ describe("serialization test command", () => {
       ]);
     });
 
-    it("picks a test that reads a fixture renamed to a file Metabase doesn't read", async () => {
+    it("refuses a test that reads a fixture renamed to a file Metabase doesn't read, naming it", async () => {
       await git("mv", FIXTURE_FILE, "raw_orders.txt");
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(unsentRefusal("raw_orders.txt"));
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it.each([
+      [
+        "a changed fixture outside the folder sent",
+        () => put(FIXTURE_FILE, FIXTURE_YAML.replace("raw orders", "raw orders, again")),
+        "collections",
+        FIXTURE_FILE,
+      ],
+      ["a deleted transform", () => rmSync(join(repo, TRANSFORM_FILE)), ".", TRANSFORM_FILE],
+    ])("refuses a test that %s picked, naming the file", async (_what, change, folder, path) => {
+      change();
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", folder, "--dirty", "--json");
+
+      expect(process.exitCode).toBe(2);
+      expect(errorMessageOf(stderr)).toBe(unsentRefusal(path));
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it.each([
+      [
+        "lost its serdes/meta",
+        (text: string) => text.replace("serdes/meta:\n- model: TransformTest\n", ""),
+      ],
+      [
+        "misspells its model",
+        (text: string) => text.replace("model: TransformTest", "model: TransfromTest"),
+      ],
+    ])("refuses a changed test that %s, naming it", async (_what, edit) => {
+      put(KEPT_FILE, edit(testYaml(KEPT_ID, SQL_INPUT)));
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(errorMessageOf(stderr)).toBe(
+        `${KEPT_FILE} held a test before the change and holds none after it, so Metabase would not run it: restore its serdes/meta model, or delete the file`,
+      );
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it("picks every test of an entity the change adds", async () => {
+      rmSync(join(repo, TRANSFORM_FILE));
+      await commitAll("tests before their transform");
+      put(TRANSFORM_FILE, TRANSFORM_YAML);
       const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
 
       await run("--folder", ".", "--dirty", "--json");
 
-      expect(uploads.map((upload) => upload.tests)).toEqual([JSON.stringify([NO_NEGATIVES_ID])]);
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.tests)).toEqual([
+        JSON.stringify([KEPT_ID, NO_NEGATIVES_ID]),
+      ]);
     });
 
     it("picks a test whose file git no longer tracks but the work tree holds, edited", async () => {

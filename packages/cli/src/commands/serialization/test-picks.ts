@@ -12,6 +12,7 @@ import {
 import {
   type ChangedFile,
   isTestFileRef,
+  readChanges,
   type SerializedTest,
   serializedTest,
 } from "../../core/test-selection";
@@ -112,6 +113,24 @@ export async function refuseSkippedTests(
   if (skipped.length > 0) {
     throw new ConfigError(
       `Metabase reads no test from ${skipped.join(", ")}, as none is an entity file: move each test to the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, in a file whose name ends in \`.yaml\`, where an export writes it`,
+    );
+  }
+}
+
+/**
+ * Refuses a change that `picked`, the tests a change picked, read from a file the files sent don't
+ * hold: Metabase would run the test against the instance's version, not the change.
+ */
+export function refuseUnsentChanges(
+  picked: readonly SerializedTest[],
+  changes: readonly ChangedFile[],
+  files: readonly EntityFile[],
+): void {
+  const sent = new Set(files.map((file) => file.path));
+  const unsent = readChanges(picked, changes).filter((path) => !sent.has(path));
+  if (unsent.length > 0) {
+    throw new ConfigError(
+      `The tests that ${unsent.join(", ")} picked would read the instance's version of it, as the files sent don't hold it: send it with --folder or --file, or, for a file deleted or renamed away from .yaml, change the tests that read it`,
     );
   }
 }

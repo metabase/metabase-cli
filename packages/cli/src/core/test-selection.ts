@@ -65,35 +65,67 @@ function classifiedOrOther(path: string, document: unknown): ContentFile {
   }
 }
 
+// What one changed file reads as, before and after the change: the entities a test can cover, by
+// `entityKey`, and the fixtures, by entity id.
+interface ChangedKeys {
+  subjects: Set<string>;
+  fixtures: Set<string>;
+}
+
+function changedKeys({ path, base, head }: ChangedFile): ChangedKeys {
+  const keys: ChangedKeys = { subjects: new Set(), fixtures: new Set() };
+  const [before, after] = [classifiedOrOther(path, base), classifiedOrOther(path, head)];
+  // A file Metabase would read and no longer takes for a test runs nothing, and no pick would say so.
+  if (before.kind === "test" && head !== null && after.kind !== "test") {
+    throw new ValidationError(
+      `${path} held a test before the change and holds none after it, so Metabase would not run it: restore its serdes/meta model, or delete the file`,
+      { source: path, zodIssues: [] },
+    );
+  }
+  for (const file of [before, after]) {
+    if (file.kind === "entity") {
+      keys.subjects.add(entityKey({ type: file.type, entityId: file.entityId }));
+    } else if (file.kind === "fixture") {
+      keys.fixtures.add(file.entityId);
+    }
+  }
+  return keys;
+}
+
+function readsAny(test: SerializedTest, { subjects, fixtures }: ChangedKeys): boolean {
+  return subjects.has(test.subject) || test.fixtureIds.some((id) => fixtures.has(id));
+}
+
 /**
  * The entity ids of `tests` a change affects, sorted: a test whose own file changed, a test whose
  * entity under test changed, and a test that reads a fixture that changed. An entity or fixture
  * counts as changed by its entity id before and after the change, so a deleted or renamed one counts.
+ * Refuses a changed file that held a test before the change and holds none after it.
  */
 export function affectedTests(
   tests: readonly SerializedTest[],
   changes: readonly ChangedFile[],
 ): string[] {
   const changedPaths = new Set(changes.filter((c) => c.head !== null).map((c) => c.path));
-  const subjects = new Set<string>();
-  const fixtures = new Set<string>();
-  for (const { path, base, head } of changes) {
-    for (const document of [base, head]) {
-      const file = classifiedOrOther(path, document);
-      if (file.kind === "entity") {
-        subjects.add(entityKey({ type: file.type, entityId: file.entityId }));
-      } else if (file.kind === "fixture") {
-        fixtures.add(file.entityId);
-      }
-    }
-  }
+  const keys = changes.map(changedKeys);
   const affected = tests.filter(
-    (test) =>
-      changedPaths.has(test.path) ||
-      subjects.has(test.subject) ||
-      test.fixtureIds.some((id) => fixtures.has(id)),
+    (test) => changedPaths.has(test.path) || keys.some((changed) => readsAny(test, changed)),
   );
   return [...new Set(affected.map((test) => test.entityId))].toSorted();
+}
+
+/**
+ * The paths of `changes` that hold an entity under test or a fixture that one of `tests` reads,
+ * sorted. A test's own file is not among them.
+ */
+export function readChanges(
+  tests: readonly SerializedTest[],
+  changes: readonly ChangedFile[],
+): string[] {
+  return changes
+    .filter((change) => tests.some((test) => readsAny(test, changedKeys(change))))
+    .map((change) => change.path)
+    .toSorted();
 }
 
 /**

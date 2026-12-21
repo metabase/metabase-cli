@@ -5,6 +5,7 @@ import { renderVerdict, type VerdictFailure } from "../../output/render";
 import { adhocRunHeadline, adhocRunSummary } from "../../output/test-run";
 import { adhocRunView } from "../../output/views/data-test";
 import { CodedConfigError } from "../../runtime/coded-config-error";
+import type { EntityFile } from "../../runtime/entity-files";
 import { interruptSignal } from "../../runtime/interrupt";
 import { connectionFlags, outputFlags, profileFlag, repeatableFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -14,7 +15,13 @@ import {
   entityFileFlags,
   entityFileSelection,
 } from "./entity-file-flags";
-import { changedFiles, checkedTests, refuseSkippedTests, testRefsFromRoot } from "./test-picks";
+import {
+  changedFiles,
+  checkedTests,
+  refuseSkippedTests,
+  refuseUnsentChanges,
+  testRefsFromRoot,
+} from "./test-picks";
 
 const DIRTY_REF = "HEAD";
 
@@ -28,6 +35,7 @@ async function testsToRun(
   named: readonly string[],
   since: ChangeScope | null,
   tests: readonly SerializedTest[],
+  files: readonly EntityFile[],
 ): Promise<string[] | null> {
   if (named.length > 0) {
     return pickedTests(testRefsFromRoot(named), tests);
@@ -35,7 +43,14 @@ async function testsToRun(
   if (since === null) {
     return null;
   }
-  return affectedTests(tests, await changedFiles(since.ref, since.flag, interruptSignal));
+  const changes = await changedFiles(since.ref, since.flag, interruptSignal);
+  const affected = affectedTests(tests, changes);
+  refuseUnsentChanges(
+    tests.filter((test) => affected.includes(test.entityId)),
+    changes,
+    files,
+  );
+  return affected;
 }
 
 export default defineMetabaseCommand({
@@ -45,7 +60,7 @@ export default defineMetabaseCommand({
   },
   details: [
     `${ENTITY_FILE_SELECTION} Metabase runs each transform test in the files against its transform from the files, else against the instance's transform with the same entity id. It reads fixtures the same way. It saves nothing: no test, no entity and no run. A test of another type is \`refused\`, so it fails the run. A test file in a \`--folder\` that isn't an entity file, such as one beside a data app's source or one whose name ends in \`.yml\`, is refused, since Metabase would skip it: write each test where an export writes it, in the folder beside its entity's file that has the file's name, such as \`orders/\` for \`orders.yaml\`, in a file whose name ends in \`.yaml\`.`,
-    "By default every test in the files runs. `--test` runs only the tests it names, by entity id or by file from the root of the repository. `--dirty` runs only the tests the uncommitted changes affect, and `--base <ref>` those the changes since that commit affect, uncommitted ones included. A change affects a test whose own file changed, a test whose entity under test changed, and a test that reads a fixture that changed. The same files are sent however many tests run, so each test reads its entities and fixtures from them. A test picked alone can end in `error` where the run of every test passes: Metabase builds the columns of a table that a transform in the files writes from the inputs of the tests picked, and an `sql` input declares none. `--dirty` and `--base` read git and need mb to run from the root of the repository.",
+    "By default every test in the files runs. `--test` runs only the tests it names, by entity id or by file from the root of the repository. `--dirty` runs only the tests the uncommitted changes affect, and `--base <ref>` those the changes since that commit affect, uncommitted ones included. A change affects a test whose own file changed, a test whose entity under test changed, and a test that reads a fixture that changed. The same files are sent however many tests run, so each test reads its entities and fixtures from them. A test picked alone can end in `error` where the run of every test passes: Metabase builds the columns of a table that a transform in the files writes from the inputs of the tests picked, and an `sql` input declares none. They refuse a changed file that a picked test reads and the files sent don't hold, since the test would read the instance's version, and a changed file that held a test and holds none. `--dirty` and `--base` read git and need mb to run from the root of the repository.",
     "The report lists each test with its `file`, its `status` (`passed`, `failed`, `refused`, `error`, or `missing` when neither the files nor the instance hold its transform), `subject.from` (`archive`, `instance`, or null when the test never reached its transform), and its `result` or `error`. Exits 1 unless every test passed, and when the files hold no test. When a change affects no test, no file is sent and the command exits 0 with an empty report, even on a server that can't run test files. It still reads the entity-file patterns first, so a server that doesn't report them is refused. A file that this command can't read as YAML, and two test files with one entity id, are refused before the upload, naming the files. This command reads YAML more strictly than Metabase: it refuses a file with a repeated key, or with the character U+0085, U+2028 or U+2029, and Metabase accepts some of those files. A transform test that runs, or a transform or fixture it reads, that doesn't match its model's schema fails the whole run; other files aren't checked, so run `mb serialization lint` on the same files first. Requires an admin credential.",
   ].join("\n\n"),
   requires: ["serialization.entityFilePatterns", "dataTest.runAdhoc"],
@@ -90,7 +105,7 @@ export default defineMetabaseCommand({
     const patterns = await client.serialization.entityFilePatterns({ signal: interruptSignal });
     const { files, archive } = await archiveEntityFiles(selection, patterns);
     await refuseSkippedTests(selection.folders, files);
-    const tests = await testsToRun(named, since, checkedTests(files));
+    const tests = await testsToRun(named, since, checkedTests(files), files);
     // Only a change can affect no test; a request with no pick would run them all.
     if (since !== null && tests?.length === 0) {
       const none: DataTestAdhocRun = { status: "passed", results: [] };
