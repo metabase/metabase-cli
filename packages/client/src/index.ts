@@ -608,6 +608,7 @@ export {
   DATA_TEST_WITH_LAST_RUN_SCHEMAS,
   type DataTest,
   DataTestColumn,
+  DataTestColumnWrite,
   DataTestCompact,
   DataTestDefinition,
   DataTestExpectation,
@@ -630,6 +631,12 @@ export {
   isDataTestCode,
   testedEntityId,
 } from "./domain/data-test";
+export {
+  TestFixture,
+  TestFixtureCompact,
+  TestFixtureCreateInput,
+  TestFixtureUpdateInput,
+} from "./domain/test-fixture";
 export {
   TestSuite,
   TestSuiteCompact,

@@ -2,6 +2,10 @@
 
 Notable changes to `@metabase/client`.
 
+## 0.19.0
+
+- `testFixture.list`, `get`, `create`, `update` and `delete` manage saved test fixtures. A fixture holds rows and declares their columns, each with the type its cells are cast to; it names no table. A data test's input reads a fixture as `{ table, format: "fixture", fixture_id }`, with the fixture's `entity_id` as `fixture_id`. They need the `dataTestFixtures` feature. `TestFixture`, `TestFixtureCompact`, `TestFixtureCreateInput` and `TestFixtureUpdateInput` are on the barrel, with `DataTestColumnWrite`, the closed column a body writes.
+
 ## 0.18.1
 
 - From an app's YAML files, `dataApp.generateQueries` and `dataApp.generateActions` read the generated TypeScript file as the plain text Metabase 67 answers, and set its `path` in the app themselves. Their result is unchanged.
