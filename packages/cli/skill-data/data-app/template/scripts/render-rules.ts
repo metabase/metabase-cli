@@ -33,13 +33,14 @@ export function checkRender(views: ViewFacts[], brand: ColorPair[]): RenderFindi
       ),
     ),
   );
-  return findings.filter(
-    (finding, index) =>
-      finding.rule === "overflow" ||
-      findings.findIndex(
-        (other) => other.rule === finding.rule && other.message === finding.message,
-      ) === index,
-  );
+  // A finding both views give is said once; an overflow is said for each view it runs past.
+  const said = new Set<string>();
+  return findings.filter((finding) => {
+    const key = `${finding.rule} ${finding.message}`;
+    const repeated = said.has(key);
+    said.add(key);
+    return finding.rule === "overflow" || !repeated;
+  });
 }
 
 export function formatRenderFinding({ view, rule, message, fix }: RenderFinding): string {
