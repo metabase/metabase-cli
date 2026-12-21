@@ -147,6 +147,8 @@ describe("collectFacts", () => {
       charts: 0,
       rows: 0,
       figures: 0,
+      pickers: 1,
+      blankPickers: 0,
     });
   });
 
@@ -192,6 +194,8 @@ describe("collectFacts", () => {
       charts: 0,
       rows: 0,
       figures: 0,
+      pickers: 2,
+      blankPickers: 2,
     });
   });
 
@@ -206,6 +210,8 @@ describe("collectFacts", () => {
       charts: 0,
       rows: 0,
       figures: 0,
+      pickers: 0,
+      blankPickers: 0,
     });
   });
 
@@ -221,8 +227,13 @@ describe("collectFacts", () => {
       <div role="group" data-box="200 32"><button aria-pressed="false" data-box="80 32">Denver</button></div>
       <div role="group" data-box="200 32"><button aria-pressed="true" data-box="80 32">Hull</button></div>
     </div>`;
-    expect(runInPage({ view: "desktop" })).toMatchObject({
-      firstScreen: { pickers: 8, blankPickers: 5 },
+    expect(runInPage({ view: "desktop" }).firstScreen).toEqual({
+      controls: 8,
+      charts: 0,
+      rows: 0,
+      figures: 0,
+      pickers: 8,
+      blankPickers: 5,
     });
   });
 
