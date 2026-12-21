@@ -213,19 +213,21 @@ describe("the brief's own lines", () => {
     );
   });
 
-  it("keep the brand and the read on one line each, and read them back", () => {
+  it("reads the brand back from its line", () => {
+    expect(brandOf(`# Brief\n${brandLine("#7C3AED")}\n`)).toBe("#7C3AED");
+  });
+
+  it("reads no brand from a brief without a Brand line", () => {
+    expect(brandOf("# Brief\n")).toBeNull();
+  });
+
+  it("keeps a read that spans lines on one Instance line, and reads it back", () => {
     const read = '{\n  "application-colors": { "brand": "#FFCC00" }\n}';
-    expect([
-      brandOf(`# Brief\n${brandLine("#7C3AED")}\n`),
-      brandOf("# Brief\n"),
-      instanceLine(read),
-      instanceOf(`# Brief\n${instanceLine(read)}\n`),
-    ]).toEqual([
-      "#7C3AED",
-      null,
-      'Instance: {"application-colors":{"brand":"#FFCC00"}}',
-      { brand: "#FFCC00", charts: [], font: null },
-    ]);
+    const line = instanceLine(read);
+    expect({ line, look: instanceOf(`# Brief\n${line}\n`) }).toEqual({
+      line: 'Instance: {"application-colors":{"brand":"#FFCC00"}}',
+      look: { brand: "#FFCC00", charts: [], font: null },
+    });
   });
 
   it("refuses a brief that has lost its Instance line", () => {
