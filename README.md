@@ -2793,7 +2793,7 @@ Entity ids are NanoIDs that can start with `-`, which the positional `<eids>` fo
 
 ### `mb query`
 
-Run an MBQL 5 query with built-in schema validation, or ask the server what it would do with one. Modes — check and compile without running (`--dry-run`), run, compile to native (`--compile`), list what the query touches (`--metadata`), stream the rows as a download (`--export-format`). `--dry-run`, `--compile`, `--metadata` and `--export-format` are mutually exclusive. `mb schema query` prints the schema the check runs (see [Schemas](#schemas)).
+Run an MBQL 5 query with built-in schema validation, or ask the server what it would do with one. Modes — check and compile without running (`--dry-run`), run, compile to native (`--compile`), list what the query touches (`--metadata`), stream the rows as a download (`--export-format`). `--dry-run`, `--compile`, `--metadata` and `--export-format` are mutually exclusive. `mb schema query` prints the schema the check runs (see [Schemas](#schemas)). Plain SQL runs without a JSON body: `--db-id` names the database, and the SQL comes from `--sql`, `--file` or stdin, in every mode.
 
 MBQL 5 bodies use numeric IDs (`database: 1`, `source-table: 7`) and POST to `/api/dataset`. The bundled query schema is synced from `@metabase/representations`; `id.yaml` is overridden to require positive integers for every ID `$def`.
 
@@ -2808,12 +2808,19 @@ mb query --file q.json --metadata --json    # databases, tables, cards, fields, 
 mb query --file q.json --export-format csv > rows.csv
 mb query --file pivot.json --export-format xlsx --pivot-results \
   --visualization-settings '{"pivot_table.column_split":{"rows":["category"],"columns":["status"],"values":["count"]}}' > pivot.xlsx
+mb query --sql "select count(*) from orders" --db-id 1
+mb query --file report.sql --db-id 1
+cat report.sql | mb query --db-id 1 --export-format csv > out.csv
 ```
 
-Body sources: `--file`, `--body`, or stdin (exactly one). Body is JSON.
+Without `--db-id`, the input is a JSON body from `--body` or `--file`, or from stdin when neither is given. With `--db-id`, the input is SQL from `--sql` or `--file`, or from stdin when neither is given. `--body` with `--file`, and `--sql` with `--file`, are refused; stdin piped beside any of them is not read. `--db-id` is refused with `--body`, since a JSON body names its own database, and `--sql` is refused without `--db-id`. Under `--db-id`, SQL that is blank or holds a JSON object is refused, as is a file or stdin holding UTF-16 text. A leading byte order mark in a SQL file or on stdin is dropped; otherwise the SQL is sent verbatim.
+
+From the SQL, the CLI builds `{ "lib/type": "mbql/query", "database": <db-id>, "stages": [{ "lib/type": "mbql.stage/native", "native": "<sql>" }] }`, with no `template-tags`, and sends it down the same path as a JSON body, pre-flight included. A query with `{{…}}` template tags needs the JSON body (see the `native-sql` skill).
 
 | Flag                              | Description                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--sql <text>`                    | The SQL to run on the `--db-id` database. Refused without `--db-id`, with `--file`, and when blank or holding a JSON object.                                                                                                                                                                                                                         |
+| `--db-id <id>`                    | The id of the database to run SQL on; the input is then SQL from `--sql`, `--file` or stdin. Refused with `--body`.                                                                                                                                                                                                                                  |
 | `--dry-run`                       | Check the body and compile it on the server without running it; prints `{ ok, errors, sql }`.                                                                                                                                                                                                                                                        |
 | `--compile`                       | Print the native query the server compiles the body to (`{ query, params }`) instead of running it. Text output is the bare query. Needs native query permission on the body's database.                                                                                                                                                             |
 | `--pretty` / `--no-pretty`        | With `--compile`: format the native query for reading (default: on, as on the server). `--no-pretty` compiles to one line. Either is refused without `--compile`.                                                                                                                                                                                    |

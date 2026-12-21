@@ -11,7 +11,7 @@ import { assertScriptCommands } from "../commands/guide-commands";
 import { defineMetabaseCommand } from "../commands/runtime";
 import { loadAllSkills } from "../core/skills";
 import main from "../main";
-import { resolveCitty } from "./citty";
+import { hintedArg, resolveCitty } from "./citty";
 import { getMetabaseAugment } from "./command-augment";
 import { buildHelpEntry, buildHelpIndex, CLI_NAME, resolveCommandPath } from "./command-help";
 import type { CommandHelpEntry, CommandHelpIndex } from "./command-help";
@@ -180,6 +180,25 @@ describe("buildHelpEntry", () => {
         description: "mode",
         options: ["a", "b"],
       },
+    ]);
+  });
+
+  it("leaves a flag's missing-value hint out of its entry", async () => {
+    const leaf = defineMetabaseCommand({
+      meta: { name: "leaf", description: "leaf" },
+      requires: [],
+      args: {
+        sql: hintedArg({ type: "string", description: "SQL to run" }, "pass the SQL itself"),
+      },
+      run() {
+        return;
+      },
+    });
+
+    const entry = await buildHelpEntry(leaf, ["leaf"]);
+
+    expect(entry.args).toEqual([
+      { name: "sql", type: "string", required: false, description: "SQL to run" },
     ]);
   });
 
