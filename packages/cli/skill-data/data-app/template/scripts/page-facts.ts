@@ -41,16 +41,17 @@ declare global {
 
 // What the page runs before its own scripts: tsx names every function it compiles through a
 // `__name` helper the page lacks, and an init script's own declarations stay in its scope, so the
-// stub, each helper and each rule's facts are set on the page's global.
+// stub, the helpers and each rule's facts are set on the page's global. The helpers call each other
+// inside one scope of their own, where no global the page sets later stands in for one.
 export function pageScript(): string {
-  const helpers = Object.entries(PAGE_HELPERS).map(
-    ([name, helper]) => `globalThis.${name} = ${String(helper)};`,
-  );
+  const helpers = Object.values(PAGE_HELPERS).map(String);
   const facts = Object.entries(FACTS).map(([name, collect]) => `${name}: ${String(collect)}`);
   return [
     "globalThis.__name = (target) => target;",
+    "(() => {",
     ...helpers,
     `globalThis.dataAppPage = { ${Object.keys(PAGE_HELPERS).join(", ")} };`,
+    "})();",
     `globalThis.dataAppFacts = { ${facts.join(", ")} };`,
   ].join("\n");
 }

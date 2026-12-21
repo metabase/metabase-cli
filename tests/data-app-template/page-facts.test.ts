@@ -256,6 +256,20 @@ describe("collectFacts", () => {
 });
 
 describe("collectFacts' card space", () => {
+  it("reads a card's chart from its own helpers, whatever globals of the same names the page sets", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="600 100 0 0"><h3 data-box="100 20 20 20">Queue</h3><svg data-box="16 16 560 22"></svg></div>
+    </div>`;
+    new Function(pageScript())();
+    Reflect.set(globalThis, "inFrame", () => false);
+    Reflect.set(globalThis, "isBigSvg", () => true);
+    const facts: ViewFacts = new Function("args", `return (${String(collectFacts)})(args);`)({
+      view: "desktop",
+    });
+    expect(facts.cardSpace.map(({ charted }) => charted)).toEqual([false]);
+  });
+
   it("reads each card's text nearest its edge and reach, and the gap beside it", () => {
     layOut();
     document.body.innerHTML = `<div id="root">
