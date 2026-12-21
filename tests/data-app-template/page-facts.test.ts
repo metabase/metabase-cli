@@ -338,6 +338,57 @@ describe("collectFacts' card space", () => {
     ]);
   });
 
+  it("reads the gap beside a card to its nearest neighbour, not to a card further off at another height", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="300 100 0 0"><h3 data-box="100 20 20 20">Queue</h3></div>
+      <div data-slot="card" data-box="300 150 316 150"><h3 data-box="100 20 336 170">Waiting</h3></div>
+      <div data-slot="card" data-box="300 300 632 0"><h3 data-box="100 20 652 20">Done</h3></div>
+    </div>`;
+    expect(runInPage({ view: "desktop" }).gutters.map(({ between }) => between)).toEqual([
+      "Waiting and Done",
+    ]);
+  });
+
+  it("reads a card holding a chart or a Metabase component as charted", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="600 300 0 0"><h3 data-box="100 20 20 20">Orders</h3><svg data-box="560 240 20 50"></svg></div>
+      <div data-slot="card" data-box="600 300 616 0"><h3 data-box="100 20 636 20">Revenue</h3><div data-metabase="" data-box="560 240 636 50"></div></div>
+      <div data-slot="card" data-box="600 300 0 316"><h3 data-box="100 20 20 336">Notes</h3><svg data-box="16 16 20 366"></svg></div>
+    </div>`;
+    expect(runInPage({ view: "desktop" }).cardSpace.map(({ charted }) => charted)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("reads no edge from text in a box that scrolls", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="600 300 0 0">
+        <h3 data-box="100 20 20 20">Queue</h3>
+        <div style="overflow-y: auto" data-box="600 200 0 60"><p data-box="200 20 2 80">Slow prep</p></div>
+      </div>
+    </div>`;
+    expect(runInPage({ view: "desktop" }).cardSpace.map(({ edge }) => edge)).toEqual([20]);
+  });
+
+  it("reads a rounded box bordered all round as a card, and not a badge or a link drawn the same", () => {
+    layOut();
+    const drawn =
+      "border: 1px solid rgb(220, 223, 224); border-top-left-radius: 8px; border-radius: 8px";
+    document.body.innerHTML = `<div id="root">
+      <div style="${drawn}" data-box="600 100 0 0"><h3 data-box="100 20 20 20">Bordered</h3></div>
+      <div data-slot="badge" style="${drawn}" data-box="600 100 0 116"><h3 data-box="100 20 20 136">Badge</h3></div>
+      <a style="${drawn}; display: block" data-box="600 100 0 232"><h3 data-box="100 20 20 252">Link</h3></a>
+    </div>`;
+    expect(runInPage({ view: "desktop" }).cardSpace.map(({ label }) => label)).toEqual([
+      "Bordered",
+    ]);
+  });
+
   it("reads a card's emptiest strip under its head, so a caption at the head's far end fills none of it", () => {
     layOut();
     document.body.innerHTML = `<div id="root">
