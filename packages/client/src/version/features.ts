@@ -136,8 +136,8 @@ export const FEATURE_RULES = {
   actionTests: { since: 66, tokenFeature: "transforms-testing" },
   dataTestFixedClock: { since: 66, tokenFeature: "transforms-testing" },
   dataTestRuns: { since: 66, tokenFeature: "transforms-testing" },
-  // An input may name a saved test fixture (`format: "fixture"`); a server without it refuses the
-  // format with a 400.
+  // Saved test fixtures, which a data test's input names as `format: "fixture"`; a server without
+  // them refuses that format with a 400.
   dataTestFixtures: { since: 66, tokenFeature: "transforms-testing" },
   testSuites: { since: 66, tokenFeature: "transforms-testing" },
   // Every data test needs a writable connection that differs from the default one on its database
