@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { LintReport } from "@metabase/client/domain/lint";
 import { SerializationLintReport } from "@metabase/client/domain/serialization";
+import { ValidationError } from "@metabase/client/errors";
 
 import { serverLacksReport } from "../../core/ci-broken-refs";
 import { lintReportLines } from "../../output/lint";
@@ -76,14 +77,21 @@ function resultLines(result: SerializationImportResult): string[] {
 const EntityIdentity = z.object({ entity_id: z.string() }).loose();
 
 // The entity ids the files hold. A file without one, such as a table's, holds nothing the lint
-// reports on.
+// reports on. A file this parser refuses is left to Metabase: its lint refuses one that doesn't
+// read, and the errors of one it reads (a U+2028, a repeated key) count as elsewhere.
 function importedEntityIds(files: readonly EntityFile[]): Set<string> {
-  return new Set(
-    files.flatMap(({ path, content }) => {
+  const entityIdOf = ({ path, content }: EntityFile): string[] => {
+    try {
       const identity = EntityIdentity.safeParse(parseMetabaseYaml(content, path));
       return identity.success ? [identity.data.entity_id] : [];
-    }),
-  );
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        return [];
+      }
+      throw error;
+    }
+  };
+  return new Set(files.flatMap(entityIdOf));
 }
 
 /**
@@ -139,8 +147,7 @@ export default defineMetabaseCommand({
     const options = { signal: interruptSignal };
     const patterns = await client.serialization.entityFilePatterns(options);
     const { files, archive } = await archiveEntityFiles(selection, patterns);
-    // Read before anything is sent: a file this parser refuses must not stop the command after the
-    // import has changed the instance.
+    // Read before anything is sent, so nothing is parsed after the import has changed the instance.
     const imported = importedEntityIds(files);
 
     const check = await client.serialization.lint(archive, options);

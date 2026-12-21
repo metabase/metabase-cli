@@ -141,6 +141,7 @@ function instanceLint(results: LintResult[]): LintReport {
 describe("serialization import command", () => {
   const TARGET = { url: "https://mb.example.com", apiKey: "secret-key" };
   const PATTERNS_URL = `${TARGET.url}/api/setting/serialization-entity-files`;
+  const LINT_URL = `${TARGET.url}/api/ee/serialization/lint`;
   const FILE_CARD = "fileCard0000000000001";
   const FILE_MODEL = "fileModel000000000001";
   const OTHER_CARD = "otherCard000000000001";
@@ -214,17 +215,52 @@ describe("serialization import command", () => {
     process.exitCode = previousExitCode;
   });
 
-  it("refuses a file Metabase would read differently before it sends anything", async () => {
-    put("collections/main/file_card.yaml", card(FILE_CARD, "a\u2028card"));
-    const capture = serve([jsonResponse(["collections/**/*.yaml"])]);
+  it("leaves a file that doesn't read as YAML to the server's lint, which refuses the files", async () => {
+    const broken = "collections/main/broken.yaml";
+    put(broken, "name: [unclosed\n");
+    const refusal = {
+      status: "failed",
+      summary: { errors: 1, warnings: 0, files: 3 },
+      rules: { "read-error": { severity: "error", description: "d" } },
+      results: [
+        {
+          rule_id: "read-error",
+          file: broken,
+          message: `Failed to read file: ${broken}`,
+          detail: null,
+        },
+      ],
+    };
+    const capture = serve([jsonResponse(["collections/**/*.yaml"]), jsonResponse(refusal)]);
 
     await runCommand(importCommand, { rawArgs: ["--folder", "collections", "--json"] });
 
-    expect(process.exitCode).toBe(1);
-    expect(stderr).toContain(
-      "collections/main/file_card.yaml: holds U+0085, U+2028 or U+2029, which Metabase reads as a line break",
-    );
-    expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    expect({
+      exitCode: process.exitCode,
+      result: parseJson(stdout, SerializationImportResult),
+      urls: capture.calls.map((call) => call.url),
+    }).toEqual({
+      exitCode: 1,
+      result: { serialization_lint: refusal, imported: false, lint: null, lint_errors: null },
+      urls: [PATTERNS_URL, LINT_URL],
+    });
+    expect(stderr).toContain("serialization lint failed: 1 error; nothing was imported");
+  });
+
+  it("imports a file Metabase reads but this parser refuses, counting its lint errors elsewhere", async () => {
+    put("collections/main/file_card.yaml", card(FILE_CARD, "a\u2028card"));
+
+    const result = await importWith([lintResult(FILE_CARD, "missing-column", null)]);
+
+    expect({
+      exitCode: process.exitCode,
+      imported: result.imported,
+      lintErrors: result.lint_errors,
+    }).toEqual({
+      exitCode: 0,
+      imported: true,
+      lintErrors: { from_import: 0, elsewhere: 1 },
+    });
   });
 
   it("exits 0 when the instance's lint errors are all on other entities", async () => {
