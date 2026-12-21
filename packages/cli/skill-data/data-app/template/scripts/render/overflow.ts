@@ -6,7 +6,10 @@ export function overflowFacts(page: PageHelpers) {
   // A phone zooms out to fit a page wider than its screen, so `innerWidth` grows with the page.
   const viewportWidth = document.documentElement.clientWidth;
   const past = [...document.body.querySelectorAll("*")].filter((el) => {
-    if (page.inFrame(el) || (el.parentElement?.closest("svg") ?? null) !== null) {
+    if (
+      page.inFrame(el) ||
+      (el.parentElement !== null && el.parentElement.closest("svg") !== null)
+    ) {
       return false;
     }
     if (el.getBoundingClientRect().right <= viewportWidth + 1 || !page.isShown(el)) {
