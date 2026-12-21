@@ -10,8 +10,10 @@
 
 @import "tailwindcss/theme.css" layer(theme);
 
-/* Read classes from src only, so a build, notes or a parent folder adds no unused utilities. */
+/* Read classes from src only, so a build, notes or a parent folder adds no unused utilities. The
+   cn tables name every class the merge knows, used or not. */
 @import "tailwindcss/utilities.css" layer(utilities) source("./");
+@source not "./lib/cn-tables.ts";
 
 /* A separator or a toggle group states its direction in `data-orientation`. */
 @custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
