@@ -73,6 +73,12 @@ function addDays(day: Date, days: number): Date {
   return new Date(day.getTime() + days * DAY_MS);
 }
 
+// The whole day nearest a value's day, `step` days on when the value stops or starts partway
+// through it.
+function wholeDay(value: DateValue, day: Date, step: 1 | -1): Date {
+  return hasTimeOfDay(value) ? addDays(day, step) : day;
+}
+
 // Weeks start on Sunday, Metabase's default start of the week.
 function bucketStart(day: Date, unit: PeriodUnit): Date {
   const year = day.getUTCFullYear();
@@ -116,6 +122,10 @@ function isoDay(day: Date): string {
   return day.toISOString().slice(0, 10);
 }
 
+function lastDayOf(bucket: Date, unit: PeriodUnit): Date {
+  return addDays(addBuckets(bucket, unit, 1), -1);
+}
+
 // The last `count` complete buckets up to the data's last date, or `null` while that date is
 // missing or when no complete bucket fits. A partial last bucket is never included, and a partial
 // first bucket only when `firstDate` is given. Throws `RangeError` for an unreadable date, a
@@ -137,8 +147,7 @@ export function completeWindow({
     return null;
   }
 
-  const lastDataDay = requireDay(lastDate);
-  const lastWholeDay = hasTimeOfDay(lastDate) ? addDays(lastDataDay, -1) : lastDataDay;
+  const lastWholeDay = wholeDay(lastDate, requireDay(lastDate), -1);
   const containing = bucketStart(lastWholeDay, unit);
   const containingIsComplete =
     addBuckets(containing, unit, 1).getTime() === addDays(lastWholeDay, 1).getTime();
@@ -146,8 +155,7 @@ export function completeWindow({
 
   let firstBucket = count === "all" ? lastBucket : addBuckets(lastBucket, unit, -(count - 1));
   if (firstDate !== null && firstDate !== undefined) {
-    const firstDataDay = requireDay(firstDate);
-    const firstCompleteDay = hasTimeOfDay(firstDate) ? addDays(firstDataDay, 1) : firstDataDay;
+    const firstCompleteDay = wholeDay(firstDate, requireDay(firstDate), 1);
     const starting = bucketStart(firstCompleteDay, unit);
     const firstCompleteBucket =
       starting.getTime() < firstCompleteDay.getTime() ? addBuckets(starting, unit, 1) : starting;
@@ -162,7 +170,7 @@ export function completeWindow({
   return {
     firstBucket: isoDay(firstBucket),
     lastBucket: isoDay(lastBucket),
-    lastDay: isoDay(addDays(addBuckets(lastBucket, unit, 1), -1)),
+    lastDay: isoDay(lastDayOf(lastBucket, unit)),
   };
 }
 
@@ -183,17 +191,14 @@ export function bucketsIn(window: CompleteWindow | null, unit: PeriodUnit): stri
 // A bucket's last day: `filter(column, "between", [bucket, bucketEnd(bucket, unit)])` picks one
 // period on a rows question. Throws `RangeError` for an unreadable bucket.
 export function bucketEnd(bucket: string, unit: PeriodUnit): string {
-  return isoDay(addDays(addBuckets(requireDay(bucket), unit, 1), -1));
+  return isoDay(lastDayOf(requireDay(bucket), unit));
 }
 
 // The data's last whole day: its last date, or the day before when the data stops partway
 // through it ("2026-05-01T05:59" ends on April 30). `null` for no date.
 export function lastCompleteDay(lastDate: DateValue): string | null {
   const day = calendarDay(lastDate);
-  if (day === null) {
-    return null;
-  }
-  return isoDay(hasTimeOfDay(lastDate) ? addDays(day, -1) : day);
+  return day === null ? null : isoDay(wholeDay(lastDate, day, -1));
 }
 
 // The last day of the `unit` holding `day`: "2026-04-30" by week is "2026-05-02", its Saturday.
