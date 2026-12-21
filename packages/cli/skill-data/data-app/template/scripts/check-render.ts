@@ -14,6 +14,7 @@ import { collectFacts, pageScript } from "./page-facts";
 import type { ViewFacts, ViewName } from "./page-facts";
 import { brandPairs } from "./render/low-contrast";
 
+const APP_DIR = join(import.meta.dirname, "..");
 const OUT_DIR = ".render";
 // `npm run dev` writes the URL it bound to here (vite.config.ts): Vite moves past 5174 when another
 // app's preview holds it, so a fixed default would open someone else's app.
@@ -27,7 +28,7 @@ const SETTLE_STABLE_MS = 2_000;
 const SETTLE_POLL_MS = 500;
 const SETTLE_MAX_MS = 60_000;
 const NAVIGATION_TIMEOUT_MS = 30_000;
-// A judge or a model reading the shot refuses an image taller than this.
+// A model refuses an image taller than 8,000 px, and the shot stays a little under that.
 const MAX_SHOT_HEIGHT = 7_900;
 const EXIT_CANNOT_RUN = 2;
 
@@ -55,7 +56,16 @@ async function settle(page: Page): Promise<void> {
   }
 }
 
-async function readView(browser: Browser, url: string, view: ViewName): Promise<ViewFacts> {
+interface ViewRead {
+  facts: ViewFacts;
+  shotError: string | null;
+}
+
+function firstLine(error: unknown): string {
+  return String(error).split("\n")[0];
+}
+
+async function readView(browser: Browser, url: string, view: ViewName): Promise<ViewRead> {
   const mobile = view === "mobile";
   const context = await browser.newContext({
     viewport: VIEWS[view],
@@ -73,9 +83,15 @@ async function readView(browser: Browser, url: string, view: ViewName): Promise<
   const facts = await page.evaluate(collectFacts, { view });
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   const clip = { x: 0, y: 0, width: VIEWS[view].width, height: Math.min(height, MAX_SHOT_HEIGHT) };
-  await page.screenshot({ path: join(OUT_DIR, `${view}.png`), fullPage: true, clip });
+  // A shot that times out, on fonts from an instance that never answers, keeps the facts read.
+  const shotError = await page
+    .screenshot({ path: join(APP_DIR, OUT_DIR, `${view}.png`), fullPage: true, clip })
+    .then(
+      () => null,
+      (error: unknown) => `${OUT_DIR}/${view}.png was not taken: ${firstLine(error)}`,
+    );
   await context.close();
-  return facts;
+  return { facts, shotError };
 }
 
 function cannotRun(message: string): void {
@@ -84,21 +100,28 @@ function cannotRun(message: string): void {
 }
 
 function readDevUrl(): string | null {
-  return existsSync(DEV_URL_FILE) ? readFileSync(DEV_URL_FILE, "utf8").trim() : null;
+  const path = join(APP_DIR, DEV_URL_FILE);
+  return existsSync(path) ? readFileSync(path, "utf8").trim() : null;
 }
 
 async function main(): Promise<void> {
-  const url = process.argv[2] ?? readDevUrl();
+  let url: string | null;
+  try {
+    url = process.argv[2] ?? readDevUrl();
+    mkdirSync(join(APP_DIR, OUT_DIR), { recursive: true });
+  } catch (error) {
+    cannotRun(`couldn't read ${DEV_URL_FILE} or make ${OUT_DIR}/: ${firstLine(error)}`);
+    return;
+  }
   if (url === null) {
     cannotRun(
       `no preview to open: start \`npm run dev\` in this app, which writes its URL to ${DEV_URL_FILE}, or pass the preview's URL: \`npm run check:render -- <url>\`.`,
     );
     return;
   }
-  mkdirSync(OUT_DIR, { recursive: true });
   const browser = await chromium.launch().catch((error: unknown) => {
     cannotRun(
-      `no browser to open the page: run \`npx playwright install chromium\`, then this again. ${String(error).split("\n")[0]}`,
+      `no browser to open the page: run \`npx playwright install chromium\`, then this again. ${firstLine(error)}`,
     );
     return null;
   });
@@ -106,9 +129,19 @@ async function main(): Promise<void> {
     return;
   }
   try {
-    const views = [await readView(browser, url, "desktop"), await readView(browser, url, "mobile")];
-    const findings = checkRender(views, brandPairs(deriveTokens(look)));
-    const shots = `Screenshots: ${OUT_DIR}/desktop.png and ${OUT_DIR}/mobile.png.`;
+    const reads = [await readView(browser, url, "desktop"), await readView(browser, url, "mobile")];
+    const findings = checkRender(
+      reads.map((read) => read.facts),
+      brandPairs(deriveTokens(look)),
+    );
+    const shotErrors = reads.flatMap((read) => (read.shotError === null ? [] : [read.shotError]));
+    for (const shotError of shotErrors) {
+      process.stderr.write(`check:render: ${shotError}\n`);
+    }
+    const shots =
+      shotErrors.length === 0
+        ? `Screenshots: ${OUT_DIR}/desktop.png and ${OUT_DIR}/mobile.png.`
+        : "Some screenshots were not taken (above).";
     if (findings.length === 0) {
       process.stdout.write(`check:render: no findings at ${url}. ${shots}\n`);
       return;
@@ -119,9 +152,7 @@ async function main(): Promise<void> {
     );
     process.exitCode = 1;
   } catch (error) {
-    cannotRun(
-      `couldn't read ${url}: is \`npm run dev\` running there? ${String(error).split("\n")[0]}`,
-    );
+    cannotRun(`couldn't read ${url}: is \`npm run dev\` running there? ${firstLine(error)}`);
   } finally {
     await browser.close();
   }
