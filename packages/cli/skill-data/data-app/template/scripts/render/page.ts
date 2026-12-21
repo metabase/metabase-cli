@@ -133,14 +133,17 @@ function titleOf(card: Element): Element | null {
   return heading ?? null;
 }
 
-// Where a row that ends at `start` ends with what starts beside it, such as a caption under a title
-// and a control set against both.
+// A row opened by a box that ends at `start` takes in each box that starts above its end, which may
+// push the end down: a control set beside a title, and then a caption under the title that starts
+// above the control's end.
 function rowEnd(start: number, boxes: DOMRect[]): number {
+  // A box's edge may land a fraction of a pixel off the one it lines up with.
+  const SLACK = 1;
   let end = start;
   for (let grown = true; grown; ) {
     const reach = Math.max(
       end,
-      ...boxes.filter((box) => box.top < end - 1).map((box) => box.bottom),
+      ...boxes.filter((box) => box.top < end - SLACK).map((box) => box.bottom),
     );
     grown = reach > end;
     end = reach;
@@ -171,29 +174,77 @@ function isTurned(text: Element): boolean {
 function chartRoots(): Element[] {
   const frames = [...document.querySelectorAll('[class*="chartFrame"]')];
   const looseSvgs = [...document.querySelectorAll("svg")].filter(
-    (svg) => !inFrame(svg) && (svg.parentElement?.closest("svg") ?? null) === null && isBigSvg(svg),
+    (svg) =>
+      !inFrame(svg) &&
+      (svg.parentElement === null || svg.parentElement.closest("svg") === null) &&
+      isBigSvg(svg),
   );
   return [...frames, ...looseSvgs];
 }
 
-function coverage(length: number, spans: number[][]): boolean[] {
+// The longest run of whole pixels across `length` that no span covers.
+function emptiestRun(length: number, spans: number[][]): number {
   const hit = Array.from({ length: Math.max(0, Math.ceil(length)) }, () => false);
   for (const [start, end] of spans) {
     for (let at = Math.max(0, Math.floor(start)); at < Math.min(hit.length, end); at += 1) {
       hit[at] = true;
     }
   }
-  return hit;
-}
-
-function longestRun(covered: boolean[]): number {
   let run = 0;
   let longest = 0;
-  for (const hit of covered) {
-    run = hit ? 0 : run + 1;
+  for (const covered of hit) {
+    run = covered ? 0 : run + 1;
     longest = Math.max(longest, run);
   }
   return longest;
+}
+
+interface Span {
+  left: number;
+  width: number;
+}
+
+// An element's box inside its padding, across.
+function innerSpan(el: Element): Span {
+  const box = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const left = box.left + Number.parseFloat(style.paddingLeft);
+  return { left, width: box.right - Number.parseFloat(style.paddingRight) - left };
+}
+
+interface TextLine {
+  box: DOMRect;
+  el: Element;
+}
+
+// Each line of the app's own text that shows, outside an option, a script or a style, with the
+// element that holds it.
+function ownTextLines(): TextLine[] {
+  const lines: TextLine[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (
+      el === null ||
+      (node.textContent ?? "").trim() === "" ||
+      !isOwn(el) ||
+      el.closest("option, script, style") !== null
+    ) {
+      continue;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const box of range.getClientRects()) {
+      if (box.width > 0 && box.height > 0) {
+        lines.push({ box, el });
+      }
+    }
+  }
+  return lines;
+}
+
+function controlSelector(): string {
+  return "input:not([type='hidden']), select, textarea, button, [role='button'], [role='combobox']";
 }
 
 // Two boxes that share some height sit side by side; some width, one over the other.
@@ -209,7 +260,14 @@ function middleOf(box: DOMRect): number {
   return (box.top + box.bottom) / 2;
 }
 
-function overlaps(a: DOMRect, b: DOMRect): boolean {
+interface Edges {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+function overlaps(a: Edges, b: Edges): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
@@ -233,14 +291,10 @@ function scrollsOrFixed(el: Element): boolean {
   return across * down < (clientWidth * clientHeight) / 2;
 }
 
-function hasOwnText(el: Element): boolean {
-  return ownText(el).trim() !== "";
-}
-
 function ownText(el: Element): string {
   return [...el.childNodes]
     .filter((node) => node.nodeType === Node.TEXT_NODE)
-    .map((node) => node.textContent ?? "")
+    .map((node) => node.textContent)
     .join("");
 }
 
@@ -342,10 +396,11 @@ export const PAGE_HELPERS = {
   sideBySide,
   overUnder,
   middleOf,
-  coverage,
-  longestRun,
+  emptiestRun,
+  innerSpan,
+  ownTextLines,
+  controlSelector,
   scrollsOrFixed,
-  hasOwnText,
   ownText,
   cardLabel,
   composite,
