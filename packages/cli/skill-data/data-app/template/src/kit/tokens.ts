@@ -20,7 +20,7 @@ export const tokens = {
 
   bg: "#F9F9FA",
   surface: "#FFFFFF",
-  surfaceSubtle: "#F1F1F3",
+  surfaceSubtle: "#F2F2F3",
   border: "#DCDFE0",
 
   text: "#2F3C45",
