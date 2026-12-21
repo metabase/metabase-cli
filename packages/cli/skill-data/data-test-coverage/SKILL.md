@@ -59,9 +59,15 @@ With `--folder`, it runs the folder's transform tests in one `mb serialization t
 
 | Exit | Meaning                                                                                                                                                                                                       |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Every entity clears the depth floor, no test has a lint error, and every test passes.                                                                                                                         |
+| 0    | Every entity clears the depth floor, no test has a lint error, and every test that ran passes.                                                                                                                |
 | 1    | Not. Each `FAIL` line names the entity and what it lacks: `no test`, a depth rule, a lint error, a test the server refused, or a test that did not pass with the expectations that failed.                    |
 | 2    | The gate could not check: `mb` is missing or failed, Metabase or a proxy did not answer or refused the credential, the slug is unknown, or coverage lists nothing. Fix the cause. Exit 2 is never a test gap. |
+
+<!-- requires: dataTestAdhoc -->
+
+With `--folder` and no `--all`, only the affected tests ran, or none, so exit 0 says nothing of the rest.
+
+<!-- /requires -->
 
 ### The depth floor
 

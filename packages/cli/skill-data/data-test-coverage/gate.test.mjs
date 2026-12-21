@@ -548,7 +548,7 @@ describe("gate exit 2", () => {
     expect(runGate(BASE, [])).toEqual({
       status: 2,
       stdout: "",
-      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--file <path>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the transform tests in the entity files there that the uncommitted changes affect, in one request; a saved test of another type runs by id\n--file: send this entity file too, such as a collection's own file beside its folder\n--all: with --folder or --file, run every test there, and by id each saved test the folder lacks, as before a commit\nexit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check\n`,
+      stderr: `gate: usage: node gate.mjs <app-slug> [--kind <kind>[,<kind>...]] [--folder <dir>]... [--file <path>]... [--all] [--mb <path>] [mb flags, such as --profile <name>]\nkinds: ${KIND_LIST}\n--folder: run the transform tests in the entity files there that the uncommitted changes affect, in one request; a saved test of another type runs by id\n--file: send this entity file too, such as a collection's own file beside its folder\n--all: with --folder or --file, run every test there, and by id each saved test the folder lacks, as before a commit\nexit: 0 every entity deep enough, no lint error and every test that ran green; 1 not; 2 could not check\n`,
       calls: [],
     });
   });
@@ -1420,6 +1420,64 @@ describe("gate --folder", () => {
     expect({ status: result.status, stdout: result.stdout }).toEqual({
       status: 0,
       stdout: `note: ran each saved test instead of --folder: This endpoint is not available on the connected Metabase: POST /api/ee/data-test-run/adhoc.\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+    });
+  });
+
+  it("runs each saved test, with a note, on a server that does not report its entity files", () => {
+    const featureMissing = errorEnvelope(
+      "config",
+      "server.feature-missing",
+      "this Metabase doesn't report which files are entity files (the serialization-entity-files setting): it is too old for the mb serialization commands that send entity files, or not an enterprise build",
+      2,
+    );
+    const result = runGate(
+      { ...BASE, "serialization test --list": { stderr: featureMissing, exit: 2 } },
+      ["shop", "--folder", "collections", "--all"],
+    );
+    expect(result).toEqual({
+      status: 0,
+      stdout: `note: ran each saved test instead of --folder: ${featureMissing.error.message}\nok   transform:7 orders (transform)\n${summaryLine("PASS", "0 of 1")}`,
+      stderr: "",
+      calls: [APP_CALL, COVERAGE_CALL, LIST_CALL, TRANSFORM_CALL, RUN_CALL],
+    });
+  });
+
+  it("reaches no verdict when the listing fails for another reason", () => {
+    const refused = errorEnvelope("http", "http.client-error", "Failed to read the folder.");
+    const result = runGate({ ...BASE, "serialization test --list": { stderr: refused, exit: 1 } }, [
+      "shop",
+      "--folder",
+      "collections",
+    ]);
+    expect({ status: result.status, stderr: result.stderr }).toEqual({
+      status: 2,
+      stderr: `gate: mb ${LIST_CALL.join(" ")} failed: Failed to read the folder.\n`,
+    });
+  });
+
+  it.each([
+    ["error", "The query timed out."],
+    ["missing", "No test with this entity id in the request."],
+  ])("fails a saved test that the folder run ends as %s, with its reason", (status, message) => {
+    const ended = folderEntry("e1", "test 1", status, { error: { message } });
+    const result = runGate(
+      folderScenario({ stdout: { status: "failed", results: [ended] }, exit: 1 }),
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 1,
+      stdout: `${DIRTY_NOTE}FAIL transform:7 orders (transform): transform-test:1 ${status}: ${message}\n${summaryLine("FAIL", "1 of 1")}`,
+    });
+  });
+
+  it("reaches no verdict when the folder run exits 1 on a passed run", () => {
+    const result = runGate(
+      folderScenario({ stdout: { status: "passed", results: [SAVED_PASSED] }, exit: 1 }),
+      ["shop", "--folder", "collections"],
+    );
+    expect({ status: result.status, stderr: result.stderr }).toEqual({
+      status: 2,
+      stderr: `gate: mb ${FOLDER_CALL.join(" ")} printed a passed run and exited 1\n`,
     });
   });
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The data-test-coverage gate: exits 0 only when every entity behind a data app has tests that
-// clear the depth floor in depth.mjs, no test has an error in lint.mjs, and every test passes when
-// run now. With --folder, the depth floor and the lint also read the tests and transforms in the
+// clear the depth floor in depth.mjs, no test has an error in lint.mjs, and every test that runs
+// passes now. With --folder, the depth floor and the lint also read the tests and transforms in the
 // entity files of each --folder, and `mb serialization test` runs their transform tests in one
 // request that saves nothing: only the tests the uncommitted changes affect, or every one with
 // --all. A saved test of another type, and with --all one the folders lack, runs by id. USAGE below
@@ -56,7 +56,7 @@ kinds: ${KINDS.join(", ")}
 --folder: run the transform tests in the entity files there that the uncommitted changes affect, in one request; a saved test of another type runs by id
 --file: send this entity file too, such as a collection's own file beside its folder
 --all: with --folder or --file, run every test there, and by id each saved test the folder lacks, as before a commit
-exit: 0 every entity deep enough, no lint error and every test green; 1 not; 2 could not check
+exit: 0 every entity deep enough, no lint error and every test that ran green; 1 not; 2 could not check
 `;
 
 class CannotCheck extends Error {}
@@ -249,11 +249,29 @@ function transformIndex(cli) {
   );
 }
 
+// A server without the route answers a capability error, or, where the client can't tell why, a
+// missing route; one that doesn't report which files are entity files, a missing feature. Neither
+// can read the folders' files, so each saved test runs by id.
+const NO_FILE_RUN_CODES = new Set(["server.route-missing", "server.feature-missing"]);
+
+function cannotRunFiles(error) {
+  return error.category === "capability" || NO_FILE_RUN_CODES.has(error.code);
+}
+
 // The tests, transforms and test fixtures the entity files of `sources` hold, as the files state
-// them.
+// them, or, from a server that cannot run the files, `listing` null and its reason as `note`.
 function folderListing(sources, cli) {
   const args = ["serialization", "test", ...sources, "--list", "--json", ...UNCAPPED];
-  const listing = mbJson(args, cli);
+  const source = `mb ${args.join(" ")}`;
+  const result = mb(args, cli);
+  if (result.status !== 0) {
+    const error = mbError(result);
+    if (cannotRunFiles(error)) {
+      return { listing: null, note: error.message };
+    }
+    throw new CannotCheck(`${source} failed: ${error.message}`);
+  }
+  const listing = parseJson(result.stdout, source);
   const lists = [listing?.tests, listing?.transforms, listing?.fixtures];
   if (!lists.every(Array.isArray)) {
     throw new CannotCheck(`mb ${args.join(" ")} printed no tests, transforms or fixtures`);
@@ -261,7 +279,7 @@ function folderListing(sources, cli) {
   if (!listing.tests.every(hasBody)) {
     throw new CannotCheck(`mb ${args.join(" ")} printed a test without its body`);
   }
-  return listing;
+  return { listing, note: null };
 }
 
 // The numeric id of each entity that a test file of a type other than transform tests, by the
@@ -477,9 +495,7 @@ function folderRun(sources, all, cli) {
   const stdout = result.stdout.trim();
   if (stdout === "") {
     const error = mbError(result);
-    // A server without the route answers a capability error, or, where the client can't tell why,
-    // a missing route.
-    if (error.category === "capability" || error.code === "server.route-missing") {
+    if (cannotRunFiles(error)) {
       return { results: null, picked: null, note: error.message };
     }
     throw new CannotCheck(`${source} failed: ${error.message}`);
@@ -508,13 +524,15 @@ function folderRun(sources, all, cli) {
   };
 }
 
-// The entities to gate, each with its tests; the `entityKey` of the tests of every entity behind the
-// app, whatever `--kind` keeps; and the instance's transforms. Only folder files need the transform
-// list before the kinds are known, to match each file to its transform.
+// The entities to gate, each with its tests; the `entityKey` of the tests of every entity behind
+// the app, whatever `--kind` keeps; the instance's transforms; and why the files of `sources` can't
+// be read, or null. Only folder files need the transform list before the kinds are known, to match
+// each file to its transform.
 function gatedEntities(slug, kinds, sources, cli) {
   const covered = coverageOf(slug, cli);
   const inScope = (entity) => kinds === null || kinds.includes(entity.kind);
-  const listing = sources.length === 0 ? null : folderListing(sources, cli);
+  const { listing, note: listingNote } =
+    sources.length === 0 ? { listing: null, note: null } : folderListing(sources, cli);
   const folderTransforms = listing === null ? null : transformIndex(cli);
   const behindApp =
     listing === null
@@ -531,10 +549,11 @@ function gatedEntities(slug, kinds, sources, cli) {
     throw new CannotCheck(`mb test coverage lists ${what} behind ${slug}: nothing to gate`);
   }
   if (folderTransforms !== null) {
-    return { entities, appTests, transforms: folderTransforms };
+    return { entities, appTests, transforms: folderTransforms, listingNote };
   }
   const hasTransform = entities.some((entity) => entity.type === "transform");
-  return { entities, appTests, transforms: hasTransform ? transformIndex(cli) : [] };
+  const transforms = hasTransform ? transformIndex(cli) : [];
+  return { entities, appTests, transforms, listingNote };
 }
 
 // The lines that say how the folder run went: a fallback to each saved test, a run of only the
@@ -596,12 +615,12 @@ function entityRuns(entity, folder, dirty, cli) {
 
 function gate(argv) {
   const { slug, kinds, sources, all, cli } = parseArgs(argv);
-  const { entities, appTests, transforms } = gatedEntities(slug, kinds, sources, cli);
+  const { entities, appTests, transforms, listingNote } = gatedEntities(slug, kinds, sources, cli);
   const targets = new Map(transforms.map((transform) => [transform.id, transform.target]));
 
   const folder =
-    sources.length === 0
-      ? { results: null, picked: null, note: null }
+    sources.length === 0 || listingNote !== null
+      ? { results: null, picked: null, note: listingNote }
       : folderRun(sources, all, cli);
   const dirty = folder.results !== null && !all;
   const lines = folderNotes(folder, dirty, appTests);
@@ -634,8 +653,8 @@ function gate(argv) {
     const label = `${entity.ref} ${entity.name} (${entity.kind})`;
     lines.push(problems.length === 0 ? `ok   ${label}` : `FAIL ${label}: ${problems.join("; ")}`);
     lines.push(...lint.warnings.map((warning) => `warn ${label}: ${warning}`));
-    // A run by id tests the instance's version of the entity, never the folder's file of it. Where the
-    // folder run fell back to runs by id, its note says so already.
+    // A run by id tests the instance's version of the entity, never the folder's file of it.
+    // Where the folder run fell back to runs by id, its note says so already.
     if (folder.results !== null && byId.length > 0) {
       lines.push(
         `note ${label}: ${byId.join(", ")} ran by id, against the instance's version of it, not its file in the folder`,
