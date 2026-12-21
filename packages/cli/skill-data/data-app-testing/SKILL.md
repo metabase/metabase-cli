@@ -9,12 +9,6 @@ requires: [dataApps]
 
 This skill tests the app's own code.
 
-<!-- requires: dataAppDependencyGraph, dataTestRuns -->
-
-To test the data behind it, every card, transform, segment, measure and query action the app depends on, load `data-test-coverage` (`mb skills get data-test-coverage --format text`).
-
-<!-- /requires -->
-
 ## Unit tests
 
 Every component that renders data or runs an action gets a test next to it, `<Component>.test.tsx`. `npm run test:unit` runs them with Vitest, jsdom and Testing Library, with no Metabase instance: `renderWithProviders` in `src/test/render.tsx` wraps the component in `MetabaseTestProvider` from `@metabase/embedding-sdk-react/testing`, and the test passes the answer to every question and action the component runs. Add the app's own providers (theme, router) to `renderWithProviders`; leave the rest of the file as it is. The template's `src/App.test.tsx` checks the starter heading: rewrite it for the app's `App` once the starter page goes.

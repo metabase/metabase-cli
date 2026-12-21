@@ -693,8 +693,6 @@ describe("the shipped skills", () => {
       "data-app-testing": ["dataApps"],
       "data-app-ui": ["dataApps"],
       "data-test": ["transformTests"],
-      "data-test-coverage": ["dataApps", "dataAppDependencyGraph", "dataTestRuns"],
-      "data-test-plan": ["transformTests"],
       "git-sync": ["remoteSync"],
       serialization: ["serializationLint"],
       transform: ["transforms"],
@@ -717,8 +715,6 @@ describe("the shipped skills", () => {
       "data-app-testing",
       "data-app-ui",
       "data-test",
-      "data-test-coverage",
-      "data-test-plan",
       "data-workflow",
       "document",
       "git-sync",
@@ -752,8 +748,7 @@ describe("the shipped skills", () => {
     expect([read(67).includes(exportsFlow), read(67).includes(filesFlow)]).toEqual([false, true]);
   });
 
-  // The coverage gate's `--folder` runs tests from files; lint's and normalize's `--folder` doesn't.
-  it("name no command or gate flag that runs tests from files to a server that can't", () => {
+  it("name no command that runs tests from files to a server that can't", () => {
     const tokens = { "data-apps": true, dependencies: true, "transforms-testing": true };
     const named = (major: number) =>
       loadAllSkills()
@@ -762,24 +757,15 @@ describe("the shipped skills", () => {
         )
         .flatMap((content) =>
           [{ path: "SKILL.md", content: content.body }].concat(content.references).map((file) => ({
-            skill: content.name,
             path: `${content.name}/${file.path}`,
             text: file.content,
           })),
         )
-        .filter(
-          ({ skill, text }) =>
-            text.includes("mb serialization test") ||
-            (skill === "data-test-coverage" && text.includes("--folder")),
-        )
+        .filter(({ text }) => text.includes("mb serialization test"))
         .map(({ path }) => path);
 
     expect(named(66)).toEqual([]);
-    expect(named(67)).toEqual([
-      "data-test/references/test-files.md",
-      "data-test-coverage/SKILL.md",
-      "serialization/SKILL.md",
-    ]);
+    expect(named(67)).toEqual(["data-test/references/test-files.md", "serialization/SKILL.md"]);
   });
 
   it("list the root's commands in core by task, in the groups and order of `mb --help`", () => {

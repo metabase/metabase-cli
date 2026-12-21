@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { DataTestType } from "@metabase/client/domain/data-test";
 import { ConfigError, ValidationError } from "@metabase/client/errors";
 
 import { classifyContentFile, type ContentFile, entityKey } from "./ci-affected";
@@ -38,10 +37,16 @@ export function serializedTest(path: string, document: unknown): SerializedTest 
   if (file.kind !== "test") {
     return null;
   }
-  const identity = parsedOrRefused(path, TestIdentity, document, "a test must have an entity_id");
+  const parsed = TestIdentity.safeParse(document);
+  if (!parsed.success) {
+    throw new ValidationError(`${path}: a test must have an entity_id`, {
+      source: path,
+      zodIssues: parsed.error.issues,
+    });
+  }
   return {
     path,
-    entityId: identity.entity_id,
+    entityId: parsed.data.entity_id,
     subject: entityKey({ type: file.type, entityId: file.entityId }),
     fixtureIds: file.fixtureIds,
   };
@@ -138,138 +143,4 @@ export function pickedTests(refs: readonly string[], tests: readonly SerializedT
     return test.entityId;
   });
   return [...new Set(picked)];
-}
-
-const ListedTestDocument = z
-  .object({
-    entity_id: z.string().min(1),
-    name: z.string().min(1),
-    inputs: z.array(z.unknown()),
-    expectations: z.array(z.unknown()),
-    now: z.string().nullish(),
-    parameters: z.record(z.string(), z.unknown()).nullish(),
-  })
-  .loose();
-const ListedFixtureDocument = z
-  .object({ entity_id: z.string().min(1), name: z.string().min(1), rows: z.array(z.unknown()) })
-  .loose();
-const ListedTransformDocument = z
-  .object({ target: z.object({ name: z.string().min(1), schema: z.string().nullish() }).loose() })
-  .loose();
-
-// A test as its file states it: what `mb test get --full` gives of a saved one that the depth floor
-// and the can't-fail lint read, beside its file and the entity it tests.
-const ListedTest = z.object({
-  file: z.string(),
-  entity_id: z.string(),
-  test_type: DataTestType,
-  subject_entity_id: z.string(),
-  name: z.string(),
-  inputs: z.array(z.unknown()),
-  expectations: z.array(z.unknown()),
-  now: z.string().nullable(),
-  // An action test's values for the action's parameters; null for every other type.
-  parameters: z.record(z.string(), z.unknown()).nullable(),
-});
-type ListedTest = z.infer<typeof ListedTest>;
-
-const ListedTransform = z.object({
-  file: z.string(),
-  entity_id: z.string(),
-  name: z.string(),
-  target: z.object({ name: z.string(), schema: z.string().nullable() }),
-});
-type ListedTransform = z.infer<typeof ListedTransform>;
-
-// A test fixture as its file states it: the rows an input that names it reads.
-const ListedFixture = z.object({
-  file: z.string(),
-  entity_id: z.string(),
-  name: z.string(),
-  rows: z.array(z.unknown()),
-});
-type ListedFixture = z.infer<typeof ListedFixture>;
-
-/** The tests, transforms and test fixtures the entity files sent hold, read from the files. */
-export const EntityFileListing = z.object({
-  tests: z.array(ListedTest),
-  transforms: z.array(ListedTransform),
-  fixtures: z.array(ListedFixture),
-});
-export type EntityFileListing = z.infer<typeof EntityFileListing>;
-
-/** One parsed entity file: its path from the root of the repository and its YAML. */
-export interface ParsedFile {
-  path: string;
-  document: unknown;
-}
-
-function parsedOrRefused<T>(
-  path: string,
-  schema: z.ZodType<T>,
-  document: unknown,
-  rule: string,
-): T {
-  const parsed = schema.safeParse(document);
-  if (!parsed.success) {
-    throw new ValidationError(`${path}: ${rule}`, { source: path, zodIssues: parsed.error.issues });
-  }
-  return parsed.data;
-}
-
-function listedTest(path: string, document: unknown): ListedTest | null {
-  const file = classifyContentFile(path, document);
-  if (file.kind !== "test") {
-    return null;
-  }
-  const rule = "a test must have an entity_id, a name, and lists of inputs and expectations";
-  const test = parsedOrRefused(path, ListedTestDocument, document, rule);
-  return {
-    file: path,
-    entity_id: test.entity_id,
-    test_type: file.type,
-    subject_entity_id: file.entityId,
-    name: test.name,
-    inputs: test.inputs,
-    expectations: test.expectations,
-    now: test.now ?? null,
-    parameters: test.parameters ?? null,
-  };
-}
-
-function listedTransform(path: string, document: unknown): ListedTransform | null {
-  const file = classifyContentFile(path, document);
-  if (file.kind !== "entity" || file.type !== "transform") {
-    return null;
-  }
-  const rule = "a Transform's target must have a name";
-  const { target } = parsedOrRefused(path, ListedTransformDocument, document, rule);
-  return {
-    file: path,
-    entity_id: file.entityId,
-    name: file.name,
-    target: { name: target.name, schema: target.schema ?? null },
-  };
-}
-
-function listedFixture(path: string, document: unknown): ListedFixture | null {
-  if (classifyContentFile(path, document).kind !== "fixture") {
-    return null;
-  }
-  const rule = "a TestFixture must have an entity_id, a name and a list of rows";
-  const fixture = parsedOrRefused(path, ListedFixtureDocument, document, rule);
-  return { file: path, entity_id: fixture.entity_id, name: fixture.name, rows: fixture.rows };
-}
-
-function present<T>(value: T | null): T[] {
-  return value === null ? [] : [value];
-}
-
-/** The tests, transforms and test fixtures among `files`, in file order. */
-export function entityFileListing(files: readonly ParsedFile[]): EntityFileListing {
-  return {
-    tests: files.flatMap(({ path, document }) => present(listedTest(path, document))),
-    transforms: files.flatMap(({ path, document }) => present(listedTransform(path, document))),
-    fixtures: files.flatMap(({ path, document }) => present(listedFixture(path, document))),
-  };
 }

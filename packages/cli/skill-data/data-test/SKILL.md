@@ -7,7 +7,7 @@ requires: [transformTests]
 
 # Data tests
 
-A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares, then what differs per type. What to test is the `data-test-plan` skill's (`mb skills get data-test-plan`).
+A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares; the last sections hold what differs per type.
 
 Flag, body-input precedence and `./.scratch` conventions live in `core` (`mb skills get core`). `--id` names the entity under test as `<type>:<id>` (`transform:12`, `card:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`transform-test:34`) for `get`, `update`, `delete`, `run` and `runs`; `get-run` takes a run id as a positional argument. An entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested; one on a database the server cannot test is refused (`unsupported-driver`).
 

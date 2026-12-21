@@ -12,7 +12,6 @@ import {
 import {
   type ChangedFile,
   isTestFileRef,
-  type ParsedFile,
   readChanges,
   type SerializedTest,
   serializedTest,
@@ -38,18 +37,13 @@ export function testRefsFromRoot(refs: readonly string[]): string[] {
   return refs.map((ref) => (isTestFileRef(ref) ? pathFromRoot(CURRENT_DIR, ref) : ref));
 }
 
-/** Each of `files`, the entity files sent, read as YAML. */
-export function parsedFiles(files: readonly EntityFile[]): ParsedFile[] {
-  return files.map(({ path, content }) => ({ path, document: parseMetabaseYaml(content, path) }));
-}
-
 /**
  * The tests among `files`, the entity files sent. Throws, naming the file, on one that doesn't read,
  * and on two tests of one entity id.
  */
 export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
-  const tests = parsedFiles(files).flatMap(({ path, document }) => {
-    const test = serializedTest(path, document);
+  const tests = files.flatMap(({ path, content }) => {
+    const test = serializedTest(path, parseMetabaseYaml(content, path));
     return test === null ? [] : [test];
   });
   const fileOf = new Map<string, string>();
