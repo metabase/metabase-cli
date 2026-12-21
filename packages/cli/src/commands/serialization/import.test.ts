@@ -271,6 +271,122 @@ describe("serialization import command", () => {
     );
   });
 
+  it("doesn't name a file it can't read when the instance's lint has no error", async () => {
+    put("collections/main/file_card.yaml", card(FILE_CARD, "a\u2028card"));
+
+    const result = await importWith([]);
+
+    expect({ exitCode: process.exitCode, lintErrors: result.lint_errors }).toEqual({
+      exitCode: 0,
+      lintErrors: { from_import: 0, elsewhere: 0 },
+    });
+    expect(stderr).not.toContain("mb can't read");
+  });
+
+  const TABLE_FILE = "databases/shop/tables/orders/orders.yaml";
+
+  async function importWithTable(
+    description: string,
+    results: LintResult[],
+  ): Promise<SerializationImportResult> {
+    put(
+      TABLE_FILE,
+      `name: orders\ndescription: ${description}\nserdes/meta:\n- model: Database\n  id: shop\n- model: Table\n  id: orders\n`,
+    );
+    serve([
+      jsonResponse(["collections/**/*.yaml", "databases/**/*.yaml"]),
+      jsonResponse(PASSED_CHECK),
+      textResponse("imported"),
+      jsonResponse(instanceLint(results)),
+    ]);
+    await runCommand(importCommand, {
+      rawArgs: ["--folder", "collections", "--folder", "databases", "--json"],
+    });
+    return parseJson(stdout, SerializationImportResult);
+  }
+
+  it("imports a table's file, which has no entity id, and counts another card's error elsewhere", async () => {
+    const result = await importWithTable("a table", [
+      lintResult(OTHER_CARD, "missing-column", null),
+    ]);
+
+    expect({
+      exitCode: process.exitCode,
+      imported: result.imported,
+      lintErrors: result.lint_errors,
+    }).toEqual({
+      exitCode: 0,
+      imported: true,
+      lintErrors: { from_import: 0, elsewhere: 1 },
+    });
+  });
+
+  it("counts every error as the import's when the file it can't read is at a table's path", async () => {
+    const result = await importWithTable("a\u2028table", [
+      lintResult(OTHER_CARD, "missing-column", null),
+    ]);
+
+    expect({
+      exitCode: process.exitCode,
+      imported: result.imported,
+      lintErrors: result.lint_errors,
+    }).toEqual({
+      exitCode: 1,
+      imported: true,
+      lintErrors: { from_import: 1, elsewhere: 0 },
+    });
+    expect(stderr).toContain(
+      `${TABLE_FILE}: mb can't read its entity id, so every error in the instance's lint counts as this import's`,
+    );
+  });
+
+  it("leaves lint_errors null, as lint, when the server can't lint the instance", async () => {
+    serve([
+      jsonResponse(["collections/**/*.yaml"]),
+      jsonResponse(PASSED_CHECK),
+      textResponse("imported"),
+      new Response("", { status: 404 }),
+    ]);
+
+    await runCommand(importCommand, { rawArgs: ["--folder", "collections", "--json"] });
+
+    const result = parseJson(stdout, SerializationImportResult);
+    expect(stderr).toContain("Skipped lint:");
+    expect({
+      exitCode: process.exitCode,
+      imported: result.imported,
+      lint: result.lint,
+      lintErrors: result.lint_errors,
+    }).toEqual({ exitCode: 0, imported: true, lint: null, lintErrors: null });
+  });
+
+  it("says in text how many lint errors are this import's and how many are elsewhere", async () => {
+    serve([
+      jsonResponse(["collections/**/*.yaml"]),
+      jsonResponse(PASSED_CHECK),
+      textResponse("imported"),
+      jsonResponse({
+        ...instanceLint([
+          lintResult(FILE_CARD, "missing-column", null),
+          lintResult(OTHER_CARD, "missing-column", null),
+          lintResult(OTHER_CARD, "missing-column", null),
+        ]),
+        entities: {
+          [FILE_CARD]: { id: 1, type: "card", data: { name: "a card", collection_id: null } },
+          [OTHER_CARD]: { id: 2, type: "card", data: { name: "other", collection_id: null } },
+        },
+      }),
+    ]);
+
+    await runCommand(importCommand, {
+      rawArgs: ["--folder", "collections", "--format", "text"],
+    });
+
+    expect(stdout).toContain(
+      "1 error from this import; 2 errors elsewhere. Errors elsewhere don't fail the import.",
+    );
+  });
+
   it("exits 0 when the instance's lint errors are all on other entities", async () => {
     const result = await importWith([lintResult(OTHER_CARD, "missing-column", null)]);
 
