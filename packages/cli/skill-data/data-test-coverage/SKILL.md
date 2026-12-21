@@ -24,11 +24,11 @@ cli=mb   # the mb you run; its path (./bin/mb) when it is not the first mb on PA
 )
 ```
 
-`--kind transform` gates one kind of entity; `--kind question,segment`, or `--kind` twice, several. `--timeout <ms>` goes to each `mb test run`, for a test that runs longer than mb's default. The gate passes every other flag it does not take itself to every `mb` call.
+The gate takes five flags itself: `--mb`, `--kind`, `--timeout`, and `--folder` and `--all` below. `--kind transform` gates one kind of entity; `--kind question,segment`, or `--kind` twice, several. `--timeout <ms>` goes only to each `mb test run`, for a test that runs longer than mb's default. The gate passes every other flag to every `mb` call.
 
 <!-- requires: dataTestAdhoc -->
 
-`--folder <dir>`, from the root of a checkout of the app's repository and repeatable, reads the tests and transforms in that folder's entity files and runs the transform tests with `mb serialization test`, in one request that saves nothing. Each runs against its transform from the folder, else the instance's. Some tests don't run from the folder:
+The gate's `--folder <dir>`, from the root of a checkout of the app's repository and repeatable, reads the tests and transforms in that folder's entity files and runs the transform tests with `mb serialization test --folder <dir>`, in one request that saves nothing. Each runs against its transform from the folder, else the instance's. Some tests don't run from the folder:
 
 - A saved test of another type, a card, segment, measure or action test, runs by id, as Metabase runs no such test from files. One that only a file holds can't run, and the gate leaves it out with a `note` line.
 - With `--all`, a saved test the folder lacks runs by id. Without it, a test no change affects doesn't run.
@@ -40,8 +40,8 @@ Depth and the can't-fail lint judge each transform's tests as the files state th
 
 Run it in two ways, with `.` standing for a checkout that holds only this app's content:
 
-- While you work, run `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed. It exits 0 when no test is affected, so its exit 0 never means done.
-- Before you commit, and to finish, run `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health` and read each missed mutant. If some input rows would make the changed query give a different output, add that case. If none can, as when a `LEFT JOIN` becomes an inner join and the `WHERE` already drops the unmatched rows, no test can catch it: leave it, and say so in your report. Health is a report and fails nothing.
+- While you work, run the gate with `--folder .`. It runs only the tests the uncommitted changes affect: a test whose file changed, the tests of an entity whose file changed, and the tests that read a fixture that changed. It exits 0 when no test is affected, so its exit 0 never means done.
+- Before you commit, and to finish, run the gate with `--folder . --all`, which runs every test in the folder. Then run `mb serialization test --folder . --health`, a command of its own, not the gate, and read each missed mutant. If some input rows would make the changed query give a different output, add that case. If none can, as when a `LEFT JOIN` becomes an inner join and the `WHERE` already drops the unmatched rows, no test can catch it: leave it, and say so in your report. Health is a report and fails nothing.
 
 Write each test where the entity-file patterns pack it, as an export writes it: in the folder of its entity's file, named for the test, such as `collections/main/transforms/orders/kept.yaml` for a test of `collections/main/transforms/orders.yaml`. Never write one in a data app's source folder: Metabase reads no test there, and `mb serialization test` refuses the folder.
 

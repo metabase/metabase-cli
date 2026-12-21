@@ -9,6 +9,7 @@
 // flag it does not take itself.
 
 import { spawnSync } from "node:child_process";
+import { parseArgs as parseFlags } from "node:util";
 
 import { depthProblems, sortedJson } from "./depth.mjs";
 import { lintTest } from "./lint.mjs";
@@ -67,13 +68,33 @@ function printable(text) {
     .replace(LINE_START_COMMAND, "$1\\u003a:");
 }
 
-// `--name value` or `--name=value`: the value, and how many arguments it took.
-function flagValue(rest, i, name) {
-  const arg = rest[i];
-  if (arg === name) {
-    return { value: rest[i + 1], taken: 2 };
+// The flags the gate takes itself. Only `mb test run` takes `--timeout`, and a slow test needs it.
+const OPTIONS = {
+  mb: { type: "string" },
+  kind: { type: "string", multiple: true },
+  folder: { type: "string", multiple: true },
+  timeout: { type: "string" },
+  all: { type: "boolean" },
+};
+
+// A flag given without a value parses as `true`.
+function valueOf(value, problem) {
+  if (typeof value !== "string" || value === "") {
+    throw new UsageError(problem);
   }
-  return arg.startsWith(`${name}=`) ? { value: arg.slice(name.length + 1), taken: 1 } : null;
+  return value;
+}
+
+function kindsOf(given) {
+  if (given === undefined) {
+    return null;
+  }
+  const problem = `--kind takes one or more of: ${KINDS.join(", ")}`;
+  const kinds = given.flatMap((kind) => valueOf(kind, problem).split(","));
+  if (!kinds.every((name) => KINDS.includes(name))) {
+    throw new UsageError(problem);
+  }
+  return [...new Set(kinds)];
 }
 
 function parseArgs(argv) {
@@ -81,51 +102,36 @@ function parseArgs(argv) {
   if (slug === undefined || slug.startsWith("-")) {
     throw new UsageError(USAGE.trimEnd());
   }
-  const flags = [];
-  const runFlags = [];
-  let kinds = null;
-  let command = "mb";
-  const folders = [];
-  let all = false;
-  for (let i = 0; i < rest.length; ) {
-    const mbPath = flagValue(rest, i, "--mb");
-    const kind = flagValue(rest, i, "--kind");
-    const folder = flagValue(rest, i, "--folder");
-    // Only `mb test run` takes `--timeout`, and a slow test needs it.
-    const timeout = flagValue(rest, i, "--timeout");
-    if (rest[i] === "--all") {
-      all = true;
-    } else if (mbPath !== null) {
-      if (mbPath.value === undefined || mbPath.value === "") {
-        throw new UsageError("--mb takes the path of the mb to run");
-      }
-      command = mbPath.value;
-    } else if (kind !== null) {
-      const named = (kind.value ?? "").split(",").filter((name) => name !== "");
-      if (named.length === 0 || named.some((name) => !KINDS.includes(name))) {
-        throw new UsageError(`--kind takes one or more of: ${KINDS.join(", ")}`);
-      }
-      kinds = [...new Set([...(kinds ?? []), ...named])];
-    } else if (folder !== null) {
-      if (folder.value === undefined || folder.value === "") {
-        throw new UsageError("--folder takes a folder, from the root of the repository");
-      }
-      folders.push(folder.value);
-    } else if (timeout !== null) {
-      if (timeout.value === undefined || timeout.value === "") {
-        throw new UsageError("--timeout takes a number of milliseconds for each test run");
-      }
-      runFlags.push("--timeout", timeout.value);
-    } else {
-      flags.push(rest[i]);
-    }
-    const matched = mbPath ?? kind ?? folder ?? timeout;
-    i += matched === null ? 1 : matched.taken;
+  const { values, tokens } = parseFlags({
+    args: rest,
+    options: OPTIONS,
+    strict: false,
+    tokens: true,
+  });
+  // Not strict, so `--all=x` parses as the string "x".
+  if (values.all !== undefined && typeof values.all !== "boolean") {
+    throw new UsageError("--all takes no value");
   }
+  const all = values.all === true;
+  const folders = (values.folder ?? []).map((folder) =>
+    valueOf(folder, "--folder takes a folder, from the root of the repository"),
+  );
   if (all && folders.length === 0) {
     throw new UsageError("--all runs every test in the --folder files; pass --folder too");
   }
-  return { slug, kinds, folders, all, cli: { command, flags, runFlags } };
+  const command =
+    values.mb === undefined ? "mb" : valueOf(values.mb, "--mb takes the path of the mb to run");
+  const timeoutProblem = "--timeout takes a number of milliseconds for each test run";
+  const runFlags =
+    values.timeout === undefined ? [] : ["--timeout", valueOf(values.timeout, timeoutProblem)];
+  // Everything the gate does not take itself goes to mb, as it was written.
+  const forwarded = new Set(
+    tokens
+      .filter((token) => token.kind !== "option" || !Object.hasOwn(OPTIONS, token.name))
+      .map((token) => token.index),
+  );
+  const flags = rest.filter((_arg, index) => forwarded.has(index));
+  return { slug, kinds: kindsOf(values.kind), folders, all, cli: { command, flags, runFlags } };
 }
 
 function mb(args, cli) {

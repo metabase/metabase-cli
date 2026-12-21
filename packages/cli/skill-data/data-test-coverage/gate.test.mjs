@@ -1352,6 +1352,16 @@ describe("gate --folder", () => {
     });
   });
 
+  it("refuses a value given to --all and calls no mb", () => {
+    const result = runGate(BASE, ["shop", "--folder", "collections", "--all=yes"]);
+    expect(result).toEqual({
+      status: 2,
+      stdout: "",
+      stderr: "gate: --all takes no value\n",
+      calls: [],
+    });
+  });
+
   it("refuses --all without --folder and calls no mb", () => {
     const result = runGate(BASE, ["shop", "--all"]);
     expect(result).toEqual({
