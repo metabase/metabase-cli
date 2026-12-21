@@ -22,7 +22,7 @@ Administration: group api-key setting content-translation
 Skills and utilities: skills schema eid uuid nano-id
 ```
 
-The conventions below — auth, flags, output, body input — hold on each command that takes them. A few flows have their own skills (see "Specialized skills"). When a card needs a query, prefer MBQL over SQL (portable, pre-flight-validated — load `mbql`); fall back to SQL when MBQL can't express it.
+The conventions below — auth, flags, output, body input — hold on each command that takes them. When a card needs a query, prefer MBQL over SQL (portable, pre-flight-validated — load `mbql`); fall back to SQL when MBQL can't express it.
 
 ## Auth & profiles
 
@@ -40,8 +40,6 @@ mb auth status --profile <name> --json   # health probe for one profile
 - One profile and intent doesn't disambiguate → use it.
 - Several → ask the user which one with your agent's question tool, presenting the names from `auth list`.
 - Empty `data: []` → ask the user to run `mb auth login` themselves and tell you the profile name.
-
-Profile names are arbitrary local labels (`prod`, `staging`).
 
 A profile may be limited on purpose, so a permission refusal is an answer to report, not an error to fix: tell the user which command failed, and never get around it by switching profile, asking for an admin key, or changing ids. A refusal has the `code` `auth.forbidden`. A dashboard pre-flight's `card <id> is not readable: …` (stdout, exit 2) is a refusal too, though its `code` is `usage.invalid-value`.
 
@@ -193,6 +191,9 @@ This file is enough for any single-command task. For anything deeper, load the r
   <!-- /requires -->
   <!-- requires: transformTests -->
 - **`data-test`** — any entity's tests (`mb test`). **`data-test-plan`** — planning them.
+  <!-- /requires -->
+  <!-- requires: dataApps, dataAppDependencyGraph, dataTestRuns -->
+- **`data-test-coverage`** — testing everything behind a data app until its gate passes (start here).
 <!-- /requires -->
 - **`document`** — Metabase documents (TipTap body, embedding cards).
 <!-- requires: dataActionsWithoutModel -->
@@ -212,7 +213,7 @@ This file is enough for any single-command task. For anything deeper, load the r
 <!-- /requires -->
 - **`data-workflow`** — the guided, end-to-end data workflow: investigate raw data, build clean analysis-ready tables, define reusable segments/measures/metrics, answer questions, build dashboards. **Start here when the user states a goal rather than a single verb** — "make sense of my data", "build a data model", "be my data analyst".
 
-If a task spans more than one, load each. `mb skills list` enumerates the skills the server can use, and `mb skills get` prints a skill with the sections that server cannot use left out; `--unfiltered` shows everything.
+If a task spans more than one, load each. `mb skills list` and `mb skills get` leave out what the server can't use; `--unfiltered` shows everything.
 
 ## Don't
 
