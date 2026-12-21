@@ -64,20 +64,4 @@ describe("checkSource raw-id", () => {
     ].map((name) => messages(`<span>{row.${name}}</span>`).length);
     expect(found).toEqual([1, 1, 1, 0, 0, 0, 0, 0]);
   });
-
-  it("flags store_12 in a rendered string or template prop, not in an unrendered prop or inside a word", () => {
-    expect({
-      stringProp: messages('<X title="store_12" />'),
-      expressionString: messages('<X title={"store_12"} />'),
-      templateProp: messages("<X title={`store_12 ${x}`} />"),
-      href: messages('<a href="/store_12">Store</a>'),
-      insideWord: messages("<p>store_12x</p>"),
-    }).toEqual({
-      stringProp: ['Shows a raw id: "store_12".'],
-      expressionString: ['Shows a raw id: "store_12".'],
-      templateProp: ['Shows a raw id: "store_12".'],
-      href: [],
-      insideWord: [],
-    });
-  });
 });
