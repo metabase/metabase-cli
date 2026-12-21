@@ -111,6 +111,12 @@ To write data tests for a data app, start from `mb test coverage --id data-app:<
 
 Each test covers one entity. When the entity under test reads a transform's output, that target table is an input like any other: declare it and fake it. Derive those rows from that transform's own expected output, so the two tests tell one story, and note the coupling in both plans — changing the base's expected rows means changing this test's input.
 
+<!-- requires: dataTestFixtures -->
+
+When several tests read one transform's expected rows, keep those rows once in a test fixture and name it in each test's input (`data-test`), rather than pasting copies that drift apart unnoticed.
+
+<!-- /requires -->
+
 ## Worked example, condensed
 
 `orders` + `customers` → _enriched_orders_, a transform (order grain; LEFT JOIN attaches `customer_name`, `tier`).
