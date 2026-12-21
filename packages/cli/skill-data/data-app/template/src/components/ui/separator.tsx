@@ -2,8 +2,10 @@ import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/utils";
 
+export type Orientation = "horizontal" | "vertical";
+
 type SeparatorProps = ComponentProps<"div"> & {
-  orientation?: "horizontal" | "vertical";
+  orientation?: Orientation;
 };
 
 function Separator({ className, orientation = "horizontal", ...props }: SeparatorProps) {
