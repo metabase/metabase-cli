@@ -4,6 +4,8 @@ import { NetworkError, ResponseShapeError, TimeoutError } from "@metabase/client
 import { HttpError, isHttpNotFound } from "@metabase/client/http/errors";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 
+import { NoKeyOnStdinError } from "../runtime/input";
+
 import type { StageStop, Verdict } from "./ci-events";
 import { NotAuthenticatedError } from "./config";
 
@@ -200,11 +202,11 @@ export function instanceListStop(error: unknown): StageStop | null {
   return lookupStop(error);
 }
 
-// With no credential, the stage stops before its first request, so the job still ends with
-// `job.end` rather than a config error. `notDone` says what the stage did not do. Null for any
-// other error, which the caller rethrows.
+// With no credential, configured or piped to `--api-key -`, the stage stops before its first
+// request, so the job still ends with `job.end` rather than a config error. `notDone` says what
+// the stage did not do. Null for any other error, which the caller rethrows.
 export function connectStop(error: unknown, notDone: string): StageStop | null {
-  if (!(error instanceof NotAuthenticatedError)) {
+  if (!(error instanceof NotAuthenticatedError || error instanceof NoKeyOnStdinError)) {
     return null;
   }
   return {

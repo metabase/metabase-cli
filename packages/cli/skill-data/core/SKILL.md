@@ -11,7 +11,7 @@ The official Metabase CLI (`mb`) drives a Metabase instance over its REST API.
 Commands by task:
 
 ```
-Connect and set up: auth setup upgrade complete
+Connect and set up: auth setup upgrade doctor complete
 Explore and query: search open query dependency
 Data model: db table field upload library segment measure glossary
 Content: card dashboard document collection snippet timeline timeline-event
@@ -42,6 +42,8 @@ mb auth status --profile <name> --json   # health probe for one profile
 - Empty `data: []` → ask the user to run `mb auth login` themselves and tell you the profile name.
 
 Profile names are local labels (`prod`, `staging`).
+
+Credentials for scripts and agents, best first: 1. a profile; 2. `MB_API_KEY`; 3. a piped key, `printf %s "$KEY" | mb … --api-key -` (a body then needs `--body`/`--file`). `--api-key <value>` shows in `ps` and shell history.
 
 A profile may be limited on purpose, so a permission refusal is an answer to report, not an error to fix: tell the user which command failed, and never get around it by switching profile, asking for an admin key, or changing ids. A refusal has the `code` `auth.forbidden`. A dashboard pre-flight's `card <id> is not readable: …` (stdout, exit 2) is a refusal too, though its `code` is `usage.invalid-value`.
 
@@ -192,7 +194,7 @@ This file is enough for any single-command task. For anything deeper, load the r
 - **`transform`** — transform body JSON, create + run-with-wait, run inspection, tags, jobs.
   <!-- /requires -->
   <!-- requires: transformTests -->
-- **`data-test`** — any entity's tests (`mb test`). **`data-test-plan`** — planning them.
+- **`data-test`** — any entity's tests (`mb test`).
 <!-- /requires -->
 - **`document`** — Metabase documents (TipTap body, embedding cards).
 <!-- requires: dataActionsWithoutModel -->

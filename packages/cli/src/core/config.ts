@@ -7,11 +7,12 @@ import {
 import { refreshOAuthCredential } from "@metabase/client/auth/oauth-session";
 import { ConfigError } from "@metabase/client/errors";
 import type { WorktreeChoice } from "@metabase/client/http/transport";
-import { normalizeUrl, requestBase } from "@metabase/client/url";
+import { maskUserinfo, normalizeUrl, requestBase } from "@metabase/client/url";
 import { z } from "zod";
 
 import { CodedConfigError } from "../runtime/coded-config-error";
-import { STDIN_ARG } from "../runtime/input";
+import { apiKeyFromStdin, apiKeyReadsStdin } from "../runtime/input";
+import { interruptSignal } from "../runtime/interrupt";
 import { USER_AGENT } from "./user-agent";
 import { DEFAULT_PROFILE } from "./auth/default-profile";
 import {
@@ -21,9 +22,17 @@ import {
   writeOAuthProfile,
 } from "./auth/storage";
 import { ENV_API_KEY, ENV_PROFILE, ENV_URL, ENV_WORKTREE_ID, readEnv } from "./env";
-import { maskUserinfo } from "./userinfo";
+import { atPastHostRefusal } from "./userinfo";
 
-type ConfigSource = "flag" | "env" | "stored" | "mixed";
+type ValueSource = "flag" | "env" | "stored";
+
+// Where each part of the configuration came from; a profile no flag or environment variable names is
+// the default one.
+export interface ConfigSources {
+  profile: "flag" | "env" | "default";
+  url: ValueSource;
+  credential: ValueSource;
+}
 
 export interface ConfigFlags {
   profile?: string;
@@ -36,7 +45,7 @@ export interface ResolvedConfig {
   url: string;
   credential: Credential;
   profile: string;
-  source: ConfigSource;
+  sources: ConfigSources;
   worktree: WorktreeChoice | null;
 }
 
@@ -45,14 +54,19 @@ interface EnvCredentials {
   apiKey: string | null;
 }
 
+interface ProfileResolution {
+  name: string;
+  source: ConfigSources["profile"];
+}
+
 interface UrlResolution {
   value: string;
-  source: "flag" | "env" | "stored";
+  source: ValueSource;
 }
 
 interface CredentialResolution {
   credential: Credential;
-  source: "flag" | "env" | "stored";
+  source: ValueSource;
 }
 
 // Not `Pick`, which keeps the keys optional and so refuses parsed flags that hold a key unset.
@@ -81,11 +95,23 @@ export function consumeUnsavedRefreshWarnings(): string[] {
 }
 
 export function resolveProfileName(profileFlag: string | undefined): string {
-  return explicitProfileName(profileFlag) ?? DEFAULT_PROFILE;
+  return resolveProfile(profileFlag).name;
 }
 
 export function explicitProfileName(profileFlag: string | undefined): string | null {
-  return profileFlag || readEnv(ENV_PROFILE) || null;
+  const profile = resolveProfile(profileFlag);
+  return profile.source === "default" ? null : profile.name;
+}
+
+function resolveProfile(profileFlag: string | undefined): ProfileResolution {
+  if (profileFlag) {
+    return { name: profileFlag, source: "flag" };
+  }
+  const env = readEnv(ENV_PROFILE);
+  if (env) {
+    return { name: env, source: "env" };
+  }
+  return { name: DEFAULT_PROFILE, source: "default" };
 }
 
 const WorktreeText = z.union([
@@ -145,22 +171,19 @@ export class NotAuthenticatedError extends CodedConfigError {
 }
 
 export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig> {
-  if (flags.apiKey === STDIN_ARG) {
-    throw new CodedConfigError(
-      "usage.invalid-value",
-      `--api-key - reads stdin only for \`mb auth login\`; log in a profile or set ${ENV_API_KEY} instead`,
-    );
-  }
-  const profile = resolveProfileName(flags.profile);
+  const flagKey = apiKeyReadsStdin(flags.apiKey)
+    ? await apiKeyFromStdin(interruptSignal)
+    : flags.apiKey;
+  const { name: profile, source: profileSource } = resolveProfile(flags.profile);
   const env = readEnvCredentials();
   const hasUrl = Boolean(flags.url ?? env.url);
-  const hasKey = Boolean(flags.apiKey ?? env.apiKey);
+  const hasKey = Boolean(flagKey ?? env.apiKey);
 
   const record = hasUrl && hasKey ? null : await readProfileRecord(profile);
   const stored = record === null ? null : resolveRecordCredential(record);
 
   const url = resolveUrl(flags.url, env.url, stored?.url);
-  const credential = resolveCredential(flags.apiKey, env.apiKey, stored?.credential);
+  const credential = resolveCredential(flagKey, env.apiKey, stored?.credential);
 
   if (url === null || credential === null) {
     const hint = await failureHintForProfile(profile);
@@ -182,7 +205,7 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
     url: normalizedUrl,
     credential: fresh,
     profile,
-    source: url.source === credential.source ? url.source : "mixed",
+    sources: { profile: profileSource, url: url.source, credential: credential.source },
     worktree,
   };
 }
@@ -190,7 +213,8 @@ export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig>
 // The URL alone, by the same precedence as `resolveConfig`, for a command that only names the
 // server, as a link does: it reads no credential, so it never refreshes one over the network. It
 // is the base every request goes below, so a path appended to it never lands inside a query or a
-// fragment.
+// fragment. A link shows the host, so a URL whose password would stand there is refused, judged
+// before the query and fragment are dropped, as they may hold the rest of it.
 export async function resolveServerUrl(flags: UrlFlags): Promise<string> {
   const profile = resolveProfileName(flags.profile);
   const env = readEnvCredentials();
@@ -201,7 +225,15 @@ export async function resolveServerUrl(flags: UrlFlags): Promise<string> {
       `No Metabase URL for profile "${profile}". Run \`mb auth login --profile ${profile}\`, set ${ENV_URL}, or pass --url.`,
     );
   }
-  return requestBase(normalizeUrl(url.value));
+  const normalized = normalizeUrl(url.value);
+  const refusal = atPastHostRefusal(normalized);
+  if (refusal !== null) {
+    throw new CodedConfigError(
+      "usage.invalid-value",
+      `the Metabase URL is not a valid URL: ${refusal}`,
+    );
+  }
+  return requestBase(normalized);
 }
 
 // A stored OAuth credential's bearer/refresh tokens are bound to the issuer that minted them.

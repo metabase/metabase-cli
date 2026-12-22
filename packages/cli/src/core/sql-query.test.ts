@@ -115,7 +115,7 @@ describe("sqlToRun", () => {
 
 describe("readSql", () => {
   it("reads --sql verbatim, surrounding whitespace included", async () => {
-    expect(await readSql(inlineSql("  select 1  "))).toBe("  select 1  ");
+    expect(await readSql(inlineSql("  select 1  "), false)).toBe("  select 1  ");
   });
 });
 
@@ -142,7 +142,7 @@ describe("sqlToRun on a file as the input reader reads it", () => {
   async function readSqlFile(name: string, bytes: Buffer): Promise<string> {
     const path = join(tempDir, name);
     await writeFile(path, bytes);
-    return await readInput({ file: path });
+    return await readInput({ file: path, stdinHoldsApiKey: false });
   }
 
   it.each([

@@ -7,6 +7,7 @@ import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 
 import { setupTempConfigHome, type TempConfigHome } from "../../core/auth/temp-config-home";
 import { ENV_DISABLE_KEYRING } from "../../core/env";
+import { attachTerminalToStdin, restoreStdin } from "../../runtime/stdin-mock";
 import authLoginCommand from "./login";
 
 async function loginWithoutVerifying(url: string, format: "text" | "json"): Promise<string> {
@@ -74,4 +75,59 @@ describe("auth login --skip-verify summary", () => {
       features: null,
     });
   });
+});
+
+describe("auth login --api-key - with a terminal on stdin", () => {
+  let home: TempConfigHome;
+  let previousExitCode: typeof process.exitCode;
+
+  beforeEach(() => {
+    home = setupTempConfigHome();
+    previousExitCode = process.exitCode;
+    attachTerminalToStdin();
+  });
+
+  afterEach(() => {
+    restoreStdin();
+    process.exitCode = previousExitCode;
+    vi.restoreAllMocks();
+    home.cleanup();
+  });
+
+  it.each([
+    { given: "a profile and a URL", flags: ["--profile", "p1", "--url", "http://127.0.0.1:7908"] },
+    { given: "no profile or URL", flags: [] },
+  ])(
+    "refuses before any prompt, saying that leaving out --api-key prompts for the key, given $given",
+    async ({ flags }) => {
+      const stdout: string[] = [];
+      const stderr: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+        stdout.push(String(chunk));
+        return true;
+      });
+      vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+        stderr.push(String(chunk));
+        return true;
+      });
+
+      await runCommand(authLoginCommand, {
+        rawArgs: [...flags, "--api-key", "-", "--format", "json"],
+      });
+
+      expect(stdout).toEqual([]);
+      expect(parseJson(stderr.join(""), z.unknown(), { source: "stderr" })).toEqual({
+        ok: false,
+        error: {
+          category: "config",
+          code: "usage.missing-argument",
+          message:
+            "--api-key - reads the key from piped stdin, but stdin is a terminal; pipe the key in or omit --api-key to be prompted",
+          remedies: [],
+          exitCode: 2,
+        },
+      });
+      expect(process.exitCode).toBe(2);
+    },
+  );
 });

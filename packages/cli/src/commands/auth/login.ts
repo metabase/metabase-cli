@@ -16,7 +16,7 @@ import {
   tryDiscoverMetadata,
   type OAuthServerMetadata,
 } from "@metabase/client/http/oauth";
-import { normalizeUrl } from "@metabase/client/url";
+import { maskUserinfo, normalizeUrl } from "@metabase/client/url";
 
 import { DEFAULT_PROFILE } from "../../core/auth/default-profile";
 import {
@@ -30,7 +30,6 @@ import {
 } from "../../core/auth/storage";
 import { verifyAndProbe, type VerifyFailure, type VerifyWhich } from "../../core/auth/verify";
 import { chosenWorktree, explicitProfileName, readEnvCredentials } from "../../core/config";
-import { maskUserinfo } from "../../core/userinfo";
 import { errorCodeFor } from "../../core/error-code";
 import { ENV_API_KEY, ENV_DISABLE_KEYRING } from "../../core/env";
 import { ProbedUser } from "../../core/auth/profile-record";
@@ -44,7 +43,7 @@ import type { ResourceView } from "../../output/view";
 import { CodedConfigError } from "../../runtime/coded-config-error";
 import { interruptSignal } from "../../runtime/interrupt";
 import { openBrowser } from "../../runtime/process";
-import { readInput, STDIN_ARG } from "../../runtime/input";
+import { apiKeyFromStdin, apiKeyReadsStdin, readInput } from "../../runtime/input";
 import type { CommonContext } from "../context";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -86,7 +85,7 @@ const loginView: ResourceView<LoginResultJson> = {
 export default defineMetabaseCommand({
   meta: { name: "login", description: "Log in to a Metabase instance for a profile" },
   details: `Interactive login offers browser OAuth (recommended; Metabase ${OAUTH_MINIMUM_RELEASE}+) or an API key — older servers fall back to the API key prompt automatically. Browser login opens Metabase, you sign in (password or SSO) and approve, and the CLI stores a refreshing access token. For CI/non-interactive use, supply an API key via --api-key (\`--api-key -\` reads it from stdin), piped stdin, or $MB_API_KEY (first non-empty wins); any of these skips the browser flow, even on a TTY. The URL comes from --url or $MB_URL, prompted when stdin is a TTY. The remote-sync worktree from --worktree or $MB_WORKTREE_ID is stored on the profile, and every command connecting through it works there; a login naming none stores none. A login that isn't on a terminal fails without an API key. Unless --skip-verify is given, login probes the server and saves no credential if the probe fails; an existing profile records the failure as \`lastFailure\`. The credential goes to the OS keychain, which on Linux without a Secret Service is the kernel's in-memory key store, cleared by a reboot or about three days without use. Without a keychain, a login whose stdin and stdout are both a terminal asks before writing the credential in plaintext to the profiles file, and any other login fails (exit 2) unless $${ENV_DISABLE_KEYRING}=1 allows the plaintext file. A profile already stored in the plaintext file is re-saved there without a question.`,
-  docs: "Create an API key in **Admin** > **Settings** > **Authentication** > **API keys**. `--api-key -` keeps the key out of shell history.",
+  docs: "Create an API key in **Admin** > **Settings** > **Authentication** > **API keys**. `--api-key -` with the key piped in keeps it out of `ps`, and out of shell history too when the key isn't typed.",
   requires: ["user.current"],
   args: {
     ...outputFlags,
@@ -98,7 +97,7 @@ export default defineMetabaseCommand({
       description:
         "Metabase URL, including any subpath the instance is served under (`https://example.com/metabase`)",
     },
-    apiKey: { ...connectionFlags.apiKey, description: "API key" },
+    apiKey: { ...connectionFlags.apiKey },
     clientId: {
       type: "string",
       description: "Pre-registered OAuth client id (when dynamic registration is disabled)",
@@ -119,6 +118,10 @@ export default defineMetabaseCommand({
     "mb auth login --profile staging --url https://staging.example.com",
   ],
   async run({ args, ctx }) {
+    // Read before any prompt, so `--api-key -` at a terminal refuses before asking for anything.
+    const flagKey = apiKeyReadsStdin(args.apiKey)
+      ? await apiKeyFromStdin(interruptSignal, TERMINAL_KEY_ADVICE)
+      : args.apiKey;
     const profileName = await resolveLoginProfile(args.profile);
     const env = readEnvCredentials();
     const worktree = chosenWorktree(args.worktree);
@@ -128,14 +131,14 @@ export default defineMetabaseCommand({
       worktree: storedWorktree,
     });
 
-    if (args.apiKey && args.apiKey !== STDIN_ARG) {
+    if (args.apiKey && !apiKeyReadsStdin(args.apiKey)) {
       warn(
         "warning: --api-key is visible in shell history and process listings — pipe the key on stdin or set MB_API_KEY instead",
       );
     }
 
     const url = await resolveUrl(args.url, env.url);
-    const apiKey = await nonInteractiveApiKey(args.apiKey, env.apiKey);
+    const apiKey = await nonInteractiveApiKey(flagKey, env.apiKey);
 
     if (apiKey !== null) {
       await completeLogin(
@@ -420,18 +423,18 @@ async function resolveUrl(flagUrl: string | undefined, envUrl: string | null): P
   return promptForUrl();
 }
 
+// Unlike other commands, login prompts for the key when `--api-key` is left out.
+const TERMINAL_KEY_ADVICE = "pipe the key in or omit --api-key to be prompted";
+
 async function nonInteractiveApiKey(
   flagKey: string | undefined,
   envKey: string | null,
 ): Promise<string | null> {
-  if (flagKey === STDIN_ARG) {
-    return await apiKeyFromStdin();
-  }
   if (flagKey) {
     return flagKey;
   }
   if (!process.stdin.isTTY) {
-    const piped = (await readInput({ required: false })).trim();
+    const piped = (await readInput({ required: false, stdinHoldsApiKey: false })).trim();
     if (piped) {
       return piped;
     }
@@ -443,19 +446,6 @@ async function nonInteractiveApiKey(
     return envKey;
   }
   return null;
-}
-
-async function apiKeyFromStdin(): Promise<string> {
-  if (process.stdin.isTTY) {
-    throw new ConfigError(
-      "--api-key - reads the key from piped stdin, but stdin is a terminal; pipe the key in or omit --api-key to be prompted",
-    );
-  }
-  const piped = (await readInput({ file: STDIN_ARG })).trim();
-  if (piped === "") {
-    throw new ConfigError("--api-key - read nothing from stdin; pipe the API key in");
-  }
-  return piped;
 }
 
 async function promptForUrl(): Promise<string> {

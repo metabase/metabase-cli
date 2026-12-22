@@ -1,6 +1,6 @@
 ---
 name: transform
-description: Author and run Metabase transforms via `mb`; where `mb skills list` offers the `data-test-plan` and `data-test` skills, make sure a transform is right ("verify my transform", "is it right") with a data test from them rather than by rerunning its SQL. Covers body shape (SQL or MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, output-table indexes, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "list transform runs", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-index …` / `mb transform-job …` / `mb transform-tag …`.
+description: Author and run Metabase transforms via `mb`; where `mb skills list` offers the `data-test` skill, make sure a transform is right ("verify my transform", "is it right") with a data test from it rather than by rerunning its SQL. Covers body shape (SQL or MBQL), create + run-with-wait, run inspection, dependencies, cancel, the `update`-vs-recreate iteration rule, the writable-keys-only PATCH contract, output-table indexes, plus transform tags and tag-driven transform-job schedules. Load when the user touches transforms — "create a transform", "run a transform", "fix a failing transform", "list transform runs", "manage transform tags", "run a transform job", or anything `mb transform …` / `mb transform-index …` / `mb transform-job …` / `mb transform-tag …`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [transforms]
 ---
@@ -11,7 +11,7 @@ A **transform** persists the result of a query (native SQL or MBQL) to a warehou
 
 <!-- requires: transformTests -->
 
-**To make sure a transform is right** ("verify it", "is it right", "does it work"), write a data test rather than rerun its SQL with `mb query`, which shows only what it outputs over today's data. A test replaces every table the transform reads with a fixture, runs the transform into a temp table, and checks that output against rows derived by hand. Plan it with `data-test-plan` (`mb skills get data-test-plan --format text`), then write and run it with `data-test` (`mb skills get data-test --format text`), which has the body, every `mb test` verb, the refusals, the run result and how `mb ci run` treats a changed transform.
+**To make sure a transform is right** ("verify it", "is it right", "does it work"), write a data test rather than rerun its SQL with `mb query`, which shows only what it outputs over today's data. A test replaces every table the transform reads with a fixture, runs the transform into a temp table, and checks that output against rows derived by hand. Write and run it with `data-test` (`mb skills get data-test --format text`), which has the body, every `mb test` verb, the refusals, the run result and how `mb ci run` treats a changed transform.
 
 <!-- /requires -->
 

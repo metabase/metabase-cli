@@ -390,9 +390,23 @@ Retries are idempotency-aware — GET/HEAD/OPTIONS retry on network failures, ti
 `requestParsed`, `requestJsonText` and `requestText`, which answers a response's status, headers, URL and body text, read the body within the request's timeout and retries, so a body that drops or stalls after the headers is a `NetworkError` or a `TimeoutError`, and a GET reading it is sent again.
 
 `TransportRequestOptions` is the whole wire request these methods accept. `RequestOptions` is the
-`{ signal, timeoutMs, retries, idempotent }` subset a caller hands to a higher-level method, leaving
+`{ signal, timeoutMs, retries, idempotent, secrets }` subset a caller hands to a higher-level method, leaving
 `method`, `query`, `body`, `expectContentType` and `readOnly` to that method. `readOnly` marks a request that changes nothing on the server whatever its method, such as a query Metabase serves over POST: a request guard sees it as `GuardedRequest.readOnly`, and it is still sent once. `ClientOptions.getServerTag` (a
 `ServerTagResolver`) lets the host name the Metabase version a `ResponseShapeError` reports; the error's `serverSkew` is the profile's `skew`, and a `newer-than-known` server is named as newer than the client supports in the message's lead line.
+
+Where the answer to a request is read into an error, each non-empty string its JSON body sends
+under a key that looks secret is masked as `[REDACTED]` beside the credential, for that request
+only. A key looks secret by its last word, split at `-` and `_`, case aside: `password`, `pass`,
+`passphrase`, `secret` or `token`, or `key` or `keystore` after another word, as in
+`tunnel-private-key`. A last word `value` or `override` is set aside, as in
+`ssl-key-password-value` and `email-smtp-password-override`, and `conn-uri` and
+`service-account-json` look secret whole. A value of another kind under such a key
+is passed over, and a form, URL-encoded parameters, a stream, bytes and plain text are not read.
+`RequestOptions.secrets` lists values a request sends that no key reveals, masked the same way;
+`setting.set`, whose key travels in the path, names a string value there when the key looks secret.
+In an answer that is JSON, all of these and the credential are masked inside its string values
+alone, so a field the server names keeps its name. The longest is masked first, so a secret that
+holds another, as a connection URI holds its password, is masked whole.
 
 Types: `MetabaseClient`, `Transport`, `ClientCredentials`, `ClientOptions`, `RequestOptions`,
 `TransportRequestOptions`, `ServerTagResolver`, `HttpMethod`, `ExpectedContentType`, `QueryValue`, `WorktreeChoice`,
@@ -424,6 +438,12 @@ carries the status and response body, redacted of known secrets at construction,
 `isHttpNotFound(value)` answers the coarser question of whether a thrown value is an `HttpError` with
 status 404. `ChainedRequestError` wraps a cause and delegates its category and retryability to it.
 `toMetabaseError(unknown)` normalizes a thrown value into the taxonomy.
+
+A request URL an error carries, in its message or its `developerDetail`, is shown as `redactUrl`
+shows it (see Utilities), and so is the URL where a `NetworkError`'s runtime message quotes it.
+So is the URL a redirect's `Location` header names, in an `HttpError`'s
+`developerDetail.responseHeaders`. An OAuth token exchange, refresh or revocation that fails masks
+the code, the code verifier or the token it sent.
 
 A `NetworkError` carries a `kind` (`NetworkErrorKind`): `tls` for a connection the client refused to trust or could not negotiate, such as an untrusted or expired certificate, and `unreachable` for every other transport failure. A `tls` failure is not retryable (`isRetryable` is `false`), since a certificate the client will not trust fails the same way on every attempt. The constructor takes it as its second argument: `new NetworkError(message, kind, developerDetail)`. A response body that fails after the headers fails as the request would have before them: a `TimeoutError` when the request's own timeout cut it off, a `NetworkError` when the connection dropped, and the signal's reason when the caller cancelled it. For a `fetch` the caller makes itself, `networkErrorKind(error)` from `@metabase/client/http/errors` answers the kind the client would give the failure.
 
@@ -521,6 +541,14 @@ answers other than 2xx an `HttpError` with the status, worded as a download's an
 endpoint's. It reads no body into memory and adds no credential.
 
 `pollUntil(fn, done, opts)` is the only wait loop. `parseJson(text, schema, opts)` is the only
-`JSON.parse`. `normalizeUrl`, `displayUrl`, and `assertEndpointOrigin` are the URL helpers; base URLs
-may carry a subpath, so request paths are joined by concatenation and an instance URL is never
-reduced to its origin.
+`JSON.parse`. `normalizeUrl`, `displayUrl`, `redactUrl`, and `assertEndpointOrigin` are the URL
+helpers, with `maskUserinfo` at `@metabase/client/url`; base URLs may carry a subpath, so request
+paths are joined by concatenation and an instance URL is never reduced to its origin.
+`redactUrl(url)` is a URL fit for an error: its userinfo masked as `maskUserinfo` masks it, and the
+value of each `token`, `access_token`, `refresh_token`, `code`, `api_key` and `password` query
+parameter replaced with `[REDACTED]`, the name matched as written. The fragment and everything else
+are kept as written, and it never throws. `maskUserinfo(url)` masks a URL's userinfo as `***`, and
+the userinfo of a URL its path or query carries; an `@` in a path or query that ends no userinfo
+stays, except that a URL with a `:` after its `//`, as a port's, and an `@` after its host is masked
+from the `//` to its last `@`, host included: `http://localhost:3000/a@b` reads `http://***@b`. A
+resource method percent-encodes `:` and `@` in the path parameters and the query it sends.

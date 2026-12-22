@@ -2,6 +2,8 @@ import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AbortError, ConfigError } from "@metabase/client/errors";
 
+import { attachTerminalToStdin, pipeIntoStdin, restoreStdin } from "../runtime/stdin-mock";
+
 const hoisted = vi.hoisted(() => ({
   text: vi.fn<(opts: unknown) => Promise<unknown>>(),
   password: vi.fn<(opts: unknown) => Promise<unknown>>(),
@@ -20,26 +22,8 @@ vi.mock("@clack/prompts", () => ({
 
 const { promptConfirm, promptPassword, promptSelect, promptText } = await import("./prompt");
 
-const originalStdin = process.stdin;
-
-function setIsTTY(value: boolean): void {
-  Object.defineProperty(process, "stdin", {
-    value: { isTTY: value },
-    configurable: true,
-    writable: true,
-  });
-}
-
-function restoreStdin(): void {
-  Object.defineProperty(process, "stdin", {
-    value: originalStdin,
-    configurable: true,
-    writable: true,
-  });
-}
-
 beforeEach(() => {
-  setIsTTY(true);
+  attachTerminalToStdin();
   hoisted.text.mockReset();
   hoisted.password.mockReset();
   hoisted.confirm.mockReset();
@@ -52,7 +36,7 @@ afterEach(() => {
 
 describe("promptText", () => {
   it("throws ConfigError when stdin is not a TTY (clack would otherwise hang)", async () => {
-    setIsTTY(false);
+    pipeIntoStdin("");
     const error = await promptText({ message: "Name" }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ConfigError);
     assert(error instanceof ConfigError, "expected ConfigError");

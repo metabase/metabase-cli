@@ -54,6 +54,7 @@ const SUB_COMMANDS = {
   uuid: () => import("./commands/uuid").then((mod) => mod.default),
   "nano-id": () => import("./commands/nano-id").then((mod) => mod.default),
   upgrade: () => import("./commands/upgrade").then((mod) => mod.default),
+  doctor: () => import("./commands/doctor").then((mod) => mod.default),
   skills: () => import("./commands/skills").then((mod) => mod.default),
   complete: () => import("./commands/complete").then((mod) => mod.default),
 };
@@ -65,6 +66,7 @@ const COMMAND_TASK_GROUPS: Record<CommandName, TaskGroupKey> = {
   auth: "connect",
   setup: "connect",
   upgrade: "connect",
+  doctor: "connect",
   complete: "connect",
   search: "explore",
   open: "explore",

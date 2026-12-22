@@ -1,46 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
 
 import { afterAll, afterEach, assert, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { ConfigError, ValidationError } from "@metabase/client/errors";
 import { readJsonBody } from "./body";
-
-interface MockStdin {
-  isTTY: boolean;
-  [Symbol.asyncIterator]: () => AsyncIterator<string>;
-}
-
-const originalStdin = process.stdin;
-
-function setStdin(replacement: MockStdin | NodeJS.ReadStream): void {
-  Object.defineProperty(process, "stdin", {
-    value: replacement,
-    configurable: true,
-    writable: true,
-  });
-}
-
-function tty(): MockStdin {
-  return {
-    isTTY: true,
-    [Symbol.asyncIterator]() {
-      return Readable.from([])[Symbol.asyncIterator]();
-    },
-  };
-}
-
-function piped(content: string): MockStdin {
-  return {
-    isTTY: false,
-    [Symbol.asyncIterator]() {
-      return Readable.from([content])[Symbol.asyncIterator]();
-    },
-  };
-}
+import { attachTerminalToStdin, pipeIntoStdin, restoreStdin } from "./stdin-mock";
 
 const Card = z.object({ id: z.number(), name: z.string() });
 
@@ -59,38 +26,45 @@ describe("readJsonBody", () => {
   });
 
   beforeEach(() => {
-    setStdin(tty());
+    attachTerminalToStdin();
   });
 
   afterEach(() => {
-    setStdin(originalStdin);
+    restoreStdin();
   });
 
   it("parses JSON from --body flag", async () => {
-    const result = await readJsonBody({ flag: '{"id":1,"name":"x"}' }, Card);
+    const result = await readJsonBody(
+      { flag: '{"id":1,"name":"x"}', stdinHoldsApiKey: false },
+      Card,
+    );
     expect(result).toEqual({ id: 1, name: "x" });
   });
 
   it("parses JSON from --file path", async () => {
-    const result = await readJsonBody({ file: filePath }, Card);
+    const result = await readJsonBody({ file: filePath, stdinHoldsApiKey: false }, Card);
     expect(result).toEqual({ id: 7, name: "from-file" });
   });
 
   it("parses JSON from stdin when piped", async () => {
-    setStdin(piped('{"id":2,"name":"piped"}'));
-    const result = await readJsonBody({}, Card);
+    pipeIntoStdin('{"id":2,"name":"piped"}');
+    const result = await readJsonBody({ stdinHoldsApiKey: false }, Card);
     expect(result).toEqual({ id: 2, name: "piped" });
   });
 
   it("parses JSON from positional argument", async () => {
-    const result = await readJsonBody({ positional: '{"id":3,"name":"pos"}' }, Card);
+    const result = await readJsonBody(
+      { positional: '{"id":3,"name":"pos"}', stdinHoldsApiKey: false },
+      Card,
+    );
     expect(result).toEqual({ id: 3, name: "pos" });
   });
 
   it("rejects multiple explicit body sources", async () => {
-    const error = await readJsonBody({ flag: '{"id":1,"name":"a"}', file: filePath }, Card).catch(
-      (caught: unknown) => caught,
-    );
+    const error = await readJsonBody(
+      { flag: '{"id":1,"name":"a"}', file: filePath, stdinHoldsApiKey: false },
+      Card,
+    ).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ConfigError);
     assert(error instanceof ConfigError, "expected ConfigError");
     expect(error.message).toBe("multiple body sources given (--body, --file); pass exactly one");
@@ -102,6 +76,7 @@ describe("readJsonBody", () => {
         flag: '{"id":1,"name":"a"}',
         file: filePath,
         positional: '{"id":2,"name":"b"}',
+        stdinHoldsApiKey: false,
       },
       Card,
     ).catch((caught: unknown) => caught);
@@ -113,13 +88,15 @@ describe("readJsonBody", () => {
   });
 
   it("throws ConfigError when no source provided and stdin is a TTY", async () => {
-    const error = await readJsonBody({}, Card).catch((caught: unknown) => caught);
+    const error = await readJsonBody({ stdinHoldsApiKey: false }, Card).catch(
+      (caught: unknown) => caught,
+    );
     expect(error).toBeInstanceOf(ConfigError);
   });
 
   it("throws ValidationError when JSON does not match the schema", async () => {
     const error = await readJsonBody(
-      { flag: '{"id":"bad","name":"x"}', source: "--body" },
+      { flag: '{"id":"bad","name":"x"}', source: "--body", stdinHoldsApiKey: false },
       Card,
     ).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ValidationError);
@@ -128,7 +105,7 @@ describe("readJsonBody", () => {
   });
 
   it("throws ConfigError when JSON is malformed", async () => {
-    const error = await readJsonBody({ flag: "{ not json }" }, Card).catch(
+    const error = await readJsonBody({ flag: "{ not json }", stdinHoldsApiKey: false }, Card).catch(
       (caught: unknown) => caught,
     );
     expect(error).toBeInstanceOf(ConfigError);
@@ -138,7 +115,7 @@ describe("readJsonBody", () => {
 
   it("uses caller-provided source label in error messages", async () => {
     const error = await readJsonBody(
-      { flag: '{"id":"bad","name":"x"}', source: "card create body" },
+      { flag: '{"id":"bad","name":"x"}', source: "card create body", stdinHoldsApiKey: false },
       Card,
     ).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ValidationError);

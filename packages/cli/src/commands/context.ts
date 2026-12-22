@@ -2,6 +2,7 @@ import { resolveFormat } from "../output/format";
 import { DEFAULT_MAX_BYTES, type Format, type ListRange } from "../output/types";
 import { CodedConfigError } from "../runtime/coded-config-error";
 import { parseCsv } from "../runtime/csv";
+import { apiKeyReadsStdin } from "../runtime/input";
 
 import type { connectionFlags, listFlags, outputFlags, profileFlag } from "./flags";
 import { parseInteger, parseOptionalInteger } from "./parse-integer";
@@ -31,6 +32,7 @@ export interface CommonContext {
   range: ListRange;
   url: string | undefined;
   apiKey: string | undefined;
+  stdinHoldsApiKey: boolean;
   worktree: string | undefined;
   profile: string | undefined;
   // Unset when neither `--skip-preflight` nor `--no-skip-preflight` was typed, so the environment
@@ -71,6 +73,7 @@ export function resolveCommonFlags(args: CommonArgs, options: ResolveOptions = {
     range: parseRange(args.limit, args.offset),
     url: args.url,
     apiKey: args.apiKey,
+    stdinHoldsApiKey: apiKeyReadsStdin(args.apiKey),
     worktree: args.worktree,
     profile: args.profile,
     skipPreflight: args.skipPreflight,

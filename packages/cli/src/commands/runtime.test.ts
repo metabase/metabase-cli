@@ -2,7 +2,7 @@ import { chmod } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import { runCommand } from "citty";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { AbortError } from "@metabase/client/errors";
@@ -17,8 +17,10 @@ import { KNOWN_RANGE } from "@metabase/client/version/known-range";
 import { createServerProfile } from "@metabase/client/version/profile";
 
 import type { ProfileLastProbe, ProfileRecord } from "../core/auth/profile-record";
-import type { ErrorCode } from "../runtime/coded-config-error";
+import { CodedConfigError, type ErrorCode } from "../runtime/coded-config-error";
+import { attachTerminalToStdin, pipeIntoStdin, restoreStdin } from "../runtime/stdin-mock";
 import { probeAt, setupTempConfigHome, type TempConfigHome } from "../core/auth/temp-config-home";
+import { captureWrites } from "../output/write-capture";
 
 const hoisted = vi.hoisted(() => ({
   store: new Map<string, string>(),
@@ -50,6 +52,7 @@ const { bodyInputFlags } = await import("./body-flags");
 const { CARD_DATASET_QUERY, skipValidateFlag } = await import("./validate-query");
 const { profilesFilePath, readProfileRecord, writeProbeResult, writeProfile } =
   await import("../core/auth/storage");
+const { NotAuthenticatedError } = await import("../core/config");
 
 const BEYOND_KNOWN = KNOWN_RANGE.max + 5;
 const READ_ONLY_DIR_MODE = 0o500;
@@ -92,15 +95,6 @@ function reprobedRecord(probe: ProfileLastProbe): ProfileRecord {
     lastProbe: { ...probe, at: REPROBED_AT, user: { id: 1, name: "Tester", isAdmin: true } },
     lastFailure: null,
   };
-}
-
-function captureStderr(): string[] {
-  const captured: string[] = [];
-  vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
-    captured.push(String(chunk));
-    return true;
-  });
-  return captured;
 }
 
 const INVALID_QUERY_BODY = JSON.stringify({
@@ -225,7 +219,7 @@ describe("defineMetabaseCommand", () => {
         ran();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -260,7 +254,7 @@ describe("defineMetabaseCommand", () => {
         await getClient();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -283,7 +277,7 @@ describe("defineMetabaseCommand", () => {
     const sent = vi.fn<(body: unknown) => void>();
     const cmd = embeddedQueryCommand(sent);
     vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--body", INVALID_QUERY_BODY] });
 
@@ -299,6 +293,124 @@ describe("defineMetabaseCommand", () => {
       },
     });
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  describe("with --api-key -", () => {
+    afterEach(() => {
+      restoreStdin();
+    });
+
+    function saveCommand(sent: (body: unknown) => void) {
+      return defineMetabaseCommand({
+        meta: { name: "save", description: "save a thing" },
+        requires: null,
+        args: { ...connectionFlags, ...bodyInputFlags },
+        inputSchema: z.object({ name: z.string() }),
+        async run({ args, readBody }) {
+          sent(await readBody({ flag: args.body, file: args.file }));
+        },
+      });
+    }
+
+    it("refuses to read the body from the stdin that holds the key", async () => {
+      pipeIntoStdin("piped-key");
+      const sent = vi.fn<(body: unknown) => void>();
+      const stderr = captureWrites(process.stderr);
+      const cmd = saveCommand(sent);
+
+      await runCommand(cmd, { rawArgs: ["--api-key", "-"] });
+
+      expect(errorEnvelopeOf(stderr)).toEqual({
+        ok: false,
+        error: {
+          category: "config",
+          code: "usage.conflicting-flags",
+          message: "stdin is already used by --api-key -; pass the body with --body or --file",
+          remedies: [],
+          exitCode: 2,
+        },
+      });
+      expect(process.exitCode).toBe(2);
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    it("refuses on the key, not on stdin holding it, when stdin is a terminal", async () => {
+      attachTerminalToStdin();
+      const sent = vi.fn<(body: unknown) => void>();
+      const stderr = captureWrites(process.stderr);
+      const cmd = saveCommand(sent);
+
+      await runCommand(cmd, { rawArgs: ["--api-key", "-"] });
+
+      expect(errorEnvelopeOf(stderr)).toEqual({
+        ok: false,
+        error: {
+          category: "config",
+          code: "usage.missing-argument",
+          message:
+            "--api-key - reads the key from piped stdin, but stdin is a terminal; pipe the key in",
+          remedies: [],
+          exitCode: 2,
+        },
+      });
+      expect(process.exitCode).toBe(2);
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    // `mb ci run` asks once per stage, and a stage's refusal must not end the run on a false
+    // "read nothing from stdin" from the next.
+    it("repeats the first config refusal on a second ask rather than reading the drained stdin", async () => {
+      pipeIntoStdin("piped-key");
+      const refusals: unknown[] = [];
+      const cmd = defineMetabaseCommand({
+        meta: { name: "stages", description: "asks for its config once per stage" },
+        requires: null,
+        args: { ...connectionFlags },
+        async run({ getResolvedConfig }) {
+          const askForConfig = (): Promise<unknown> =>
+            getResolvedConfig().catch((caught: unknown) => caught);
+          refusals.push(await askForConfig(), await askForConfig());
+        },
+      });
+
+      await runCommand(cmd, { rawArgs: ["--api-key", "-"] });
+
+      expect(refusals).toHaveLength(2);
+      expect(refusals[1]).toBe(refusals[0]);
+      expect(refusals[0]).toBeInstanceOf(NotAuthenticatedError);
+      assert(refusals[0] instanceof NotAuthenticatedError, "expected NotAuthenticatedError");
+      expect(refusals[0].message).toBe(
+        'Not authenticated for profile "default". Run `mb auth login`, set MB_URL/MB_API_KEY, or pass --url/--api-key.',
+      );
+    });
+
+    it("repeats the first refusal on a second getClient rather than reading the drained stdin", async () => {
+      pipeIntoStdin("piped-key");
+      const codes: string[] = [];
+      const cmd = defineMetabaseCommand({
+        meta: { name: "connect-twice", description: "connects twice" },
+        requires: null,
+        args: { ...connectionFlags },
+        async run({ getClient }) {
+          const connect = (): Promise<void> =>
+            getClient().then(
+              () => {
+                codes.push("connected");
+              },
+              (caught: unknown) => {
+                assert(caught instanceof CodedConfigError, "expected CodedConfigError");
+                codes.push(caught.code);
+              },
+            );
+          await connect();
+          await connect();
+        },
+      });
+
+      await runCommand(cmd, { rawArgs: ["--api-key", "-"] });
+
+      expect(codes).toEqual(["auth.not-logged-in", "auth.not-logged-in"]);
+    });
   });
 
   it("hands readBody's caller the body unchecked under --skip-validate", async () => {
@@ -320,7 +432,7 @@ describe("defineMetabaseCommand", () => {
         ran();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--json", "--limit", "0"] });
 
@@ -348,7 +460,7 @@ describe("defineMetabaseCommand", () => {
         return;
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--json", "--max-bytes", "abc"] });
 
@@ -375,7 +487,7 @@ describe("defineMetabaseCommand", () => {
         return;
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--format", "bogus"] });
 
@@ -412,7 +524,7 @@ describe("defineMetabaseCommand", () => {
         return;
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: ["--", "card", "list"] });
 
@@ -540,7 +652,7 @@ describe("defineMetabaseCommand", () => {
         ran();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -561,7 +673,7 @@ describe("defineMetabaseCommand", () => {
         await getClient();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -580,7 +692,7 @@ describe("defineMetabaseCommand", () => {
         await getClient();
       },
     });
-    const stderr = captureStderr();
+    const stderr = captureWrites(process.stderr);
 
     await runCommand(cmd, { rawArgs: [] });
 
@@ -681,7 +793,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ version: { tag: "v0.63.0" }, "token-features": { remote_sync: false } }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      captureStderr();
+      captureWrites(process.stderr);
 
       await runCommand(branchesCommand(), { rawArgs: [] });
 
@@ -711,7 +823,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ data: [], total: 0 }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       try {
         await runCommand(verifiedSearchCommand(), { rawArgs: [] });
@@ -736,7 +848,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ data: [], total: 0 }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(verifiedSearchCommand(), { rawArgs: [] });
 
@@ -792,7 +904,7 @@ describe("defineMetabaseCommand", () => {
         }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -830,7 +942,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ version: { tag: "v0.59.0" }, "token-features": { library: true } }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -861,7 +973,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ version: { tag: "v0.59.0" }, "token-features": {} }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -880,7 +992,7 @@ describe("defineMetabaseCommand", () => {
       const before = await readProfileRecord("default");
       const capture = captureFetch([jsonResponse({}), new TypeError("fetch failed")]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -901,7 +1013,7 @@ describe("defineMetabaseCommand", () => {
         },
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
@@ -929,7 +1041,7 @@ describe("defineMetabaseCommand", () => {
         jsonResponse({ version: { tag: "v0.63.0" }, "token-features": {} }),
       ]);
       vi.stubGlobal("fetch", capture.fetch);
-      const stderr = captureStderr();
+      const stderr = captureWrites(process.stderr);
 
       await runCommand(measureListCommand(), { rawArgs: [] });
 
