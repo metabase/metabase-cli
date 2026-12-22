@@ -22,7 +22,7 @@ type ColumnSettingsByKey = NonNullable<
 >;
 
 type BreakoutMark = "fill" | "line";
-type SeriesLists = Pick<Tokens, "breakout" | "charts">;
+type SeriesLists = Pick<Tokens, "accent" | "accentLine" | "breakout" | "charts">;
 
 // One hue's shades don't part where lines cross, so lines always take the chart series.
 export function breakoutColors(
@@ -50,14 +50,21 @@ interface SeriesColor {
   color_name?: string;
 }
 
-// Metabase reads the theme's palette name over `color`.
-export const MEASURE_COLOR: SeriesColor = { color: tokens.accent, color_name: "accent0" };
+// The measure takes the series' first color. Metabase reads the theme's palette name over `color`.
+function measureColor({ charts }: SeriesLists): SeriesColor {
+  return { color: charts[0], color_name: "accent0" };
+}
 
-const LINE_COLOR: SeriesColor =
-  tokens.accentLine === tokens.accent ? MEASURE_COLOR : { color: tokens.accentLine };
+export const MEASURE_COLOR = measureColor(tokens);
 
-function thinned(color: string): string {
-  return color === tokens.accent ? tokens.accentLine : color;
+function thinned(color: string, { accent, accentLine }: SeriesLists): string {
+  return color === accent ? accentLine : color;
+}
+
+// A line takes its bars' hue, deepened where that is the brand.
+function lineColor(lists: SeriesLists): SeriesColor {
+  const line = thinned(lists.charts[0], lists);
+  return line === lists.charts[0] ? measureColor(lists) : { color: line };
 }
 
 function axisMoney(currency: string, wholeUnits: boolean) {
@@ -126,7 +133,7 @@ export function chartSettings(
   const colored = Object.fromEntries(
     Object.entries(colors).map(([value, color]) => [
       value,
-      { color: line ? thinned(color) : color },
+      { color: line ? thinned(color, lists) : color },
     ]),
   );
   const columns = {
@@ -152,7 +159,7 @@ export function chartSettings(
     "graph.y_axis.title_text": yTitle,
     "graph.x_axis.axis_enabled": dates ? "compact" : true,
     series_settings: {
-      [measure]: line ? LINE_COLOR : MEASURE_COLOR,
+      [measure]: line ? lineColor(lists) : measureColor(lists),
       ...colored,
     },
   };
@@ -198,7 +205,7 @@ export function scatterSettings({
     ...(Object.keys(money).length > 0 && { column_settings: money }),
     "graph.dimensions": [x],
     "graph.metrics": [y],
-    series_settings: { [y]: LINE_COLOR },
+    series_settings: { [y]: lineColor(tokens) },
   };
 }
 
