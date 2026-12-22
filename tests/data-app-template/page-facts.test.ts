@@ -324,7 +324,15 @@ describe("collectFacts' card space", () => {
           underHead: false,
         },
       ],
-      gutters: [{ between: "Last flagged and Waiting for a decision", charted: false, gap: 16 }],
+      gutters: [
+        {
+          first: "Last flagged",
+          second: "Waiting for a decision",
+          across: true,
+          charted: false,
+          gap: 16,
+        },
+      ],
     });
   });
 
@@ -339,11 +347,11 @@ describe("collectFacts' card space", () => {
       <div data-slot="card" data-box="1216 100 0 700"><h3 data-box="100 20 20 720">Orders</h3></div>
     </div>`;
     expect(runInPage({ view: "desktop" }).gutters).toEqual([
-      { between: "Queue over Past flags", charted: false, gap: 48 },
-      { between: "Queue and Waiting", charted: false, gap: 16 },
-      { between: "Past flags and Waiting", charted: false, gap: 16 },
-      { between: "Visits and Waiting", charted: false, gap: 16 },
-      { between: "Waiting over Orders", charted: false, gap: 50 },
+      { first: "Queue", second: "Past flags", across: false, charted: false, gap: 48 },
+      { first: "Queue", second: "Waiting", across: true, charted: false, gap: 16 },
+      { first: "Past flags", second: "Waiting", across: true, charted: false, gap: 16 },
+      { first: "Visits", second: "Waiting", across: true, charted: false, gap: 16 },
+      { first: "Waiting", second: "Orders", across: false, charted: false, gap: 50 },
     ]);
   });
 
@@ -354,9 +362,9 @@ describe("collectFacts' card space", () => {
       <div data-slot="card" data-box="300 150 316 150"><h3 data-box="100 20 336 170">Waiting</h3></div>
       <div data-slot="card" data-box="300 300 632 0"><h3 data-box="100 20 652 20">Done</h3></div>
     </div>`;
-    expect(runInPage({ view: "desktop" }).gutters.map(({ between }) => between)).toEqual([
-      "Waiting and Done",
-    ]);
+    expect(
+      runInPage({ view: "desktop" }).gutters.map(({ first, second }) => [first, second]),
+    ).toEqual([["Waiting", "Done"]]);
   });
 
   it("reads a card holding a chart or a Metabase component as charted", () => {
@@ -512,7 +520,7 @@ describe("collectFacts' card space", () => {
     document.body.innerHTML = `<div id="root">${totals}${stores(273.44)}</div>`;
     expect([titled, messagesOf("mixed-gutters")]).toEqual([
       [],
-      ['Cards sit 16px apart ("Revenue and Orders") and 64px apart ("Revenue over Store 1").'],
+      ['Cards sit 16px apart ("Revenue" and "Orders") and 64px apart ("Revenue" over "Store 1").'],
     ]);
   });
 
@@ -539,7 +547,7 @@ describe("collectFacts' card space", () => {
     </div>`;
     expect([uneven, messagesOf("mixed-gutters")]).toEqual([
       [],
-      ['Cards sit 16px apart ("S1 and S2") and 25px apart ("S1 over S4").'],
+      ['Cards sit 16px apart ("S1" and "S2") and 25px apart ("S1" over "S4").'],
     ]);
   });
 });

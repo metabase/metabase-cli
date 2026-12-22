@@ -387,21 +387,45 @@ describe("checkRender's card space", () => {
     ).toEqual(['"Approve" in "Waiting for a decision" sits 0px from the card\'s edge, under 8px.']);
   });
 
-  it("fails desktop cards set apart by two gaps, and passes one region's gap and a phone's stacked rows", () => {
-    const across = { between: "Queue and Brown Sugar", charted: false, gap: 16 };
-    const down = { between: "Brown Sugar over The request", charted: false, gap: 48 };
+  it("fails desktop cards set apart by two gaps, quoting each card, and passes one region's gap and a phone's stacked rows", () => {
+    const across = {
+      first: "Queue",
+      second: "Pick and pack",
+      across: true,
+      charted: false,
+      gap: 16,
+    };
+    const down = {
+      first: "Pick and pack",
+      second: "The request",
+      across: false,
+      charted: false,
+      gap: 48,
+    };
     expect([
       ...messages({ gutters: [across, down] }),
       ...messages({ gutters: [across, { ...down, gap: 20 }] }),
       ...messages({ ...PHONE, gutters: [across, down] }),
     ]).toEqual([
-      'Cards sit 16px apart ("Queue and Brown Sugar") and 48px apart ("Brown Sugar over The request").',
+      'Cards sit 16px apart ("Queue" and "Pick and pack") and 48px apart ("Pick and pack" over "The request").',
     ]);
   });
 
   it("fails one record's cards set a section's gap apart with no title between, past a dashboard's charts", () => {
-    const across = { between: "The request and The customer", charted: false, gap: 48 };
-    const down = { between: "The request over Recent tickets", charted: false, gap: 48 };
+    const across = {
+      first: "The request",
+      second: "The customer",
+      across: true,
+      charted: false,
+      gap: 48,
+    };
+    const down = {
+      first: "The request",
+      second: "Recent tickets",
+      across: false,
+      charted: false,
+      gap: 48,
+    };
     expect([
       ...messages({ gutters: [across, down] }),
       ...messages({
@@ -413,11 +437,11 @@ describe("checkRender's card space", () => {
       ...messages({
         gutters: [
           { ...across, gap: 16 },
-          { ...down, between: "The request over Orders by week", charted: true },
+          { ...down, first: "The request", second: "Orders by week", across: false, charted: true },
         ],
       }),
     ]).toEqual([
-      'Cards sit 48px apart ("The request and The customer") with no title between them, a section\'s gap inside one group.',
+      'Cards sit 48px apart ("The request" and "The customer") with no title between them, a section\'s gap inside one group.',
     ]);
   });
 
