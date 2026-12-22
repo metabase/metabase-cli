@@ -126,7 +126,7 @@ describe("checkRender", () => {
       { label: "Revenue by month", end: "2026-04-15", lastDate, unit: "month" },
     ];
     expect(messages({ windows })).toEqual([
-      '"Orders by day" runs through 2026-05-01, but the data ends at 2026-05-01T05:59:51+07:00: its last period holds only part of it.',
+      '"Orders by day" runs through 2026-05-01, but the data ends at 2026-05-01T05:59:51+07:00: the data covers only part of its last period.',
       '"Revenue by month" ends on 2026-04-15, partway through its last month (to 2026-04-30): its last point holds only part of one.',
     ]);
   });

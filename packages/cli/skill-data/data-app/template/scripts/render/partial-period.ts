@@ -21,13 +21,13 @@ export function periodFacts(page: PageHelpers) {
 
 export const partialPeriod: RenderRule<"partial-period"> = {
   name: "partial-period",
-  fix: "open on the last whole period: build the choices with `completeWindow` or `resolveRange` (`src/kit/periods.ts`) and default to the last; a trend's question keeps to `range.trend`'s whole buckets (`between` its `firstBucket` and `lastDay`), not the range's days; a period control spreads `windowAttributes({ end, lastDate, unit })` on its element",
+  fix: "open the period control on the last whole period: build its options with `completeWindow` or `resolveRange` (`src/kit/periods.ts`) and pick the last by default; filter a trend's question to the whole buckets of `resolveRange(…).trend` (`between` its `firstBucket` and `lastDay`), not to the picked days; a period control spreads `windowAttributes({ end, lastDate, unit })` on its element",
   check: ({ windows }) =>
     windows.flatMap((window) => {
       const lastDay = lastCompleteDay(window.lastDate);
       if (lastDay !== null && window.end > lastDay) {
         return [
-          `${quoted(window.label)} runs through ${window.end}, but the data ends at ${window.lastDate}: its last period holds only part of it.`,
+          `${quoted(window.label)} runs through ${window.end}, but the data ends at ${window.lastDate}: the data covers only part of its last period.`,
         ];
       }
       const { unit } = window;
