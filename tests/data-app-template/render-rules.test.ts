@@ -189,7 +189,9 @@ describe("checkRender", () => {
       ...messages({ ...PHONE, firstScreen: picker }),
       ...messages({ firstScreen: { ...picker, rows: 8 } }),
       ...messages({ firstScreen: { ...picker, figures: 6 } }),
-    ]).toEqual(["The first screen holds a control and no data until something is picked."]);
+    ]).toEqual([
+      "The first screen holds a control and, until something is picked, no chart, at most 1 table row and under 3 figures.",
+    ]);
   });
 
   it("flags a first screen with one row and two figures, and passes one with two rows, three figures or a chart", () => {
@@ -199,7 +201,9 @@ describe("checkRender", () => {
       ...messages({ firstScreen: { ...picker, rows: 2 } }),
       ...messages({ firstScreen: { ...picker, figures: 3 } }),
       ...messages({ firstScreen: { ...picker, charts: 1 } }),
-    ]).toEqual(["The first screen holds a control and no data until something is picked."]);
+    ]).toEqual([
+      "The first screen holds a control and, until something is picked, no chart, at most 1 table row and under 3 figures.",
+    ]);
   });
 
   it("flags an error on screen, and stuck loaders by the regions they sit in", () => {

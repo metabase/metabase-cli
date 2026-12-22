@@ -41,7 +41,7 @@ export const emptyStart: RenderRule<"empty-start"> = {
     rows < FIRST_SCREEN_ROWS_MIN &&
     figures < FIRST_SCREEN_FIGURES_MIN
       ? [
-          `The first screen holds ${controls === 1 ? "a control" : `${controls} controls`} and no data until something is picked.`,
+          `The first screen holds ${controls === 1 ? "a control" : `${controls} controls`} and, until something is picked, no chart, at most ${FIRST_SCREEN_ROWS_MIN - 1} table row and under ${FIRST_SCREEN_FIGURES_MIN} figures.`,
         ]
       : [],
 };
