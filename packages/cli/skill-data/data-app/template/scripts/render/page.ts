@@ -18,8 +18,16 @@ function inFrame(el: Element): boolean {
   return el.closest('[class*="chartFrame"]') !== null;
 }
 
+// The preview's diagnostics toggle, which the preview mounts on the body beside the app's root.
+function inPreview(el: Element): boolean {
+  const toggle = "button[title='Data app diagnostics']";
+  return [...document.body.children].some(
+    (host) => host.contains(el) && host.querySelector(toggle) !== null,
+  );
+}
+
 function isOwn(el: Element): boolean {
-  return isShown(el) && !inMetabase(el) && !inFrame(el);
+  return isShown(el) && !inMetabase(el) && !inFrame(el) && !inPreview(el);
 }
 
 function channelsOf(color: string): number[] | null {
@@ -163,6 +171,7 @@ export const PAGE_HELPERS = {
   isShown,
   inMetabase,
   inFrame,
+  inPreview,
   isOwn,
   channelsOf,
   hexOf,
