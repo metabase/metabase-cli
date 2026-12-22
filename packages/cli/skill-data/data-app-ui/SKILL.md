@@ -57,15 +57,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Theme
 
-`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from Metabase's colors and font in `src/kit/tokens.ts`: never change it, or the theme.
-
-| Key                                                    | Rule                                                                                                                            |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `colors.brand`                                         | The app's accent; it marks the selection and state, nothing else.                                                               |
-| `colors["brand-hover"]`, `colors["brand-hover-light"]` | The look's tints (`tokens.accentSubtle`, `tokens.accentHover`), never the saturated brand.                                      |
-| `colors.background`, `colors["background-secondary"]`  | The SDK component's own container: `tokens.surface` inside a card.                                                              |
-| `colors["text-primary"]`, `-secondary`, `-tertiary`    | Contrast with `background`; set them whenever you set it. Missing contrast is the "invisible chart labels" bug.                 |
-| `colors.positive`, `colors.negative`, `fontFamily`     | Up and down in trends and changes; the SDK's typeface. A `text-hover` must contrast with both brand-hover colors in open menus. |
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from Metabase's colors and font in `src/kit/tokens.ts`: never change it, or the theme. It hands the SDK the tokens' mode as its `preset`, their text, grounds, hover tint, focus ring, up and down and chart colors, and the font; every other color stays Metabase's own.
 
 **Error state.** A question the SDK can't load, "Question not found" among them, shows `AppError` (`src/kit/ui.tsx`, `providerProps.errorComponent` in `src/index.tsx`): keep its words generic, never its `message`, and use no data hooks. A query that runs and fails shows Metabase's own error instead, with the database's message. The dev preview's diagnostics feed records a failed request's server text.
 
