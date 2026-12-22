@@ -32,7 +32,7 @@ export function Skeleton({ height, width = "100%" }: SkeletonProps) {
 export function AppError(_props: SdkErrorComponentProps) {
   return (
     <div className={styles.questionError} role="alert">
-      <p className={styles.stateTitle}>This chart couldn't load</p>
+      <p className={styles.stateTitle}>This section couldn't load</p>
     </div>
   );
 }
