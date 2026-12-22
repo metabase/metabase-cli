@@ -3009,7 +3009,7 @@ Bundled skills:
 
 | Name            | Use                                                                                     |
 | --------------- | --------------------------------------------------------------------------------------- |
-| `core`          | Top-level guide: auth, flag conventions, output flags, body input, every command group  |
+| `core`          | Top-level guide: auth, flag conventions, output flags, body input, the list of commands |
 | `data-workflow` | Front-door router for the whole journey (raw → clean tables → definitions → dashboards) |
 | `mbql`          | Authoring and fixing MBQL 5 query bodies                                                |
 | `native-sql`    | Native SQL query bodies: template tags, field filters, snippets, card references        |

@@ -21,6 +21,8 @@ const filterFlag = choiceArg(
 
 export default defineMetabaseCommand({
   meta: { name: "list", description: "List dashboards" },
+  details:
+    "Leaves out each dashboard's dashcards and tabs, which `mb dashboard get <id>` returns. `--filter archived` lists archived dashboards instead of active ones.",
   requires: ["dashboard.list"],
   args: {
     ...outputFlags,

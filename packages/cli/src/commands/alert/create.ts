@@ -2,6 +2,7 @@ import { Notification, NotificationCreateInput } from "@metabase/client/domain/n
 import { notificationView } from "../../output/views/notification";
 import { renderSaved } from "../../output/render";
 import { bodyInputFlags } from "../body-flags";
+import { CHANNEL_SETUP_CHECK } from "../channel-setup";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 
@@ -15,6 +16,7 @@ export default defineMetabaseCommand({
     "`subscriptions` is a list of `{cron_schedule}` in Quartz 7-field form (`0 0 8 * * ? *` = daily at 08:00 in the instance's report timezone).",
     "`handlers` is a list of `{channel_type: channel/email|channel/slack|channel/http, recipients}`;",
     'each recipient is `{type: "notification-recipient/user", user_id}` or `{type: "notification-recipient/raw-value", details: {value: "a@b.com"}}`.',
+    CHANNEL_SETUP_CHECK,
   ].join(" "),
   requires: ["notification.create"],
   args: {

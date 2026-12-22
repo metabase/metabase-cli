@@ -132,7 +132,7 @@ setMetabaseAugment(main, {
   ].join("\n\n"),
   docs: null,
   skills: [
-    { skill: "core", purpose: "auth, conventions, and per-resource footguns" },
+    { skill: "core", purpose: "auth, and the conventions every command shares" },
     {
       skill: "data-workflow",
       purpose: "guided end-to-end: raw data → clean tables → metrics → answers → dashboards",

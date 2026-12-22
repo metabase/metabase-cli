@@ -13,7 +13,7 @@ const ROOT_COLLECTION = "root";
 export default defineMetabaseCommand({
   meta: { name: "csv", description: "Upload a CSV file as a new table and model" },
   details:
-    "Uploads the CSV to the server's configured uploads database, creating a new table plus a model over it, and prints the new model id and table id. Requires an uploads database to be configured on the server. Pass --collection to place the model in a specific collection (defaults to root).",
+    "Uploads the CSV to the server's configured uploads database, creating a new table plus a model over it, and prints the new model id and table id. An admin sets that database and its schema for the whole server, so you can't choose them per call: `mb setting get uploads-settings --json` shows them to an admin, and a `db_id` of `null` means uploads are off. The server then answers `The uploads database is not configured.` --collection places the model only.",
   docs: "An admin sets the uploads database and its schema in **Admin** > **Settings** > **Uploads**.",
   requires: ["upload.createFromCsv"],
   args: {

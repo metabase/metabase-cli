@@ -3,6 +3,8 @@ import { defineCommandGroup } from "../group";
 export default defineCommandGroup({
   name: "field",
   description: "Manage fields",
+  details:
+    "A field belongs to a table, so there's no `mb field list`: list a table's fields with `mb table fields <table-id>`. Don't list the fields of a whole database, which floods your context.",
   skills: [
     { skill: "metadata", purpose: "semantic types, FK targets, visibility, dropdown behavior" },
   ],
