@@ -371,6 +371,7 @@ function card(label: string, space: Partial<Item<"cardSpace">>): Item<"cardSpace
     innerWidth: 560,
     emptiest: 40,
     underHead: true,
+    errorText: "",
     ...space,
   };
 }
@@ -461,6 +462,18 @@ describe("checkRender's card space", () => {
     ).toEqual([
       '"Store" leaves a 664px strip of its 1176px width empty under its head, over 30% of it.',
       '"Notes" leaves a 664px strip of its 1176px width empty from top to bottom, over 30% of it.',
+    ]);
+  });
+
+  it("passes a wide card that shows its query's load error, which chart-error names instead", () => {
+    const failed = card("Revenue by month", {
+      width: 1216,
+      innerWidth: 1176,
+      emptiest: 433,
+      errorText: "This chart didn’t load. Reload the page to try again.",
+    });
+    expect(messages({ cardSpace: [failed], errorText: failed.errorText })).toEqual([
+      'The page shows "didn\'t load".',
     ]);
   });
 

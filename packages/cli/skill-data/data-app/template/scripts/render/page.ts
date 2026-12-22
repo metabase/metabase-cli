@@ -240,6 +240,12 @@ function ownTextLines(): TextLine[] {
   return lines;
 }
 
+// Where an error shows: inside Metabase's own components and the kit's alerts, never in the app's
+// data, whose rows may say the same words.
+function errorRegions(within: ParentNode): Element[] {
+  return [...within.querySelectorAll('.mb-wrapper, [role="alert"]')];
+}
+
 function controlSelector(): string {
   return "input:not([type='hidden']), select, textarea, button, [role='button'], [role='combobox']";
 }
@@ -396,6 +402,7 @@ export const PAGE_HELPERS = {
   emptiestRun,
   innerSpan,
   ownTextLines,
+  errorRegions,
   controlSelector,
   scrollsOrFixed,
   ownText,
