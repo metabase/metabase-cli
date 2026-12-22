@@ -58,6 +58,7 @@ describe("the template's entry", () => {
 describe("sdkTheme", () => {
   it("hands the SDK the look's colors and leaves every other one Metabase's", () => {
     expect(sdkTheme).toEqual({
+      preset: "light",
       fontFamily: 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif',
       colors: {
         "brand-hover-light": "#F3F8FD",
