@@ -34,7 +34,7 @@ mb auth status --json                    # → {profile, present, url} for the p
 mb auth status --profile <name> --json   # health probe for one profile
 ```
 
-`auth list` probes every profile in one call; `status` is `ok` / `auth-failed` / `network-error` / `server-error` / `not-probed`. Use it before asking which profile to pick.
+`auth list` probes every profile with a valid URL in one call; `status` is `ok` / `auth-failed` / `network-error` / `server-error` / `not-probed` / `invalid-url` (a stored URL that isn't valid, as when a password holds an unencoded `/`: log in to it again). Use it before asking which profile to pick.
 
 - `printenv MB_PROFILE` prints a name → use that profile without asking, unless the user names another.
 - One profile and intent doesn't disambiguate → use it.

@@ -37,7 +37,7 @@ vi.mock("../../core/auth/verify", () => ({
 }));
 
 import authListCommand, { AuthProfileListEnvelope } from "./list";
-import { writeProfile, readProfileRecord } from "../../core/auth/storage";
+import { readProfileRecord, writeProbeFailure, writeProfile } from "../../core/auth/storage";
 import { setupTempConfigHome, type TempConfigHome } from "../../core/auth/temp-config-home";
 import { captureWrites } from "../../output/write-capture";
 
@@ -229,6 +229,65 @@ describe("auth list command", () => {
     expect(stderr.join("")).toContain(
       "revoked_profile: Invalid or unauthorized API key. Run `mb auth login --profile revoked_profile` to update the token.",
     );
+  });
+
+  it.each([
+    ["an @ past its host", "https://ann:12/34@middle.example.com"],
+    ["a port out of range", "https://middle.example.com:99999"],
+    ["a password with a / and no @", "https://ann:pw/x"],
+  ])(
+    "lists a profile whose URL has %s without its URL or a probe, naming it",
+    async (_what, url) => {
+      hoisted.verify.results.set("k1", successVerify());
+      hoisted.verify.results.set("k3", successVerify());
+      await writeProfile({ url: "https://first.example.com", apiKey: "k1" }, "first");
+      await writeProfile({ url, apiKey: "k2" }, "middle");
+      await writeProfile({ url: "https://last.example.com", apiKey: "k3" }, "last");
+
+      const capture = captureStdout();
+      const stderr = captureWrites(process.stderr);
+      await runCommand(authListCommand, { rawArgs: ["--json"] });
+
+      expect(capture.parse(AuthProfileListEnvelope).data).toEqual([
+        okEntry("first", "https://first.example.com"),
+        {
+          profile: "middle",
+          url: null,
+          method: "apiKey",
+          authenticated: false,
+          status: "invalid-url",
+          user: null,
+          version: null,
+          edition: null,
+          skew: null,
+          knownRange: KNOWN_RANGE,
+          tokenFeatures: null,
+          features: null,
+          lastProbedAt: null,
+          lastFailure: null,
+        },
+        okEntry("last", "https://last.example.com"),
+      ]);
+      expect(hoisted.verify.probed).toEqual(["k1", "k3"]);
+      expect(stderr.join("")).toContain(
+        "middle: its URL isn't a valid URL, so it isn't shown or probed. A password with an unencoded `/`, `?` or `#` makes one: run `mb auth login --profile middle` with the password percent-encoded.",
+      );
+      expect(stderr.join("")).not.toContain("ann");
+    },
+  );
+
+  it("leaves out a failure stored before a profile's URL was refused, which can quote its start", async () => {
+    await writeProfile({ url: "https://ann:12/34@middle.example.com", apiKey: "k2" }, "middle");
+    await writeProbeFailure("middle", { kind: "network", reason: "Connection refused by ann:12" });
+
+    const capture = captureStdout();
+    captureWrites(process.stderr);
+    await runCommand(authListCommand, { rawArgs: ["--json"] });
+
+    expect(capture.parse(AuthProfileListEnvelope).data.map((row) => row.lastFailure)).toEqual([
+      null,
+    ]);
+    expect(capture.chunks.join("")).not.toContain("ann:12");
   });
 
   it("probes only the profiles the window displays", async () => {
