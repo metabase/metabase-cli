@@ -706,7 +706,7 @@ describe("serialization test command", () => {
       ],
     };
 
-    it("refuses --health on a server with neither token for the run, without saying it runs without", async () => {
+    it("refuses --health on a server with neither token for transforms-testing alone", async () => {
       const { uploads } = serve([
         jsonResponse(ENTITY_FILE_PATTERNS),
         jsonResponse({ version: { tag: "v1.67.0" }, "token-features": { serialization: true } }),
@@ -739,7 +739,7 @@ describe("serialization test command", () => {
       expect(errorMessageOf(stderr)).toBe(
         [
           "This operation requires the 'data-test-quality' premium feature (not enabled on this server).",
-          "This Metabase's license doesn't include `data-test-quality`, or the server is too old to report it: `mb serialization test` runs without --health.",
+          "This Metabase's license doesn't include `data-test-quality`, or the server is too old to report it: `mb serialization test` without --health doesn't need it.",
           "If this server does support it, rerun with --skip-preflight; a server without it may ignore or rewrite what it does not support and answer without saying so.",
         ].join("\n"),
       );

@@ -100,9 +100,9 @@ export function reportError(error: unknown, format?: Format): void {
   process.exitCode = exitCode;
 }
 
-// A license without health's token, or a server too old to report it, still runs the tests: only a
-// server too old for health refuses the run without it too. A server that can't run the tests is
-// refused for the run's own feature before health's, so this refusal says the run is there.
+// Only health needs its token, so the line says the command without --health doesn't need it, and
+// nothing of whether the server runs the tests: with --skip-preflight, a server with neither token
+// is explained by health's, and the run without --health is refused too.
 function healthRemedy(handled: MetabaseError): string[] {
   if (
     !(handled instanceof CapabilityError) ||
@@ -115,7 +115,7 @@ function healthRemedy(handled: MetabaseError): string[] {
     return [];
   }
   return [
-    `This Metabase's license doesn't include \`${tokenFeature}\`, or the server is too old to report it: \`mb serialization test\` runs without --health.`,
+    `This Metabase's license doesn't include \`${tokenFeature}\`, or the server is too old to report it: \`mb serialization test\` without --health doesn't need it.`,
   ];
 }
 
