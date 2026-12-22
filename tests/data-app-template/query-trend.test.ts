@@ -76,13 +76,13 @@ describe("trendOfQuery", () => {
     ).toEqual({ unit: "week", end: null });
   });
 
-  it("takes the earliest stage's end where a between in each stage bounds the trend", () => {
+  it("takes the earliest end where a between in each stage bounds the trend", () => {
     const later = { filters: [between(orderedAtName, "2026-03-31")] };
     expect(
       trendOfQuery(
         query({ breakout: [byWeek], filters: [between(orderedAt, "2026-04-15")] }, later),
       ),
-    ).toEqual({ unit: "week", end: "2026-04-15" });
+    ).toEqual({ unit: "week", end: "2026-04-04" });
   });
 
   it("is null for a question with no temporal breakout, and for another shape", () => {

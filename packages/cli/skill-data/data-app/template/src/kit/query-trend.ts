@@ -91,5 +91,10 @@ export function trendOfQuery(query: unknown): QueryTrend | null {
       return last === null ? [] : [last];
     }),
   );
-  return { unit, end: ends[0] ?? null };
+  // Every filter holds at once, so the earliest end bounds the trend.
+  const earliest = ends.reduce<string | null>(
+    (first, end) => (first === null || end < first ? end : first),
+    null,
+  );
+  return { unit, end: earliest };
 }
