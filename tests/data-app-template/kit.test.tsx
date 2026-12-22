@@ -56,18 +56,15 @@ describe("the template's entry", () => {
 });
 
 describe("sdkTheme", () => {
-  it("hands the SDK no brand and no border, so it keeps Metabase's own", () => {
+  it("hands the SDK the look's colors and leaves every other one Metabase's", () => {
     expect(sdkTheme).toEqual({
       fontFamily: 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif',
       colors: {
-        "brand-hover": "#DCECF9",
         "brand-hover-light": "#F3F8FD",
         "text-primary": "#2F3C45",
         "text-secondary": "#656F76",
-        "text-tertiary": "#656F76",
-        "text-hover": "#2F3C45",
         background: "#FFFFFF",
-        "background-secondary": "#FFFFFF",
+        "background-secondary": "#F9F9FA",
         focus: "#1871BF",
         positive: "#0C5823",
         negative: "#B82A24",
