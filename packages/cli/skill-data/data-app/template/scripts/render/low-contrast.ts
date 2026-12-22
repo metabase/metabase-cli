@@ -29,7 +29,7 @@ export function textPairFacts(page: PageHelpers) {
     const large = size >= LARGE_PX || (size >= LARGE_BOLD_PX && Number(style.fontWeight) >= BOLD);
     return [
       {
-        label: page.labelOf(el),
+        label: page.textOf(el),
         color: page.hexOf(page.composite(ink, under, page.opacityOf(el))),
         background: page.hexOf(under),
         large,

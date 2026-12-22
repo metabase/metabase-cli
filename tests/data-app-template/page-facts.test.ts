@@ -67,6 +67,15 @@ describe("collectFacts", () => {
     expect(runInPage({ view: "desktop" }).loading).toEqual(["Revenue by month", "Orders"]);
   });
 
+  it("reads a text's label whole, so a check:render line cuts it once, with an ellipsis", () => {
+    layOut();
+    const label = "Orders by month, for every store in the northern region and its annex";
+    document.body.innerHTML = `<div id="root" data-box="1440 900"><p data-box="600 20" style="color: #cccccc">${label}</p></div>`;
+    expect(runInPage({ view: "desktop" }).textPairs).toEqual([
+      { label, color: "#cccccc", background: "#ffffff", large: false },
+    ]);
+  });
+
   it("reads an app root holding only its style as not shown, and one with a shown title as shown", () => {
     layOut();
     document.body.innerHTML = `${appRoot("")}<span data-box="80 20">Diagnostics</span>`;
