@@ -66,9 +66,24 @@ function headingIn(el: Element): string | null {
   return heading === null ? null : textOf(heading);
 }
 
+// What runs past the screen's edge stays in reach inside a pane that scrolls sideways, one holding a
+// table or one that scrolls no other way, and in a fixed bar, toast or drawer. A pane that scrolls
+// down, as a page's column may, and a fixed shell over half the screen or more hold the page itself.
 function scrollsOrFixed(el: Element): boolean {
+  const SLACK = 1;
   const style = getComputedStyle(el);
-  return style.position === "fixed" || style.overflowX === "auto" || style.overflowX === "scroll";
+  if (style.overflowX === "auto" || style.overflowX === "scroll") {
+    const holdsTable = el.querySelector("table, [role='table'], [role='grid']") !== null;
+    return holdsTable || el.scrollHeight <= el.clientHeight + SLACK;
+  }
+  if (style.position !== "fixed") {
+    return false;
+  }
+  const box = el.getBoundingClientRect();
+  const { clientWidth, clientHeight } = document.documentElement;
+  const across = Math.max(0, Math.min(box.right, clientWidth) - Math.max(box.left, 0));
+  const down = Math.max(0, Math.min(box.bottom, clientHeight) - Math.max(box.top, 0));
+  return across * down < (clientWidth * clientHeight) / 2;
 }
 
 function hasOwnText(el: Element): boolean {

@@ -50,6 +50,10 @@ function showApp(view: ViewName, content: string): void {
   for (const name of VIEWPORT_KEYS) {
     Object.defineProperty(document.documentElement, name, { configurable: true, value: width });
   }
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    configurable: true,
+    value: height,
+  });
   const box = `data-box="${width} ${height}"`;
   document.body.innerHTML = `<div id="root" ${box}><div data-app-root="" ${box}><style></style>${content}</div></div>`;
 }
@@ -73,7 +77,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(Element.prototype, "checkVisibility");
   Reflect.deleteProperty(HTMLElement.prototype, "innerText");
-  for (const name of VIEWPORT_KEYS) {
+  for (const name of [...VIEWPORT_KEYS, "clientHeight"]) {
     Reflect.deleteProperty(document.documentElement, name);
   }
   for (const name of HELPER_NAMES) {
@@ -126,6 +130,37 @@ describe("checkRender on a collected page", () => {
       `<div data-box="600 24" style="${clip}"><span data-box="580 20">Wide</span></div>`,
     );
     expect(rulesFailing("mobile")).toEqual(["overflow"]);
+  });
+
+  it("fails a phone's card cut off in a pane that scrolls down, and passes a wide table in a pane of its own", () => {
+    // jsdom computes neither `overflow-x` from `overflow-y` nor a scroll height.
+    const scrolls = "overflow-x: auto; overflow-y: auto";
+    const wideCard =
+      '<section data-box="600 200"><h2 data-box="120 20">Revenue by store</h2></section>';
+    showApp("mobile", `<main id="pane" data-box="390 844" style="${scrolls}">${wideCard}</main>`);
+    const pane = document.getElementById("pane");
+    if (pane === null) {
+      throw new Error("the pane didn't render");
+    }
+    Object.defineProperty(pane, "scrollHeight", { value: 1600 });
+    Object.defineProperty(pane, "clientHeight", { value: 844 });
+    const inPane = rulesFailing("mobile");
+    const table =
+      '<table data-box="600 120"><tbody><tr><td data-box="600 20">Ana Ruiz</td></tr></tbody></table>';
+    showApp("mobile", `<div data-box="358 120" style="${scrolls}">${table}</div>`);
+    expect([inPane, rulesFailing("mobile")]).toEqual([["overflow"], []]);
+  });
+
+  it("fails a phone's content cut off in a fixed shell, and passes a fixed drawer parked past the edge", () => {
+    const content =
+      '<section data-box="600 200"><h2 data-box="120 20">Revenue by store</h2></section>';
+    showApp("mobile", `<div data-box="390 844" style="position: fixed">${content}</div>`);
+    const inShell = rulesFailing("mobile");
+    showApp(
+      "mobile",
+      `${SALES}<nav data-box="320 844 390" style="position: fixed"><a data-box="200 20 410">Orders</a></nav>`,
+    );
+    expect([inShell, rulesFailing("mobile")]).toEqual([["overflow"], []]);
   });
 
   it("fails a region still on its loading text, as one on the template's skeleton, and passes copy that names a loading dock", () => {

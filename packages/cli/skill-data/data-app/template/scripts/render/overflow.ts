@@ -19,10 +19,12 @@ export function overflowFacts(page: PageHelpers) {
     if ((!pastRight(el) && !pastLeft(el)) || !page.isShown(el)) {
       return false;
     }
-    // An ancestor that clips or scrolls holds what runs past its own edge: a truncated label's
-    // inline text keeps its full width, though nothing past the ellipsis is painted.
+    // An ancestor that clips holds what runs past its own edge: a truncated label's inline text
+    // keeps its full width, though nothing past the ellipsis is painted.
     for (let at: Element | null = el; at !== null && at !== document.body; at = at.parentElement) {
-      if (page.scrollsOrFixed(at) || (at !== el && getComputedStyle(at).overflowX !== "visible")) {
+      const { overflowX } = getComputedStyle(at);
+      const clips = at !== el && (overflowX === "hidden" || overflowX === "clip");
+      if (clips || page.scrollsOrFixed(at)) {
         return false;
       }
     }
