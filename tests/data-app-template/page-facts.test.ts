@@ -57,14 +57,14 @@ afterEach(() => {
 });
 
 describe("collectFacts", () => {
-  it("counts the template's skeleton and a progress bar with no value as loading, not one with a value", () => {
+  it("reads the template's skeleton and a progress bar with no value as loading, by their regions, not one with a value", () => {
     layOut();
     document.body.innerHTML = [
-      '<div data-slot="skeleton" data-box="200 20"></div>',
-      '<div role="progressbar" data-box="200 4"></div>',
-      '<div role="progressbar" aria-valuenow="40" data-box="200 4"></div>',
+      '<section aria-label="Revenue by month" data-box="600 200"><div data-slot="skeleton" data-box="200 20"></div></section>',
+      '<section aria-label="Orders" data-box="600 200"><div role="progressbar" data-box="200 4"></div>',
+      '<div role="progressbar" aria-valuenow="40" data-box="200 4"></div></section>',
     ].join("");
-    expect(runInPage({ view: "desktop" }).loading).toBe(2);
+    expect(runInPage({ view: "desktop" }).loading).toEqual(["Revenue by month", "Orders"]);
   });
 
   it("reads an app root holding only its style as not shown, and one with a shown title as shown", () => {
