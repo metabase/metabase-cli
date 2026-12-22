@@ -246,6 +246,17 @@ function errorRegions(within: ParentNode): Element[] {
   return [...within.querySelectorAll('.mb-wrapper, [role="alert"]')];
 }
 
+// A figure alone: an amount, a count or a share, with no words around it.
+function isFigure(text: string): boolean {
+  return /^[-−+]?[$€£¥]?[\d.,]+[%kKmM]?$/.test(text.trim());
+}
+
+// A figure leading its line, with at most a unit and a few words after it: "493.95 kg", "25.14 kg
+// under threshold". A number inside a sentence or a heading is none.
+function isQuantity(text: string): boolean {
+  return /^[-−+]?[$€£¥]?[\d.,]+[%kKmM]?(?:\s+[\p{L}'’]+){0,3}$/u.test(text.trim());
+}
+
 function controlSelector(): string {
   return "input:not([type='hidden']), select, textarea, button, [role='button'], [role='combobox']";
 }
@@ -403,6 +414,8 @@ export const PAGE_HELPERS = {
   innerSpan,
   ownTextLines,
   errorRegions,
+  isFigure,
+  isQuantity,
   controlSelector,
   scrollsOrFixed,
   ownText,
