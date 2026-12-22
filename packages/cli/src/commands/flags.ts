@@ -150,7 +150,7 @@ const CONNECTION_DOCS = [
   `A key passed as \`--api-key <value>\` shows in \`ps\` and in shell history; \`$${ENV_API_KEY}\` or \`--api-key -\` with the key piped in keeps it out of \`ps\`, and out of shell history too when the key comes from a file, a secret manager or a variable set outside the shell rather than being typed.`,
   "Every `MB_` variable also has a deprecated `METABASE_` name, which the CLI reads, with a warning, when the `MB_` one is unset.",
   `The CLI is built against Metabase ${KNOWN_RANGE.min} through ${KNOWN_RANGE.max}. On a release outside that range, commands still run, with a notice on stderr.`,
-  "The CLI refuses a request before it sends it only when a server without the feature would give a wrong answer instead of an error. `--skip-preflight` sends the request anyway, with a warning on stderr. It skips only this check: input that the CLI rejects still fails, and so does a request that the server refuses.",
+  "The CLI refuses a request before it sends it only when a server without the feature would give a wrong answer instead of an error. `--skip-preflight` sends the request anyway, with a warning on stderr.",
   `\`${ENV_SKIP_PREFLIGHT}=1\` does the same as \`--skip-preflight\` on every command, and \`--no-skip-preflight\` overrides it for one.`,
 ].join("\n\n");
 

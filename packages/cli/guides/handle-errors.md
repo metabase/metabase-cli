@@ -33,7 +33,7 @@ When [the output is JSON](output.md), the error is too:
 }
 ```
 
-Branch on `code`, which is stable, and not on `message`, whose wording can change. `remedies` holds the next steps that the CLI suggests, which `message` also ends with.
+Branch on `code`, which is stable, and not on `message`, whose wording can change. `remedies` holds the next steps that the CLI suggests, which `message` also ends with. The name suggested for a mistyped command or flag is only in `message`.
 
 Some mistakes in the command line itself print as text unless you pass `--json`, and an invalid `--format` always does. Stderr can also hold warnings, so pick out the error's line before you parse it:
 
@@ -48,7 +48,7 @@ To add the request and other `detail` to an error, set `MB_VERBOSE=1`. Its field
 
 ## Branch on the error code
 
-`auth.forbidden`, `server.route-missing` and `timeout` can each exit `1` or `2`, so read `exitCode` for those.
+The same error code can come with different exit codes, so read `exitCode` too.
 
 | Error code                             | Meaning                                                                                                                  |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |

@@ -81,7 +81,3 @@ Did you mean: --limit?
 The error never suggests `--version`. Only `mb --version` prints the version: a command accepts the flag and runs.
 
 A flag named after one of the command's positional arguments gets the command's usage in place of a suggestion. `mb card get --id 1` prints `unknown flag: --id (this command takes <id>)`.
-
-## Read the error in a script
-
-The error codes are `usage.unknown-command` and `usage.unknown-flag`. The suggestion is in `message`, not in `remedies`. [Handle errors in a script](handle-errors.md) explains how to read them.
