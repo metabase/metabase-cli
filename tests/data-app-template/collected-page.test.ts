@@ -163,6 +163,17 @@ describe("checkRender on a collected page", () => {
     expect([inShell, rulesFailing("mobile")]).toEqual([["overflow"], []]);
   });
 
+  it("holds 18.66px regular and semibold text to text's floor, and bold text to large text's", () => {
+    const failsAt = (weight: number) => {
+      showApp(
+        "desktop",
+        `${SALES}<h2 data-box="400 26" style="color: #8a8784; background-color: #ffffff; font-size: 18.66px; font-weight: ${weight}">How the chain did</h2>`,
+      );
+      return rulesFailing("desktop");
+    };
+    expect([400, 600, 700].map(failsAt)).toEqual([["low-contrast"], ["low-contrast"], []]);
+  });
+
   it("fails a region still on its loading text, as one on the template's skeleton, and passes copy that names a loading dock", () => {
     showApp("desktop", SALES + card('<div data-slot="skeleton" data-box="600 200"></div>'));
     const onSkeleton = rulesFailing("desktop");
