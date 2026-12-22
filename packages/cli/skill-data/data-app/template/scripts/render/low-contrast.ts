@@ -21,7 +21,8 @@ export function textPairFacts(page: PageHelpers) {
     const style = getComputedStyle(el);
     const ink = page.channelsOf(style.color);
     const under = page.groundOf(el);
-    if (ink === null || under === null) {
+    // Text drawn transparent, as a placeholder that holds a width, is meant to be unseen.
+    if (ink === null || ink[3] === 0 || under === null) {
       return [];
     }
     const size = Number.parseFloat(style.fontSize);

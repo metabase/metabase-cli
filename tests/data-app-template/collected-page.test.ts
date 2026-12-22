@@ -193,6 +193,15 @@ describe("checkRender on a collected page", () => {
     expect(rulesFailing("desktop")).toEqual([]);
   });
 
+  it("passes text drawn transparent to hold its width, and fails the same text drawn pale", () => {
+    const figure = (color: string) =>
+      `${SALES}<p data-box="200 20" style="color: ${color}; background-color: #ffffff">$000,000</p>`;
+    showApp("desktop", figure("transparent"));
+    const transparent = rulesFailing("desktop");
+    showApp("desktop", figure("#cccccc"));
+    expect([transparent, rulesFailing("desktop")]).toEqual([[], ["low-contrast"]]);
+  });
+
   it("fails a region still on its loading text, as one on the template's skeleton, and passes copy that names a loading dock", () => {
     showApp("desktop", SALES + card('<div data-slot="skeleton" data-box="600 200"></div>'));
     const onSkeleton = rulesFailing("desktop");
