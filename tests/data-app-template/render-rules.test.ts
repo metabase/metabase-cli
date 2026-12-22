@@ -25,7 +25,7 @@ function view(facts: Partial<ViewFacts>): ViewFacts {
     overflowing: [],
     cutLeft: [],
     errorText: "",
-    loading: 0,
+    loading: [],
     windows: [],
     textPairs: [],
     ...facts,
@@ -61,11 +61,21 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags an error on screen and a stuck loader", () => {
-    const page = { errorText: "Question not found", loading: 2 };
+  it("flags an error on screen, and stuck loaders by the regions they sit in", () => {
+    const page = {
+      errorText: "Question not found",
+      loading: ["Revenue by month", "Revenue by month", "Orders"],
+    };
     expect(messages(page)).toEqual([
       'The page shows "Question not found".',
-      "2 regions are still loading once the page settled.",
+      '3 regions are still loading once the page settled: "Revenue by month", "Orders".',
+    ]);
+  });
+
+  it("names three regions still loading, and counts the rest", () => {
+    const loading = ["Revenue", "Orders", "Refunds", "Stores", "Staff"];
+    expect(messages({ loading })).toEqual([
+      '5 regions are still loading once the page settled: "Revenue", "Orders", "Refunds" and 2 more.',
     ]);
   });
 
