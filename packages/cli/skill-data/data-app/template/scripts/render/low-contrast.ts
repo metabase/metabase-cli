@@ -50,8 +50,9 @@ export interface ColorPair {
   background: string;
 }
 
-// The look's labels on the brand's fills. The brand fills them exactly, under whichever label
-// reads best, so that label may fall under APCA's floor; WCAG 2's ratio still holds it.
+// The look's label on each of its brand fills. A brand fills a shape unchanged, under the first of
+// white, near-black and black that reads there, or else whichever of white and black has the higher
+// ratio, so its label may fall under APCA's floor; WCAG 2's ratio still holds it.
 export function brandPairs(tokens: Tokens): ColorPair[] {
   return [
     [tokens.onPrimary, tokens.primary],
@@ -81,7 +82,7 @@ function contrastShortfall(pair: TextPair, brand: ColorPair[]): string | null {
 
 export const lowContrast: RenderRule<"low-contrast"> = {
   name: "low-contrast",
-  fix: "a filled button's label takes `var(--app-on-primary)`; text on a tint takes the ink; muted text stays on the surface",
+  fix: "a filled button's label takes `text-primary-foreground`; text on a tint takes `text-ink`; muted text (`text-ink-secondary`) stays on the surface",
   check: ({ textPairs }, { brand }) => {
     const failing = textPairs.flatMap((pair) => {
       const shortfall = contrastShortfall(pair, brand);
