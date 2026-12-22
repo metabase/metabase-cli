@@ -308,7 +308,7 @@ describe("collectFacts' card space", () => {
           width: 600,
           charted: false,
           table: false,
-          edge: 20,
+          edge: { text: "Last flagged", distance: 20 },
           innerWidth: 600,
           emptiest: 380,
           underHead: true,
@@ -318,7 +318,7 @@ describe("collectFacts' card space", () => {
           width: 600,
           charted: false,
           table: false,
-          edge: 1,
+          edge: { text: "Waiting for a decision", distance: 1 },
           innerWidth: 600,
           emptiest: 439,
           underHead: false,
@@ -390,7 +390,9 @@ describe("collectFacts' card space", () => {
       </div>
     </div>`;
     expect(runInPage({ view: "desktop" }).cardSpace.map(({ edge }) => edge)).toEqual([
-      20, 20, 2,
+      { text: "Queue", distance: 20 },
+      { text: "Supplier", distance: 20 },
+      { text: "Ana Ruiz", distance: 2 },
     ]);
   });
 
@@ -422,7 +424,7 @@ describe("collectFacts' card space", () => {
         width: 1200,
         charted: false,
         table: false,
-        edge: 20,
+        edge: { text: "Act on promotions", distance: 20 },
         innerWidth: 1200,
         emptiest: 750,
         underHead: true,
