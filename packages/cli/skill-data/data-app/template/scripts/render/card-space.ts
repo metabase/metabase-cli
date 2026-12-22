@@ -226,7 +226,7 @@ function cardsOf({ first, second, across }: Gutter): string {
 
 export const mixedGutters: RenderRule<"mixed-gutters"> = {
   name: "mixed-gutters",
-  fix: "set one gap between every pair of cards, across and down: `gap-region` on every grid and column of cards, with `gap-section` only between sections that carry a title",
+  fix: "set one gap between every pair of cards, across and down: `gap-region` on every grid and column of cards, with `gap-section` only before a section's own title, between two groups of cards",
   check: ({ view, gutters: all }) => {
     // A dashboard's rows of charts may stand a section apart.
     const gutters = all.filter(({ charted }) => !charted);
