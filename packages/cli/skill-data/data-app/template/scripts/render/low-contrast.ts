@@ -10,7 +10,8 @@ const LARGE_TEXT_CONTRAST_MIN = 3;
 export function textPairFacts(page: PageHelpers) {
   const LARGE_PX = 24;
   const LARGE_BOLD_PX = 18.66;
-  const BOLD = 600;
+  // CSS bold: WCAG 2 lets 14pt text count as large only when it is bold, not semibold.
+  const BOLD = 700;
   const SKIPPED = "svg, option, textarea, input, [disabled], [aria-disabled='true']";
   const textPairs = [...document.querySelectorAll("#root *")].flatMap((el) => {
     if (!page.hasOwnText(el) || el.closest(SKIPPED) !== null || !page.isOwn(el)) {
