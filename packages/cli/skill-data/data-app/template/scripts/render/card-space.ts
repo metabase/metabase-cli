@@ -19,15 +19,31 @@ export function cardSpaceFacts(page: PageHelpers) {
     const fill = page.channelsOf(getComputedStyle(el).backgroundColor);
     return fill !== null && fill[3] > 0;
   };
-  // Text in a box that scrolls or clips, such as a queue or a truncated line, runs under the edge.
-  const clipped = (el: Element, card: Element) => {
+  // A box that scrolls or clips, such as a queue, a table's container or a truncated line, shows
+  // only part of a line: where it cuts the line, the edge there is the box's, not the text's. A line
+  // it hides whole has no edge.
+  const edgeOf = (el: Element, line: DOMRect, card: Element, box: DOMRect) => {
+    const shown = { left: line.left, top: line.top, right: line.right, bottom: line.bottom };
     for (let at: Element | null = el; at !== null && at !== card; at = at.parentElement) {
       const style = getComputedStyle(at);
       if (CLIPS.test(style.overflowY) || CLIPS.test(style.overflowX)) {
-        return true;
+        const clip = at.getBoundingClientRect();
+        shown.left = Math.max(shown.left, clip.left);
+        shown.top = Math.max(shown.top, clip.top);
+        shown.right = Math.min(shown.right, clip.right);
+        shown.bottom = Math.min(shown.bottom, clip.bottom);
       }
     }
-    return false;
+    if (shown.right <= shown.left || shown.bottom <= shown.top) {
+      return null;
+    }
+    const gaps = [
+      { cut: shown.left > line.left, gap: line.left - box.left },
+      { cut: shown.top > line.top, gap: line.top - box.top },
+      { cut: shown.right < line.right, gap: box.right - line.right },
+      { cut: shown.bottom < line.bottom, gap: box.bottom - line.bottom },
+    ].filter(({ cut }) => !cut);
+    return gaps.length === 0 ? null : Math.min(...gaps.map(({ gap }) => gap));
   };
   const cards = [...document.querySelectorAll("#root *")].filter(
     (el) => !page.inMetabase(el) && !page.inFrame(el) && page.isCard(el),
@@ -66,16 +82,10 @@ export function cardSpaceFacts(page: PageHelpers) {
       block.left - inner.left,
       block.right - inner.left,
     ]);
-    const edges = text
-      .filter(({ el }) => !clipped(el, card))
-      .map(({ box: line }) =>
-        Math.min(
-          line.left - box.left,
-          line.top - box.top,
-          box.right - line.right,
-          box.bottom - line.bottom,
-        ),
-      );
+    const edges = text.flatMap(({ el, box: line }) => {
+      const edge = edgeOf(el, line, card, box);
+      return edge === null ? [] : [edge];
+    });
     return {
       label: page.nameOfCard(card),
       width: Math.round(box.width),
