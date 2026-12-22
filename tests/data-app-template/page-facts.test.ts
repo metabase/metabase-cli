@@ -373,15 +373,25 @@ describe("collectFacts' card space", () => {
     ]);
   });
 
-  it("reads no edge from text in a box that scrolls", () => {
+  it("reads a line in a box that clips by the part it shows, past the side the box cuts and a line it hides", () => {
     layOut();
     document.body.innerHTML = `<div id="root">
-      <div data-slot="card" data-box="600 300 0 0">
+      <div data-slot="card" data-box="600 260 0 0">
         <h3 data-box="100 20 20 20">Queue</h3>
-        <div style="overflow-y: auto" data-box="600 200 0 60"><p data-box="200 20 2 80">Slow prep</p></div>
+        <div style="overflow-y: auto" data-box="600 200 0 60"><p data-box="200 20 30 250">Slow prep</p><p data-box="200 20 2 300">Late</p></div>
+      </div>
+      <div data-slot="card" data-box="600 100 616 0">
+        <h3 data-box="100 20 636 20">Supplier</h3>
+        <div style="overflow-x: hidden" data-box="300 20 636 60"><span data-box="900 20 636 60">Golden Tapioca Company of the Northern Districts</span></div>
+      </div>
+      <div data-slot="card" data-box="600 200 0 276">
+        <h3 data-box="100 20 20 296">Orders</h3>
+        <div style="overflow-x: auto" data-box="600 120 0 336"><table data-box="600 120 0 336"><tbody><tr><td data-box="100 20 2 346">Ana Ruiz</td></tr></tbody></table></div>
       </div>
     </div>`;
-    expect(runInPage({ view: "desktop" }).cardSpace.map(({ edge }) => edge)).toEqual([20]);
+    expect(runInPage({ view: "desktop" }).cardSpace.map(({ edge }) => edge)).toEqual([
+      20, 20, 2,
+    ]);
   });
 
   it("reads a rounded box bordered all round as a card, and not a badge or a link drawn the same", () => {
