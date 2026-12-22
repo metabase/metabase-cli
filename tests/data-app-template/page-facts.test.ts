@@ -605,7 +605,7 @@ describe("collectFacts' spread rows", () => {
         label: "Staff per store",
         gap: 820,
         left: "Taipei Garden Boba",
-        right: "a bar",
+        right: null,
         head: false,
         figure: false,
         cardWidth: 1216,

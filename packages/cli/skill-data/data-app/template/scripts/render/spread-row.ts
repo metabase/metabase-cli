@@ -67,8 +67,9 @@ export function spreadRowFacts(page: PageHelpers) {
       add(el, box);
     }
   }
+  // A drawn box has no text to name it by: null.
   const nameOf = (el: Element) =>
-    el.textContent.trim() === "" && !el.matches(CONTROL) ? "a bar" : page.textOf(el);
+    el.textContent.trim() === "" && !el.matches(CONTROL) ? null : page.textOf(el);
   const shareRow = (a: DOMRect, b: DOMRect) =>
     Math.abs(page.middleOf(a) - page.middleOf(b)) <= Math.max(a.height, b.height) / 2 + ROW_SLACK;
   const headEnd = (inCard: typeof boxes, card: Element) => {
@@ -83,8 +84,8 @@ export function spreadRowFacts(page: PageHelpers) {
   const spreads: {
     label: string;
     gap: number;
-    left: string;
-    right: string;
+    left: string | null;
+    right: string | null;
     head: boolean;
     figure: boolean;
     cardWidth: number;
@@ -138,6 +139,11 @@ const SPREAD_GAP_MAX = 320;
 const LEDGER_WIDTH_MAX = 600;
 const LEDGER_SHARE_MAX = 0.5;
 
+// A drawn box, such as a bar or a dot, is no page text to quote.
+function named(text: string | null): string {
+  return text === null ? "a bar" : quoted(text);
+}
+
 export const spreadRow: RenderRule<"spread-row"> = {
   name: "spread-row",
   fix: "group what belongs together: a table when the rows have columns, as rows that each carry the same inputs and buttons do (`DataTable`, the inputs in its columns, the buttons in `actions`), its columns sharing the card's width; or a label beside its value (`Facts`) with content across the card under them, such as the record's history. Never `justify-between` across a wide card, nor a fixed width on a row's name, which leaves the row's end empty",
@@ -153,7 +159,7 @@ export const spreadRow: RenderRule<"spread-row"> = {
       const others = rows.length - 1;
       const more =
         others === 0 ? "" : `, and ${others} more ${others === 1 ? "row" : "rows"} like it`;
-      return `In ${quoted(label)}, ${quoted(widest.left)} and ${quoted(widest.right)} sit ${widest.gap}px apart in one row with nothing between, over ${SPREAD_GAP_MAX}px${more}.`;
+      return `In ${quoted(label)}, ${named(widest.left)} and ${named(widest.right)} sit ${widest.gap}px apart in one row with nothing between, over ${SPREAD_GAP_MAX}px${more}.`;
     });
   },
 };
