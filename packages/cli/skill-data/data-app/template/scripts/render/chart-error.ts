@@ -19,7 +19,8 @@ const ERROR_TEXTS = [
   "Something's gone wrong",
   "couldn't load",
   "didn't load",
-  // Metabase's prompt for a chart it can't place: `chartSettings`' `dimensions` name no column.
+  // Metabase's prompt for a chart it can't place: the chart settings' `graph.dimensions` or
+  // `graph.metrics` name no column the question returns.
   "Which fields do you want to use",
   "Which columns do you want to use",
   // Metabase's empty native editor: the card has no query it can run.
@@ -35,7 +36,7 @@ export function errorTextFacts(page: PageHelpers) {
 
 export const chartError: RenderRule<"chart-error"> = {
   name: "chart-error",
-  fix: "fix the question the panel runs (its name, its columns, its runtime clauses) and the `dimensions` its chart settings name",
+  fix: "fix the question the panel runs (its name, its columns, its runtime clauses) and the columns its chart settings' `graph.dimensions` and `graph.metrics` name",
   check: ({ errorText }) => {
     const errors = ERROR_TEXTS.filter((text) => errorText.includes(text));
     return errors.length > 0 ? [`The page shows ${errors.map(quoted).join(", ")}.`] : [];
