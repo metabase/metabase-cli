@@ -18,9 +18,10 @@ import {
   readInstanceLook,
 } from "../../packages/cli/skill-data/data-app/template/scripts/instance-look";
 
-const ACCENT = { color: tokens.accent, color_name: "accent0" };
+const LEAD = { color: tokens.charts[0], color_name: "accent0" };
 const MONEY = { number_style: "currency", currency: "USD", currency_style: "symbol" };
 const NONE = { dimensions: ["x"], xTitle: "", yTitle: "" };
+const MEASURE_333 = { color: "#333333", color_name: "accent0" };
 
 function plain(measure: string) {
   return {
@@ -29,12 +30,12 @@ function plain(measure: string) {
     "graph.x_axis.title_text": "",
     "graph.y_axis.title_text": "",
     "graph.x_axis.axis_enabled": true,
-    series_settings: { [measure]: ACCENT },
+    series_settings: { [measure]: LEAD },
   };
 }
 
 describe("chartSettings", () => {
-  it("titles the axes in words and gives the measure the look's accent", () => {
+  it("titles the axes in words and gives the measure the series' first color", () => {
     expect(
       chartSettings({ measure: "count", dimensions: ["store"], xTitle: "Store", yTitle: "Orders" }),
     ).toEqual({
@@ -43,7 +44,7 @@ describe("chartSettings", () => {
       "graph.x_axis.title_text": "Store",
       "graph.y_axis.title_text": "Orders",
       "graph.x_axis.axis_enabled": true,
-      series_settings: { count: ACCENT },
+      series_settings: { count: LEAD },
     });
   });
 
@@ -62,7 +63,7 @@ describe("chartSettings", () => {
       "graph.x_axis.title_text": "",
       "graph.y_axis.title_text": "Net revenue",
       "graph.x_axis.axis_enabled": "compact",
-      series_settings: { sum: ACCENT },
+      series_settings: { sum: LEAD },
     });
   });
 
@@ -76,7 +77,7 @@ describe("chartSettings", () => {
       series: { lime: "green" },
     });
     expect(settings.series_settings).toEqual({
-      claims: ACCENT,
+      claims: LEAD,
       approved: { color: tokens.charts[0] },
       pending: { color: tokens.charts[1] },
       lime: { color: tokens.hues.green },
@@ -98,18 +99,31 @@ describe("chartSettings", () => {
   });
 
   it("colors a breakout from the lists it's handed: a fill's breakout list and a line's chart series", () => {
-    const lists = { breakout: ["#111111", "#222222"], charts: ["#333333", "#444444"] };
+    const lists = { ...tokens, breakout: ["#111111", "#222222"], charts: ["#333333", "#444444"] };
     const values = ["approved", "pending"];
     expect([
       chartSettings({ measure: "m", ...NONE, values }, lists).series_settings,
       chartSettings({ measure: "m", ...NONE, values, line: true }, lists).series_settings,
     ]).toEqual([
-      { m: ACCENT, approved: { color: "#111111" }, pending: { color: "#222222" } },
-      {
-        m: { color: tokens.accentLine },
-        approved: { color: "#333333" },
-        pending: { color: "#444444" },
-      },
+      { m: MEASURE_333, approved: { color: "#111111" }, pending: { color: "#222222" } },
+      { m: MEASURE_333, approved: { color: "#333333" }, pending: { color: "#444444" } },
+    ]);
+  });
+
+  it("draws a measure's line in its bars' hue where the instance's first chart color isn't the brand", () => {
+    const instance = deriveTokens(
+      lookFromInstance(
+        readInstanceLook(
+          JSON.stringify({ "application-colors": { brand: "#1A6B54", accent0: "#5B8DEF" } }),
+        ),
+        null,
+      ),
+    );
+    const settings = (line: boolean) =>
+      chartSettings({ measure: "m", ...NONE, line }, instance).series_settings;
+    expect([settings(false), settings(true)]).toEqual([
+      { m: { color: "#5B8DEF", color_name: "accent0" } },
+      { m: { color: "#5B8DEF", color_name: "accent0" } },
     ]);
   });
 
@@ -270,12 +284,12 @@ describe("scatterSettings", () => {
 });
 
 describe("boxplotSettings", () => {
-  it("titles the axes, fits the spread, gives the boxes the look's accent and draws only the outliers", () => {
+  it("titles the axes, fits the spread, gives the boxes the series' first color and draws only the outliers", () => {
     expect(boxplotSettings({ measure: "revenue", xTitle: "", yTitle: "Store revenue" })).toEqual({
       "graph.x_axis.title_text": "",
       "graph.y_axis.title_text": "Store revenue",
       "graph.y_axis.unpin_from_zero": true,
-      series_settings: { revenue: ACCENT },
+      series_settings: { revenue: LEAD },
       "boxplot.points_mode": "outliers",
     });
   });
