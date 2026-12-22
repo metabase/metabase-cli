@@ -154,7 +154,7 @@ describe("checkRender", () => {
     ]);
   });
 
-  it("flags an axis that turns three category labels, past two and values in order", () => {
+  it("flags an axis that turns three category labels, past two and values in order, Metabase's date styles among them", () => {
     const stores = {
       ...barChart("Revenue by store", []),
       turned: ["Austin", "Bangkok", "Chiang Mai"],
@@ -163,13 +163,24 @@ describe("checkRender", () => {
       ...barChart("Orders by month", []),
       turned: ["Jan 2026", "Feb 2026", "Mar 2026"],
     };
+    const dateStyles = {
+      ...barChart("Orders by day", []),
+      turned: [
+        "1/2026",
+        "5 January, 2026",
+        "2026/1/5",
+        "2026 - Q1",
+        "Monday, January 5, 2026",
+        "January 5, 2026, 3:00 PM",
+      ],
+    };
     const hours = {
       ...barChart("Orders by hour", []),
       turned: ["12 AM", "1 AM", "2 PM", "13:00"],
     };
     const counts = {
       ...barChart("Customers by orders placed", []),
-      turned: ["0", "1", "12", "$1,200", "25 – 50"],
+      turned: ["0", "1", "12", "$1,200", "-$1,200", "25 – 50"],
     };
     const days = {
       ...barChart("Orders by weekday", []),
@@ -177,9 +188,9 @@ describe("checkRender", () => {
     };
     const weeks = { ...barChart("Orders by week", []), turned: ["1st", "2nd", "21st", "52nd"] };
     const regions = { ...barChart("Revenue by region", []), turned: ["North", "South"] };
-    expect(messages({ charts: [stores, months, hours, counts, days, weeks, regions] })).toEqual([
-      '"Revenue by store" turns 3 labels to fit them on its axis.',
-    ]);
+    expect(
+      messages({ charts: [stores, months, dateStyles, hours, counts, days, weeks, regions] }),
+    ).toEqual(['"Revenue by store" turns 3 labels to fit them on its axis.']);
   });
 
   it("flags a desktop first screen that holds a picker and no data, past a phone's and one that opens on data", () => {
