@@ -1,6 +1,6 @@
 import type { PageHelpers } from "./page";
 import { quoted } from "./rule";
-import type { RenderRule } from "./rule";
+import type { Item, RenderRule } from "./rule";
 
 // Runs in the page. A card's content is what it paints: its text, controls, pictures and filled
 // boxes. A border is no content: a row's rule above or below it fills none of the card's width.
@@ -91,8 +91,7 @@ export function cardSpaceFacts(page: PageHelpers) {
       width: Math.round(box.width),
       charted: holdsChart(card),
       table: card.querySelector(TABLE) !== null,
-      edge:
-        edges.length === 0 ? null : edges.reduce((a, b) => (b.distance < a.distance ? b : a)),
+      edge: edges.length === 0 ? null : edges.reduce((a, b) => (b.distance < a.distance ? b : a)),
       innerWidth: Math.round(inner.width),
       emptiest: page.emptiestRun(inner.width, filled),
       underHead,
@@ -170,7 +169,9 @@ export function cardSpaceFacts(page: PageHelpers) {
       }
       return [
         {
-          between: `${page.nameOfCard(outer[i])} ${across ? "and" : "over"} ${page.nameOfCard(outer[j])}`,
+          first: page.nameOfCard(outer[i]),
+          second: page.nameOfCard(outer[j]),
+          across,
           charted: holdsChart(outer[i]) || holdsChart(outer[j]),
           gap: Math.round(across ? b.left - a.right : b.top - a.bottom),
         },
@@ -216,6 +217,13 @@ export const cardEdge: RenderRule<"card-edge"> = {
     ),
 };
 
+type Gutter = Item<"gutters">;
+
+// Each card's name quoted alone, so a name that holds "and" or "over" stays one name.
+function cardsOf({ first, second, across }: Gutter): string {
+  return `${quoted(first)} ${across ? "and" : "over"} ${quoted(second)}`;
+}
+
 export const mixedGutters: RenderRule<"mixed-gutters"> = {
   name: "mixed-gutters",
   fix: "set one gap between every pair of cards, across and down: `gap-region` on every grid and column of cards, with `gap-section` only between sections that carry a title",
@@ -230,12 +238,12 @@ export const mixedGutters: RenderRule<"mixed-gutters"> = {
     const widest = gutters.reduce((a, b) => (b.gap > a.gap ? b : a));
     if (widest.gap - narrowest.gap > GUTTER_SPREAD_MAX) {
       return [
-        `Cards sit ${narrowest.gap}px apart (${quoted(narrowest.between)}) and ${widest.gap}px apart (${quoted(widest.between)}).`,
+        `Cards sit ${narrowest.gap}px apart (${cardsOf(narrowest)}) and ${widest.gap}px apart (${cardsOf(widest)}).`,
       ];
     }
     return narrowest.gap >= UNTITLED_GAP_MAX
       ? [
-          `Cards sit ${narrowest.gap}px apart (${quoted(narrowest.between)}) with no title between them, a section's gap inside one group.`,
+          `Cards sit ${narrowest.gap}px apart (${cardsOf(narrowest)}) with no title between them, a section's gap inside one group.`,
         ]
       : [];
   },
