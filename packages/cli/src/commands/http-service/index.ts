@@ -11,7 +11,6 @@ export default defineCommandGroup({
     values: () => import("./values").then((mod) => mod.default),
     "set-value": () => import("./set-value").then((mod) => mod.default),
     "rename-value": () => import("./rename-value").then((mod) => mod.default),
-    "unset-value": () => import("./unset-value").then((mod) => mod.default),
     "delete-value": () => import("./delete-value").then((mod) => mod.default),
   },
 });

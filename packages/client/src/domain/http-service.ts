@@ -60,7 +60,7 @@ export const HttpServiceCompact = HttpService.pick({
 }).strip();
 export type HttpServiceCompact = z.infer<typeof HttpServiceCompact>;
 
-/** A stored secret of a service, never with its value. One that isn't set allows no origin. */
+/** A stored secret of a service, never with its value. */
 export const HttpServiceSecret = z
   .object({
     id: z.number().int(),
@@ -72,7 +72,7 @@ export const HttpServiceSecret = z
   .loose();
 export type HttpServiceSecret = z.infer<typeof HttpServiceSecret>;
 
-/** A stored variable of a service; `value` is `null` while it isn't set. */
+/** A stored variable of a service. */
 export const HttpServiceVariable = z
   .object({
     id: z.number().int(),
@@ -148,11 +148,10 @@ export const HttpServiceVariableCreateInput = z
   .strict();
 export type HttpServiceVariableCreateInput = z.infer<typeof HttpServiceVariableCreateInput>;
 
-// A null value unsets the variable, so that the default its service lists applies.
 export const HttpServiceVariableUpdateInput = z
   .object({
     name: HttpServiceValueName.optional(),
-    value: z.string().nullable().optional(),
+    value: z.string().optional(),
   })
   .strict();
 export type HttpServiceVariableUpdateInput = z.infer<typeof HttpServiceVariableUpdateInput>;

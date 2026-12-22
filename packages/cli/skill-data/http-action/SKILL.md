@@ -157,7 +157,7 @@ serdes/meta:
 Rules:
 
 - `[[ ... ]]` is an optional block, dropped when a placeholder in it has no value. It must hold a placeholder.
-- An unset variable or secret fails the call, even in an optional block. Outside one, a missing parameter fails it too, and any other missing value (a viewer's `user.last_name`) is empty.
+- A secret that isn't set fails the call, even in an optional block, and so does a variable that isn't set and has no default. Outside one, a missing parameter fails it too, and any other missing value (a viewer's `user.last_name`) is empty.
 - Values in the URL and `query` are URL-encoded, except variables and secrets before the URL's first `?`, which go in as they are, for a base URL or a secret path.
 - In a `json` body or GraphQL `variables`, a string that is one placeholder alone (`"{{params.count}}"`) keeps the value's type, and a missing optional value drops its key. In longer text, a list such as `user.groups` is joined with commas.
 - A value is never read for placeholders: a viewer who sends `{{secrets.x}}` sends that text.
@@ -232,5 +232,5 @@ A check of who may do what, such as who approves a discount, belongs to the serv
 
 - Edit the file, keeping its `entity_id`, and check it (steps 4 and 5). Each app that lists it generates its `src/metabase.actions.ts` again when its parameters or result change, and its code typechecks against them: fix and rebuild each (use skill discovery). The changed file and the apps' changes are one commit.
 - To delete an action, take it out of every app's `allowed_actions` and code and delete its file, in one commit; the import deletes the action. Delete an emptied folder's file and directory in the same commit.
-- To change a value (`set-value --overwrite`, `rename-value`, `unset-value`, `delete-value`) or delete a service, follow `references/values.md` (_Change a value_).
+- To change a value (`set-value --overwrite`, `rename-value`, `delete-value`) or delete a service, follow `references/values.md` (_Change a value_).
 - Never write a secret, token or password in a file: name it in the service and set its value with the user (step 6).

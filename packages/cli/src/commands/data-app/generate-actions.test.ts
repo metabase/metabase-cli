@@ -225,10 +225,7 @@ describe("data-app generate-actions command", () => {
       await seedProbedProfile("default", probeAt(67, DATA_APPS_TOKEN), TARGET);
       listActions("RequestDiscountAction");
       put("collections/data_actions/crm/requestdiscount.yaml", REQUEST_DISCOUNT_FILE);
-      const capture = serve([
-        probeResponse(liveServerAt(67)),
-        textResponse("export {};\n"),
-      ]);
+      const capture = serve([probeResponse(liveServerAt(67)), textResponse("export {};\n")]);
 
       await runCommand(generateActionsCommand, { rawArgs: ["sales", "--json"] });
 

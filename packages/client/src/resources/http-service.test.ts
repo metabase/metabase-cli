@@ -68,7 +68,13 @@ const SECRET = {
   set: true,
 };
 
-const VARIABLE = { ...STORED, id: 21, name: "linear_api_url", value: null, set: false };
+const VARIABLE = {
+  ...STORED,
+  id: 21,
+  name: "linear_api_url",
+  value: "https://linear.example.com",
+  set: true,
+};
 
 // A name an action uses that differs from a stored one's only in case: listed, never stored.
 const NOT_SET_NAME = { name: "Linear_Api_Key", set: false };
@@ -168,13 +174,13 @@ const WIRE_CASES: Record<string, WireCase> = {
     path: "/3/variable",
     body: { name: "linear_api_url", value: "x" },
   },
-  "unsets a variable with a null value": {
-    call: (mb) => mb.httpService.updateVariable(3, 21, { value: null }),
+  "sets a variable's value by its id": {
+    call: (mb) => mb.httpService.updateVariable(3, 21, { value: "https://linear.example.com" }),
     answer: () => jsonResponse(VARIABLE),
     answered: VARIABLE,
     method: "PUT",
     path: "/3/variable/21",
-    body: { value: null },
+    body: { value: "https://linear.example.com" },
   },
   "deletes a variable by its id": {
     call: (mb) => mb.httpService.deleteVariable(3, 21),

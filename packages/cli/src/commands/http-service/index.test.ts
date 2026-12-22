@@ -33,7 +33,6 @@ const { default: listCommand, HttpServiceListEnvelope } = await import("./list")
 const { default: valuesCommand, HttpServiceValueListEnvelope } = await import("./values");
 const { default: setValueCommand } = await import("./set-value");
 const { default: renameValueCommand } = await import("./rename-value");
-const { default: unsetValueCommand } = await import("./unset-value");
 const { default: deleteValueCommand } = await import("./delete-value");
 
 const COMMANDS = {
@@ -41,7 +40,6 @@ const COMMANDS = {
   values: (rawArgs: string[]) => runCommand(valuesCommand, { rawArgs }),
   "set-value": (rawArgs: string[]) => runCommand(setValueCommand, { rawArgs }),
   "rename-value": (rawArgs: string[]) => runCommand(renameValueCommand, { rawArgs }),
-  "unset-value": (rawArgs: string[]) => runCommand(unsetValueCommand, { rawArgs }),
   "delete-value": (rawArgs: string[]) => runCommand(deleteValueCommand, { rawArgs }),
 };
 
@@ -100,10 +98,24 @@ const STORED = {
   updated_at: "2026-12-01T10:00:00Z",
 };
 
-const UNSET_SECRET = { ...STORED, id: 11, name: "linear_api_key", allowed_hosts: [], set: false };
-const SET_SECRET = { ...UNSET_SECRET, allowed_hosts: ["https://api.linear.app"], set: true };
-const UNSET_VARIABLE = { ...STORED, id: 21, name: "linear_api_url", value: null, set: false };
-const SET_VARIABLE = { ...UNSET_VARIABLE, value: "https://linear.example.com", set: true };
+const SET_SECRET = {
+  ...STORED,
+  id: 11,
+  name: "linear_api_key",
+  allowed_hosts: ["https://api.linear.app"],
+  set: true,
+};
+const SET_VARIABLE = {
+  ...STORED,
+  id: 21,
+  name: "linear_api_url",
+  value: "https://linear.example.com",
+  set: true,
+};
+
+// The names Linear uses while nothing stores them, as the server lists them.
+const NOT_SET_SECRET = { name: "linear_api_key", set: false };
+const NOT_SET_VARIABLE = { name: "linear_api_url", set: false };
 
 interface MockStdin {
   isTTY: boolean;
@@ -299,22 +311,14 @@ describe("http-service values", () => {
       "Linear",
       [
         jsonResponse([LINEAR, CRM]),
-        jsonResponse([UNSET_SECRET, adminSecret, { name: "Linear_Api_Key", set: false }]),
-        jsonResponse([UNSET_VARIABLE, { name: "linear_team", set: false }]),
+        jsonResponse([adminSecret, { name: "Linear_Api_Key", set: false }, NOT_SET_SECRET]),
+        jsonResponse([SET_VARIABLE, { name: "linear_team", set: false }]),
       ],
       { format: "json" },
     );
 
     expect(parseJson(result.stdout, HttpServiceValueListEnvelope, { source: "stdout" })).toEqual({
       data: [
-        {
-          kind: "secret",
-          name: "linear_api_key",
-          set: false,
-          allowed_hosts: ["https://api.linear.app"],
-          default: null,
-          url: `${PAGES_URL}/secrets/11`,
-        },
         {
           kind: "secret",
           name: "linear_admin_key",
@@ -332,9 +336,17 @@ describe("http-service values", () => {
           url: `${PAGES_URL}/secrets/new?name=Linear_Api_Key`,
         },
         {
+          kind: "secret",
+          name: "linear_api_key",
+          set: false,
+          allowed_hosts: ["https://api.linear.app"],
+          default: null,
+          url: `${PAGES_URL}/secrets/new?name=linear_api_key`,
+        },
+        {
           kind: "variable",
           name: "linear_api_url",
-          set: false,
+          set: true,
           allowed_hosts: null,
           default: "https://api.linear.app",
           url: `${PAGES_URL}/variables/21`,
@@ -363,17 +375,17 @@ describe("http-service values", () => {
   it("prints a table of the values, then why the service needs setup, in the text format", async () => {
     const result = await run("values", "Linear", [
       jsonResponse([LINEAR]),
-      jsonResponse([UNSET_SECRET]),
+      jsonResponse([NOT_SET_SECRET]),
       jsonResponse([]),
     ]);
 
     expect(result.stdout).toBe(
       [
-        "┌────────┬────────────────┬───────┬────────────────────────┬─────────┬─────────────────────────────────────────────────────────┐",
-        "│ Kind   │ Name           │ Set   │ Allowed origins        │ Default │ Page                                                    │",
-        "├────────┼────────────────┼───────┼────────────────────────┼─────────┼─────────────────────────────────────────────────────────┤",
-        "│ secret │ linear_api_key │ false │ https://api.linear.app │         │ http://mb.example.com/data-studio/services/3/secrets/11 │",
-        "└────────┴────────────────┴───────┴────────────────────────┴─────────┴─────────────────────────────────────────────────────────┘",
+        "┌────────┬────────────────┬───────┬────────────────────────┬─────────┬──────────────────────────────────────────────────────────────────────────────┐",
+        "│ Kind   │ Name           │ Set   │ Allowed origins        │ Default │ Page                                                                         │",
+        "├────────┼────────────────┼───────┼────────────────────────┼─────────┼──────────────────────────────────────────────────────────────────────────────┤",
+        "│ secret │ linear_api_key │ false │ https://api.linear.app │         │ http://mb.example.com/data-studio/services/3/secrets/new?name=linear_api_key │",
+        "└────────┴────────────────┴───────┴────────────────────────┴─────────┴──────────────────────────────────────────────────────────────────────────────┘",
         "Linear needs setup on this instance. These secrets aren't set: linear_api_key. Sending the user's identity requires the JWT SSO secret, which isn't set.",
         "",
       ].join("\n"),
@@ -439,11 +451,11 @@ describe("the service a command names", () => {
 });
 
 describe("http-service set-value", () => {
-  it("sets a stored secret with PUT, the stdin value without its newline, and the origins its service lists", async () => {
+  it("creates a secret with POST for a name the service uses, the stdin value without its newline, and the origins its service lists", async () => {
     const result = await run(
       "set-value",
       "Linear --secret linear_api_key",
-      [jsonResponse([LINEAR]), jsonResponse([UNSET_SECRET]), jsonResponse(SET_SECRET)],
+      [jsonResponse([LINEAR]), jsonResponse([NOT_SET_SECRET]), jsonResponse(SET_SECRET)],
       { stdin: piped("lin_api_x\n") },
     );
 
@@ -454,9 +466,11 @@ describe("http-service set-value", () => {
       requests: [
         `GET ${SERVICES_URL}`,
         `GET ${SERVICES_URL}/3/secret`,
-        `PUT ${SERVICES_URL}/3/secret/11`,
+        `POST ${SERVICES_URL}/3/secret`,
       ],
-      sent: [{ value: "lin_api_x", allowed_hosts: ["https://api.linear.app"] }],
+      sent: [
+        { name: "linear_api_key", value: "lin_api_x", allowed_hosts: ["https://api.linear.app"] },
+      ],
     });
   });
 
@@ -464,7 +478,7 @@ describe("http-service set-value", () => {
     const result = await run(
       "set-value",
       "Linear --secret linear_api_key",
-      [jsonResponse([LINEAR]), jsonResponse([UNSET_SECRET]), jsonResponse(SET_SECRET)],
+      [jsonResponse([LINEAR]), jsonResponse([NOT_SET_SECRET]), jsonResponse(SET_SECRET)],
       { stdin: piped("lin_api_x\n"), format: "json" },
     );
 
@@ -486,7 +500,7 @@ describe("http-service set-value", () => {
       "--allowed-host https://a.example.com,https://b.example.com:8443",
       ["https://a.example.com", "https://b.example.com:8443"],
     ],
-  ])("sends %s", async (_, flags, origins) => {
+  ])("updates the stored secret with PUT, sending %s", async (_, flags, origins) => {
     const stored = { ...SET_SECRET, allowed_hosts: ["https://linear.internal.example.com"] };
 
     const result = await run(
@@ -496,15 +510,14 @@ describe("http-service set-value", () => {
       { stdin: piped("lin_api_y") },
     );
 
+    expect(result.requests.at(-1)).toBe(`PUT ${SERVICES_URL}/3/secret/11`);
     expect(result.sent).toEqual([{ value: "lin_api_y", allowed_hosts: origins }]);
   });
 
   it("asks for --allowed-host when neither the secret nor its service has origins, and sends nothing", async () => {
-    const unlisted = { ...UNSET_SECRET, service_entity_id: CRM_ID, name: "crm_api_token" };
-
     const result = await run("set-value", "CRM --secret crm_api_token", [
       jsonResponse([LINEAR, CRM]),
-      jsonResponse([unlisted]),
+      jsonResponse([{ name: "crm_api_token", set: false }]),
     ]);
 
     expect(result).toEqual({
@@ -516,16 +529,22 @@ describe("http-service set-value", () => {
     });
   });
 
-  it("creates a secret with POST for a name only uses have, the value without its CRLF", async () => {
-    const differentCase = { ...UNSET_SECRET, service_entity_id: CRM_ID, name: "CRM_API_TOKEN" };
+  it("creates a secret of a service that lists no origins with the --allowed-host ones, the value without its CRLF", async () => {
+    const created = {
+      ...SET_SECRET,
+      id: 12,
+      service_entity_id: CRM_ID,
+      name: "crm_api_token",
+      allowed_hosts: ["https://crm.example.com"],
+    };
 
     const result = await run(
       "set-value",
       `${CRM_ID} --secret crm_api_token --allowed-host https://crm.example.com`,
       [
         jsonResponse([LINEAR, CRM]),
-        jsonResponse([differentCase, { name: "crm_api_token", set: false }]),
-        jsonResponse({ ...differentCase, id: 12, name: "crm_api_token", set: true }),
+        jsonResponse([{ name: "crm_api_token", set: false }]),
+        jsonResponse(created),
       ],
       { stdin: piped("crm_x\r\n") },
     );
@@ -542,8 +561,8 @@ describe("http-service set-value", () => {
   });
 
   it.each([
-    ["secret", "linear_key", "linear_api_key", UNSET_SECRET, "https://api.linear.app"],
-    ["variable", "linear_org", "linear_api_url", UNSET_VARIABLE, null],
+    ["secret", "linear_key", "linear_api_key", SET_SECRET, "https://api.linear.app"],
+    ["variable", "linear_org", "linear_api_url", SET_VARIABLE, null],
   ])(
     "creates a %s under a name nothing uses yet, warning with the names the service has",
     async (kind, name, listed, stored, origin) => {
@@ -575,11 +594,11 @@ describe("http-service set-value", () => {
     },
   );
 
-  it("sets a stored variable with PUT and the stdin value", async () => {
+  it("creates a variable with POST for a name the service uses, with the stdin value", async () => {
     const result = await run(
       "set-value",
       "3 --variable linear_api_url",
-      [jsonResponse([LINEAR]), jsonResponse([UNSET_VARIABLE]), jsonResponse(SET_VARIABLE)],
+      [jsonResponse([LINEAR]), jsonResponse([NOT_SET_VARIABLE]), jsonResponse(SET_VARIABLE)],
       { stdin: piped("https://linear.example.com\n") },
     );
 
@@ -590,9 +609,9 @@ describe("http-service set-value", () => {
       requests: [
         `GET ${SERVICES_URL}`,
         `GET ${SERVICES_URL}/3/variable`,
-        `PUT ${SERVICES_URL}/3/variable/21`,
+        `POST ${SERVICES_URL}/3/variable`,
       ],
-      sent: [{ value: "https://linear.example.com" }],
+      sent: [{ name: "linear_api_url", value: "https://linear.example.com" }],
     });
   });
 
@@ -602,12 +621,12 @@ describe("http-service set-value", () => {
     const result = await run(
       "set-value",
       "Linear --secret linear_api_key --from-env LINEAR_SERVICE_TOKEN",
-      [jsonResponse([LINEAR]), jsonResponse([UNSET_SECRET]), jsonResponse(SET_SECRET)],
+      [jsonResponse([LINEAR]), jsonResponse([NOT_SET_SECRET]), jsonResponse(SET_SECRET)],
       { stdin: terminal() },
     );
 
     expect(result.sent).toEqual([
-      { value: "lin_api_env", allowed_hosts: ["https://api.linear.app"] },
+      { name: "linear_api_key", value: "lin_api_env", allowed_hosts: ["https://api.linear.app"] },
     ]);
     expect(result.exitCode).toBe(0);
   });
@@ -722,43 +741,6 @@ describe("http-service rename-value", () => {
       requests: [`GET ${SERVICES_URL}`, `GET ${SERVICES_URL}/3/secret`],
       sent: [],
     });
-  });
-});
-
-describe("http-service unset-value", () => {
-  it("unsets a stored variable with a null value, so that its service's default applies", async () => {
-    const result = await run("unset-value", "Linear --variable linear_api_url", [
-      jsonResponse([LINEAR, CRM]),
-      jsonResponse([SET_VARIABLE]),
-      jsonResponse(UNSET_VARIABLE),
-    ]);
-
-    expect(result).toEqual({
-      stdout:
-        "Unset the variable linear_api_url of Linear; its default https://api.linear.app applies.\n",
-      stderr: NEWER_NOTICE,
-      exitCode: 0,
-      requests: [
-        `GET ${SERVICES_URL}`,
-        `GET ${SERVICES_URL}/3/variable`,
-        `PUT ${SERVICES_URL}/3/variable/21`,
-      ],
-      sent: [{ value: null }],
-    });
-  });
-
-  it("says that what uses a variable without a default fails until it is set again", async () => {
-    const stored = { ...SET_VARIABLE, service_entity_id: CRM_ID, name: "crm_base_url" };
-
-    const result = await run("unset-value", "CRM --variable crm_base_url", [
-      jsonResponse([LINEAR, CRM]),
-      jsonResponse([stored]),
-      jsonResponse({ ...stored, value: null, set: false }),
-    ]);
-
-    expect(result.stdout).toBe(
-      "Unset the variable crm_base_url of CRM; it has no default, so what uses it fails until it is set again.\n",
-    );
   });
 });
 
@@ -914,14 +896,7 @@ const REFUSALS: Refusal[] = [
     message: `--to ${NAME_RULE}`,
   },
   {
-    command: "unset-value",
-    args: "Linear --secret linear_api_key",
-    message:
-      "a secret has no unset: mb http-service delete-value <service> --secret <name> deletes it, and what uses its name sees it as not set",
-  },
-  { command: "unset-value", args: "Linear", message: "give --variable <name>" },
-  {
-    command: "unset-value",
+    command: "delete-value",
     args: "Linear --variable 1st_url",
     message: `--variable ${NAME_RULE}`,
   },

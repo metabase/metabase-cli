@@ -418,7 +418,6 @@ const ALL_COMMANDS = [
   "http-service values",
   "http-service set-value",
   "http-service rename-value",
-  "http-service unset-value",
   "http-service delete-value",
   "api-key list",
   "api-key create",

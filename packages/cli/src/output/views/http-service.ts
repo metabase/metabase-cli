@@ -30,7 +30,7 @@ export const HttpServiceValue = z.object({
   kind: z.enum(["secret", "variable"]),
   name: z.string(),
   set: z.boolean(),
-  // A secret's origins: those it is sent to, or, while it allows none, those its service lists for
+  // A secret's origins: those it is sent to, or, for a name not set, those its service lists for
   // it, which set-value sends unless told otherwise. `null` for a variable.
   allowed_hosts: z.array(z.string()).nullable(),
   // The value a variable's service lists for it while the instance sets none; `null` for a secret.

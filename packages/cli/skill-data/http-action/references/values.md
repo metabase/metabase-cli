@@ -23,10 +23,9 @@ Whichever way the values were entered, and however many services the work uses, 
 
 ## Change a value
 
-Change a value only when the user asks to. A rename, an unset or a delete needs a name that is stored, and refuses a name that only uses have, which isn't set.
+Change a value only when the user asks to. A rename or a delete needs a name that is stored, and refuses a name that only uses have, which isn't set.
 
 - **A new value**: run `set-value` again with `--overwrite`, the value entered as in _Enter a value_. New origins for a secret go with `--allowed-host <origin>[,<origin>...]`, and Metabase takes them only with its value, so ask the user for it again.
 - **A new name**: `mb http-service rename-value <service> --secret <name> --to <new name>` (`--variable <name>` for a variable) keeps the value, and a secret its origins, as when a placeholder's name changes or a value was set under a misspelled name. What uses the old name sees it as not set, and `values` lists the old name, not set, while something uses it.
-- **Unset a variable**: `mb http-service unset-value <service> --variable <name>` removes its value, so its service's `default` applies, or, without one, a call that uses it fails until it is set again. A secret has no unset: delete it.
-- **Delete**: `mb http-service delete-value <service> --secret <name> --yes` (`--variable <name>` for a variable) deletes it with its value. What uses its name sees it as not set: a variable's `default` applies, and a call that needs a secret fails until it is set again. `values` lists the name, not set, while something uses it.
+- **Delete**: `mb http-service delete-value <service> --secret <name> --yes` (`--variable <name>` for a variable) deletes it with its value. What uses its name sees it as not set: a variable whose service lists a `default` then uses it, and a call that needs any other fails until it is set again. `values` lists the name, not set, while something uses it.
 - **Delete a service**: first delete its actions or point them at another service, then delete its file and import. The import deletes the service even while actions use it, which then break, and each instance deletes its secrets and variables with their values.

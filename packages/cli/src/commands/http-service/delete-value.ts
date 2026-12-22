@@ -8,7 +8,7 @@ import { serviceArg, serviceNamed, storedEntryNamed, valueTargetOf } from "./ser
 export default defineMetabaseCommand({
   meta: { name: "delete-value", description: "Delete a secret or variable of a service" },
   details:
-    "Deletes the secret named by --secret, or the variable named by --variable, of the service, which is its id, its entity ID or its name, ignoring case, with its value. What uses its name sees it as not set: a variable's default applies, and a call that needs a secret fails until it is set again. While something uses the name, `mb http-service values` still lists it, not set. Asks for confirmation on a terminal; pass --yes to skip it, which a non-interactive run must. Admins only.",
+    "Deletes the secret named by --secret, or the variable named by --variable, of the service, which is its id, its entity ID or its name, ignoring case, with its value. What uses its name sees it as not set: a variable whose service lists a default then uses it, and a call that needs any other fails until it is set again. While something uses the name, `mb http-service values` still lists it, not set. Asks for confirmation on a terminal; pass --yes to skip it, which a non-interactive run must. Admins only.",
   skills: [{ skill: "http-action", purpose: "the services' values, and what uses them" }],
   requires: [
     "httpService.list",

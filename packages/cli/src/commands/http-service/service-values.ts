@@ -110,9 +110,9 @@ export function storedEntryNamed<T extends HttpServiceSecret | HttpServiceVariab
   return entry;
 }
 
-// The origins a secret is sent to, or, while it allows none, those its service lists for it.
+// The origins a stored secret is sent to, or, for a name not set, those its service lists for it.
 export function secretOrigins(service: HttpService, entry: HttpServiceSecretEntry): string[] {
-  if (isStoredHttpServiceEntry(entry) && entry.allowed_hosts.length > 0) {
+  if (isStoredHttpServiceEntry(entry)) {
     return entry.allowed_hosts;
   }
   const listed = service.secrets?.find((secret) => secret.name === entry.name)?.allowed_hosts;

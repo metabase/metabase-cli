@@ -27,7 +27,7 @@ function newNameOf(to: string | undefined): string {
 export default defineMetabaseCommand({
   meta: { name: "rename-value", description: "Rename a secret or variable of a service" },
   details:
-    "Renames the secret named by --secret, or the variable named by --variable, of the service, which is its id, its entity ID or its name, ignoring case, to the name given with --to: a letter, then letters, digits and underscores. It keeps its value, and a secret keeps its allowed origins. What uses the old name sees it as not set, and while something does, `mb http-service values` lists the old name as not set; one that isn't set under the new name gives way to it. A name that only uses have, with nothing stored, is refused: `mb http-service set-value` sets it. Prints what it renamed, never the value. Admins only.",
+    "Renames the secret named by --secret, or the variable named by --variable, of the service, which is its id, its entity ID or its name, ignoring case, to the name given with --to: a letter, then letters, digits and underscores. It keeps its value, and a secret keeps its allowed origins. What uses the old name sees it as not set, and while something does, `mb http-service values` lists the old name as not set. Metabase refuses a new name that another of its kind in the service has, ignoring case. A name that only uses have, with nothing stored, is refused: `mb http-service set-value` sets it. Prints what it renamed, never the value. Admins only.",
   skills: [{ skill: "http-action", purpose: "change a value set under the wrong name" }],
   requires: [
     "httpService.list",
