@@ -111,7 +111,11 @@ export const urlFlag = {
 
 export const connectionFlags = {
   ...urlFlag,
-  apiKey: { type: "string", description: "API key", alias: "api-key" },
+  apiKey: {
+    type: "string",
+    description: "API key, or `-` to read it from stdin",
+    alias: "api-key",
+  },
   worktree: {
     type: "string",
     description:
@@ -136,11 +140,12 @@ export const requestTimeoutFlag = {
 
 const FORMAT_DOCS = "`--format auto` prints text on a terminal and JSON otherwise.";
 
-const BODY_DOCS = `To read the body from stdin, pass \`--file -\`. With neither flag, piped stdin is the body if it starts within ${STDIN_FIRST_CHUNK_TIMEOUT_MS} ms, so pass \`--file -\` for a slower pipe.`;
+const BODY_DOCS = `To read the body from stdin, pass \`--file -\`. With neither flag, piped stdin is the body if it starts within ${STDIN_FIRST_CHUNK_TIMEOUT_MS} ms, so pass \`--file -\` for a slower pipe. Under \`--api-key -\`, stdin holds the key, so pass the body with \`--body\` or a \`--file\` path.`;
 
 const CONNECTION_DOCS = [
   "`--url` includes any subpath the instance is served under (`https://example.com/metabase`).",
   `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. The profile's worktree applies only while the CLI connects to the profile's own URL. With no worktree from either place, the CLI works in the one you checked out, else in \`main\`.`,
+  `A key passed as \`--api-key <value>\` shows in \`ps\` and in shell history; \`$${ENV_API_KEY}\` or \`--api-key -\` with the key piped in keeps it out of \`ps\`, and out of shell history too when the key comes from a file, a secret manager or a variable set outside the shell rather than being typed.`,
   `\`${ENV_SKIP_PREFLIGHT}=1\` does the same as \`--skip-preflight\`.`,
 ].join("\n\n");
 

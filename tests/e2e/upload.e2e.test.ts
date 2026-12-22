@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
-import { cliErrorMessage } from "./cli-error";
-import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { cliErrorCategory, cliErrorMessage } from "./cli-error";
+import { cleanupConfigHome, mkTempConfigHome, runCli, runCliWithKeyOnStdin } from "./run-cli";
 import { SEEDED } from "./seed/seeded";
 
 const CSV_CONTENT = "id,name\n1,alice\n2,bob\n";
@@ -79,6 +79,17 @@ describe("upload e2e", () => {
 
     expect(result.exitCode).toBe(2);
     expect(cliErrorMessage(result.stderr)).toBe(`--file not found: ${path}`);
+    expect(result.stdout).toBe("");
+  });
+
+  it("csv with --api-key - refuses --file /dev/stdin, which opens the stdin that holds the key", async () => {
+    const result = await runCliWithKeyOnStdin(bootstrap, ["upload", "csv", "--file", "/dev/stdin"]);
+
+    expect(result.exitCode).toBe(2);
+    expect(cliErrorCategory(result.stderr)).toBe("config");
+    expect(cliErrorMessage(result.stderr)).toBe(
+      "stdin is already used by --api-key -; pass the CSV with --file <path>",
+    );
     expect(result.stdout).toBe("");
   });
 

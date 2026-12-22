@@ -2,7 +2,7 @@ import { ContentTranslationUploadResult } from "@metabase/client/domain/content-
 
 import { renderSaved } from "../../output/render";
 import { contentTranslationUploadView } from "../../output/views/content-translation";
-import { readCsvFile, requireUploadFilePath } from "../../runtime/upload";
+import { readCsvFile } from "../../runtime/upload";
 import { pathArg } from "../../runtime/citty";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
@@ -31,7 +31,7 @@ export default defineMetabaseCommand({
     "mb content-translation upload --file translations.csv --profile prod --json",
   ],
   async run({ args, ctx, getClient }) {
-    const file = await readCsvFile(requireUploadFilePath(args.file));
+    const file = await readCsvFile(args.file, ctx.stdinHoldsApiKey);
     const mb = await getClient();
     const result = await mb.contentTranslation.upload(file);
     renderSaved(

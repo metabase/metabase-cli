@@ -1,3 +1,6 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -13,7 +16,7 @@ import { CardListEnvelope } from "../../packages/cli/src/commands/card/list";
 import { ValidationOutcome } from "../../packages/cli/src/core/schema/validate";
 import { readBootstrap, type E2EBootstrap } from "./bootstrap-data";
 import { assertCompactColumns, assertCompletedQuery } from "./card-query";
-import { cleanupConfigHome, mkTempConfigHome, runCli } from "./run-cli";
+import { cleanupConfigHome, mkTempConfigHome, runCli, runCliWithKeyOnStdin } from "./run-cli";
 import { cliErrorCategory, cliErrorMessage } from "./cli-error";
 import { SEEDED } from "./seed/seeded";
 
@@ -103,6 +106,76 @@ describe("card e2e", () => {
       ORDERS_BY_STATUS_COMPACT,
     );
     expect(envelope.data.filter((row) => row.archived)).toEqual([]);
+  });
+
+  describe("--api-key -", () => {
+    const STDIN_HELD_REFUSAL =
+      "stdin is already used by --api-key -; pass the body with --body or --file";
+
+    it("create with no --body or --file refuses rather than read the key as the body", async () => {
+      const result = await runCliWithKeyOnStdin(bootstrap, ["card", "create"]);
+
+      expect(result.exitCode).toBe(2);
+      expect(cliErrorCategory(result.stderr)).toBe("config");
+      expect(cliErrorMessage(result.stderr)).toBe(STDIN_HELD_REFUSAL);
+      expect(result.stdout).toBe("");
+    });
+
+    it("create with --file /dev/stdin refuses, as that path opens the stdin that holds the key", async () => {
+      const result = await runCliWithKeyOnStdin(bootstrap, [
+        "card",
+        "create",
+        "--file",
+        "/dev/stdin",
+      ]);
+
+      expect(result.exitCode).toBe(2);
+      expect(cliErrorCategory(result.stderr)).toBe("config");
+      expect(cliErrorMessage(result.stderr)).toBe(STDIN_HELD_REFUSAL);
+      expect(result.stdout).toBe("");
+    });
+
+    it("create reads the body from a --file path", async () => {
+      const bodyFile = join(await makeIsolatedConfigHome(), "card.json");
+      await writeFile(bodyFile, JSON.stringify(NEW_CARD_BODY), "utf8");
+
+      const result = await runCliWithKeyOnStdin(bootstrap, ["card", "create", "--file", bodyFile]);
+
+      expect(result.exitCode, result.stderr).toBe(0);
+      const created = parseJson(result.stdout, CardCompact);
+      expect(created).toEqual({ ...NEW_CARD_COMPACT, id: created.id });
+    });
+  });
+
+  it.each([
+    {
+      arrives: "piped on stdin for --api-key -",
+      list: () => runCliWithKeyOnStdin(bootstrap, ["card", "list"]),
+    },
+    {
+      arrives: "from --api-key <value>",
+      list: async () =>
+        runCli({
+          args: [
+            "card",
+            "list",
+            "--api-key",
+            bootstrap.adminApiKey,
+            "--url",
+            bootstrap.baseUrl,
+            "--json",
+          ],
+          configHome: await makeIsolatedConfigHome(),
+        }),
+    },
+  ])("list takes the key $arrives", async ({ list }) => {
+    const result = await list();
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const envelope = parseJson(result.stdout, CardListEnvelope);
+    expect(envelope.data.find((row) => row.id === SEEDED.ordersCardId)).toEqual(
+      ORDERS_BY_STATUS_COMPACT,
+    );
   });
 
   it("list --filter archived returns the archived card and excludes the active one", async () => {

@@ -93,6 +93,20 @@ export async function runCliAsAdmin(
   }
 }
 
+// `--api-key -` with the admin key piped in, and no `MB_*` credential in the environment.
+export async function runCliWithKeyOnStdin(
+  { baseUrl, adminApiKey }: E2EBootstrap,
+  args: ReadonlyArray<string>,
+): Promise<RunCliResult> {
+  const configHome = await mkTempConfigHome();
+  try {
+    const keyArgs = ["--api-key", "-", "--url", baseUrl, "--json"];
+    return await runCli({ args: [...args, ...keyArgs], configHome, stdin: adminApiKey });
+  } finally {
+    await cleanupConfigHome(configHome);
+  }
+}
+
 export interface RunCliInterruptOptions extends RunCliOptions {
   interruptAfterMs: number;
 }

@@ -11,7 +11,8 @@ import { maskUserinfo, normalizeUrl, requestBase } from "@metabase/client/url";
 import { z } from "zod";
 
 import { CodedConfigError } from "../runtime/coded-config-error";
-import { STDIN_ARG } from "../runtime/input";
+import { apiKeyFromStdin, apiKeyReadsStdin } from "../runtime/input";
+import { interruptSignal } from "../runtime/interrupt";
 import { USER_AGENT } from "./user-agent";
 import { DEFAULT_PROFILE } from "./auth/default-profile";
 import {
@@ -170,22 +171,19 @@ export class NotAuthenticatedError extends CodedConfigError {
 }
 
 export async function resolveConfig(flags: ConfigFlags): Promise<ResolvedConfig> {
-  if (flags.apiKey === STDIN_ARG) {
-    throw new CodedConfigError(
-      "usage.invalid-value",
-      `--api-key - reads stdin only for \`mb auth login\`; log in a profile or set ${ENV_API_KEY} instead`,
-    );
-  }
+  const flagKey = apiKeyReadsStdin(flags.apiKey)
+    ? await apiKeyFromStdin(interruptSignal)
+    : flags.apiKey;
   const { name: profile, source: profileSource } = resolveProfile(flags.profile);
   const env = readEnvCredentials();
   const hasUrl = Boolean(flags.url ?? env.url);
-  const hasKey = Boolean(flags.apiKey ?? env.apiKey);
+  const hasKey = Boolean(flagKey ?? env.apiKey);
 
   const record = hasUrl && hasKey ? null : await readProfileRecord(profile);
   const stored = record === null ? null : resolveRecordCredential(record);
 
   const url = resolveUrl(flags.url, env.url, stored?.url);
-  const credential = resolveCredential(flags.apiKey, env.apiKey, stored?.credential);
+  const credential = resolveCredential(flagKey, env.apiKey, stored?.credential);
 
   if (url === null || credential === null) {
     const hint = await failureHintForProfile(profile);

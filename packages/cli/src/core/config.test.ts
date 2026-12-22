@@ -50,6 +50,8 @@ import {
   writeProfile,
 } from "./auth/storage";
 import { setupTempConfigHome, type TempConfigHome } from "./auth/temp-config-home";
+import { CodedConfigError } from "../runtime/coded-config-error";
+import { attachTerminalToStdin, pipeIntoStdin, restoreStdin } from "../runtime/stdin-mock";
 import {
   createCredentialRefresher,
   explicitProfileName,
@@ -215,14 +217,59 @@ describe("resolveConfig", () => {
     );
   });
 
-  it("refuses --api-key - outside auth login rather than sending it as a key", async () => {
-    const error = await resolveConfig({ url: "https://m.example.com", apiKey: "-" }).catch(
-      (thrown: unknown) => thrown,
-    );
-    assert(error instanceof ConfigError, "expected ConfigError");
-    expect(error.message).toBe(
-      "--api-key - reads stdin only for `mb auth login`; log in a profile or set MB_API_KEY instead",
-    );
+  describe("--api-key -", () => {
+    afterEach(() => {
+      restoreStdin();
+    });
+
+    async function refusal(): Promise<CodedConfigError> {
+      const error = await resolveConfig({ url: "https://m.example.com", apiKey: "-" }).catch(
+        (thrown: unknown) => thrown,
+      );
+      assert(error instanceof CodedConfigError, "expected CodedConfigError");
+      return error;
+    }
+
+    it("reads the key from piped stdin and trims it", async () => {
+      pipeIntoStdin("  piped-key\n");
+
+      expect(await resolveConfig({ url: "https://m.example.com", apiKey: "-" })).toEqual({
+        url: "https://m.example.com",
+        credential: { kind: "apiKey", apiKey: "piped-key" },
+        profile: "default",
+        sources: { profile: "default", url: "flag", credential: "flag" },
+        worktree: null,
+      });
+    });
+
+    it("takes the piped key over MB_API_KEY", async () => {
+      process.env["MB_API_KEY"] = "env-key";
+      pipeIntoStdin("piped-key");
+
+      const resolved = await resolveConfig({ url: "https://m.example.com", apiKey: "-" });
+
+      expect(resolved.credential).toEqual({ kind: "apiKey", apiKey: "piped-key" });
+    });
+
+    it("refuses a terminal on stdin", async () => {
+      attachTerminalToStdin();
+
+      const error = await refusal();
+
+      expect(error.code).toBe("usage.missing-argument");
+      expect(error.message).toBe(
+        "--api-key - reads the key from piped stdin, but stdin is a terminal; pipe the key in",
+      );
+    });
+
+    it("refuses an empty stdin", async () => {
+      pipeIntoStdin(" \n");
+
+      const error = await refusal();
+
+      expect(error.code).toBe("usage.missing-argument");
+      expect(error.message).toBe("--api-key - read nothing from stdin; pipe the API key in");
+    });
   });
 
   it("throws ConfigError when nothing is configured", async () => {
