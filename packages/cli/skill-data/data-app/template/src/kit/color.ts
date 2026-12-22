@@ -97,9 +97,10 @@ export function shade(color: string, ratio: number, end = BLACK): string {
   return along(WHITE, [color, ...deepening(color, end)], (tone) => contrast(tone, WHITE) >= ratio);
 }
 
-// A breakout's colors from the one color a request names: the color itself, then its shades a step
-// of contrast on white apart, nearest first, deeper before paler. Past BREAKOUT_SHADES values one
-// hue's shades stop parting, so a longer breakout takes the chart series.
+// A breakout's colors from the one color a request names: the color itself, then its shades at its
+// own contrast on white times and over BREAKOUT_STEP and its powers, nearest first, deeper before
+// paler. Past BREAKOUT_SHADES values one hue's shades stop parting, so a longer breakout takes the
+// chart series.
 const BREAKOUT_SHADES = 4;
 const BREAKOUT_STEP = 1.6;
 // The palest and the deepest shade, as a ratio on white: past them shades stop parting.
