@@ -312,6 +312,7 @@ describe("collectFacts' card space", () => {
           innerWidth: 600,
           emptiest: 380,
           underHead: true,
+          errorText: "",
         },
         {
           label: "Waiting for a decision",
@@ -322,6 +323,7 @@ describe("collectFacts' card space", () => {
           innerWidth: 600,
           emptiest: 439,
           underHead: false,
+          errorText: "",
         },
       ],
       gutters: [
@@ -404,6 +406,21 @@ describe("collectFacts' card space", () => {
     ]);
   });
 
+  it("reads the text of a card's own alerts and Metabase components, not of the card's other text", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root">
+      <div data-slot="card" data-box="1216 300 0 0">
+        <h3 data-box="100 20 20 20">Revenue by month</h3>
+        <div role="alert" data-box="300 72 458 120"><span data-box="300 20 458 130">This chart didn’t load. Reload the page to try again.</span></div>
+      </div>
+      <div data-slot="card" data-box="1216 100 0 316"><h3 data-box="100 20 20 336">Notes</h3><p data-box="200 20 20 370">Two orders didn’t load onto the van.</p></div>
+    </div>`;
+    expect(runInPage({ view: "desktop" }).cardSpace.map(({ errorText }) => errorText)).toEqual([
+      "This chart didn’t load. Reload the page to try again.",
+      "",
+    ]);
+  });
+
   it("reads a rounded box bordered all round as a card, and not a badge or a link drawn the same", () => {
     layOut();
     const drawn =
@@ -436,6 +453,7 @@ describe("collectFacts' card space", () => {
         innerWidth: 1200,
         emptiest: 750,
         underHead: true,
+        errorText: "",
       },
     ]);
   });

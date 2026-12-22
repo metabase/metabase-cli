@@ -1,3 +1,4 @@
+import { errorsIn } from "./chart-error";
 import type { PageHelpers } from "./page";
 import { quoted } from "./rule";
 import type { Item, RenderRule } from "./rule";
@@ -95,6 +96,7 @@ export function cardSpaceFacts(page: PageHelpers) {
       innerWidth: Math.round(inner.width),
       emptiest: page.emptiestRun(inner.width, filled),
       underHead,
+      errorText: page.errorRegions(card).map(page.textOf).join("\n"),
     };
   });
 
@@ -253,15 +255,19 @@ export const sparseCard: RenderRule<"sparse-card"> = {
   name: "sparse-card",
   fix: "give it what the decision needs (the figures behind a status, the record's recent history, what each choice changes), reaching across the card; or set it beside the content it belongs with, cards side by side; or fold a lone picker or title into the page header. Never narrow a card alone: the page beside it stays empty",
   check: ({ view, cardSpace, pageSpace }) => [
-    ...cardSpace.flatMap(({ label, width, charted, table, innerWidth, emptiest, underHead }) => {
-      const judged = width >= SPARSE_WIDTH_MIN && !charted && !table;
-      const down = underHead ? "under its head" : "from top to bottom";
-      return judged && emptiest > innerWidth * SPARSE_SHARE
-        ? [
-            `${quoted(label)} leaves a ${emptiest}px strip of its ${innerWidth}px width empty ${down}, over ${SPARSE_PERCENT}% of it.`,
-          ]
-        : [];
-    }),
+    ...cardSpace.flatMap(
+      ({ label, width, charted, table, innerWidth, emptiest, underHead, errorText }) => {
+        // A card whose query failed holds only its error, which chart-error names.
+        const failed = errorsIn(errorText).length > 0;
+        const judged = width >= SPARSE_WIDTH_MIN && !charted && !table && !failed;
+        const down = underHead ? "under its head" : "from top to bottom";
+        return judged && emptiest > innerWidth * SPARSE_SHARE
+          ? [
+              `${quoted(label)} leaves a ${emptiest}px strip of its ${innerWidth}px width empty ${down}, over ${SPARSE_PERCENT}% of it.`,
+            ]
+          : [];
+      },
+    ),
     ...pageSpace.flatMap(({ width, emptiest }) =>
       view === "desktop" && emptiest > width * SPARSE_SHARE
         ? [
