@@ -49,7 +49,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Layout
 
-- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot`, which `src/index.tsx` mounts around `App`, does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
+- The root element fills at least the viewport's height, its padding included, and carries the page background; never a fixed height (`AppRoot`, which `src/index.tsx` mounts around `App`, does this). Regions that reach the bottom, such as a sidebar, go in a flex-column root of your own with `min-height: 100vh`, the region with `flex: 1`. Check the emptiest screens — loading, empty, a lone KPI — since they render shortest.
 - SDK questions don't size to their parent: pass `height` and `width` to the component that draws (`StaticQuestion`, `InteractiveQuestion`, or `InteractiveQuestion.QuestionVisualization`) — the height actually left in its panel, or `height="100%"` in a fixed-height box. Never a fixed pixel width. A KPI needs little: about `120` for a `scalar`, more for a `smartscalar`'s comparison or a `gauge`.
 - `src/index.tsx` mounts the root, `AppRoot` (`src/kit/ui.tsx`), around `App`: the look's tokens, the page ground, a scoped reset.
 - At a phone's width (`useNarrow()`), stack the page to one column, drop the columns a phone doesn't need from a Metabase table rather than scroll it, and draw a pie as a row.
