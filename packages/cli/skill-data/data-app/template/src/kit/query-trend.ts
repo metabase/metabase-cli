@@ -28,6 +28,26 @@ function listOf(stage: unknown, key: string): unknown[] {
   return Array.isArray(list) ? list : [];
 }
 
+// Metabase's date and date-time base types, the only columns a day can bound.
+const DAY_TYPE = /^type\/Date/;
+
+// The SDK adds runtime clauses in a later stage, naming the breakout's column by its result name.
+// A column named by a string never matches a breakout named by id, so there a date column is as
+// near as the query tells.
+function boundsColumn(field: unknown[], breakoutRef: unknown): boolean {
+  const ref = field[2];
+  if (JSON.stringify(ref) === JSON.stringify(breakoutRef)) {
+    return true;
+  }
+  const baseType = keyOf(field[1], "base-type");
+  return (
+    typeof ref === "string" &&
+    typeof breakoutRef === "number" &&
+    typeof baseType === "string" &&
+    DAY_TYPE.test(baseType)
+  );
+}
+
 interface TemporalBreakout {
   stage: number;
   clause: unknown;
@@ -56,8 +76,6 @@ export function trendOfQuery(query: unknown): QueryTrend | null {
   if (!isField(breakout) || unit === null) {
     return null;
   }
-  const column = JSON.stringify(breakout[2]);
-  // The SDK adds runtime clauses in a later stage, naming the breakout's column by its result name.
   // A stage after the breakout's holds each bucket's first day, so a filter ending on a bucket lets
   // the whole bucket through.
   const ends = stages.flatMap((stage, at) =>
@@ -65,10 +83,8 @@ export function trendOfQuery(query: unknown): QueryTrend | null {
       if (!Array.isArray(filter) || filter[0] !== "between" || !isField(filter[2])) {
         return [];
       }
-      const ref = filter[2][2];
       const end: unknown = filter[4];
-      const bounds = typeof ref === "string" || JSON.stringify(ref) === column;
-      if (!bounds || typeof end !== "string") {
+      if (!boundsColumn(filter[2], breakout[2]) || typeof end !== "string") {
         return [];
       }
       const last = at <= found.stage ? end : lastDayOfBucket(end, unit);
