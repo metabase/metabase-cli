@@ -1,6 +1,6 @@
 ---
 name: data-app-ui
-description: Write a Metabase data app's UI — what the sandbox blocks and what replaces it, external APIs through `allowed_hosts`, layout and sizing, the SDK theme, a custom error state, the SDK components on offer, a Metabase chart versus a hand-drawn one and its visualization settings, pages with `DataAppRouter`, and what the app may show. Triggers — "change the layout", "theme the app", "add a page", "link between pages", "call an external API from the app", "the chart overflows", "invisible chart labels", "make it look like our brand". Creating and publishing is `data-app`; its data is `data-app-data`.
+description: Write a Metabase data app's UI — what the sandbox blocks and what replaces it, external APIs through `allowed_hosts`, layout and sizing, the look and a brand color (`npm run brief`), a custom error state, the SDK components on offer, a Metabase chart versus a hand-drawn one and its visualization settings, pages with `DataAppRouter`, and what the app may show. Triggers — "change the layout", "theme the app", "add a page", "link between pages", "call an external API from the app", "the chart overflows", "invisible chart labels", "make it look like our brand". Creating and publishing is `data-app`; its data is `data-app-data`.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 requires: [dataApps]
 ---
@@ -90,7 +90,7 @@ The preview reads the list there: restart `npm run dev` after changing it. Metab
 
 ## Theme
 
-`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change the theme, nor either of those beyond the mode and grounds a dark app sets (`references/visual-design.md`, section 1). It hands the SDK the tokens' mode as its `preset`, their text, grounds, hover tint, focus ring, up and down and chart colors, and the font; every other color stays Metabase's own.
+`src/kit/theme.ts`, passed as `providerProps.theme`, is the only way to style SDK components (beside the template's table-header rule in `src/kit/ui.module.css`), one theme for the whole app, never for your own UI. The template builds it from the look in `src/look.ts` through `src/kit/tokens.ts`: never change the theme, nor either of those beyond the mode and grounds a dark app sets (`references/visual-design.md`, section 1). It hands the SDK the tokens' mode as its `preset`, their text, grounds, hover tint, focus ring, up and down and chart colors, the font and the look's brand where it has one; every other color stays Metabase's own. A requested brand color goes through `npm run brief` (`--brand`), never the theme.
 
 **Error state.** A question the SDK can't load, "Question not found" among them, shows `AppError` (`src/kit/ui.tsx`, `providerProps.errorComponent` in `src/index.tsx`): keep its words generic, never its `message`, and use no data hooks. A query that runs and fails shows Metabase's own error instead, with the database's message. The dev preview's diagnostics feed records a failed request's server text.
 
