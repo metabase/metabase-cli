@@ -60,6 +60,27 @@ describe("checkRender", () => {
     ]);
   });
 
+  it("flags each title Metabase shows in place of a question, and each error a chart draws in its place", () => {
+    const errors = [
+      "Question not found",
+      "There was a problem with your question",
+      "This question didn't finish loading",
+      "Your question took too long",
+      "We're experiencing server issues",
+      "Sorry, you don't have permission to run this query.",
+      "There was a problem with this visualization",
+      "An error occurred displaying this visualization.",
+      "Could not display this chart with this data.",
+      "Gauge visualization requires a number.",
+      "Pivot tables can only be used with aggregated queries.",
+    ];
+    const rulesFor = (errorText: string) =>
+      checkRender([view({ errorText })], METABASE_BRAND).map(({ rule }) => rule);
+    expect(Object.fromEntries(errors.map((error) => [error, rulesFor(error)]))).toEqual(
+      Object.fromEntries(errors.map((error) => [error, ["chart-error"]])),
+    );
+  });
+
   it("says a finding both views share once, except overflow", () => {
     const shared = { errorText: "Question not found", overflowing: ["Revenue"] };
     const findings = checkRender([view(shared), view({ ...shared, ...PHONE })], METABASE_BRAND);
