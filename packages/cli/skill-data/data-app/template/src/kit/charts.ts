@@ -241,7 +241,7 @@ export function moneyColumns(columns: readonly string[], currency: string): Colu
   return Object.fromEntries(
     columns.map((column) => [
       columnKey(column),
-      // In the header, Metabase moves the symbol to the column's title and leaves the cells bare.
+      // Left to itself, Metabase puts the symbol in the column's title and leaves the cells bare.
       { ...axisMoney(currency, false), currency_in_header: false },
     ]),
   );
