@@ -65,10 +65,6 @@ function textOf(el: Element): string {
   return text === "" ? `<${el.tagName.toLowerCase()}>` : text;
 }
 
-function labelOf(el: Element): string {
-  return textOf(el).slice(0, 40);
-}
-
 function headingIn(el: Element): string | null {
   const heading = el.querySelector("h1, h2, h3, h4");
   return heading === null ? null : textOf(heading);
@@ -111,7 +107,7 @@ function cardLabel(el: Element): string {
       return heading;
     }
   }
-  return labelOf(el);
+  return textOf(el);
 }
 
 function composite(top: number[], under: number[], opacity: number): number[] {
@@ -184,7 +180,6 @@ export const PAGE_HELPERS = {
   hexOf,
   panelOf,
   textOf,
-  labelOf,
   headingIn,
   scrollsOrFixed,
   hasOwnText,
