@@ -522,7 +522,8 @@ const DataTestMutantKilled = z
 // Every test passed against the mutant: a case no test checks.
 const DataTestMutantSurvived = z.object({ ...mutantOf, verdict: z.literal("survived") }).loose();
 
-// No test failed, and a run was refused or failed, as `error` says. It counts for neither side.
+// No test failed, and a run was refused or failed, or an expectation couldn't be evaluated, as
+// `error` says. It counts for neither side.
 const DataTestMutantInvalid = z
   .object({
     ...mutantOf,
@@ -537,8 +538,22 @@ const DataTestMutant = z.discriminatedUnion("verdict", [
   DataTestMutantInvalid,
 ]);
 
+// The transform a health entry is of: from the archive, with the path of its file there, or from
+// the instance.
+const DataTestHealthSubject = z.discriminatedUnion("from", [
+  z
+    .object({
+      entity_id: z.string(),
+      name: z.string(),
+      from: z.literal("archive"),
+      file: z.string(),
+    })
+    .loose(),
+  z.object({ entity_id: z.string(), name: z.string(), from: z.literal("instance") }).loose(),
+]);
+
 const healthOf = {
-  subject: z.object({ entity_id: z.string(), from: z.enum(["archive", "instance"]) }).loose(),
+  subject: DataTestHealthSubject,
   // The entity ids of the selected tests that test the subject.
   tests: z.array(z.string()),
 };
@@ -560,7 +575,8 @@ const DataTestHealthMeasured = z
   .loose();
 
 // An entity no bug was planted in, with the reason. `baseline-not-green`: its tests don't all pass.
-// `not-native-sql` and `unparseable`: its query isn't native SQL, or doesn't parse.
+// `not-native-sql` and `unparseable`: its query isn't native SQL, or is SQL with variables, or
+// doesn't parse.
 // `mutants-failed`: Metabase could not make the mutants, for another reason. `control-not-green`:
 // its control run didn't pass. `time-budget`: the request's time for health ran out before it.
 const DataTestHealthNotMeasured = z

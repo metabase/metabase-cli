@@ -655,7 +655,12 @@ describe("serialization test command", () => {
       ...PASSED_RUN,
       health: [
         {
-          subject: { entity_id: "transformOrders000001", from: "archive" },
+          subject: {
+            entity_id: "transformOrders000001",
+            name: "orders",
+            from: "archive",
+            file: TRANSFORM_FILE,
+          },
           tests: [KEPT_ID],
           status: "measured",
           enumerated: 41,
@@ -688,7 +693,7 @@ describe("serialization test command", () => {
           ],
         },
         {
-          subject: { entity_id: "transformOther0000001", from: "archive" },
+          subject: { entity_id: "transformOther0000001", name: "other", from: "instance" },
           tests: [NO_NEGATIVES_ID],
           status: "not_measured",
           reason: { code: "not-native-sql", message: "The transform's query is MBQL." },
@@ -708,14 +713,14 @@ describe("serialization test command", () => {
           "1 test in the entity files sent passed.",
           `  transform test "${KEPT_ID}" (${KEPT_FILE}) passed 1 expectation.`,
           "Health, planted bugs the tests catch (report only):",
-          "  transformOrders000001: caught 21 of 27 mutants (78%), 3 invalid, 30 of 41 planted",
+          `  transform "orders" (${TRANSFORM_FILE}): caught 21 of 27 mutants (78%), 3 invalid, 30 of 41 planted`,
           "    missed drop-conjunct@12:",
           "      --- original",
           "      +++ mutant",
           "      @@ -3 +3 @@",
           "      -WHERE total > 0",
           "      +WHERE TRUE",
-          "  transformOther0000001: not measured: The transform's query is MBQL. (not-native-sql)",
+          "  transform \"other\" (the instance's): not measured: The transform's query is MBQL. (not-native-sql)",
           "",
         ].join("\n"),
       );
@@ -753,7 +758,12 @@ describe("serialization test command", () => {
     function healthQuoting(message: string) {
       return [
         {
-          subject: { entity_id: "transformOrders000001", from: "archive" },
+          subject: {
+            entity_id: "transformOrders000001",
+            name: "orders",
+            from: "archive",
+            file: TRANSFORM_FILE,
+          },
           tests: [KEPT_ID],
           status: "measured",
           enumerated: 1,
@@ -773,7 +783,7 @@ describe("serialization test command", () => {
           ],
         },
         {
-          subject: { entity_id: "transformOther0000001", from: "archive" },
+          subject: { entity_id: "transformOther0000001", name: "other", from: "instance" },
           tests: [NO_NEGATIVES_ID],
           status: "not_measured",
           reason: { code: "control-not-green", message },
@@ -801,7 +811,10 @@ describe("serialization test command", () => {
       await run("--folder", "collections", "--health", "--format", "text");
 
       expect(stdout).toContain(
-        `  transformOther0000001: not measured: ${MASKED} (control-not-green)\n`,
+        `  transform "other" (the instance's): not measured: ${MASKED} (control-not-green)\n`,
+      );
+      expect(stdout).toContain(
+        `  transform "orders" (${TRANSFORM_FILE}): caught 0 of 0 mutants (no rate), 1 invalid\n`,
       );
       expect(stdout).not.toContain(HEALTH_SECRET);
     });
@@ -1058,6 +1071,16 @@ describe("serialization test command", () => {
 
       expect(process.exitCode).toBe(0);
       expect(stdout).toBe(NO_PICK_SUMMARY);
+      expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it("says no health was measured when a change affects no test", async () => {
+      const { capture } = serve([jsonResponse(ENTITY_FILE_PATTERNS)]);
+
+      await run("--folder", ".", "--dirty", "--health", "--format", "text");
+
+      expect(process.exitCode).toBe(0);
+      expect(stdout).toBe(`${NO_PICK_SUMMARY}No test ran, so no health was measured.\n`);
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
 

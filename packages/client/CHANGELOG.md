@@ -9,6 +9,8 @@ Notable changes to `@metabase/client`.
 - An OAuth token exchange, refresh or revocation that fails masks the authorization code and code verifier, or the token, it sent: in the message and body of the `HttpError` for a retryable status, and in the `error_description` its `ConfigError` quotes.
 - `redactUrl(url)`, on `@metabase/client/url` and the barrel, masks a URL's userinfo as `***` and the value of each `token`, `access_token`, `refresh_token`, `code`, `api_key` and `password` query parameter as `[REDACTED]`, and keeps the rest as written, except that a URL with a `:` after its `//`, as a port's, and an `@` after its host is masked from the `//` to its last `@`, host included. A resource method percent-encodes `:` and `@` in the path parameters and the query it sends. Every request URL an error carries, in its message or its `developerDetail`, is shown as `redactUrl` shows it: an `HttpError`, a `NetworkError` (with the runtime's own message and `cause` where they quote the URL), a `TimeoutError`, a `ResponseShapeError`, and a `ValidationError` that names the URL it read. So is the URL a redirect's `Location` header names, in an `HttpError`'s `developerDetail.responseHeaders`.
 - `maskUserinfo(url)`, on `@metabase/client/url`, is the userinfo masking `redactUrl` applies.
+- `collection.list` gives the root collection's row `entity_id: null`, which the server leaves out, so every row carries `entity_id`.
+- `dataTest.runAdhoc` reads a health entry's `subject` with the transform's `name`, and, for a transform from the archive, its `file`: `from` tells the two apart.
 
 ## 0.19.0
 

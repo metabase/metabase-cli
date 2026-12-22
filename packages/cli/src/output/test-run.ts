@@ -198,13 +198,18 @@ const PERCENT = 100;
 const DIFF_INDENT = "      ";
 
 function catchRateText(rate: number | null): string {
-  return rate === null ? "none ran" : `${Math.round(rate * PERCENT)}%`;
+  return rate === null ? "no rate" : `${Math.round(rate * PERCENT)}%`;
+}
+
+function healthSubjectText({ subject }: DataTestHealth): string {
+  const where = subject.from === "archive" ? printable(subject.file) : "the instance's";
+  return `transform "${printable(subject.name)}" (${where})`;
 }
 
 // One entity's health: how many planted bugs its tests killed, then each one they missed, with the
 // diff that planted it; or why none was planted.
 function healthLines(health: DataTestHealth): string[] {
-  const subject = printable(health.subject.entity_id);
+  const subject = healthSubjectText(health);
   if (health.status === "not_measured") {
     return [
       `  ${subject}: not measured: ${printable(health.reason.message)} (${printable(health.reason.code)})`,

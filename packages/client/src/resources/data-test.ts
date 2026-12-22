@@ -234,7 +234,8 @@ export function dataTestResource(transport: Transport) {
    * `health`, which fails to parse. A file that Metabase's YAML reader can't read fails the whole
    * request, and so does a test that runs, or a transform or fixture it reads, that does not match
    * its model's schema; a card, segment or measure that does not match ends its own tests in
-   * `error`. Other files are not checked, so lint the archive first. Superusers only.
+   * `error`, and a test of another entity that uses it does not pass either. Other files are not
+   * checked, so lint the archive first. Superusers only.
    */
   async function runAdhoc(
     archive: Uint8Array,

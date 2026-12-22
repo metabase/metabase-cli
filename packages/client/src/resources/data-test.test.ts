@@ -848,7 +848,12 @@ describe("data-test resource ad hoc run of an archive's tests", () => {
       ...ADHOC_RUN,
       health: [
         {
-          subject: { entity_id: "aB3dE5fG7hI9jK1lM3nO5", from: "archive" },
+          subject: {
+            entity_id: "aB3dE5fG7hI9jK1lM3nO5",
+            name: "people summary",
+            from: "archive",
+            file: "collections/main/transforms/people_summary.yaml",
+          },
           tests: ["Hh0bP0rS6Vm2aKZr3wqmQ"],
           status: "measured",
           enumerated: 3,
@@ -887,7 +892,7 @@ describe("data-test resource ad hoc run of an archive's tests", () => {
           ],
         },
         {
-          subject: { entity_id: "Gg1hI2jK3lM4nO5pQ6rS7", from: "instance" },
+          subject: { entity_id: "Gg1hI2jK3lM4nO5pQ6rS7", name: "orders", from: "instance" },
           tests: ["Zz9yX8wV7uT6sR5qP4oN3"],
           status: "not_measured",
           reason: {
@@ -923,7 +928,7 @@ describe("data-test resource ad hoc run of an archive's tests", () => {
     const withHealth = {
       ...ADHOC_RUN,
       health: ["mutants-failed", "time-budget"].map((code) => ({
-        subject: { entity_id: "Gg1hI2jK3lM4nO5pQ6rS7", from: "archive" },
+        subject: { entity_id: "Gg1hI2jK3lM4nO5pQ6rS7", name: "orders", from: "instance" },
         tests: ["Zz9yX8wV7uT6sR5qP4oN3"],
         status: "not_measured",
         reason: { code, message: `${code} message` },

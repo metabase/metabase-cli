@@ -29,7 +29,7 @@ import {
 
 export const NormalizeResult = z.object({
   status: LintStatus.describe(
-    "`failed` when Metabase refused the entity files, or a file could not be written",
+    "`failed` when Metabase refused the entity files, a file names no model in `serdes/meta`, or a file could not be written",
   ),
   files: z.number().int().nonnegative().describe("How many entity files were sent"),
   rewritten: z
@@ -39,7 +39,7 @@ export const NormalizeResult = z.object({
     .string()
     .nullable()
     .describe(
-      "Why it failed: Metabase's reason for refusing the entity files, naming the one at fault, or the file that could not be written; null when it passed",
+      "Why it failed: Metabase's reason for refusing the entity files, naming the one at fault, the files that name no model in `serdes/meta`, or the file that could not be written; null when it passed",
     ),
 });
 type NormalizeResult = z.infer<typeof NormalizeResult>;

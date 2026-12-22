@@ -117,15 +117,17 @@ serdes/meta:
 
 <!-- /requires -->
 
-## Check and run it
-
 <!-- requires: serializationLint -->
+
+## Check it
 
 From the root of the repository, `mb serialization normalize --file <test-file> --json` rewrites the file as an export would, or names the key it lacks.
 
 <!-- /requires -->
 
 <!-- requires: dataTestAdhoc -->
+
+## Run it
 
 Send the whole repository with `--folder .`, so a test finds its fixture's file:
 
