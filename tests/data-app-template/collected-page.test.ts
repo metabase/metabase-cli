@@ -174,6 +174,25 @@ describe("checkRender on a collected page", () => {
     expect([400, 600, 700].map(failsAt)).toEqual([["low-contrast"], ["low-contrast"], []]);
   });
 
+  it("judges text the app shows beside its root, as text inside it", () => {
+    const toast =
+      '<div role="status" data-box="120 32" style="color: #cccccc; background-color: #ffffff">Saved</div>';
+    showApp("desktop", SALES);
+    document.body.insertAdjacentHTML("beforeend", toast);
+    const beside = rulesFailing("desktop");
+    showApp("desktop", SALES + toast);
+    expect([beside, rulesFailing("desktop")]).toEqual([["low-contrast"], ["low-contrast"]]);
+  });
+
+  it("leaves out the preview's diagnostics toggle beside the root", () => {
+    showApp("desktop", SALES);
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div><div><button type="button" title="Data app diagnostics" data-box="96 28" style="color: #ffffff; background-color: #509ee3">Diagnostics</button></div></div>',
+    );
+    expect(rulesFailing("desktop")).toEqual([]);
+  });
+
   it("fails a region still on its loading text, as one on the template's skeleton, and passes copy that names a loading dock", () => {
     showApp("desktop", SALES + card('<div data-slot="skeleton" data-box="600 200"></div>'));
     const onSkeleton = rulesFailing("desktop");
