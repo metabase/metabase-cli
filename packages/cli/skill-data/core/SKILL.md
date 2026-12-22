@@ -119,6 +119,8 @@ Single-quoted `'EOF'` stops the shell interpolating `$vars` inside the JSON.
 
 Write working files to **`./.scratch`** (`mkdir -p ./.scratch` first), never `/tmp`: better permissions, kept for the session, reviewable by the user.
 
+On an update, a list field usually replaces the whole stored list, and what you leave out is deleted: read the current list in full first, and check in the command's `--help` how.
+
 After a create or edit, give the user the link from `mb open <type> <id> --no-browser`.
 
 <!-- requires: remoteSync -->
@@ -147,7 +149,7 @@ mb transform --help --json | jq -r '.commands[].command'  # verbs under "transfo
 
 ## Specialized skills (load on demand)
 
-This file is enough for any single-command task. For anything deeper, load the relevant skill (`mb skills get <name>`) **proactively**.
+This file and the command's `--help` are enough for any single-command task. For anything deeper, load the relevant skill (`mb skills get <name>`) **proactively**.
 
 - **`mbql`** — authoring/fixing any MBQL query body (`mb query`, card `dataset_query`, transform `source.query`, measure/segment `definition`); reading `--dry-run` errors.
 - **`native-sql`** — authoring a native SQL `dataset_query` with parameters: template tags, field filters vs. raw variables, snippets, card references, and wiring a tag to a dashboard filter. The SQL fallback when MBQL can't express it (`mbql` first).

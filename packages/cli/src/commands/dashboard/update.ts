@@ -18,11 +18,14 @@ export default defineMetabaseCommand({
     description: "Update a dashboard (and optionally its dashcards/tabs) by id",
   },
   details: [
-    "Every dashcard must include card_id (a card id, or null for a virtual card). Any positive card_id is pre-flight-validated (exists and readable, not archived) before the PUT.",
-    CARD_REFERENCE_REFUSAL,
+    "dashcards, tabs and parameters each replace the whole list, and an entry the list leaves out is deleted. To change one dashcard, use `mb dashboard update-dashcard`. To change a list, read it with `mb dashboard get <id> --json --fields parameters,dashcards,tabs --max-bytes 0`, edit it and send all of it. Never send back the output of a plain `get --json`: it leaves out `parameters` and each dashcard's `series` and settings, so the filters and overlaid series would be lost. The `dashboard` skill shows how to trim what you read.",
+    "A body with dashcards and no tabs keeps the current tabs, and on a dashboard with several tabs every dashcard then needs its dashboard_tab_id. Send tabs to change them, or [] with every dashboard_tab_id null to remove them all.",
+    [
+      "Every dashcard must include card_id (a card id, or null for a virtual card). Any positive card_id is pre-flight-validated (exists and readable, not archived) before the PUT.",
+      CARD_REFERENCE_REFUSAL,
+    ].join(" "),
     DASHBOARD_LAYOUT_RULES,
-    "dashcards, tabs and parameters each replace the whole list, and an entry the list leaves out is deleted: read the current list, change it and send all of it, or patch one dashcard with `mb dashboard update-dashcard`. A body with dashcards and no tabs keeps the current tabs, and on a dashboard with several tabs every dashcard then needs its dashboard_tab_id. Send tabs to change them, or [] with every dashboard_tab_id null to remove them all.",
-  ].join(" "),
+  ].join("\n\n"),
   skills: [
     {
       skill: "dashboard",

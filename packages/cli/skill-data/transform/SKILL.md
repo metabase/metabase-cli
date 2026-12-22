@@ -211,7 +211,7 @@ Useful when you've changed the SELECT and want a fresh `CREATE TABLE` on the nex
 mb transform delete <id> --yes --profile <name>
 ```
 
-Removes the definition. Whether the materialized table is dropped depends on the server — check with `mb table list --db-id <db-id> --profile <name> --json` if it matters. Same `--yes` rule and message as `delete-table`.
+Removes the definition and keeps the output table. To drop the table, run `delete-table` first: it needs the transform. Same `--yes` rule and message as `delete-table`.
 
 ## Transform jobs (schedules)
 
