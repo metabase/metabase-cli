@@ -211,6 +211,18 @@ describe("checkRender on a collected page", () => {
     expect([onSkeleton, onText, rulesFailing("desktop")]).toEqual([["stuck"], ["stuck"], []]);
   });
 
+  it("passes a loaded card whose class only mentions a skeleton, and fails one whose class names one", () => {
+    const loaded = (className: string) =>
+      `${SALES}<section class="${className}" data-box="600 200"><p data-box="200 20">Revenue $12,400</p></section>`;
+    const failing = (className: string) => {
+      showApp("desktop", loaded(className));
+      return rulesFailing("desktop");
+    };
+    expect(
+      ["no-skeleton-gap", "skeleton", "kpi-skeleton", "_figureSkeleton_1v2rq_67"].map(failing),
+    ).toEqual([[], ["stuck"], ["stuck"], ["stuck"]]);
+  });
+
   it("fails a region still on a spinning icon", () => {
     const spinner =
       '<svg class="lucide lucide-loader-circle animate-spin" data-box="24 24" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>';
