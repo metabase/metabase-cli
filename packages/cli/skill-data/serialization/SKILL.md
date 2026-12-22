@@ -24,6 +24,40 @@ mb serialization normalize --file collections/sales/big_orders.yaml --file colle
 
 `--folder` and `--file` each repeat, and combine. Only entity files are sent: the files whose paths match the patterns Metabase reports, such as `collections/**/*.yaml` and `data_apps/**/data_app.yaml`, never a dotfile or a file under `node_modules`. A `--folder` that holds no entity file, or a `--file` that isn't one, is refused with its name; most often the command didn't run from the repository root.
 
+## Write an entity file by hand
+
+Start from a file of the same model that an export wrote, when the repository holds one, or else from `mb <noun> get <id> --full --json` of a like entity, then:
+
+- Give it a new `entity_id` from `mb nano-id`, and the `creator_id` of another file in the repository, an email the instance knows.
+- Name a database by its name, and a table or field by its path, never by id.
+<!-- requires: queryFormConversion -->
+- `mb serialization external-query` turns a query with the instance's ids into that form.
+<!-- /requires -->
+- End it with `serdes/meta`, one item naming its model, and put it where the repository's other files of that model are.
+
+Then run `mb serialization normalize --file <file>`, which fills in what an export writes, and `mb serialization lint --folder .`. A native SQL transform:
+
+```yaml
+name: paid_orders
+entity_id: hHANqYdmW2ngJPM1S59z9
+creator_id: alice@example.com
+source:
+  type: query
+  query:
+    lib/type: mbql/query
+    database: Warehouse
+    stages:
+      - lib/type: mbql.stage/native
+        native: SELECT id, amount_cents FROM shop.orders WHERE status = 'paid'
+target:
+  type: table
+  database: Warehouse
+  schema: analytics
+  name: paid_orders
+serdes/meta:
+  - model: Transform
+```
+
 ## lint
 
 `results` lists each problem with its file, the rule it breaks (described in `rules`) and the cause in `detail`. The errors are a file that doesn't read as an entity, an entity that doesn't match its model's schema (an unknown key, a bad `entity_id`, an invalid query), a reference to an entity that no file sent holds, and a dependency cycle. A reference to a database, table or field that no file sent holds is a warning. Only errors fail the run: `status` is `failed` and it exits 1.
@@ -54,6 +88,6 @@ After `mb git-sync import`, run `mb lint`.
 
 ## test
 
-`mb serialization test` sends the same files as lint and runs the transform tests among them against the entities the files hold, saving nothing. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. `--health` also plants bugs in each tested transform's query, one at a time, and reports which the tests catch; cards, segments and measures get no health entry. Write each test where an export writes it, in the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`. A test anywhere else, such as beside a data app's source, isn't an entity file, so the command refuses the folder. The `data-test` skill says what a test holds.
+`mb serialization test` sends the same files as lint and runs the transform tests among them against the entities the files hold, saving nothing. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. `--health` also plants bugs in each tested transform's query, one at a time, and reports which the tests catch; cards, segments and measures get no health entry. Write each test in a `.yaml` file where an export writes it, in the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`. The command refuses a folder that holds a test outside the paths Metabase reads, such as beside a data app's source or in a `.yml` file. It doesn't look at a dotfile such as `.kept.yaml`, or a dot folder such as `.scratch` outside those paths, so a test there doesn't run, and nothing says so. The file's keys, with an example per type and a shared fixture, are in `data-test`'s `references/test-files.md` (`mb skills get data-test --full`).
 
 <!-- /requires -->

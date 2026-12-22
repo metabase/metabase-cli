@@ -8,7 +8,7 @@ import {
   loadVisibleSkills,
   type SkillInfo,
 } from "../../core/skills";
-import { renderList } from "../../output/render";
+import { renderList, writeText } from "../../output/render";
 import { listEnvelopeSchema } from "../../output/types";
 import { windowList } from "../../output/window";
 import { listFlags, outputFlags } from "../flags";
@@ -20,7 +20,7 @@ const SkillPath = z.object({
 });
 type SkillPathJson = z.infer<typeof SkillPath>;
 
-const SkillPathListEnvelope = listEnvelopeSchema(SkillPath);
+export const SkillPathListEnvelope = listEnvelopeSchema(SkillPath);
 
 const skillPathView: ResourceView<SkillPathJson> = {
   compactPick: SkillPath,
@@ -36,7 +36,7 @@ export default defineMetabaseCommand({
     description: "Print the absolute path to a skill, or to every skill",
   },
   details:
-    "Useful when an agent needs to read a skill's `SKILL.md` or its references from disk directly.",
+    "Useful when an agent needs to read a skill's `SKILL.md` or its references from disk directly. It prints text, on a terminal or not, unless you pass `--json` or `--format json`: a named skill's folder alone, as `dir=$(mb skills path core)` reads it, or a table of every skill.",
   requires: null,
   args: {
     ...outputFlags,
@@ -50,11 +50,21 @@ export default defineMetabaseCommand({
   outputSchema: SkillPathListEnvelope,
   examples: ["mb skills path", "mb skills path core", "mb skills path core --json"],
   run({ args, ctx }) {
+    // A path is read by a shell or a person, so it prints as text off a terminal too, where most
+    // commands print JSON; a program asks for JSON by name.
+    const json = args.json === true || args.format === "json";
+    if (args.name !== undefined && !json) {
+      writeText(findSkillByName(loadAllSkills(), args.name).dir);
+      return;
+    }
     const items =
       args.name === undefined
         ? loadVisibleSkills().map(toSkillPath)
         : [toSkillPath(findSkillByName(loadAllSkills(), args.name))];
-    renderList(windowList(items, ctx.range), skillPathView, ctx);
+    renderList(windowList(items, ctx.range), skillPathView, {
+      ...ctx,
+      format: json ? "json" : "text",
+    });
   },
 });
 

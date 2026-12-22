@@ -142,6 +142,8 @@ mb auth login --url https://m.example.com --api-key - < key.txt
 
 Show whether a profile is authenticated. The output includes the auth method (`OAuth` or `API key`) alongside the cached user, role, server version and skew (`supported`, `older than this CLI supports (vN min)`, `newer than this CLI knows (vN max)`, or `unknown version`). `--json` adds what the CLI derives from the cached probe: `edition`, `skew`, `knownRange` and the `features` map an explained refusal names.
 
+With `MB_URL` and `MB_API_KEY` both set, every command connects with them, whatever the profile, so the output describes that connection: `source` is `env`, and the user, role, server version and skew are empty, since nothing is cached for it. Otherwise `source` is `profile`.
+
 ```sh
 mb auth status
 mb auth status --json
@@ -2993,7 +2995,7 @@ mb skills path                              # absolute paths for direct Read
 mb skills path core                         # one path
 ```
 
-A skill named on the command line prints whole, however long, unless you pass `--max-bytes`. `--all` honors the shared list cap: with the default 24 576 bytes it returns only the first skill and emits a truncation notice — pass `--max-bytes 0` to dump every skill in one envelope.
+A skill named on the command line prints whole, however long, unless you pass `--max-bytes` with `--json`. `--all` honors the shared list cap: with the default 24 576 bytes it returns only the first skill and emits a truncation notice — pass `--max-bytes 0` to dump every skill in one envelope.
 
 Skills describe the newest Metabase plainly and declare what they rely on: a skill's frontmatter carries `requires: [<feature>, …]` (names from the client's feature table, e.g. `transforms`, `remoteSync`), and a passage inside a skill or one of its references sits between `<!-- requires: <feature>, … -->` and `<!-- /requires -->` markers, each on its own line. `skills list` and `skills get` resolve both against the server: the profile's cached probe when it holds one for the URL in use (`--profile` respected; no request), else the server `MB_URL` names, or the profile's stored URL, probed with no credential: a skill whose features the server lacks is left out and reported in the JSON envelope's `unavailable` array as `{ name, failure }`, where `failure` is the same `{ reason, detail, feature, since, tokenFeature, serverVersion }` a refused command carries; a met section keeps its text and loses its markers; an unmet one is removed. Each skipped skill is reported on stderr. With no server to read (no profile and no `MB_URL`, a malformed URL, or a probe that fails), nothing is filtered, `unavailable` is `null`, the markers are printed as written, and a notice on stderr says why, in every format. `--unfiltered` bypasses the filter on both commands and prints the selected skills as written; on `get`, `--all` selects every non-hidden skill and combines with either. A marker inside a fenced code block is text. An unknown feature name, an unbalanced marker pair, or a marker between table rows is a `ConfigError` on every read, so a typo fails the gate rather than hiding a skill.
 

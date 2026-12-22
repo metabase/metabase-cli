@@ -64,6 +64,18 @@ describe("displayUrl", () => {
   it("throws on a value that cannot be parsed as a URL", () => {
     expect(() => displayUrl("not a url")).toThrow();
   });
+
+  it.each([
+    ["an unencoded slash", "http://user:12/secret@m.example.com/metabase"],
+    ["an unencoded question mark", "http://user:12?secret@m.example.com"],
+    ["an unencoded hash", "http://user:12#secret@m.example.com"],
+  ])("refuses a URL whose password holds %s, rather than show part of it", (_case, url) => {
+    expect(() => displayUrl(url)).toThrow(
+      new ConfigError(
+        "an `@` follows its host, as when a password holds an unencoded `/`, `?` or `#`.",
+      ),
+    );
+  });
 });
 
 describe("normalizeUrl edge cases", () => {

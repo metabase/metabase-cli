@@ -139,6 +139,34 @@ describe("skills get command", () => {
     expect(stderr.chunks.join("")).toBe(UNFILTERED_NOTICE);
   });
 
+  it("prints text off a terminal when no format is asked for, as a skill is a document to read", async () => {
+    const stdout = capture(process.stdout);
+    capture(process.stderr);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["gamma"] });
+
+    // Vitest's stdout is no terminal, where most commands print JSON.
+    expect(process.stdout.isTTY).toBeUndefined();
+    expect(stdout.chunks.join("")).toBe(`${GAMMA_SKILL_MD.trimEnd()}\n`);
+  });
+
+  it("prints the JSON envelope for --format json, as for --json", async () => {
+    const stdout = capture(process.stdout);
+    capture(process.stderr);
+
+    await runCommand(skillsGetCommand, { rawArgs: ["gamma", "--format", "json"] });
+
+    expect(stdout.parse(SkillGetEnvelope)).toEqual({
+      returned: 1,
+      offset: 0,
+      total: 1,
+      has_more: false,
+      next_offset: null,
+      unavailable: null,
+      data: [gammaContent(GAMMA_SKILL_MD)],
+    });
+  });
+
   it("says in text mode too that nothing was filtered with no server to read", async () => {
     const stdout = capture(process.stdout);
     const stderr = capture(process.stderr);
@@ -491,6 +519,18 @@ describe("skills get command", () => {
       const stdout = capture(process.stdout);
 
       await runCommand(skillsGetCommand, { rawArgs: ["--all", "--json"] });
+
+      const payloads = loadVisibleSkills().map((info) =>
+        readSkillContent(info, { includeExtras: false, profile: null }),
+      );
+      const whole = { ...windowList(payloads, FULL_RANGE), unavailable: null };
+      expect(stdout.parse(SkillGetEnvelope)).toEqual(capListEnvelope(whole, DEFAULT_MAX_BYTES));
+    });
+
+    it("prints --all off a terminal as the capped JSON envelope when no format is asked for", async () => {
+      const stdout = capture(process.stdout);
+
+      await runCommand(skillsGetCommand, { rawArgs: ["--all"] });
 
       const payloads = loadVisibleSkills().map((info) =>
         readSkillContent(info, { includeExtras: false, profile: null }),

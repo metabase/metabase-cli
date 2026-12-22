@@ -121,6 +121,7 @@ function invalidKeyReason(bootstrap: E2EBootstrap): string {
 function absentStatus(profile: string): z.infer<typeof AuthStatus> {
   return {
     profile,
+    source: "profile",
     present: false,
     url: null,
     method: null,
@@ -190,6 +191,7 @@ describe("auth e2e", () => {
     expect(status.stdout).not.toContain(bootstrap.adminApiKey);
     expect(parseJson(status.stdout, AuthStatus)).toEqual({
       profile: "default",
+      source: "profile",
       present: true,
       url: bootstrap.baseUrl,
       method: "apiKey",
@@ -258,6 +260,7 @@ describe("auth e2e", () => {
     expect(status.exitCode, status.stderr).toBe(0);
     expect(parseJson(status.stdout, AuthStatus)).toEqual({
       profile: "first_attempt",
+      source: "profile",
       present: false,
       url: null,
       method: null,
@@ -590,6 +593,7 @@ describe("auth e2e", () => {
     const envPayload = parseJson(envStatus.stdout, AuthStatus);
     expect(envPayload).toEqual({
       profile: "env_routed",
+      source: "profile",
       present: true,
       url: bootstrap.baseUrl,
       method: "apiKey",

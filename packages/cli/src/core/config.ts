@@ -7,7 +7,7 @@ import {
 import { refreshOAuthCredential } from "@metabase/client/auth/oauth-session";
 import { ConfigError } from "@metabase/client/errors";
 import type { WorktreeChoice } from "@metabase/client/http/transport";
-import { maskUserinfo, normalizeUrl, requestBase } from "@metabase/client/url";
+import { atPastHostRefusal, maskUserinfo, normalizeUrl, requestBase } from "@metabase/client/url";
 import { z } from "zod";
 
 import { CodedConfigError } from "../runtime/coded-config-error";
@@ -21,7 +21,6 @@ import {
   writeOAuthProfile,
 } from "./auth/storage";
 import { ENV_API_KEY, ENV_PROFILE, ENV_URL, ENV_WORKTREE_ID, readEnv } from "./env";
-import { atPastHostRefusal } from "./userinfo";
 
 type ValueSource = "flag" | "env" | "stored";
 

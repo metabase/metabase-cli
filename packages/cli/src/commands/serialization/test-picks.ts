@@ -93,9 +93,20 @@ function isSkippedTest(path: string, content: string): boolean {
   }
 }
 
+// A folder whose name starts with a dot, such as `.scratch`, holds a working copy's own files, so a
+// test there that isn't an entity file is taken for a backup. A test in a dot folder that Metabase's
+// patterns match, such as one under `collections/`, is an entity file, and is sent.
+function inDotFolder(fromRoot: string): boolean {
+  return fromRoot
+    .split("/")
+    .slice(0, -1)
+    .some((folder) => folder.startsWith("."));
+}
+
 /**
  * Refuses `folders` when one holds a test in a YAML file that isn't an entity file, such as one
- * beside a data app's source: Metabase reads no such file, so the test would silently not run.
+ * beside a data app's source: Metabase reads no such file, so the test would silently not run. A
+ * test in a dot folder is left alone.
  */
 export async function refuseSkippedTests(
   folders: readonly string[],
@@ -106,7 +117,8 @@ export async function refuseSkippedTests(
   for (const path of await listYamlLikeFiles(folders)) {
     // A folder can be named absolute or through `..`, and the files sent are named from the root.
     const fromRoot = pathFromRoot(CURRENT_DIR, path);
-    const content = sent.has(fromRoot) ? null : await readableFile(path);
+    const skip = sent.has(fromRoot) || inDotFolder(fromRoot);
+    const content = skip ? null : await readableFile(path);
     if (content !== null && isSkippedTest(fromRoot, content)) {
       skipped.push(fromRoot);
     }

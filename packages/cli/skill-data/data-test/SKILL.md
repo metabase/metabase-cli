@@ -9,7 +9,7 @@ requires: [transformTests]
 
 A data test pins what an entity outputs. Every table the entity's query reads is replaced by an `input` fixture, the query runs against those fixtures, and each `expectation` checks the output. This skill holds the rules every test type shares; the last sections hold what differs per type.
 
-Flag, body-input precedence and `./.scratch` conventions live in `core` (`mb skills get core --format text`). `--id` names the entity under test as `<type>:<id>` (`transform:12`, `card:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`transform-test:34`) for `get`, `update`, `delete`, `run` and `runs`; `get-run` takes a run id as a positional argument. An entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested; one on a database the server cannot test is refused (`unsupported-driver`).
+Flag, body-input precedence and `./.scratch` conventions live in `core` (`mb skills get core`). `--id` names the entity under test as `<type>:<id>` (`transform:12`, `card:12`) for `list` and `create`, and the test itself as `<type>-test:<id>` (`transform-test:34`) for `get`, `update`, `delete`, `run` and `runs`; `get-run` takes a run id as a positional argument. An entity on Postgres, MySQL, ClickHouse, Redshift or SQL Server can be tested; one on a database the server cannot test is refused (`unsupported-driver`).
 
 The server tests these types, and refuses any other with exit 2:
 
@@ -111,7 +111,7 @@ mb test run --id <type>-test:<id> --profile <n> --json               # result on
 
 <!-- /requires -->
 
-- Create and update bodies are closed at every level, and name no entity: `--id` does.
+- Create and update bodies are closed at every level, and name no entity: `--id` does. A test as a YAML file: `references/test-files.md` (`--full`).
 - **An update body may be partial.** It patches only the fields it carries and keeps the rest. `inputs` and `expectations` are each replaced whole, so to change one expectation, send every expectation the test keeps. `mb test update --id transform-test:34 --body '{"name":"one row per order, by id"}'` renames a test and keeps its fixtures.
 - To send a `get --full` body back, keep only `name`, `description`, `now`, `inputs`, `expectations` and an action test's `parameters`: `update` refuses the rest.
 - A write over `--max-bytes` is still saved and exits 0; `truncated.omitted` names the fields left out. Never resend it.
@@ -217,7 +217,7 @@ A transform test runs the transform into a temp table and checks that output. On
 ```
 
 - To fix a column qualified by its table name in the transform's own SQL, edit the transform.
-- The `transform` skill (`mb skills get transform --format text`) covers the transform itself.
+- The `transform` skill (`mb skills get transform`) covers the transform itself.
 
 <!-- requires: cardTests -->
 

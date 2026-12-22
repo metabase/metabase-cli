@@ -10,7 +10,6 @@ import { readProfileRecord } from "./auth/storage";
 import { readEnvCredentials } from "./config";
 import { ENV_URL } from "./env";
 import { USER_AGENT } from "./user-agent";
-import { atPastHostRefusal } from "./userinfo";
 
 type CachedServer = Extract<CachedServerProfile, { kind: "found" }>;
 
@@ -96,12 +95,7 @@ async function probeWithoutCredential(target: ProbeTarget): Promise<SkillServer>
 function probeUrl(target: ProbeTarget): string | UnreadServer {
   const invalid = `${target.source} is not a valid URL`;
   try {
-    const normalized = normalizeUrl(target.url);
-    const refusal = atPastHostRefusal(normalized);
-    if (refusal !== null) {
-      return unread(`${invalid}: ${refusal}`);
-    }
-    return displayUrl(normalized);
+    return displayUrl(normalizeUrl(target.url));
   } catch (error) {
     return unread(`${invalid}: ${errorMessage(error)}`);
   }
