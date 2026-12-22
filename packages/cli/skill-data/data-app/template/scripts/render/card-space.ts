@@ -2,7 +2,8 @@ import type { PageHelpers } from "./page";
 import { quoted } from "./rule";
 import type { RenderRule } from "./rule";
 
-// Runs in the page. A card's content is what it paints: its text, controls, pictures and boxes.
+// Runs in the page. A card's content is what it paints: its text, controls, pictures and filled
+// boxes. A border is no content: a row's rule above or below it fills none of the card's width.
 export function cardSpaceFacts(page: PageHelpers) {
   const CONTROL = page.controlSelector();
   const PICTURE = "img, canvas, svg, [role='img']";
@@ -15,9 +16,8 @@ export function cardSpaceFacts(page: PageHelpers) {
     if (el.matches(`${CONTROL}, ${PICTURE}`)) {
       return true;
     }
-    const style = getComputedStyle(el);
-    const fill = page.channelsOf(style.backgroundColor);
-    return (fill !== null && fill[3] > 0) || Number.parseFloat(style.borderTopWidth) > 0;
+    const fill = page.channelsOf(getComputedStyle(el).backgroundColor);
+    return fill !== null && fill[3] > 0;
   };
   // Text in a box that scrolls or clips, such as a queue or a truncated line, runs under the edge.
   const clipped = (el: Element, card: Element) => {
