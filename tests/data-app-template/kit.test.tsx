@@ -56,15 +56,33 @@ describe("the template's entry", () => {
 });
 
 describe("sdkTheme", () => {
-  it("hands the SDK Metabase's brand and its chart series", () => {
-    expect([sdkTheme.colors?.brand, sdkTheme.colors?.charts]).toEqual([
-      "#509EE3",
-      ["#509EE3", "#88BF4D", "#A989C5", "#EF8C8C", "#F9D45C", "#F2A86F", "#98D9D9", "#7172AD"],
-    ]);
-  });
-
-  it("draws the SDK's focus ring in Metabase's input-focus blue", () => {
-    expect(sdkTheme.colors?.focus).toBe("#1871BF");
+  it("hands the SDK no brand and no border, so it keeps Metabase's own", () => {
+    expect(sdkTheme).toEqual({
+      fontFamily: 'Lato, system-ui, -apple-system, "Segoe UI", sans-serif',
+      colors: {
+        "brand-hover": "#DCECF9",
+        "brand-hover-light": "#F3F8FD",
+        "text-primary": "#2F3C45",
+        "text-secondary": "#656F76",
+        "text-tertiary": "#656F76",
+        "text-hover": "#2F3C45",
+        background: "#FFFFFF",
+        "background-secondary": "#FFFFFF",
+        focus: "#1871BF",
+        positive: "#0C5823",
+        negative: "#B82A24",
+        charts: [
+          "#509EE3",
+          "#88BF4D",
+          "#A989C5",
+          "#EF8C8C",
+          "#F9D45C",
+          "#F2A86F",
+          "#98D9D9",
+          "#7172AD",
+        ],
+      },
+    });
   });
 });
 
