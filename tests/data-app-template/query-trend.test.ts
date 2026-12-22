@@ -61,6 +61,21 @@ describe("trendOfQuery", () => {
     ]);
   });
 
+  it("reads no end from a between on another column named by a string", () => {
+    const byMonthNamed = ["field", { "temporal-unit": "month" }, "CREATED_AT"];
+    const shippedAt = ["field", { "base-type": "type/DateTime" }, "SHIPPED_AT"];
+    expect(
+      trendOfQuery(query({ breakout: [byMonthNamed], filters: [between(shippedAt)] })),
+    ).toEqual({ unit: "month", end: null });
+  });
+
+  it("reads no end from a between on a column that holds no dates, beside a breakout named by id", () => {
+    const statusName = ["field", { "base-type": "type/Text" }, "STATUS"];
+    expect(
+      trendOfQuery(query({ breakout: [byWeek], filters: [between(statusName, "M")] })),
+    ).toEqual({ unit: "week", end: null });
+  });
+
   it("takes the earliest stage's end where a between in each stage bounds the trend", () => {
     const later = { filters: [between(orderedAtName, "2026-03-31")] };
     expect(
