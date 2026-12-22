@@ -1,6 +1,7 @@
 import {
   type DataTestAdhocResult,
   type DataTestAdhocRun,
+  type DataTestHealth,
   isAdhocFileResult,
   type DataTestExpectationResult,
   type DataTestRunDetail,
@@ -98,8 +99,12 @@ function messageText(message: string | null): string {
 // Every entry but a test that ran carries an error.
 type AdhocError = Extract<AdhocEntry, { status: "missing" }>["error"];
 
+function maskedMessage(message: string | null): string | null {
+  return message === null ? null : maskUrlUserinfo(message);
+}
+
 function maskedError(error: AdhocError): AdhocError {
-  return error.message === null ? error : { ...error, message: maskUrlUserinfo(error.message) };
+  return { ...error, message: maskedMessage(error.message) };
 }
 
 function maskedExpectation(expectation: DataTestExpectationResult): DataTestExpectationResult {
@@ -128,13 +133,31 @@ function maskedEntry(entry: AdhocEntry): AdhocEntry {
   }
 }
 
+type Mutant = Extract<DataTestHealth, { status: "measured" }>["results"][number];
+
+function maskedMutant(mutant: Mutant): Mutant {
+  if (mutant.verdict !== "invalid") {
+    return mutant;
+  }
+  return { ...mutant, error: { ...mutant.error, message: maskedMessage(mutant.error.message) } };
+}
+
+function maskedHealth(health: DataTestHealth): DataTestHealth {
+  if (health.status === "not_measured") {
+    const reason = { ...health.reason, message: maskUrlUserinfo(health.reason.message) };
+    return { ...health, reason };
+  }
+  return { ...health, results: health.results.map(maskedMutant) };
+}
+
 /**
- * `run` as it may be printed: the error messages the server sends, a test's and each expectation's,
- * can quote a connection URL, and its userinfo and credential query parameters, such as a JDBC URL's
- * `password`, are masked.
+ * `run` as it may be printed: the messages the server sends, a test's error, each expectation's, a
+ * planted bug's and the reason a transform's health wasn't measured, can quote a connection URL,
+ * and its userinfo and credential query parameters, such as a JDBC URL's `password`, are masked.
  */
 export function maskedAdhocRun(run: DataTestAdhocRun): DataTestAdhocRun {
-  return { ...run, results: run.results.map(maskedEntry) };
+  const masked = { ...run, results: run.results.map(maskedEntry) };
+  return run.health === undefined ? masked : { ...masked, health: run.health.map(maskedHealth) };
 }
 
 function adhocEntryLine(entry: AdhocEntry): string {
@@ -171,6 +194,50 @@ export function adhocRunHeadline(run: DataTestAdhocRun): string {
   return `${notPassed} of ${tests} in the entity files sent did not pass.`;
 }
 
+const PERCENT = 100;
+const DIFF_INDENT = "      ";
+
+function catchRateText(rate: number | null): string {
+  return rate === null ? "none ran" : `${Math.round(rate * PERCENT)}%`;
+}
+
+// One entity's health: how many planted bugs its tests killed, then each one they missed, with the
+// diff that planted it; or why none was planted.
+function healthLines(health: DataTestHealth): string[] {
+  const subject = printable(health.subject.entity_id);
+  if (health.status === "not_measured") {
+    return [
+      `  ${subject}: not measured: ${printable(health.reason.message)} (${printable(health.reason.code)})`,
+    ];
+  }
+  const counted = pluralize(health.killed + health.survived, "mutant", "mutants");
+  const capped =
+    health.enumerated > health.mutants ? `, ${health.mutants} of ${health.enumerated} planted` : "";
+  const headline = `  ${subject}: caught ${health.killed} of ${counted} (${catchRateText(health.catch_rate)}), ${health.invalid} invalid${capped}`;
+  const missed = health.results
+    .filter((mutant) => mutant.verdict === "survived")
+    .flatMap((mutant) => {
+      const diff = mutant.diff
+        .trimEnd()
+        .split("\n")
+        .map((line) => `${DIFF_INDENT}${printable(line)}`);
+      return [`    missed ${printable(mutant.id)}:`].concat(diff);
+    });
+  return [headline, ...missed];
+}
+
 export function adhocRunSummary(run: DataTestAdhocRun): string {
-  return [adhocRunHeadline(run), ...run.results.map(adhocEntryLine)].join("\n");
+  const tests = [adhocRunHeadline(run), ...run.results.map(adhocEntryLine)];
+  if (run.health === undefined) {
+    return tests.join("\n");
+  }
+  const heading = "Health, planted bugs the tests catch (report only):";
+  // An empty report must not read as a clean one: only transforms get an entry.
+  const entries =
+    run.health.length === 0
+      ? [
+          "  no transform measured: Metabase measures the transforms the tests ran against, and no other entity",
+        ]
+      : run.health.flatMap(healthLines);
+  return [...tests, heading, ...entries].join("\n");
 }

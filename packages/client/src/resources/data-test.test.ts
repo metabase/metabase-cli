@@ -8,7 +8,7 @@ import {
   type DataTestType,
   isDataTestCode,
 } from "../domain/data-test";
-import { ConfigError } from "../errors";
+import { ConfigError, ResponseShapeError } from "../errors";
 import { HttpError } from "../http/errors";
 import type { ClientCredentials } from "../http/transport";
 import {
@@ -840,6 +840,112 @@ describe("data-test resource ad hoc run of an archive's transform tests", () => 
         ],
       },
     ]);
+  });
+
+  it("asks for health and reads each entity's planted bugs", async () => {
+    const withHealth = {
+      ...ADHOC_RUN,
+      health: [
+        {
+          subject: { entity_id: "aB3dE5fG7hI9jK1lM3nO5", from: "archive" },
+          tests: ["Hh0bP0rS6Vm2aKZr3wqmQ"],
+          status: "measured",
+          enumerated: 3,
+          mutants: 3,
+          killed: 1,
+          survived: 1,
+          invalid: 1,
+          catch_rate: 0.5,
+          results: [
+            {
+              id: "drop-conjunct@4",
+              operator: "drop-conjunct",
+              verdict: "survived",
+              diff: "--- original\n+++ mutant\n@@ -2 +2 @@\n-WHERE name IS NOT NULL\n+WHERE TRUE\n",
+            },
+            {
+              id: "inner-to-left-join@9",
+              operator: "inner-to-left-join",
+              verdict: "killed",
+              caught_by: [
+                {
+                  test_entity_id: "Hh0bP0rS6Vm2aKZr3wqmQ",
+                  name: "no null ids",
+                  expectations: ["no null ids"],
+                },
+              ],
+              diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-JOIN orders\n+LEFT JOIN orders\n",
+            },
+            {
+              id: "drop-conjunct@10.1",
+              operator: "drop-conjunct",
+              verdict: "invalid",
+              error: { message: null },
+              diff: "--- original\n+++ mutant\n@@ -4 +4 @@\n-AND id > 0\n+\n",
+            },
+          ],
+        },
+        {
+          subject: { entity_id: "Gg1hI2jK3lM4nO5pQ6rS7", from: "instance" },
+          tests: ["Zz9yX8wV7uT6sR5qP4oN3"],
+          status: "not_measured",
+          reason: {
+            code: "baseline-not-green",
+            message: "A selected test of the subject did not pass.",
+          },
+        },
+      ],
+    };
+    const { mb, capture } = clientOver([jsonResponse(withHealth)], LICENSED_67);
+
+    const run = await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), {
+      health: true,
+    });
+
+    expect(run).toEqual(withHealth);
+    expect(capture.calls.map((call) => call.body)).toEqual([
+      {
+        parts: [
+          {
+            name: "file",
+            value: ARCHIVE_TEXT,
+            filename: "archive.tgz",
+            contentType: "application/gzip",
+          },
+          { name: "health", value: "true", filename: null, contentType: null },
+        ],
+      },
+    ]);
+  });
+
+  it("reads an entity health couldn't plant bugs in, or ran out of time for", async () => {
+    const withHealth = {
+      ...ADHOC_RUN,
+      health: ["mutants-failed", "time-budget"].map((code) => ({
+        subject: { entity_id: "Gg1hI2jK3lM4nO5pQ6rS7", from: "archive" },
+        tests: ["Zz9yX8wV7uT6sR5qP4oN3"],
+        status: "not_measured",
+        reason: { code, message: `${code} message` },
+      })),
+    };
+    const { mb } = clientOver([jsonResponse(withHealth)], LICENSED_67);
+
+    const run = await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), {
+      health: true,
+    });
+
+    expect(run).toEqual(withHealth);
+  });
+
+  it("refuses an answer without health to a run that asked for it, as a server that ignored it", async () => {
+    const { mb } = clientOver([jsonResponse(ADHOC_RUN)], LICENSED_67);
+
+    const error = await thrownBy(() =>
+      mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), { health: true }),
+    );
+
+    assert(error instanceof ResponseShapeError, "expected ResponseShapeError");
+    expect(error.message).toContain("health: Invalid input: expected array, received undefined");
   });
 
   it("reads a test that ended in error with no message", async () => {

@@ -7,6 +7,7 @@ import {
   type DataTestDefinition,
   type DataTestPatch,
   DataTestAdhocRun,
+  DataTestAdhocRunWithHealth,
   DataTestRunResult,
   DataTestType,
   type DataTestWithLastRun,
@@ -71,6 +72,8 @@ function testsPath(type: DataTestType): string {
 export interface DataTestAdhocParams {
   // The entity ids of the archive's tests to run; every test in the archive runs without it.
   tests?: readonly string[];
+  // Also plant bugs in each tested transform's query, one at a time, and report which the tests catch.
+  health?: boolean;
 }
 
 export interface DataTestListParams {
@@ -223,10 +226,13 @@ export function dataTestResource(transport: Transport) {
    * `serialization.lint` takes, in one synchronous request, and save nothing: no test, no transform
    * and no run. A test of another type in the archive is `refused`. `tests` picks the tests to run by
    * entity id; without it every test in the archive runs. Each test runs against its transform from
-   * the archive, else the instance's with the same entity id, and reads fixtures the same way. A file
-   * that Metabase's YAML reader can't read fails the whole request, and so does a transform test that
-   * runs, or a transform or fixture it reads, that does not match its model's schema. Other files are
-   * not checked, so lint the archive first. Superusers only.
+   * the archive, else the instance's with the same entity id, and reads fixtures the same way. With
+   * `health`, the server also plants one bug at a time in each tested transform's query, runs that
+   * transform's tests against it, and reports in `health` which bugs they catch, with no entry for a
+   * card, segment or measure; a server that doesn't answers without `health`, which fails to parse.
+   * A file that Metabase's YAML reader can't read fails the whole request, and so does a transform
+   * test that runs, or a transform or fixture it reads, that does not match its model's schema.
+   * Other files are not checked, so lint the archive first. Superusers only.
    */
   async function runAdhoc(
     archive: Uint8Array,
@@ -242,7 +248,11 @@ export function dataTestResource(transport: Transport) {
     if (params.tests !== undefined) {
       body.append("tests", JSON.stringify(params.tests));
     }
-    return transport.requestParsed(DataTestAdhocRun, "/api/ee/data-test-run/adhoc", {
+    if (params.health === true) {
+      body.append("health", "true");
+    }
+    const schema = params.health === true ? DataTestAdhocRunWithHealth : DataTestAdhocRun;
+    return transport.requestParsed(schema, "/api/ee/data-test-run/adhoc", {
       ...options,
       timeoutMs: options.timeoutMs ?? ARCHIVE_DEADLINE_MS,
       method: "POST",

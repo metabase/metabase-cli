@@ -54,6 +54,6 @@ After `mb git-sync import`, run `mb lint`.
 
 ## test
 
-`mb serialization test` sends the same files as lint and runs the transform tests among them against the entities the files hold, saving nothing. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. Write each test where an export writes it, in the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`. A test anywhere else, such as beside a data app's source, isn't an entity file, so the command refuses the folder. The `data-test` skill says what a test holds.
+`mb serialization test` sends the same files as lint and runs the transform tests among them against the entities the files hold, saving nothing. `--test <entity-id or file>` runs only the tests it names, `--dirty` only those the uncommitted changes affect, and `--base <ref>` only those the changes since that commit affect. `--health` also plants bugs in each tested transform's query, one at a time, and reports which the tests catch; cards, segments and measures get no health entry. Write each test where an export writes it, in the folder beside its entity's file that has the file's name, such as `orders/` for `orders.yaml`. A test anywhere else, such as beside a data app's source, isn't an entity file, so the command refuses the folder. The `data-test` skill says what a test holds.
 
 <!-- /requires -->
