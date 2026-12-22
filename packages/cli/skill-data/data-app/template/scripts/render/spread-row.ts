@@ -22,8 +22,6 @@ export function spreadRowFacts(page: PageHelpers) {
   const DRAWN_SHARE = 0.6;
   const DRAWN_HEIGHT_MAX = 48;
   const DRAWN_HEIGHT_MIN = 4;
-  // A figure alone: an amount, a count or a share.
-  const FIGURE = /^[-−+]?[$€£¥]?[\d.,]+[%kKmM]?$/;
   const round = Math.round;
   const charts = page.chartRoots();
   const skipped = (el: Element) =>
@@ -121,7 +119,7 @@ export function spreadRowFacts(page: PageHelpers) {
           left: nameOf(left.el),
           right: nameOf(right.el),
           head: left.box.top < head - SLACK || right.box.top < head - SLACK,
-          figure: FIGURE.test(right.el.textContent.trim()),
+          figure: page.isFigure(right.el.textContent),
           cardWidth: round(card.getBoundingClientRect().width),
           holderWidth: round(holder.getBoundingClientRect().width),
         });

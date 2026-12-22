@@ -156,6 +156,28 @@ describe("collectFacts", () => {
     });
   });
 
+  it("counts a figure leading its line as one, not a number inside a heading, a label or a sentence", () => {
+    layOut();
+    document.body.innerHTML = `<div id="root" data-box="1440 900">
+      <h1 data-box="400 40">Stock moves in 2026</h1>
+      <p data-box="400 20">Pick 2 stores to move stock between.</p>
+      <select data-box="200 32"><option></option></select>
+      <p data-box="100 33">$12.4k</p>
+      <p data-box="100 33">8,214</p>
+      <p data-box="100 33">−5.6%</p>
+      <p data-box="100 33">493.95 kg</p>
+      <p data-box="100 20">25.14 kg under threshold</p>
+      <p data-box="100 20">Reorder threshold 59.14 kg</p>
+      <p data-box="100 20">12 stores have stock to spare this week</p>
+    </div>`;
+    expect(runInPage({ view: "desktop" }).firstScreen).toEqual({
+      controls: 1,
+      charts: 0,
+      rows: 0,
+      figures: 5,
+    });
+  });
+
   it("reads a radio-chip picker and a group of pressed buttons as controls on a first screen with no data", () => {
     layOut();
     document.body.innerHTML = `<div id="root" data-box="1440 900">
