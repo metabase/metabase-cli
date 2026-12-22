@@ -66,9 +66,10 @@ export function checkedTests(files: readonly EntityFile[]): SerializedTest[] {
 }
 
 // A path that isn't a readable regular file, such as a folder named like a YAML file, a named pipe, a
-// dangling link or a loop of links, holds nothing Metabase reads. Each file sent was read before
-// this, so a failed read there stops the run.
-const UNREADABLE_CODES = ["ENOENT", "EACCES", "ELOOP"];
+// dangling link, a loop of links, or a path under a folder that a file or a link to one replaced,
+// holds nothing Metabase reads. Each file sent was read before this, so a failed read there stops
+// the run.
+const UNREADABLE_CODES = ["ENOENT", "ENOTDIR", "EACCES", "ELOOP"];
 
 async function readableFile(path: string): Promise<string | null> {
   try {

@@ -1142,6 +1142,23 @@ describe("serialization test command", () => {
         },
         () => relink("notes/shared.yaml", "../data_apps"),
       ],
+      [
+        "a folder replaced by a file of the same name",
+        () => put("notes/plain.yaml", "a: 1\n"),
+        () => {
+          rmSync(join(repo, "notes"), { recursive: true });
+          put("notes", "now a file\n");
+        },
+      ],
+      [
+        "a folder replaced by a link to a file",
+        () => put("notes/plain.yaml", "a: 1\n"),
+        () => {
+          rmSync(join(repo, "notes"), { recursive: true });
+          put("notes.txt", "a file\n");
+          relink("notes", "notes.txt");
+        },
+      ],
     ])(
       "picks a changed test beside a changed YAML path outside the files sent: %s",
       async (_what, create, change) => {
