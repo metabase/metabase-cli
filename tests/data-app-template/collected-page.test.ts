@@ -24,15 +24,17 @@ const VIEWPORT = {
   mobile: { width: 390, height: 844 },
 } as const;
 
-// jsdom lays nothing out: an element's box comes from its `data-box="width height"`, and one
-// without it has an empty box, so it doesn't show; every element passes `checkVisibility`, its
-// rendered text is its text content, and the page is exactly the view's width.
+// jsdom lays nothing out: an element's box comes from its `data-box="width height x"`, x 0 when left
+// out, and one without it has an empty box, so it doesn't show; every element passes
+// `checkVisibility`, its rendered text is its text content, and the page is exactly the view's width.
 function showApp(view: ViewName, content: string): void {
   const { width, height } = VIEWPORT[view];
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
     function box(this: Element) {
-      const [boxWidth, boxHeight] = (this.getAttribute("data-box") ?? "0 0").split(" ").map(Number);
-      return DOMRect.fromRect({ width: boxWidth, height: boxHeight });
+      const [boxWidth, boxHeight, x = 0] = (this.getAttribute("data-box") ?? "0 0")
+        .split(" ")
+        .map(Number);
+      return DOMRect.fromRect({ x, width: boxWidth, height: boxHeight });
     },
   );
   Object.defineProperty(Element.prototype, "checkVisibility", {
@@ -108,6 +110,13 @@ describe("checkRender on a collected page", () => {
     const clipped = rulesFailing("mobile");
     showApp("mobile", `<div data-box="358 24">${label}</div>`);
     expect([clipped, rulesFailing("mobile")]).toEqual([[], ["overflow"]]);
+  });
+
+  it("fails a phone's row cut off past its left edge, and passes the same row inside it", () => {
+    showApp("mobile", '<div data-box="300 32 -200">30 days · 3 months · 12 months</div>');
+    const pastLeft = rulesFailing("mobile");
+    showApp("mobile", '<div data-box="300 32 16">30 days · 3 months · 12 months</div>');
+    expect([pastLeft, rulesFailing("mobile")]).toEqual([["overflow"], []]);
   });
 
   it("fails a clipping card that itself runs past a phone's edge", () => {
