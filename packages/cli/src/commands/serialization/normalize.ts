@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { LintStatus } from "@metabase/client/domain/lint";
-import { ConfigError, errorMessage } from "@metabase/client/errors";
+import { ConfigError, errorMessage, ValidationError } from "@metabase/client/errors";
 import type { SerializationNormalizeAnswer } from "@metabase/client/resources/serialization";
 
 import { pluralize } from "../../output/pluralize";
@@ -10,8 +10,14 @@ import { serializationFailure } from "../../output/serialization-lint";
 import { printable } from "../../output/table";
 import type { ResourceView } from "../../output/view";
 import type { EntityFile } from "../../runtime/entity-files";
-import { CURRENT_DIR, readArchivedFiles, rewriteFile } from "../../runtime/entity-files";
+import {
+  CURRENT_DIR,
+  isSerializedEntity,
+  readArchivedFiles,
+  rewriteFile,
+} from "../../runtime/entity-files";
 import { interruptSignal } from "../../runtime/interrupt";
+import { parseMetabaseYaml } from "../../runtime/yaml";
 import { connectionFlags, outputFlags, profileFlag } from "../flags";
 import { defineMetabaseCommand } from "../runtime";
 import {
@@ -88,6 +94,31 @@ interface Normalized {
   cause: string | null;
 }
 
+// Metabase refuses a file that names no model in `serdes/meta` as one it failed to read, without
+// saying why, so such a file is refused here, by name, before anything is sent. A file that doesn't
+// read as YAML is left to Metabase, which names it.
+function filesNamingNoModel(files: readonly EntityFile[]): string[] {
+  const namesNoModel = ({ path, content }: EntityFile): boolean => {
+    try {
+      return !isSerializedEntity(parseMetabaseYaml(content, path));
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        return false;
+      }
+      throw error;
+    }
+  };
+  return files.filter(namesNoModel).map((file) => file.path);
+}
+
+function refusedBeforeSending(unmodeled: readonly string[]): Normalized {
+  const reason = `${unmodeled.join(", ")}: no \`serdes/meta\` naming the file's model, such as \`serdes/meta: [{model: Transform}]\``;
+  return {
+    result: { status: "failed", files: 0, rewritten: [], reason },
+    cause: "a file names no model, so none was sent",
+  };
+}
+
 async function normalizeOutcome(
   answer: SerializationNormalizeAnswer,
   files: readonly EntityFile[],
@@ -114,7 +145,7 @@ export default defineMetabaseCommand({
     name: "normalize",
     description: "Rewrite serialized YAML files the way an export writes them",
   },
-  details: `${ENTITY_FILE_SELECTION} Metabase answers each as an export writes it: decoded by its model's schema, which drops the keys the schema doesn't declare and normalizes queries, and without the values an export leaves out. The command writes over each entity file whose content changed, and no other file, and lists those in \`rewritten\`; nothing stays on the instance. When an entity file doesn't parse or doesn't match its model's schema (an unknown key, an \`entity_id\` that isn't a 21-character NanoID, an invalid query, a reference that isn't well formed), Metabase refuses them all: no file is rewritten, \`reason\` holds the cause, naming the file, and the command exits 1 after printing it. It doesn't check that what a file refers to exists, such as its collection, a database, table or field, or its \`creator_id\`. An entity an import skips, such as an HTTP action, comes back unchanged. Requires an admin credential.`,
+  details: `${ENTITY_FILE_SELECTION} Metabase answers each as an export writes it: decoded by its model's schema, which drops the keys the schema doesn't declare and normalizes queries, and without the values an export leaves out. The command writes over each entity file whose content changed, and no other file, and lists those in \`rewritten\`; nothing stays on the instance. When an entity file doesn't parse or doesn't match its model's schema (an unknown key, an \`entity_id\` that isn't a 21-character NanoID, an invalid query, a reference that isn't well formed), Metabase refuses them all: no file is rewritten, \`reason\` holds the cause, naming the file, and the command exits 1 after printing it. A file with no \`serdes/meta\` naming its model is refused the same way before anything is sent. It doesn't check that what a file refers to exists, such as its collection, a database, table or field, or its \`creator_id\`. An entity an import skips, such as an HTTP action, comes back unchanged. Requires an admin credential.`,
   requires: ["serialization.entityFilePatterns", "serialization.normalize"],
   args: { ...outputFlags, ...profileFlag, ...connectionFlags, ...entityFileFlags },
   outputSchema: NormalizeResult,
@@ -127,8 +158,14 @@ export default defineMetabaseCommand({
     const client = await getClient();
     const patterns = await client.serialization.entityFilePatterns({ signal: interruptSignal });
     const { files, archive } = await archiveEntityFiles(selection, patterns);
-    const answer = await client.serialization.normalize(archive, { signal: interruptSignal });
-    const { result, cause } = await normalizeOutcome(answer, files);
+    const unmodeled = filesNamingNoModel(files);
+    const { result, cause } =
+      unmodeled.length > 0
+        ? refusedBeforeSending(unmodeled)
+        : await normalizeOutcome(
+            await client.serialization.normalize(archive, { signal: interruptSignal }),
+            files,
+          );
     // Once a file is rewritten, a write has happened: the output renders as a saved write's.
     const render = result.rewritten.length > 0 ? renderSavedVerdict : renderVerdict;
     render(

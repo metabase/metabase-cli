@@ -169,6 +169,7 @@ describe.skipIf(skipReason !== null)("serialization import", () => {
       serialization_lint: BROKEN_FILE_REPORT,
       imported: false,
       lint: null,
+      lint_errors: null,
     });
     expect(await collectionStatus(entityId)).toBe("not-found");
   });
@@ -191,6 +192,7 @@ describe.skipIf(skipReason !== null)("serialization import", () => {
       },
       imported: true,
       lint: PASSED_INSTANCE_LINT,
+      lint_errors: { from_import: 0, elsewhere: 0 },
     });
     expect(await collectionStatus(entityId)).toBe("ok");
   });

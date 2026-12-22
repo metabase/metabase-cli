@@ -37,6 +37,15 @@ const COLLECTION_LIST_QUERY = {
 
 const DEFAULT_LIST_FILTER = "all";
 
+// The root collection is no entity, so it has no entity id, and the server leaves the key out of its
+// row. The list states it as null, so every row of a list carries `entity_id`.
+function withRootEntityId(collection: Collection): Collection {
+  if (collection.id !== "root" || collection.entity_id !== undefined) {
+    return collection;
+  }
+  return { ...collection, entity_id: null };
+}
+
 // Metabase leaves the Library collections out of the list unless asked.
 const INCLUDE_LIBRARY = { "include-library": true } as const;
 
@@ -133,7 +142,7 @@ export function collectionResource(transport: Transport) {
         namespace: params.namespace,
       },
     });
-    return { data, total: null };
+    return { data: data.map(withRootEntityId), total: null };
   }
 
   /**
