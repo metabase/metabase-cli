@@ -4,15 +4,15 @@ Why the repo is shaped the way it is. The binding rules are in `CLAUDE.md`; this
 
 ## Three packages
 
-A bun workspace. `packages/client` (`@metabase/client`) is the Metabase API client — Zod domain schemas, the HTTP boundary, the OAuth protocol and login flow, the server version model. `packages/cli` (`@metabase/cli`) is the publishable CLI built on it. `packages/env` (`@metabase/env`) ships `mb-env`, which boots a throwaway local Metabase for one command; it inlines the client as the CLI does, and `packages/env/README.md` is its reference.
+A bun workspace. `packages/client` (`@metabase/client`) is the Metabase API client — Zod domain schemas, the HTTP boundary, the OAuth protocol and login flow, the server version model. `packages/cli` (`@metabase/cli`) is the publishable CLI built on it. `packages/env` (`@metabase/env`) is `mb-env`, which boots a throwaway local Metabase and inlines the client as the CLI does.
 
-The CLI consumes the client as `@metabase/client/<path>` and inlines it at build time through tsdown's `noExternal`, so nothing under the CLI's `dist/` names the client package. That is why the CLI's manifest never lists it as a dependency, and why the two packages release independently: the published CLI carries its own copy of the client rather than resolving the published one.
+The CLI consumes the client as `@metabase/client/<path>` and inlines it at build time through tsdown's `noExternal`, so nothing under the CLI's `dist/` names the client package. That is why the CLI's manifest never lists it as a dependency, and why the CLI and the client release independently: the published CLI carries its own copy of the client rather than resolving the published one.
 
 `zod` is a **peer** dependency of the client, not a normal one. The client's public API is Zod schemas, so the consumer's zod instance is part of the contract — shipping our own copy would hand embedders two incompatible `ZodType` identities.
 
 Root devDependencies hoist and are therefore reachable from the client's source tree. The client's dependency budget (`zod` + `node:` builtins) is a rule to uphold, not something the resolver rejects.
 
-The root `README.md` gives the install command, and otherwise covers work on the CLI only: setup, the gate, the e2e tier and how the docs are generated. How to use the CLI is on the Metabase docs site, which the README links to at its top. `packages/client/README.md` is the client's own reference and the page npm renders for `@metabase/client`. npm renders a README only from the package root, so `packages/cli/README.md` is a pointer to the docs site: install, `mb --help`, and the links. The pages generated from the command tree (below) ship in the npm package beside it.
+The root `README.md` covers work on the CLI only; how to use it is on the Metabase docs site. `packages/client/README.md` is the client's own reference and the page npm renders for `@metabase/client`. npm renders a README only from the package root, so `packages/cli/README.md` is a pointer to the docs site. The pages generated from the command tree (below) ship in the npm package beside it.
 
 ## Resolution: source, not `dist`
 
@@ -80,7 +80,7 @@ Two things that look like version drift are not, and must not become switches: a
 
 **Adding a version-conditional feature** is: a rule in `FEATURE_RULES` named after the behaviour, verified against the reference Metabase checkout's release branches (route files `src/metabase/api_routes/routes.clj` and `enterprise/backend/src/metabase_enterprise/api_routes/routes.clj`; token-feature keys in `src/metabase/premium_features/settings.clj`; trust the source over a branch's committed `openapi.json`, which can lag its routes); the method's entry in `METHOD_REQUIREMENTS`; `requires` on the command; and, where a shape differs per generation, the wire variant and converter. The e2e suite gates with `requireServer(lane, [<feature>])` where a server may lack the route and branches with `serverHas(feature)` where every stack answers and the answers differ.
 
-**When a new Metabase major ships:** raise `KNOWN_RANGE.max`, add the `oss-<N>` / `ee-<N>` stacks to `scripts/e2e-stacks.ts` and `.github/workflows/e2e.yml` and run them — `matrix-coverage.test.ts` fails until every major in the range has both lanes, pinned to an image of its own major and edition — and when a major leaves the window at the other end raise `min` and run the unit tier — `features.test.ts` flags every rule that is now constant, and each one is deleted together with its wire variant, converter, `METHOD_REQUIREMENTS` entries, skill markers and e2e branches. The command reference states the range from `KNOWN_RANGE`. When `min` rises, raise the oldest version under "Requirements" in `docs/installation-and-operation/metabase-cli.md` in metabase/metabase, which is written by hand. Nothing else names a major.
+**When a new Metabase major ships:** raise `KNOWN_RANGE.max`, add the `oss-<N>` / `ee-<N>` stacks to `scripts/e2e-stacks.ts` and `.github/workflows/e2e.yml` and run them — `matrix-coverage.test.ts` fails until every major in the range has both lanes, pinned to an image of its own major and edition — and when a major leaves the window at the other end raise `min` and run the unit tier — `features.test.ts` flags every rule that is now constant, and each one is deleted together with its wire variant, converter, `METHOD_REQUIREMENTS` entries, skill markers and e2e branches. When `min` rises, also raise the oldest version under "Requirements" in `docs/installation-and-operation/metabase-cli.md` in metabase/metabase. Nothing else names a major.
 
 ## A command's body
 
@@ -96,9 +96,9 @@ Tab offers the allowed values of a flag or positional only from the list that `c
 
 ## Skills are served by the binary
 
-The skills under `packages/cli/skill-data/` ship in the npm package and are read at runtime through `mb skills get`, so the instructions an agent loads always match the binary it is about to run. What an agent installs is only a discovery stub, `packages/cli/skills/metabase-cli/SKILL.md`, which sends it to `mb skills get core`: a full copy installed apart from the CLI would drift from it.
+The skills under `packages/cli/skill-data/` ship in the npm package and are read through `mb skills get`, so the instructions an agent loads always match the binary it runs. What an agent installs is only a stub, `packages/cli/skills/metabase-cli/SKILL.md`, which sends it to `mb skills get core`: a full copy would drift from the CLI.
 
-Two installers find the stub. `npx skills add metabase/metabase-cli` reads it from this repo, and the Metabase docs install the same skill from `metabase/agent-skills`. The Claude Code plugin marketplace reads `.claude-plugin/marketplace.json`, which sits at the repo root and is served from GitHub. Its `source: "./packages/cli"` resolves against a checkout, so a copy inside the published package would point at nothing, and `files` in `packages/cli/package.json` leaves `.claude-plugin` out on purpose.
+`.claude-plugin/marketplace.json` is served from GitHub, and its `source: "./packages/cli"` resolves against a checkout. A copy in the npm package would point at nothing, so `files` in `packages/cli/package.json` leaves it out.
 
 ## The e2e stack
 

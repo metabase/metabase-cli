@@ -10,7 +10,6 @@ import {
   ENV_SKIP_PREFLIGHT,
   ENV_URL,
   ENV_WORKTREE_ID,
-  legacyNameFor,
 } from "../core/env";
 import type { SharedFlagSet } from "../output/command-reference";
 import { FORMAT_VALUES } from "../output/format";
@@ -143,11 +142,11 @@ const BODY_DOCS = `To read the body from stdin, pass \`--file -\`. With neither 
 
 const CONNECTION_DOCS = [
   "`--url` includes any subpath the instance is served under (`https://example.com/metabase`).",
-  `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. The profile's worktree applies only while the CLI connects to the profile's own URL. With no worktree from either place, the CLI works in the one you checked out, else in \`main\`. A worktree id needs ${featureMention("remoteSyncWorktrees")}: a server without it would ignore the id and answer from the main app, so the CLI refuses the command (exit 2). \`main\` works on every server.`,
-  `Every \`MB_\` variable that the CLI reads also has a deprecated \`METABASE_\` name, such as \`${legacyNameFor(ENV_URL)}\` for \`${ENV_URL}\`. The CLI reads it when the \`MB_\` one is unset, and prints a warning on stderr. Set the \`MB_\` names.`,
-  `The CLI is built against Metabase ${KNOWN_RANGE.min} through ${KNOWN_RANGE.max}. On a newer release, commands run as if the server were Metabase ${KNOWN_RANGE.max + 1}, and one notice on stderr for each run points to [\`mb upgrade\`](upgrade.md#mb-upgrade). On an older release, a command that relies on a newer feature can fail, and one notice for each run says to upgrade Metabase. A development build counts as newer than every release, and gets no notice. [\`mb auth status\`](auth.md#mb-auth-status) shows where a server sits.`,
-  "The server decides whether it allows a request. When it refuses one for a feature that it lacks, the error names the feature and the servers that have it. The CLI refuses a request before it sends it only when a server without the feature would answer wrongly without saying so, such as a flag that the server would ignore. `--skip-preflight` sends the request anyway, and prints one warning on stderr for each check that it skips. It skips only these checks: input that the CLI rejects still fails, and so does a request that the server refuses.",
-  `\`${ENV_SKIP_PREFLIGHT}=1\` does the same as \`--skip-preflight\`.`,
+  `A flag you leave out takes its value from the environment, then from the profile: \`--url\` from \`$${ENV_URL}\`, \`--api-key\` from \`$${ENV_API_KEY}\` and \`--worktree\` from \`$${ENV_WORKTREE_ID}\`. The profile's worktree applies only while the CLI connects to the profile's own URL. With no worktree from either place, the CLI works in the one you checked out, else in \`main\`. A worktree id needs ${featureMention("remoteSyncWorktrees")}; \`main\` works on every server.`,
+  "Every `MB_` variable also has a deprecated `METABASE_` name, which the CLI reads, with a warning, when the `MB_` one is unset.",
+  `The CLI is built against Metabase ${KNOWN_RANGE.min} through ${KNOWN_RANGE.max}. On a release outside that range, commands still run, with a notice on stderr.`,
+  "The CLI refuses a request before it sends it only when a server without the feature would give a wrong answer instead of an error. `--skip-preflight` sends the request anyway, with a warning on stderr. It skips only this check: input that the CLI rejects still fails, and so does a request that the server refuses.",
+  `\`${ENV_SKIP_PREFLIGHT}=1\` does the same as \`--skip-preflight\` on every command, and \`--no-skip-preflight\` overrides it for one.`,
 ].join("\n\n");
 
 // The sets the command reference documents once, on its index, instead of on every command.

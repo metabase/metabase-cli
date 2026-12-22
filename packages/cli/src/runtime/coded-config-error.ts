@@ -1,7 +1,7 @@
 import { ConfigError } from "@metabase/client/errors";
 import { CapabilityError } from "@metabase/client/version/capability-error";
 
-// The stable values of a failure's `code`, which the error guide lists for scripts to branch on.
+// Scripts branch on these, so a value is stable once released.
 export const ERROR_CODES = [
   "usage.unknown-command",
   "usage.unknown-flag",

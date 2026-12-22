@@ -10,7 +10,6 @@ import { ERROR_CODES } from "../runtime/coded-config-error";
 import { GUIDES_DIR, loadGuides, parseGuide } from "./guides";
 
 const ERROR_GUIDE = "guides/handle-errors.md";
-// A table row that opens on an error code. The rows of the exit code table open on a number.
 const ERROR_CODE_ROW = /^\| `([a-z.-]+)`/;
 
 function guideText(body: string): string {
