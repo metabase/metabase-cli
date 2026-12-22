@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { chromium } from "@playwright/test";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Page, Request } from "@playwright/test";
 
 import { look } from "../src/look";
 import { deriveTokens } from "../src/kit/tokens";
@@ -23,7 +23,8 @@ const VIEWS: Record<ViewName, { width: number; height: number }> = {
   desktop: { width: 1440, height: 900 },
   mobile: { width: 390, height: 844 },
 };
-// Past the cap, whatever still loads is reported as stuck.
+// The page has settled once nothing it draws has changed, no loader shows and no request has opened
+// or closed for this long, with none open. Past the cap, whatever still loads is reported as stuck.
 const SETTLE_STABLE_MS = 2_000;
 const SETTLE_POLL_MS = 500;
 const SETTLE_MAX_MS = 60_000;
@@ -40,7 +41,36 @@ function fingerprint(page: Page): Promise<string> {
   });
 }
 
-async function settle(page: Page): Promise<void> {
+// The page's open requests, and when one last opened or closed. An event stream stays open for as
+// long as the page does, so it is no request to wait on.
+interface Traffic {
+  open: Set<Request>;
+  changedAt: number;
+}
+
+// The preview polls its own diagnostics feed every couple of seconds: its traffic, not the app's.
+const PREVIEW_FEED_PATH = "/__data-app/";
+
+function watchTraffic(page: Page, url: string): Traffic {
+  const traffic: Traffic = { open: new Set(), changedAt: Date.now() };
+  const previewFeed = new URL(PREVIEW_FEED_PATH, url).href;
+  page.on("request", (request) => {
+    if (request.resourceType() !== "eventsource" && !request.url().startsWith(previewFeed)) {
+      traffic.open.add(request);
+      traffic.changedAt = Date.now();
+    }
+  });
+  const close = (request: Request) => {
+    if (traffic.open.delete(request)) {
+      traffic.changedAt = Date.now();
+    }
+  };
+  page.on("requestfinished", close);
+  page.on("requestfailed", close);
+  return traffic;
+}
+
+async function settle(page: Page, traffic: Traffic): Promise<void> {
   const deadline = Date.now() + SETTLE_MAX_MS;
   let last = "";
   let stableSince = Date.now();
@@ -49,7 +79,10 @@ async function settle(page: Page): Promise<void> {
     if (print !== last) {
       last = print;
       stableSince = Date.now();
-    } else if (!print.startsWith("true") && Date.now() - stableSince >= SETTLE_STABLE_MS) {
+    }
+    const quietFor = Date.now() - Math.max(stableSince, traffic.changedAt);
+    const idle = !print.startsWith("true") && traffic.open.size === 0;
+    if (idle && quietFor >= SETTLE_STABLE_MS) {
       return;
     }
     await wait(SETTLE_POLL_MS);
@@ -74,11 +107,12 @@ async function readView(browser: Browser, url: string, view: ViewName): Promise<
   });
   await context.addInitScript(pageScript());
   const page = await context.newPage();
+  const traffic = watchTraffic(page, url);
   const response = await page.goto(url, { waitUntil: "load", timeout: NAVIGATION_TIMEOUT_MS });
   if (response !== null && !response.ok()) {
     throw new Error(`it answered HTTP ${response.status()}`);
   }
-  await settle(page);
+  await settle(page, traffic);
   // Read before the screenshot: a full-page shot resizes the page, and charts lay out again.
   const facts = await page.evaluate(collectFacts, { view });
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
