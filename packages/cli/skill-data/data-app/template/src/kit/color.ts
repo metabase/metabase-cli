@@ -86,10 +86,15 @@ export function along(
   return from;
 }
 
-// Through the color's vivid, so a deeper shade keeps its hue rather than greying; `end` lets a yellow
-// head for BROWN.
+// The stops a color deepens through past itself: its vivid, so a deeper shade keeps its hue rather
+// than greying, then `end`. A yellow heads for BROWN with no stop at its vivid, which for a pale
+// yellow is already olive.
+export function deepening(color: string, end: string): readonly string[] {
+  return end === BROWN ? [BROWN] : [vivid(color), end];
+}
+
 export function shade(color: string, ratio: number, end = BLACK): string {
-  return along(WHITE, [color, vivid(color), end], (tone) => contrast(tone, WHITE) >= ratio);
+  return along(WHITE, [color, ...deepening(color, end)], (tone) => contrast(tone, WHITE) >= ratio);
 }
 
 // A breakout's colors from the one color a request names: the color itself, then its shades a step
