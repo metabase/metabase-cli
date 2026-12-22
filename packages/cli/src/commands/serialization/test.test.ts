@@ -2,6 +2,7 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -14,7 +15,7 @@ import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { DataTestAdhocRun } from "@metabase/client/domain/data-test";
+import { DataTestAdhocRun, DataTestAdhocRunWithHealth } from "@metabase/client/domain/data-test";
 import { isFileNotFoundError } from "@metabase/client/errors";
 import { parseJson } from "@metabase/client/json";
 import {
@@ -152,7 +153,7 @@ function errorMessageOf(stderr: string): string {
 }
 
 function unsentRefusal(path: string): string {
-  return `The tests that ${path} picked would read the instance's version of it, as the files sent don't hold it: send it with --folder or --file, or, for a file deleted or renamed away from .yaml, change the tests that read it`;
+  return `The tests that ${path} picked would read the instance's version of it, as no file sent holds its entity id: send it with --folder or --file, or, for a file deleted or renamed away from .yaml, change the tests that read it`;
 }
 
 async function archivedPaths(archive: Uint8Array): Promise<string[]> {
@@ -524,6 +525,24 @@ describe("serialization test command", () => {
       );
     });
 
+    it("masks a password in a JDBC URL that a test's error quotes, with --json", async () => {
+      const { result: _result, ...ranTest } = PASSED_TEST;
+      const quoted = `Connection to jdbc:postgresql://h/db?user=u&password=${SECRET} refused`;
+      const masked = "Connection to jdbc:postgresql://h/db?user=u&password=[REDACTED] refused";
+      const erroredTest = { ...ranTest, status: "error", error: { message: quoted } };
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ status: "failed", results: [erroredTest] }),
+      ]);
+
+      await run("--folder", ".", "--json");
+
+      expect(process.exitCode).toBe(1);
+      expect(parseJson(stdout, DataTestAdhocRun).results).toEqual([
+        { ...erroredTest, error: { message: masked } },
+      ]);
+    });
+
     it("masks a password in a JDBC URL that a server error quotes", async () => {
       serve([
         jsonResponse(ENTITY_FILE_PATTERNS),
@@ -693,6 +712,67 @@ describe("serialization test command", () => {
 
       expect(parseJson(stdout, DataTestAdhocRun)).toEqual(HEALTHY_RUN);
     });
+
+    const HEALTH_SECRET = "hunter2-plain-secret";
+    const QUOTED = `Connection to jdbc:postgresql://h/db?user=u&password=${HEALTH_SECRET} refused`;
+    const MASKED = "Connection to jdbc:postgresql://h/db?user=u&password=[REDACTED] refused";
+
+    // A planted bug whose run failed, and a transform whose control run failed, each quoting a URL.
+    function healthQuoting(message: string) {
+      return [
+        {
+          subject: { entity_id: "transformOrders000001", from: "archive" },
+          tests: [KEPT_ID],
+          status: "measured",
+          enumerated: 1,
+          mutants: 1,
+          killed: 0,
+          survived: 0,
+          invalid: 1,
+          catch_rate: null,
+          results: [
+            {
+              id: "negate-comparison@17",
+              operator: "negate-comparison",
+              verdict: "invalid",
+              error: { message },
+              diff: "--- original\n+++ mutant\n@@ -3 +3 @@\n-WHERE total > 0\n+WHERE NOT total > 0\n",
+            },
+          ],
+        },
+        {
+          subject: { entity_id: "transformOther0000001", from: "archive" },
+          tests: [NO_NEGATIVES_ID],
+          status: "not_measured",
+          reason: { code: "control-not-green", message },
+        },
+      ];
+    }
+
+    it("masks a password in a JDBC URL that a planted bug's error or a transform's reason quotes, with --json", async () => {
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ ...PASSED_RUN, health: healthQuoting(QUOTED) }),
+      ]);
+
+      await run("--folder", "collections", "--health", "--json");
+
+      expect(parseJson(stdout, DataTestAdhocRunWithHealth).health).toEqual(healthQuoting(MASKED));
+    });
+
+    it("masks a password in a JDBC URL that a transform's reason quotes, in text", async () => {
+      serve([
+        jsonResponse(ENTITY_FILE_PATTERNS),
+        jsonResponse({ ...PASSED_RUN, health: healthQuoting(QUOTED) }),
+      ]);
+
+      await run("--folder", "collections", "--health", "--format", "text");
+
+      expect(stdout).toContain(
+        `  transformOther0000001: not measured: ${MASKED} (control-not-green)\n`,
+      );
+      expect(stdout).not.toContain(HEALTH_SECRET);
+    });
   });
 
   describe("--dirty and --base", () => {
@@ -771,6 +851,49 @@ describe("serialization test command", () => {
       expect(process.exitCode).toBe(2);
       expect(errorMessageOf(stderr)).toBe(unsentRefusal(path));
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
+    });
+
+    it.each([
+      [
+        "a transform moved to another file",
+        () => moveUntracked(TRANSFORM_FILE, "collections/main/transforms/orders_clean.yaml"),
+        [KEPT_ID, NO_NEGATIVES_ID],
+      ],
+      [
+        "a fixture moved to another file",
+        () => moveUntracked(FIXTURE_FILE, "data_test_fixtures/raw_orders_clean.yaml"),
+        [NO_NEGATIVES_ID],
+      ],
+    ])("picks the tests of %s, which the files sent still hold", async (_what, move, picked) => {
+      move();
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--dirty", "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.tests)).toEqual([JSON.stringify(picked)]);
+    });
+
+    it("picks the tests of a transform moved and rewritten in a commit since --base", async () => {
+      await git("rm", "--quiet", TRANSFORM_FILE);
+      put(
+        "collections/main/transforms/orders_clean.yaml",
+        [
+          "{name: clean orders, entity_id: transformOrders000001,",
+          "  source: {type: query, query: {database: Shop, stages: [{native: SELECT id FROM raw.orders}]}},",
+          "  target: {type: table, name: orders_clean}, serdes/meta: [{model: Transform}]}",
+          "",
+        ].join("\n"),
+      );
+      await commitAll("move and rewrite the transform");
+      const { uploads } = serve([jsonResponse(ENTITY_FILE_PATTERNS), jsonResponse(PASSED_RUN)]);
+
+      await run("--folder", ".", "--base", "HEAD~1", "--json");
+
+      expect(process.exitCode).toBe(0);
+      expect(uploads.map((upload) => upload.tests)).toEqual([
+        JSON.stringify([KEPT_ID, NO_NEGATIVES_ID]),
+      ]);
     });
 
     it.each([
@@ -859,6 +982,12 @@ describe("serialization test command", () => {
       expect(stdout).toBe(NO_PICK_SUMMARY);
       expect(capture.calls.map((call) => call.url)).toEqual([PATTERNS_URL]);
     });
+
+    // A move git sees as a deleted file and an untracked one, as a re-export writes it.
+    function moveUntracked(from: string, to: string): void {
+      put(to, readFileSync(join(repo, from), "utf8"));
+      rmSync(join(repo, from));
+    }
 
     // Some Node 24 releases follow the link in `rmSync`, and refuse it for a link to a folder.
     function relink(path: string, target: string): void {

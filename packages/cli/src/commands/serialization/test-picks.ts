@@ -12,6 +12,7 @@ import {
 import {
   type ChangedFile,
   isTestFileRef,
+  heldKeys,
   readChanges,
   type SerializedTest,
   serializedTest,
@@ -131,7 +132,8 @@ export async function refuseSkippedTests(
 
 /**
  * Refuses a change that `picked`, the tests a change picked, read from a file the files sent don't
- * hold: Metabase would run the test against the instance's version, not the change.
+ * hold, when no file sent holds the entity or fixture under its entity id either: Metabase would run
+ * the test against the instance's version, not the change.
  */
 export function refuseUnsentChanges(
   picked: readonly SerializedTest[],
@@ -139,10 +141,23 @@ export function refuseUnsentChanges(
   files: readonly EntityFile[],
 ): void {
   const sent = new Set(files.map((file) => file.path));
-  const unsent = readChanges(picked, changes).filter((path) => !sent.has(path));
+  const outside = readChanges(picked, changes).filter((change) => !sent.has(change.path));
+  if (outside.length === 0) {
+    return;
+  }
+  // git can report a move as a deleted file and a new one, which a file sent then holds.
+  const held = heldKeys(
+    files.map(({ path, content }) => ({ path, document: parseMetabaseYaml(content, path) })),
+  );
+  const unsent = outside.filter(
+    ({ subjects, fixtures }) =>
+      subjects.some((key) => !held.subjects.has(key)) ||
+      fixtures.some((id) => !held.fixtures.has(id)),
+  );
   if (unsent.length > 0) {
+    const paths = unsent.map((change) => change.path).join(", ");
     throw new ConfigError(
-      `The tests that ${unsent.join(", ")} picked would read the instance's version of it, as the files sent don't hold it: send it with --folder or --file, or, for a file deleted or renamed away from .yaml, change the tests that read it`,
+      `The tests that ${paths} picked would read the instance's version of it, as no file sent holds its entity id: send it with --folder or --file, or, for a file deleted or renamed away from .yaml, change the tests that read it`,
     );
   }
 }
