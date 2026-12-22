@@ -82,16 +82,17 @@ export function cardSpaceFacts(page: PageHelpers) {
       block.left - inner.left,
       block.right - inner.left,
     ]);
-    const edges = text.flatMap(({ el, box: line }) => {
-      const edge = edgeOf(el, line, card, box);
-      return edge === null ? [] : [edge];
+    const edges = text.flatMap(({ el, box: line, text: words }) => {
+      const distance = edgeOf(el, line, card, box);
+      return distance === null ? [] : [{ text: words, distance: Math.round(distance) }];
     });
     return {
       label: page.nameOfCard(card),
       width: Math.round(box.width),
       charted: holdsChart(card),
       table: card.querySelector(TABLE) !== null,
-      edge: edges.length === 0 ? null : Math.round(Math.min(...edges)),
+      edge:
+        edges.length === 0 ? null : edges.reduce((a, b) => (b.distance < a.distance ? b : a)),
       innerWidth: Math.round(inner.width),
       emptiest: page.emptiestRun(inner.width, filled),
       underHead,
@@ -207,8 +208,10 @@ export const cardEdge: RenderRule<"card-edge"> = {
   fix: "keep every line at least 8px inside the card: in a flush `Panel`, pad each row on its sides, and pad the first row's top and the last row's bottom too, as the head's inset does; a long value wraps (`min-w-0`, `break-words`) instead of running out",
   check: ({ cardSpace }) =>
     cardSpace.flatMap(({ label, edge }) =>
-      edge !== null && edge < EDGE_MIN
-        ? [`Text in ${quoted(label)} sits ${edge}px from the card's edge, under ${EDGE_MIN}px.`]
+      edge !== null && edge.distance < EDGE_MIN
+        ? [
+            `${quoted(edge.text)} in ${quoted(label)} sits ${edge.distance}px from the card's edge, under ${EDGE_MIN}px.`,
+          ]
         : [],
     ),
 };

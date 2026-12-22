@@ -367,7 +367,7 @@ function card(label: string, space: Partial<Item<"cardSpace">>): Item<"cardSpace
     width: 600,
     charted: false,
     table: false,
-    edge: 20,
+    edge: { text: "Oat milk", distance: 20 },
     innerWidth: 560,
     emptiest: 40,
     underHead: true,
@@ -376,12 +376,15 @@ function card(label: string, space: Partial<Item<"cardSpace">>): Item<"cardSpace
 }
 
 describe("checkRender's card space", () => {
-  it("fails text on a card's edge, not text inside its padding", () => {
+  it("fails text on a card's edge, naming the line, not text inside its padding", () => {
     expect(
       messages({
-        cardSpace: [card("Waiting for a decision", { edge: 0 }), card("Queue", { edge: 8 })],
+        cardSpace: [
+          card("Waiting for a decision", { edge: { text: "Approve", distance: 0 } }),
+          card("Queue", { edge: { text: "Tapioca", distance: 8 } }),
+        ],
       }),
-    ).toEqual(['Text in "Waiting for a decision" sits 0px from the card\'s edge, under 8px.']);
+    ).toEqual(['"Approve" in "Waiting for a decision" sits 0px from the card\'s edge, under 8px.']);
   });
 
   it("fails desktop cards set apart by two gaps, and passes one region's gap and a phone's stacked rows", () => {

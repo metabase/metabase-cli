@@ -215,28 +215,25 @@ function innerSpan(el: Element): Span {
 interface TextLine {
   box: DOMRect;
   el: Element;
+  text: string;
 }
 
 // Each line of the app's own text that shows, outside an option, a script or a style, with the
-// element that holds it.
+// element that holds it and the text it is part of.
 function ownTextLines(): TextLine[] {
   const lines: TextLine[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const el = node.parentElement;
-    if (
-      el === null ||
-      (node.textContent ?? "").trim() === "" ||
-      !isOwn(el) ||
-      el.closest("option, script, style") !== null
-    ) {
+    const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (el === null || text === "" || !isOwn(el) || el.closest("option, script, style") !== null) {
       continue;
     }
     const range = document.createRange();
     range.selectNodeContents(node);
     for (const box of range.getClientRects()) {
       if (box.width > 0 && box.height > 0) {
-        lines.push({ box, el });
+        lines.push({ box, el, text });
       }
     }
   }
