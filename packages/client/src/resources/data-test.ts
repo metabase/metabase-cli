@@ -69,6 +69,11 @@ function testsPath(type: DataTestType): string {
   return `/api/ee/${DataTestType.parse(type)}-test`;
 }
 
+// A run that asks for health needs the token for it, beside the run's own.
+function adhocRequirements(params: DataTestAdhocParams = {}): readonly ParameterRequirement[] {
+  return params.health === true ? [{ feature: "dataTestHealth", fields: ["health"] }] : [];
+}
+
 export interface DataTestAdhocParams {
   // The entity ids of the archive's tests to run; every test in the archive runs without it.
   tests?: readonly string[];
@@ -246,6 +251,13 @@ export function dataTestResource(transport: Transport) {
     if (params.tests?.length === 0) {
       throw new ConfigError("tests names no test to run");
     }
+    // A server whose license lacks health answers `health` with a 402 once the archive is up; one
+    // that predates the token plants the bugs for any license. Both are refused before the upload.
+    // The run's own feature is judged first, so a server that can't run the tests is refused for
+    // that.
+    if (params.health === true) {
+      await transport.requireFeatures(["dataTestAdhoc", "dataTestHealth"], options);
+    }
     const body = buildArchiveFormData(archive);
     // One part holding a JSON array: Metabase reads each multipart value as one string or file.
     if (params.tests !== undefined) {
@@ -281,6 +293,6 @@ export function dataTestResource(transport: Transport) {
     update: explain("update", update, (type, _id, patch) => writeRequirements(type, patch)),
     delete: explain("delete", remove, (type) => typeRequirements(type)),
     run: explain("run", run, (type) => typeRequirements(type)),
-    runAdhoc: explain("runAdhoc", runAdhoc),
+    runAdhoc: explain("runAdhoc", runAdhoc, (_archive, params) => adhocRequirements(params)),
   };
 }

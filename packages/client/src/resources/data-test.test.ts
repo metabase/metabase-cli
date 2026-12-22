@@ -729,6 +729,13 @@ describe("data-test resource ad hoc run of an archive's tests", () => {
     hash: null,
     tokenFeatures: { "transforms-testing": true },
   });
+  const HEALTH_67 = createServerProfile({
+    edition: "ee",
+    version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
+    date: null,
+    hash: null,
+    tokenFeatures: { "transforms-testing": true, "data-test-quality": true },
+  });
   // The capture reads a part as text, so the archive is text here; the client sends its bytes as
   // they are.
   const ARCHIVE_TEXT = "archive bytes";
@@ -843,6 +850,64 @@ describe("data-test resource ad hoc run of an archive's tests", () => {
     ]);
   });
 
+  it("refuses health before the upload on a server without the data-test-quality token", async () => {
+    const { mb, capture } = clientOver([probeResponse(LICENSED_67)], LICENSED_67);
+
+    const error = await thrownBy(() =>
+      mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), { health: true }),
+    );
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "missing-token-feature",
+      detail:
+        "This operation requires the 'data-test-quality' premium feature (not enabled on this server).",
+      feature: "dataTestHealth",
+      since: 67,
+      tokenFeature: "data-test-quality",
+      serverVersion: "v1.67.0",
+    });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+
+  it("refuses health on a server without the run's own token for that token, before the upload", async () => {
+    const UNLICENSED_67 = createServerProfile({
+      edition: "ee",
+      version: { kind: "release", tag: "v1.67.0", major: 67, patch: 0 },
+      date: null,
+      hash: null,
+      tokenFeatures: {},
+    });
+    const { mb, capture } = clientOver([probeResponse(UNLICENSED_67)], UNLICENSED_67);
+
+    const error = await thrownBy(() =>
+      mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), { health: true }),
+    );
+
+    assert(error instanceof CapabilityError, "expected CapabilityError");
+    expect(error.developerDetail).toEqual({
+      reason: "missing-token-feature",
+      detail:
+        "This operation requires the 'transforms-testing' premium feature (not enabled on this server).",
+      feature: "dataTestAdhoc",
+      since: 67,
+      tokenFeature: "transforms-testing",
+      serverVersion: "v1.67.0",
+    });
+    expect(capture.calls.map((call) => call.url)).toEqual([
+      `https://mb.example.com/metabase${PROBE_PATH}`,
+    ]);
+  });
+
+  it("runs without health on a server without the data-test-quality token", async () => {
+    const { mb, capture } = clientOver([jsonResponse(ADHOC_RUN)], LICENSED_67);
+
+    expect(await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT))).toEqual(ADHOC_RUN);
+    expect(capture.calls.map((call) => call.url)).toEqual([ADHOC_URL]);
+  });
+
   it("asks for health and reads each entity's planted bugs", async () => {
     const withHealth = {
       ...ADHOC_RUN,
@@ -902,7 +967,10 @@ describe("data-test resource ad hoc run of an archive's tests", () => {
         },
       ],
     };
-    const { mb, capture } = clientOver([jsonResponse(withHealth)], LICENSED_67);
+    const { mb, capture } = clientOver(
+      [probeResponse(HEALTH_67), jsonResponse(withHealth)],
+      HEALTH_67,
+    );
 
     const run = await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), {
       health: true,
@@ -910,6 +978,7 @@ describe("data-test resource ad hoc run of an archive's tests", () => {
 
     expect(run).toEqual(withHealth);
     expect(capture.calls.map((call) => call.body)).toEqual([
+      null,
       {
         parts: [
           {
@@ -934,7 +1003,7 @@ describe("data-test resource ad hoc run of an archive's tests", () => {
         reason: { code, message: `${code} message` },
       })),
     };
-    const { mb } = clientOver([jsonResponse(withHealth)], LICENSED_67);
+    const { mb } = clientOver([probeResponse(HEALTH_67), jsonResponse(withHealth)], HEALTH_67);
 
     const run = await mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), {
       health: true,
@@ -944,7 +1013,7 @@ describe("data-test resource ad hoc run of an archive's tests", () => {
   });
 
   it("refuses an answer without health to a run that asked for it, as a server that ignored it", async () => {
-    const { mb } = clientOver([jsonResponse(ADHOC_RUN)], LICENSED_67);
+    const { mb } = clientOver([probeResponse(HEALTH_67), jsonResponse(ADHOC_RUN)], HEALTH_67);
 
     const error = await thrownBy(() =>
       mb.dataTest.runAdhoc(new TextEncoder().encode(ARCHIVE_TEXT), { health: true }),
